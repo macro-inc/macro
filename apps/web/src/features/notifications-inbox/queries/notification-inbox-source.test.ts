@@ -354,7 +354,7 @@ describe('createNotificationInboxSource', () => {
     ]);
   });
 
-  it('keeps an undone notification in its stack while reads still lack it', async () => {
+  it('brings an undone notification back into its stack once its restore lands', async () => {
     vi.useFakeTimers();
     const withoutN2 = inboxEntry({
       docId: 'doc-s',
@@ -381,106 +381,37 @@ describe('createNotificationInboxSource', () => {
     const stack = row('document:doc-s#top_level');
     const shown = () =>
       row('document:doc-s#top_level').content.notifications.map(({ id }) => id);
-
-    // The done's change is written while the list still shows the page it
-    // read before, as a busy cache leaves it.
+    // The done's change is written while the list still shows the page from
+    // before it; the cache then holds writes.
     fake.lagRereads();
     const done = await feed.markNotificationDone(
       stack,
       stack.content.notifications[1]
     );
     await flush();
+    fake.holdWrites();
+    const seen: string[][] = [];
+
     await done.undo();
     await flush();
-    expect(shown()).toEqual(['n-3', 'n-2', 'n-1']);
-
-    // The done's change reaches the list after the Undo.
+    seen.push(shown());
+    // The done's change is read back before the restore is written.
     fake.deliverReread();
     await flush();
-    expect(shown()).toEqual(['n-3', 'n-2', 'n-1']);
-    expect(row('document:doc-s#top_level').count).toBe(3);
-
+    seen.push(shown());
+    fake.releaseWrites();
+    await flush();
+    seen.push(shown());
     fake.deliverReread();
     await flush();
-    expect(shown()).toEqual(['n-3', 'n-2', 'n-1']);
-    expect(row('document:doc-s#top_level').count).toBe(3);
-  });
+    seen.push(shown());
 
-  it('lets a whole-row done take away a row whose notification an Undo held', async () => {
-    vi.useFakeTimers();
-    const { fake, feed, row, rowIds } = await loadedStack({
-      ...doneResult,
-      MarkNotificationInboxNotificationDone: {
-        markNotificationInboxNotificationDone: {
-          patches: [],
-          undoToken: 'undo-n-2',
-        },
-      },
-      UndoNotificationInboxRowsDone: {
-        undoNotificationInboxRowsDone: { patches: [upsertedPatch(stacked)] },
-      },
-    });
-    const stack = row('document:doc-s#top_level');
-    fake.lagRereads();
-    const done = await feed.markNotificationDone(
-      stack,
-      stack.content.notifications[1]
-    );
-    await flush();
-    await done.undo();
-    await flush();
-
-    await feed.markDone([row('document:doc-s#top_level')]);
-    await flush();
-    expect(rowIds()).not.toContain('document:doc-s#top_level');
-  });
-
-  it('lets a later change that leaves out an undone notification take it away', async () => {
-    vi.useFakeTimers();
-    const withoutN2 = inboxEntry({
-      docId: 'doc-s',
-      sortAt: '2026-02-01T10:09:00Z',
-      rows: [
-        {
-          id: 'document:doc-s#top_level',
-          latestAt: '2026-02-01T10:09:00Z',
-          notificationIds: ['n-3', 'n-1'],
-        },
-      ],
-    });
-    const { fake, feed, row } = await loadedStack({
-      MarkNotificationInboxNotificationDone: {
-        markNotificationInboxNotificationDone: {
-          patches: [],
-          undoToken: 'undo-n-2',
-        },
-      },
-      UndoNotificationInboxRowsDone: {
-        undoNotificationInboxRowsDone: { patches: [upsertedPatch(stacked)] },
-      },
-    });
-    const stack = row('document:doc-s#top_level');
-    const shown = () =>
-      row('document:doc-s#top_level').content.notifications.map(({ id }) => id);
-    fake.lagRereads();
-    const done = await feed.markNotificationDone(
-      stack,
-      stack.content.notifications[1]
-    );
-    await flush();
-    await done.undo();
-    await flush();
-    expect(shown()).toEqual(['n-3', 'n-2', 'n-1']);
-
-    // Done again on another device: its change leaves n-2 out.
-    fake.subscriptions[0].next({
-      notificationInboxUpdates: [upsertedPatch(withoutN2)],
-    });
-    await flush();
-    fake.deliverReread();
-    fake.deliverReread();
-    await flush();
-    expect(shown()).toEqual(['n-3', 'n-1']);
+    expect(seen).toEqual([
+      ['n-3', 'n-1'],
+      ['n-3', 'n-1'],
+      ['n-3', 'n-1'],
+      ['n-3', 'n-2', 'n-1'],
+    ]);
   });
 
   it('shows the notification again when its done fails', async () => {
@@ -857,7 +788,7 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).toContain('document:doc-b#top_level');
   });
 
-  it('keeps an undone row on screen while reads of the inbox still lack it', async () => {
+  it('brings an undone row back once its restore lands', async () => {
     vi.useFakeTimers();
     const { fake, feed, row, rowIds } = setup({
       ...doneResult,
@@ -869,35 +800,32 @@ describe('createNotificationInboxSource', () => {
     fake.queries[0].resolve(inboxPage([docA, docB]));
     await flush();
     const done = await feed.markDone([row('document:doc-b#top_level')]);
-
-    // The done's removal is written while the list still shows the page it
-    // read before, as a busy cache leaves it.
+    // The done's removal is written while the list still shows the page from
+    // before it; the cache then holds writes.
     fake.lagRereads();
     fake.subscriptions[0].next({
       notificationInboxUpdates: [removedPatch('document:doc-b')],
     });
     await flush();
+    fake.holdWrites();
+    const listed = () => rowIds()?.includes('document:doc-b#top_level');
+    const seen: (boolean | undefined)[] = [];
+
     await done.undo();
     await flush();
-    expect(rowIds()).toContain('document:doc-b#top_level');
-
-    // The removal reaches the list after the Undo.
+    seen.push(listed());
+    // The removal is read back before the restore is written.
     fake.deliverReread();
     await flush();
-    expect(rowIds()).toContain('document:doc-b#top_level');
-
+    seen.push(listed());
+    fake.releaseWrites();
+    await flush();
+    seen.push(listed());
     fake.deliverReread();
     await flush();
-    expect(rowIds()).toContain('document:doc-b#top_level');
+    seen.push(listed());
 
-    // Once the list shows it again, a later removal takes the row away.
-    fake.subscriptions[0].next({
-      notificationInboxUpdates: [removedPatch('document:doc-b')],
-    });
-    await flush();
-    fake.deliverReread();
-    await flush();
-    expect(rowIds()).not.toContain('document:doc-b#top_level');
+    expect(seen).toEqual([false, false, false, true]);
   });
 
   it('undoes into the filter showing now, not the one the done came from', async () => {

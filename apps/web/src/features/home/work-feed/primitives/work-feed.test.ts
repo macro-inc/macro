@@ -277,205 +277,98 @@ describe('createWorkFeed', () => {
     expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
   });
 
-  it('keeps an undone row on screen while reads of the feed still lack it', async () => {
-    vi.useFakeTimers();
-    const { fake, feed, itemIds } = setup({
-      MarkWorkFeedItemsDone: {
-        markWorkFeedItemsDone: {
-          itemIds: ['document:doc-a'],
-          undoToken: 'undo-1',
-        },
-      },
-      UndoWorkFeedItemsDone: {
+  describe('an undone row', () => {
+    const A_B = ['document:doc-a', 'document:doc-b'];
+    const B = ['document:doc-b'];
+    const doneAndUndo = (
+      undoAnswer: unknown = {
         undoWorkFeedItemsDone: { patches: [upsertedPatch(docA)] },
-      },
-    });
-    await flush();
-    fake.queries[0].resolve(workFeedPage([docA, docB]));
-    await flush();
-    const prepared = feed.markDone.prepare([entityOf('doc-a')]);
-    if (!prepared) throw new Error('doc-a is a feed row');
-    const show = prepared.hide();
-    const { undo } = await prepared.commit();
-
-    // The done's removal is written while the feed's query still shows the
-    // page it read before, as a busy cache leaves it.
-    fake.lagRereads();
-    fake.subscriptions[0].next({
-      workFeedUpdates: [removedPatch('document:doc-a')],
-    });
-    await flush();
-    show();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-
-    // The removal reaches the feed after the Undo showed the row.
-    fake.deliverReread();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-
-    await undo();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-    fake.deliverReread();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-
-    // Once the feed lists it again, a later removal takes the row away.
-    fake.subscriptions[0].next({
-      workFeedUpdates: [removedPatch('document:doc-a')],
-    });
-    await flush();
-    fake.deliverReread();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-b']);
-  });
-
-  it('keeps an undone row on screen when the removal reaches the feed after the Undo landed', async () => {
-    vi.useFakeTimers();
-    const { fake, feed, itemIds } = setup({
-      MarkWorkFeedItemsDone: {
-        markWorkFeedItemsDone: {
-          itemIds: ['document:doc-a'],
-          undoToken: 'undo-1',
+      }
+    ) =>
+      setup({
+        MarkWorkFeedItemsDone: {
+          markWorkFeedItemsDone: {
+            itemIds: ['document:doc-a'],
+            undoToken: 'undo-1',
+          },
         },
-      },
-      UndoWorkFeedItemsDone: {
-        undoWorkFeedItemsDone: { patches: [upsertedPatch(docA)] },
-      },
-    });
-    await flush();
-    fake.queries[0].resolve(workFeedPage([docA, docB]));
-    await flush();
-    const prepared = feed.markDone.prepare([entityOf('doc-a')]);
-    if (!prepared) throw new Error('doc-a is a feed row');
-    const show = prepared.hide();
-    const { undo } = await prepared.commit();
-    fake.lagRereads();
-    fake.subscriptions[0].next({
-      workFeedUpdates: [removedPatch('document:doc-a')],
-    });
-    await flush();
+        UndoWorkFeedItemsDone: undoAnswer,
+      });
+    /** Done, committed, its removal written while the query still shows the
+     * page from before it, and the cache holding writes from then on. */
+    async function committedWithLaggingReads(undoAnswer?: unknown) {
+      const context = doneAndUndo(undoAnswer);
+      const { fake, feed } = context;
+      await flush();
+      fake.queries[0].resolve(workFeedPage([docA, docB]));
+      await flush();
+      const prepared = feed.markDone.prepare([entityOf('doc-a')]);
+      if (!prepared) throw new Error('doc-a is a feed row');
+      const show = prepared.hide();
+      const { undo } = await prepared.commit();
+      fake.lagRereads();
+      fake.subscriptions[0].next({
+        workFeedUpdates: [removedPatch('document:doc-a')],
+      });
+      await flush();
+      fake.holdWrites();
+      return { ...context, show, undo };
+    }
 
-    show();
-    await undo();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-    fake.deliverReread();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-    fake.deliverReread();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-  });
+    it('comes back once, from the pages, after its reversal lands', async () => {
+      vi.useFakeTimers();
+      const { fake, itemIds, show, undo } = await committedWithLaggingReads();
+      const seen: string[][] = [];
 
-  it('holds a row an early Undo shows only once its reversal landed', async () => {
-    vi.useFakeTimers();
-    const { fake, feed, itemIds } = setup({
-      MarkWorkFeedItemsDone: {
-        markWorkFeedItemsDone: {
-          itemIds: ['document:doc-a'],
-          undoToken: 'undo-1',
-        },
-      },
-      UndoWorkFeedItemsDone: {
-        undoWorkFeedItemsDone: { patches: [upsertedPatch(docA)] },
-      },
-    });
-    await flush();
-    fake.queries[0].resolve(workFeedPage([docA, docB]));
-    await flush();
-    const prepared = feed.markDone.prepare([entityOf('doc-a')]);
-    if (!prepared) throw new Error('doc-a is a feed row');
-    const show = prepared.hide();
-    const { undo } = await prepared.commit();
-    fake.lagRereads();
-    fake.subscriptions[0].next({
-      workFeedUpdates: [removedPatch('document:doc-a')],
-    });
-    await flush();
+      show();
+      seen.push(itemIds());
+      await undo();
+      await flush();
+      seen.push(itemIds());
+      // The removal is read back before the reversal is written.
+      fake.deliverReread();
+      await flush();
+      seen.push(itemIds());
+      fake.releaseWrites();
+      await flush();
+      seen.push(itemIds());
+      fake.deliverReread();
+      await flush();
+      seen.push(itemIds());
 
-    // An Undo pressed before the done landed shows the rows after its
-    // reversal, which here is already in the pages.
-    await undo();
-    await flush();
-    show();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-    fake.deliverReread();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-    fake.deliverReread();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-  });
+      expect(seen).toEqual([B, B, B, B, A_B]);
+    });
 
-  it('lets a removal after the reversal landed take a held row away', async () => {
-    vi.useFakeTimers();
-    const { fake, feed, itemIds } = setup({
-      MarkWorkFeedItemsDone: {
-        markWorkFeedItemsDone: {
-          itemIds: ['document:doc-a'],
-          undoToken: 'undo-1',
-        },
-      },
-      UndoWorkFeedItemsDone: {
-        undoWorkFeedItemsDone: { patches: [upsertedPatch(docA)] },
-      },
-    });
-    await flush();
-    fake.queries[0].resolve(workFeedPage([docA, docB]));
-    await flush();
-    const prepared = feed.markDone.prepare([entityOf('doc-a')]);
-    if (!prepared) throw new Error('doc-a is a feed row');
-    const show = prepared.hide();
-    const { undo } = await prepared.commit();
-    fake.lagRereads();
-    fake.subscriptions[0].next({
-      workFeedUpdates: [removedPatch('document:doc-a')],
-    });
-    await flush();
-    fake.deliverReread();
-    await flush();
-    show();
-    await undo();
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
+    it('comes back after its reversal lands when the Undo came before the commit', async () => {
+      vi.useFakeTimers();
+      const { fake, itemIds, show, undo } = await committedWithLaggingReads();
 
-    // Done again on another device before this tab read the restore back.
-    fake.subscriptions[0].next({
-      workFeedUpdates: [removedPatch('document:doc-a')],
+      await undo();
+      show();
+      await flush();
+      expect(itemIds()).toEqual(B);
+      fake.releaseWrites();
+      await flush();
+      fake.deliverReread();
+      fake.deliverReread();
+      await flush();
+      expect(itemIds()).toEqual(A_B);
     });
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-b']);
-  });
 
-  it('stops holding an undone row whose reversal fails', async () => {
-    vi.useFakeTimers();
-    const { fake, feed, itemIds } = setup({
-      MarkWorkFeedItemsDone: {
-        markWorkFeedItemsDone: {
-          itemIds: ['document:doc-a'],
-          undoToken: 'undo-1',
-        },
-      },
-      UndoWorkFeedItemsDone: () => Promise.reject(new Error('offline')),
-    });
-    await flush();
-    fake.queries[0].resolve(workFeedPage([docA, docB]));
-    await flush();
-    const prepared = feed.markDone.prepare([entityOf('doc-a')]);
-    if (!prepared) throw new Error('doc-a is a feed row');
-    const show = prepared.hide();
-    const { undo } = await prepared.commit();
-    fake.subscriptions[0].next({
-      workFeedUpdates: [removedPatch('document:doc-a')],
-    });
-    await flush();
-    expect(itemIds()).toEqual(['document:doc-b']);
+    it('stays hidden when its reversal fails', async () => {
+      vi.useFakeTimers();
+      const { fake, itemIds, show, undo } = await committedWithLaggingReads(
+        () => Promise.reject(new Error('offline'))
+      );
+      fake.releaseWrites();
+      fake.deliverReread();
+      await flush();
 
-    show();
-    expect(itemIds()).toEqual(['document:doc-a', 'document:doc-b']);
-    await expect(undo()).rejects.toThrow();
-    expect(itemIds()).toEqual(['document:doc-b']);
+      show();
+      await expect(undo()).rejects.toThrow();
+      await flush();
+      expect(itemIds()).toEqual(B);
+    });
   });
 
   it('keeps a done row hidden through a stale change, not a newer reason', async () => {

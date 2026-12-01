@@ -7,18 +7,6 @@ import type { EntityData } from '@entity';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { setDoneOverride } from '@notifications/notification-source';
-import {
-  type AttentionFeedRestores,
-  type HeldRestores,
-  heldRestoreKeys,
-  holdRestored,
-  landRestored,
-  NO_HELD_RESTORES,
-  queueRestored,
-  releaseRestored,
-  sameHeldRestores,
-  supersededRestores,
-} from '@queries/attention-feed/attention-feed-restores';
 import { createLiveAttentionFeed } from '@queries/attention-feed/live-attention-feed';
 import {
   WorkFeedDocument,
@@ -27,7 +15,6 @@ import {
 } from '@service-storage/graphql/generated/graphql';
 import { type Client, stringifyDocument } from '@urql/core';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
-import { unwrap } from 'solid-js/store';
 import {
   markWorkFeedDone,
   settleWorkFeedDone,
@@ -37,7 +24,6 @@ import {
   type WorkFeedPageState,
   type WorkFeedScope,
   withoutDoneWorkFeedEntries,
-  withRestoredWorkFeedEntries,
   workFeedEntityKey,
 } from '../core/work-feed';
 import { encodeWorkFeedScope } from '../queries/decode';
@@ -83,16 +69,8 @@ function notificationIds(entry: WorkFeedEntry): string[] {
  * items, hiding them until their removal arrives, with undo.
  */
 export function createWorkFeed(options: WorkFeedOptions) {
-  // Page results so far: a held row waits for one after its reversal landed.
-  const [reads, setReads] = createSignal(0);
-  const query = createWorkFeedQuery({
-    ...options,
-    onResult: () => setReads((count) => count + 1),
-  });
+  const query = createWorkFeedQuery(options);
   const [done, setDone] = createSignal<WorkFeedDone>(new Map());
-  const [restored, setRestored] = createSignal<
-    AttentionFeedRestores<WorkFeedEntry>
-  >(new Map());
   const loaded = () => query.data?.entries ?? [];
 
   const live = createLiveAttentionFeed({
@@ -129,57 +107,15 @@ export function createWorkFeed(options: WorkFeedOptions) {
       if (reopened.length > 0) {
         setDone((current) => unmarkWorkFeedDone(current, reopened));
       }
-      // A removal that arrives after an Undo's reversal was queued is newer
-      // than it, so a row held from its copy goes.
-      const removed = new Set(
-        patches.flatMap((patch) =>
-          patch.__typename === 'WorkFeedEntryRemoved' ? [patch.itemId] : []
-        )
-      );
-      if (removed.size > 0) {
-        setRestored((current) =>
-          releaseRestored(
-            current,
-            supersededRestores(current, (_entry, itemId) => removed.has(itemId))
-          )
-        );
-      }
     },
-    onRefetched: () => {
-      setDone((current) => settleWorkFeedDone(current, loaded()));
-      setRestored((current) => releaseRestored(current));
-    },
+    onRefetched: () =>
+      setDone((current) => settleWorkFeedDone(current, loaded())),
     surface: 'home',
   });
 
-  // The page state is part of the filter: a row held under one state is not
-  // one the feed lists under another.
-  const restoreScope = () =>
-    JSON.stringify([encodeWorkFeedScope(options.scope()), options.state()]);
-  const held = createMemo<HeldRestores>(
-    (previous) => {
-      const listed = new Set(loaded().map((entry) => entry.itemId));
-      return heldRestoreKeys(
-        previous,
-        restored(),
-        restoreScope(),
-        reads(),
-        (itemId) => listed.has(itemId)
-      );
-    },
-    NO_HELD_RESTORES,
-    { equals: sameHeldRestores }
+  const entries = createMemo(() =>
+    withoutDoneWorkFeedEntries(loaded(), done())
   );
-  const entries = createMemo(() => {
-    const restores = restored();
-    return withRestoredWorkFeedEntries(
-      withoutDoneWorkFeedEntries(loaded(), done()),
-      held().held.flatMap((itemId) => {
-        const entry = restores.get(itemId)?.copy;
-        return entry ? [entry] : [];
-      })
-    );
-  });
   const entriesByEntity = createMemo(
     () =>
       new Map(
@@ -204,45 +140,34 @@ export function createWorkFeed(options: WorkFeedOptions) {
     const items = targets.map(({ itemId, revision }) => ({ itemId, revision }));
     // Done leaves own work in place: those rows stay, turning read, and move
     // to their own-work time when the server's change arrives.
-    // The loaded rows are a store reconciled in place, by position, so an
-    // Undo keeps copies of the rows as they were when the done started.
-    const leavingEntries = targets
+    const leaving = targets
       .filter((entry) => !entry.hasOwnWork)
-      .map((entry) => structuredClone(unwrap(entry)));
-    const leaving = leavingEntries.map(({ itemId, revision }) => ({
-      itemId,
-      revision,
-    }));
-    const leavingIds = leaving.map((item) => item.itemId);
+      .map(({ itemId, revision }) => ({ itemId, revision }));
     const client = options.client();
     const scope = options.scope();
-    const heldUnder = restoreScope();
-    // Where the latest hide's done and its reversal have got to; each hide
-    // starts a new cycle.
+    // How far the latest hide's done and its reversal got; each hide starts
+    // a new cycle.
     let cycle = 0;
     let committed = false;
-    let reversedAt: number | undefined;
-    let reversalQueued = false;
-    let unplaced: string[] = [];
+    let reversed = false;
+    let pendingShow: (() => void) | undefined;
     const landReversal = async (
       patches: WorkFeedPatchFieldsFragment[],
       generation: string
     ) => {
-      const landing = cycle;
+      const reversing = cycle;
       await live.applyPatches(patches, generation);
-      if (landing !== cycle) return;
-      const landedAt = reads();
-      reversedAt = landedAt;
-      setRestored((current) => landRestored(current, leavingIds, landedAt));
+      if (reversing !== cycle) return;
+      reversed = true;
+      pendingShow?.();
+      pendingShow = undefined;
     };
     return {
       hide: () => {
         cycle += 1;
         committed = false;
-        reversedAt = undefined;
-        reversalQueued = false;
-        unplaced = [];
-        setRestored((current) => releaseRestored(current, leavingIds));
+        reversed = false;
+        pendingShow = undefined;
         setDone((current) => markWorkFeedDone(current, leaving));
         // Rows that stay read as done, and readers of the shared
         // notification source drop these notifications too.
@@ -250,26 +175,22 @@ export function createWorkFeed(options: WorkFeedOptions) {
           targets.flatMap(notificationIds),
           true
         );
-        return () => {
+        const show = () => {
           restoreNotifications();
-          // Once the done committed, a read of the feed can lack these rows
-          // until the reversal is in its pages: its removal, read late, would
-          // drop them again, so they show from their entries until then.
-          if (committed) {
-            setRestored((current) =>
-              holdRestored(
-                current,
-                leavingEntries.flatMap((entry) =>
-                  unplaced.includes(entry.itemId)
-                    ? []
-                    : [[entry.itemId, entry] as const]
-                ),
-                heldUnder,
-                { queued: reversalQueued, landedAt: reversedAt }
-              )
-            );
-          }
-          setDone((current) => unmarkWorkFeedDone(current, leavingIds));
+          setDone((current) =>
+            unmarkWorkFeedDone(
+              current,
+              leaving.map((item) => item.itemId)
+            )
+          );
+        };
+        return () => {
+          // Once the done committed, its removal is in the pages or queued
+          // ahead of the reversal. Shown before the reversal is in the pages
+          // too, a row comes from a read of the feed from before the done
+          // and drops out again as the removal is read back.
+          if (committed && !reversed) pendingShow = show;
+          else show();
         };
       },
       // The server publishes the done to every session's live stream,
@@ -281,30 +202,10 @@ export function createWorkFeed(options: WorkFeedOptions) {
         return {
           undo: async () => {
             const generation = cacheSessionGeneration.capture();
-            let patches: WorkFeedPatchFieldsFragment[];
-            try {
-              patches = await undoWorkFeedItemsDone(client, undoToken, scope);
-            } catch (error) {
-              setRestored((current) => releaseRestored(current, leavingIds));
-              throw error;
-            }
+            const patches: WorkFeedPatchFieldsFragment[] =
+              await undoWorkFeedItemsDone(client, undoToken, scope);
             fireAndForget(options.revalidateNotifications?.(client), 'home');
-            // A row the reversal did not place back in this feed is not
-            // waited for.
-            const placed = new Set(
-              patches.flatMap((patch) =>
-                patch.__typename === 'WorkFeedEntryUpserted'
-                  ? [patch.entry.item.id]
-                  : []
-              )
-            );
-            unplaced = leavingIds.filter((itemId) => !placed.has(itemId));
-            reversalQueued = true;
-            setRestored((current) =>
-              queueRestored(releaseRestored(current, unplaced), leavingIds)
-            );
-            // The restored places land now rather than with the stream; the
-            // Undo itself does not wait for them.
+            // The restored places land now rather than with the stream.
             fireAndForget(landReversal(patches, generation), 'home');
           },
         };

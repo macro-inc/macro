@@ -174,53 +174,6 @@ export function withoutDoneNotifications<
   });
 }
 
-/**
- * `rows` with what an Undo brought back that they lack, from its copy: a
- * whole row at its place, or one notification of a stack (`notificationId`)
- * back in its row while that row is listed.
- */
-export function withRestoredInboxRows<
-  Content extends { notifications: readonly { id: string }[] },
->(
-  rows: InboxRow<Content>[],
-  restored: readonly { row: InboxRow<Content>; notificationId?: string }[]
-): InboxRow<Content>[] {
-  let shown = rows;
-  for (const { row: copy, notificationId } of restored) {
-    const index = shown.findIndex((row) => row.id === copy.id);
-    // One notification of a stack goes back only into its listed row.
-    if (index < 0 && notificationId !== undefined) continue;
-    if (index < 0) {
-      const before = shown.findIndex((row) => compareInboxRows(copy, row) < 0);
-      shown = [...shown];
-      shown.splice(before < 0 ? shown.length : before, 0, copy);
-      continue;
-    }
-    const row = shown[index];
-    const notifications = row.content.notifications;
-    const notification = copy.content.notifications.find(
-      ({ id }) => id === notificationId
-    );
-    if (!notification || notifications.some(({ id }) => id === notificationId))
-      continue;
-    // Newest first, as the copy had them; any the copy lacks are newer.
-    const order = copy.content.notifications.map(({ id }) => id);
-    const position = order.indexOf(notification.id);
-    const at = notifications.findIndex(
-      ({ id }) => order.indexOf(id) > position
-    );
-    const next = [...notifications];
-    next.splice(at < 0 ? next.length : at, 0, notification);
-    shown = [...shown];
-    shown[index] = {
-      ...row,
-      count: row.count + 1,
-      content: { ...row.content, notifications: next },
-    };
-  }
-  return shown;
-}
-
 /** Mark rows at the revision each acknowledged. */
 export function markRows(
   marks: RowMarks,

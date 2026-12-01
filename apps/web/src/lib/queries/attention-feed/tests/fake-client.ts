@@ -57,8 +57,9 @@ const variablesKey = (variables: unknown) => JSON.stringify(variables ?? {});
  * function there is called with the variables. Its `host` stands in for the
  * normalized cache: reads answer with each page's latest data, and a write
  * re-emits the page to its query the way a cache reread does. `lagRereads`
- * holds those re-emits back, as a busy cache does, until `deliverReread`
- * hands the oldest one to its query.
+ * holds those rereads back, as a busy cache does; `deliverReread` runs the
+ * oldest, which reads the page as the cache holds it then. `holdWrites`
+ * keeps cache writes waiting until `releaseWrites`.
  */
 export function createFakeAttentionFeedClient(
   mutationData: Record<string, unknown> = {}
@@ -70,6 +71,8 @@ export function createFakeAttentionFeedClient(
   const writes: FakeCacheWrite[] = [];
   const cached = new Map<string, unknown>();
   let lagging: (() => void)[] | undefined;
+  let writesHeld: Promise<void> | undefined;
+  let releaseHeldWrites = () => {};
 
   const executeQuery = <D, V extends AnyVariables>(
     request: GraphQLRequest<D, V>,
@@ -151,6 +154,7 @@ export function createFakeAttentionFeedClient(
       data: unknown;
     }) => {
       const variables = args.variables ?? {};
+      await writesHeld;
       writes.push({ variables, data: args.data, generation: args.generation });
       const key = variablesKey(variables);
       cached.set(key, args.data);
@@ -158,7 +162,7 @@ export function createFakeAttentionFeedClient(
         queries
           .filter((query) => variablesKey(query.variables) === key)
           .at(-1)
-          ?.emit(args.data);
+          ?.emit(cached.get(key));
       if (lagging) lagging.push(reread);
       else reread();
       return {};
@@ -167,6 +171,15 @@ export function createFakeAttentionFeedClient(
 
   const lagRereads = () => {
     lagging ??= [];
+  };
+  const holdWrites = () => {
+    writesHeld ??= new Promise<void>((resolve) => {
+      releaseHeldWrites = resolve;
+    });
+  };
+  const releaseWrites = () => {
+    writesHeld = undefined;
+    releaseHeldWrites();
   };
   const deliverReread = () => {
     lagging?.shift()?.();
@@ -188,5 +201,7 @@ export function createFakeAttentionFeedClient(
     writes,
     lagRereads,
     deliverReread,
+    holdWrites,
+    releaseWrites,
   };
 }
