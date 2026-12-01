@@ -914,6 +914,17 @@ pub trait Harnesses: Send + Sync + 'static {
         computer: &Computer,
         harness_id: HarnessId,
     ) -> impl Future<Output = Result<DefaultAgent, Self::Err>> + Send;
+
+    /// Give an agent teammate its own coding agent on its computer's
+    /// harness, owned by the teammate's account (`agent`): only the teammate
+    /// starts sessions on it, its workers. Skips when an agent is already
+    /// bound to the harness.
+    fn create_teammate_coder(
+        &self,
+        computer: &Computer,
+        harness_id: HarnessId,
+        agent: macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<DefaultAgent, Self::Err>> + Send;
 }
 
 /// What [`Harnesses::create_default_agent`] did.

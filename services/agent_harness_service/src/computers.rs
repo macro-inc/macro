@@ -23,7 +23,7 @@ use harnesses::domain::service::HarnessServiceImpl;
 use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, DeploymentUnavailable};
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
-use hosted_runtimes::domain::operator::MacrodConnected;
+use hosted_runtimes::domain::operator::{MacrodConnected, TeammateCoder};
 use hosted_runtimes::domain::ports::{DefaultAgent, Harnesses, HostedPairing};
 use hosted_runtimes::domain::service::SystemClock;
 use hosted_runtimes::outbound::configured_fleet::ConfiguredFleet;
@@ -54,7 +54,8 @@ pub(crate) mod wake;
 #[cfg(test)]
 mod test;
 
-use default_agent::{DefaultAgentRequest, DefaultAgents};
+use default_agent::{DefaultAgentRequest, DefaultAgents, TeammateCoderRequest};
+use macro_user_id::user_id::MacroUserIdStr;
 
 use presence::PresenceGuard;
 
@@ -759,6 +760,18 @@ impl Harnesses for HostedHarnesses {
             })
             .await?)
     }
+
+    async fn create_teammate_coder(
+        &self,
+        _computer: &Computer,
+        harness_id: HarnessId,
+        agent: MacroUserIdStr<'static>,
+    ) -> Result<DefaultAgent, Self::Err> {
+        Ok(self
+            .default_agents
+            .create_for_teammate(TeammateCoderRequest { agent, harness_id })
+            .await?)
+    }
 }
 
 /// [`HarnessPresence`] that also tells the operator.
@@ -827,6 +840,19 @@ impl<Inner: HarnessPresence> HarnessPresence for ComputerPresence<Inner> {
                     .macrod_connected(harness, accepts.apply_agent)
                     .await
                     .inspect_err(|error| tracing::error!(%harness, error = ?error, "computer connect event failed"))
+            {
+                recorded = ConnectionRecorded::AgentBound;
+            }
+            // Sessions that can't reach the agent's files: an agent
+            // teammate's computer may run the teammate's own coding agent.
+            if accepts.isolated_sessions
+                && let Some(operator) = &self.operator
+                && let Ok(TeammateCoder::Bound) = operator
+                    .macrod_isolates_sessions(harness)
+                    .await
+                    .inspect_err(
+                        |error| tracing::error!(%harness, error = ?error, "teammate coder failed"),
+                    )
             {
                 recorded = ConnectionRecorded::AgentBound;
             }

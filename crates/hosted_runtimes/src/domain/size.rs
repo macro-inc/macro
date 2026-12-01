@@ -166,6 +166,18 @@ pub fn current_catalog() -> Vec<CatalogEntry> {
 impl ComputerSize {
     /// All supported computer sizes in catalog order.
     pub const ALL: [ComputerSize; 3] = [Self::Standard, Self::Large, Self::Xl];
+
+    /// Whether an agent teammate on a computer this size also runs coding
+    /// sessions of its own. A Standard computer (4 vCPUs, 8 GiB) is taken up
+    /// by the teammate, its browser and its calls; a build beside them would
+    /// starve them, so its teammate's workers run on Macro Coder instead.
+    #[must_use]
+    pub fn runs_teammate_coder(self) -> bool {
+        match self {
+            Self::Standard => false,
+            Self::Large | Self::Xl => true,
+        }
+    }
 }
 
 #[cfg(test)]

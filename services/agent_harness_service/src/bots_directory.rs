@@ -6,7 +6,9 @@
 
 use agent_harness::domain::model::AgentKind;
 use agent_session::domain::error::{AgentSessionError, Result};
-use agent_session::domain::ports::{BotDirectory, BotFacts, ManagedAgentProfile};
+use agent_session::domain::ports::{
+    BotDirectory, BotFacts, ManagedAgentProfile, TeamAgentComputer,
+};
 use bot_id::BotId;
 use bots::domain::models::{AgentChannelScope, BotKind, BotOwner};
 use bots::domain::ports::BotRepo;
@@ -80,14 +82,14 @@ impl BotDirectory for PgBotDirectory {
         } else {
             (false, None, None, false)
         };
-        let on_team_agent_computer = match harness_id {
+        let team_agent_computer = match harness_id {
             Some(harness_id) => self
                 .harnesses
                 .harness_team_agent(harness_id)
                 .await
                 .map_err(|error| AgentSessionError::Unknown(error.into()))?
-                .is_some(),
-            None => false,
+                .map(|agent| TeamAgentComputer { agent }),
+            None => None,
         };
         Ok(Some(BotFacts {
             has_agent: row.has_agent,
@@ -96,7 +98,7 @@ impl BotDirectory for PgBotDirectory {
             owner_user_id,
             owner_team_id,
             harness_id,
-            on_team_agent_computer,
+            team_agent_computer,
             managed_profile,
             selected_channels,
         }))

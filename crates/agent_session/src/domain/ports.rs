@@ -28,6 +28,29 @@ impl<T> AgentConnector for T where
 {
 }
 
+/// The agent teammate a harness is the computer of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamAgentComputer {
+    /// The teammate's account.
+    pub agent: MacroUserIdStr<'static>,
+}
+
+impl TeamAgentComputer {
+    /// Whether a session of `owner`'s may open as a bot `bot_owner` owns on
+    /// this computer: only the teammate's own, on its own coding agent. Its
+    /// sessions run as a user that can't read the teammate's files, which
+    /// the service binds such an agent only after macrod says.
+    #[must_use]
+    pub fn allows(
+        &self,
+        bot_owner: Option<&MacroUserIdStr<'static>>,
+        owner: &MacroUserIdStr<'_>,
+    ) -> bool {
+        bot_owner.is_some_and(|bot_owner| bot_owner.as_ref() == self.agent.as_ref())
+            && owner.as_ref() == self.agent.as_ref()
+    }
+}
+
 /// The facts about a bot that gate opening sessions for it.
 #[derive(Debug, Clone)]
 pub struct BotFacts {
@@ -46,9 +69,10 @@ pub struct BotFacts {
     pub owner_team_id: Option<Uuid>,
     /// The registered harness this bot's agent is bound to, when it is one.
     pub harness_id: Option<harness_id::HarnessId>,
-    /// Whether that harness is an agent teammate's computer. People message
-    /// the agent; no session is started there.
-    pub on_team_agent_computer: bool,
+    /// The agent teammate whose computer that harness is, when it is one.
+    /// People message the agent; the only sessions there are the teammate's
+    /// own, on its own coding agent ([`TeamAgentComputer::allows`]).
+    pub team_agent_computer: Option<TeamAgentComputer>,
     /// Runtime profile for a persisted agent. Fixed system bots have no
     /// persisted profile and use deployment defaults instead.
     pub managed_profile: Option<ManagedAgentProfile>,
@@ -250,8 +274,10 @@ pub async fn persona_for_owner<Bots: BotDirectory>(
         return Err(ManagedPersonaError::Forbidden);
     }
     // An agent teammate is a member people message: its computer runs no
-    // session but its own, whoever owns the persona bound there.
-    if facts.on_team_agent_computer {
+    // session but the teammate's own, on its own coding agent.
+    if let Some(computer) = &facts.team_agent_computer
+        && !computer.allows(facts.owner_user_id.as_ref(), &user)
+    {
         return Err(ManagedPersonaError::TeamAgentComputer);
     }
     if !facts.is_managed {

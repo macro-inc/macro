@@ -22,6 +22,8 @@ const DEFAULT_MODEL: &str = "default";
 
 /// The name a computer's agent gets when its buyer has no first name.
 const FALLBACK_NAME: &str = "Agent";
+/// The name a teammate's coding agent gets when the teammate has no first name.
+const TEAMMATE_FALLBACK_NAME: &str = "Coder";
 
 /// The computer an agent is created for.
 #[derive(Debug, Clone)]
@@ -41,11 +43,25 @@ pub enum DefaultAgentError {
     BuyerName(#[source] anyhow::Error),
 }
 
+/// An agent teammate's own coding agent on its computer.
+#[derive(Debug, Clone)]
+pub struct TeammateCoderRequest {
+    /// The teammate's account: it owns the agent and alone starts sessions on it.
+    pub agent: MacroUserIdStr<'static>,
+    pub harness_id: HarnessId,
+}
+
 /// Object-safe so `HostedHarnesses` stays one concrete type.
 pub trait DefaultAgents: Send + Sync + 'static {
     fn create(
         &self,
         request: DefaultAgentRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<DefaultAgent, DefaultAgentError>> + Send + '_>>;
+
+    /// The teammate's own coding agent, owned by the teammate's account.
+    fn create_for_teammate(
+        &self,
+        request: TeammateCoderRequest,
     ) -> Pin<Box<dyn Future<Output = Result<DefaultAgent, DefaultAgentError>> + Send + '_>>;
 
     /// Delete every agent bound to the harness of a computer going away, on
@@ -77,10 +93,28 @@ impl<Service, Assignments> BotDefaultAgents<Service, Assignments> {
 
 /// "<first name>'s Agent", or [`FALLBACK_NAME`] without a usable first name.
 fn agent_name(first_name: Option<&str>) -> String {
+    named(first_name, "Agent", FALLBACK_NAME)
+}
+
+/// "<first name>'s Coder", or [`TEAMMATE_FALLBACK_NAME`].
+fn coder_name(first_name: Option<&str>) -> String {
+    named(first_name, "Coder", TEAMMATE_FALLBACK_NAME)
+}
+
+fn named(first_name: Option<&str>, what: &str, fallback: &str) -> String {
     match first_name.map(str::trim) {
-        Some(first) if !first.is_empty() && first != "N/A" => format!("{first}'s Agent"),
-        _ => FALLBACK_NAME.to_owned(),
+        Some(first) if !first.is_empty() && first != "N/A" => format!("{first}'s {what}"),
+        _ => fallback.to_owned(),
     }
+}
+
+/// Who creates a computer's coding agent, for which team (none: its own),
+/// and what it is called.
+struct NewCodingAgent {
+    creator: MacroUserIdStr<'static>,
+    team_id: Option<Uuid>,
+    harness_id: HarnessId,
+    name: fn(Option<&str>) -> String,
 }
 
 impl<Service, Assignments> BotDefaultAgents<Service, Assignments>
@@ -90,7 +124,7 @@ where
 {
     async fn create_agent(
         &self,
-        request: DefaultAgentRequest,
+        request: NewCodingAgent,
     ) -> Result<DefaultAgent, DefaultAgentError> {
         let bound = self
             .assignments
@@ -101,16 +135,16 @@ where
             return Ok(DefaultAgent::AlreadyBound);
         }
 
-        let profile = get_user_names(&self.pool, &vec![request.buyer.as_ref().to_owned()])
+        let profile = get_user_names(&self.pool, &vec![request.creator.as_ref().to_owned()])
             .await
             .map_err(DefaultAgentError::BuyerName)?;
         let first_name = profile
             .first()
             .and_then(|profile| profile.first_name.as_deref());
-        let name = agent_name(first_name);
+        let name = (request.name)(first_name);
         let taken: HashSet<String> = self
             .bots
-            .list_agents(request.buyer.clone())
+            .list_agents(request.creator.clone())
             .await?
             .into_iter()
             .map(|agent| agent.bot.handle)
@@ -123,9 +157,9 @@ where
         let agent = self
             .bots
             .create_agent(
-                request.buyer,
+                request.creator,
                 CreateAgentRequest {
-                    team_id: Some(request.team_id),
+                    team_id: request.team_id,
                     harness_id: Some(request.harness_id),
                     name,
                     handle,
@@ -158,7 +192,26 @@ where
         &self,
         request: DefaultAgentRequest,
     ) -> Pin<Box<dyn Future<Output = Result<DefaultAgent, DefaultAgentError>> + Send + '_>> {
-        Box::pin(self.create_agent(request))
+        Box::pin(self.create_agent(NewCodingAgent {
+            creator: request.buyer,
+            team_id: Some(request.team_id),
+            harness_id: request.harness_id,
+            name: agent_name,
+        }))
+    }
+
+    fn create_for_teammate(
+        &self,
+        request: TeammateCoderRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<DefaultAgent, DefaultAgentError>> + Send + '_>> {
+        // No team: the teammate's own, which only it may start sessions on
+        // (agent_session's `TeamAgentComputer::allows`).
+        Box::pin(self.create_agent(NewCodingAgent {
+            creator: request.agent,
+            team_id: None,
+            harness_id: request.harness_id,
+            name: coder_name,
+        }))
     }
 
     fn delete_bound(

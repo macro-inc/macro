@@ -326,6 +326,7 @@ struct FakeHarnesses {
     fail_default_agent: std::sync::atomic::AtomicBool,
     default_agents: Mutex<Vec<(ComputerId, HarnessId)>>,
     delivered_agents: Mutex<Vec<(HarnessId, ComputerId, EnrollmentGeneration)>>,
+    teammate_coders: Mutex<Vec<(ComputerId, HarnessId, MacroUserIdStr<'static>)>>,
 }
 
 impl Harnesses for FakeHarnesses {
@@ -394,6 +395,21 @@ impl Harnesses for FakeHarnesses {
             agent_id: DEFAULT_AGENT,
         })
     }
+
+    async fn create_teammate_coder(
+        &self,
+        computer: &Computer,
+        harness_id: HarnessId,
+        agent: MacroUserIdStr<'static>,
+    ) -> Result<DefaultAgent, FakeError> {
+        self.teammate_coders
+            .lock()
+            .unwrap()
+            .push((computer.id, harness_id, agent));
+        Ok(DefaultAgent::Created {
+            agent_id: DEFAULT_AGENT,
+        })
+    }
 }
 
 async fn operator(
@@ -417,6 +433,13 @@ async fn operator(
 async fn paid_computer<Machines: crate::domain::ports::Fleets>(
     operator: &ComputerOperator<FakeRepo, Machines, FakeHarnesses, FixedClock, FakeSetupNotices>,
 ) -> ComputerId {
+    paid_computer_sized(operator, ComputerSize::Standard).await
+}
+
+async fn paid_computer_sized<Machines: crate::domain::ports::Fleets>(
+    operator: &ComputerOperator<FakeRepo, Machines, FakeHarnesses, FixedClock, FakeSetupNotices>,
+    size: ComputerSize,
+) -> ComputerId {
     let id = ComputerId::new_from_uuid(Uuid::from_u128(1));
     operator
         .repo
@@ -429,7 +452,7 @@ async fn paid_computer<Machines: crate::domain::ports::Fleets>(
                 )
                 .unwrap(),
                 name: ComputerName::try_new("Ada").unwrap(),
-                size: ComputerSize::Standard,
+                size,
                 resources: crate::domain::size::ComputerResources {
                     vcpus: crate::domain::size::Vcpus::new(4),
                     memory_gib: crate::domain::size::MemoryGib::new(8),
@@ -562,6 +585,82 @@ async fn the_first_connection_gives_the_team_a_default_agent_once() {
             .default_agent_id,
         Some(DEFAULT_AGENT)
     );
+}
+
+fn teammate() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from("macro|ada-agent@macro.com".to_owned()).unwrap()
+}
+
+#[tokio::test]
+async fn a_large_teammates_computer_gets_the_teammates_coder_once_its_sessions_are_isolated() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer_sized(&operator, ComputerSize::Large).await;
+    operator.repo.agents.lock().unwrap().insert(id, teammate());
+    operator.run_fleet_effects().await.unwrap();
+    operator.macrod_connected(HARNESS, true).await.unwrap();
+    assert!(
+        operator
+            .harnesses
+            .teammate_coders
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+
+    assert_eq!(
+        operator.macrod_isolates_sessions(HARNESS).await.unwrap(),
+        TeammateCoder::Bound
+    );
+    assert_eq!(
+        *operator.harnesses.teammate_coders.lock().unwrap(),
+        vec![(id, HARNESS, teammate())]
+    );
+    let ready = operator
+        .repo
+        .get(id)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_healthy()
+        .unwrap();
+    assert_eq!(ready.default_agent_id, Some(DEFAULT_AGENT));
+    // Every later connect finds it bound, and a deleted one isn't remade.
+    assert_eq!(
+        operator.macrod_isolates_sessions(HARNESS).await.unwrap(),
+        TeammateCoder::AlreadyBound
+    );
+    assert_eq!(operator.harnesses.teammate_coders.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_standard_teammates_computer_or_a_persons_gets_no_teammate_coder() {
+    let standard = operator(FakeFleet::default()).await;
+    let id = paid_computer(&standard).await;
+    standard.repo.agents.lock().unwrap().insert(id, teammate());
+    standard.run_fleet_effects().await.unwrap();
+    standard.macrod_connected(HARNESS, true).await.unwrap();
+    assert_eq!(
+        standard.macrod_isolates_sessions(HARNESS).await.unwrap(),
+        TeammateCoder::TooSmall
+    );
+
+    let person = operator(FakeFleet::default()).await;
+    paid_computer_sized(&person, ComputerSize::Large).await;
+    person.run_fleet_effects().await.unwrap();
+    person.macrod_connected(HARNESS, true).await.unwrap();
+    assert_eq!(
+        person.macrod_isolates_sessions(HARNESS).await.unwrap(),
+        TeammateCoder::NotATeammate
+    );
+    assert!(
+        standard
+            .harnesses
+            .teammate_coders
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(person.harnesses.teammate_coders.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

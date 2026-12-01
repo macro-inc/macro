@@ -379,13 +379,14 @@ where
             .map_err(|err| BotError::Repo(err.into()))?
             .ok_or_else(|| BotError::BadRequest("unknown harness".to_string()))?;
         // An agent teammate is reached by message, like any member; nothing
-        // else runs on its computer.
-        if self
+        // else runs on its computer but the teammate's own coding agent, which
+        // only the teammate starts sessions on.
+        if let Some(agent) = self
             .team_agents
             .harness_team_agent(harness_id)
             .await
             .map_err(|err| BotError::Repo(err.into()))?
-            .is_some()
+            && !matches!(owner, BotOwner::User { user_id } if user_id.as_str() == agent.as_ref())
         {
             return Err(BotError::AgentTeammateComputer);
         }

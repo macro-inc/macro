@@ -361,6 +361,53 @@ where
         Ok(outcome)
     }
 
+    /// macrod on `harness_id` starts its sessions as a user that can't read
+    /// the agent teammate's files. A teammate's computer with room for it
+    /// gets the teammate's own coding agent then, once.
+    #[tracing::instrument(skip(self), err, fields(outcome = tracing::field::Empty))]
+    pub async fn macrod_isolates_sessions(
+        &self,
+        harness_id: HarnessId,
+    ) -> Result<TeammateCoder, ComputerError> {
+        let outcome = self.teammate_coder(harness_id).await?;
+        let name: &'static str = outcome.into();
+        tracing::Span::current().record("outcome", name);
+        Ok(outcome)
+    }
+
+    async fn teammate_coder(&self, harness_id: HarnessId) -> Result<TeammateCoder, ComputerError> {
+        let Some(computer_id) = self.computer_of(harness_id).await? else {
+            return Ok(TeammateCoder::NotAComputer);
+        };
+        let computer = self.computer(computer_id).await?;
+        let Some(agent) = self.repo.agent_of(computer.id).await.map_err(internal)? else {
+            return Ok(TeammateCoder::NotATeammate);
+        };
+        if !computer.size.runs_teammate_coder() {
+            return Ok(TeammateCoder::TooSmall);
+        }
+        // Bots are soft-deleted: an agent the team since deleted is not made
+        // again on every connect.
+        if computer.default_agent_id.is_some() {
+            return Ok(TeammateCoder::AlreadyBound);
+        }
+        let outcome = self
+            .harnesses
+            .create_teammate_coder(&computer, harness_id, agent)
+            .await
+            .map_err(internal)?;
+        match outcome {
+            DefaultAgent::Created { agent_id } => {
+                self.repo
+                    .set_default_agent(computer.id, agent_id)
+                    .await
+                    .map_err(internal)?;
+                Ok(TeammateCoder::Bound)
+            }
+            DefaultAgent::AlreadyBound => Ok(TeammateCoder::AlreadyBound),
+        }
+    }
+
     /// Record a lost macrod connection for the guest harness.
     #[tracing::instrument(skip(self), err)]
     pub async fn macrod_disconnected(&self, harness_id: HarnessId) -> Result<(), ComputerError> {
@@ -382,6 +429,22 @@ where
             .into_healthy()
             .map_err(|_| ComputerError::NeedsAttention)
     }
+}
+
+/// What a teammate's macrod isolating its sessions did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum TeammateCoder {
+    /// The harness is not a computer's.
+    NotAComputer,
+    /// The computer runs no agent teammate.
+    NotATeammate,
+    /// The computer is too small to run coding sessions beside its teammate.
+    TooSmall,
+    /// The computer already has (or had) its coding agent.
+    AlreadyBound,
+    /// The teammate's coding agent now runs on the computer.
+    Bound,
 }
 
 /// What macrod connecting on a harness did.

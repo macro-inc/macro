@@ -2219,6 +2219,34 @@ async fn macrod_agents_require_a_registered_usable_harness(pool: PgPool) -> anyh
     Ok(())
 }
 
+/// The teammate's own coding agent is the one agent that runs on its
+/// computer: bound by the teammate, owned by it.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_teammate_binds_its_own_coder_to_its_computer(pool: PgPool) -> anyhow::Result<()> {
+    const AGENT: &str = "macro|agent@example.com";
+    insert_user(&pool, AGENT).await?;
+    let agent_computer = insert_harness(&pool, Some(AGENT), None).await?;
+    let service = BotServiceImpl::new(
+        PgBotsRepo::new(pool.clone()),
+        NoopMacroEventBroker,
+        TeamAgentHarnesses(vec![agent_computer]),
+    );
+
+    let coder = service
+        .create_agent(
+            user_id(AGENT),
+            macrod_agent_req("own-coder", Some(agent_computer)),
+        )
+        .await?;
+    assert_eq!(
+        coder.bot.owner,
+        Some(BotOwner::User {
+            user_id: AGENT.to_owned()
+        })
+    );
+    Ok(())
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn no_agent_is_bound_to_an_agent_teammates_computer(pool: PgPool) -> anyhow::Result<()> {
     insert_user(&pool, USER_OWNER).await?;

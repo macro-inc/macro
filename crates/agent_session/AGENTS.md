@@ -251,8 +251,10 @@ skips the turn before any model call; unset or unreadable, summaries run.
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md`
 
 - The activity route requires session view access, including for rows affecting other entities; its optional invocation filter stays scoped to the session.
-- No session opens for a bot bound to an agent teammate's computer
-  (`BotFacts::on_team_agent_computer`): `persona_for_owner` and a runtime's
-  external create refuse it with `TeamAgentComputer` (409).
+- On an agent teammate's computer (`BotFacts::team_agent_computer`) the only
+  sessions are the teammate's own, on a bot it owns (its coding agent, bound
+  once macrod's sessions run as another user): `persona_for_owner` and a
+  runtime's external create refuse anything else with `TeamAgentComputer`
+  (409; `TeamAgentComputer::allows`).
 - `RuntimeSessionLookup` resolves ACP ids for a supplied bot set, skipping archived sessions and flagging dormant ones; runtime wiring obtains assignments through the bots port.
 - Structured session activity additionally requires current access for CRM records, including acting-user bot credentials. Preserve the raw cursor when filtering denied rows; saved transcript text remains a received snapshot.

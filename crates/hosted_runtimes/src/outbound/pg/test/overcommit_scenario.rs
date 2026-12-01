@@ -356,6 +356,15 @@ impl Harnesses for NoHarnesses {
     ) -> Result<DefaultAgent, FakeStorage> {
         Err(FakeStorage)
     }
+
+    async fn create_teammate_coder(
+        &self,
+        _computer: &Computer,
+        _harness_id: HarnessId,
+        _agent: macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<DefaultAgent, FakeStorage> {
+        Err(FakeStorage)
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
