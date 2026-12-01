@@ -24,7 +24,9 @@ import type { PasswordTotpCode } from '@service-storage/generated/schemas/passwo
 import type { PasswordUsername } from '@service-storage/generated/schemas/passwordUsername';
 import type { PasswordVersion as VersionDto } from '@service-storage/generated/schemas/passwordVersion';
 import type { PasswordWriteItem } from '@service-storage/generated/schemas/passwordWriteItem';
+import { queryOptions } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
+import { passwordKeys } from './keys';
 import type {
   ImportBatchResult,
   ImportRequestFailure,
@@ -153,6 +155,18 @@ function importFailure(codes: readonly string[]): ImportRequestFailure {
  * session changes, so a request waiting on a session refresh is never replayed
  * for the next viewer.
  */
+/** The team's items, metadata only; the vault shares this cache entry. */
+export function passwordItemsQueryOptions(
+  scopeKey: string,
+  source: Pick<PasswordSource, 'list'>
+) {
+  return queryOptions({
+    queryKey: passwordKeys.items(scopeKey).queryKey,
+    queryFn: () => source.list(),
+    reconcile: 'id',
+  });
+}
+
 export type PasswordSourceScope = {
   isCurrent: () => boolean;
   signal: AbortSignal;
