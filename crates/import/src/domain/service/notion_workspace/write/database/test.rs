@@ -123,6 +123,7 @@ impl NotionApi for FakeNotion {
         }
         Ok(RowsPage {
             unread: 0,
+            cut: Vec::new(),
             rows: self.rows.clone(),
             next: if self.paginated && cursor.is_none() {
                 RowsNext::More {
