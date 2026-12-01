@@ -131,6 +131,7 @@ where
         }
 
         let plan = self.plan(&channel, &version).await?;
+        record_counts(&plan);
         if self.settle(&channel, &version, &plan).await? {
             return Ok(());
         }
@@ -181,7 +182,7 @@ where
     }
 
     /// Read the channel's computers and the rollout's updates and plan the
-    /// pass, recording where the computers stand on the channel's span.
+    /// pass.
     async fn plan(
         &self,
         channel: &ReleaseChannel,
@@ -197,17 +198,13 @@ where
             .rollout_attempts(&channel.name, version)
             .await
             .map_err(internal)?;
-        let plan = plan_rollout(channel, version, &computers, &attempts, self.clock.now());
-        let span = tracing::Span::current();
-        span.record("batch", plan.batch);
-        span.record("computers", plan.counts.computers);
-        span.record("applied", plan.counts.applied);
-        span.record("in_flight", plan.counts.in_flight);
-        span.record("waiting", plan.counts.waiting);
-        span.record("excluded", plan.counts.excluded);
-        span.record("deferred", plan.counts.deferred);
-        span.record("unstarted", plan.counts.unstarted);
-        Ok(plan)
+        Ok(plan_rollout(
+            channel,
+            version,
+            &computers,
+            &attempts,
+            self.clock.now(),
+        ))
     }
 
     /// Record what `plan` found applied, and halt the channel when it says
@@ -339,6 +336,20 @@ where
         }
         Ok(())
     }
+}
+
+/// Record where the channel's computers stand on its span, once per pass:
+/// for the release the pass rolls.
+fn record_counts(plan: &RolloutPlan) {
+    let span = tracing::Span::current();
+    span.record("batch", plan.batch);
+    span.record("computers", plan.counts.computers);
+    span.record("applied", plan.counts.applied);
+    span.record("in_flight", plan.counts.in_flight);
+    span.record("waiting", plan.counts.waiting);
+    span.record("excluded", plan.counts.excluded);
+    span.record("deferred", plan.counts.deferred);
+    span.record("unstarted", plan.counts.unstarted);
 }
 
 /// Record the channel's target and candidate on its span.
