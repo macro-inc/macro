@@ -17,14 +17,14 @@ fn at(hour: u32, minute: u32) -> DateTime<Utc> {
 
 async fn seed_definition(pool: &Pool<Postgres>, display_name: &str) -> Uuid {
     let def_id = macro_uuid::generate_uuid_v7();
-    sqlx::query(
+    sqlx::query!(
         r#"
         INSERT INTO property_definitions (id, display_name, data_type, is_multi_select, is_system)
         VALUES ($1, $2, 'BOOLEAN', false, true)
         "#,
+        def_id,
+        display_name,
     )
-    .bind(def_id)
-    .bind(display_name)
     .execute(pool)
     .await
     .expect("seed definition");
@@ -38,17 +38,17 @@ async fn seed_row(
     entity_type: &str,
     updated_at: DateTime<Utc>,
 ) {
-    sqlx::query(
+    sqlx::query!(
         r#"
         INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values, updated_at)
-        VALUES ($1, $2, $3::property_entity_type, $4, '{"type": "Boolean", "value": true}', $5)
+        VALUES ($1, $2, $3::text::property_entity_type, $4, '{"type": "Boolean", "value": true}', $5)
         "#,
+        macro_uuid::generate_uuid_v7(),
+        entity_id,
+        entity_type,
+        definition_id,
+        updated_at,
     )
-    .bind(macro_uuid::generate_uuid_v7())
-    .bind(entity_id)
-    .bind(entity_type)
-    .bind(definition_id)
-    .bind(updated_at)
     .execute(pool)
     .await
     .expect("seed entity property");
@@ -95,10 +95,12 @@ async fn an_entity_edited_out_of_the_window_moves_no_other_past_a_page(
 
     let first =
         get_entity_ids_with_properties(&pool, EntityType::Document, window(None), 2).await?;
-    sqlx::query("UPDATE entity_properties SET updated_at = $1 WHERE entity_id = 'doc-a'")
-        .bind(at(23, 50))
-        .execute(&pool)
-        .await?;
+    sqlx::query!(
+        "UPDATE entity_properties SET updated_at = $1 WHERE entity_id = 'doc-a'",
+        at(23, 50),
+    )
+    .execute(&pool)
+    .await?;
     let second = get_entity_ids_with_properties(
         &pool,
         EntityType::Document,
