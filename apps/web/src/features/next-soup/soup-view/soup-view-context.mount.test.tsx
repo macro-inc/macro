@@ -434,7 +434,17 @@ describe('Search results from the service', () => {
       createdAt: 1,
       updatedAt: 1,
     };
-    mocks.serviceRows = [message];
+    const task = {
+      type: 'document',
+      id: 'task-1',
+      name: 'budget',
+      subType: { type: 'task' },
+      fileType: 'md',
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    mocks.serviceRows = [message, task];
     const view = mountSearchView();
     view.initialize();
     // The lookup knows no channel yet; the service resolved `launch` itself.
@@ -443,10 +453,10 @@ describe('Search results from the service', () => {
     for (const typed of ['in:#launch budget', 'in:launch budget']) {
       view.setSearchText(typed);
       vi.advanceTimersByTime(400);
-      expect(
-        view.rows().map((row) => row.original.id),
-        typed
-      ).toContain('channel-launch:message-1');
+      const ids = view.rows().map((row) => row.original.id);
+      expect(ids, typed).toContain('channel-launch:message-1');
+      // `in:` still keeps the results to the kinds it reaches.
+      expect(ids, typed).not.toContain('task-1');
     }
   });
 });

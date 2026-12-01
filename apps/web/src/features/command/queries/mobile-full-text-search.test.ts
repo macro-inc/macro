@@ -183,8 +183,19 @@ it('keeps the channel messages the service found while the channel list is still
       createdAt: 1,
       updatedAt: 1,
     } as unknown as EntityData;
-    capture.serviceRows = [message];
+    const task = {
+      type: 'document',
+      id: 'task-1',
+      name: 'budget',
+      subType: { type: 'task' },
+      fileType: 'md',
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    } as unknown as EntityData;
+    capture.serviceRows = [message, task];
     // LOOKUP knows no channel yet; the service resolved `launch` itself.
+    // `in:` still keeps the results to the kinds it reaches.
     for (const typed of ['in:launch budget', 'in:#launch budget']) {
       const search = createMobileFullTextSearch(
         () => typed,
