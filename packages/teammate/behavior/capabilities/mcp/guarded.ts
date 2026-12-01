@@ -6,7 +6,13 @@
  */
 import { type Guard, refusal } from '../../agent/guard.ts';
 import type { McpCaps } from './config.ts';
-import { type CallLedger, capReached, counted, ownersDay } from './ledger.ts';
+import {
+  type CallLedger,
+  type Counts,
+  capReached,
+  counted,
+  ownersDay,
+} from './ledger.ts';
 
 /** The kinds of server there are. */
 export const serverKinds = ['app', 'custom'] as const;
@@ -78,14 +84,13 @@ export const admit = async (
   });
   if (guarded !== undefined) return { kind: 'refused', reason: guarded };
   const day = ownersDay(check.now, check.timeZone);
+  const refuse = (counts: Counts) =>
+    capReached(counts, check.caps, check.timeZone);
   try {
-    const capped = capReached(
-      await check.ledger.count(day, call.wake),
-      check.caps,
-      check.timeZone
-    );
+    const capped = call.count
+      ? await check.ledger.take(day, counted(check.now, call.wake), refuse)
+      : refuse(await check.ledger.count(day, call.wake));
     if (capped !== undefined) return { kind: 'refused', reason: capped };
-    if (call.count) await check.ledger.add(day, counted(check.now, call.wake));
   } catch {
     return { kind: 'unknown' };
   }

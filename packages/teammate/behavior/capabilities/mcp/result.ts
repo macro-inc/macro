@@ -4,11 +4,18 @@
 
 type Item = Readonly<Record<string, unknown>>;
 
-export type Kept = {
+/** What a call gives back: the shape `call` returns, whose JSON the limit is on. */
+export type Payload = {
+  readonly kind: 'ok';
+  readonly isError: boolean;
   readonly content: readonly Item[];
   readonly structuredContent: Item | undefined;
   readonly truncated: boolean;
-  /** The size of what is kept, as JSON. */
+};
+
+export type Kept = {
+  readonly payload: Payload;
+  /** The size of the payload, as JSON. */
   readonly bytes: number;
 };
 
@@ -30,47 +37,56 @@ const cutText = (item: Item, room: number): Item | undefined => {
 };
 
 /**
- * The content items that fit in `limit` bytes, in order: the first that
- * doesn't fit is cut if it is text, and the rest are dropped. Structured
- * content is kept only if it fits after them.
+ * The payload of a result, in at most `limit` bytes as JSON, its frame
+ * (the fields, the brackets, the commas) included. Content items are kept
+ * in order: the first that doesn't fit is cut if it is text, and the rest
+ * are dropped. Structured content is kept only if it fits after them.
  */
 export const keep = (
+  isError: boolean,
   content: readonly Item[],
   structuredContent: Item | undefined,
   limit: number
 ): Kept => {
+  const payload = (
+    items: readonly Item[],
+    structured: Item | undefined,
+    truncated: boolean
+  ): Payload => ({
+    kind: 'ok',
+    isError,
+    content: items,
+    structuredContent: structured,
+    truncated,
+  });
+  // The empty frame, with `truncated` at its longer spelling.
+  let used = size(payload([], undefined, false));
   const kept: Item[] = [];
-  let used = 0;
   let truncated = false;
   for (const item of content) {
-    const bytes = size(item);
+    const separator = kept.length === 0 ? 0 : 1;
+    const bytes = size(item) + separator;
     if (used + bytes <= limit) {
       kept.push(item);
       used += bytes;
       continue;
     }
     truncated = true;
-    const cut = cutText(item, limit - used);
+    const cut = cutText(item, limit - used - separator);
     if (cut !== undefined) {
       kept.push(cut);
-      used += size(cut);
+      used += size(cut) + separator;
     }
     break;
   }
-  if (structuredContent === undefined)
-    return { content: kept, structuredContent, truncated, bytes: used };
-  const structured = size(structuredContent);
-  if (!truncated && used + structured <= limit)
-    return {
-      content: kept,
-      structuredContent,
-      truncated,
-      bytes: used + structured,
-    };
-  return {
-    content: kept,
-    structuredContent: undefined,
-    truncated: true,
-    bytes: used,
-  };
+  const withStructured = payload(kept, structuredContent, truncated);
+  const whole =
+    structuredContent === undefined || truncated
+      ? undefined
+      : size(withStructured);
+  const final =
+    whole !== undefined && whole <= limit
+      ? withStructured
+      : payload(kept, undefined, truncated || structuredContent !== undefined);
+  return { payload: final, bytes: size(final) };
 };

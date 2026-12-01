@@ -422,16 +422,16 @@ export const base = (
   const serverName =
     (harness: string | undefined, apiKey: string) =>
     async (kind: string, key: string): Promise<string | undefined> => {
-      if (harness === undefined) return undefined;
+      // Not knowing is a throw: the gate refuses rather than guess.
+      if (harness === undefined) throw new Error('no agent harness address');
       const response = await fetch(`${harness}/${mcpRoutes.apps}`, {
         headers: { [keyHeader]: apiKey },
         signal: AbortSignal.timeout(serverNameTimeoutMs),
       });
-      if (!response.ok) return undefined;
-      const apps = Apps.safeParse(await response.json());
-      return apps.success
-        ? apps.data.find((app) => app.kind === kind && app.key === key)?.name
-        : undefined;
+      if (!response.ok)
+        throw new Error(`the harness answered ${response.status}`);
+      const apps = Apps.parse(await response.json());
+      return apps.find((app) => app.kind === kind && app.key === key)?.name;
     };
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
