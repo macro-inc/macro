@@ -80,3 +80,41 @@ async fn finishing_refuses_a_person_and_an_agent_of_another_team() {
     assert_eq!(journal.entries().len(), before);
     assert_eq!(service.list(receipt()).await.unwrap().agents.len(), 1);
 }
+
+/// A computer released mid-removal may redial before the seat goes; it gets
+/// no fresh key or repository token that would outlive the removal.
+#[tokio::test]
+async fn a_released_computer_enrolls_without_its_agent() {
+    let (service, journal) = service(true, FakeComputers::default());
+    service.create(receipt(), request()).await.unwrap();
+    let team_id: Uuid = TEAM.parse().unwrap();
+    let computer = ComputerId::new_from_uuid(COMPUTER);
+    service.computers.release(team_id, computer).await.unwrap();
+    let before = journal.entries().len();
+
+    let enrollment = service
+        .issue_enrollment(computer, EnrollmentGeneration::new(1))
+        .await
+        .unwrap();
+
+    assert!(enrollment.is_none());
+    assert_eq!(journal.entries().len(), before);
+}
+
+/// Without a seat, a team the agent has no computer on is not its team: a
+/// mistyped team id releases nothing.
+#[tokio::test]
+async fn finishing_a_seatless_agent_on_a_team_it_never_had_is_not_found() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    service.repository.remove_seat(&created.user_id).await.unwrap();
+    service.computers.links.lock().unwrap().clear();
+    let before = journal.entries().len();
+
+    assert!(matches!(
+        service.finish_removal(Uuid::nil(), &created.user_id).await,
+        Err(TeamAgentError::NotFound)
+    ));
+    assert_eq!(journal.entries().len(), before);
+}
+

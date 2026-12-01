@@ -13,8 +13,9 @@ use crate::domain::models::{
     MAX_NAME_CHARS, RepoToken, VoiceModel,
 };
 
-const ADMIN: &str = "macro|admin@example.com";
 mod finish_removal;
+
+const ADMIN: &str = "macro|admin@example.com";
 
 const TEAM: &str = "0193a1b2-0000-7000-8000-0000000000aa";
 const COMPUTER: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00c1);
@@ -292,6 +293,8 @@ struct FakeComputers {
     rollout_off: bool,
     /// (purchase key, computer, agent) links made by purchases.
     links: Arc<Mutex<Vec<(PurchaseKey, ComputerId, MacroUserIdStr<'static>)>>>,
+    /// Released: its state answers released from then on.
+    released: Arc<AtomicBool>,
 }
 
 impl Computers for FakeComputers {
@@ -358,6 +361,9 @@ impl Computers for FakeComputers {
     }
 
     async fn state(&self, _: Uuid, _: ComputerId) -> Result<ComputerState, TeamAgentError> {
+        if self.released.load(Ordering::SeqCst) {
+            return Ok(ComputerState::Released);
+        }
         Ok(if self.bought_before_online_reports {
             ComputerState::Ready
         } else {
@@ -374,6 +380,7 @@ impl Computers for FakeComputers {
 
     async fn release(&self, _: Uuid, _: ComputerId) -> Result<(), TeamAgentError> {
         self.journal.record("computer.release");
+        self.released.store(true, Ordering::SeqCst);
         Ok(())
     }
 

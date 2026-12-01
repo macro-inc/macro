@@ -103,10 +103,11 @@ pub trait TeamMembership: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 
-    /// [`Self::remove_agent`] with no admin's receipt, for taking back an
-    /// agent whose computer was released after failing its first start. An
-    /// agent no longer on
-    /// the team is success.
+    /// [`Self::remove_agent`] with no admin's receipt: taking back an agent
+    /// whose computer was released after failing its first start, or an
+    /// operator finishing a removal. `removed_by` is its inviter, or the
+    /// agent itself when its seat is already gone. An agent no longer on the
+    /// team is success.
     fn take_back_agent(
         &self,
         team_id: Uuid,
@@ -276,8 +277,9 @@ pub trait TeamAgentService: Send + Sync + 'static {
     /// Remove an agent: release its computer, revoke its keys and its
     /// connections, delete its mailbox and its repository, take it off the
     /// team and delete its seat, last. Its account and what it shared stay
-    /// (deactivated). Every step is idempotent and a failed one fails the
-    /// removal with the agent still listed, so removing it again finishes.
+    /// (deactivated). Every step is idempotent; a failed one but the
+    /// mailbox (best effort) fails the removal with the agent still listed,
+    /// so removing it again finishes.
     /// Not gated by the rollout, so an admin can always stop billing.
     fn delete(
         &self,

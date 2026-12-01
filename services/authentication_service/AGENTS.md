@@ -28,7 +28,8 @@ key issuance, and account merge/link flows.
   eligibility and subscription checkout, and Macro computer purchase and
   billing (the `hosted_runtimes` team and internal routers, mounted with a
   `ComputerService` built here), and agent teammates (`crates/team_agents`
-  at `/team_agents`, plus its internal enrollment route; computer-facing
+  at `/team_agents`, plus its internal enrollment and finish-removal
+  routes; computer-facing
   addresses come from `outbound/agent_addresses.rs`).
 - Not here: authorization/permission decisions on other entities →
   `crates/macro_authorization`; metered AI credits → `crates/ai_billing`;

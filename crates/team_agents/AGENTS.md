@@ -129,8 +129,11 @@ agent runtime reports the same way.
   /internal/team_agent_removal/{team_id}/{agent_user_id}` on
   authentication_service, `InternalOnly`) runs the same steps for operators,
   with or without a seat, to finish an agent a removal left half done; it
-  refuses an account that isn't an agent's and an agent seated on another
-  team. `Phase::Destroying` is a released computer's terminal phase, not a
+  refuses an account that isn't an agent's, an agent seated on another
+  team, and a seatless agent with no computer on that team (a mistyped team
+  id). A seatless agent is named as its own remover. Enrollment skips a
+  released computer, so one that redials mid-removal gets no fresh key or
+  repo. `Phase::Destroying` is a released computer's terminal phase, not a
   stuck one: check `hosted_runtime_effect` for a pending Destroy instead.
 
 ## Related
