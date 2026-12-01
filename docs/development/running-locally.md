@@ -320,7 +320,7 @@ absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
 - Every task is answered `ready` with an `emulated-token-<taskId>` token
   until an outcome is scripted for its site key:
   `PUT /_emulator/outcomes/{siteKey}` with `{"outcome": "..."}`.
-- The control API is at the `capsolver_emulator` port, `http://localhost:8483`
+- The control API is at the `capsolver_emulator` port, `http://localhost:8484`
   on the default instance and the window's port on a named one
   (`docker compose port capsolver_emulator 8080`). `GET /_emulator/tasks`
   lists what the harness sent. See the crate's `AGENTS.md`.

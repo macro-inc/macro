@@ -3,7 +3,10 @@ import {
   ADD_PINNED_PROPERTY_COMMAND,
   REMOVE_PINNED_PROPERTY_COMMAND,
 } from '@core/component/LexicalMarkdown/plugins/pinned-properties/pinnedPropertiesPlugin';
-import { resolvePinnedPropertyIds } from '@property/core/pinned-property-ids';
+import {
+  pinnedTogether,
+  resolvePinnedPropertyIds,
+} from '@property/core/pinned-property-ids';
 import type { Property } from '@property/types';
 import type { LexicalEditor } from 'lexical';
 import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
@@ -11,7 +14,9 @@ import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
 /** Observe and update the pins persisted in the collaborative document. */
 export function createPinnedProperties(
   editor: Accessor<LexicalEditor | undefined>,
-  defaultDefinitionIds: Accessor<readonly string[]> = () => []
+  defaultDefinitionIds: Accessor<readonly string[]> = () => [],
+  /** Start Date and Due Date pin and unpin together. */
+  pairsDates: Accessor<boolean> = () => false
 ) {
   const [ids, setIds] = createSignal<string[] | undefined>();
   createEffect(() => {
@@ -40,6 +45,12 @@ export function createPinnedProperties(
       propertyDefinitionId ??
       properties.find((property) => property.propertyId === id)
         ?.propertyDefinitionId;
+    const targets = pinnedTogether(
+      properties,
+      definitionId,
+      pairsDates(),
+      pin
+    ) ?? [{ propertyId: id, definitionId }];
     current.update(() => {
       const storedIds = $getStoredPinnedProperties();
       const selected = resolvePinnedPropertyIds(
@@ -58,15 +69,17 @@ export function createPinnedProperties(
           current.dispatchCommand(REMOVE_PINNED_PROPERTY_COMMAND, propertyId);
         }
       }
-      current.dispatchCommand(
-        pin ? ADD_PINNED_PROPERTY_COMMAND : REMOVE_PINNED_PROPERTY_COMMAND,
-        id
-      );
-      if (!pin && definitionId) {
+      for (const target of targets) {
         current.dispatchCommand(
-          REMOVE_PINNED_PROPERTY_COMMAND,
-          `pending:${definitionId}`
+          pin ? ADD_PINNED_PROPERTY_COMMAND : REMOVE_PINNED_PROPERTY_COMMAND,
+          target.propertyId
         );
+        if (!pin && target.definitionId) {
+          current.dispatchCommand(
+            REMOVE_PINNED_PROPERTY_COMMAND,
+            `pending:${target.definitionId}`
+          );
+        }
       }
     });
   };

@@ -36,7 +36,7 @@ CapSolver is never called.
 - A service reaches it through `OVERRIDE_CAPSOLVER_API_URL`
   (`macro_service_urls::CapsolverApiUrl`). On a local stack it listens on
   container port 8080 as `capsolver-emulator`, published on the instance's
-  `CapsolverEmulator` port (8483 on the default instance).
+  `CapsolverEmulator` port (8484 on the default instance).
 
 ## Start here
 

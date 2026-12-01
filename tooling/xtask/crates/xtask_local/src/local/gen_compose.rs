@@ -27,7 +27,8 @@ use super::computers::{Computers, Fleet};
 use super::instance::{Instance, Port};
 use super::inventory::{OPENBAO_IMAGE, RustService, services_for_mode};
 use super::{
-    Mode, capsolver_emulator, google_emulator, microsoft_emulator, model_emulator, repo_root,
+    Mode, agent_mailbox_fake_vendor, capsolver_emulator, google_emulator, microsoft_emulator,
+    model_emulator, repo_root,
 };
 
 #[cfg(test)]
@@ -91,6 +92,9 @@ pub struct Sidecars {
     /// The CapSolver emulator, in place of CapSolver. On when the stack is
     /// self-contained and the env names no real CapSolver key.
     pub capsolver_emulator: bool,
+    /// The fake deadsimple.email API, in place of the provider. On when the
+    /// stack is self-contained and the env names no real provider key.
+    pub agent_mailbox_fake_vendor: bool,
 }
 
 impl Sidecars {
@@ -104,6 +108,7 @@ impl Sidecars {
             outlook_emulator: microsoft_emulator::stands_in(mode, env),
             model_emulator: model_emulator::stands_in(mode, env),
             capsolver_emulator: capsolver_emulator::stands_in(mode, env),
+            agent_mailbox_fake_vendor: agent_mailbox_fake_vendor::stands_in(mode, env),
         }
     }
 }
@@ -240,6 +245,22 @@ pub fn generate(
                 command: Some(dct::Command::Args(capsolver_emulator::command())),
                 ports: dct::Ports::Short(vec![capsolver_emulator::published_port(instance)]),
                 networks: net_aliases(&[("services", &[capsolver_emulator::network_alias()])]),
+                ..Default::default()
+            }),
+        );
+    }
+    if sidecars.agent_mailbox_fake_vendor {
+        services.insert(
+            agent_mailbox_fake_vendor::SERVICE.to_string(),
+            Some(dct::Service {
+                image: Some(runtime_image.clone()),
+                volumes: mounts.iter().cloned().map(dct::Volumes::Simple).collect(),
+                command: Some(dct::Command::Args(agent_mailbox_fake_vendor::command())),
+                ports: dct::Ports::Short(vec![agent_mailbox_fake_vendor::published_port(instance)]),
+                networks: net_aliases(&[(
+                    "services",
+                    &[agent_mailbox_fake_vendor::network_alias()],
+                )]),
                 ..Default::default()
             }),
         );

@@ -8,6 +8,7 @@ fn local_binaries_are_unique_and_complete() {
     assert!(bins.contains(&"outlook_emulator"));
     assert!(bins.contains(&"model_emulator"));
     assert!(bins.contains(&"capsolver_emulator"));
+    assert!(bins.contains(&"agent_mailbox_fake_vendor"));
     assert!(bins.contains(&"whatsapp_session_service"));
     assert!(bins.contains(&"pubsub_workers"));
     assert!(bins.contains(&"seed_cli"));

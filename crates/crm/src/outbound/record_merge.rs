@@ -1329,6 +1329,7 @@ where
             CompaniesRepositoryImpl::fold_companies(&mut *tx, team, merge_id, &facts.state).await?;
         let details = json!({
             "merge_id": merge_id,
+            "record_type": targets.record_type().as_str(),
             "survivor_id": survivor,
             "merged_ids": targets.sources(),
             "choice": command.sharing_rules,
@@ -1419,6 +1420,7 @@ where
             CompaniesRepositoryImpl::fold_contacts(&mut *tx, team, merge_id, &facts.state).await?;
         let details = json!({
             "merge_id": merge_id,
+            "record_type": targets.record_type().as_str(),
             "survivor_id": survivor,
             "merged_ids": targets.sources(),
             "choice": command.sharing_rules,
@@ -1614,6 +1616,8 @@ where
 
 /// Notices through the notification service, one per member, from no one:
 /// what changed is the member's own rules, not something the admin shares.
+/// Each is filed under the team, the entity the inbox lists team notices
+/// under while the member belongs to it.
 pub struct SharingNotices<I>(pub Arc<I>);
 
 #[async_trait::async_trait]
@@ -1621,7 +1625,21 @@ impl<I: notification::domain::service::NotificationIngress>
     crate::domain::record_merge::service::MergeNotices for SharingNotices<I>
 {
     #[tracing::instrument(name = "crm.merge.sharing_notices", skip_all, fields(team_id = %team_id, merge_id = %merge_id, owners = owners.len(), failed = tracing::field::Empty))]
-    async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[String]) {
+    async fn sharing_rules_changed(
+        &self,
+        team_id: Uuid,
+        merge_id: Uuid,
+        record_type: MergeRecordType,
+        owners: &[String],
+    ) {
+        let reason = match record_type {
+            MergeRecordType::Company => {
+                model_notifications::CrmEmailSharingChangeReason::CompaniesMerged
+            }
+            MergeRecordType::Contact => {
+                model_notifications::CrmEmailSharingChangeReason::ContactsMerged
+            }
+        };
         let mut failed = 0usize;
         for owner in owners {
             let Ok(recipient) = macro_user_id::user_id::MacroUserIdStr::parse_from_str(owner)
@@ -1631,14 +1649,14 @@ impl<I: notification::domain::service::NotificationIngress>
                 continue;
             };
             let request = notification::domain::models::SendNotificationRequestBuilder {
-                notification_entity: model_entity::EntityType::User
-                    .with_entity_string(owner.clone()),
+                notification_entity: model_entity::EntityType::Team
+                    .with_entity_string(team_id.to_string()),
                 secondary_notification_entity: None,
                 sender_id: None,
                 recipient_ids: std::collections::HashSet::from([recipient]),
                 notification: model_notifications::CrmEmailSharingChangedMetadata {
                     team_id,
-                    reason: model_notifications::CrmEmailSharingChangeReason::CompaniesMerged,
+                    reason,
                 },
             }
             // One per member per merge, however often it is sent.
@@ -1734,13 +1752,23 @@ impl<F> std::fmt::Debug for FlaggedMerge<F> {
 impl<F: feature_flags::FeatureFlags + Send + Sync> crate::domain::record_merge::service::MergeGate
     for FlaggedMerge<F>
 {
-    #[tracing::instrument(name = "crm.merge.availability", skip_all)]
-    async fn enabled_for(&self, user: macro_user_id::user_id::MacroUserIdStr<'_>) -> bool {
+    #[tracing::instrument(name = "crm.merge.availability", skip_all, fields(outcome = tracing::field::Empty))]
+    async fn enabled_for(
+        &self,
+        user: macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> Result<bool, MergeError> {
+        let span = tracing::Span::current();
         match self.0.load(&user).await {
-            Ok(flags) => flags.is_enabled(crate::domain::record_merge::MERGE_FLAG),
+            Ok(flags) => {
+                let enabled = flags.is_enabled(crate::domain::record_merge::MERGE_FLAG);
+                span.record("outcome", if enabled { "on" } else { "off" });
+                Ok(enabled)
+            }
+            // An unread flag is not an off one: the caller tries again.
             Err(error) => {
+                span.record("outcome", "unknown");
                 tracing::warn!(error = ?error, "failed to load the merge flag");
-                false
+                Err(MergeError::AvailabilityUnknown)
             }
         }
     }

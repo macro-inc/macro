@@ -740,6 +740,8 @@ impl BootStubEnv {
         // The worker is opt-in and ships paused; an explicit env-file can enable it.
         env.insert("SLACK_IMPORT_ENABLED".into(), "false".into());
         env.insert("SLACK_IMPORT_CONCURRENCY".into(), "1".into());
+        env.insert("ENABLE_GEMINI_4_MODELS".into(), "false".into());
+        env.insert("GOOGLE_GEMINI_FRONTIER_API_KEY".into(), String::new());
         // connection_gateway config reads `REDIS_HOST` (a Redis URL, not a
         // hostname — see `redis::Client::open`).
         env.insert("REDIS_HOST".into(), "redis://redis:6379".into());
@@ -963,6 +965,12 @@ impl BootStubEnv {
         env.insert(
             super::capsolver_emulator::API_KEY_VAR.into(),
             super::capsolver_emulator::PLACEHOLDER_API_KEY.into(),
+        );
+        // email_service requires a deadsimple.email key; the placeholder is the
+        // fake vendor's, so a stack without a real key runs the fake.
+        env.insert(
+            super::agent_mailbox_fake_vendor::API_KEY_VAR.into(),
+            super::agent_mailbox_fake_vendor::FAKE_API_KEY.into(),
         );
         env.insert("MACROD_TELEMETRY_SIGNING_KEY".into(), String::new());
         env.insert("MACROD_TELEMETRY_SIGNING_KEY_ID".into(), String::new());
