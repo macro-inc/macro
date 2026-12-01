@@ -5,8 +5,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgSystemStatusRepo;
-use crate::domain::models::{StatusMessage, StatusUpdate, SystemStatus};
-use crate::domain::ports::SystemStatusRepo;
+use system_status_core::models::{StatusMessage, StatusUpdate, SystemStatus};
+use system_status_core::ports::SystemStatusRepo;
 
 fn update(status: SystemStatus, minutes_ago: i64) -> StatusUpdate {
     StatusUpdate {

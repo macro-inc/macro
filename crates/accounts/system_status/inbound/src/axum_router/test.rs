@@ -14,11 +14,11 @@ use rootcause::Report;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use crate::domain::{
+use crate::axum_router::{SystemStatusRouterState, system_status_router};
+use system_status_core::{
     fakes::{FakeBroadcaster, FakeRepo},
     service::SystemStatusServiceImpl,
 };
-use crate::inbound::axum_router::{SystemStatusRouterState, system_status_router};
 
 const STAFF_JWT: &str = "staff";
 const OUTSIDER_JWT: &str = "outsider";

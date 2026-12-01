@@ -41,6 +41,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`passwords/inbound`](passwords/inbound/AGENTS.md) (package `passwords_inbound`) | Part of `passwords`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`passwords/outbound`](passwords/outbound/AGENTS.md) (package `passwords_outbound`) | Part of `passwords`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`system_status`](system_status/AGENTS.md) | Platform status banner: Macro staff set the status (operational, degraded, major outage with a message) and every user sees a banner while it is not operational. |
+| [`system_status/core`](system_status/core/AGENTS.md) (package `system_status_core`) | Part of `system_status`: the domain: models, ports and services. No I/O. |
+| [`system_status/inbound`](system_status/inbound/AGENTS.md) (package `system_status_inbound`) | Part of `system_status`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`system_status/outbound`](system_status/outbound/AGENTS.md) (package `system_status_outbound`) | Part of `system_status`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`teams`](teams/AGENTS.md) | Part of account/workspace management — team membership, invites, roles, CRM/analytics settings, and the `macro.teams` lifecycle event producer that other features … |
 | [`teams/core`](teams/core/AGENTS.md) (package `teams_core`) | Part of `teams`: the domain: models, ports and services. No I/O. |
 | [`teams/inbound`](teams/inbound/AGENTS.md) (package `teams_inbound`) | Part of `teams`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

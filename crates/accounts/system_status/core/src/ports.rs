@@ -4,7 +4,7 @@ use std::future::Future;
 
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::models::{CurrentSystemStatus, StatusUpdate, SystemStatus, SystemStatusError};
+use crate::models::{CurrentSystemStatus, StatusUpdate, SystemStatus, SystemStatusError};
 
 /// Storage for status updates.
 pub trait SystemStatusRepo: Send + Sync + 'static {

@@ -4,8 +4,8 @@ use axum::{Json, extract::State};
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
 
 use super::{SystemStatusHistory, SystemStatusRouterState};
-use crate::domain::models::SystemStatusError;
-use crate::domain::ports::SystemStatusService;
+use crate::axum_router::SystemStatusApiError;
+use system_status_core::ports::SystemStatusService;
 
 /// Recent status updates, newest first, with who set each. Macro staff only.
 #[utoipa::path(
@@ -24,7 +24,7 @@ use crate::domain::ports::SystemStatusService;
 pub async fn handler<T: SystemStatusService, Auth: MacroAuthorizationService>(
     State(state): State<SystemStatusRouterState<T, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
-) -> Result<Json<SystemStatusHistory>, SystemStatusError> {
+) -> Result<Json<SystemStatusHistory>, SystemStatusApiError> {
     let caller = &authorization.authorization.user.macro_user_id;
     let updates = state.service.history(caller).await?;
     Ok(Json(SystemStatusHistory { updates }))

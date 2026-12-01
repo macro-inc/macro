@@ -4,8 +4,9 @@ use axum::{Json, extract::State};
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
 
 use super::SystemStatusRouterState;
-use crate::domain::models::{StatusUpdate, SystemStatus, SystemStatusError};
-use crate::domain::ports::SystemStatusService;
+use crate::axum_router::SystemStatusApiError;
+use system_status_core::models::{StatusUpdate, SystemStatus};
+use system_status_core::ports::SystemStatusService;
 
 /// Sets the status every user sees and pushes it to every open app. Macro
 /// staff only.
@@ -39,7 +40,7 @@ pub async fn handler<T: SystemStatusService, Auth: MacroAuthorizationService>(
     State(state): State<SystemStatusRouterState<T, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Json(status): Json<SystemStatus>,
-) -> Result<Json<StatusUpdate>, SystemStatusError> {
+) -> Result<Json<StatusUpdate>, SystemStatusApiError> {
     let caller = &authorization.authorization.user.macro_user_id;
     Ok(Json(state.service.set_status(caller, status).await?))
 }

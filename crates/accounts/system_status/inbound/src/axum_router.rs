@@ -24,25 +24,31 @@ use model_error_response::ErrorResponse;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::domain::{
+use system_status_core::{
     models::{StatusUpdate, SystemStatusError},
     ports::SystemStatusService,
 };
 
-impl IntoResponse for SystemStatusError {
+/// HTTP response mapping for system status use-case errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct SystemStatusApiError(#[from] SystemStatusError);
+
+impl IntoResponse for SystemStatusApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let Self(error) = self;
+        let status_code = match &error {
             SystemStatusError::Forbidden => StatusCode::FORBIDDEN,
             SystemStatusError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         if status_code.is_server_error() {
-            tracing::error!(error = ?self, "internal server error");
+            tracing::error!(error = ?error, "internal server error");
         }
 
         (
             status_code,
             Json(ErrorResponse {
-                message: self.to_string().into(),
+                message: error.to_string().into(),
             }),
         )
             .into_response()

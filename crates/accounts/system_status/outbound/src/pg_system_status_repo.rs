@@ -8,8 +8,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{StatusMessage, StatusUpdate, SystemStatus};
-use crate::domain::ports::SystemStatusRepo;
+use system_status_core::models::{StatusMessage, StatusUpdate, SystemStatus};
+use system_status_core::ports::SystemStatusRepo;
 
 const OPERATIONAL: &str = "operational";
 const DEGRADED: &str = "degraded";

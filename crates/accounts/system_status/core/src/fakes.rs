@@ -2,18 +2,21 @@
 
 use std::sync::Mutex;
 
-use crate::domain::{
+use crate::{
     models::{CurrentSystemStatus, StatusUpdate},
     ports::{StatusBroadcaster, SystemStatusRepo},
 };
 
+/// The error the fakes return when told to fail.
 #[derive(Debug, thiserror::Error)]
 #[error("fake failure")]
-pub(crate) struct FakeError;
+pub struct FakeError;
 
+/// A repository that keeps status updates in memory.
 #[derive(Default)]
-pub(crate) struct FakeRepo {
-    pub(crate) updates: Mutex<Vec<StatusUpdate>>,
+pub struct FakeRepo {
+    /// The stored updates, oldest first.
+    pub updates: Mutex<Vec<StatusUpdate>>,
 }
 
 impl SystemStatusRepo for FakeRepo {
@@ -41,10 +44,13 @@ impl SystemStatusRepo for FakeRepo {
     }
 }
 
+/// A broadcaster that records what it sends.
 #[derive(Default)]
-pub(crate) struct FakeBroadcaster {
-    pub(crate) fail: bool,
-    pub(crate) sent: Mutex<Vec<CurrentSystemStatus>>,
+pub struct FakeBroadcaster {
+    /// Fail every broadcast.
+    pub fail: bool,
+    /// The statuses broadcast so far.
+    pub sent: Mutex<Vec<CurrentSystemStatus>>,
 }
 
 impl StatusBroadcaster for FakeBroadcaster {

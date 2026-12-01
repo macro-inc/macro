@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use connection_gateway_client::ConnectionGatewayClient;
 
-use crate::domain::{models::CurrentSystemStatus, ports::StatusBroadcaster};
+use system_status_core::{models::CurrentSystemStatus, ports::StatusBroadcaster};
 
 /// The websocket message type clients listen for. Its data is a
 /// [`CurrentSystemStatus`].

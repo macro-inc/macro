@@ -4,8 +4,9 @@ use axum::{Json, extract::State};
 use macro_authorization::MacroAuthorizationService;
 
 use super::SystemStatusRouterState;
-use crate::domain::models::{CurrentSystemStatus, SystemStatusError};
-use crate::domain::ports::SystemStatusService;
+use crate::axum_router::SystemStatusApiError;
+use system_status_core::models::CurrentSystemStatus;
+use system_status_core::ports::SystemStatusService;
 
 /// The status every user sees. Public: the banner shows wherever the app
 /// runs, signed in or not.
@@ -22,6 +23,6 @@ use crate::domain::ports::SystemStatusService;
 #[tracing::instrument(skip_all, err)]
 pub async fn handler<T: SystemStatusService, Auth: MacroAuthorizationService>(
     State(state): State<SystemStatusRouterState<T, Auth>>,
-) -> Result<Json<CurrentSystemStatus>, SystemStatusError> {
+) -> Result<Json<CurrentSystemStatus>, SystemStatusApiError> {
     Ok(Json(state.service.current_status().await?))
 }

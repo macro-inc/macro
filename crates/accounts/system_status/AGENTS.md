@@ -18,10 +18,10 @@ remembers a dismissal by that id.
 
 ## Start here
 
-- `src/domain/models.rs`: `SystemStatus` (message only on non-operational
+- `core/src/models.rs`: `SystemStatus` (message only on non-operational
   variants, enforced again by the table's CHECK) and the wire shapes.
-- `src/domain/service.rs`: staff check, store, then best-effort broadcast.
-- `src/inbound/axum_router/set_status.rs`: the documented endpoint staff call.
+- `core/src/service.rs`: staff check, store, then best-effort broadcast.
+- `inbound/src/axum_router/set_status.rs`: the documented endpoint staff call.
 
 ## Scope
 
