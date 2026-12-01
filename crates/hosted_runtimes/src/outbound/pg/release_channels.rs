@@ -511,9 +511,11 @@ impl ReleaseChannels for PgReleaseChannels {
     ) -> PgResult<Vec<ChannelComputer>> {
         // Two statements, so a named channel's plan reads the
         // runtime_channel index; the default channel has most of the fleet.
-        // Held: a needs_operator hold not cleared (since it ended), or an
-        // update the update pass has not settled 30 minutes past its
-        // deadline (it expires one at the deadline; held since then).
+        // Held: a needs_operator hold not cleared, or an update the update
+        // pass has not settled 30 minutes past its deadline (it expires one
+        // at the deadline; held since then). A stuck update that later
+        // settles as needs_operator keeps the time it was first held, so one
+        // incident pages once.
         let rows = if is_default {
             // The fleet-wide read's cost estimate crosses the JIT threshold,
             // and compiling it costs ten times the read itself.
@@ -531,7 +533,7 @@ impl ReleaseChannels for PgReleaseChannels {
                         AND host.endpoint IS NOT NULL) AS "ready!",
                        (
                            SELECT max(CASE WHEN held.outcome = 'needs_operator'
-                                           THEN COALESCE(held.finished_at, held.deadline_at)
+                                           THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
                                            ELSE held.deadline_at + interval '30 minutes' END)
                            FROM agent_runtime_update held
                            WHERE held.computer_id = computer.id
@@ -561,7 +563,7 @@ impl ReleaseChannels for PgReleaseChannels {
                         AND host.endpoint IS NOT NULL) AS "ready!",
                        (
                            SELECT max(CASE WHEN held.outcome = 'needs_operator'
-                                           THEN COALESCE(held.finished_at, held.deadline_at)
+                                           THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
                                            ELSE held.deadline_at + interval '30 minutes' END)
                            FROM agent_runtime_update held
                            WHERE held.computer_id = computer.id
@@ -652,8 +654,15 @@ impl ReleaseChannels for PgReleaseChannels {
                     JOIN hosted_runtime computer ON computer.id = held.computer_id
                     WHERE computer.agent_user_id IS NOT NULL
                       AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
+                      AND computer.state->'phase'->>'phase' <> 'destroying'
+                      AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)
+                      -- A member of this rollout, as the planner counts one.
+                      AND (computer.runtime_version IS DISTINCT FROM $2
+                           OR EXISTS (SELECT 1 FROM agent_runtime_update attempt
+                                      WHERE attempt.computer_id = computer.id
+                                        AND attempt.channel = $1 AND attempt.release_version = $2))
                       AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL
-                            AND COALESCE(held.finished_at, held.deadline_at)
+                            AND LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
                                 > COALESCE($4::timestamptz, '-infinity'))
                            OR (held.outcome IS NULL
                                AND held.deadline_at < now() - interval '30 minutes'
@@ -705,8 +714,15 @@ impl ReleaseChannels for PgReleaseChannels {
                     SELECT 1 FROM agent_runtime_update held
                     JOIN hosted_runtime computer ON computer.id = held.computer_id
                     WHERE computer.runtime_channel = $1 AND computer.agent_user_id IS NOT NULL
+                      AND computer.state->'phase'->>'phase' <> 'destroying'
+                      AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)
+                      -- A member of this rollout, as the planner counts one.
+                      AND (computer.runtime_version IS DISTINCT FROM $2
+                           OR EXISTS (SELECT 1 FROM agent_runtime_update attempt
+                                      WHERE attempt.computer_id = computer.id
+                                        AND attempt.channel = $1 AND attempt.release_version = $2))
                       AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL
-                            AND COALESCE(held.finished_at, held.deadline_at)
+                            AND LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
                                 > COALESCE($4::timestamptz, '-infinity'))
                            OR (held.outcome IS NULL
                                AND held.deadline_at < now() - interval '30 minutes'

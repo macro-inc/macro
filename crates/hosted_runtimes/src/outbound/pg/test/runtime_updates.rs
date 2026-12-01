@@ -621,8 +621,10 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     let stuck = channels.channel_computers(&stable, true).await.unwrap()[0].held_since;
     assert!(stuck.is_some_and(|since| since < chrono::Utc::now()));
     settle(&repo, microvm, first, RuntimeUpdateOutcome::NeedsOperator).await;
+    // Settled as needs_operator, it is still the hold that began when it
+    // got stuck.
     let held_since = channels.channel_computers(&stable, true).await.unwrap()[0].held_since;
-    assert!(held_since > stuck);
+    assert_eq!(held_since, stuck);
     // A hold is work for the steady-state check until the channel resumes
     // after it.
     assert!(
@@ -776,4 +778,98 @@ async fn a_deferred_refusal_is_marked_on_its_update(pool: PgPool) {
     assert_eq!(attempts[0].outcome, Some(RuntimeUpdateOutcome::Refused));
     assert!(attempts[0].deferred);
     assert!(attempts[0].finished_at.is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stuck_update_that_later_needs_an_operator_stays_one_hold(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    repo.request_rollout_updates(&scope("stable", true), 1, 4, &[start(computer, 1)])
+        .await
+        .unwrap();
+    // Unsettled 31 minutes past its deadline: held since a minute ago, which
+    // paused the channel; the operator then resumed it.
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET deadline_at = now() - interval '31 minutes' WHERE computer_id = $1",
+        computer.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let stuck = channels.channel_computers(&stable, true).await.unwrap()[0].held_since;
+    let resumed_at = chrono::Utc::now();
+    assert!(stuck.is_some_and(|since| since < resumed_at));
+
+    // Settlement gives up on it after the resume: the same incident. The
+    // computer is on the release otherwise, so the hold is the only work.
+    channels
+        .record_runtime_version(computer, &release)
+        .await
+        .unwrap();
+    settle(
+        &repo,
+        microvm,
+        computer,
+        RuntimeUpdateOutcome::NeedsOperator,
+    )
+    .await;
+
+    assert_eq!(
+        channels.channel_computers(&stable, true).await.unwrap()[0].held_since,
+        stuck
+    );
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, Some(resumed_at))
+            .await
+            .unwrap()
+    );
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None)
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_hold_on_a_computer_outside_the_rollout_is_no_work(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let (computer, _) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    // On the release already, with a stuck update the CLI recorded: the
+    // planner does not count it a member of the rollout, so it never halts.
+    channels
+        .record_runtime_version(computer, &release)
+        .await
+        .unwrap();
+    repo.request_runtime_update(computer, &bundle(&"c".repeat(40)))
+        .await
+        .unwrap()
+        .unwrap();
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET deadline_at = now() - interval '31 minutes' WHERE computer_id = $1",
+        computer.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, None)
+            .await
+            .unwrap()
+    );
 }
