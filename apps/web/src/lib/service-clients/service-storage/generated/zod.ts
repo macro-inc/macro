@@ -17330,6 +17330,53 @@ export const updateCrmPipelinePermissionsResponse = zod.object({
 });
 
 /**
+ * For anyone who can view the pipeline: a team member without CRM access
+sees which record each row is, though the records still don't open for
+them. A record the pipeline doesn't reference, or that the viewer's team
+membership wouldn't show, is left out.
+ * @summary Name the companies or contacts a pipeline's rows reference.
+ */
+export const previewCrmPipelineRecordsParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const previewCrmPipelineRecordsBody = zod
+  .object({
+    recordIds: zod.array(zod.uuid()).describe('Record ids, at most 100.'),
+  })
+  .describe("The companies or contacts whose names a pipeline's rows need.");
+
+export const previewCrmPipelineRecordsResponse = zod
+  .object({
+    records: zod
+      .array(
+        zod
+          .object({
+            detail: zod
+              .string()
+              .nullish()
+              .describe(
+                "A company's primary domain, or a contact's email address."
+              ),
+            id: zod.uuid().describe('The CRM company or contact id.'),
+            name: zod
+              .string()
+              .nullish()
+              .describe(
+                'Its display name; `None` when the viewer cannot see the record.'
+              ),
+          })
+          .describe('The company or contact an entry tracks.')
+      )
+      .describe(
+        'Named records, in no particular order; any other requested id is left out.'
+      ),
+  })
+  .describe(
+    "The requested records this pipeline's rows reference that its viewer may see."
+  );
+
+/**
  * @summary Read pipeline records through pipeline access.
  */
 export const getCrmPipelineRowsParams = zod.object({

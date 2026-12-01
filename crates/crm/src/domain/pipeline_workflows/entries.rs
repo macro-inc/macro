@@ -9,10 +9,12 @@ use models_properties::service::property_value::PropertyValue;
 use uuid::Uuid;
 
 use super::{
-    FieldKind, FieldValue, OptionCounts, PipelineEntryView, PipelineField, PipelineOverview,
-    PipelineRecord, fields,
+    FieldKind, FieldValue, OptionCounts, PipelineEntryView, PipelineField, PipelineOverview, fields,
 };
-use crate::domain::pipelines::Pipeline;
+use crate::domain::pipelines::{
+    Pipeline,
+    records::{PipelineRecord, record_id},
+};
 
 /// Resolve denominations by stable field identities, including renamed amounts.
 pub(super) fn currencies(
@@ -38,16 +40,6 @@ pub(super) fn currencies(
             Some((amount.name.clone(), code))
         })
         .collect()
-}
-
-/// The record a primary cell references.
-pub(super) fn record_id(cell: Option<&PropertyValue>) -> Option<Uuid> {
-    match cell {
-        Some(PropertyValue::EntityRef(references)) => references
-            .first()
-            .and_then(|reference| reference.entity_id.parse().ok()),
-        _ => None,
-    }
 }
 
 /// The filled-in fields of `cells`, other than the record, in column order.

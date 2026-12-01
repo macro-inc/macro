@@ -155,6 +155,8 @@ import type { PairingDetails } from './generated/schemas/pairingDetails';
 import type { PatchChannelRequest } from './generated/schemas/patchChannelRequest';
 import type { PatchHarnessRequest } from './generated/schemas/patchHarnessRequest';
 import type { PinRequest } from './generated/schemas/pinRequest';
+import type { PipelineRecordPreviews } from './generated/schemas/pipelineRecordPreviews';
+import type { PipelineRecordPreviewsRequest } from './generated/schemas/pipelineRecordPreviewsRequest';
 import type { PostGroupedSoupAstGroupPageRequest } from './generated/schemas/postGroupedSoupAstGroupPageRequest';
 import type { PostGroupedSoupAstInitialRequest } from './generated/schemas/postGroupedSoupAstInitialRequest';
 import type { PostGroupedSoupAstRequest } from './generated/schemas/postGroupedSoupAstRequest';
@@ -552,6 +554,15 @@ export const storageServiceClient = {
     dssFetch<StorageRows>(`/crm/pipelines/${id}/rows`, {
       method: 'POST',
       body: JSON.stringify(request),
+    }),
+  /** Names of the records a pipeline's rows reference, through the pipeline's own access. */
+  previewCrmPipelineRecords: (
+    id: string,
+    body: PipelineRecordPreviewsRequest
+  ) =>
+    dssFetch<PipelineRecordPreviews>(`/crm/pipelines/${id}/previews`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
   applyCrmPipelineOps: (
     id: string,

@@ -278,11 +278,11 @@ export function CrmWorkspaceView(props: {
     return true;
   };
   // Touch shows records in their own split, as the lists do.
+  // A member denied CRM access gets the record's access-denied state.
   const openPipelineRecord = (record: {
     type: 'company' | 'contact';
     id: string;
   }) => {
-    if (accessState() === 'denied') return;
     if (inlinePreviewLayout()) showRecord({ ...record, name: '' });
     else openWithSplit(record, { activate: true });
   };

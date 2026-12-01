@@ -31,9 +31,9 @@ use uuid::Uuid;
 use crate::domain::{
     pipeline_workflows::{
         FieldInput, FieldKind, FieldValue, NewField, NewFieldKind, PipelineEntryView,
-        PipelineField, PipelineOverview, PipelineRecord, PipelineWorkflowService, WorkflowError,
+        PipelineField, PipelineOverview, PipelineWorkflowService, WorkflowError,
     },
-    pipelines::{PipelineError, PipelineRecordType, PipelineSharing},
+    pipelines::{PipelineError, PipelineRecordType, PipelineSharing, records::PipelineRecord},
 };
 
 pub use add_to_pipeline::{AddToPipeline, AddToPipelineResponse};

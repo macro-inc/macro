@@ -18181,6 +18181,44 @@ export type PipelineImportResponse = {
 };
 
 /**
+ * The company or contact an entry tracks.
+ */
+export type PipelineRecord = {
+    /**
+     * A company's primary domain, or a contact's email address.
+     */
+    detail?: string | null;
+    /**
+     * The CRM company or contact id.
+     */
+    id: string;
+    /**
+     * Its display name; `None` when the viewer cannot see the record.
+     */
+    name?: string | null;
+};
+
+/**
+ * The requested records this pipeline's rows reference that its viewer may see.
+ */
+export type PipelineRecordPreviews = {
+    /**
+     * Named records, in no particular order; any other requested id is left out.
+     */
+    records: Array<PipelineRecord>;
+};
+
+/**
+ * The companies or contacts whose names a pipeline's rows need.
+ */
+export type PipelineRecordPreviewsRequest = {
+    /**
+     * Record ids, at most 100.
+     */
+    recordIds: Array<string>;
+};
+
+/**
  * Which CRM entity each row references. Fixed when a pipeline is created.
  */
 export type PipelineRecordType = 'company' | 'contact';
@@ -30748,6 +30786,28 @@ export type UpdateCrmPipelinePermissionsResponses = {
 };
 
 export type UpdateCrmPipelinePermissionsResponse = UpdateCrmPipelinePermissionsResponses[keyof UpdateCrmPipelinePermissionsResponses];
+
+export type PreviewCrmPipelineRecordsData = {
+    body: PipelineRecordPreviewsRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/previews';
+};
+
+export type PreviewCrmPipelineRecordsErrors = {
+    /**
+     * More than 100 ids
+     */
+    400: unknown;
+};
+
+export type PreviewCrmPipelineRecordsResponses = {
+    200: PipelineRecordPreviews;
+};
+
+export type PreviewCrmPipelineRecordsResponse = PreviewCrmPipelineRecordsResponses[keyof PreviewCrmPipelineRecordsResponses];
 
 export type GetCrmPipelineRowsData = {
     body?: never;

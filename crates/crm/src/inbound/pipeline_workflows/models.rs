@@ -14,9 +14,9 @@ use crate::domain::{
     pipeline_workflows::{
         FieldChange, FieldInput, FieldKind, FieldValue, FoundEntries, NewField, NewFieldKind,
         NewPipeline, OptionCounts, PipelineEntryView, PipelineField, PipelineOverview,
-        PipelineRecord, RecordEntries, UpdatedEntry,
+        RecordEntries, UpdatedEntry,
     },
-    pipelines::{AccessiblePipeline, PipelineRecordType, PipelineSharing},
+    pipelines::{AccessiblePipeline, PipelineRecordType, PipelineSharing, records::PipelineRecord},
 };
 
 /// A field and the text to write into it or match it against. Leave out both
