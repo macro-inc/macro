@@ -21635,6 +21635,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "rootcause",
+ "serde",
  "sqlx",
  "thiserror 2.0.18",
  "tracing",

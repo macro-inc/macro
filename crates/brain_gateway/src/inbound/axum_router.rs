@@ -31,6 +31,10 @@ pub const MAIN_LOOP_HEADER: &str = "x-macro-agent-loop";
 /// The header carrying the brain's id for the wake or turn, kept as the
 /// usage journal's run.
 pub const INVOCATION_HEADER: &str = "x-macro-invocation";
+
+/// The header naming the wake a call belongs to (the vault's wake id), which
+/// the spending cap lets finish at a limit.
+pub const WAKE_HEADER: &str = "x-macro-agent-session-id";
 const MAIN_LOOP: &str = "main";
 /// The largest request body taken.
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
@@ -188,6 +192,11 @@ where
                 .map(|bearer| bearer.token().to_owned()),
             main_loop: main_loop(&parts.headers),
             invocation,
+            wake: parts
+                .headers
+                .get(WAKE_HEADER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| uuid::Uuid::parse_str(value.trim()).ok()),
             body,
         };
         gateway.call(request, &span).await
@@ -278,6 +287,7 @@ fn openai_error_type(kind: RejectionKind) -> &'static str {
         RejectionKind::Forbidden => "permission_error",
         RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "invalid_request_error",
         RejectionKind::UnsupportedEndpoint => "not_found_error",
+        RejectionKind::BudgetReached => "rate_limit_error",
         RejectionKind::AgentHeld
         | RejectionKind::Unavailable
         | RejectionKind::UpstreamUnreachable => "service_unavailable",
@@ -292,6 +302,7 @@ fn google_status(kind: RejectionKind) -> &'static str {
         RejectionKind::Forbidden => "PERMISSION_DENIED",
         RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "INVALID_ARGUMENT",
         RejectionKind::UnsupportedEndpoint => "NOT_FOUND",
+        RejectionKind::BudgetReached => "RESOURCE_EXHAUSTED",
         RejectionKind::AgentHeld
         | RejectionKind::Unavailable
         | RejectionKind::UpstreamUnreachable => "UNAVAILABLE",

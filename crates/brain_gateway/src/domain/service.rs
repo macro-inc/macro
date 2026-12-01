@@ -11,7 +11,10 @@ use tracing::{Instrument, Span};
 use super::metering::UsageMeter;
 use super::models::BrainModel;
 use super::notices;
-use super::ports::{BrainCallers, CallerRefusal, ProviderCall, ProviderWire, ScreenNotices};
+use super::ports::{
+    BrainCallers, CallerRefusal, NoSpendingCap, ProviderCall, ProviderWire, ScreenNotices,
+    SpendingCap,
+};
 use super::rejection::Rejection;
 use super::request::{self, Target};
 use super::stream::{self, CallerBody, Carried};
@@ -27,6 +30,9 @@ pub struct BrainRequest {
     /// The brain's own id for the wake or turn (`x-macro-invocation`), which
     /// the usage journal keeps as the call's run.
     pub invocation: Option<uuid::Uuid>,
+    /// The wake the call belongs to (`x-macro-agent-session-id`), which the
+    /// spending cap lets finish at a limit.
+    pub wake: Option<uuid::Uuid>,
     /// The JSON body.
     pub body: Bytes,
 }
@@ -51,6 +57,8 @@ pub struct BrainGateway<Wire, Callers, Notices: ScreenNotices> {
     callers: Callers,
     notices: Arc<Notices>,
     recorder: Arc<dyn UsageRecorder>,
+    /// The monthly spending cap every call is checked against.
+    cap: Arc<dyn SpendingCap>,
     /// Where stream pumps and journal writes run; shutdown waits for it.
     tasks: tokio_util::task::TaskTracker,
 }
@@ -74,8 +82,15 @@ where
             callers,
             notices,
             recorder,
+            cap: Arc::new(NoSpendingCap),
             tasks,
         }
+    }
+
+    /// Check every call against `cap` before it is forwarded.
+    pub fn with_cap(mut self, cap: Arc<dyn SpendingCap>) -> Self {
+        self.cap = cap;
+        self
     }
 
     /// The provider this gateway forwards to.
@@ -91,12 +106,14 @@ where
             key,
             main_loop,
             invocation,
+            wake,
             body,
         } = request;
         let key = key.ok_or(Rejection::from(CallerRefusal::Unauthenticated))?;
         let caller = self.callers.authorize(&key).await?;
         span.record("agent.user.id", caller.telemetry_id.as_str());
         span.record("agent.team.id", tracing::field::display(caller.team_id));
+        self.cap.check(&caller, wake.or(invocation)).await?;
 
         let mut checked =
             request::check(&target, &body, |model: BrainModel| self.wire.serves(model))?;

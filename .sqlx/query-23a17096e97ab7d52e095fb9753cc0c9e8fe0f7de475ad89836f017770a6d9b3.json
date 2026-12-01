@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    INSERT INTO teammate_budget (agent_user_id, monthly_limit_minor, currency)\n                    VALUES ($1, $2, $3)\n                    ON CONFLICT (agent_user_id) DO UPDATE\n                    SET monthly_limit_minor = EXCLUDED.monthly_limit_minor,\n                        currency = EXCLUDED.currency,\n                        updated_at = now()\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23a17096e97ab7d52e095fb9753cc0c9e8fe0f7de475ad89836f017770a6d9b3"
+}

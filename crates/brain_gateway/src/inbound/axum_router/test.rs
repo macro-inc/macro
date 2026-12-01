@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::domain::models::BrainCaller;
-use crate::domain::ports::{CallerRefusal, ClaimedNotice};
+use crate::domain::ports::{CallerRefusal, CapRefusal, ClaimedNotice, NoSpendingCap, SpendingCap};
 use crate::outbound::openai::OpenaiWire;
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
@@ -308,6 +308,15 @@ struct Rig {
 }
 
 async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) -> Rig {
+    capped_rig(answer, refusal, pending, Arc::new(NoSpendingCap)).await
+}
+
+async fn capped_rig(
+    answer: Answer,
+    refusal: Option<CallerRefusal>,
+    pending: Vec<u32>,
+    cap: Arc<dyn SpendingCap>,
+) -> Rig {
     let (url, seen) = fake_openai(answer).await;
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals_sender, finals) = tokio::sync::mpsc::unbounded_channel();
@@ -330,7 +339,8 @@ async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) 
             tracking: tracking.clone(),
         }),
         tokio_util::task::TaskTracker::new(),
-    );
+    )
+    .with_cap(cap);
     Rig {
         router: openai_router(gateway),
         seen,
@@ -799,6 +809,14 @@ struct GeminiRig {
 }
 
 async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig {
+    capped_gemini_rig(gemini_4_key, pending, Arc::new(NoSpendingCap)).await
+}
+
+async fn capped_gemini_rig(
+    gemini_4_key: Option<&str>,
+    pending: Vec<u32>,
+    cap: Arc<dyn SpendingCap>,
+) -> GeminiRig {
     let (url, seen) = fake_gemini().await;
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals, _) = tokio::sync::mpsc::unbounded_channel();
@@ -824,7 +842,8 @@ async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig 
             }),
         }),
         tokio_util::task::TaskTracker::new(),
-    );
+    )
+    .with_cap(cap);
     GeminiRig {
         router: google_router(gateway),
         seen,
@@ -1072,4 +1091,118 @@ async fn neons_refusals_keep_googles_words_inside_macro() {
     assert_eq!(hydrogen.status(), StatusCode::TOO_MANY_REQUESTS);
     let (_, error) = error_of(hydrogen).await;
     assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED");
+}
+
+/// The month's limit is reached: only the wake that was running then goes
+/// on. Records the wakes it was asked about.
+#[derive(Default)]
+struct ReachedCap {
+    asked: Mutex<Vec<Option<uuid::Uuid>>>,
+}
+
+/// The wake that was running when the limit was reached.
+const FINISHING: &str = "0193a1b2-0000-7000-8000-0000000000f1";
+
+impl SpendingCap for ReachedCap {
+    fn check<'a>(
+        &'a self,
+        caller: &'a BrainCaller,
+        wake: Option<uuid::Uuid>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), CapRefusal>> + Send + 'a>> {
+        assert_eq!(caller.agent, agent());
+        self.asked.lock().unwrap().push(wake);
+        let finishing = wake == Some(uuid::Uuid::parse_str(FINISHING).unwrap());
+        Box::pin(async move {
+            if finishing {
+                Ok(())
+            } else {
+                Err(CapRefusal::Reached)
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn at_the_spending_limit_an_openai_call_is_refused_unless_its_wake_is_finishing() {
+    let cap = Arc::new(ReachedCap::default());
+    let rig = capped_rig(Answer::Normal, None, Vec::new(), cap.clone()).await;
+
+    let refused = rig
+        .router
+        .clone()
+        .oneshot(request(streaming_body()))
+        .await
+        .unwrap();
+    let (status, body) = error_of(refused).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["error"]["type"], "rate_limit_error");
+    assert_eq!(body["error"]["code"], "budget_reached");
+    assert!(rig.seen.lock().unwrap().is_empty());
+
+    let finishing = rig
+        .router
+        .clone()
+        .oneshot(
+            post()
+                .header(WAKE_HEADER, FINISHING)
+                .body(Body::from(streaming_body().to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(finishing.status(), StatusCode::OK);
+    assert_eq!(rig.seen.lock().unwrap().len(), 1);
+    assert_eq!(
+        *cap.asked.lock().unwrap(),
+        vec![None, Some(uuid::Uuid::parse_str(FINISHING).unwrap())]
+    );
+}
+
+#[tokio::test]
+async fn at_the_spending_limit_a_gemini_call_is_refused_unless_its_wake_is_finishing() {
+    let cap = Arc::new(ReachedCap::default());
+    let rig = capped_gemini_rig(Some("gemini-4-key"), Vec::new(), cap.clone()).await;
+    let path = "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse";
+
+    let refused = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(path, &gemini_body()))
+        .await
+        .unwrap();
+    let (status, body) = error_of(refused).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["error"]["status"], "RESOURCE_EXHAUSTED");
+    assert!(rig.seen.lock().unwrap().is_empty());
+
+    let finishing = rig
+        .router
+        .clone()
+        .oneshot(
+            axum::http::Request::post(path)
+                .header("authorization", format!("Bearer {KEY}"))
+                .header(WAKE_HEADER, FINISHING)
+                .body(Body::from(gemini_body().to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(finishing.status(), StatusCode::OK);
+    assert_eq!(rig.seen.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn the_cap_falls_back_to_the_invocation_when_no_wake_is_named() {
+    let cap = Arc::new(ReachedCap::default());
+    let rig = capped_rig(Answer::Normal, None, Vec::new(), cap.clone()).await;
+    let _ = rig
+        .router
+        .clone()
+        .oneshot(main_loop_request(streaming_body()))
+        .await
+        .unwrap();
+    assert_eq!(
+        *cap.asked.lock().unwrap(),
+        vec![Some(uuid::Uuid::parse_str(INVOCATION).unwrap())]
+    );
 }

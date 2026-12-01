@@ -39,6 +39,41 @@ pub trait BrainCallers: Send + Sync + 'static {
     ) -> impl Future<Output = Result<BrainCaller, CallerRefusal>> + Send;
 }
 
+/// Why an agent's spending cap refused a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CapRefusal {
+    /// The agent's month reached a spending limit its team set, and the call
+    /// is not part of the work in hand.
+    Reached,
+    /// The limits could not be read: refused, briefly.
+    Unavailable,
+}
+
+/// The host's monthly spending cap on an agent's brain, the same one every
+/// provider route asks. Object-safe, so a gateway holds any.
+pub trait SpendingCap: Send + Sync + 'static {
+    /// Whether `caller` may make this call now, on `wake` (the wake the call
+    /// names; at a limit, a wake already running finishes).
+    fn check<'a>(
+        &'a self,
+        caller: &'a BrainCaller,
+        wake: Option<uuid::Uuid>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), CapRefusal>> + Send + 'a>>;
+}
+
+/// No cap: every call goes ahead.
+pub struct NoSpendingCap;
+
+impl SpendingCap for NoSpendingCap {
+    fn check<'a>(
+        &'a self,
+        _caller: &'a BrainCaller,
+        _wake: Option<uuid::Uuid>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), CapRefusal>> + Send + 'a>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
 /// One pending screen notice, claimed for one request.
 pub struct ClaimedNotice<Claim> {
     /// What to settle once the answer finished or didn't.

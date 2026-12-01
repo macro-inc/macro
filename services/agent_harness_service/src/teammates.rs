@@ -1,13 +1,17 @@
-//! Agent teammates' wakes (`crates/teammate_billing`) and their work log
-//! (`crates/teammate_work_log`): the gateway's wake stamps, the runtime's
-//! `/brain/teammate/*` calls, the people's read of the log, and the worker
-//! that turns take-overs into log rows.
+//! Agent teammates' wakes and spending limits (`crates/teammate_billing`) and
+//! their work log (`crates/teammate_work_log`): the gateway's wake stamps and
+//! cap, the runtime's `/brain/teammate/*` calls, the people's reads and
+//! limits, and the worker that turns take-overs into log rows.
 
 #[cfg(test)]
 mod test;
 
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
+use ai_billing::{
+    domain::{BillingPeriod, UsageReader as _},
+    outbound::PgUsageReader,
+};
 use axum::{
     Json, Router,
     extract::{FromRef, Path, Query, State},
@@ -26,14 +30,15 @@ use macro_authorization::{
     AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
     MacroAuthorizationState,
 };
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use teammate_billing::{
     domain::{
-        models::{WAKE_HEADER, WakeId, WakeStamp},
-        ports::{FinishOutcome, SystemClock},
+        models::{BillingError, WAKE_HEADER, WakeId, WakeStamp},
+        ports::{FinishOutcome, SystemClock, UsageCost},
         service::TeammateWakes,
+        spending::{Budget, BudgetGate, BudgetStatus, Month, TeamMonth, TeammateSpending},
     },
-    outbound::pg_wake_ledger::PgWakeLedger,
+    outbound::{pg_spending::PgSpendingStore, pg_wake_ledger::PgWakeLedger},
 };
 use teammate_work_log::{
     domain::{
@@ -68,6 +73,195 @@ pub(crate) type Wakes = TeammateWakes<PgWakeLedger, SystemClock>;
 /// Compose the wakes on the harness's pool.
 pub(crate) fn wakes(pool: sqlx::PgPool) -> Arc<Wakes> {
     Arc::new(TeammateWakes::new(PgWakeLedger::new(pool), SystemClock))
+}
+
+/// Teammates' usage at API prices, as `ai_billing` counts it for charging.
+pub(crate) struct HarnessUsageCost {
+    reader: PgUsageReader,
+}
+
+impl UsageCost for HarnessUsageCost {
+    async fn cost_cents(
+        &self,
+        agents: &[MacroUserIdStr<'static>],
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<(String, i64)>, rootcause::Report> {
+        let seats = self
+            .reader
+            .usage_cost_cents_by_user(
+                agents,
+                BillingPeriod {
+                    start: from,
+                    end: to,
+                },
+            )
+            .await
+            .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
+        Ok(seats
+            .into_iter()
+            .map(|seat| (seat.user.as_ref().to_string(), seat.used_cents))
+            .collect())
+    }
+}
+
+/// Spending limits the harness serves.
+pub(crate) type Spending =
+    TeammateSpending<PgSpendingStore, HarnessUsageCost, PgWakeLedger, SystemClock>;
+
+/// Compose spending limits on the harness's pool.
+pub(crate) fn spending(pool: sqlx::PgPool) -> Arc<Spending> {
+    Arc::new(TeammateSpending::new(
+        PgSpendingStore::new(pool.clone()),
+        HarnessUsageCost {
+            reader: PgUsageReader::new(pool.clone()),
+        },
+        PgWakeLedger::new(pool),
+        SystemClock,
+    ))
+}
+
+/// What the limits say about an agent's next brain call.
+pub(crate) enum Budgeted {
+    /// Under its limits, none set, or the work in hand finishing.
+    Open,
+    /// A limit is reached.
+    Reached,
+    /// The limits could not be read; the call is refused, briefly.
+    Unknown,
+}
+
+/// The limits' cap, as the gateway asks it. Object-safe.
+pub(crate) trait BudgetCheck: Send + Sync + 'static {
+    /// Whether the agent may make another brain call now, on `wake` (the
+    /// wake the call names; at a limit, a wake already running finishes).
+    fn check<'a>(
+        &'a self,
+        agent: &'a MacroUserIdStr<'static>,
+        wake: Option<WakeId>,
+    ) -> Pin<Box<dyn Future<Output = Budgeted> + Send + 'a>>;
+}
+
+/// The wake a call names in its header, if any; a call naming none is on
+/// no running work.
+pub(crate) fn named_wake(headers: &HeaderMap, now: DateTime<Utc>) -> Option<WakeId> {
+    header(headers, WAKE_HEADER).and_then(|value| WakeId::parse(value, now))
+}
+
+/// The cap over spending, logging the month's first refusal on the
+/// teammate's work log, where its owner sees it.
+pub(crate) struct BudgetCap {
+    pub(crate) spending: Arc<Spending>,
+    pub(crate) work_log: Arc<WorkLog>,
+    pub(crate) pool: sqlx::PgPool,
+}
+
+impl BudgetCheck for BudgetCap {
+    fn check<'a>(
+        &'a self,
+        agent: &'a MacroUserIdStr<'static>,
+        wake: Option<WakeId>,
+    ) -> Pin<Box<dyn Future<Output = Budgeted> + Send + 'a>> {
+        Box::pin(async move {
+            match self.spending.gate(agent, wake).await {
+                Ok(BudgetGate::Open) => Budgeted::Open,
+                Ok(BudgetGate::Reached {
+                    spent_minor,
+                    limit_minor,
+                    first,
+                    finishing,
+                }) => {
+                    if first {
+                        self.log_reached(agent, spent_minor, limit_minor).await;
+                    }
+                    if finishing {
+                        Budgeted::Open
+                    } else {
+                        Budgeted::Reached
+                    }
+                }
+                Err(error) => {
+                    tracing::error!(error = ?error, "could not check a teammate's spending limit");
+                    Budgeted::Unknown
+                }
+            }
+        })
+    }
+}
+
+impl BudgetCap {
+    async fn log_reached(
+        &self,
+        agent: &MacroUserIdStr<'static>,
+        spent_minor: i64,
+        limit_minor: i64,
+    ) {
+        let team = sqlx::query_scalar!(
+            "SELECT team_id FROM team_agents WHERE user_id = $1",
+            agent.as_ref()
+        )
+        .fetch_optional(&self.pool)
+        .await;
+        let Ok(Some(team_id)) = team else {
+            return;
+        };
+        let month = Month::of(Utc::now().date_naive());
+        let written = self
+            .work_log
+            .write_system(NewWorkLog {
+                id: Uuid::new_v5(&team_id, format!("budget:{}:{}", agent.as_ref(), month.start).as_bytes()),
+                agent: agent.clone(),
+                team_id,
+                wake_id: None,
+                task_id: None,
+                kind: WorkLogKind::Note,
+                summary: "I reached this month's spending limit, so I finished the work in hand and new work waits until the limit is raised or the month ends".to_string(),
+                detail: Some(serde_json::json!({ "budgetReached": true, "spentMinor": spent_minor, "limitMinor": limit_minor })),
+                links: Vec::new(),
+                occurred_at: None,
+            })
+            .await;
+        if let Err(error) = written {
+            tracing::warn!(error = ?error, "could not log a teammate's reached limit");
+        }
+    }
+}
+
+/// The cap as `crates/brain_gateway` asks it, for the teammate's OpenAI and
+/// Gemini brain: the same check as `/brain/anthropic`'s. A call's wake is
+/// stamped first, so work the runtime started before the limit was reached
+/// finishes on any provider.
+pub(crate) struct BrainCap {
+    pub(crate) budgets: Arc<dyn BudgetCheck>,
+    pub(crate) wakes: Arc<dyn WakeStamper>,
+}
+
+impl brain_gateway::domain::ports::SpendingCap for BrainCap {
+    fn check<'a>(
+        &'a self,
+        caller: &'a brain_gateway::domain::models::BrainCaller,
+        wake: Option<Uuid>,
+    ) -> Pin<
+        Box<dyn Future<Output = Result<(), brain_gateway::domain::ports::CapRefusal>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            let wake = wake.and_then(|wake| WakeId::parse(&wake.to_string(), Utc::now()));
+            if let Some(wake) = wake {
+                self.wakes
+                    .stamp(WakeStamp {
+                        wake,
+                        agent: caller.agent.clone(),
+                        team_id: caller.team_id,
+                    })
+                    .await;
+            }
+            match self.budgets.check(&caller.agent, wake).await {
+                Budgeted::Open => Ok(()),
+                Budgeted::Reached => Err(brain_gateway::domain::ports::CapRefusal::Reached),
+                Budgeted::Unknown => Err(brain_gateway::domain::ports::CapRefusal::Unavailable),
+            }
+        })
+    }
 }
 
 /// What the gateway stamps a teammate's model calls with. Object-safe, so the
@@ -161,6 +355,7 @@ impl EntityVisibility for HarnessEntityVisibility {
 pub(crate) struct TeammateRoutes {
     pub(crate) wakes: Arc<Wakes>,
     pub(crate) work_log: Arc<WorkLog>,
+    pub(crate) spending: Arc<Spending>,
     pub(crate) brains: Arc<dyn BrainAuthenticator>,
     pub(crate) rollout: BrainRollout,
 }
@@ -170,6 +365,7 @@ pub(crate) fn router(state: TeammateRoutes) -> Router {
     Router::new()
         .route("/brain/teammate/wakes/{wake_id}/finish", post(finish))
         .route("/brain/teammate/work-log", post(write_work_log))
+        .route("/brain/teammate/budget", post(read_own_budget))
         .with_state(Arc::new(state))
 }
 
@@ -253,6 +449,37 @@ async fn caller(
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
     Ok(brain)
+}
+
+/// `POST /brain/teammate/budget` (POST, as every brain route through the
+/// relay): where the teammate's month stands against its own limit and its
+/// team's, for its runtime: at the heads-up it tells its owner in their DM,
+/// and at a limit it says so there and holds new work.
+async fn read_own_budget(
+    State(state): State<Arc<TeammateRoutes>>,
+    headers: HeaderMap,
+) -> Result<Json<BudgetStatus>, Response> {
+    let span = tracing::info_span!(
+        "teammate.budget.status_request",
+        agent.user.id = Empty,
+        agent.team.id = Empty,
+        outcome = Empty,
+        http.response.status_code = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let brain = caller(&state, &headers, &span).await?;
+        match state.spending.status(&brain.user_id).await {
+            Ok(status) => {
+                span.record("http.response.status_code", 200);
+                span.record("outcome", "read");
+                Ok(Json(status))
+            }
+            Err(error) => Err(billing_refusal(&span, error)),
+        }
+    }
+    .instrument(span.clone())
+    .await
 }
 
 /// `POST /brain/teammate/wakes/{wake_id}/finish`: the runtime's wake is done.
@@ -431,6 +658,7 @@ async fn write_work_log(
 /// What the people's teammate routes need.
 pub(crate) struct WorkLogReads<Auth> {
     pub(crate) work_log: Arc<WorkLog>,
+    pub(crate) spending: Arc<Spending>,
     pub(crate) authorization_state: MacroAuthorizationState<Auth>,
 }
 
@@ -438,6 +666,7 @@ impl<Auth> Clone for WorkLogReads<Auth> {
     fn clone(&self) -> Self {
         Self {
             work_log: Arc::clone(&self.work_log),
+            spending: Arc::clone(&self.spending),
             authorization_state: self.authorization_state.clone(),
         }
     }
@@ -450,7 +679,8 @@ impl<Auth> FromRef<WorkLogReads<Auth>> for MacroAuthorizationState<Auth> {
 }
 
 /// `GET /teammates/{agent_user_id}/work-log`, for people on the teammate's
-/// team: the DM Activity tab's data.
+/// team: the DM Activity tab's data; the team's teammates' month; and the
+/// owners' and admins' limits.
 pub(crate) fn work_log_reads_router<Auth>(state: WorkLogReads<Auth>) -> Router
 where
     Auth: MacroAuthorizationService,
@@ -459,6 +689,18 @@ where
         .route(
             "/teammates/{agent_user_id}/work-log",
             get(read_work_log::<Auth>),
+        )
+        .route(
+            "/teammates/{agent_user_id}/budget",
+            axum::routing::put(set_budget::<Auth>),
+        )
+        .route(
+            "/teams/{team_id}/teammates/billing",
+            get(read_team_billing::<Auth>),
+        )
+        .route(
+            "/teams/{team_id}/teammates/budget",
+            axum::routing::put(set_team_budget::<Auth>),
         )
         .with_state(state)
 }
@@ -544,6 +786,195 @@ where
     }
     .instrument(span.clone())
     .await
+}
+
+#[derive(serde::Deserialize)]
+struct BillingQuery {
+    /// `YYYY-MM`; the current month when absent.
+    month: Option<String>,
+}
+
+/// `GET /teams/{team_id}/teammates/billing?month=YYYY-MM`, for people on the
+/// team: what each teammate spent that month, counted as the cap counts it,
+/// and the team's total.
+async fn read_team_billing<Auth>(
+    State(state): State<WorkLogReads<Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(team_id): Path<Uuid>,
+    Query(query): Query<BillingQuery>,
+) -> Result<Json<TeamMonth>, Response>
+where
+    Auth: MacroAuthorizationService,
+{
+    let span = tracing::info_span!(
+        "teammate.spending.team_read_request",
+        team.id = %team_id,
+        http.response.status_code = Empty,
+        outcome = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let month = match query.month.as_deref() {
+            Some(text) => Month::parse(text).map_err(|error| {
+                refusal(
+                    &span,
+                    StatusCode::BAD_REQUEST,
+                    "invalid_input",
+                    &error.to_string(),
+                )
+            })?,
+            None => Month::of(Utc::now().date_naive()),
+        };
+        let reader = &caller.authorization.user.macro_user_id;
+        match state.spending.team_month(reader, team_id, month).await {
+            Ok(page) => {
+                span.record("http.response.status_code", 200);
+                span.record("outcome", "read");
+                Ok(Json(page))
+            }
+            Err(BillingError::NotFound(_)) => Err(refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such team",
+            )),
+            Err(error) => Err(billing_refusal(&span, error)),
+        }
+    }
+    .instrument(span.clone())
+    .await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BudgetBody {
+    /// The month's limit in cents; `null` clears it.
+    monthly_limit_minor: Option<i64>,
+    /// `USD`.
+    currency: Option<String>,
+}
+
+/// A limit body's limit: none clears it.
+fn budget_of(body: BudgetBody) -> Result<Option<Budget>, BillingError> {
+    match (body.monthly_limit_minor, body.currency.as_deref()) {
+        (None, _) => Ok(None),
+        (Some(limit), Some(currency)) => Budget::new(limit, currency).map(Some),
+        (Some(_), None) => Err(BillingError::InvalidInput(
+            "a limit names its currency".to_string(),
+        )),
+    }
+}
+
+/// `PUT /teammates/{agent_user_id}/budget`, for the team's owner or admins:
+/// set or clear the teammate's own monthly limit, a cap on its spending.
+async fn set_budget<Auth>(
+    State(state): State<WorkLogReads<Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(agent_user_id): Path<String>,
+    Json(body): Json<BudgetBody>,
+) -> Response
+where
+    Auth: MacroAuthorizationService,
+{
+    let span = tracing::info_span!(
+        "teammate.budget.request",
+        agent.user.id = %agent_credentials::telemetry_id(&agent_user_id),
+        http.response.status_code = Empty,
+        outcome = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let Ok(agent) = MacroUserIdStr::parse_from_str(&agent_user_id) else {
+            return refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such teammate",
+            );
+        };
+        let budget = match budget_of(body) {
+            Ok(budget) => budget,
+            Err(error) => return billing_refusal(&span, error),
+        };
+        let admin = &caller.authorization.user.macro_user_id;
+        match state
+            .spending
+            .set_budget(admin, &agent.into_owned(), budget)
+            .await
+        {
+            Ok(()) => {
+                span.record("http.response.status_code", 204);
+                span.record("outcome", "set");
+                StatusCode::NO_CONTENT.into_response()
+            }
+            Err(error) => billing_refusal(&span, error),
+        }
+    }
+    .instrument(span.clone())
+    .await
+}
+
+/// `PUT /teams/{team_id}/teammates/budget`, for the team's owner or admins:
+/// set or clear the team's monthly limit on all its teammates.
+async fn set_team_budget<Auth>(
+    State(state): State<WorkLogReads<Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(team_id): Path<Uuid>,
+    Json(body): Json<BudgetBody>,
+) -> Response
+where
+    Auth: MacroAuthorizationService,
+{
+    let span = tracing::info_span!(
+        "teammate.budget.team_request",
+        team.id = %team_id,
+        http.response.status_code = Empty,
+        outcome = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let budget = match budget_of(body) {
+            Ok(budget) => budget,
+            Err(error) => return billing_refusal(&span, error),
+        };
+        let admin = &caller.authorization.user.macro_user_id;
+        match state.spending.set_team_budget(admin, team_id, budget).await {
+            Ok(()) => {
+                span.record("http.response.status_code", 204);
+                span.record("outcome", "set");
+                StatusCode::NO_CONTENT.into_response()
+            }
+            Err(BillingError::NotFound(_)) => {
+                refusal(&span, StatusCode::NOT_FOUND, "not_found", "no such team")
+            }
+            Err(error) => billing_refusal(&span, error),
+        }
+    }
+    .instrument(span.clone())
+    .await
+}
+
+fn billing_refusal(span: &tracing::Span, error: BillingError) -> Response {
+    match error {
+        BillingError::InvalidInput(message) => {
+            refusal(span, StatusCode::BAD_REQUEST, "invalid_input", &message)
+        }
+        BillingError::NotFound(_) => {
+            refusal(span, StatusCode::NOT_FOUND, "not_found", "no such teammate")
+        }
+        BillingError::Forbidden(message) => {
+            refusal(span, StatusCode::FORBIDDEN, "forbidden", message)
+        }
+        error @ BillingError::Internal(_) => {
+            tracing::error!(parent: span, error = ?error, "teammate spending failed");
+            refusal(
+                span,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                "try again",
+            )
+        }
+    }
 }
 
 /// How far back each pass looks for take-overs to log. Rows are idempotent,

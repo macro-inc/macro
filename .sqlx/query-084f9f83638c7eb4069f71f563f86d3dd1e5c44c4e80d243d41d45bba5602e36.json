@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO teammate_budget_reached (agent_user_id, month, reached_at)\n            VALUES ($1, $2, $3)\n            ON CONFLICT (agent_user_id, month)\n            DO UPDATE SET reached_at = teammate_budget_reached.reached_at\n            RETURNING reached_at, (xmax = 0) AS \"inserted!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reached_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "inserted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "084f9f83638c7eb4069f71f563f86d3dd1e5c44c4e80d243d41d45bba5602e36"
+}

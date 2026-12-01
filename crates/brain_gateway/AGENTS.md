@@ -20,6 +20,12 @@ agent's screen notices in a main-loop request (`domain/notices.rs`,
 streams the answer back unchanged while `domain/metering.rs` reads its usage
 with `agent::PassthroughUsage` and prices it with `agent::price_call`.
 
+Before forwarding, every call is checked against the host's monthly spending
+cap (`SpendingCap`, `with_cap`; the harness's is the same check
+`/brain/anthropic` uses): 429 at a limit (`rate_limit_error` /
+`RESOURCE_EXHAUSTED`), except a call of a wake that was running when the
+limit was reached (`x-macro-agent-session-id`, else `x-macro-invocation`).
+
 ## Scope
 
 - Owns: the closed model list (`BrainModel`), what a request may ask a

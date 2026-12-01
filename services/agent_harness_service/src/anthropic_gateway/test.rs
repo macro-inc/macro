@@ -657,6 +657,73 @@ mod brain_route {
             .unwrap()
     }
 
+    /// The month's limit is reached: only the wake running then goes on.
+    struct ReachedCap {
+        finishing: uuid::Uuid,
+        asked: Mutex<Vec<Option<uuid::Uuid>>>,
+    }
+
+    impl crate::teammates::BudgetCheck for ReachedCap {
+        fn check<'a>(
+            &'a self,
+            _agent: &'a MacroUserIdStr<'static>,
+            wake: Option<teammate_billing::domain::models::WakeId>,
+        ) -> std::pin::Pin<Box<dyn Future<Output = crate::teammates::Budgeted> + Send + 'a>>
+        {
+            let wake = wake.map(|wake| wake.0);
+            self.asked.lock().unwrap().push(wake);
+            let finishing = wake == Some(self.finishing);
+            Box::pin(async move {
+                if finishing {
+                    crate::teammates::Budgeted::Open
+                } else {
+                    crate::teammates::Budgeted::Reached
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn at_the_spending_limit_an_anthropic_call_is_refused_unless_its_wake_is_finishing() {
+        let (upstream_url, seen) = fake_anthropic().await;
+        let finishing = uuid::Uuid::now_v7();
+        let cap = Arc::new(ReachedCap {
+            finishing,
+            asked: Mutex::default(),
+        });
+        let usage = Arc::new(RecordingUsage::default());
+        let state = GatewayState::new(
+            Arc::new(InMemoryAgentSessionRepo::new()),
+            FixedComputer(None),
+            Arc::new(DisabledAiAdmissionService),
+            usage,
+            &upstream_url,
+            "upstream-key",
+        )
+        .unwrap()
+        .with_brains(Arc::new(OneAgent), rollout_for_creator(true))
+        .with_budgets(cap.clone());
+        let app = router(state);
+
+        let refused = app
+            .clone()
+            .oneshot(brain_request("mak_agent"))
+            .await
+            .unwrap();
+        assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(seen.lock().unwrap().is_empty());
+
+        let mut finishing_request = brain_request("mak_agent");
+        finishing_request.headers_mut().insert(
+            "x-macro-agent-session-id",
+            finishing.to_string().parse().unwrap(),
+        );
+        let passed = app.oneshot(finishing_request).await.unwrap();
+        assert_eq!(passed.status(), StatusCode::OK);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(*cap.asked.lock().unwrap(), vec![None, Some(finishing)]);
+    }
+
     #[tokio::test]
     async fn an_agents_brain_calls_with_its_key_and_its_usage_counts_against_the_agent() {
         let (upstream_url, seen) = fake_anthropic().await;

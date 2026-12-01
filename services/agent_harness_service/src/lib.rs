@@ -1611,6 +1611,30 @@ pub async fn run() -> anyhow::Result<()> {
             tasks: brain_tasks.clone(),
         },
     );
+    // Teammates' wakes, stamped by the gateway on each brain call, and their
+    // work log, with a worker that logs take-overs.
+    let teammate_wakes = teammates::wakes(pool.clone());
+    let teammate_work_log = teammates::work_log(pool.clone(), Arc::clone(&entity_access));
+    let teammate_spending = teammates::spending(pool.clone());
+    teammates::spawn_worker(
+        teammates::TakeOverSync {
+            work_log: Arc::clone(&teammate_work_log),
+            pool: pool.clone(),
+        },
+        service_shutdown.clone(),
+    );
+    // One monthly spending cap on every brain route, whatever the provider.
+    let teammate_cap: Arc<dyn teammates::BudgetCheck> = Arc::new(teammates::BudgetCap {
+        spending: Arc::clone(&teammate_spending),
+        work_log: Arc::clone(&teammate_work_log),
+        pool: pool.clone(),
+    });
+    let brain_cap = || -> Arc<dyn brain_gateway::domain::ports::SpendingCap> {
+        Arc::new(teammates::BrainCap {
+            budgets: Arc::clone(&teammate_cap),
+            wakes: Arc::clone(&teammate_wakes) as Arc<dyn teammates::WakeStamper>,
+        })
+    };
     let openai_brain = brain_gateway::inbound::axum_router::openai_router(
         brain_gateway::domain::service::BrainGateway::new(
             brain_gateway::outbound::openai::OpenaiWire::new(
@@ -1621,7 +1645,8 @@ pub async fn run() -> anyhow::Result<()> {
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
             brain_tasks.clone(),
-        ),
+        )
+        .with_cap(brain_cap()),
     );
     // Gemini 4 Neon only where its catalog is on, like the in-process agent,
     // and only to Google's own host.
@@ -1639,7 +1664,8 @@ pub async fn run() -> anyhow::Result<()> {
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
             brain_tasks.clone(),
-        ),
+        )
+        .with_cap(brain_cap()),
     );
     let fireworks = fireworks_gateway::FireworksGateway::new(
         brain_access,
@@ -1649,19 +1675,9 @@ pub async fn run() -> anyhow::Result<()> {
         config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
-    // Teammates' wakes, stamped by the gateway on each brain call, and their
-    // work log, with a worker that logs take-overs.
-    let teammate_wakes = teammates::wakes(pool.clone());
-    let teammate_work_log = teammates::work_log(pool.clone(), Arc::clone(&entity_access));
-    teammates::spawn_worker(
-        teammates::TakeOverSync {
-            work_log: Arc::clone(&teammate_work_log),
-            pool: pool.clone(),
-        },
-        service_shutdown.clone(),
-    );
     let teammate_routes = teammates::router(teammates::TeammateRoutes {
         wakes: Arc::clone(&teammate_wakes),
+        spending: Arc::clone(&teammate_spending),
         work_log: Arc::clone(&teammate_work_log),
         brains: brains.clone(),
         rollout: brain_rollout.clone(),
@@ -1677,7 +1693,8 @@ pub async fn run() -> anyhow::Result<()> {
         )?
         .with_brains(brains, brain_rollout)
         .with_screen_notices(Arc::clone(&screens))
-        .with_wake_stamps(teammate_wakes),
+        .with_wake_stamps(teammate_wakes)
+        .with_budgets(Arc::clone(&teammate_cap)),
     )
     .merge(teammate_routes)
     .merge(speech_gateway::router(speech.clone()))
@@ -2463,6 +2480,7 @@ pub async fn run() -> anyhow::Result<()> {
                 Some(operator) => computer_claude
                     .merge(teammates::work_log_reads_router(teammates::WorkLogReads {
                         work_log: Arc::clone(&teammate_work_log),
+                        spending: Arc::clone(&teammate_spending),
                         authorization_state: MacroAuthorizationState::new(Arc::new(
                             authorization_service.clone(),
                         )),
@@ -2475,6 +2493,7 @@ pub async fn run() -> anyhow::Result<()> {
                 None => computer_claude.merge(teammates::work_log_reads_router(
                     teammates::WorkLogReads {
                         work_log: Arc::clone(&teammate_work_log),
+                        spending: Arc::clone(&teammate_spending),
                         authorization_state: MacroAuthorizationState::new(Arc::new(
                             authorization_service.clone(),
                         )),
