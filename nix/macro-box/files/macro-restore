@@ -158,6 +158,9 @@ if [ "$applied" != "$id" ] || [ ! -e /run/macro/role ]; then
       printf 'MACROD_SESSION_ARGS=--session-launcher %s --session-workspace %s\n' \
         "$MACRO_CODER_SESSION_LAUNCHER" "$MACRO_CODER_WORKSPACE" > "$MACROD_SESSIONS_ENVIRONMENT.new"
       mv "$MACROD_SESSIONS_ENVIRONMENT.new" "$MACROD_SESSIONS_ENVIRONMENT"
+      # ...and below the agent when they compete for memory and CPU.
+      # shellcheck disable=SC2086 # one word per property
+      systemctl set-property --runtime macrod.service $MACROD_SESSION_LIMITS
       ;;
     *)
       echo "macro-restore: identity.role is '$role', not person or agent" >&2

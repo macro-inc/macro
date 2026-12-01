@@ -89,6 +89,20 @@ in
       default = workspace;
       description = "The directory coder's sessions run in.";
     };
+    limits = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      readOnly = true;
+      # sudo opens no systemd session, so coder's sessions stay in
+      # macrod.service's cgroup: on an agent's computer macro-restore caps
+      # it, below the agent (MemoryMax 75%) when they compete.
+      default = {
+        MemoryHigh = "40%";
+        MemoryMax = "50%";
+        CPUWeight = "50";
+        TasksMax = "4096";
+      };
+      description = "systemd resource limits macro-restore sets on macrod.service on an agent's computer.";
+    };
     environmentFile = lib.mkOption {
       type = lib.types.str;
       readOnly = true;

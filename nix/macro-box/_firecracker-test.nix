@@ -148,8 +148,9 @@ pkgs.testers.runNixOSTest {
         machine.fail("test -e /run/macro-agent-inbox")
         machine.fail("systemctl is-active --quiet macro-agent.target")
         machine.fail("systemctl is-active --quiet macro-agent-display.service")
-        # macrod runs its sessions as macro there.
+        # macrod runs its sessions as macro there, uncapped.
         machine.fail("test -e /run/macro/macrod-sessions.env")
+        assert machine.succeed("systemctl show --property=MemoryMax --value macrod.service").strip() == "infinity"
 
     with subtest("a drive the host grows grows its mounted filesystem"):
         # drive1 is the root disk (vda); drive2, the first empty disk, is /dev/vdb.
@@ -199,6 +200,12 @@ pkgs.testers.runNixOSTest {
         # Nor reaches the agent's browser on loopback, which macro does.
         machine.wait_until_succeeds("runuser -u macro -- curl -sf --max-time 5 http://127.0.0.1:9223/json/version")
         machine.fail("runuser -u coder -- curl -sf --max-time 5 http://127.0.0.1:9223/json/version")
+        # A session stays in the cgroup of the unit that started it (sudo
+        # opens no systemd session): macrod's, capped below the agent.
+        cgroup = machine.succeed("systemd-run --quiet --wait --pipe --unit=coder-probe -p User=macro macro-coder-session cat /proc/self/cgroup").strip()
+        assert cgroup == "0::/system.slice/coder-probe.service", cgroup
+        assert machine.succeed("systemctl show --property=CPUWeight --value macrod.service").strip() == "50"
+        machine.succeed("test $(systemctl show --property=MemoryMax --value macrod.service) != infinity")
         # macrod (as macro) reads what sessions leave in coder's workspace.
         machine.succeed("runuser -u coder -- sh -c 'echo made > /home/coder/work/made'")
         machine.succeed("runuser -u macro -- grep -x made /home/coder/work/made")
