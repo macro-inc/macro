@@ -6,7 +6,7 @@ import {
 } from '@tanstack/solid-query';
 import { type Accessor, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useNamedPeople } from './named-people';
+import { type NamedPeople, useNamedPeople } from './named-people';
 
 const directory = vi.hoisted(() => ({
   people: {} as Record<string, string[] | 'fail'>,
@@ -36,7 +36,7 @@ function mount(
   names: Accessor<readonly string[]>,
   viewer: Accessor<string> = () => 'macro|viewer@example.com'
 ) {
-  let people: ((name: string) => readonly string[] | undefined) | undefined;
+  let people: NamedPeople | undefined;
   const Probe = () => {
     people = useNamedPeople(viewer, names);
     return null;
@@ -121,6 +121,19 @@ it('asks a name whose read failed again on reconnect, not minutes later', async 
   directory.people = { zed: ['macro|zed@example.com'] };
   onlineManager.setOnline(false);
   onlineManager.setOnline(true);
+  await settle();
+  expect(people('zed')).toEqual(['macro|zed@example.com']);
+});
+
+it('asks a failed name again when retried, as a repeated submit does', async () => {
+  directory.people = { zed: 'fail' };
+  const [names] = createSignal<readonly string[]>(['zed']);
+  const people = mount(names);
+  await settle();
+  expect(people('zed')).toEqual([]);
+
+  directory.people = { zed: ['macro|zed@example.com'] };
+  people.retryFailed();
   await settle();
   expect(people('zed')).toEqual(['macro|zed@example.com']);
 });

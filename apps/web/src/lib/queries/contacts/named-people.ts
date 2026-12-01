@@ -1,4 +1,5 @@
 import { debouncedDependent } from '@core/util/debounce';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { fetchContactNamedPeople } from '@service-storage/graphql-contacts';
 import {
   type QueryClient,
@@ -105,6 +106,15 @@ export function namedPeopleSetQueryOptions(
 }
 
 /**
+ * Who a name names, undefined while it is being asked; `retryFailed` asks
+ * again the names whose last read failed, for a caller that submits the same
+ * text again.
+ */
+export type NamedPeople = ((name: string) => readonly string[] | undefined) & {
+  retryFailed: () => void;
+};
+
+/**
  * The people each of `names` names for `userId`, asked once typing has
  * settled for `settleMs` (0 for names that change only when submitted):
  * undefined while a name is waiting to be asked or answered. A failed read,
@@ -115,15 +125,20 @@ export function useNamedPeople(
   userId: Accessor<string | undefined>,
   names: Accessor<readonly string[]>,
   settleMs = NAMES_DEBOUNCE_MS
-): (name: string) => readonly string[] | undefined {
+): NamedPeople {
   const asked = settleMs > 0 ? debouncedDependent(names, settleMs) : names;
   const query = useQuery(() => ({
     ...namedPeopleSetQueryOptions(userId() ?? '', asked()),
     enabled: !!userId() && asked().length > 0,
   }));
-  return (name) => {
+  const named = (name: string) => {
     if (!userId() || !names().includes(name)) return [];
     const answers = queryReadyGate(query) ? query.data.people : {};
     return Object.hasOwn(answers, name) ? answers[name] : undefined;
   };
+  const retryFailed = () => {
+    if (queryReadyGate(query) && query.data.failed)
+      fireAndForget(query.refetch(), 'named-people');
+  };
+  return Object.assign(named, { retryFailed });
 }

@@ -55,6 +55,9 @@ export function createChannelFindBar(
 ): ChannelFindBar {
   let activeMatch: Accessor<ActiveMatch | undefined> = () => undefined;
 
+  // Asks again the names whose last read failed, as Enter on the same text
+  // would otherwise leave them naming nobody.
+  let retryFailedNames = () => {};
   const controller = createFindBarController<WithSearch<ChannelMessageEntity>>(
     ({ isOpen, submittedQuery, activeIndex }) => {
       // Channel-only search with thread sort so results paginate monotonically
@@ -67,6 +70,7 @@ export function createChannelFindBar(
         () => channelFindPersonNames(submittedQuery()),
         0
       );
+      retryFailedNames = named.retryFailed;
       const findQuery = createMemo(() =>
         readChannelFindQuery(submittedQuery(), options.viewerId(), {
           named,
@@ -228,7 +232,10 @@ export function createChannelFindBar(
       };
     },
     {
-      onBeforeSubmit: () => options.clearSelection(),
+      onBeforeSubmit: () => {
+        options.clearSelection();
+        retryFailedNames();
+      },
     }
   );
 
