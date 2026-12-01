@@ -110,12 +110,19 @@ impl RuntimeReleaseCatalog for S3RuntimeReleaseCatalog {
                 source: Box::new(RuntimeReleaseError::TooLarge(declared)),
             });
         }
-        let bytes = object
-            .body
-            .collect()
-            .await
-            .map_err(unavailable)?
-            .into_bytes();
+        // Read at most one byte past the limit, whatever the length header
+        // said.
+        let mut body = object.body;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = body.next().await {
+            bytes.extend_from_slice(&chunk.map_err(unavailable)?);
+            if bytes.len() > MAX_RECORD_BYTES {
+                return Err(RuntimeCatalogError::Malformed {
+                    version: version.clone(),
+                    source: Box::new(RuntimeReleaseError::TooLarge(bytes.len())),
+                });
+            }
+        }
         span.record("bytes", bytes.len());
         read_release(version, &bytes).map(Some)
     }
