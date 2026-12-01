@@ -20,10 +20,7 @@ import {
 } from '@core/component/AI/constant/model-label';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_AGENT_DMS } from '@core/constant/featureFlags';
-import {
-  MACRO_AGENT_BOT_ID,
-  MACRO_HARNESS_NAME,
-} from '@core/constant/macroAgent';
+import { MACRO_AGENT_BOT_ID } from '@core/constant/macroAgent';
 import { MACRO_NEW_BOT_ID } from '@core/constant/macroNew';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
@@ -53,11 +50,7 @@ import {
   useUpdateAgentMutation,
 } from '@queries/agents/agents';
 import { useUploadAgentAvatarMutation } from '@queries/agents/avatar';
-import {
-  type AgentModelTarget,
-  buildAgentModelTargets,
-  useAgentModelsQueries,
-} from '@queries/agents/models';
+import { useAgentModelsQueries } from '@queries/agents/models';
 import { useCursorApiKeyStatusQuery } from '@queries/auth/cursor-api-key';
 import { useConnectors } from '@queries/connectors';
 import { useRunnableHarnessesQuery } from '@queries/harnesses/harnesses';
@@ -88,6 +81,7 @@ import { botAssignableChannelOptions } from '../channel/Bots/botChannelOptions';
 import { canDeleteBot, canManageAgent } from '../channel/Bots/botPermissions';
 import { ChannelMultiSelect } from '../channel/Bots/ChannelMultiSelect';
 import {
+  type AgentCreateDraft,
   agentSettingsRequest,
   consumeAgentSettingsRequest,
 } from './agentSettingsState';
@@ -109,6 +103,20 @@ import {
   apiKeyProviderOf,
 } from './core/agent-api-key';
 import {
+  type AgentChannelMode,
+  type AgentShare,
+  agentDraftComplete,
+  agentSaveParams,
+  autoAcceptsPermissions,
+  type ConnectedHarness,
+  connectedHarnessesFor,
+  DEFAULT_HARNESS_MODEL,
+  harnessCodes,
+  IN_MEMORY_HARNESS,
+  preferredModelIdFor,
+  slugAgentTag,
+} from './core/agent-draft';
+import {
   ChoiceRow,
   SettingsCard,
   SettingsPage,
@@ -117,8 +125,7 @@ import {
 } from './primitives';
 import { RuntimePairingPage } from './RuntimePairingPage';
 
-type AgentShare = 'Private' | 'Team';
-type ChannelMode = 'all' | 'selected';
+type ChannelMode = AgentChannelMode;
 
 type AgentSummary = {
   id: string;
@@ -135,29 +142,7 @@ type AgentSummary = {
   editable?: boolean;
 };
 
-type ConnectedHarness = {
-  id: string;
-  name: string;
-  kind: 'builtin' | 'macrod';
-  allowPermissionBypass: boolean;
-  target: AgentModelTarget;
-  connected?: boolean;
-  /** A team's Macro computer rather than a machine someone paired. */
-  computer?: boolean;
-};
-
 type ChannelOption = ReturnType<typeof botAssignableChannelOptions>[number];
-
-/** The model id a runtime lists for its own default choice (Claude Code's). */
-const DEFAULT_HARNESS_MODEL = 'default';
-
-const IN_MEMORY_HARNESS: ConnectedHarness = {
-  id: 'in-memory',
-  name: MACRO_HARNESS_NAME,
-  kind: 'builtin',
-  allowPermissionBypass: true,
-  target: { harness: 'in-memory' },
-};
 
 const MACRO_AGENT: AgentSummary = {
   id: MACRO_AGENT_BOT_ID,
@@ -192,11 +177,16 @@ export function Agents(props: {
   const [createHarnessId, setCreateHarnessId] = createSignal(
     pendingCreate?.type === 'create' ? pendingCreate.harnessId : undefined
   );
+  // What a shorter create form collected before handing over to this page.
+  const [createDraft, setCreateDraft] = createSignal(
+    pendingCreate?.type === 'create' ? pendingCreate.draft : undefined
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const creatingFromLink = () => searchParams.createAgent === 'true';
   const closeCreateAgent = () => {
     setCreating(false);
     setCreateHarnessId(undefined);
+    setCreateDraft(undefined);
     setEditingAgent(undefined);
     setDeletingAgent(undefined);
     props.onCloseCreate?.();
@@ -219,60 +209,12 @@ export function Agents(props: {
   const cursorConnected = () =>
     cursorStatus.isSuccess ? cursorStatus.data.registered : false;
   const harnessesQuery = useRunnableHarnessesQuery();
-  const connectedHarnesses = (): readonly ConnectedHarness[] => {
-    const harnesses = harnessesQuery.isSuccess ? harnessesQuery.data : [];
-    return buildAgentModelTargets(cursorConnected(), harnesses).map(
-      (target) => {
-        if (target.harness === 'in-memory') return IN_MEMORY_HARNESS;
-        if (target.harness === 'cursor') {
-          return {
-            id: 'cursor',
-            name: 'Cursor',
-            kind: 'builtin',
-            allowPermissionBypass: true,
-            target,
-          };
-        }
-
-        const harness = harnesses.find(
-          (candidate) => candidate.id === target.harnessId
-        );
-        if (harness?.computer_id) {
-          // A computer away is turned off; its agents start once it is on.
-          return {
-            id: harness.id,
-            name: [
-              harness.name,
-              harness.connected ? undefined : t('computers.stopped'),
-            ]
-              .filter(Boolean)
-              .join(' · '),
-            kind: 'macrod',
-            allowPermissionBypass: harness.allow_permission_bypass ?? false,
-            target,
-            connected: harness.connected,
-            computer: true,
-          };
-        }
-        return {
-          id: target.harnessId ?? '',
-          // Offline runtimes stay selectable: binding an agent to a machine
-          // that is turned off is normal, and the label says what to expect.
-          name: [
-            harness?.name ?? 'macrod',
-            harness?.shared_team_ids.length ? 'Team machine' : undefined,
-            harness && !harness.connected ? 'Offline' : undefined,
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          kind: 'macrod',
-          allowPermissionBypass: harness?.allow_permission_bypass ?? false,
-          target,
-          connected: harness?.connected,
-        };
-      }
+  const connectedHarnesses = (): readonly ConnectedHarness[] =>
+    connectedHarnessesFor(
+      cursorConnected(),
+      harnessesQuery.isSuccess ? harnessesQuery.data : [],
+      t('computers.stopped')
     );
-  };
   const channelOptions = createMemo(() =>
     botAssignableChannelOptions(channelDirectory.channels())
   );
@@ -336,6 +278,7 @@ export function Agents(props: {
       if (request?.type !== 'create') return;
       setEditingAgent(undefined);
       setCreateHarnessId(request.harnessId);
+      setCreateDraft(request.draft);
       setCreating(true);
       consumeAgentSettingsRequest(request.id);
     })
@@ -495,6 +438,7 @@ export function Agents(props: {
         <AgentEditorPage
           initialKind={props.createKind}
           initialHarnessId={createHarnessId()}
+          initialDraft={createDraft()}
           connectedHarnesses={connectedHarnesses()}
           currentTeamId={currentTeamId()}
           canShareWithTeam={canShareWithTeam()}
@@ -746,6 +690,8 @@ function AgentEditorPage(props: {
   initialKind?: AgentKind;
   /** The machine a new agent starts on under Where it runs. */
   initialHarnessId?: string;
+  /** A new agent's fields as another create form left them. */
+  initialDraft?: AgentCreateDraft;
   agent?: AgentWithHarnessId;
   connectedHarnesses: readonly ConnectedHarness[];
   currentTeamId?: string;
@@ -757,17 +703,21 @@ function AgentEditorPage(props: {
   onSave: (agent: CreateAgentParams) => Promise<string | undefined>;
   onDelete?: () => void;
 }) {
-  const [name, setName] = createSignal(props.agent?.bot.name ?? '');
-  const [tag, setTag] = createSignal(props.agent?.bot.handle ?? '');
+  const [name, setName] = createSignal(
+    props.agent?.bot.name ?? props.initialDraft?.name ?? ''
+  );
+  const [tag, setTag] = createSignal(
+    props.agent?.bot.handle ?? slugAgentTag(props.initialDraft?.name ?? '')
+  );
   const [tagEdited, setTagEdited] = createSignal(props.agent !== undefined);
   const [avatarUrl, setAvatarUrl] = createSignal<string | undefined>(
-    props.agent?.bot.avatar_url ?? undefined
+    props.agent?.bot.avatar_url ?? props.initialDraft?.avatarUrl ?? undefined
   );
   const uploadAvatar = useUploadAgentAvatarMutation();
   const [uploadingAvatar, setUploadingAvatar] = createSignal(false);
   const busy = () => props.pending || uploadingAvatar();
   const [instructions, setInstructions] = createSignal(
-    props.agent?.instructions ?? ''
+    props.agent?.instructions ?? props.initialDraft?.instructions ?? ''
   );
   const [harnessId, setHarnessId] = createSignal(
     props.agent?.harness_id ??
@@ -796,20 +746,8 @@ function AgentEditorPage(props: {
     const query = modelQueryForHarness(id);
     return query?.isSuccess ? query.data : undefined;
   };
-  const preferredModelId = (id: string) => {
-    const data = modelDataForHarness(id);
-    if (data?.status === 'unsupported') return DEFAULT_HARNESS_MODEL;
-    if (data?.status !== 'available') return '';
-    const current = data.currentModel;
-    if (
-      current &&
-      (data.models.length === 0 ||
-        data.models.some((model) => model.id === current))
-    ) {
-      return current;
-    }
-    return data.models[0]?.id ?? '';
-  };
+  const preferredModelId = (id: string) =>
+    preferredModelIdFor(modelDataForHarness(id));
   const [defaultModelId, setDefaultModelId] = createSignal(
     props.agent ? savedModelId(props.agent) : ''
   );
@@ -862,12 +800,19 @@ function AgentEditorPage(props: {
   const [selectedChannelIds, setSelectedChannelIds] = createSignal<string[]>(
     props.agent?.channel_ids ?? []
   );
+  const savedShare = (): AgentShare | undefined => {
+    if (!props.agent) return undefined;
+    return props.agent.bot.owner?.type === 'team' ? 'Team' : 'Private';
+  };
   const [share, setShare] = createSignal<AgentShare>(
-    props.agent?.bot.owner?.type === 'team' ? 'Team' : 'Private'
+    savedShare() ?? props.initialDraft?.share ?? 'Private'
   );
   const connections = useConnectors();
   const [mcp, setMcp] = createSignal<AgentMcpServers>(
-    props.agent?.mcp ?? { scope: 'owner_connections' }
+    props.agent?.mcp ??
+      (props.initialDraft?.apps === 'selected'
+        ? { scope: 'selected', servers: [] }
+        : { scope: 'owner_connections' })
   );
   const selectedMcpServers = (): AgentMcpServer[] => {
     const current = mcp();
@@ -899,24 +844,22 @@ function AgentEditorPage(props: {
   const allowPermissionBypass = () =>
     selectedHarness()?.allowPermissionBypass === true;
   const autoAcceptPermissions = () =>
-    selectedHarness()?.kind === 'builtin' ||
-    (allowPermissionBypass() && autoAcceptChoice());
+    autoAcceptsPermissions(selectedHarness(), autoAcceptChoice());
   // The saved choice, or none: an agent that never chose follows its
   // harness, so a fresh form and a re-picked runtime both start from there.
   const [codingChoice, setCodingChoice] = createSignal<boolean | undefined>(
     props.agent?.is_coding ??
       (props.initialKind ? props.initialKind === 'coder' : undefined)
   );
-  const harnessCodes = () => {
-    const harness = selectedHarness();
-    return isCoderHarness(harness?.kind === 'macrod' ? 'macrod' : harness?.id);
-  };
-  const isCoding = () => codingChoice() ?? harnessCodes();
+  const isCoding = () => codingChoice() ?? harnessCodes(selectedHarness());
   let avatarInputRef: HTMLInputElement | undefined;
   let pageContentRef: HTMLDivElement | undefined;
 
   const [setup, setSetup] = createSignal<'cursor' | 'pairing'>();
-  const [advancedOpen, setAdvancedOpen] = createSignal(false);
+  // A handed-over draft arrives for the settings only this page has.
+  const [advancedOpen, setAdvancedOpen] = createSignal(
+    props.initialDraft !== undefined
+  );
   const cursorHarness = () =>
     props.connectedHarnesses.find((harness) => harness.id === 'cursor');
   const macrodHarnesses = () =>
@@ -1216,13 +1159,17 @@ function AgentEditorPage(props: {
 
   const canCreate = () =>
     !busy() &&
-    name().trim().length > 0 &&
-    tag().trim().length > 0 &&
-    selectedHarness() !== undefined &&
-    selectedDefaultModelId().length > 0 &&
-    (channelMode() === 'all' || selectedChannelIds().length > 0) &&
-    (mcp().scope === 'owner_connections' || selectedMcpServers().length > 0) &&
-    (share() === 'Private' ? props.canMakePrivate : props.canShareWithTeam);
+    agentDraftComplete({
+      name: name(),
+      tag: tag(),
+      harness: selectedHarness(),
+      defaultModel: selectedDefaultModelId(),
+      channelMode: channelMode(),
+      channelIds: selectedChannelIds(),
+      mcp: mcp(),
+      shareAllowed:
+        share() === 'Private' ? props.canMakePrivate : props.canShareWithTeam,
+    });
 
   const selectedTeamId = () => {
     if (share() === 'Private') return undefined;
@@ -1235,26 +1182,22 @@ function AgentEditorPage(props: {
   const submit = async () => {
     if (!canCreate()) return;
 
-    const harness = selectedHarness();
-    const saved = await props.onSave({
-      avatarUrl: avatarUrl(),
-      channelIds: channelMode() === 'all' ? [] : selectedChannelIds(),
-      channelScope: channelMode(),
-      defaultModel: selectedDefaultModelId(),
-      handle: slugAgentTag(tag()),
-      // Registered macrod harnesses send the 'macrod' slug plus their uuid;
-      // built-ins keep sending their own slug with no harness id.
-      harness: harness?.kind === 'macrod' ? 'macrod' : (harness?.id ?? ''),
-      harnessId: harness?.kind === 'macrod' ? harness.id : undefined,
-      name: name().trim(),
-      instructions: instructions().trim(),
-      // Always sent, flag or no flag, so an editor without the Connections
-      // section never wipes a selection somebody else made.
-      mcp: mcp(),
-      teamId: selectedTeamId(),
-      autoAcceptPermissions: autoAcceptPermissions(),
-      isCoding: isCoding(),
-    });
+    const saved = await props.onSave(
+      agentSaveParams({
+        avatarUrl: avatarUrl(),
+        name: name(),
+        tag: tag(),
+        instructions: instructions(),
+        harness: selectedHarness(),
+        defaultModel: selectedDefaultModelId(),
+        channelMode: channelMode(),
+        channelIds: selectedChannelIds(),
+        mcp: mcp(),
+        teamId: selectedTeamId(),
+        autoAcceptPermissions: autoAcceptPermissions(),
+        isCoding: isCoding(),
+      })
+    );
     if (!saved) return;
     await saveApiKey(saved);
     close();
@@ -1814,12 +1757,4 @@ function AdvancedGroup(props: {
       <div class="mt-2">{props.children}</div>
     </section>
   );
-}
-
-function slugAgentTag(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/^@/, '')
-    .replace(/[^a-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
 }
