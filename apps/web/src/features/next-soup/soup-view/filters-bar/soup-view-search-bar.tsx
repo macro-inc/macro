@@ -334,6 +334,8 @@ export function SearchbarInput(
             if (operatorRows().length === 0) props.keys.arrow('down');
             return true;
           }
+          // Shift or Alt with it extends the selection, as in any field.
+          if (event?.shiftKey || event?.altKey) return false;
           // Past the last row the keyboard goes on to the results, as Mail's.
           lex.getRootElement()?.blur();
           return true;
@@ -386,10 +388,10 @@ export function SearchbarInput(
     setDismissedFor(fieldText());
     setActiveRow({ text: '', index: -1 });
   };
-  // The row Enter takes: the highlighted one, or the first while an operator
-  // is still being typed. A plain word, or an operator typed whole, is a
-  // search already, so Enter runs it.
-  const rowForEnter = () => {
+  // The row Enter and Tab take: the highlighted one, or the first while an
+  // operator is still being typed. A plain word, or an operator typed whole,
+  // is a search already, so Enter runs it and Tab moves on.
+  const rowToTake = () => {
     const rows = operatorRows();
     const highlighted = rows[activeIndex()];
     if (highlighted) return highlighted;
@@ -424,14 +426,17 @@ export function SearchbarInput(
         moveActive(-1);
         return true;
       case 'Enter': {
-        const row = rowForEnter();
+        const row = rowToTake();
         if (!row) return false;
         pickOperator(row);
         return true;
       }
       case 'Tab': {
-        const row = rows[active] ?? rows[0];
-        if (!row) return false;
+        const row = rowToTake();
+        if (!row) {
+          dismissRows();
+          return false;
+        }
         pickOperator(row);
         return true;
       }
@@ -480,26 +485,24 @@ export function SearchbarInput(
   // the surface around the field: global Search's results and its Escape are
   // hotkeys, which read keys on the document as they go down, so the rows
   // read them on the window, ahead of it.
+  const rowsOpen = createMemo(() => operatorRows().length > 0);
   createEffect(
-    on(
-      () => operatorRows().length > 0,
-      (open) => {
-        if (!open) return;
-        const onKeyDown = (event: KeyboardEvent) => {
-          const target = event.target;
-          if (!(target instanceof Node) || !wrapper?.contains(target)) return;
-          if (event.isComposing || event.keyCode === 229) return;
-          if (editor.controls.isInlineMenuOpen()) return;
-          if (!takeRowKey(event)) return;
-          event.preventDefault();
-          event.stopPropagation();
-        };
-        window.addEventListener('keydown', onKeyDown, { capture: true });
-        onCleanup(() =>
-          window.removeEventListener('keydown', onKeyDown, { capture: true })
-        );
-      }
-    )
+    on(rowsOpen, (open) => {
+      if (!open) return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        const target = event.target;
+        if (!(target instanceof Node) || !wrapper?.contains(target)) return;
+        if (event.isComposing || event.keyCode === 229) return;
+        if (editor.controls.isInlineMenuOpen()) return;
+        if (!takeRowKey(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      window.addEventListener('keydown', onKeyDown, { capture: true });
+      onCleanup(() =>
+        window.removeEventListener('keydown', onKeyDown, { capture: true })
+      );
+    })
   );
   createEffect(
     on(
@@ -521,7 +524,12 @@ export function SearchbarInput(
       )}
       data-search-bar-wrapper
       data-no-focus-restore
-      onFocusIn={() => setFocused(true)}
+      onFocusIn={() => {
+        // Focus coming back from outside offers the rows again, even for
+        // text whose rows were closed.
+        if (!focused()) setDismissedFor(undefined);
+        setFocused(true);
+      }}
       onFocusOut={(event) => {
         const next = event.relatedTarget as Node | null;
         if (next && event.currentTarget.contains(next)) return;

@@ -247,8 +247,8 @@ it('takes the highlighted suggestion, or the first, on Tab', async () => {
 });
 
 // A plain word, or an operator typed whole, is already a search: Enter runs
-// it, whatever the rows offer beside it.
-it('leaves a plain word or a whole operator as typed on Enter', async () => {
+// it and Tab moves on, whatever the rows offer beside it.
+it('leaves a plain word or a whole operator as typed on Enter and Tab', async () => {
   const editor = await mountField(
     { operators: true, label: 'Search' },
     'tag:launch'
@@ -256,6 +256,10 @@ it('leaves a plain word or a whole operator as typed on Enter', async () => {
   await waitFor(() =>
     expect(screen.getByRole('option').textContent).toBe('tag:launch-plan')
   );
+
+  expect(press({ key: 'Tab' }).defaultPrevented).toBe(false);
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+  expect(textOf(editor)).toBe('tag:launch');
 
   // The Search field's own Enter leaves it, with the text as typed.
   const field = screen.getByRole('textbox', { name: 'Search' });

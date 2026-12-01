@@ -272,9 +272,12 @@ export function searchOperatorTypedWhole(
   text: string,
   values: SearchOperatorValues
 ): boolean {
-  const token = searchTokenAtEnd(text)?.toLowerCase();
+  // Quotes around a one-word value change nothing it finds.
+  const unquoted = (token: string) =>
+    [...token.toLowerCase()].filter((char) => !isPhraseQuote(char)).join('');
+  const token = unquoted(searchTokenAtEnd(text) ?? '');
   return offeredRows(text, values).some(
-    (row) => row.insert.toLowerCase() === token
+    (row) => unquoted(row.insert) === token
   );
 }
 
