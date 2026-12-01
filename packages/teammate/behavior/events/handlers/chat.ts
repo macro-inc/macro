@@ -43,37 +43,42 @@ export const listen = async (
   incoming: Incoming,
   { chat, history, waiting, log, relevanceScreen, config, trace }: Listening
 ): Promise<void> => {
-  const { channelId, channel, entry } = incoming;
+  const { channelId, channel, entry, traceparent } = incoming;
   // A replayed or caught-up message the agent already judged.
   if (await history.recorded(channelId, entry.id)) return;
-  // One span per message: how long the screen took and what it decided.
-  // The screen's span: a message it queues is answered in this trace.
+  // One span per message: how long the screen took and what it decided,
+  // continuing the trace of the request that posted it when the stream
+  // handed that on. A message it queues is answered in this trace.
   let screened: string | undefined;
-  const verdict = await trace(screenSpan, async (span) => {
-    screened = span.traceparent();
-    span.set('chat.channel_id', channelId);
-    span.set('chat.message_id', entry.id);
-    const recent = await history.recent(channelId, screenHistory);
-    span.set('chat.screen.history', recent.length);
-    const judged = await judge(incoming, {
-      me: await chat.me(),
-      name: config.identity.name,
-      history: recent,
-      screen: relevanceScreen,
-      decide: chat.decide,
-      failed: (error) => {
-        span.set('chat.screen.retried', true);
-        return log.event(listenLog, {
-          channel,
-          message_id: entry.id,
-          decide_error: String(error),
-        });
-      },
-    });
-    for (const [key, value] of Object.entries(screenAttributes(judged)))
-      span.set(key, value);
-    return judged;
-  });
+  const verdict = await trace(
+    screenSpan,
+    async (span) => {
+      screened = span.traceparent();
+      span.set('chat.channel_id', channelId);
+      span.set('chat.message_id', entry.id);
+      const recent = await history.recent(channelId, screenHistory);
+      span.set('chat.screen.history', recent.length);
+      const judged = await judge(incoming, {
+        me: await chat.me(),
+        name: config.identity.name,
+        history: recent,
+        screen: relevanceScreen,
+        decide: chat.decide,
+        failed: (error) => {
+          span.set('chat.screen.retried', true);
+          return log.event(listenLog, {
+            channel,
+            message_id: entry.id,
+            decide_error: String(error),
+          });
+        },
+      });
+      for (const [key, value] of Object.entries(screenAttributes(judged)))
+        span.set(key, value);
+      return judged;
+    },
+    traceparent
+  );
   // Recorded, so a restart from here needn't judge it again. A message
   // for the agent is queued first: recorded but not queued, it would
   // never be answered.

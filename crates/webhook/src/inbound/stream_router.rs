@@ -4,7 +4,9 @@
 //! delivers every broker event that matches the caller's filters and passes
 //! the caller's entity access. Each SSE event's `id` is the UUIDv7 broker
 //! event id and its `event` is the event name; the `data` is the same broker
-//! envelope persisted webhooks deliver. A client that asks to `resume` with the
+//! envelope persisted webhooks deliver, plus a top-level `traceparent` (W3C)
+//! when the broker record carried one, so the subscriber can continue the
+//! publisher's trace. A client that asks to `resume` with the
 //! standard SSE `Last-Event-ID` header first receives the events this process
 //! still retains after that id (see [`StreamCursor`]); events older than the
 //! retention are missed and must be resynced out of band when needed.
@@ -207,15 +209,19 @@ pub async fn stream_events<St: WebhookEventStreamService, Auth: MacroAuthorizati
                 return Some(Ok(Event::default().event(STREAM_HEARTBEAT_EVENT).data("{}")));
             }
         };
+        let data = StreamEventData {
+            envelope: &event.event.broker_envelope,
+            traceparent: event.traceparent.as_deref(),
+        };
         match Event::default()
-            .id(&event.event_id)
-            .event(&event.event_name)
-            .json_data(&event.broker_envelope)
+            .id(&event.event.event_id)
+            .event(&event.event.event_name)
+            .json_data(&data)
         {
             Ok(sse_event) => Some(Ok(sse_event)),
             // A broker envelope is already-parsed JSON; failure here is a bug.
             Err(error) => {
-                tracing::error!(error = ?error, event_id = %event.event_id, "failed to encode SSE event");
+                tracing::error!(error = ?error, event_id = %event.event.event_id, "failed to encode SSE event");
                 None
             }
         }
@@ -240,6 +246,20 @@ pub async fn stream_events<St: WebhookEventStreamService, Auth: MacroAuthorizati
                 .text("keep-alive"),
         ),
     ))
+}
+
+/// One event's SSE `data`: the broker envelope persisted webhooks deliver,
+/// plus, on the stream only, the `traceparent` of the record it came from.
+///
+/// A top-level JSON field rather than an SSE field: SSE carries only `id`,
+/// `event`, `data` and `retry`, and clients that read the envelope ignore a
+/// key they don't know.
+#[derive(serde::Serialize)]
+struct StreamEventData<'a> {
+    #[serde(flatten)]
+    envelope: &'a serde_json::Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    traceparent: Option<&'a str>,
 }
 
 /// Webhook stream handler error.

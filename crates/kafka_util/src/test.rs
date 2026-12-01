@@ -329,3 +329,43 @@ async fn a_position_past_the_log_is_reset_and_counted() {
         "the warning still reaches the inner context"
     );
 }
+
+#[test]
+fn a_record_hands_on_its_producers_traceparent_and_drops_a_malformed_one() {
+    use rdkafka::message::{OwnedMessage, Timestamp};
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let record = |traceparent: &str| {
+        OwnedMessage::new(
+            None,
+            None,
+            "macro.messages".to_string(),
+            Timestamp::NotAvailable,
+            0,
+            0,
+            Some(OwnedHeaders::new().insert(Header {
+                key: "traceparent",
+                value: Some(traceparent),
+            })),
+        )
+    };
+    let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
+    assert_eq!(
+        record_traceparent(&record(traceparent)).as_deref(),
+        Some(traceparent)
+    );
+    assert_eq!(record_traceparent(&record("not-a-trace")), None);
+    let headerless = OwnedMessage::new(
+        None,
+        None,
+        "macro.messages".to_string(),
+        Timestamp::NotAvailable,
+        0,
+        0,
+        None,
+    );
+    assert_eq!(record_traceparent(&headerless), None);
+}

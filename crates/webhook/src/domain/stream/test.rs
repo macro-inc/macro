@@ -40,6 +40,7 @@ fn document_candidate(event_name: &str, document_id: &str) -> StreamCandidateEve
             entity_id: document_id.to_string(),
             entity_type: EntityType::Document,
         },
+        traceparent: None,
     }
 }
 
@@ -70,12 +71,14 @@ async fn private_call_event_streams_only_to_the_recipient() {
         audience: StreamAudience::User {
             user_id: "macro|other@example.com".to_string(),
         },
+        traceparent: None,
     });
     feed.publish(StreamCandidateEvent {
         event: normalized("call.invited", DOCUMENT_ID),
         audience: StreamAudience::User {
             user_id: SUBSCRIBER_ID.to_string(),
         },
+        traceparent: None,
     });
 
     let delivered: Vec<_> = stream.take(1).collect().await;
@@ -607,7 +610,7 @@ async fn a_heartbeat_arrives_after_the_events_queued_before_it() {
     feed.heartbeat();
 
     match stream.next().await {
-        Some(StreamItem::Event(event)) => assert_eq!(event.event_id, id),
+        Some(StreamItem::Event(event)) => assert_eq!(event.event.event_id, id),
         other => panic!("expected the event first, got {other:?}"),
     }
     assert!(matches!(stream.next().await, Some(StreamItem::Heartbeat)));
@@ -633,7 +636,7 @@ async fn a_heartbeat_is_never_replayed_to_a_resuming_subscriber() {
         .expect("stream opens");
 
     match stream.next().await {
-        Some(StreamItem::Event(event)) => assert_eq!(event.event_id, id),
+        Some(StreamItem::Event(event)) => assert_eq!(event.event.event_id, id),
         other => panic!("expected the retained event, got {other:?}"),
     }
     assert!(
@@ -644,12 +647,51 @@ async fn a_heartbeat_is_never_replayed_to_a_resuming_subscriber() {
     );
 }
 
+#[tokio::test]
+async fn live_and_resuming_subscribers_get_the_records_traceparent() {
+    let (service, feed) = service(FakeAccessService::allowing(&[DOCUMENT_ID]));
+    let since = cursor_at(Utc::now() - chrono::Duration::seconds(1));
+    let mut live = service
+        .open_stream(
+            subscriber(),
+            WebhookScope::User,
+            filter(&["document.updated"]),
+            None,
+        )
+        .await
+        .expect("stream opens");
+    let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
+    feed.publish(StreamCandidateEvent {
+        traceparent: Some(traceparent.to_string()),
+        ..document_candidate("document.updated", DOCUMENT_ID)
+    });
+    let mut resumed = service
+        .open_stream(
+            subscriber(),
+            WebhookScope::User,
+            filter(&["document.updated"]),
+            Some(since),
+        )
+        .await
+        .expect("stream opens");
+
+    for stream in [&mut live, &mut resumed] {
+        match stream.next().await {
+            Some(StreamItem::Event(event)) => {
+                assert_eq!(event.traceparent.as_deref(), Some(traceparent));
+            }
+            other => panic!("expected the event, got {other:?}"),
+        }
+    }
+}
+
 /// Only the events of a stream, without its heartbeats.
 fn events(stream: BoxStream<'static, StreamItem>) -> BoxStream<'static, NormalizedWebhookEvent> {
     stream
         .filter_map(|item| {
             futures::future::ready(match item {
-                StreamItem::Event(event) => Some(event),
+                StreamItem::Event(candidate) => Some(candidate.event.clone()),
                 StreamItem::Heartbeat => None,
             })
         })
@@ -762,6 +804,7 @@ async fn agent_session_events_fall_back_to_access_level() {
             entity_id: SESSION_ID.to_string(),
             entity_type: EntityType::AgentSession,
         },
+        traceparent: None,
     });
 
     let delivered: Vec<NormalizedWebhookEvent> = stream.take(1).collect().await;

@@ -15,6 +15,7 @@ use std::time::Duration;
 use either::Either;
 use macro_env::Environment;
 use opentelemetry::propagation::{Extractor, Injector};
+use opentelemetry::trace::TraceContextExt as _;
 use rdkafka::config::RDKafkaLogLevel;
 use rdkafka::consumer::{
     CommitMode, Consumer, ConsumerContext, DefaultConsumerContext, StreamConsumer,
@@ -98,6 +99,23 @@ fn remote_trace_context<M: Message>(message: &M) -> opentelemetry::Context {
                 propagator.extract(&TraceHeaderExtractor(headers))
             })
     })
+}
+
+/// The W3C `traceparent` the message's producer sent in its headers, if any.
+///
+/// For a consumer that hands the record on without a span of its own, so
+/// its next hop can continue the producer's trace.
+pub fn record_traceparent<M: Message>(message: &M) -> Option<String> {
+    let context = remote_trace_context(message);
+    if !context.span().span_context().is_valid() {
+        return None;
+    }
+
+    let mut injector = TraceHeaderInjector::default();
+    opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.inject_context(&context, &mut injector);
+    });
+    injector.0.remove("traceparent")
 }
 
 /// Creates a Kafka processing span parented to the message's propagated W3C context.

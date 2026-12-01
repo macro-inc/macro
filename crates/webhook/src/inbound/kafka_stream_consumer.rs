@@ -71,6 +71,10 @@ async fn consume<R: WebhookWorkspaceResolver>(
 ) -> Result<(), rootcause::Report> {
     loop {
         let message = consumer.recv().await?;
+        // The producer's context, handed on to subscribers rather than
+        // spanned here: every replica reads every record, and most reach no
+        // subscriber.
+        let traceparent = kafka_util::record_traceparent(message.inner());
         let decoded = match message.decode_payload() {
             Ok(decoded) => decoded,
             // Poison records must not wedge the process-level stream consumer.
@@ -80,7 +84,10 @@ async fn consume<R: WebhookWorkspaceResolver>(
             }
         };
         match candidate_from(&decoded, workspace_resolver).await {
-            Ok(Some(candidate)) => feed.publish(candidate),
+            Ok(Some(candidate)) => feed.publish(StreamCandidateEvent {
+                traceparent,
+                ..candidate
+            }),
             Ok(None) => {}
             Err(error) => {
                 tracing::warn!(error = ?error, "skipping non-streamable broker event");

@@ -264,17 +264,17 @@ pub struct StreamCandidateEvent {
     pub event: NormalizedWebhookEvent,
     /// Whose access decides visibility.
     pub audience: StreamAudience,
+    /// The W3C `traceparent` of the broker record it came from, so a
+    /// subscriber continues the publisher's trace. Sent beside the envelope
+    /// on the stream only; persisted webhooks never carry it.
+    pub traceparent: Option<String>,
 }
 
 /// What a subscriber's stream yields.
 #[derive(Debug, Clone)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "nearly every item is an event; boxing it would allocate per event to shrink the rare heartbeat"
-)]
 pub enum StreamItem {
-    /// A matching event the subscriber may see.
-    Event(NormalizedWebhookEvent),
+    /// A matching event the subscriber may see, shared with the feed.
+    Event(Arc<StreamCandidateEvent>),
     /// The feed is alive: every event published before it was already
     /// considered for this subscriber.
     Heartbeat,
@@ -508,7 +508,7 @@ where
                 continue;
             }
             match self.subscriber_in_audience(&candidate.audience).await {
-                Ok(true) => return Some(StreamItem::Event(candidate.event.clone())),
+                Ok(true) => return Some(StreamItem::Event(candidate)),
                 Ok(false) => continue,
                 Err(error) => {
                     tracing::error!(error = ?error, "webhook event stream access check failed; ending stream");

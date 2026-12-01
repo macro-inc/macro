@@ -196,7 +196,12 @@ Kafka messages are traced and skipped so they do not block a partition.
 
 `GET /webhook/events/stream` is ephemeral: each process consumes every event
 from the moment it starts and fans it out to its open streams. Each SSE event's
-`id` is the broker event id (a UUIDv7). The process also keeps the last two
+`id` is the broker event id (a UUIDv7), and its `data` is the envelope persisted
+webhooks deliver plus, when the broker record carried W3C trace headers, a
+top-level `traceparent` naming the publisher's span, so a subscriber continues
+the publisher's trace (the teammate's `chat.screen` does). The consumer hands
+the record's context on without a span of its own: every replica reads every
+record, and most reach no stream. Persisted webhook deliveries never carry it. The process also keeps the last two
 minutes of events, up to 4,096 (`StreamFeed`). A client that opens the stream
 with `resume=true` and the standard SSE `Last-Event-ID` header first receives the retained events
 minted from five seconds before it on (except the cursor's own event), through
