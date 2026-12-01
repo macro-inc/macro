@@ -295,13 +295,16 @@ export function NotificationsView(props: NotificationsViewProps) {
   /**
    * Show a row in the preview, at one of its notifications when one is named:
    * a calendar event in the Calendar, anything else in its block. A row with
-   * no inline preview opens instead. Each shown row is a history entry.
+   * no inline preview opens instead. Each shown row is a history entry. Only
+   * a click or Enter brings forward another pane already showing the row; a
+   * preview following the keyboard or moving on from a done leaves this list
+   * active, so its keys keep working.
    */
   const preview = (
     row: NotificationInboxRow,
     notification?: UnifiedNotification,
     history: HistoryOptions = {},
-    yieldOptions: PreviewYieldOptions = {}
+    yieldOptions: PreviewYieldOptions = { keepActive: true }
   ) => {
     const calendarEvent = calendarSelection(rowEntity(row, notification));
     if (

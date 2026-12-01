@@ -101,7 +101,10 @@ beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
 A project shows beside the list as well, at the discussion message its
 notification names, as Home previews one; when another split already shows the
-project, that split comes forward instead, as for any open item. Shift-click or the
+project, a click or Enter brings that split forward and focuses it instead, as for
+any open item. A preview that reaches an item open in another split by the
+arrows or by moving on from a done says **Content already open** and leaves the
+list active, so `e` and the arrows keep working there. Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
