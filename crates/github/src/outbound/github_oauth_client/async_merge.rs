@@ -64,10 +64,9 @@ async fn decode(response: reqwest::Response) -> Result<GithubAsyncMergeResult, G
     ) {
         return serde_json::from_str::<AsyncResult>(&body)
             .map(Into::into)
-            .map_err(|error| {
-                GithubError::Internal(anyhow::anyhow!(
-                    "invalid GitHub async merge result: {error}"
-                ))
+            .map_err(|_| {
+                tracing::warn!("GitHub returned an unusable async merge response");
+                upstream(UpstreamFailure::Unavailable)
             });
     }
     let rejection = match status {

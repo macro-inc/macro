@@ -973,6 +973,31 @@ async fn stack_merge_preserves_pending_handles_and_terminal_outcomes() {
 }
 
 #[tokio::test]
+async fn unusable_async_merge_responses_are_upstream_failures() {
+    for status in ["202 Accepted", "409 Conflict", "200 OK", "400 Bad Request"] {
+        let server = MockServer::start(MockResponse {
+            status,
+            body: r#"{"status":"pending","details":"#.into(),
+        });
+        let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+        let error = client
+            .read_pull_request_merge_status(
+                "token",
+                &ReadGithubPullRequestMergeStatus {
+                    owner: "owner".into(),
+                    repo: "repo".into(),
+                    number: 7,
+                    uuid: uuid::Uuid::nil(),
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(upstream_failure(error), Some(UpstreamFailure::Unavailable));
+        server.finish();
+    }
+}
+
+#[tokio::test]
 async fn stack_merge_status_reads_one_operation_without_resubmitting() {
     use crate::domain::models::{GithubAsyncMergeResult, ReadGithubPullRequestMergeStatus};
     let server = MockServer::start(MockResponse {
