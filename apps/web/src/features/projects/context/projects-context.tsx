@@ -2,7 +2,6 @@ import type { createTaskWithProperties } from '@block-md/util/taskComposerProper
 import type { Property, PropertyApiValues } from '@property/types';
 import type { Accessor, ParentProps } from 'solid-js';
 import { createContext, useContext } from 'solid-js';
-import type { ProjectReference } from '../core/project-reference';
 import type { ProjectAssignmentResult } from '../core/assignment';
 import type {
   Project,
@@ -10,6 +9,7 @@ import type {
   ProjectFilters,
   ProjectIdentity,
 } from '../core/project';
+import type { ProjectReference } from '../core/project-reference';
 
 export type ProjectRow = {
   project: Project;

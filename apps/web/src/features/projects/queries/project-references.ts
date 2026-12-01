@@ -1,7 +1,7 @@
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import {
-  type InitiativeReferencesQuery,
   InitiativeReferencesDocument,
+  type InitiativeReferencesQuery,
 } from '@service-storage/graphql/generated/graphql';
 import type { Client } from '@urql/core';
 import { type Accessor, createMemo } from 'solid-js';

@@ -90,7 +90,7 @@ it('uses forward navigation on touch', async () => {
   );
 });
 
-it('opens a Projects cell\'s project beside the database, and nothing for a hidden one', async () => {
+it("opens a Projects cell's project beside the database, and nothing for a hidden one", async () => {
   projectIsVisible.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
   createRoot((dispose) => {
     const open = createDatabaseProjectNavigation();

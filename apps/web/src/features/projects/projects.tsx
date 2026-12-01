@@ -47,6 +47,7 @@ import {
   useProjectsContext,
 } from './context/projects-context';
 import type { ProjectScope } from './core/project';
+import { createProjectReferenceNavigation } from './open-project-reference';
 import {
   createProjectCollection,
   type ProjectListActivation,
@@ -54,7 +55,6 @@ import {
 import { createProjectCollectionPersistence } from './project-collection-persistence';
 import { projectCollectionSearch } from './project-collection-search';
 import { ProjectShareLauncher } from './project-share';
-import { createProjectReferenceNavigation } from './open-project-reference';
 import { createProjectReferencesQuery } from './queries/project-references';
 import { createProjectSources } from './queries/project-sources';
 import { ProjectAssignment } from './views/project-assignment';

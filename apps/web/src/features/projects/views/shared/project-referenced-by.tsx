@@ -62,9 +62,7 @@ function ReferenceRow(props: {
       }}
     >
       <Show
-        when={
-          props.reference.kind === 'pipeline_row' && props.reference.record
-        }
+        when={props.reference.kind === 'pipeline_row' && props.reference.record}
         fallback={
           <RowName
             icon={
