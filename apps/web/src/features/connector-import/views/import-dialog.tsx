@@ -2,7 +2,7 @@ import { LogoStack } from '@app/features/sidebar-promotion/components/logo-stack
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { ActionDialogShell, Button, Dialog } from '@ui';
+import { ActionDialogShell, Dialog } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { ProviderRow, type ProviderRowState } from '../components/provider-row';
@@ -65,9 +65,7 @@ function ImportDialogBody(props: {
   onClose(): void;
 }): JSX.Element {
   const context = useConnectorImport();
-  const connections = context.createConnections(() =>
-    props.config.providers.map((provider) => provider.appSlug)
-  );
+  const connections = context.createConnections();
   const [connecting, setConnecting] = createSignal<string>();
   const [handingOff, setHandingOff] = createSignal(false);
 
@@ -132,18 +130,6 @@ function ImportDialogBody(props: {
               {props.config.dialogDescription}
             </ActionDialogShell.Description>
           </ActionDialogShell.Header>
-          <Show when={connections.error()}>
-            <div class="flex items-center justify-between gap-3 text-sm text-ink-muted">
-              <span>Couldn't check your connections.</span>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => connections.retry()}
-              >
-                Retry
-              </Button>
-            </div>
-          </Show>
           <ul
             class="rounded-2xl bg-ink/3 px-3 py-1"
             aria-label={`Apps to ${props.config.action.toLowerCase()} from`}

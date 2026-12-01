@@ -139,17 +139,11 @@ export const cognitionApiServiceClient = {
     ).map((result) => result);
   },
 
-  /**
-   * Every app and server the user holds, with where they stand. `signal`
-   * aborts the read when its caller no longer wants the answer.
-   */
-  async listConnectors(options?: { signal?: AbortSignal }) {
-    return (
-      await dcsFetch<Connector[]>(`/connectors`, {
-        method: 'GET',
-        signal: options?.signal,
-      })
-    ).map((result) => result);
+  /** Every app and server the user holds, with where they stand. */
+  async listConnectors() {
+    return (await dcsFetch<Connector[]>(`/connectors`, { method: 'GET' })).map(
+      (result) => result
+    );
   },
 
   /** Add a server by URL; one at an app's address comes back as that app. */

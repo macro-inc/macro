@@ -26,8 +26,6 @@ const context: ConnectorImportContext = {
     connected,
     importable: connected,
     ready: () => true,
-    error: () => false,
-    retry: () => {},
   }),
   connect: async (app) => {
     const add = () =>
