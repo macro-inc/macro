@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
@@ -30,6 +31,7 @@ const mocks = vi.hoisted(() => {
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
     serviceRows: undefined as unknown[] | undefined,
+    serviceError: null as unknown,
   };
 });
 
@@ -85,7 +87,9 @@ vi.mock('@queries/soup/search', () => ({
         return mocks.serviceRows !== undefined;
       },
       isPlaceholderData: false,
-      error: null,
+      get error() {
+        return mocks.serviceError;
+      },
       isLoading: false,
       isFetching: false,
       isFetchingNextPage: false,
@@ -149,6 +153,7 @@ afterEach(() => {
   mocks.typedSearch = true;
   mocks.typedSearchAccessor = undefined;
   mocks.serviceRows = undefined;
+  mocks.serviceError = null;
   vi.useRealTimers();
 });
 
@@ -266,6 +271,17 @@ describe('SoupViewContextProvider setup', () => {
       expect(view?.searchAwaitingInput()).toBe(false);
       view?.setSearchText('type:channel from:me launch');
       expect(view?.searchAwaitingInput()).toBe(false);
+      // A service from before senders listed alone refuses one: that reads as
+      // waiting for a word, as it did then, not as a failed search.
+      view?.setSearchText('type:channel from:me');
+      mocks.serviceError = new ThrownResultError([
+        {
+          code: 'OPERATORS_NEED_A_WORD',
+          message: 'type a word to search for beside the operators',
+        },
+      ]);
+      expect(view?.searchAwaitingInput()).toBe(true);
+      expect(view?.source.error()).toBeNull();
     } finally {
       mocks.view = 'home';
     }
