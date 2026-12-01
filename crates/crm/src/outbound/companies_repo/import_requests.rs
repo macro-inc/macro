@@ -27,7 +27,7 @@ impl CompaniesRepositoryImpl {
         // by another write of the request is Contended.
         let marked = mark(&mut **tx, &import)
             .await
-            .map_err(|e| lock_timeout_as_contended(CrmError::StorageLayerError(e.into())))?;
+            .map_err(|e| import_lock_contended(CrmError::StorageLayerError(e.into())))?;
         if !marked {
             return Err(CrmError::ImportRequestAlreadyMade);
         }
@@ -51,7 +51,7 @@ impl CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let teams = lock_member(&mut **tx, member)
             .await
-            .map_err(|e| lock_timeout_as_contended(CrmError::StorageLayerError(e.into())))?;
+            .map_err(|e| import_lock_contended(CrmError::StorageLayerError(e.into())))?;
         crate::domain::auth::import_membership(teams.first().copied(), request.team_id)
     }
 
@@ -124,18 +124,28 @@ impl CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(storage)?;
-        // The receipt first, then the member: a membership change while this
+        // The team row first, as company and contact creates take it: a team
+        // deletion locks it before cascading into members and receipts, so it
+        // either waits for this completion or finishes first and leaves no
+        // team, never a lock cycle.
+        if !Self::team_exists(&mut tx, &request.team_id)
+            .await
+            .map_err(import_lock_contended)?
+        {
+            return Err(CrmError::ImportTeamChanged);
+        }
+        // Then the receipt, then the member: a membership change while this
         // waits on the receipt is seen by the member check, which holds the
         // membership until the commit.
         let receipt = read_for_update(&mut *tx, request)
             .await
-            .map_err(|e| lock_timeout_as_contended(storage(e)))?;
+            .map_err(|e| import_lock_contended(storage(e)))?;
         if let Some(member) = member {
             Self::lock_import_member(&mut tx, member, request).await?;
         }
         if complete_contact(&mut *tx, request, *record_id)
             .await
-            .map_err(|e| lock_timeout_as_contended(storage(e)))?
+            .map_err(|e| import_lock_contended(storage(e)))?
         {
             tx.commit().await.map_err(storage)?;
             return Ok(());
@@ -201,5 +211,23 @@ impl CompaniesRepositoryImpl {
             }
         };
         now.map_err(|e| CrmError::StorageLayerError(e.into()))
+    }
+}
+
+/// A lock wait past the transaction's lock_timeout (55P03), or a deadlock
+/// victim (40P01, a safety net behind the lock order), on an import's own
+/// statements is Contended: the import retries instead of failing.
+fn import_lock_contended(error: CrmError) -> CrmError {
+    match &error {
+        CrmError::StorageLayerError(source)
+            if source
+                .downcast_ref::<sqlx::Error>()
+                .and_then(sqlx::Error::as_database_error)
+                .and_then(|e| e.code())
+                .is_some_and(|code| code == "55P03" || code == "40P01") =>
+        {
+            CrmError::Contended
+        }
+        _ => error,
     }
 }

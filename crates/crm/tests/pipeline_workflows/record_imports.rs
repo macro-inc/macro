@@ -1330,3 +1330,103 @@ async fn a_member_who_leaves_while_their_contact_is_finished_completes_nothing(p
     .unwrap();
     assert_eq!(completed, 0);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn deleting_the_team_while_a_contact_is_finished_does_not_deadlock(pool: PgPool) {
+    let Setup {
+        imports,
+        crm,
+        access,
+        team_id,
+        ..
+    } = setup(&pool).await;
+    let owner = viewer(OWNER);
+    let request = request(team_id);
+    let emails: Vec<String> = vec![
+        "pat@imported.example.com".into(),
+        "pat.home@imported.example.com".into(),
+    ];
+    let team = team_receipt(&access, &owner).await;
+    crm.import_contact(
+        ImportContactParent::Team(&team),
+        request,
+        "Pat Doe",
+        Some(&emails[0]),
+        false,
+    )
+    .await
+    .unwrap();
+    // The completion waits on its receipt.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT request_id FROM crm_import_requests WHERE request_id = $1 FOR UPDATE",
+        request.id
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    let holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let start_delete = tokio::sync::Notify::new();
+    let delete = async {
+        // Once the completion holds its locks, the team is deleted.
+        start_delete.notified().await;
+        let mut deleting = pool.begin().await.unwrap();
+        let deleted = sqlx::query!("DELETE FROM team WHERE id = $1", team_id)
+            .execute(&mut *deleting)
+            .await;
+        match deleted {
+            Ok(_) => deleting.commit().await.map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        }
+    };
+
+    let joined = tokio::time::timeout_at(deadline, async {
+        tokio::join!(
+            imports.create_contact(&owner, "Pat Doe", &emails, None, request),
+            delete,
+            async {
+                // The completion waits on the receipt, then the deletion
+                // behind it.
+                blocked_by(&pool, holder, deadline).await;
+                start_delete.notify_one();
+                let waiting_count = || async {
+                    sqlx::query_scalar!(
+                        r#"SELECT count(*) AS "n!" FROM pg_stat_activity
+                           WHERE wait_event_type = 'Lock' AND datname = current_database()"#
+                    )
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+                };
+                while waiting_count().await < 2 {
+                    assert!(
+                        tokio::time::Instant::now() < deadline,
+                        "the completion and the deletion never both waited"
+                    );
+                }
+                held.commit().await.unwrap();
+            }
+        )
+    })
+    .await;
+    let Ok((finished, deleted, _)) = joined else {
+        panic!("the barrier timed out");
+    };
+
+    assert!(deleted.is_ok(), "{deleted:?}");
+    match finished {
+        Ok(_) => {}
+        Err(error) => assert!(
+            error.team_changed()
+                || matches!(
+                    error,
+                    TransferError::Crm(CrmError::Contended | CrmError::AccessDenied)
+                ),
+            "{error:?}"
+        ),
+    }
+}

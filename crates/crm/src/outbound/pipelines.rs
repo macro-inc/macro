@@ -4,9 +4,9 @@ use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
-    ImportRefusal, LockedImportRequest, LockedMember, Pipeline, PipelineBlueprint, PipelineCreated,
-    PipelineRecordType, PipelineReference, PipelineRepo, PipelineRowMatch, PipelineSharing,
-    records::PipelineRecord,
+    ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline, PipelineBlueprint,
+    PipelineCreated, PipelineRecordType, PipelineReference, PipelineRepo, PipelineRowMatch,
+    PipelineSharing, records::PipelineRecord,
 };
 use chrono::{DateTime, Utc};
 use databases::domain::provisioning::DatabaseStorageProvisioner;
@@ -146,7 +146,7 @@ where
             let teams = match super::import_requests::lock_member(&mut **transaction, member).await
             {
                 Ok(teams) => teams,
-                Err(error) if is_lock_timeout(&error) => {
+                Err(error) if is_lock_contention(&error) => {
                     return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
                 }
                 Err(error) => return Err(error.into()),
@@ -166,7 +166,7 @@ where
             Ok(true) => {}
             Ok(false) => return Ok(PipelineCreated::Refused(ImportRefusal::AlreadyMade)),
             // Another write of the request held its receipt past the timeout.
-            Err(error) if is_lock_timeout(&error) => {
+            Err(error) if is_lock_contention(&error) => {
                 return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
             }
             Err(error) => return Err(error.into()),
@@ -509,6 +509,40 @@ where
         Ok(row.map(|_| tx))
     }
 
+    async fn lock_import_write(
+        &self,
+        id: Uuid,
+        team: Uuid,
+    ) -> Result<ImportWriteLock<Self::Guard>, Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        // The team row before the pipeline row: a team deletion locks it
+        // first too, then cascades.
+        let team =
+            match sqlx::query_scalar!(r#"SELECT id FROM team WHERE id = $1 FOR KEY SHARE"#, team,)
+                .fetch_optional(&mut *tx)
+                .await
+            {
+                Ok(team) => team,
+                Err(error) if is_lock_contention(&error) => return Ok(ImportWriteLock::Contended),
+                Err(error) => return Err(error.into()),
+            };
+        if team.is_none() {
+            return Ok(ImportWriteLock::TeamGone);
+        }
+        let row = match sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await {
+            Ok(row) => row,
+            Err(error) if is_lock_contention(&error) => return Ok(ImportWriteLock::Contended),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(match row {
+            Some(_) => ImportWriteLock::Locked(tx),
+            None => ImportWriteLock::PipelineGone,
+        })
+    }
+
     async fn lock_write(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {
         let mut tx = self.pool.begin().await?;
         // Queued writers must release connections so the holder can use storage.
@@ -602,7 +636,7 @@ where
         match super::import_requests::read_for_update(&mut **guard, request).await {
             Ok(receipt) => Ok(LockedImportRequest::Locked(receipt)),
             // The guard's lock_timeout: another write holds the receipt.
-            Err(error) if is_lock_timeout(&error) => Ok(LockedImportRequest::Contended),
+            Err(error) if is_lock_contention(&error) => Ok(LockedImportRequest::Contended),
             Err(error) => Err(error.into()),
         }
     }
@@ -616,7 +650,7 @@ where
         // The guard's transaction already bounds lock waits at five seconds.
         match super::import_requests::lock_member(&mut **guard, user).await {
             Ok(teams) => Ok(LockedMember::Current(teams.first().copied())),
-            Err(error) if is_lock_timeout(&error) => Ok(LockedMember::Contended),
+            Err(error) if is_lock_contention(&error) => Ok(LockedMember::Contended),
             Err(error) => Err(error.into()),
         }
     }
@@ -732,6 +766,13 @@ impl<Database: Send + Sync> crate::domain::auth::CrmMemberAccess for PgPipelineR
 /// `lock_timeout` (SQLSTATE 55P03).
 fn is_lock_timeout(error: &sqlx::Error) -> bool {
     error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03")
+}
+
+/// [`is_lock_timeout`], or a deadlock victim (40P01): a safety net behind
+/// the import write's lock order, so the import retries instead of failing.
+fn is_lock_contention(error: &sqlx::Error) -> bool {
+    is_lock_timeout(error)
+        || error.as_database_error().and_then(|e| e.code()).as_deref() == Some("40P01")
 }
 
 #[cfg(test)]
