@@ -23,8 +23,14 @@ fn sources(directory: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // The recipe covers the whole family: this core and its adapter crates.
+    let family = root
+        .parent()
+        .ok_or_else(|| io::Error::other("core has no family directory"))?;
     println!("cargo:rerun-if-changed=prompts");
     println!("cargo:rerun-if-changed=src");
+    println!("cargo:rerun-if-changed=../inbound/src");
+    println!("cargo:rerun-if-changed=../outbound/src");
     let mut files = fs::read_dir(root.join("prompts"))?
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<io::Result<Vec<_>>>()?;
@@ -43,12 +49,14 @@ fn main() -> io::Result<()> {
     let prompt_version = format!("{:x}", hash.finalize());
     println!("cargo:rustc-env=UNIVERSAL_INPUT_PROMPT_VERSION={prompt_version}");
     let mut files = vec![root.join("build.rs")];
-    sources(&root.join("src"), &mut files)?;
+    for part in ["core", "inbound", "outbound"] {
+        sources(&family.join(part).join("src"), &mut files)?;
+    }
     files.sort();
     let mut hash = Sha256::new();
     hash.update(prompt_version);
     for file in files {
-        let relative = file.strip_prefix(root).map_err(io::Error::other)?;
+        let relative = file.strip_prefix(family).map_err(io::Error::other)?;
         hash.update(relative.as_os_str().as_encoded_bytes());
         hash.update([0]);
         hash.update(fs::read(file)?);

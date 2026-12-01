@@ -4,8 +4,8 @@
 //! dates cost more than missing ones, so anything uncertain resolves to no date.
 use super::{DateExpression, WeekRelation, resolve};
 use crate::InputError;
-use ai_billing::AiAdmissionService;
-use ai_usage::{AiFeature, UsageContext};
+use ai_billing_core::AiAdmissionService;
+use ai_usage_core::{AiFeature, UsageContext};
 use chrono::NaiveDate;
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;

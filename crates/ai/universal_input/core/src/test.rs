@@ -1,6 +1,6 @@
 use super::*;
-use ai_billing::{DenyReason, DisabledAiAdmissionService};
-use jev_classifier::domain::{JevError, Probability};
+use ai_billing_core::{DenyReason, DisabledAiAdmissionService};
+use jev_classifier_core::{JevError, Probability};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Classifier(Arc<AtomicUsize>);
@@ -100,7 +100,7 @@ impl AiAdmissionService for Denied {
         &'a self,
         _: &'a MacroUserIdStr<'_>,
         _: AiFeature,
-    ) -> ai_billing::AdmissionFuture<'a> {
+    ) -> ai_billing_core::AdmissionFuture<'a> {
         Box::pin(async { Err(AiAdmissionError::Denied(DenyReason::AllowanceExhausted)) })
     }
 }

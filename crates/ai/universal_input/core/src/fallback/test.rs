@@ -1,5 +1,5 @@
 use super::*;
-use ai_usage::AiFeature;
+use ai_usage_core::AiFeature;
 use std::sync::{Arc, Mutex};
 
 struct Extractor {
@@ -148,9 +148,11 @@ async fn does_not_bypass_admission_denial_with_a_fallback() {
         Some(Extractor {
             calls: calls.clone(),
             result: || {
-                Err(InputError::Admission(ai_billing::AiAdmissionError::Denied(
-                    ai_billing::DenyReason::AllowanceExhausted,
-                )))
+                Err(InputError::Admission(
+                    ai_billing_core::AiAdmissionError::Denied(
+                        ai_billing_core::DenyReason::AllowanceExhausted,
+                    ),
+                ))
             },
         }),
         Extractor {

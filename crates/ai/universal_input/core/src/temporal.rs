@@ -5,7 +5,7 @@ pub mod thread_due_date;
 pub use models::*;
 
 use super::{ExtractInputRequest, FieldExtractor, InputError, InputIntent, InputSuggestions};
-use ai_usage::UsageContext;
+use ai_usage_core::UsageContext;
 use std::future::Future;
 
 /// Extract scheduling facts without calculating dates, defaults or end timestamps.

@@ -1,5 +1,5 @@
 use super::*;
-use ai_usage::AiFeature;
+use ai_usage_core::AiFeature;
 use std::sync::Mutex;
 
 struct Extractor {

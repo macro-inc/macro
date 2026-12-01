@@ -5,10 +5,10 @@
 
 use std::{future::Future, sync::Arc};
 
-use ai_billing::{AiAdmissionError, AiAdmissionService};
-use ai_usage::{AiFeature, UsageContext};
+use ai_billing_core::{AiAdmissionError, AiAdmissionService};
+use ai_usage_core::{AiFeature, UsageContext};
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
-use jev_classifier::domain::{YesNoClassifier, YesNoQuestion};
+use jev_classifier_core::{YesNoClassifier, YesNoQuestion};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -49,7 +49,8 @@ pub enum InputIntent {
 }
 
 impl InputIntent {
-    pub(crate) fn telemetry_name(self) -> &'static str {
+    /// The intent's label on spans.
+    pub fn telemetry_name(self) -> &'static str {
         match self {
             Self::Ai => "ai",
             Self::Search => "search",
@@ -231,7 +232,8 @@ pub enum InputError {
 }
 
 impl InputError {
-    pub(crate) fn telemetry_kind(&self) -> &'static str {
+    /// The error's bounded label on spans.
+    pub fn telemetry_kind(&self) -> &'static str {
         match self {
             Self::InvalidText => "invalid_text",
             Self::InvalidTimeZone => "invalid_timezone",
@@ -430,4 +432,5 @@ fn validate_text(text: &str) -> Result<(), InputError> {
     Ok(())
 }
 
-mod telemetry;
+/// Build-time prompt and recipe versions and extraction-failure telemetry shared with the adapters.
+pub mod telemetry;

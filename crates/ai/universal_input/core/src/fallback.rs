@@ -1,6 +1,6 @@
 //! Extraction failover policy, independent of provider implementations.
 use super::{ExtractInputRequest, FieldExtractor, InputError, InputIntent, InputSuggestions};
-use ai_usage::UsageContext;
+use ai_usage_core::UsageContext;
 use std::future::Future;
 
 #[cfg(test)]

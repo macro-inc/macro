@@ -53,7 +53,7 @@ async fn field_and_temporal_ports_run_concurrently_before_domain_resolution() {
         std::time::Duration::from_secs(1),
         extractor.extract(
             &input,
-            UsageContext::system(ai_usage::AiFeature::DynamicCompletionsApi),
+            UsageContext::system(ai_usage_core::AiFeature::DynamicCompletionsApi),
         ),
     )
     .await

@@ -1,6 +1,6 @@
 //! Select a search type before extracting only the filters supported by that type.
 use super::{ExtractInputRequest, FieldExtractor, InputError, InputIntent, InputSuggestions};
-use ai_usage::UsageContext;
+use ai_usage_core::UsageContext;
 use schemars::{JsonSchema, generate::SchemaSettings};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

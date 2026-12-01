@@ -1,6 +1,6 @@
 use super::*;
 use crate::temporal::Weekday;
-use ai_billing::DisabledAiAdmissionService;
+use ai_billing_core::DisabledAiAdmissionService;
 use serde_json::json;
 use std::sync::Mutex;
 

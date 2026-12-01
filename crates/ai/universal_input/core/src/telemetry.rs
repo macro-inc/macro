@@ -1,10 +1,14 @@
 use crate::InputError;
 
 // Build-generated content hash, not runtime configuration or a caller-supplied label.
-pub(crate) const PROMPT_VERSION: &str = env!("UNIVERSAL_INPUT_PROMPT_VERSION");
-pub(crate) const RECIPE_VERSION: &str = env!("UNIVERSAL_INPUT_RECIPE_VERSION");
+/// Hash of the prompt templates.
+pub const PROMPT_VERSION: &str = env!("UNIVERSAL_INPUT_PROMPT_VERSION");
+/// Hash of the prompts and the family's sources.
+pub const RECIPE_VERSION: &str = env!("UNIVERSAL_INPUT_RECIPE_VERSION");
 
-pub(crate) enum ExtractionFailure {
+/// Why an extraction failed, recorded on the span.
+#[allow(missing_docs)]
+pub enum ExtractionFailure {
     Timeout,
     Transport,
     HttpStatus,
@@ -38,7 +42,8 @@ impl ExtractionFailure {
     }
 }
 
-pub(crate) fn extraction_failure(reason: ExtractionFailure) -> InputError {
+/// Records `reason` on the current span and returns the extraction error.
+pub fn extraction_failure(reason: ExtractionFailure) -> InputError {
     tracing::Span::current().record("input.failure", reason.label());
     InputError::Extraction
 }
