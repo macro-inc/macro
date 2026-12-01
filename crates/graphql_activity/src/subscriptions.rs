@@ -89,6 +89,9 @@ pub fn subscribe_to_activity<S: ActivitySubscriptionService, A: EntityAccessServ
 > {
     let user_id = require_authenticated_user(ctx)?;
     let mut subscription = service.subscribe(user_id.clone());
+    let payloads = ctx
+        .data::<Arc<dyn activity::ActivityPayloadVisibility>>()?
+        .clone();
 
     Ok(async_stream::stream! {
         while let Some(update) = subscription.recv().await {
@@ -99,6 +102,20 @@ pub fn subscribe_to_activity<S: ActivitySubscriptionService, A: EntityAccessServ
                     Err(error) => { yield Err(error); break; }
                 }
             }
+            let update = match update {
+                ActivitySubscriptionUpdate::Updated(record) => {
+                    let mut records = match payloads.filter_payloads(Some(user_id.clone()), vec![record.as_ref().clone()]).await {
+                        Ok(records) => records,
+                        Err(_) => {
+                            yield Err(async_graphql::Error::new("activity payload access is unavailable"));
+                            break;
+                        }
+                    };
+                    let Some(record) = records.pop() else { continue; };
+                    ActivitySubscriptionUpdate::Updated(Arc::new(record))
+                }
+                invalidation => invalidation,
+            };
             yield Ok(GraphqlActivityPatch::from(update));
         }
 

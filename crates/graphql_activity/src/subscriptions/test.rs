@@ -93,6 +93,7 @@ async fn activity_updates_streams_recorded_events() {
         >::new(service),
     );
     let schema = schema
+        .data(Arc::new(PassThroughActivityPayloads) as Arc<dyn activity::ActivityPayloadVisibility>)
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))
@@ -142,6 +143,7 @@ async fn activity_updates_streams_content_free_invalidation() {
         >::new(service),
     );
     let schema = schema
+        .data(Arc::new(PassThroughActivityPayloads) as Arc<dyn activity::ActivityPayloadVisibility>)
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))
@@ -188,6 +190,7 @@ async fn activity_updates_reports_slow_consumers() {
         >::new(service),
     );
     let schema = schema
+        .data(Arc::new(PassThroughActivityPayloads) as Arc<dyn activity::ActivityPayloadVisibility>)
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))
@@ -227,6 +230,7 @@ async fn activity_updates_requires_an_authenticated_user() {
         >::new(service),
     );
     let schema = schema
+        .data(Arc::new(PassThroughActivityPayloads) as Arc<dyn activity::ActivityPayloadVisibility>)
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))
@@ -239,4 +243,93 @@ async fn activity_updates_requires_an_authenticated_user() {
         .await
         .expect("error response");
     assert!(!response.errors.is_empty());
+}
+
+struct PassThroughActivityPayloads;
+impl activity::ActivityPayloadVisibility for PassThroughActivityPayloads {
+    fn filter_payloads(
+        &self,
+        _: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
+        records: Vec<activity::ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Vec<activity::ActivityRecord>,
+                        Box<dyn std::error::Error + Send + Sync>,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { Ok(records) })
+    }
+}
+
+struct DenyPayloads;
+impl activity::ActivityPayloadVisibility for DenyPayloads {
+    fn filter_payloads(
+        &self,
+        viewer: Option<MacroUserIdStr<'static>>,
+        records: Vec<ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<Vec<ActivityRecord>, Box<dyn std::error::Error + Send + Sync>>,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            assert_eq!(viewer.unwrap().as_ref(), "macro|user@example.com");
+            assert_eq!(records.len(), 1);
+            Ok(Vec::new())
+        })
+    }
+}
+
+#[tokio::test]
+async fn activity_updates_skip_payload_denied_rows_and_keep_invalidations() {
+    let user_id = MacroUserIdStr::parse_from_str("macro|user@example.com").unwrap();
+    let (sender, subscription) = subscription(ActivitySubscriptionExit::Closed);
+    let service = TestSubscriptionService {
+        subscriptions: Mutex::new(VecDeque::from([subscription])),
+    };
+    let schema = Schema::build(
+        Query,
+        EmptyMutation,
+        ActivitySubscriptionRoot::<
+            _,
+            entity_access::domain::ports::NoOpEntityAccessService,
+            Arc<entity_access::domain::ports::NoOpEntityAccessService>,
+        >::new(service),
+    )
+    .data(Arc::new(DenyPayloads) as Arc<dyn activity::ActivityPayloadVisibility>)
+    .data(Arc::new(
+        entity_access::domain::ports::NoOpEntityAccessService,
+    ))
+    .finish();
+    let mut responses = Box::pin(schema.execute_stream(
+        async_graphql::Request::new("subscription { activityUpdates { __typename ... on GraphqlActivityInvalidation { refresh } } }")
+            .data(user_id.clone()),
+    ));
+    let sender_task = tokio::spawn(async move {
+        sender
+            .send(ActivitySubscriptionUpdate::Updated(Arc::new(record(
+                &user_id,
+            ))))
+            .await
+            .unwrap();
+        sender
+            .send(ActivitySubscriptionUpdate::Invalidated)
+            .await
+            .unwrap();
+    });
+    let response = futures::StreamExt::next(&mut responses).await.unwrap();
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data.into_json().unwrap()["activityUpdates"]["refresh"],
+        true
+    );
+    sender_task.await.unwrap();
 }

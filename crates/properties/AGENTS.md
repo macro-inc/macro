@@ -90,3 +90,5 @@ events to the `macro.properties` Kafka topic.
 
 - Rules: `.agents/rules/rust/architecture.md` · Docs: `README.md`
 - `domain/activity_visibility.rs` implements activity payload filtering using `PropertiesService::get_readable_property_definitions_batch` and primary-backed `EntityAccessService` checks. The batch loads only requested IDs, caps each query at 256, and applies the single-definition system/personal/team ownership rule without option loads. Use the adapter constructor with primary-backed services.
+
+- Compose `PropertiesActivityPayloadVisibility::new` with shared properties and primary-backed entity-access services; it drops rows with private definitions or inaccessible embedded entity references.

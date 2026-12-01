@@ -332,7 +332,17 @@ where
 {
     let loader = ctx.data::<DataLoader<EntityActivityLoader<R>>>()?;
     match loader.load_one(key).await? {
-        Some(ActivityEdgeLoad::Found(records)) => Ok(records.into_iter().map(Into::into).collect()),
+        Some(ActivityEdgeLoad::Found(records)) => {
+            let viewer = ctx
+                .data_opt::<macro_user_id::user_id::MacroUserIdStr<'static>>()
+                .cloned();
+            let records = ctx
+                .data::<Arc<dyn activity::ActivityPayloadVisibility>>()?
+                .filter_payloads(viewer, records)
+                .await
+                .map_err(|_| async_graphql::Error::new("activity payload access is unavailable"))?;
+            Ok(records.into_iter().map(Into::into).collect())
+        }
         Some(ActivityEdgeLoad::Failed) | None => Ok(Vec::new()),
     }
 }

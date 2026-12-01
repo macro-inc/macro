@@ -168,3 +168,5 @@ Saved-view definitions live under authenticated `GraphqlUser`; reads include sha
 - Mail capsule negotiation lives in `mail_cache_profile`: absent/unknown capabilities receive v2; explicit `soup-mail-v5` receives current capsules. Never infer client support from the server version.
 
 - Agent-session activity subscriptions recheck current entity access before emitting CRM activity. Session access alone does not disclose CRM record content after revocation.
+
+- GraphQL timeline test requests provide the authenticated viewer and an activity payload filter, matching the production request context.

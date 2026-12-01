@@ -190,3 +190,43 @@ async fn member_revocation_and_regrant_filter_every_personal_activity_surface() 
     access.fail.store(true, Ordering::Relaxed);
     assert!(reads.subject_feed(VIEWER, cursor, limit).await.is_err());
 }
+
+struct DropPayloads;
+impl crate::ActivityPayloadVisibility for DropPayloads {
+    fn filter_payloads(
+        &self,
+        viewer: Option<MacroUserIdStr<'static>>,
+        _: Vec<ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<Vec<ActivityRecord>, Box<dyn std::error::Error + Send + Sync>>,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            assert_eq!(viewer.unwrap().as_ref(), VIEWER);
+            Ok(Vec::new())
+        })
+    }
+}
+
+#[tokio::test]
+async fn payload_filter_applies_to_feeds_without_moving_raw_cursor() {
+    let reads = VisibleActivityReads::new(Reads, Access::default(), Arc::new(DropPayloads));
+    let cursor = Some((Utc::now(), Uuid::now_v7()));
+    let limit = NonZeroU32::new(10).unwrap();
+    let personal = reads.subject_feed(VIEWER, cursor, limit).await.unwrap();
+    assert!(personal.records.is_empty());
+    assert_eq!(personal.next, cursor);
+    let team = reads.teammate_feed(VIEWER, cursor, limit).await.unwrap();
+    assert!(team.records.is_empty());
+    assert_eq!(team.next, cursor);
+    let range = reads
+        .subject_activity_range(VIEWER, Utc::now(), Utc::now(), limit)
+        .await
+        .unwrap();
+    assert!(range.records.is_empty());
+    assert!(range.truncated);
+}

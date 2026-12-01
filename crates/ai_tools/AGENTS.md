@@ -145,3 +145,5 @@ project, parent and label writes pass through the owning property services.
 for owner matching. Every host that builds the import service registers it
 with the `import_hubspot` reader.
 
+
+- The activity tool reader and initiative history compose the shared property payload policy with primary-backed entity access.

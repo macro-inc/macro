@@ -2275,6 +2275,10 @@ pub fn build_activity_read_service(
                 activity::outbound::entity_access_audience::EntityAccessActivityAudience::new(
                     entity_access_service.clone(),
                 ),
+                Arc::new(properties::PropertiesActivityPayloadVisibility::new(
+                    properties.clone(),
+                    entity_access_service.clone(),
+                )),
             ),
         )
         .with_metadata_resolver(ToolActivityMetadataResolver::new(

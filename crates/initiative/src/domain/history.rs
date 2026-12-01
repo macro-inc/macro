@@ -1,7 +1,7 @@
 //! Authorized, paginated project history with task references checked at read time.
 
 use activity::domain::ports::EntityActivityReads;
-use activity::{Action, ActivityRecord, RecordedAction};
+use activity::{Action, ActivityPayloadVisibility, ActivityRecord, RecordedAction};
 use chrono::{DateTime, Utc};
 use entity_access::domain::{
     models::{
@@ -98,12 +98,17 @@ pub struct InitiativeActivityRange {
 pub struct InitiativeHistory<R, A> {
     reads: R,
     access: Arc<A>,
+    payloads: Arc<dyn ActivityPayloadVisibility>,
 }
 
 impl<R: EntityActivityReads, A: EntityAccessService> InitiativeHistory<R, A> {
     /// Compose the history reader without introducing a Soup dependency.
-    pub fn new(reads: R, access: Arc<A>) -> Self {
-        Self { reads, access }
+    pub fn new(reads: R, access: Arc<A>, payloads: Arc<dyn ActivityPayloadVisibility>) -> Self {
+        Self {
+            reads,
+            access,
+            payloads,
+        }
     }
 
     /// Read project history after verifying project view access at the boundary.
@@ -135,7 +140,12 @@ impl<R: EntityActivityReads, A: EntityAccessService> InitiativeHistory<R, A> {
             .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))?;
         let mut visibility = HashMap::new();
         let mut records = Vec::new();
-        for record in page.records {
+        let filtered = self
+            .payloads
+            .filter_payloads(receipt.acting_user_id().cloned(), page.records)
+            .await
+            .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))?;
+        for record in filtered {
             if let RecordedAction::Known(Action::TaskAdded(change) | Action::TaskRemoved(change)) =
                 &record.action
             {
