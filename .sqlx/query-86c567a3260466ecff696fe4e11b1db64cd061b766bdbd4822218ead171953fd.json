@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE hosted_runtime SET agent_user_id = NULL\n                WHERE agent_user_id = $1 AND state->>'failure' = 'payment'\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "86c567a3260466ecff696fe4e11b1db64cd061b766bdbd4822218ead171953fd"
+}

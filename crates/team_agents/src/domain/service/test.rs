@@ -314,6 +314,8 @@ struct FakeComputers {
     links: Arc<Mutex<Vec<(PurchaseKey, ComputerId, MacroUserIdStr<'static>)>>>,
     /// Released: its state answers released from then on.
     released: Arc<AtomicBool>,
+    /// The first computer's charge was refused: it reads `PaymentDeclined`.
+    declined: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Computers for FakeComputers {
@@ -337,7 +339,12 @@ impl Computers for FakeComputers {
         {
             return Ok(*id);
         }
-        let id = ComputerId::new_from_uuid(COMPUTER);
+        // As hosted_runtimes does: an agent buying again gives up its
+        // declined computer's link, and the new computer is another.
+        let bought_before = links.len();
+        links.retain(|(_, _, agent)| agent.as_ref() != purchase.agent.as_ref());
+        let id =
+            ComputerId::new_from_uuid(Uuid::from_u128(COMPUTER.as_u128() + bought_before as u128));
         links.push((purchase.purchase_key, id, purchase.agent));
         Ok(id)
     }
@@ -379,7 +386,16 @@ impl Computers for FakeComputers {
         Ok(())
     }
 
-    async fn state(&self, _: Uuid, _: ComputerId) -> Result<ComputerState, TeamAgentError> {
+    async fn state(
+        &self,
+        _: Uuid,
+        computer_id: ComputerId,
+    ) -> Result<ComputerState, TeamAgentError> {
+        if self.declined.load(Ordering::SeqCst)
+            && computer_id == ComputerId::new_from_uuid(COMPUTER)
+        {
+            return Ok(ComputerState::PaymentDeclined);
+        }
         let reads = self.state_reads.fetch_add(1, Ordering::SeqCst);
         if self.released.load(Ordering::SeqCst)
             || self
@@ -397,6 +413,7 @@ impl Computers for FakeComputers {
 
     async fn details(&self, _: Uuid, _: ComputerId) -> Result<ComputerDetails, TeamAgentError> {
         Ok(ComputerDetails {
+            size: ComputerSize::Standard,
             name: "Sam Rivera".to_owned(),
             harness_id: None,
         })
@@ -868,6 +885,7 @@ async fn an_up_computer_runs_its_agent_only_once_the_agent_reports_online() {
             computer_id: ComputerId::new_from_uuid(COMPUTER),
             team_id: Uuid::parse_str(TEAM).unwrap(),
             computer: ComputerDetails {
+                size: ComputerSize::Standard,
                 name: "Sam Rivera".to_owned(),
                 harness_id: None,
             },
@@ -1419,4 +1437,112 @@ async fn an_agent_still_without_a_computer_long_after_its_invite_failed() {
     let listed = service.list(receipt()).await.unwrap();
 
     assert_eq!(listed.agents[0].status, TeamAgentStatus::Failed);
+}
+
+/// A refused charge keeps the agent: its credentials go, its account, seat,
+/// repository and DM stay, and it lists as `payment_declined`.
+#[tokio::test]
+async fn a_declined_agent_is_held_not_taken_back() {
+    let computers = FakeComputers::default();
+    let declined = computers.declined.clone();
+    let (service, journal) = service(true, computers);
+    let agent = service.create(receipt(), request()).await.unwrap();
+    declined.store(true, Ordering::SeqCst);
+    let before = journal.entries().len();
+
+    hosted_runtimes::domain::ports::AgentInvites::hold_declined(
+        &service,
+        Uuid::parse_str(TEAM).unwrap(),
+        &agent.user_id,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        journal.entries()[before..],
+        [
+            "api_key.revoke_all".to_owned(),
+            "repo.create Sam Rivera".to_owned()
+        ]
+    );
+    let listed = service.list(receipt()).await.unwrap();
+    assert_eq!(listed.agents.len(), 1);
+    assert_eq!(listed.agents[0].status, TeamAgentStatus::PaymentDeclined);
+}
+
+/// A hold that runs after the team already bought the agent a new computer
+/// leaves the new computer's credentials alone.
+#[tokio::test]
+async fn a_late_hold_leaves_an_agent_that_has_a_new_computer_alone() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let agent = service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+
+    hosted_runtimes::domain::ports::AgentInvites::hold_declined(
+        &service,
+        Uuid::parse_str(TEAM).unwrap(),
+        &agent.user_id,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(journal.entries().len(), before);
+}
+
+#[tokio::test]
+async fn a_declined_agent_is_bought_a_computer_again_at_its_last_size() {
+    let computers = FakeComputers::default();
+    let declined = computers.declined.clone();
+    let (service, journal) = service(true, computers);
+    let agent = service.create(receipt(), request()).await.unwrap();
+    declined.store(true, Ordering::SeqCst);
+
+    let again = service
+        .buy_computer(
+            receipt(),
+            &agent.user_id,
+            BuyAgentComputer {
+                purchase_key: "try-again-1".to_owned(),
+                size: None,
+            },
+        )
+        .await
+        .expect("the computer is bought again");
+
+    assert_eq!(again.user_id, agent.user_id);
+    assert_ne!(again.computer_id, agent.computer_id);
+    assert_eq!(again.status, TeamAgentStatus::Starting);
+    let purchases: Vec<_> = journal
+        .entries()
+        .into_iter()
+        .filter(|entry| entry.starts_with("computer.purchase"))
+        .collect();
+    assert_eq!(
+        purchases,
+        ["computer.purchase Sam Rivera by macro|admin@example.com"; 2]
+    );
+}
+
+#[tokio::test]
+async fn an_agent_with_a_live_computer_is_not_bought_another() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let agent = service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+
+    let result = service
+        .buy_computer(
+            receipt(),
+            &agent.user_id,
+            BuyAgentComputer {
+                purchase_key: "try-again-1".to_owned(),
+                size: None,
+            },
+        )
+        .await;
+
+    assert!(
+        matches!(result, Err(TeamAgentError::HasComputer)),
+        "{result:?}"
+    );
+    assert_eq!(journal.entries().len(), before);
 }

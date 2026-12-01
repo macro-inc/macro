@@ -1,7 +1,8 @@
 use std::sync::Mutex;
 
 use crate::domain::models::{
-    AgentReady, ComputerDetails, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord,
+    AgentReady, ComputerDetails, ComputerSize, CreatedAccount, NewAgentAccount, PersonaSeed,
+    TeamAgentRecord,
 };
 use chrono::{TimeZone, Utc};
 use harness_id::HarnessId;
@@ -165,6 +166,7 @@ fn ada_is_up() -> AgentReady {
         computer_id: ready().computer_id,
         team_id: ready().team_id,
         computer: ComputerDetails {
+            size: ComputerSize::Standard,
             name: "Build box".to_owned(),
             harness_id: ready().harness_id,
         },

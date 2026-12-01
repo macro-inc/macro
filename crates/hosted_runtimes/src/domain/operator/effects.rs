@@ -412,6 +412,19 @@ where
                 let computer = self.computer(computer_id).await?;
                 // An agent teammate's computer is told about as its agent.
                 let agent = self.repo.agent_of(computer_id).await.map_err(internal)?;
+                // A refused charge keeps the agent, and its DM says so: no
+                // notice on top.
+                if agent.is_some()
+                    && matches!(
+                        outcome,
+                        crate::domain::lifecycle::SetupOutcome::Failed {
+                            failure: crate::domain::lifecycle::Failure::Payment,
+                            ..
+                        }
+                    )
+                {
+                    return Ok(None);
+                }
                 self.notices
                     .send(SetupNotice {
                         computer_id,

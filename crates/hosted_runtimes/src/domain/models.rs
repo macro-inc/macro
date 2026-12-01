@@ -636,6 +636,8 @@ pub struct RosterStatus {
     /// Its first start waits on the agent reporting online. False for
     /// computers bought before agents reported, which are up once ready.
     pub awaiting_agent: bool,
+    /// Released because its purchase's charge was refused.
+    pub declined: bool,
 }
 
 /// The coarse status the team sees.

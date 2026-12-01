@@ -1,5 +1,5 @@
 //! Takes back the agent teammate a computer released after failing its first
-//! start was bought for
+//! start was bought for, or holds the one whose computer's charge was refused
 //! ([`Effect::UndoAgentInvite`]), through the agent teammates domain.
 
 use super::{Clock, ComputerError, ComputerService, internal};
@@ -122,9 +122,21 @@ where
             .await
             .map_err(internal)?
             .ok_or(ComputerError::NotFound)?;
-        invites
-            .undo_invite(computer.team_id(), &agent)
-            .await
-            .map_err(internal)
+        // A refused charge keeps the agent for the team to buy it a
+        // computer again; a failed first start takes it back.
+        let declined = computer
+            .healthy()
+            .is_some_and(|computer| computer.state.declined());
+        if declined {
+            invites
+                .hold_declined(computer.team_id(), &agent)
+                .await
+                .map_err(internal)
+        } else {
+            invites
+                .undo_invite(computer.team_id(), &agent)
+                .await
+                .map_err(internal)
+        }
     }
 }

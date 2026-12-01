@@ -429,6 +429,16 @@ pub trait AgentInvites: Send + Sync + 'static {
         team_id: Uuid,
         agent: &macro_user_id::user_id::MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Keep `agent` after its computer's charge was refused and the computer
+    /// released: revoke the credentials it may hold, and keep its account,
+    /// seat, DM and repository for the team to buy it a computer again.
+    /// Idempotent.
+    fn hold_declined(
+        &self,
+        team_id: Uuid,
+        agent: &macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// Errors from billing a team.

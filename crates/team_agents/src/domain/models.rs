@@ -43,6 +43,10 @@ pub enum TeamAgentStatus {
     Failed,
     /// Its computer is gone.
     Released,
+    /// Its computer's charge was refused, so the computer was released and
+    /// nothing billed. The agent, its DM and repository stay; a team admin
+    /// buys it a computer again once the card is updated.
+    PaymentDeclined,
 }
 
 /// An agent teammate: an AI member of a team with its own Macro account and
@@ -110,6 +114,20 @@ pub struct CreateTeamAgent {
     #[serde(default)]
     #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
     pub voice: Option<VoiceModel>,
+}
+
+/// Buy a computer again for an agent whose last one's charge was refused.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct BuyAgentComputer {
+    /// One key per attempt, reused when it is retried, so a retry never
+    /// buys a second computer.
+    pub purchase_key: String,
+    /// The computer to buy; the declined computer's size when absent.
+    #[serde(default)]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    pub size: Option<ComputerSize>,
 }
 
 /// An agent's display name: trimmed, 1 to [`MAX_NAME_CHARS`] characters.
@@ -244,6 +262,8 @@ pub struct AgentReady {
 pub struct ComputerDetails {
     /// Display name.
     pub name: String,
+    /// Purchased catalog size.
+    pub size: ComputerSize,
     /// The computer's harness, once macrod has connected.
     pub harness_id: Option<HarnessId>,
 }
@@ -293,6 +313,8 @@ pub enum ComputerState {
     Failed,
     /// Released and destroyed.
     Released,
+    /// Released because its purchase's charge was refused.
+    PaymentDeclined,
 }
 
 impl TeamAgentStatus {
@@ -309,6 +331,7 @@ impl TeamAgentStatus {
             ComputerState::Unhealthy => Self::Unhealthy,
             ComputerState::Failed => Self::Failed,
             ComputerState::Released => Self::Released,
+            ComputerState::PaymentDeclined => Self::PaymentDeclined,
         }
     }
 
@@ -382,6 +405,10 @@ pub enum TeamAgentError {
     /// agent and hasn't bought its computer yet.
     #[error("this invite is still being set up; try again in a moment")]
     InviteInProgress,
+    /// The agent has a computer, or one being bought; only an agent whose
+    /// last computer's charge was refused is bought one again.
+    #[error("the agent already has a computer")]
+    HasComputer,
     /// The agent's repository has no valid `config/voice.json`.
     #[error("the agent has no voice set")]
     NoVoice,

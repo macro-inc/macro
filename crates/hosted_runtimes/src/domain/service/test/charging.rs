@@ -474,3 +474,65 @@ async fn a_charge_behind_another_subscription_change_is_retried_within_seconds()
         }
     );
 }
+
+/// Records which take-back the agents worker asked for.
+#[derive(Default)]
+struct RecordingInvites(Mutex<Vec<&'static str>>);
+
+impl crate::domain::ports::AgentInvites for RecordingInvites {
+    type Err = std::convert::Infallible;
+
+    async fn undo_invite(
+        &self,
+        _: Uuid,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<(), std::convert::Infallible> {
+        self.0.lock().unwrap().push("undo_invite");
+        Ok(())
+    }
+
+    async fn hold_declined(
+        &self,
+        _: Uuid,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<(), std::convert::Infallible> {
+        self.0.lock().unwrap().push("hold_declined");
+        Ok(())
+    }
+}
+
+/// A refused charge keeps the agent for the team to buy it a computer
+/// again, and tells nobody with a notice: its DM shows the decline.
+#[tokio::test]
+async fn a_declined_agent_purchase_holds_the_agent_without_a_notice() {
+    let (service, _clock) = moving_service(
+        FakeRepo {
+            sold_units: 9,
+            ..FakeRepo::default()
+        },
+        FakeBilling {
+            decline: AtomicBool::new(true),
+            ..FakeBilling::default()
+        },
+    );
+    let service = service.with_rollout(super::rollout::enabled_rollout());
+    let computer_id = service
+        .purchase_for_agent(standard_purchase("invite-1"), agent())
+        .await
+        .unwrap()
+        .computer_id();
+    service
+        .repo
+        .agents
+        .lock()
+        .unwrap()
+        .insert(computer_id, agent());
+    service.run_billing_effects().await.unwrap();
+
+    let invites = RecordingInvites::default();
+    service.run_agent_effects(&invites).await.unwrap();
+
+    assert_eq!(*invites.0.lock().unwrap(), ["hold_declined"]);
+    let roster = service.status_for_roster(TEAM, computer_id).await.unwrap();
+    assert!(roster.declined);
+}

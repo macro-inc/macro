@@ -88,9 +88,11 @@ fn computer_state(
     kind: models::ComputerStatusKind,
     availability: FleetAttachment,
     awaiting_agent: bool,
+    declined: bool,
 ) -> ComputerState {
     use models::ComputerStatusKind as Kind;
     let state = match kind {
+        _ if declined => ComputerState::PaymentDeclined,
         Kind::Purchasing => ComputerState::Purchasing,
         Kind::SettingUp => ComputerState::SettingUp,
         Kind::Ready if awaiting_agent => ComputerState::AwaitingAgent,
@@ -106,7 +108,10 @@ fn computer_state(
         // Without a fleet nothing runs, but terminal states stay terminal.
         (
             FleetAttachment::Detached,
-            ComputerState::Purchasing | ComputerState::Failed | ComputerState::Released,
+            ComputerState::Purchasing
+            | ComputerState::Failed
+            | ComputerState::Released
+            | ComputerState::PaymentDeclined,
         ) => state,
         (FleetAttachment::Detached, _) => ComputerState::Paused,
         (FleetAttachment::Attached, state) => state,
@@ -187,6 +192,7 @@ where
                 roster.status.status,
                 roster.attachment,
                 roster.awaiting_agent,
+                roster.declined,
             )),
             Err(error) => roster_error(error),
         }
@@ -206,6 +212,7 @@ where
             .status;
         Ok(ComputerDetails {
             name: status.name,
+            size: status.size,
             harness_id: status.harness_id,
         })
     }

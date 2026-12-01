@@ -33,7 +33,8 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    ComputerId, ComputerSize, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
+    BuyAgentComputer, ComputerId, ComputerSize, CreateTeamAgent, TeamAgent, TeamAgentError,
+    TeamAgents,
 };
 use crate::domain::ports::TeamAgentService;
 use crate::domain::voice::AgentVoice;
@@ -84,7 +85,8 @@ impl IntoResponse for TeamAgentError {
             Self::ComputerUnavailable(_)
             | Self::NoRoom(_)
             | Self::PurchaseConfirming
-            | Self::InviteInProgress => StatusCode::CONFLICT,
+            | Self::InviteInProgress
+            | Self::HasComputer => StatusCode::CONFLICT,
             Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
             Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) => StatusCode::BAD_GATEWAY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -146,6 +148,8 @@ pub struct TeamAgentErrorBody {
 /// - `GET /` — a team member lists the team's agents.
 /// - `POST /me/online` — an agent reports that it is online.
 /// - `DELETE /{agent_user_id}` — a team admin removes an agent.
+/// - `POST /{agent_user_id}/computer` — a team admin buys a computer again
+///   for an agent whose last one's charge was refused.
 /// - `GET`/`PUT /{agent_user_id}/voice` — a team admin reads or changes the
 ///   agent's call voice.
 pub fn team_agents_router<S, Eas, Auth, T>(state: TeamAgentsRouterState<S, Eas, Auth>) -> Router<T>
@@ -165,6 +169,10 @@ where
         .route(
             "/{agent_user_id}",
             delete(delete_team_agent_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/{agent_user_id}/computer",
+            post(buy_team_agent_computer_handler::<S, Eas, Auth>),
         )
         .route(
             "/{agent_user_id}/voice",
@@ -330,6 +338,63 @@ where
         .delete(access.entity_access_receipt, &agent)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Buy a computer again for an agent whose last computer's charge was
+/// refused (`payment_declined`). Requires a team admin or owner using their
+/// own credential. The agent comes back `provisioning`; the card is charged
+/// after the answer, as an invite's is.
+#[utoipa::path(
+    post,
+    tag = "team-agents",
+    operation_id = "buy_team_agent_computer",
+    path = "/team_agents/{agent_user_id}/computer",
+    params(AgentPath),
+    request_body = BuyAgentComputer,
+    responses(
+        (status = 200, body = TeamAgent),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 402, body = TeamAgentErrorBody, description = "A retry of a purchase whose card was declined (`payment_declined`)"),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, body = TeamAgentErrorBody, description = "No room for the size (`no_room`, with `size`), or the agent already has a computer"),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn buy_team_agent_computer_handler<S, Eas, Auth>(
+    authorization: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: axum::http::HeaderMap,
+    access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    Path(path): Path<AgentPath>,
+    Json(body): Json<BuyAgentComputer>,
+) -> Result<Json<TeamAgent>, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    // It buys a computer: a person does that, never an agent's program.
+    let attribution = authorization.authorization.user.attribution();
+    if macro_authorization::is_program_run(attribution, &headers) {
+        tracing::warn!(
+            ?attribution,
+            "refused buying an agent's computer to a program"
+        );
+        return Err(TeamAgentError::Forbidden(
+            "An agent's program cannot buy a computer. Tell the user to try again from the agent's DM in Macro.",
+        ));
+    }
+    let agent = MacroUserIdStr::parse_from_str(&path.agent_user_id)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| TeamAgentError::InvalidAgentId)?;
+    let agent = state
+        .service
+        .buy_computer(access.entity_access_receipt, &agent, body)
+        .await?;
+    Ok(Json(agent))
 }
 
 /// The agent's call voice, as committed in its workspace repository.

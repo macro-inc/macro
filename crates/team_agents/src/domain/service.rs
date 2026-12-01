@@ -16,9 +16,10 @@ use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::models::{
-    AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
-    CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
-    TeamAgent, TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
+    AGENT_EMAIL_DOMAIN, AgentName, AgentReady, BuyAgentComputer, ComputerId, ComputerPurchase,
+    ComputerState, CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount,
+    PersonaSeed, PurchaseKey, TeamAgent, TeamAgentError, TeamAgentInvite, TeamAgentRecord,
+    TeamAgentStatus, TeamAgents,
 };
 use super::ports::{
     AgentApiKeys, AgentConnections, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers,
@@ -363,6 +364,57 @@ where
             });
     }
 
+    /// Keep an agent whose computer's charge was refused: revoke the API key
+    /// and void the repo token it may hold (its computer was handed them
+    /// before the charge settled), and keep its account, seat, DM, mailbox
+    /// and repository for a team admin to buy it a computer again
+    /// ([`TeamAgentService::buy_computer`]). An agent bought a new computer
+    /// since is left alone, so a late hold never revokes its new credentials.
+    #[tracing::instrument(
+        name = "team_agents.hold_declined",
+        skip_all,
+        fields(team_id = %team_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref()), outcome = tracing::field::Empty),
+        err
+    )]
+    pub async fn hold_declined(
+        &self,
+        team_id: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<(), TeamAgentError> {
+        let Some(record) = self
+            .repository
+            .get(agent)
+            .await
+            .map_err(TeamAgentError::internal)?
+            .filter(|record| record.team_id == team_id)
+        else {
+            tracing::Span::current().record("outcome", "gone");
+            return Ok(());
+        };
+        let declined = match self
+            .computers
+            .computer_for_agent(team_id, &record.user_id)
+            .await?
+        {
+            Some(computer_id) => {
+                self.computers.state(team_id, computer_id).await? == ComputerState::PaymentDeclined
+            }
+            None => false,
+        };
+        if !declined {
+            tracing::Span::current().record("outcome", "moved_on");
+            return Ok(());
+        }
+        self.api_keys.revoke_all(&record.user_id).await?;
+        // A new token voids the one the released computer held; the repo
+        // and its history stay.
+        self.repos
+            .create(&record.user_id, team_id, &record.persona_seed)
+            .await?;
+        tracing::Span::current().record("outcome", "held");
+        Ok(())
+    }
+
     /// The agent's account, recorded in `undo`; the rest of the invite runs
     /// in [`Self::join_and_buy`] beside [`Self::seed_repo`].
     async fn prepare(
@@ -572,7 +624,10 @@ where
                 tracing::error!(error = ?error, "could not read the agent's computer");
                 AgentEnrollmentError::IssuanceFailed
             })?;
-        Ok(state == ComputerState::Released)
+        Ok(matches!(
+            state,
+            ComputerState::Released | ComputerState::PaymentDeclined
+        ))
     }
 
     async fn team_agent(&self, record: TeamAgentRecord) -> Result<TeamAgent, TeamAgentError> {
@@ -662,6 +717,56 @@ where
         created.map(|outcome| match outcome {
             InviteOutcome::Created(agent) | InviteOutcome::Repeated(agent) => agent,
         })
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.buy_computer",
+        skip_all,
+        fields(team_id = %receipt.entity().entity_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref()), computer_id = tracing::field::Empty),
+        err
+    )]
+    async fn buy_computer(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        request: BuyAgentComputer,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        let created_by = acting_user(&receipt)?;
+        self.ensure_enabled(&created_by).await?;
+        let purchase_key = PurchaseKey::try_new(request.purchase_key)
+            .map_err(|_| TeamAgentError::InvalidPurchaseKey)?;
+        let record = self.team_record(&receipt, agent).await?;
+        let team_id = record.team_id;
+        self.computers.require_purchase_rollout(&created_by).await?;
+        let Some(declined) = self
+            .computers
+            .computer_for_agent(team_id, &record.user_id)
+            .await?
+        else {
+            // Every agent keeps a link to its last computer.
+            return Err(TeamAgentError::HasComputer);
+        };
+        if self.computers.state(team_id, declined).await? != ComputerState::PaymentDeclined {
+            return Err(TeamAgentError::HasComputer);
+        }
+        let size = match request.size {
+            Some(size) => size,
+            None => self.computers.details(team_id, declined).await?.size,
+        };
+        let name = AgentName::try_new(&record.persona_seed.name)?;
+        let computer_id = self
+            .computers
+            .purchase(ComputerPurchase {
+                purchase_key,
+                team_id,
+                created_by,
+                agent: record.user_id.clone(),
+                size,
+                name,
+            })
+            .await?;
+        tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
+        self.team_agent(record).await
     }
 
     #[tracing::instrument(name = "team_agents.list", skip_all, fields(team_id = %receipt.entity().entity_id), err)]
@@ -999,5 +1104,13 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> Result<(), TeamAgentError> {
         TeamAgentServiceImpl::undo_invite(self, team_id, agent).await
+    }
+
+    async fn hold_declined(
+        &self,
+        team_id: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<(), TeamAgentError> {
+        TeamAgentServiceImpl::hold_declined(self, team_id, agent).await
     }
 }

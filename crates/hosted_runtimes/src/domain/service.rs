@@ -242,10 +242,14 @@ impl<
         let awaiting_agent = record
             .healthy()
             .is_some_and(|computer| computer.state.awaiting_agent);
+        let declined = record
+            .healthy()
+            .is_some_and(|computer| computer.state.declined());
         Ok(crate::domain::models::RosterStatus {
             status: self.status_of(&record).await?,
             attachment,
             awaiting_agent,
+            declined,
         })
     }
 

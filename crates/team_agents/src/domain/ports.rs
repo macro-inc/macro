@@ -12,9 +12,9 @@ use uuid::Uuid;
 
 use super::admission::AgentAccountFacts;
 use super::models::{
-    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerId, ComputerPurchase,
-    ComputerState, CreateTeamAgent, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgent,
-    TeamAgentError, TeamAgentRecord, TeamAgents, VoiceModel,
+    AgentApiKey, AgentReady, AgentRepo, BuyAgentComputer, ComputerDetails, ComputerId,
+    ComputerPurchase, ComputerState, CreateTeamAgent, CreatedAccount, NewAgentAccount, PersonaSeed,
+    TeamAgent, TeamAgentError, TeamAgentRecord, TeamAgents, VoiceModel,
 };
 use super::voice::AgentVoice;
 
@@ -276,6 +276,17 @@ pub trait TeamAgentService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
         request: CreateTeamAgent,
+    ) -> impl Future<Output = Result<TeamAgent, TeamAgentError>> + Send;
+
+    /// Buy a computer again for an agent whose last computer's charge was
+    /// refused (`payment_declined`), at `request.size` or the declined
+    /// computer's. The charge runs after the answer, as an invite's does.
+    /// Refused with [`TeamAgentError::HasComputer`] for any other agent.
+    fn buy_computer(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        request: BuyAgentComputer,
     ) -> impl Future<Output = Result<TeamAgent, TeamAgentError>> + Send;
 
     /// The receipt team's agents.

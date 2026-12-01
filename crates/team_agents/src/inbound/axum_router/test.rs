@@ -47,6 +47,14 @@ impl TeamAgentService for Reached {
     ) -> Result<TeamAgent, TeamAgentError> {
         self.reached()
     }
+    async fn buy_computer(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: BuyAgentComputer,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.reached()
+    }
     async fn list(
         &self,
         _: EntityAccessReceipt<MemberTeamRole>,
