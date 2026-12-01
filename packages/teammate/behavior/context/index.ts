@@ -30,6 +30,16 @@ import {
   authorityFiles,
 } from '../agent/authority.ts';
 import type { Trace } from '../agent/claude.ts';
+import { guards } from '../agent/guards/index.ts';
+import {
+  ledgerDirectory,
+  owner as mcpOwner,
+  routes as mcpRoutes,
+  outsideWake,
+} from '../capabilities/mcp/config.ts';
+import { gate } from '../capabilities/mcp/gate.ts';
+import { Apps } from '../capabilities/mcp/harness.ts';
+import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -47,7 +57,7 @@ import type { Credentials } from './credentials.ts';
 import type { Disk } from './disk.ts';
 import { agentEnvironment } from './identity.ts';
 import { type Log, log as makeLog } from './log.ts';
-import { startRelay } from './relay.ts';
+import { keyHeader, startRelay } from './relay.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
@@ -121,6 +131,10 @@ export type Wiring = {
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
   /** What Claude Code needs to reach Anthropic, if enrollment gave it (Macro-credits mode); nothing otherwise. */
   readonly claudeAccess: () => Promise<Readonly<Record<string, string>>>;
+  /** A wake began: its scripts' connected-app calls count as its own. */
+  readonly wakeStarted: (wakeId: string) => void;
+  /** A wake is over: what it started stops, and its id counts as no wake's. */
+  readonly wakeEnded: (wakeId: string) => Promise<void>;
 };
 
 // A path is missing when it isn't there, or when it runs through a file
@@ -236,6 +250,9 @@ export const shell: Shell = {
 };
 
 const logOwner = 'agent';
+
+/** How long the harness has to name a connected server for the relay's gate. */
+const serverNameTimeoutMs = 10_000;
 
 /** Every service the SDK knows, so a script's client sends none of them past the relay. */
 const allServices: readonly ServiceName[] = [
@@ -399,6 +416,23 @@ export const base = (
   let macro: Promise<Macro> | undefined;
   let relay: Promise<Relayed> | undefined;
   const served = new Map<string, (request: Request) => Promise<Response>>();
+  // The wakes running now: only their ids count as a wake's for the caps.
+  const live = new Set<string>();
+  // The connected server's name, as the harness lists it, for the guards.
+  const serverName =
+    (harness: string | undefined, apiKey: string) =>
+    async (kind: string, key: string): Promise<string | undefined> => {
+      if (harness === undefined) return undefined;
+      const response = await fetch(`${harness}/${mcpRoutes.apps}`, {
+        headers: { [keyHeader]: apiKey },
+        signal: AbortSignal.timeout(serverNameTimeoutMs),
+      });
+      if (!response.ok) return undefined;
+      const apps = Apps.safeParse(await response.json());
+      return apps.success
+        ? apps.data.find((app) => app.kind === kind && app.key === key)?.name
+        : undefined;
+    };
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
@@ -410,6 +444,23 @@ export const base = (
             apiKey,
             anthropic: anthropicUpstream(claude),
             local: (name) => served.get(name),
+            // Guards and caps on connected-app calls hold here, where a script can't reach around them.
+            gate: gate({
+              guards,
+              cwd: config.root,
+              ledger: heldCallLedger({
+                disk,
+                join,
+                directory: join(state.run(mcpOwner), ledgerDirectory),
+              }),
+              caps: config.mcpCalls,
+              timeZone: config.timeZone,
+              clock,
+              wakeKey: (wake) =>
+                wake !== undefined && live.has(wake) ? wake : outsideWake,
+              serverName: serverName(hosts['agent-harness'], apiKey),
+              trace,
+            }),
           })
         )
     );
@@ -514,6 +565,12 @@ export const base = (
       addresses,
       relayed,
       claudeAccess: claude,
+      wakeStarted: (wakeId) => {
+        live.add(wakeId);
+      },
+      wakeEnded: async (wakeId) => {
+        live.delete(wakeId);
+      },
     },
   });
 };

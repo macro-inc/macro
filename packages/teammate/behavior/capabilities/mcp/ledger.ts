@@ -1,13 +1,13 @@
 /**
  * How many connected-app calls a wake, and an owner's day, have made: a
  * ledger on disk (one JSON Lines file per day, appended to and never
- * rewritten, as the budget's is), so every script of a wake, each in a
- * process of its own, counts against the same caps, and a restart forgets
- * nothing. A call is counted when it is sent, whatever it answers.
+ * rewritten, as the budget's is), so a restart forgets nothing. A call is
+ * counted when it is sent, whatever it answers.
  *
- * Two scripts checking at once can both pass the last place under a cap,
- * so a cap can be passed by the calls in flight; it is a bound on a
- * runaway loop, not an exact meter.
+ * The agent's own process is the one writer: its relay counts each call it
+ * forwards (`gate.ts`), from what it holds in memory, so a script that edits
+ * or deletes the files changes nothing until the agent restarts. A
+ * script's process only reads them, to answer early.
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
@@ -18,41 +18,85 @@ import type { McpCaps } from './config.ts';
 export const Counted = z.object({ at: z.string(), wake: z.string() });
 export type Counted = z.infer<typeof Counted>;
 
+export type Counts = { readonly day: number; readonly wake: number };
+
 export type CallLedger = {
   readonly add: (day: Temporal.PlainDate, call: Counted) => Promise<void>;
-  /** The calls of that day: all of them, and those of `wake`. */
-  readonly count: (
-    day: Temporal.PlainDate,
-    wake: string
-  ) => Promise<{ readonly day: number; readonly wake: number }>;
+  /** The calls of that day: all of them, and those of `wake` (the day before's too, for a wake across midnight). */
+  readonly count: (day: Temporal.PlainDate, wake: string) => Promise<Counts>;
 };
 
 const dayFile = (day: Temporal.PlainDate): string => `${day.toString()}.jsonl`;
 
-/** The ledger as files in `directory`. */
+const counts = (
+  today: readonly Counted[],
+  yesterday: readonly Counted[],
+  wake: string
+): Counts => {
+  const ofWake = (calls: readonly Counted[]) =>
+    calls.filter((call) => call.wake === wake).length;
+  return { day: today.length, wake: ofWake(today) + ofWake(yesterday) };
+};
+
+type Files = {
+  readonly disk: Pick<Disk, 'read' | 'append'>;
+  readonly join: (...parts: readonly string[]) => string;
+  readonly directory: string;
+};
+
+/** The ledger as files in `directory`, read each time: what a script's process answers early from. */
 export const fileCallLedger = ({
   disk,
   join,
   directory,
-}: {
-  readonly disk: Pick<Disk, 'read' | 'append'>;
-  readonly join: (...parts: readonly string[]) => string;
-  readonly directory: string;
-}): CallLedger => {
+}: Files): CallLedger => {
   const read = async (day: Temporal.PlainDate) =>
     parseLines(Counted, await disk.read(join(directory, dayFile(day))));
   return {
     add: (day, call) =>
       disk.append(join(directory, dayFile(day)), jsonLine(call)),
+    count: async (day, wake) =>
+      counts(
+        ...(await Promise.all([read(day), read(day.subtract({ days: 1 }))])),
+        wake
+      ),
+  };
+};
+
+/**
+ * The agent's ledger: each day read from disk once, then kept in memory and
+ * appended to, so what a script writes to the files doesn't count.
+ */
+export const heldCallLedger = ({
+  disk,
+  join,
+  directory,
+}: Files): CallLedger => {
+  const days = new Map<string, Promise<Counted[]>>();
+  const held = (day: Temporal.PlainDate): Promise<Counted[]> => {
+    const key = day.toString();
+    const found = days.get(key);
+    if (found !== undefined) return found;
+    const loaded = disk
+      .read(join(directory, dayFile(day)))
+      .then((text) => [...parseLines(Counted, text)]);
+    // A failed read is tried again next time, not kept.
+    loaded.catch(() => days.delete(key));
+    days.set(key, loaded);
+    return loaded;
+  };
+  return {
+    add: async (day, call) => {
+      (await held(day)).push(call);
+      await disk.append(join(directory, dayFile(day)), jsonLine(call));
+    },
     count: async (day, wake) => {
-      const [today, yesterday] = await Promise.all([
-        read(day),
-        // A wake that started before midnight keeps counting what it did then.
-        read(day.subtract({ days: 1 })),
-      ]);
-      const ofWake = (calls: readonly Counted[]) =>
-        calls.filter((call) => call.wake === wake).length;
-      return { day: today.length, wake: ofWake(today) + ofWake(yesterday) };
+      const before = day.subtract({ days: 1 });
+      // Only today and yesterday are ever counted again.
+      for (const key of days.keys())
+        if (key !== day.toString() && key !== before.toString())
+          days.delete(key);
+      return counts(await held(day), await held(before), wake);
     },
   };
 };

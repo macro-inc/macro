@@ -12,6 +12,9 @@ export const ledgerDirectory = 'calls';
 /** The variable the running agent sets in a script's process: the wake it runs in. */
 export const wakeVariable = 'MUPPET_WAKE_ID';
 
+/** What calls made outside any running wake count under, together, for the per-wake cap. */
+export const outsideWake = 'outside-a-wake';
+
 /** The agent harness's routes for the teammate's own connections, under the relay's `agent-harness` service. */
 export const routes = {
   apps: 'teammates/me/connected-apps',
@@ -47,6 +50,8 @@ export type McpLimits = {
   readonly resultBytes: number;
   /** How long a listing or a search may take. */
   readonly listTimeoutMs: number;
+  /** The most of an answer read off the wire; a longer one is given up, not cut. */
+  readonly answerBytes: number;
 };
 
 export const limits: McpLimits = {
@@ -54,6 +59,7 @@ export const limits: McpLimits = {
   resultBytes: 256 * 1024,
   // The harness gives each app 5 seconds in a search; this leaves room for the hop.
   listTimeoutMs: 30_000,
+  answerBytes: 4 * 1024 * 1024,
 };
 
 /** How long to wait after a 429 that names no Retry-After. */
