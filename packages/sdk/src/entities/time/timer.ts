@@ -61,8 +61,8 @@ export class Timer extends MacroEntity<RunningTimer> {
 
   /**
    * Stop the timer and log its time on the task as an entry, returned. One
-   * that ran under half a minute saves nothing and, like one that was
-   * discarded, returns `undefined`. Past 8 hours it throws
+   * that ran under half a minute (up to `endedAt` when given) saves nothing
+   * and, like one that was discarded, returns `undefined`. Past 8 hours it throws
    * `TimerOverLimitError` and saves nothing: ask the user when they stopped
    * and pass `endedAt`, or pass `logAll: true`.
    *

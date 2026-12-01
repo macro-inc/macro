@@ -604,10 +604,10 @@ type CompleteMutationRoot {
 	startTimer(input: StartTimerInput!): StartTimerPayload!
 	"""
 	Stop the viewer's timer and save its entry; one that ran under half a
-	minute saves none. A timer past the limit is refused with
-	`TIMER_OVER_LIMIT` unless `endedAt` or `logAll` says what to log.
-	Stopping a timer that already stopped returns its entry; one that was
-	discarded returns none.
+	minute (up to `endedAt` when given) saves none. A timer past the limit
+	is refused with `TIMER_OVER_LIMIT` unless `endedAt` or `logAll` says
+	what to log. Stopping a timer that already stopped returns its entry;
+	one that was discarded returns none.
 	"""
 	stopTimer(input: StopTimerInput!): StopTimerPayload!
 	"""
