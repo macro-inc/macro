@@ -41,14 +41,19 @@ import {
  */
 const ROLE_PATH = `/openbao/${stack}/`;
 const PERMISSIONS_BOUNDARY = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:policy/openbao-boundary-${stack}`;
-/** The account bootstrap's break-glass permission set, in any SSO region path. */
-const BREAK_GLASS_ROLE_PATTERN = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_OpenBaoBreakGlass_*`;
+/**
+ * The account bootstrap's break-glass permission set. The role path has a
+ * region segment unless Identity Center lives in us-east-1; in `ArnLike`, `*`
+ * also matches `/`, so this covers both.
+ */
+const BREAK_GLASS_ROLE_PATTERN = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_OpenBaoBreakGlass_*`;
 /** Changes to the seal key that EventBridge reports to the alarm topic. */
 const SEAL_KEY_ALARM_EVENTS = [
   'CreateGrant',
   'PutKeyPolicy',
   'ScheduleKeyDeletion',
   'DisableKey',
+  'DisableKeyRotation',
 ];
 /**
  * Amazon Linux 2023 (`al2023-ami-2023.12.20261127.0-kernel-6.1-x86_64`),
@@ -511,7 +516,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       enableCrossZoneLoadBalancing: true,
       tags,
     },
-    inAccount
+    { ...inAccount, dependsOn: network.nodeAddressReservations }
   );
   const targetGroup = new aws.lb.TargetGroup(
     `${name}-nlb-tg`,
@@ -663,8 +668,9 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   // Each node is its own one-instance Auto Scaling group pinned to one zone,
   // with a volume and a network interface that outlive its instances. The
   // group replaces a failed instance; the replacement attaches both and comes
-  // back with the same Raft identity and address (Raft knows peers by address). Pulumi never replaces a running instance: a changed
-  // launch template applies when a node is rolled (README "Rolling the nodes").
+  // back with the same Raft identity and address (Raft knows peers by
+  // address). Pulumi never replaces a running instance: a changed launch
+  // template applies when a node is rolled (README "Rolling the nodes").
   const nodes = nodePlans.map((plan) => {
     const { index, nodeId, zoneIndex } = plan;
     const nodeTags = {
@@ -698,7 +704,11 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
         description: `OpenBao node ${nodeId}: its stable Raft address`,
         tags: nodeTags,
       },
-      { ...inAccount, ...DURABLE }
+      {
+        ...inAccount,
+        ...DURABLE,
+        dependsOn: network.nodeAddressReservations,
+      }
     );
     return { ...plan, nodeTags, volume, networkInterface };
   });
@@ -928,6 +938,9 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
           // instance, so load balancer health never terminates one.
           healthCheckType: 'EC2',
           healthCheckGracePeriod: 300,
+          // Longer than the launch hook, which holds a new instance out of
+          // service until OpenBao answers.
+          waitForCapacityTimeout: `${LAUNCH_TIMEOUT_SECONDS / 60 + 5}m`,
           enabledMetrics: ['GroupInServiceInstances'],
           // A launching instance stays out of service until its OpenBao
           // answers (`openbao-started`); one that never does is abandoned

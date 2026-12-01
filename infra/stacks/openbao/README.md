@@ -87,7 +87,7 @@ legacy vault is removed (step 5 below).
 | --- | --- |
 | Account | `macro-openbao`. Pulumi keeps the operator's main-account credentials and assumes `openbao:deployRoleArn` for this side; that provider tags everything `openbao:env=<stack>`. Roles live under `/openbao/<stack>/` with the `openbao-boundary-<stack>` permissions boundary, as the account bootstrap requires |
 | Nodes | `nodeCount` one-instance Auto Scaling groups `openbao-<stack>-<n>`, node `n` in zone `n mod 3`, so three nodes span three zones. Each instance runs Amazon Linux 2023 from a pinned AMI (`AMI_ID` in `vault.ts`), IMDSv2 only, with an encrypted root volume and its node's own role (`openbao-node-role-<stack>-<n>`). A launch hook keeps a new instance out of service until its OpenBao answers; one that doesn't within 20 minutes is abandoned and replaced. Groups also replace an instance that fails EC2 status checks, never one that is only sealed |
-| Storage | Integrated Raft, node ID `openbao-<stack>-<n>`, on that node's own encrypted gp3 EBS volume (20 GiB). Each node also has a network interface with a fixed address (`10.x.<zone>.<10 + n>`), which it advertises to Raft. Both are `protect` + `retainOnDelete` and outlive instances: a replacement attaches them on boot and comes back with the same Raft identity and address (Raft knows peers by address). Only the node's own role may attach them, and only to an instance tagged as that node |
+| Storage | Integrated Raft, node ID `openbao-<stack>-<n>`, on that node's own encrypted gp3 EBS volume (20 GiB). Each node also has a network interface with a fixed address (`10.x.<zone>.<10 + n>`, inside an explicit subnet reservation of `.8`–`.15` so AWS never assigns it elsewhere), which it advertises to Raft. Both are `protect` + `retainOnDelete` and outlive instances: a replacement attaches them on boot and comes back with the same Raft identity and address (Raft knows peers by address). Only the node's own role may attach them, and only to an instance tagged as that node |
 | Server | Docker runs our ECR image `openbao-<stack>` by digest (the same `image/Dockerfile` as the legacy vault) with host networking under the systemd unit `openbao`. Before it, on every boot, the oneshot `openbao-setup` attaches the interface and volume, mounts and grows the volume, refreshes the TLS key, and installs Docker from the Amazon Linux repository if missing, at the version the pinned AMI's release locks. The repository is not force-deleted |
 | Joining | `retry_join` with `auto_join` over the EC2 API: every node looks for instances tagged `openbao-cluster=openbao-<stack>` and joins the leader over verified TLS |
 | Seal | `awskms` through the `kms-aws` plugin baked into the image, sha256-checked before each launch; key `alias/openbao-<stack>`, rotation on, `protect` + `retainOnDelete`. Only the node roles may use it. Only the deploy role and the break-glass permission set may administer it, with no grants |
@@ -99,7 +99,7 @@ legacy vault is removed (step 5 below).
 | Access | AWS Systems Manager Session Manager; no SSH key, no port 22 |
 | Backup | AWS Backup vault `openbao-<stack>` (`protect` + `retainOnDelete`): daily EBS snapshots of every node's volume at 05:00 UTC, kept 14 days |
 | Logs | Docker's `awslogs` driver writes server and audit logs (one stream per node) to the log group `openbao-<stack>` (30 days), which subscribes to a CloudWatch Logs destination in the main account that writes into the same Datadog Firehose. Datadog names it `service:openbao-<stack>` |
-| Alarms | Fewer healthy NLB targets than `nodeCount` for 5 minutes, and any node group without an instance in service. EventBridge adds: `CreateGrant`, `PutKeyPolicy`, `ScheduleKeyDeletion` or `DisableKey` on the seal key (CloudTrail management events), and backup jobs that fail, abort or expire. All go to the SNS topic `openbao-alarms-<stack>` in this account. CloudWatch can't notify a topic in another account, and nothing subscribes to this one yet. Before init every node is unhealthy, so the first alarm is expected |
+| Alarms | Fewer healthy NLB targets than `nodeCount` for 5 minutes, and any node group without an instance in service. EventBridge adds: `CreateGrant`, `PutKeyPolicy`, `ScheduleKeyDeletion`, `DisableKey` or `DisableKeyRotation` on the seal key (CloudTrail management events), and backup jobs that fail, abort or expire. All go to the SNS topic `openbao-alarms-<stack>` in this account. CloudWatch can't notify a topic in another account, and nothing subscribes to this one yet. Before init every node is unhealthy, so the first alarm is expected |
 
 Take operator values from `pulumi stack output account --json`: `nodes`
 (each node's ID, zone, volume and group), `loadBalancerDnsName` and
@@ -119,8 +119,8 @@ Before the first `pulumi up`, the account bootstrap must give the deploy role
 and the operators what this shape uses:
 
 - **Deploy role:** on top of what the stack already creates:
-  - EC2 launch templates, instances, EBS volumes, and network interfaces with a
-    chosen private address.
+  - EC2 launch templates, instances, EBS volumes, network interfaces with a
+    chosen private address, and subnet CIDR reservations.
   - Auto Scaling groups with lifecycle hooks (`autoscaling:PutLifecycleHook`),
     and the Auto Scaling service-linked role.
   - Instance profiles, with `iam:PassRole` on `/openbao/<stack>/*`.

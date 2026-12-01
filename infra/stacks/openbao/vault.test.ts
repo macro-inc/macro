@@ -237,7 +237,7 @@ describe('account vault', () => {
         variable: 'aws:PrincipalArn',
         values: [
           `arn:aws:iam::${OPENBAO_ACCOUNT}:role/openbao-deploy/openbao-deploy-dev`,
-          `arn:aws:iam::${OPENBAO_ACCOUNT}:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_OpenBaoBreakGlass_*`,
+          `arn:aws:iam::${OPENBAO_ACCOUNT}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_OpenBaoBreakGlass_*`,
         ],
       },
     ]);
@@ -261,8 +261,17 @@ describe('account vault', () => {
       'PutKeyPolicy',
       'ScheduleKeyDeletion',
       'DisableKey',
+      'DisableKeyRotation',
     ]);
     expect(patterns[1].detail.state).toEqual(['FAILED', 'ABORTED', 'EXPIRED']);
     expect(ofType('aws:cloudwatch/eventTarget:EventTarget')).toHaveLength(2);
+  });
+
+  test('reserves the pinned node addresses in every subnet', () => {
+    expect(
+      ofType('aws:ec2/subnetCidrReservation:SubnetCidrReservation').map(
+        (reservation) => reservation.inputs.cidrBlock
+      )
+    ).toEqual(['10.89.0.8/29', '10.89.1.8/29', '10.89.2.8/29']);
   });
 });

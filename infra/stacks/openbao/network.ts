@@ -88,6 +88,22 @@ export function createNetwork(args: {
         options
       )
   );
+  // Node interfaces take fixed addresses in `.8`–`.15` of each subnet
+  // (`nodeAddress` in `topology.ts`); an explicit reservation keeps AWS from
+  // handing them to endpoints, the NLB or instances first.
+  const nodeAddressReservations = subnets.map(
+    (subnet, index) =>
+      new aws.ec2.SubnetCidrReservation(
+        `${name}-node-addresses-${index}`,
+        {
+          subnetId: subnet.id,
+          cidrBlock: `${cidrPrefix}.${index}.8/29`,
+          reservationType: 'explicit',
+          description: 'OpenBao node addresses',
+        },
+        options
+      )
+  );
   const associations = subnets.map(
     (subnet, index) =>
       new aws.ec2.RouteTableAssociation(
@@ -139,7 +155,7 @@ export function createNetwork(args: {
           }),
           tags: { ...tags, Name: `${name}-${service}` },
         },
-        options
+        { ...options, dependsOn: nodeAddressReservations }
       )
   );
   const s3 = new aws.ec2.VpcEndpoint(
@@ -247,6 +263,14 @@ export function createNetwork(args: {
     subnetZoneNames: subnets.map((subnet) => subnet.availabilityZone),
     endpointSecurityGroupId: endpointSecurityGroup.id,
     s3PrefixListId: s3PrefixList.id,
-    ready: [...associations, ...interfaceEndpoints, s3, dnsFirewall],
+    /** Everything that takes an address in the subnets waits for these. */
+    nodeAddressReservations,
+    ready: [
+      ...nodeAddressReservations,
+      ...associations,
+      ...interfaceEndpoints,
+      s3,
+      dnsFirewall,
+    ],
   };
 }

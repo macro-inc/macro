@@ -17,8 +17,8 @@ guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
   pieces (PrivateLink endpoint, certificate validation, logs destination).
 - `topology.ts`: the replacement's stack config (`openbao:nodeCount`,
   `instanceType`, `hostname`, `vpcCidr`), validated.
-- `node-bootstrap.ts`: a node's user data and its every-boot units (volume, TLS, Docker,
-  systemd unit).
+- `node-bootstrap.ts`: a node's user data and its systemd units (volume, TLS,
+  Docker, the server, the launch hook).
 - `account.ts`: the OpenBao account ID and the one provider for it
   (`openbaoAccount`). Every file creating resources there imports it.
 - `network.ts`: the replacement's VPC and AWS endpoints.
@@ -53,6 +53,13 @@ set Pulumi mocks and module mocks globally.
   `openbao-setup` unit, which runs on every boot, so keep it idempotent.
 - The seal key's administrators are the deploy role and break-glass only; keep
   `kms:CreateGrant` and data-plane actions out of that statement.
+- The seal key policy names the node roles, which KMS resolves to their unique
+  IDs. Renaming or re-pathing a node role recreates it without changing the
+  policy text, so the node loses the key: put the policy again after such a
+  change.
+- Node addresses live in `.8`–`.15` of each subnet, reserved for them
+  (`SubnetCidrReservation`); anything new that takes subnet addresses waits for
+  `network.ready`.
 - Nothing secret goes in user data (anyone who can describe the instance reads
   it); the node TLS key comes from its SSM SecureString. Keep the AMI pinned by
   ID and instance types x86_64 Nitro.

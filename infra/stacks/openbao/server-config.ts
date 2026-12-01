@@ -55,9 +55,10 @@ ${renderSealAndAudit(args)}`;
 /**
  * The server HCL for one node of the account vault's Raft cluster. TLS runs on
  * the node itself (the NLB's target group is TLS too), and nodes find each other
- * by their EC2 tag (`auto_join`). The node's own addresses come from
- * `BAO_API_ADDR` and `BAO_CLUSTER_ADDR`, which its systemd unit sets to the
- * instance's private IP (`node-bootstrap.ts`).
+ * by their EC2 tag (`auto_join`, which finds peers' primary addresses; the API
+ * listens on every address, so joining works through them). The node's own
+ * addresses come from `BAO_API_ADDR` and `BAO_CLUSTER_ADDR`, which its systemd
+ * unit sets to the node interface's pinned address (`node-bootstrap.ts`).
  */
 export function renderClusterServerConfig(args: {
   nodeId: string;

@@ -22,7 +22,7 @@ const STARTED_SCRIPT = '/usr/local/sbin/openbao-node-started';
 /**
  * Cloud-init runs this once per instance: it writes the config, the TLS
  * certificates, two scripts and three systemd units, then starts them. The
- * units run on every boot, in order:
+ * units run on every boot (except the last), in order:
  *
  * 1. `openbao-setup` (oneshot, idempotent): attach this node's network
  *    interface and volume (waiting while a replaced instance lets go of them),
@@ -31,9 +31,9 @@ const STARTED_SCRIPT = '/usr/local/sbin/openbao-node-started';
  *    Amazon Linux repository if missing. AWS and package errors retry.
  * 2. `openbao`: the digest-pinned image with host networking, logging to
  *    CloudWatch through the awslogs driver.
- * 3. `openbao-started` (oneshot): once the API answers, complete the Auto
- *    Scaling launch hook, so an instance that never gets there is abandoned
- *    and replaced.
+ * 3. `openbao-started` (oneshot, launch only): once the API answers, complete
+ *    the Auto Scaling launch hook, so an instance that never gets there is
+ *    abandoned and replaced.
  *
  * The volume and the interface, and so the node's Raft state and address,
  * survive the instance.
@@ -73,7 +73,7 @@ imds() {
   curl -sf -H "X-aws-ec2-metadata-token: $token" \\
     "http://169.254.169.254/latest/meta-data/$1"
 }
-instance_id=$(imds instance-id)`;
+until instance_id=$(imds instance-id); do sleep 5; done`;
   return `#!/bin/bash
 set -euo pipefail
 
@@ -148,10 +148,14 @@ until curl -s -o /dev/null --cacert ${HOST_TLS_DIRECTORY}/ca.pem \\
   https://${NODE_TLS_SERVER_NAME}:${API_PORT}/v1/sys/health; do
   sleep 5
 done
-# Only a launching instance has a pending hook; on a reboot this fails.
-aws autoscaling complete-lifecycle-action \\
+# Retry transient errors: a missed completion gets a healthy node abandoned.
+# Stop when no launch is pending (the hook already ended).
+until result=$(aws autoscaling complete-lifecycle-action \\
   --lifecycle-hook-name ${LAUNCH_HOOK_NAME} --auto-scaling-group-name ${args.nodeId} \\
-  --instance-id "$instance_id" --lifecycle-action-result CONTINUE || true
+  --instance-id "$instance_id" --lifecycle-action-result CONTINUE 2>&1); do
+  case "$result" in *"No active Lifecycle Action"*) break ;; esac
+  sleep 10
+done
 OPENBAO_STARTED
 chmod 755 ${SETUP_SCRIPT} ${STARTED_SCRIPT}
 
@@ -165,6 +169,8 @@ After=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 TimeoutStartSec=infinity
+Restart=on-failure
+RestartSec=30
 ExecStart=${SETUP_SCRIPT}
 
 [Install]
@@ -219,13 +225,11 @@ Type=oneshot
 RemainAfterExit=yes
 TimeoutStartSec=infinity
 ExecStart=${STARTED_SCRIPT}
-
-[Install]
-WantedBy=multi-user.target
 OPENBAO_UNIT
 
 systemctl daemon-reload
-systemctl enable openbao-setup.service openbao.service openbao-started.service
+systemctl enable openbao-setup.service openbao.service
+# Only a launch has a hook to complete, so this one isn't enabled.
 systemctl start --no-block openbao-started.service
 `;
 }
