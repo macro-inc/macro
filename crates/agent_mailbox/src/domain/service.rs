@@ -15,9 +15,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentMailbox, AgentMailboxError, CreateMailbox, LocalPart, MailMessage, MessageList,
-    MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
-    ReplyMessage, SendReservation, SentMessage, VendorMode,
+    AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
+    InjectionRisk, LocalPart, MailMessage, MessageDirection, MessageList, MessagePage,
+    OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage,
+    SendReservation, SentMessage, VendorMode, WakeArrivals, preview,
 };
 use crate::domain::ports::{
     AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
@@ -349,10 +350,28 @@ where
         let send_key = provider_key(&mailbox, format!("send {idempotency_key}").as_bytes());
         self.count_send(agent, send_key).await?;
 
-        self.provider
+        let sent = self
+            .provider
             .send(&provisioned.id, &message, send_key)
             .await
-            .map_err(provider_error)
+            .map_err(provider_error)?;
+        // A failure here fails the send; a retry with the same key gets the
+        // same message back and indexes it.
+        let indexed = IndexedMessage {
+            message_id: sent.id.clone(),
+            thread_id: sent.thread_id.clone(),
+            direction: MessageDirection::Outbound,
+            from: provisioned.address.clone(),
+            to: message.to,
+            cc: message.cc,
+            subject: message.subject,
+            preview: preview(&message.text_body),
+            text_body: Some(message.text_body),
+            at: Utc::now(),
+            injection_risk: InjectionRisk::None,
+        };
+        self.index_sent(agent, &provisioned.id, &indexed).await?;
+        Ok(sent)
     }
 
     /// Reply to a message in the agent's mailbox. Safe to repeat with the
@@ -370,14 +389,147 @@ where
 
         // Confined before replying: an id from another mailbox is a
         // NotFound here, never a reply.
-        self.confined_message(&provisioned.id, message).await?;
+        let original = self.confined_message(&provisioned.id, message).await?;
         let send_key = provider_key(&mailbox, format!("reply {idempotency_key}").as_bytes());
         self.count_send(agent, send_key).await?;
 
-        self.provider
+        let sent = self
+            .provider
             .reply(&provisioned.id, message, &reply, send_key)
             .await
-            .map_err(provider_error)
+            .map_err(provider_error)?;
+        let indexed = IndexedMessage {
+            message_id: sent.id.clone(),
+            thread_id: sent.thread_id.clone().or(original.thread_id),
+            direction: MessageDirection::Outbound,
+            from: provisioned.address.clone(),
+            to: vec![original.from],
+            cc: Vec::new(),
+            subject: reply_subject(&original.subject),
+            preview: preview(&reply.text_body),
+            text_body: Some(reply.text_body),
+            at: Utc::now(),
+            injection_risk: InjectionRisk::None,
+        };
+        self.index_sent(agent, &provisioned.id, &indexed).await?;
+        Ok(sent)
+    }
+
+    /// Index mail the agent just sent, as it sent it; a backfill from the
+    /// provider later refreshes it with what the provider recorded.
+    async fn index_sent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        mailbox: &ProviderMailboxId,
+        message: &IndexedMessage,
+    ) -> Result<(), AgentMailboxError> {
+        self.repository
+            .index_message(agent, mailbox, message)
+            .await
+            .map_err(internal)
+    }
+
+    /// A page of the agent's mail from the index, newest first, after
+    /// `after`; no provider call. An agent without a mailbox has none.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.message_count), err)]
+    pub async fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&IndexCursor>,
+    ) -> Result<IndexPage, AgentMailboxError> {
+        let messages = self
+            .repository
+            .indexed_messages(agent, after, MAX_PAGE_SIZE)
+            .await
+            .map_err(internal)?;
+        tracing::Span::current().record("agent_mailbox.message_count", messages.len());
+        let next = (messages.len() == usize::from(MAX_PAGE_SIZE))
+            .then(|| messages.last())
+            .flatten()
+            .map(|last| IndexCursor {
+                at: last.at,
+                message_id: last.message_id.clone(),
+            });
+        Ok(IndexPage { messages, next })
+    }
+
+    /// One of the agent's messages from the index, with its body. A message
+    /// indexed without one (a backfill lists no bodies) is read from the
+    /// provider on its first open and its body stored, so later opens are
+    /// local; a provider failure is an error, never a message without a body.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched), err)]
+    pub async fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<IndexedMessage, AgentMailboxError> {
+        let found = self
+            .repository
+            .indexed_message(agent, message)
+            .await
+            .map_err(internal)?
+            .ok_or(AgentMailboxError::NotFound)?;
+        let fetch = found.text_body.is_none();
+        tracing::Span::current().record("agent_mailbox.body_fetched", fetch);
+        if !fetch {
+            return Ok(found);
+        }
+        let provisioned = self
+            .repository
+            .mailbox(agent)
+            .await
+            .map_err(internal)?
+            .and_then(|mailbox| mailbox.provider)
+            .ok_or(AgentMailboxError::NotFound)?;
+        let read = self.confined_message(&provisioned.id, message).await?;
+        let body = read.text_body.unwrap_or_default();
+        let filled = IndexedMessage {
+            preview: preview(&body),
+            text_body: Some(body),
+            ..found
+        };
+        self.repository
+            .index_message(agent, &provisioned.id, &filled)
+            .await
+            .map_err(internal)?;
+        Ok(filled)
+    }
+
+    /// Index messages read from the provider's listing of the agent's
+    /// mailbox, for mail from before the webhook recorded it. Never wakes the
+    /// agent; refreshes the content of messages already indexed. Messages
+    /// from another mailbox are dropped and logged.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.message_count = messages.len()), err)]
+    pub async fn backfill(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        messages: &[MailMessage],
+    ) -> Result<(), AgentMailboxError> {
+        let mailbox = self.repository.mailbox(agent).await.map_err(internal)?;
+        let Some(provisioned) = mailbox.and_then(|mailbox| mailbox.provider) else {
+            return Err(AgentMailboxError::NotFound);
+        };
+        for message in messages {
+            if message.mailbox != provisioned.id {
+                tracing::error!("provider listed a message from another mailbox");
+                continue;
+            }
+            let at = message.created_at.unwrap_or_else(|| {
+                tracing::warn!(
+                    "provider listed a message with no creation time; indexing it as now"
+                );
+                Utc::now()
+            });
+            self.repository
+                .index_message(
+                    agent,
+                    &provisioned.id,
+                    &IndexedMessage::from_read(message, at),
+                )
+                .await
+                .map_err(internal)?;
+        }
+        Ok(())
     }
 
     /// Count a send under its provider key, which names the operation too,
@@ -402,6 +554,26 @@ where
                     .to_owned(),
             )),
         }
+    }
+
+    /// The agent's mail that the screen let wake it, recorded after the event
+    /// `after`, oldest first: what the agent catches up on when its event
+    /// stream was down. Exactly what `mail.received` carries or will carry,
+    /// so catch-up never guesses from timestamps.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.arrival_count), err)]
+    pub async fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> Result<WakeArrivals, AgentMailboxError> {
+        self.ensure(agent).await?;
+        let arrivals = self
+            .repository
+            .wake_arrivals(agent, after, MAX_PAGE_SIZE)
+            .await
+            .map_err(internal)?;
+        tracing::Span::current().record("agent_mailbox.arrival_count", arrivals.len());
+        Ok(WakeArrivals { arrivals })
     }
 
     /// Delete the agent's mailbox and its mail. Safe to repeat; an agent
@@ -468,6 +640,18 @@ fn names_a_reserved_role(name: &str) -> bool {
     name.split(|character: char| !character.is_alphanumeric() && character != '-')
         .flat_map(|word| std::iter::once(word).chain(word.split('-')))
         .any(|word| RESERVED_DISPLAY_WORDS.contains(&word.to_lowercase().as_str()))
+}
+
+/// The subject of a reply to `subject`: prefixed once with `Re: `.
+fn reply_subject(subject: &str) -> String {
+    let already = subject
+        .get(..3)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("re:"));
+    if already {
+        subject.to_owned()
+    } else {
+        format!("Re: {subject}")
+    }
 }
 
 fn validate_body(body: &str) -> Result<(), AgentMailboxError> {
@@ -547,6 +731,30 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::wake_arrivals`].
+    fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> impl Future<Output = Result<WakeArrivals, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::indexed_messages`].
+    fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&IndexCursor>,
+    ) -> impl Future<Output = Result<IndexPage, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::indexed_message`].
+    fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<IndexedMessage, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::backfill`].
+    fn backfill(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        messages: &[MailMessage],
+    ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
 }
 
 impl<Repository, Provider, Directory, Rollout> AgentMailboxUseCases
@@ -604,5 +812,37 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
         AgentMailboxService::release(self, agent)
+    }
+
+    fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> impl Future<Output = Result<WakeArrivals, AgentMailboxError>> + Send {
+        AgentMailboxService::wake_arrivals(self, agent, after)
+    }
+
+    fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&IndexCursor>,
+    ) -> impl Future<Output = Result<IndexPage, AgentMailboxError>> + Send {
+        AgentMailboxService::indexed_messages(self, agent, after)
+    }
+
+    fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<IndexedMessage, AgentMailboxError>> + Send {
+        AgentMailboxService::indexed_message(self, agent, message)
+    }
+
+    fn backfill(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        messages: &[MailMessage],
+    ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
+        AgentMailboxService::backfill(self, agent, messages)
     }
 }
