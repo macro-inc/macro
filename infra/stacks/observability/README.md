@@ -164,9 +164,10 @@ its `Machine` variable, which lists Tempo's `span.machine` values. Its rows:
 - **Time to ready**: runs, percentiles, and the step with the biggest share of
   fresh and resumed bring-ups' critical path.
 - **One bring-up as a trace**: the latest fresh start and resume that got
-  ready, picked from Tempo's `span.bring_up` values (the Tempo data source
-  reads tag values over 7 days, `timeRangeForTags`), and recent bring-ups whose
-  trace ids open their trace.
+  ready, picked from Tempo's `span.bring_up` values in the last 3 hours of the
+  range (the Tempo data source's `timeRangeForTags`: a lookup reads every block
+  in its window, and 7 days took minutes), and recent bring-ups whose trace ids
+  open their trace, older ones included.
 - **Bottleneck**: a Gantt chart of each top-level step's median start
   (`offset_in_run`) and length, and the critical path: the `main` lane's
   top-level steps, which the bring-up waits on in order, by share.
