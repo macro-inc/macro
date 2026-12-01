@@ -11,20 +11,29 @@ import { mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inSubprocess } from '@macro-inc/muppet/core/code';
-import { childEnvironment } from '../../../context/children.ts';
-import { type Relay, startRelay } from '../../../context/relay.ts';
+import { childEnvironment } from '@macro-inc/teammate/behavior/context/children.ts';
+import {
+  type Relay,
+  startRelay,
+} from '@macro-inc/teammate/behavior/context/relay.ts';
 
 const realKey = 'mak_real_key_never_in_a_script';
-const packageRoot = join(import.meta.dir, '..', '..', '..', '..');
+const packageRoot = join(import.meta.dir, '..');
 const linked = [
   'cli.ts',
-  'index.ts',
-  'behavior',
   'tsconfig.json',
   'package.json',
-  'node_modules',
   'AGENT.md',
+  'config',
 ];
+/**
+ * The packages the repository runs with: an agent's own `node_modules`
+ * (its image's runtime, linked in), or the monorepo's.
+ */
+const installed = [
+  join(packageRoot, 'node_modules'),
+  join(packageRoot, '..', '..', 'node_modules'),
+].find((directory) => existsSync(join(directory, '@macro-inc', 'teammate')));
 const settingsExample = 'agent.example.json';
 const settingsFile = 'agent.json';
 const settingsSource = (root: string): string =>
@@ -90,6 +99,9 @@ beforeAll(async () => {
   workspace = await mkdtemp(join(tmpdir(), 'starter-agent-mailbox-'));
   for (const name of linked)
     await symlink(join(packageRoot, name), join(workspace, name));
+  if (installed === undefined)
+    throw new Error('no @macro-inc/teammate installed');
+  await symlink(installed, join(workspace, 'node_modules'));
   await Bun.write(
     join(workspace, settingsFile),
     await Bun.file(settingsSource(packageRoot)).text()
@@ -189,16 +201,13 @@ test(
         return { kind: 'exited', code, stdout, stderr };
       },
     });
-    const capability = join(
-      workspace,
-      'behavior',
-      'capabilities',
-      'mailbox',
-      'index.ts'
+    const capability = Bun.resolveSync(
+      '@macro-inc/teammate/behavior/capabilities/mailbox/index.ts',
+      workspace
     );
     const executed = await run(
       [
-        `import type { Script } from ${JSON.stringify(join(workspace, 'behavior', 'index.ts'))};`,
+        `import type { Script } from ${JSON.stringify(Bun.resolveSync('@macro-inc/teammate/behavior/index.ts', workspace))};`,
         `import { listMyEmail, myEmailAddress, sendMyEmail } from ${JSON.stringify(capability)};`,
         '',
         'export async function main({ context }: Script) {',
