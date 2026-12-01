@@ -8,15 +8,17 @@ use artifacts::domain::origins::ContentOrigins;
 use artifacts::domain::ports::{ArtifactDocument, ArtifactDocuments};
 use artifacts::inbound::axum_router::ArtifactDocumentContext;
 use documents_hex::domain::create::NewDocumentMetadata;
-use documents_hex::domain::models::DocumentError;
+use documents_hex::domain::models::{DocumentError, EditDocumentServiceArgs};
 use documents_hex::domain::ports::DocumentService as _;
 use documents_hex::domain::ports::create::DocumentCreationService as _;
 use documents_hex::inbound::axum_router::DefaultDocumentCreator;
+use entity_access::domain::models::{EntityAccessReceipt, EntityType};
 use macro_env::Environment;
 use macro_service_urls::{AppServiceUrl, ArtifactContentUrl};
 use model::document::DocumentBasic;
 use model::document::FileType;
 use model_owner::CreationPrincipal;
+use models_permissions::share_permission::UpdateSharePermissionRequestV2;
 
 use crate::api::context::DocumentService;
 
@@ -71,6 +73,8 @@ impl ArtifactDocuments for DssArtifactDocuments {
         Ok(ArtifactDocument {
             document_id: document.document_id.clone(),
             name: document.document_name.clone(),
+            owner: document.owner.clone(),
+            trashed: false,
         })
     }
 
@@ -88,7 +92,40 @@ impl ArtifactDocuments for DssArtifactDocuments {
         Ok(Some(ArtifactDocument {
             document_id: document.document_id,
             name: document.document_name,
+            owner: document.owner,
+            trashed: document.deleted_at.is_some(),
         }))
+    }
+
+    async fn turn_off_link(&self, document_id: &str) -> Result<(), ArtifactError> {
+        // The documents domain's own sharing edit, as the owner would make
+        // it, so turning the link off revokes what the link granted just as
+        // the share dialog does.
+        let document = self
+            .load(document_id)
+            .await?
+            .ok_or(ArtifactError::NotFound)?;
+        self.documents
+            .edit_document(
+                EntityAccessReceipt::dangerously_assert_internal_user(
+                    document_id,
+                    EntityType::Document,
+                ),
+                document,
+                EditDocumentServiceArgs {
+                    document_name: None,
+                    project_id: None,
+                    share_permission: Some(UpdateSharePermissionRequestV2 {
+                        link_share: Some(None),
+                        link_share_access_level: None,
+                        team_share_access_level: None,
+                        channel_share_permissions: None,
+                    }),
+                    file_type: None,
+                },
+            )
+            .await
+            .map_err(artifact_error)
     }
 }
 

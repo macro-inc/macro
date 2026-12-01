@@ -1,0 +1,132 @@
+//! Public links: the visitor's view, reports of a public page, and the team
+//! policy that allows them.
+//!
+//! Everyone who arrives by a public link gets the visitor's view, signed in
+//! or not: the current version, with a content token that names nobody, so
+//! nothing the page loads runs as anyone. The link serves only while it is
+//! public, the artifact is out of the trash, and the owner's team allows
+//! public links; turning any of those off stops new tokens, and a token
+//! already issued lapses within its lifetime.
+
+use entity_access::domain::models::Entity;
+
+use super::*;
+use crate::domain::models::{NewReport, PublicLinkFacts};
+
+/// The longest report a visitor can send.
+const MAX_REASON_CHARS: usize = 2000;
+
+/// The team a team receipt is for.
+pub(super) fn team_of(entity: &Entity) -> Result<uuid::Uuid, ArtifactError> {
+    uuid::Uuid::parse_str(&entity.entity_id)
+        .map_err(|error| ArtifactError::Internal(anyhow::anyhow!("team receipt id: {error}")))
+}
+
+impl<Versions, Objects, Documents, Rollout, Records, Databases>
+    ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases>
+where
+    Versions: ArtifactVersions,
+    Objects: ArtifactObjects,
+    Documents: ArtifactDocuments,
+    Rollout: ArtifactsRollout,
+    Records: ArtifactRecords + ArtifactPolicies + ArtifactReports,
+    Databases: ArtifactDatabases,
+{
+    /// The artifact `document_id` while its public link serves. Anything
+    /// else is not found, so a visitor learns nothing about a page that is
+    /// not public.
+    pub(super) async fn serving_document(
+        &self,
+        document_id: &str,
+    ) -> Result<ArtifactDocument, ArtifactError> {
+        let document = self.document(document_id).await?;
+        let serves = !document.trashed
+            && self
+                .records
+                .public_link(document_id)
+                .await?
+                .is_some_and(PublicLinkFacts::serves);
+        if serves {
+            Ok(document)
+        } else {
+            Err(ArtifactError::NotFound)
+        }
+    }
+
+    /// The current version of `document`, opened at `scene`, for a visitor.
+    /// Old versions can hold what the owner has since removed, so a visitor
+    /// never gets one.
+    pub(super) async fn visitor_view_of(
+        &self,
+        document: ArtifactDocument,
+        scene: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<VisitorView, ArtifactError> {
+        let version = self.current(&document.document_id).await?;
+        tracing::Span::current().record("version", version.number);
+        let view = self.view_of(&version, scene, &Viewer::Visitor, now)?;
+        Ok(VisitorView {
+            name: document.name,
+            view,
+        })
+    }
+
+    /// File a visitor's report of a page that serves, against the version it
+    /// serves now.
+    pub(super) async fn report_page(
+        &self,
+        document_id: &str,
+        reason: String,
+    ) -> Result<(), ArtifactError> {
+        let reason = reason.trim().to_owned();
+        let chars = reason.chars().count();
+        if chars == 0 || chars > MAX_REASON_CHARS {
+            return Err(ArtifactError::InvalidRequest(format!(
+                "say what is wrong with the page in 1 to {MAX_REASON_CHARS} characters"
+            )));
+        }
+
+        let document = self.serving_document(document_id).await?;
+        let version = self
+            .versions
+            .current_number(&document.document_id)
+            .await?
+            .ok_or(ArtifactError::NotFound)?;
+        tracing::Span::current().record("version", version);
+        self.records
+            .insert_report(&NewReport {
+                id: uuid::Uuid::now_v7(),
+                document_id: document.document_id,
+                version,
+                reason,
+            })
+            .await
+    }
+
+    /// A team admin's decision on an artifact's open reports. The artifact
+    /// must be owned in the admin's team; one that is not is not found.
+    pub(super) async fn review(
+        &self,
+        receipt: &EntityAccessReceipt<AdminTeamRole>,
+        document_id: &str,
+        decision: ReportDecision,
+    ) -> Result<(), ArtifactError> {
+        let team_id = team_of(receipt.entity())?;
+        if !self.records.owned_in_team(document_id, team_id).await? {
+            return Err(ArtifactError::NotFound);
+        }
+        let reviewer = receipt
+            .acting_user_id()
+            .ok_or(ArtifactError::NoActingUser)?;
+
+        if decision == ReportDecision::TakeDown {
+            self.documents.turn_off_link(document_id).await?;
+        }
+        let closed = self
+            .records
+            .resolve_reports(document_id, reviewer.as_ref())
+            .await?;
+        tracing::Span::current().record("closed", closed);
+        Ok(())
+    }
+}

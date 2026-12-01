@@ -361,6 +361,26 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
     }
 
     #[tracing::instrument(err, skip(self))]
+    async fn public_artifact_links_allowed(&self, owner: &Owner) -> Result<bool, Self::Err> {
+        // The owner's team is found the way a team link finds it; a team that
+        // never changed its artifact settings allows no public links.
+        let allowed = sqlx::query_scalar!(
+            r#"
+            SELECT COALESCE((
+                SELECT s.public_links_enabled
+                FROM owner_team($1) ot
+                JOIN team_artifact_settings s ON s.team_id = ot.team_id
+                LIMIT 1
+            ), false) AS "allowed!"
+            "#,
+            owner.principal_id(),
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(allowed)
+    }
+
+    #[tracing::instrument(err, skip(self))]
     async fn get_user_name(
         &self,
         user_id: &str,

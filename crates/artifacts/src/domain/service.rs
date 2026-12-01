@@ -1,5 +1,8 @@
-//! The artifact use cases: create, save, restore, read back, show and serve.
+//! The artifact use cases: create, save, restore, read back, show and serve,
+//! its own database (`database`), and public links (`public`).
 
+mod database;
+mod public;
 #[cfg(test)]
 mod test;
 
@@ -8,22 +11,29 @@ use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{EntityAccessAuth, EntityAccessReceipt};
+use databases::domain::models::{AppliedOps, OpBatch};
+use entity_access::domain::models::{
+    AdminTeamRole, EntityAccessAuth, EntityAccessReceipt, MemberTeamRole,
+};
 use model_owner::CreationPrincipal;
-use models_permissions::share_permission::access_level::{EditAccessLevel, ViewAccessLevel};
+use models_permissions::share_permission::access_level::{
+    CommentAccessLevel, EditAccessLevel, OwnerAccessLevel, ViewAccessLevel,
+};
 use sha2::{Digest, Sha256};
 
 use crate::domain::api::ArtifactsApi;
 use crate::domain::error::ArtifactError;
 use crate::domain::manifest::{self, INDEX};
 use crate::domain::models::{
-    Artifact, ArtifactVersion, ArtifactView, CreateArtifact, FileContent, FileSource, PageInput,
-    Publisher, ServedFile, StoredFile, VersionNumber, VersionSummary,
+    Artifact, ArtifactVersion, ArtifactView, CreateArtifact, DatabaseDeclaration, FileContent,
+    FileSource, OpenReport, PageInput, Publisher, ReportDecision, ServedFile, StoredFile,
+    TeamArtifactSettings, VersionNumber, VersionSummary, VisitorView,
 };
 use crate::domain::origins::ContentOrigins;
 use crate::domain::policy;
 use crate::domain::ports::{
-    ArtifactDocuments, ArtifactObjects, ArtifactVersions, ArtifactsRollout,
+    ArtifactDatabases, ArtifactDocument, ArtifactDocuments, ArtifactObjects, ArtifactPolicies,
+    ArtifactRecords, ArtifactReports, ArtifactVersions, ArtifactsRollout,
 };
 use crate::domain::token::{ContentTokens, Viewer};
 
@@ -34,40 +44,60 @@ const MANIFEST_CACHE_SIZE: usize = 1024;
 /// Version manifests by artifact and number.
 type ManifestCache = lru::LruCache<(String, VersionNumber), Arc<ArtifactVersion>>;
 
+/// The adapters the artifact service runs over.
+pub struct ArtifactPorts<Versions, Objects, Documents, Rollout, Records, Databases> {
+    /// Saved versions.
+    pub versions: Versions,
+    /// File bytes.
+    pub objects: Objects,
+    /// The documents artifacts are.
+    pub documents: Documents,
+    /// Who artifacts are turned on for.
+    pub rollout: Rollout,
+    /// The `artifacts` table, team policy and reports.
+    pub records: Records,
+    /// The databases artifacts keep their own data in.
+    pub databases: Databases,
+}
+
 /// The artifact service over its ports.
-pub struct ArtifactService<Versions, Objects, Documents, Rollout> {
+pub struct ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases> {
     versions: Versions,
     objects: Objects,
     documents: Documents,
     rollout: Rollout,
+    records: Records,
+    databases: Databases,
     tokens: ContentTokens,
     origins: ContentOrigins,
     manifests: Arc<Mutex<ManifestCache>>,
 }
 
-impl<Versions, Objects, Documents, Rollout> ArtifactService<Versions, Objects, Documents, Rollout>
+impl<Versions, Objects, Documents, Rollout, Records, Databases>
+    ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases>
 where
     Versions: ArtifactVersions,
     Objects: ArtifactObjects,
     Documents: ArtifactDocuments,
     Rollout: ArtifactsRollout,
+    Records: ArtifactRecords + ArtifactPolicies + ArtifactReports,
+    Databases: ArtifactDatabases,
 {
     /// The service over its adapters, signing content tokens with `tokens`
     /// and serving from `origins`.
     pub fn new(
-        versions: Versions,
-        objects: Objects,
-        documents: Documents,
-        rollout: Rollout,
+        ports: ArtifactPorts<Versions, Objects, Documents, Rollout, Records, Databases>,
         tokens: ContentTokens,
         origins: ContentOrigins,
     ) -> Self {
         let size = NonZeroUsize::new(MANIFEST_CACHE_SIZE).unwrap_or(NonZeroUsize::MIN);
         Self {
-            versions,
-            objects,
-            documents,
-            rollout,
+            versions: ports.versions,
+            objects: ports.objects,
+            documents: ports.documents,
+            rollout: ports.rollout,
+            records: ports.records,
+            databases: ports.databases,
             tokens,
             origins,
             manifests: Arc::new(Mutex::new(lru::LruCache::new(size))),
@@ -82,10 +112,7 @@ where
         }
     }
 
-    async fn document(
-        &self,
-        document_id: &str,
-    ) -> Result<crate::domain::ports::ArtifactDocument, ArtifactError> {
+    async fn document(&self, document_id: &str) -> Result<ArtifactDocument, ArtifactError> {
         self.documents
             .get(document_id)
             .await?
@@ -194,6 +221,43 @@ where
         }
     }
 
+    /// The frame and page URLs, with a content token for `viewer`, that show
+    /// `version` opened at `scene` (`index.html` when none is named).
+    fn view_of(
+        &self,
+        version: &ArtifactVersion,
+        scene: Option<String>,
+        viewer: &Viewer,
+        now: DateTime<Utc>,
+    ) -> Result<ArtifactView, ArtifactError> {
+        let path = match &scene {
+            Some(id) => version
+                .scenes
+                .iter()
+                .find(|candidate| &candidate.id == id)
+                .map(|found| found.path.clone())
+                .ok_or_else(|| ArtifactError::SceneNotFound(id.clone()))?,
+            None => INDEX.to_owned(),
+        };
+
+        let issued = self
+            .tokens
+            .issue(&version.document_id, version.number, viewer, now)?;
+        let page_url = self
+            .origins
+            .page_url(&version.document_id, &issued.token, &path);
+        Ok(ArtifactView {
+            version: version.number,
+            scene,
+            frame_url: self
+                .origins
+                .frame_url(&version.document_id, version.number, &page_url),
+            page_url,
+            token: issued.token,
+            expires_at: issued.expires_at,
+        })
+    }
+
     async fn cached_version(
         &self,
         document_id: &str,
@@ -218,13 +282,15 @@ where
     }
 }
 
-impl<Versions, Objects, Documents, Rollout> ArtifactsApi
-    for ArtifactService<Versions, Objects, Documents, Rollout>
+impl<Versions, Objects, Documents, Rollout, Records, Databases> ArtifactsApi
+    for ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases>
 where
     Versions: ArtifactVersions,
     Objects: ArtifactObjects,
     Documents: ArtifactDocuments,
     Rollout: ArtifactsRollout,
+    Records: ArtifactRecords + ArtifactPolicies + ArtifactReports,
+    Databases: ArtifactDatabases,
 {
     fn origins(&self) -> &ContentOrigins {
         &self.origins
@@ -270,16 +336,31 @@ where
             .await?;
         tracing::Span::current().record("document_id", document.document_id.as_str());
 
-        match self
-            .save(&document.document_id, 1, None, request.page, publisher, now)
-            .await
-        {
+        // The `artifacts` row, the database version 1 declares and version
+        // 1 itself all land, or the document goes, taking its row with it,
+        // and so does a database made for it.
+        let mut page = request.page;
+        let mut created_database = None;
+        let saved = async {
+            self.records.insert(&document.document_id).await?;
+            created_database = self
+                .resolve_database(&document, &mut page.declares, &publisher)
+                .await?;
+            self.save(&document.document_id, 1, None, page, publisher, now)
+                .await
+        }
+        .await;
+        match saved {
             Ok(current) => Ok(Artifact {
+                database_id: declared_database_id(&current),
                 document_id: document.document_id,
                 name: document.name,
                 current,
             }),
             Err(error) => {
+                if let Some(database_id) = created_database {
+                    self.databases.discard(database_id).await;
+                }
                 self.documents.discard(&document.document_id).await;
                 Err(error)
             }
@@ -304,7 +385,7 @@ where
         let publisher = publisher_of(receipt.auth())?;
         self.require_enabled(&publisher).await?;
         let document_id = &receipt.entity().entity_id;
-        self.document(document_id).await?;
+        let document = self.document(document_id).await?;
         manifest::validate_page(&page)?;
 
         let current = self
@@ -319,6 +400,11 @@ where
             });
         }
         let base = self.version_or_not_found(document_id, base_version).await?;
+        // A database made here stays attached even when the save below loses
+        // a race: it is the artifact's from now on, and the next save keeps it.
+        let mut page = page;
+        self.resolve_database(&document, &mut page.declares, &publisher)
+            .await?;
         self.save(
             document_id,
             base_version + 1,
@@ -348,8 +434,8 @@ where
         let publisher = publisher_of(receipt.auth())?;
         self.require_enabled(&publisher).await?;
         let document_id = &receipt.entity().entity_id;
-        self.document(document_id).await?;
-        let old = self.version_or_not_found(document_id, number).await?;
+        let document = self.document(document_id).await?;
+        let mut old = self.version_or_not_found(document_id, number).await?;
 
         let current = self
             .versions
@@ -361,6 +447,14 @@ where
                 base: base_version,
                 current,
             });
+        }
+        // The database's structure is not versioned with the page: a
+        // restored version keeps the database the artifact keeps now, and an
+        // old one whose database was since removed gets a new one of its own.
+        if old.declares.database.is_some() {
+            old.declares.database = Some(DatabaseDeclaration::Own(true));
+            self.resolve_database(&document, &mut old.declares, &publisher)
+                .await?;
         }
         let version = ArtifactVersion {
             document_id: document_id.clone(),
@@ -395,9 +489,11 @@ where
     ) -> Result<Artifact, ArtifactError> {
         let document = self.document(&receipt.entity().entity_id).await?;
         let current = self.current(&document.document_id).await?;
+        let database_id = self.records.database(&document.document_id).await?;
         Ok(Artifact {
             document_id: document.document_id,
             name: document.name,
+            database_id,
             current,
         })
     }
@@ -457,8 +553,8 @@ where
         scene: Option<String>,
         now: DateTime<Utc>,
     ) -> Result<ArtifactView, ArtifactError> {
-        // Public links come later, with their own visitor view; until then
-        // every viewer is a signed-in person.
+        // A visitor arrives by the public link, through `visitor_view`; this
+        // route is for a signed-in person.
         let viewer = receipt
             .acting_user_id()
             .cloned()
@@ -473,33 +569,7 @@ where
             None => self.current(&document.document_id).await?,
         };
         tracing::Span::current().record("version", version.number);
-
-        let path = match &scene {
-            Some(id) => version
-                .scenes
-                .iter()
-                .find(|candidate| &candidate.id == id)
-                .map(|found| found.path.clone())
-                .ok_or_else(|| ArtifactError::SceneNotFound(id.clone()))?,
-            None => INDEX.to_owned(),
-        };
-
-        let issued = self
-            .tokens
-            .issue(&document.document_id, version.number, &viewer, now)?;
-        let page_url = self
-            .origins
-            .page_url(&document.document_id, &issued.token, &path);
-        Ok(ArtifactView {
-            version: version.number,
-            scene,
-            frame_url: self
-                .origins
-                .frame_url(&document.document_id, version.number, &page_url),
-            page_url,
-            token: issued.token,
-            expires_at: issued.expires_at,
-        })
+        self.view_of(&version, scene, &viewer, now)
     }
 
     /// The file at `path` (`index.html` when empty or a directory) of the
@@ -539,6 +609,120 @@ where
             content_type: file.content_type.clone(),
             etag: file.sha256.clone(),
         })
+    }
+
+    #[tracing::instrument(
+        name = "artifact.database_rows",
+        skip_all,
+        fields(document_id = %receipt.entity().entity_id, database_id = tracing::field::Empty, ops = batch.ops.len()),
+        err(level = tracing::Level::INFO)
+    )]
+    async fn apply_database_rows(
+        &self,
+        receipt: &EntityAccessReceipt<CommentAccessLevel>,
+        batch: OpBatch,
+    ) -> Result<AppliedOps, ArtifactError> {
+        self.apply_rows(receipt, batch).await
+    }
+
+    #[tracing::instrument(
+        name = "artifact.visitor_view",
+        skip_all,
+        fields(document_id = %document_id, version = tracing::field::Empty, scene = scene.as_deref()),
+        err(level = tracing::Level::INFO)
+    )]
+    async fn visitor_view(
+        &self,
+        document_id: &str,
+        scene: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<VisitorView, ArtifactError> {
+        let document = self.serving_document(document_id).await?;
+        self.visitor_view_of(document, scene, now).await
+    }
+
+    #[tracing::instrument(
+        name = "artifact.visitor_preview",
+        skip_all,
+        fields(document_id = %receipt.entity().entity_id, version = tracing::field::Empty, scene = scene.as_deref()),
+        err
+    )]
+    async fn preview_visitor_view(
+        &self,
+        receipt: &EntityAccessReceipt<OwnerAccessLevel>,
+        scene: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<VisitorView, ArtifactError> {
+        let document = self.document(&receipt.entity().entity_id).await?;
+        self.visitor_view_of(document, scene, now).await
+    }
+
+    #[tracing::instrument(name = "artifact.report", skip_all, fields(document_id = %document_id, version = tracing::field::Empty), err(level = tracing::Level::INFO))]
+    async fn report(&self, document_id: &str, reason: String) -> Result<(), ArtifactError> {
+        self.report_page(document_id, reason).await
+    }
+
+    #[tracing::instrument(name = "artifact.team_settings", skip_all, fields(team_id = %receipt.entity().entity_id), err)]
+    async fn team_settings(
+        &self,
+        receipt: &EntityAccessReceipt<MemberTeamRole>,
+    ) -> Result<TeamArtifactSettings, ArtifactError> {
+        self.records
+            .team_settings(public::team_of(receipt.entity())?)
+            .await
+    }
+
+    #[tracing::instrument(
+        name = "artifact.update_team_settings",
+        skip_all,
+        fields(team_id = %receipt.entity().entity_id, public_links_enabled = settings.public_links_enabled),
+        err
+    )]
+    async fn update_team_settings(
+        &self,
+        receipt: &EntityAccessReceipt<AdminTeamRole>,
+        settings: TeamArtifactSettings,
+    ) -> Result<TeamArtifactSettings, ArtifactError> {
+        self.records
+            .set_team_settings(public::team_of(receipt.entity())?, settings)
+            .await
+    }
+
+    #[tracing::instrument(name = "artifact.open_reports", skip_all, fields(team_id = %receipt.entity().entity_id, count = tracing::field::Empty), err)]
+    async fn open_reports(
+        &self,
+        receipt: &EntityAccessReceipt<AdminTeamRole>,
+    ) -> Result<Vec<OpenReport>, ArtifactError> {
+        let reports = self
+            .records
+            .open_reports(public::team_of(receipt.entity())?)
+            .await?;
+        tracing::Span::current().record("count", reports.len());
+        Ok(reports)
+    }
+
+    #[tracing::instrument(
+        name = "artifact.review_reports",
+        skip_all,
+        fields(team_id = %receipt.entity().entity_id, document_id = %document_id, decision = ?decision, closed = tracing::field::Empty),
+        err
+    )]
+    async fn review_reports(
+        &self,
+        receipt: &EntityAccessReceipt<AdminTeamRole>,
+        document_id: &str,
+        decision: ReportDecision,
+    ) -> Result<(), ArtifactError> {
+        self.review(receipt, document_id, decision).await
+    }
+}
+
+/// The database a saved version names, which is the one its artifact keeps:
+/// a save resolves the declaration to an id before it is stored.
+fn declared_database_id(version: &ArtifactVersion) -> Option<uuid::Uuid> {
+    match version.declares.database {
+        Some(DatabaseDeclaration::Id(id)) => Some(id),
+        Some(DatabaseDeclaration::Own(_)) | None => None,
     }
 }
 

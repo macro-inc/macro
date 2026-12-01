@@ -1,8 +1,14 @@
-//! `/artifacts`: create, save, restore, read back and show artifacts.
+//! `/artifacts`: create, save, restore, read back and show artifacts, change
+//! rows of an artifact's own database (`database`), and its public link, the
+//! team policy behind it and reports of public pages (`public`).
 //!
 //! Access is the artifact document's: each route loads the document, refuses
 //! anything that is not an artifact, and mints the receipt its use case
-//! takes with the document access extractor.
+//! takes with the document access extractor. The public link's routes take
+//! no credential; the service answers whether the link serves.
+
+pub mod database;
+pub mod public;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -25,6 +31,7 @@ use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model::document::DocumentBasic;
 use model_error_response::ErrorResponse;
 use models_permissions::share_permission::access_level::{EditAccessLevel, ViewAccessLevel};
+use rate_limit::{RateLimitConfig, RateLimitKey, RateLimitService};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -49,7 +56,7 @@ pub trait ArtifactDocumentContext: Send + Sync + 'static {
 }
 
 /// State for the artifact routes.
-pub struct ArtifactsRouterState<T, D, Svc, Auth> {
+pub struct ArtifactsRouterState<T, D, Svc, Auth, L> {
     /// The use cases.
     pub service: Arc<T>,
     /// Loads the document a route names.
@@ -60,9 +67,12 @@ pub struct ArtifactsRouterState<T, D, Svc, Auth> {
     pub authorization_state: MacroAuthorizationState<Auth>,
     /// Who may own what a request creates.
     pub non_user_owners: NonUserOwners,
+    /// Limits a page's writes per artifact and viewer, and a public link's
+    /// requests per artifact and address.
+    pub limiter: L,
 }
 
-impl<T, D, Svc, Auth> Clone for ArtifactsRouterState<T, D, Svc, Auth> {
+impl<T, D, Svc, Auth, L: Clone> Clone for ArtifactsRouterState<T, D, Svc, Auth, L> {
     fn clone(&self) -> Self {
         Self {
             service: Arc::clone(&self.service),
@@ -70,26 +80,27 @@ impl<T, D, Svc, Auth> Clone for ArtifactsRouterState<T, D, Svc, Auth> {
             access_service: Arc::clone(&self.access_service),
             authorization_state: self.authorization_state.clone(),
             non_user_owners: self.non_user_owners,
+            limiter: self.limiter.clone(),
         }
     }
 }
 
-impl<T, D, Svc, Auth> FromRef<ArtifactsRouterState<T, D, Svc, Auth>> for Arc<Svc> {
-    fn from_ref(state: &ArtifactsRouterState<T, D, Svc, Auth>) -> Self {
+impl<T, D, Svc, Auth, L> FromRef<ArtifactsRouterState<T, D, Svc, Auth, L>> for Arc<Svc> {
+    fn from_ref(state: &ArtifactsRouterState<T, D, Svc, Auth, L>) -> Self {
         Arc::clone(&state.access_service)
     }
 }
 
-impl<T, D, Svc, Auth> FromRef<ArtifactsRouterState<T, D, Svc, Auth>>
+impl<T, D, Svc, Auth, L> FromRef<ArtifactsRouterState<T, D, Svc, Auth, L>>
     for MacroAuthorizationState<Auth>
 {
-    fn from_ref(state: &ArtifactsRouterState<T, D, Svc, Auth>) -> Self {
+    fn from_ref(state: &ArtifactsRouterState<T, D, Svc, Auth, L>) -> Self {
         state.authorization_state.clone()
     }
 }
 
-impl<T, D, Svc, Auth> FromRef<ArtifactsRouterState<T, D, Svc, Auth>> for NonUserOwners {
-    fn from_ref(state: &ArtifactsRouterState<T, D, Svc, Auth>) -> Self {
+impl<T, D, Svc, Auth, L> FromRef<ArtifactsRouterState<T, D, Svc, Auth, L>> for NonUserOwners {
+    fn from_ref(state: &ArtifactsRouterState<T, D, Svc, Auth, L>) -> Self {
         state.non_user_owners
     }
 }
@@ -237,6 +248,11 @@ pub struct ArtifactResponse {
     pub document_id: String,
     /// Its name.
     pub name: String,
+    /// The database it keeps its own data in, when it has one. Its owner
+    /// opens it like any other database; everyone else reaches it through
+    /// the artifact.
+    #[schema(required = true)]
+    pub database_id: Option<uuid::Uuid>,
     /// The served version.
     pub current: ArtifactVersionResponse,
 }
@@ -246,6 +262,7 @@ impl From<Artifact> for ArtifactResponse {
         Self {
             document_id: artifact.document_id,
             name: artifact.name,
+            database_id: artifact.database_id,
             current: artifact.current.into(),
         }
     }
@@ -399,13 +416,23 @@ fn page_input(page: ArtifactPageRequest) -> Result<PageInput, ArtifactError> {
 
 impl IntoResponse for ArtifactError {
     fn into_response(self) -> Response {
-        let status = match &self {
-            Self::NotFound | Self::VersionNotFound(_) | Self::SceneNotFound(_) => {
-                StatusCode::NOT_FOUND
-            }
-            Self::InvalidPage(_) | Self::UnknownContent(_) | Self::NotYetSupported(_) => {
-                StatusCode::BAD_REQUEST
-            }
+        // The artifact's own database answers as the database's own routes
+        // do, so a page's database call reads the same either way.
+        let error = match self {
+            Self::Database(error) => return error.into_response(),
+            other => other,
+        };
+        let status = match &error {
+            Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::NotFound
+            | Self::VersionNotFound(_)
+            | Self::SceneNotFound(_)
+            | Self::NoDatabase => StatusCode::NOT_FOUND,
+            Self::InvalidPage(_)
+            | Self::UnknownContent(_)
+            | Self::NotYetSupported(_)
+            | Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+            Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::StaleBase { .. } => StatusCode::CONFLICT,
             Self::NoActingUser | Self::NotEnabled => StatusCode::FORBIDDEN,
             Self::InvalidToken => StatusCode::UNAUTHORIZED,
@@ -414,7 +441,7 @@ impl IntoResponse for ArtifactError {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
         };
-        let message = match &self {
+        let message = match &error {
             Self::Internal(_) => "internal error".to_owned(),
             other => other.to_string(),
         };
@@ -437,8 +464,8 @@ struct VersionPath {
 
 /// Load the artifact document the path names for the access extractor;
 /// anything that is not an artifact is not found here.
-async fn load_artifact_document<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+async fn load_artifact_document<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     Path(params): Path<BTreeMap<String, String>>,
     mut request: Request,
     next: Next,
@@ -448,6 +475,7 @@ where
     D: ArtifactDocumentContext,
     Svc: Send + Sync + 'static,
     Auth: Send + Sync + 'static,
+    L: RateLimitService + Clone,
 {
     let Some(document_id) = params.get("document_id") else {
         return ArtifactError::NotFound.into_response();
@@ -478,8 +506,8 @@ where
     )
 )]
 #[tracing::instrument(skip_all)]
-pub async fn create_artifact_handler<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+pub async fn create_artifact_handler<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateArtifactRequest, Svc, Auth>,
 ) -> Result<(StatusCode, Json<ArtifactResponse>), ArtifactError>
@@ -488,6 +516,7 @@ where
     D: ArtifactDocumentContext,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
 {
     let request = project.into_inner();
     let artifact = state
@@ -519,14 +548,15 @@ where
     )
 )]
 #[tracing::instrument(skip_all)]
-pub async fn get_artifact_handler<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+pub async fn get_artifact_handler<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
 ) -> Result<Json<ArtifactResponse>, ArtifactError>
 where
     T: ArtifactsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
 {
     let artifact = state
         .service
@@ -549,14 +579,15 @@ where
     )
 )]
 #[tracing::instrument(skip_all)]
-pub async fn list_versions_handler<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+pub async fn list_versions_handler<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
 ) -> Result<Json<ArtifactVersionsResponse>, ArtifactError>
 where
     T: ArtifactsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
 {
     let versions = state
         .service
@@ -585,8 +616,8 @@ where
     )
 )]
 #[tracing::instrument(skip_all)]
-pub async fn publish_version_handler<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+pub async fn publish_version_handler<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
     Json(request): Json<PublishArtifactVersionRequest>,
 ) -> Result<(StatusCode, Json<ArtifactVersionResponse>), ArtifactError>
@@ -594,6 +625,7 @@ where
     T: ArtifactsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
 {
     let version = state
         .service
@@ -624,8 +656,8 @@ where
     )
 )]
 #[tracing::instrument(skip_all)]
-async fn get_version_handler<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+async fn get_version_handler<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
 ) -> Result<Json<ArtifactVersionResponse>, ArtifactError>
@@ -633,6 +665,7 @@ where
     T: ArtifactsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
 {
     let version = state
         .service
@@ -659,8 +692,8 @@ where
     )
 )]
 #[tracing::instrument(skip_all)]
-async fn get_files_handler<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+async fn get_files_handler<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
 ) -> Result<Json<ArtifactFilesResponse>, ArtifactError>
@@ -668,6 +701,7 @@ where
     T: ArtifactsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
 {
     let files = state
         .service
@@ -699,8 +733,8 @@ where
     )
 )]
 #[tracing::instrument(skip_all)]
-async fn restore_version_handler<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+async fn restore_version_handler<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
     Json(request): Json<RestoreArtifactVersionRequest>,
@@ -709,6 +743,7 @@ where
     T: ArtifactsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
 {
     let version = state
         .service
@@ -739,8 +774,8 @@ where
     )
 )]
 #[tracing::instrument(skip_all)]
-async fn view_handler<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+async fn view_handler<T, D, Svc, Auth, L>(
+    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
     Json(request): Json<ViewArtifactRequest>,
 ) -> Result<Json<ArtifactViewResponse>, ArtifactError>
@@ -748,6 +783,7 @@ where
     T: ArtifactsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
 {
     let view = state
         .service
@@ -759,6 +795,22 @@ where
         )
         .await?;
     Ok(Json(view.into()))
+}
+
+/// Count a request against `key`, refusing it once the window's count is
+/// spent. A limiter that cannot answer refuses too.
+async fn spend<L: RateLimitService>(
+    limiter: &L,
+    key: RateLimitKey,
+    config: RateLimitConfig,
+) -> Result<(), ArtifactError> {
+    match limiter.check_rate_limit(key, config).await {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(_)) => Err(ArtifactError::TooManyRequests),
+        Err(report) => Err(ArtifactError::Internal(anyhow::anyhow!(
+            "rate limit check failed: {report:?}"
+        ))),
+    }
 }
 
 /// The OpenAPI description of the `/artifacts` routes.
@@ -773,8 +825,25 @@ where
         get_files_handler,
         restore_version_handler,
         view_handler,
+        database::apply_database_ops_handler,
+        public::public_view_handler,
+        public::visitor_preview_handler,
+        public::report_handler,
+        public::get_team_settings_handler,
+        public::put_team_settings_handler,
+        public::list_reports_handler,
+        public::review_reports_handler,
     ),
     components(schemas(
+        public::VisitorViewRequest,
+        public::ArtifactVisitorViewResponse,
+        public::ReportArtifactRequest,
+        public::ArtifactTeamSettings,
+        public::ArtifactReportResponse,
+        public::ArtifactReportsResponse,
+        public::ArtifactReportDecision,
+        public::ReviewArtifactReportsRequest,
+        crate::domain::models::DatabaseDeclaration,
         CreateArtifactRequest,
         PublishArtifactVersionRequest,
         RestoreArtifactVersionRequest,
@@ -800,47 +869,88 @@ where
 pub struct ArtifactsApiDoc;
 
 /// The `/artifacts` routes, to nest at `/artifacts`.
-pub fn artifacts_router<T, D, Svc, Auth, S>(
-    state: ArtifactsRouterState<T, D, Svc, Auth>,
+pub fn artifacts_router<T, D, Svc, Auth, L, S>(
+    state: ArtifactsRouterState<T, D, Svc, Auth, L>,
 ) -> Router<S>
 where
     T: ArtifactsApi,
     D: ArtifactDocumentContext,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    L: RateLimitService + Clone,
     S: Clone + Send + Sync + 'static,
 {
     let document_routes = Router::new()
         .route(
             "/{document_id}",
-            get(get_artifact_handler::<T, D, Svc, Auth>),
+            get(get_artifact_handler::<T, D, Svc, Auth, L>),
         )
         .route(
             "/{document_id}/versions",
-            get(list_versions_handler::<T, D, Svc, Auth>)
-                .post(publish_version_handler::<T, D, Svc, Auth>),
+            get(list_versions_handler::<T, D, Svc, Auth, L>)
+                .post(publish_version_handler::<T, D, Svc, Auth, L>),
         )
         .route(
             "/{document_id}/versions/{number}",
-            get(get_version_handler::<T, D, Svc, Auth>),
+            get(get_version_handler::<T, D, Svc, Auth, L>),
         )
         .route(
             "/{document_id}/versions/{number}/files",
-            get(get_files_handler::<T, D, Svc, Auth>),
+            get(get_files_handler::<T, D, Svc, Auth, L>),
         )
         .route(
             "/{document_id}/versions/{number}/restore",
-            post(restore_version_handler::<T, D, Svc, Auth>),
+            post(restore_version_handler::<T, D, Svc, Auth, L>),
         )
-        .route("/{document_id}/view", post(view_handler::<T, D, Svc, Auth>))
+        .route(
+            "/{document_id}/view",
+            post(view_handler::<T, D, Svc, Auth, L>),
+        )
+        .route(
+            "/{document_id}/visitor-preview",
+            post(public::visitor_preview_handler::<T, D, Svc, Auth, L>),
+        )
+        .route(
+            "/{document_id}/database/ops",
+            post(database::apply_database_ops_handler::<T, D, Svc, Auth, L>),
+        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
-            load_artifact_document::<T, D, Svc, Auth>,
+            load_artifact_document::<T, D, Svc, Auth, L>,
         ));
 
+    // A public link's routes take no credential and so load no document for
+    // an access check; the service answers whether the link serves.
+    let public_routes = Router::new()
+        .route(
+            "/{document_id}/public",
+            post(public::public_view_handler::<T, D, Svc, Auth, L>),
+        )
+        .route(
+            "/{document_id}/reports",
+            post(public::report_handler::<T, D, Svc, Auth, L>),
+        );
+
+    let team_routes = Router::new()
+        .route(
+            "/team-settings",
+            get(public::get_team_settings_handler::<T, D, Svc, Auth, L>)
+                .put(public::put_team_settings_handler::<T, D, Svc, Auth, L>),
+        )
+        .route(
+            "/reports",
+            get(public::list_reports_handler::<T, D, Svc, Auth, L>),
+        )
+        .route(
+            "/reports/{document_id}/review",
+            post(public::review_reports_handler::<T, D, Svc, Auth, L>),
+        );
+
     Router::new()
-        .route("/", post(create_artifact_handler::<T, D, Svc, Auth>))
+        .route("/", post(create_artifact_handler::<T, D, Svc, Auth, L>))
         .merge(document_routes)
+        .merge(public_routes)
+        .merge(team_routes)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state)
 }

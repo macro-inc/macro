@@ -41,6 +41,19 @@ pub enum ArtifactError {
     /// The content token is missing, expired, or for something else.
     #[error("the content link expired or is not valid")]
     InvalidToken,
+    /// The artifact keeps no database of its own.
+    #[error("this artifact keeps no database")]
+    NoDatabase,
+    /// The artifact's own database refused or failed a change; answered as
+    /// the database's own routes answer it.
+    #[error(transparent)]
+    Database(#[from] databases::domain::models::DatabaseError),
+    /// A request other than a save is malformed.
+    #[error("{0}")]
+    InvalidRequest(String),
+    /// Too many requests for this artifact from this viewer or address.
+    #[error("too many requests; try again shortly")]
+    TooManyRequests,
     /// A dependency failed.
     #[error(transparent)]
     Internal(#[from] anyhow::Error),

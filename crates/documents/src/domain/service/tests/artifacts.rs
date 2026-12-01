@@ -16,37 +16,67 @@ fn share(
 
 #[test]
 fn an_artifact_link_grants_view_at_most() {
-    for refused in [
-        share(
-            Some(Some(LinkShare::Team)),
-            Some(Some(AccessLevel::Comment)),
-        ),
-        share(Some(Some(LinkShare::Team)), Some(Some(AccessLevel::Edit))),
-        share(None, Some(Some(AccessLevel::Edit))),
+    for public_links in [ArtifactPublicLinks::Allowed, ArtifactPublicLinks::Refused] {
+        for refused in [
+            share(
+                Some(Some(LinkShare::Team)),
+                Some(Some(AccessLevel::Comment)),
+            ),
+            share(Some(Some(LinkShare::Team)), Some(Some(AccessLevel::Edit))),
+            share(None, Some(Some(AccessLevel::Edit))),
+            share(
+                Some(Some(LinkShare::Public)),
+                Some(Some(AccessLevel::Comment)),
+            ),
+        ] {
+            assert!(
+                validate_artifact_link_share(Some("artifact"), Some(&refused), public_links)
+                    .is_err(),
+                "{refused:?}"
+            );
+        }
+
+        for allowed in [
+            share(Some(Some(LinkShare::Team)), Some(Some(AccessLevel::View))),
+            share(Some(Some(LinkShare::Team)), None),
+            share(Some(None), None),
+            share(None, None),
+        ] {
+            validate_artifact_link_share(Some("artifact"), Some(&allowed), public_links).unwrap();
+        }
+    }
+}
+
+#[test]
+fn an_artifact_is_public_only_while_its_owners_team_allows_it() {
+    for public in [
         share(Some(Some(LinkShare::Public)), Some(Some(AccessLevel::View))),
         share(Some(Some(LinkShare::Public)), None),
     ] {
         assert!(
-            validate_artifact_link_share(Some("artifact"), Some(&refused)).is_err(),
-            "{refused:?}"
+            validate_artifact_link_share(
+                Some("artifact"),
+                Some(&public),
+                ArtifactPublicLinks::Refused
+            )
+            .is_err(),
+            "{public:?}"
         );
-    }
-
-    for allowed in [
-        share(Some(Some(LinkShare::Team)), Some(Some(AccessLevel::View))),
-        share(Some(Some(LinkShare::Team)), None),
-        share(Some(None), None),
-        share(None, None),
-    ] {
-        validate_artifact_link_share(Some("artifact"), Some(&allowed)).unwrap();
+        validate_artifact_link_share(
+            Some("artifact"),
+            Some(&public),
+            ArtifactPublicLinks::Allowed,
+        )
+        .unwrap();
     }
 }
 
 #[test]
 fn other_documents_keep_their_link_levels() {
     let edit_link = share(Some(Some(LinkShare::Public)), Some(Some(AccessLevel::Edit)));
-    validate_artifact_link_share(Some("md"), Some(&edit_link)).unwrap();
-    validate_artifact_link_share(None, Some(&edit_link)).unwrap();
+    validate_artifact_link_share(Some("md"), Some(&edit_link), ArtifactPublicLinks::Refused)
+        .unwrap();
+    validate_artifact_link_share(None, Some(&edit_link), ArtifactPublicLinks::Refused).unwrap();
 }
 
 #[tokio::test]

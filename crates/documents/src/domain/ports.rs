@@ -82,6 +82,14 @@ pub trait DocumentRepo: Send + Sync + 'static {
         document_id: &str,
     ) -> impl Future<Output = Result<DocumentBasic, Self::Err>> + Send;
 
+    /// Whether the team `owner` belongs to allows its members' artifacts to
+    /// be shared with anyone who has the link. Off for a team that never
+    /// turned it on, and for an owner with no team.
+    fn public_artifact_links_allowed(
+        &self,
+        owner: &Owner,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// A user's first and last name by their user id, each `None` when the
     /// user has not set it.
     fn get_user_name(

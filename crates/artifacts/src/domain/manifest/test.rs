@@ -117,12 +117,6 @@ fn scenes_open_html_files_of_the_version_under_unique_slugs() {
 fn declarations_later_phases_enforce_are_refused_until_then() {
     let mut input = page(&[("index.html", html())]);
 
-    input.declares.database = Some(uuid::Uuid::nil());
-    assert!(matches!(
-        validate_page(&input),
-        Err(ArtifactError::NotYetSupported(_))
-    ));
-
     input.declares = Declares {
         shared: vec!["quotas".to_owned()],
         ..Declares::default()
@@ -149,4 +143,41 @@ fn declarations_later_phases_enforce_are_refused_until_then() {
         },
     );
     validate_page(&input).unwrap();
+}
+
+#[test]
+fn a_database_is_declared_by_id_or_as_its_own() {
+    let mut input = page(&[("index.html", html())]);
+
+    for declared in [
+        DatabaseDeclaration::Own(true),
+        DatabaseDeclaration::Id(uuid::Uuid::nil()),
+    ] {
+        input.declares.database = Some(declared);
+        validate_page(&input).unwrap();
+    }
+
+    input.declares.database = Some(DatabaseDeclaration::Own(false));
+    assert!(matches!(
+        validate_page(&input),
+        Err(ArtifactError::InvalidPage(_))
+    ));
+}
+
+#[test]
+fn a_database_declaration_reads_true_or_an_id() {
+    let own: Declares = serde_json::from_str(r#"{"database": true}"#).unwrap();
+    assert_eq!(own.database, Some(DatabaseDeclaration::Own(true)));
+
+    let id: Declares =
+        serde_json::from_str(r#"{"database": "0190f5a0-0000-7000-8000-0000000000aa"}"#).unwrap();
+    assert_eq!(
+        id.database,
+        Some(DatabaseDeclaration::Id(
+            uuid::Uuid::parse_str("0190f5a0-0000-7000-8000-0000000000aa").unwrap()
+        ))
+    );
+
+    let none: Declares = serde_json::from_str(r#"{"database": null}"#).unwrap();
+    assert_eq!(none.database, None);
 }

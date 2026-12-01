@@ -105,3 +105,30 @@ fn the_token_names_the_viewer_without_revealing_them() {
     let claims = String::from_utf8(claims).unwrap();
     assert!(!claims.contains("ava"), "{claims}");
 }
+
+#[test]
+fn a_visitor_token_names_nobody_and_opens_one_version() {
+    let tokens = ContentTokens::new("secret");
+    let visitor = tokens.issue(DOCUMENT, 4, &Viewer::Visitor, now()).unwrap();
+    let ava = tokens
+        .issue(DOCUMENT, 4, &viewer("ava@example.com"), now())
+        .unwrap();
+
+    let grant = tokens.verify(&visitor.token, DOCUMENT, now()).unwrap();
+    assert_eq!(grant.version, 4);
+    assert_eq!(grant.viewer, "visitor");
+    assert_ne!(
+        grant.viewer,
+        tokens.verify(&ava.token, DOCUMENT, now()).unwrap().viewer
+    );
+    assert!(
+        tokens
+            .verify(&visitor.token, OTHER_DOCUMENT, now())
+            .is_err()
+    );
+    assert!(
+        tokens
+            .verify(&visitor.token, DOCUMENT, now() + TOKEN_LIFETIME)
+            .is_err()
+    );
+}

@@ -5,14 +5,18 @@
 Artifacts: HTML pages an agent writes and saves as Macro documents (file type
 `artifact`). This crate owns their immutable versions, their files, the
 content token and the content domain that serves each page from an origin of
-its own inside Macro's frame document. Hosted by
+its own inside Macro's frame document; its own database (row changes at "Can
+use"); and public links (the visitor's view, the team switch, reports). Hosted
+by
 `services/document_storage_service`; the web block is
 `apps/web/src/features/block-artifact`. Architecture:
 [docs/architecture/artifacts.md](../../docs/architecture/artifacts.md).
 
 ## Start here
 
-- `src/domain/service.rs`: the use cases (`ArtifactsApi` in `domain/api.rs`).
+- `src/domain/service.rs`: the use cases (`ArtifactsApi` in `domain/api.rs`);
+  `service/database.rs` chooses and writes an artifact's own database,
+  `service/public.rs` serves public links, reports and the team switch.
 - `src/domain/manifest.rs`: what a version may hold, and the declarations
   refused until their phase lands.
 - `src/domain/token.rs`: the content token (one version, one viewer, minutes).
@@ -24,17 +28,22 @@ its own inside Macro's frame document. Hosted by
 
 ## Scope
 
-- Owns: `artifact_versions`, files under `artifacts/<document_id>/` in the
-  document bucket, `/artifacts` routes, the content domain.
+- Owns: `artifact_versions`, `artifacts`, `team_artifact_settings`,
+  `artifact_reports`, files under `artifacts/<document_id>/` in the document
+  bucket, `/artifacts` routes, the content domain.
 - Not here: the artifact document, its sharing and its creation activity →
   `crates/documents` (`DocumentCreator::create_artifact`, the link-share gate
-  in `edit_document`); channel grants → `crates/channels`
-  (`reference_sharing.rs`).
+  in `edit_document`, which reads `team_artifact_settings`); channel grants →
+  `crates/channels` (`reference_sharing.rs`); derived access to the
+  artifact's database → `crates/entity_access` and Soup; row-only writes →
+  `crates/databases` (`DatabaseRowWrites`).
 
 ## Boundaries
 
 - Depends on: `entity_access` receipts, `model_owner::CreationPrincipal`,
-  `feature_flags` (`enable-artifacts`).
+  `feature_flags` (`enable-artifacts`), `databases` ports (its own database,
+  through `outbound/service_databases.rs`), `rate_limit` (database writes per
+  viewer, public routes per address).
 - Used by: `services/document_storage_service` (its only host; its
   `outbound/artifacts.rs` adapts the documents domain to `ArtifactDocuments`).
 
@@ -45,6 +54,9 @@ its own inside Macro's frame document. Hosted by
   shipped contract's script in a way old pages would notice.
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
+- A new route a public visitor reaches: no credential, a per-address limit,
+  and a service method that checks the link still serves
+  (`serving_document`).
 
 ## Checks
 
@@ -59,3 +71,7 @@ its own inside Macro's frame document. Hosted by
   route returns JSON.
 - The frame script's sandbox string must equal `PAGE_SANDBOX`; a test holds it.
 - Never record a content token: spans carry the viewer hash.
+- An artifact's database is chosen once. Never let a version move it to
+  another database; `attach_database` only fills an empty slot.
+- A visitor never gets an old version or a person's token: `visitor_view`
+  always issues `Viewer::Visitor` for the current version.
