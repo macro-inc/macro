@@ -69,7 +69,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
   clipboard. Typing a password with `fill` is what the docs tell it never to do. While the secret
-  is on the clipboard it is marked (`agent/state/shared/clipboard-secrets`), and the harness keeps
+  is on the clipboard it is marked (`$HOME/state/shared/clipboard-secrets`, with when its time is up), and the harness keeps
   the clipboard from a person driving the screen meanwhile.
 - **Spans** carry the step's kind, the host, who drove the screen (`agent`, `owner`, `solver`), the
   outcome (`ok`, `blocked_owner_control`, `blocked_solver`, `unavailable` when the browser never

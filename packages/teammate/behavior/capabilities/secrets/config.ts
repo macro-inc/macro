@@ -21,8 +21,12 @@ export const clipboard = {
   seconds: 20,
   pastes: 1,
   readTimeoutMs: 5_000,
-  /** Under the agent's home: where a secret on the clipboard is marked for the harness. */
-  secretMarks: 'agent/state/shared/clipboard-secrets',
+  /**
+   * Under the agent's `$HOME` (`/home/macro/agent`): where a secret on the
+   * clipboard is marked for the harness, which reads
+   * `/home/macro/agent/state/shared/clipboard-secrets`.
+   */
+  secretMarks: 'state/shared/clipboard-secrets',
 };
 
 /** A busy vault is asked again this many times, waiting this long the first time and doubling. */

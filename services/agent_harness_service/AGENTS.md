@@ -360,9 +360,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   socket drives (Xvnc runs with `-SendPrimary=0`); a driver's is held whole
   (at most 1 MiB, longer ones dropped) and passes only once
   `clipboard_secrets.rs` asked the guest whether a vault secret is on its
-  clipboard (a live pid's mark under `agent/state/shared/clipboard-secrets`,
-  which the teammate's secrets capability keeps while it serves one; a
-  check that fails or takes 3 s counts as a secret), the frames behind it
+  clipboard (a mark under `/home/macro/agent/state/shared/clipboard-secrets`
+  whose Unix time is still to come, which the teammate's secrets capability
+  writes for the whole time it serves one; a check that fails or takes 3 s,
+  or a mark that isn't a number, counts as a secret), the frames behind it
   waiting meanwhile (span `computer.screen.clipboard`); typed `input` goes through
   `RfbInjector`'s own RFB connection (handshake and each input bounded to
   10 s; its tunnel opens in a task of its own, bounded by the tunnel's 20 s

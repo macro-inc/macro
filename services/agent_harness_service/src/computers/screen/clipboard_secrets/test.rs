@@ -68,23 +68,40 @@ impl GuestExec for Answering {
     }
 }
 
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
 #[tokio::test]
-async fn a_mark_held_by_a_live_process_is_a_secret_and_a_dead_ones_mark_is_not() {
+async fn a_mark_counts_until_its_time_is_up_and_one_that_is_no_time_counts_too() {
     let marks = tempfile::tempdir().unwrap();
     let secrets = GuestClipboardSecrets::new(Arc::new(LocalShell {
         marks: marks.path().to_path_buf(),
     }));
     assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Clear);
 
-    // A process that ended without removing its mark.
-    let mut gone = std::process::Command::new("true").spawn().unwrap();
-    let gone_pid = gone.id();
-    gone.wait().unwrap();
-    std::fs::write(marks.path().join(gone_pid.to_string()), "").unwrap();
+    // A shell that was killed (or is frozen) after its time was up.
+    std::fs::write(marks.path().join("101"), format!("{}\n", unix_now() - 5)).unwrap();
     assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Clear);
 
-    std::fs::write(marks.path().join(std::process::id().to_string()), "").unwrap();
+    let current = marks.path().join("102");
+    std::fs::write(&current, format!("{}\n", unix_now() + 20)).unwrap();
     assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Secret);
+
+    std::fs::write(&current, "soon\n").unwrap();
+    assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Secret);
+}
+
+/// The teammate writes its marks under its own `$HOME`; this is where they land.
+#[test]
+fn the_marks_are_where_the_agent_writes_them() {
+    assert_eq!(
+        format!("{}/{MARKS_DIRECTORY}", GUEST_USER.home),
+        "/home/macro/agent/state/shared/clipboard-secrets"
+    );
 }
 
 #[tokio::test]

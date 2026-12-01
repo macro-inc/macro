@@ -47,9 +47,11 @@ test('a copy is served from stdin by a detached xclip that lasts 20 seconds or o
         '-c',
         serveScript,
         'sh',
-        'agent/state/shared/clipboard-secrets',
+        'state/shared/clipboard-secrets',
         '20',
         '1',
+        // When the mark's time is up: 2026-11-11T12:00:20Z.
+        '1794398420',
       ],
       options: { stdin: 'the-value-0123456789', detached: true },
     },
@@ -91,9 +93,16 @@ test('a shorter hold is passed to timeout, to the millisecond, and never past 20
   await clipboard.put('code', 4_321.9);
   await clipboard.put('code', 60_000);
   expect(started.map(({ argv }) => argv[5])).toEqual(['8', '4.321', '20']);
+  // The mark holds to the second after it; each put waits 150 ms to see
+  // its server start, so they are made at 12:00:00, .15 and .3.
+  expect(started.map(({ argv }) => argv[7])).toEqual([
+    '1794398408',
+    '1794398405',
+    '1794398421',
+  ]);
 });
 
-test('the server marks the clipboard as a secret while xclip serves it, and removes the mark after', async () => {
+test('the server marks the clipboard with when its time is up while xclip serves it, under $HOME, and removes the mark after', async () => {
   const { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readdirSync } =
     await import('node:fs');
   const { join } = await import('node:path');
@@ -101,22 +110,23 @@ test('the server marks the clipboard as a secret while xclip serves it, and remo
   const home = mkdtempSync(join(tmpdir(), 'clipboard-home-'));
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  const marks = 'agent/state/shared/clipboard-secrets';
-  // Stands in for `timeout … xclip`: says which marks exist while it serves.
+  const marks = 'state/shared/clipboard-secrets';
+  // Stands in for `timeout … xclip`: copies the marks while it serves.
   writeFileSync(
     join(bin, 'timeout'),
-    `#!/bin/sh\nls "$HOME/${marks}" > "$HOME/seen"\ncat > /dev/null\nexit 3\n`
+    `#!/bin/sh\ncat "$HOME/${marks}"/* > "$HOME/seen"\ncat > /dev/null\nexit 3\n`
   );
   chmodSync(join(bin, 'timeout'), 0o755);
+  // Already past, so the shell doesn't wait it out.
+  const ends = String(Math.floor(Date.now() / 1000) - 1);
   const served = Bun.spawnSync(
-    ['sh', '-c', serveScript, 'sh', marks, '20', '1'],
+    ['sh', '-c', serveScript, 'sh', marks, '20', '1', ends],
     {
       env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? ''}` },
       stdin: new TextEncoder().encode('the-value'),
     }
   );
   expect(served.exitCode).toBe(3);
-  const seen = (await Bun.file(join(home, 'seen')).text()).trim();
-  expect(seen).toMatch(/^[0-9]+$/);
+  expect((await Bun.file(join(home, 'seen')).text()).trim()).toBe(ends);
   expect(readdirSync(join(home, marks))).toEqual([]);
 });
