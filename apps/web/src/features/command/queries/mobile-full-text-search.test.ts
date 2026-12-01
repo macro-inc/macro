@@ -1,5 +1,6 @@
 import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
 import type { CreateSearchStateOptions } from '@app/features/soup/search/create-search-state';
+import type { EntityData } from '@entity';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import { createMobileFullTextSearch } from './mobile-full-text-search';
@@ -11,12 +12,14 @@ const capture = vi.hoisted(() => ({
     | undefined,
   pending: false,
   serviceEnabled: true,
+  serviceRows: [] as unknown[],
   browseState: { isPending: false, isFetching: false },
 }));
 vi.mock('@app/features/soup/search', () => ({
   createSearchState: (options: CreateSearchStateOptions) => {
     capture.options = options;
     return {
+      data: () => capture.serviceRows,
       isSettling: () => false,
       searchQuery: {
         get isPending() {
@@ -159,6 +162,48 @@ it('lists every tag group of operators alone through the feed', () => {
     for (const optionId of Object.values(tags)) {
       expect(body).toContain(optionId);
     }
+    dispose();
+  });
+});
+
+it('keeps the channel messages the service found while the channel list is still loading', () => {
+  createRoot((dispose) => {
+    const message = {
+      type: 'channel_message',
+      id: 'channel-launch:message-1',
+      channelId: 'channel-launch',
+      channelName: 'Launch',
+      channelType: 'public',
+      messageId: 'message-1',
+      target: { messageId: 'message-1' },
+      senderId: 'macro|ana@example.com',
+      content: 'budget',
+      name: 'Launch',
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    } as unknown as EntityData;
+    const task = {
+      type: 'document',
+      id: 'task-1',
+      name: 'budget',
+      subType: { type: 'task' },
+      fileType: 'md',
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    } as unknown as EntityData;
+    capture.serviceRows = [message, task];
+    // LOOKUP knows no channel yet; the service resolved `launch` itself.
+    // `in:` still keeps the results to the kinds it reaches.
+    for (const typed of ['in:launch budget', 'in:#launch budget']) {
+      const search = createMobileFullTextSearch(
+        () => typed,
+        () => LOOKUP
+      );
+      expect(search.data(), typed).toEqual([message]);
+    }
+    capture.serviceRows = [];
     dispose();
   });
 });

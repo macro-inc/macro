@@ -10,10 +10,10 @@ use models_databases::DateRange;
 use super::*;
 use crate::domain::{
     pipeline_workflows::{
-        AddedEntries, EntryTarget, EntryUpdate, FoundEntries, PipelineEntryView, PipelineRecord,
-        RecordEntries, RemovedEntries, UpdatedEntries,
+        AddedEntries, EntryTarget, EntryUpdate, FoundEntries, PipelineEntryView, RecordEntries,
+        RemovedEntries, UpdatedEntries,
     },
-    pipelines::{AccessiblePipeline, Pipeline},
+    pipelines::{AccessiblePipeline, Pipeline, records::PipelineRecord},
 };
 
 fn viewer() -> Viewer {

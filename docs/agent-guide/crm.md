@@ -29,9 +29,9 @@ it again can retry. Marking read does not mark the notification done.
 Records lists Sales Tasks, Sales Email, Sales Notes and Sales Calls beside Companies
 and People. Members with CRM access receive its task-composer preset. Members
 whose access is proven get the Customer / Contact pill when creating tasks, and
-empty **Companies** and **Contacts** rows in every task's Properties panel (see
-the Tasks guide); neither shows while the access check is pending or after it
-fails. Global task creation uses the standard
+empty **Companies** and **Contacts** rows in every task's and project's
+Properties panel (see the Tasks guide); neither shows, set or not, while the
+access check is pending, after it fails, or to anyone else. Global task creation uses the standard
 composer; record-level New task still associates the new task with that record.
 Task creation opens immediately from the focused pane's registered preset,
 without fetching record details. Contact company prefills use already-loaded
@@ -169,6 +169,11 @@ Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider
 domains must still be rejected as company domains.
 
+With the client cache available, the standalone company and contact dialogs can
+queue a create while offline. The dialog closes with a queued confirmation and
+the record appears in CRM after reconnection. Adding a new record directly to a
+pipeline waits for the server to assign its record ID.
+
 Team admins and owners merge duplicate companies while `enable-crm-merge` is
 on for them. Select two or more companies in a Companies list and press Merge
 in the selection toolbar, or choose Merge companies (several selected) or Merge
@@ -184,14 +189,20 @@ naming no company, count or person, which opens Settings → CRM. People under
 different companies with the same address block the merge, archived ones
 included. A review that changed before the confirm is fetched again with a
 notice; when the merge flag couldn't be read, the review stays open with a
-"try again" notice (or Try again, if the review itself hit it). The dialog
+"try again" notice (or Try again, if the review itself hit it). A review that
+gets no answer (a dropped connection) says it couldn't load and offers Try
+again; a confirm that gets none keeps the review and says to merge again under
+the same request key. Refusals keep their own message. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
 one "merged … into this" entry with the team-visible values it dropped. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
-Verify with two throwaway companies on desktop and at phone width.
+Verify with two throwaway companies on desktop and at phone width. The dialog's
+unanswered review and confirm, and a refused review, have a backend-free
+desktop/phone regression over scripted answers:
+`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts merge-review.browser.e2e.ts`.
 
 Duplicate people merge the same way from a People list: Merge in the selection
 toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,
@@ -582,7 +593,13 @@ record or list you open drops. On touch, a Customers record URL carrying that
 search opens the record's own page, which scrolls to the message the same way
 (on phones, a company's opens its Discussion sheet at it), and each new `seek`
 scrolls to it again. A merged record's old link does the same on the record
-that stays, also when another split already shows that record.
+that stays, also when another split already shows that record. A message that
+reaches a record shown on another tab (a split already showing it, handed a link
+or a Notifications row, or a phone's record page that is already open) brings it
+back to Overview, which holds the Discussion, at that message. A company or
+contact row whose newest outstanding notification is a Discussion one opens at its message
+from any list, on touch too, and a desktop shift-click on it hands the message
+to a split that already shows the record.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion
@@ -1039,9 +1056,16 @@ After denial, company/contact routes and contact pages, CRM lists, search, CRM
 activity, references, and CRM-derived email thread grants require current access
 on each request. Batched record previews omit denied records too.
 Whole-team pipeline grants no longer apply. Individually or channel-shared
-pipelines retain their own values and opaque company/contact IDs, but resolving
-record names or opening records requires separate CRM access. Text previously
-copied into a pipeline cell remains visible as pipeline content.
+pipelines retain their own values, and each row's company or person keeps its
+name on desktop and phone (agents and the SDK also get its domain or email):
+`POST /crm/pipelines/{id}/previews` names, for anyone who can view the
+pipeline, only the records its rows reference, of a team the viewer belongs
+to, and never an archived company or hidden contact for a member. Clicking
+one opens the record's access-denied state; opening records still requires
+CRM access. Add deal, Add contact, the board's add-to-column action and the
+CRM import under **Settings > Integrations** are hidden only on a proven
+denial, and the server refuses those writes. Text previously copied into a
+pipeline cell remains visible as pipeline content.
 The denied records screen keeps navigation to these pipelines available on
 desktop and phone, including when access is revoked while a record is open.
 An open pipeline record's denied state retains the desktop navigation control,
@@ -1054,8 +1078,8 @@ still arrive under the existing notification policy. Opening the record requires
 current access. Exercise denial and regrant through direct API and agent requests
 as well as the UI. At desktop and phone widths, open records and an individually
 shared pipeline before denial, trigger fresh proof in each view and wait for local
-retirement, then verify record access is denied while the pipeline's own values
-remain visible. Check
+retirement, then verify record access is denied while the pipeline's own values and
+its rows' record names remain visible. Check
 Quick Access, email, references, and structured agent activity for stale results.
 Regrant and verify fresh results return. Offline authored drafts and unrelated
 documents must survive this transition. Native verification requires a binary

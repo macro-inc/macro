@@ -85,9 +85,15 @@ and usage metering.
   from `ai_usage` if spans and billing disagree.
 - Gemini 4 Neon and Carbon require their dedicated Gemini Developer API
   client. Only those IDs may use its sensitive header credential. The shared
-  Gemini client serves Gemini 4 Hydrogen. The dedicated transport
-  captures original part boundaries and signatures before the shared client
-  parses responses, and validates native replay before inference or tool dispatch.
+  Gemini client serves every other `google/gemini-*` model.
+- Every Gemini turn replays thought signatures through one path
+  (`src/model/gemini_replay.rs`, `AgentLoop::with_gemini_replay`): the
+  transport strips signatures before Rig parses a response, records them with
+  the original part boundaries, and restores them on later requests by
+  matching each model message's visible content. Replay fails open: a message
+  without matching state goes unsigned. Only a tool call whose response lost
+  its signatures is held back, since Gemini rejects the request that returns
+  its result.
 - `MeteredHttpClient` logs every provider response that means Macro's
   account is suspended or out of credit (`genai_telemetry::provider_account`),
   which pages on-call. A client rekeyed for an agent's own key is built

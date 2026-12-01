@@ -132,56 +132,54 @@ fn usage_sent_without_candidates_is_not_overwritten_by_a_replay() {
     assert!(filter.finish().is_empty());
 }
 
-#[test]
-fn gemini_4_capture_never_exposes_signatures_to_rig() {
-    use crate::GEMINI_4_NEON;
-    use crate::Gemini4ReplaySession;
+fn started_capture() -> (crate::GeminiReplaySession, InterimUsageFilter) {
     use crate::model::gemini_replay::Capture;
-
-    let replay = Gemini4ReplaySession::new(GEMINI_4_NEON, vec![]).unwrap();
-    let mut filter = InterimUsageFilter {
+    let replay = crate::GeminiReplaySession::new(Vec::new());
+    replay.start("google/gemini-4-hydrogen");
+    let filter = InterimUsageFilter {
         capture: Some(Capture::new(replay.clone())),
         ..Default::default()
     };
+    (replay, filter)
+}
+
+#[test]
+fn gemini_capture_never_exposes_signatures_to_rig() {
+    let (replay, mut filter) = started_capture();
     let output = filter.push(
         concat!(
-            "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"answer\",",
+            "data: {\"candidates\":[{\"content\":{\"parts\":[",
+            "{\"text\":\"plan\",\"thought\":true,\"thoughtSignature\":\"dGhvdWdodA==\"},",
+            "{\"text\":\"answer\",",
             "\"thoughtSignature\":\"cHJpdmF0ZQ==\"},",
             "{\"functionCall\":{\"id\":\"native-call-id\",\"name\":\"lookup\",\"args\":{}},",
-            "\"thoughtSignature\":\"dG9vbA==\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+            "\"thoughtSignature\":\"dG9vbA==\"}]},\"finishReason\":\"STOP\"}],",
+            "\"modelVersion\":\"gemini-4-hydrogen\"}\n\n",
         )
         .as_bytes(),
     );
     let output = std::str::from_utf8(&output).unwrap();
     assert!(output.contains("answer"));
+    assert!(output.contains("plan"));
+    assert!(output.contains("gemini-4-hydrogen"));
     assert!(!output.contains("thoughtSignature"));
     assert!(!output.contains("cHJpdmF0ZQ=="));
     assert!(!output.contains("native-call-id"));
     assert!(output.contains("gemini-call-"));
-    assert!(
-        serde_json::to_string(&replay.complete().unwrap())
-            .unwrap()
-            .contains("cHJpdmF0ZQ==")
-    );
+    let saved = serde_json::to_string(&replay.complete().unwrap()).unwrap();
+    assert!(saved.contains("cHJpdmF0ZQ=="));
+    // Thought summaries never replay, nor do their signatures.
+    assert!(!saved.contains("dGhvdWdodA=="));
 }
 
 #[test]
-fn gemini_4_capture_drops_invalid_and_unsupported_events_before_rig() {
-    use crate::GEMINI_4_NEON;
-    use crate::Gemini4ReplaySession;
-    use crate::model::gemini_replay::Capture;
-
+fn gemini_capture_ends_the_stream_on_unreadable_events() {
     for rejected in [
         "not-json private-marker",
         r#"{"candidates":[{"content":{"parts":[{"text":{"hint":"private-marker"}}]}}]}"#,
-        r#"{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"private-marker"}}]}}]}"#,
         r#"{"error":{"message":"private-marker"}}"#,
     ] {
-        let replay = Gemini4ReplaySession::new(GEMINI_4_NEON, vec![]).unwrap();
-        let mut filter = InterimUsageFilter {
-            capture: Some(Capture::new(replay.clone())),
-            ..Default::default()
-        };
+        let (replay, mut filter) = started_capture();
         let rejected = filter.push(format!("data: {rejected}\n\n").as_bytes());
         assert!(rejected.is_empty());
         let output = filter.push(
@@ -192,11 +190,32 @@ fn gemini_4_capture_drops_invalid_and_unsupported_events_before_rig() {
             )
             .as_bytes(),
         );
-        assert!(
-            !std::str::from_utf8(&output)
-                .unwrap()
-                .contains("private-marker")
-        );
+        let output = std::str::from_utf8(&output).unwrap();
+        assert!(!output.contains("private-marker"));
+        // The stream ends with a content-free error instead of a reply
+        // silently missing the event.
+        assert!(filter.unreadable);
         assert!(replay.complete().is_none());
     }
+}
+
+#[test]
+fn gemini_capture_passes_unsupported_parts_unsigned_and_unrecorded() {
+    let (replay, mut filter) = started_capture();
+    let output = filter.push(
+        concat!(
+            "data: {\"candidates\":[{\"content\":{\"parts\":[",
+            "{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"AA==\"},\"thoughtSignature\":\"aW1hZ2U=\"},",
+            "{\"text\":\"answer\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+        )
+        .as_bytes(),
+    );
+    let output = std::str::from_utf8(&output).unwrap();
+    assert!(output.contains("answer"));
+    assert!(!output.contains("aW1hZ2U="));
+    // Rig would log the inline data whole.
+    assert!(!output.contains("inlineData"));
+    assert!(!output.contains("AA=="));
+    assert!(!filter.unreadable);
+    assert!(replay.complete().is_none());
 }
