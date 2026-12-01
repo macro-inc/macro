@@ -66,6 +66,8 @@ class TestClipboardEvent extends Event {
 /** Mounts the Search field, empty and focused; returns its editor and query. */
 async function mountField() {
   vi.stubGlobal('ClipboardEvent', TestClipboardEvent);
+  // The editor's rich-text paste reads drag events too, which jsdom lacks.
+  vi.stubGlobal('DragEvent', class DragEvent extends Event {});
   vi.stubGlobal(
     'ResizeObserver',
     class {

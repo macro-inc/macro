@@ -15,9 +15,9 @@ operators, the search service's (`type:task`, `status:in_progress`,
 `is:unread`, `in:inbox`); `OR` between two of the same operator joins them. A
 `tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
 tag or channel name is typed with its own double quotes left out. Pasted
-text goes in as plain words on one line, its formatting and line breaks
-dropped, and formatting shortcuts such as Ctrl+B do nothing there, so the query
-searched is the text the field shows; find in a channel and Command K's
+or dropped text goes in as plain words on one line, its formatting dropped and
+its line breaks as spaces, and formatting shortcuts such as Cmd/Ctrl+B do
+nothing there, so the query searched is the text the field shows; find in a channel and Command K's
 **Search for** share the field. The field draws every whole operator in the accent colour and offers operator
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys

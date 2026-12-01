@@ -29,6 +29,8 @@ import {
   $selectAll,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
+  DROP_COMMAND,
   FORMAT_TEXT_COMMAND,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
@@ -112,6 +114,19 @@ export const searchTextOf = (markdown: string) =>
  * never mention markup, so every `@` is escaped.
  */
 const queryMarkdown = (query: string) => query.replaceAll('@', '\\@');
+
+/**
+ * Inserts what a paste or drop carries as words on one line, its formatting
+ * and line breaks left behind.
+ */
+function $insertPlainText(data: DataTransfer | null) {
+  const carried = data?.getData('text/plain') || data?.getData('text/uri-list');
+  const text = carried?.replace(/\s+/g, ' ');
+  if (!text) return;
+  if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
+  const selection = $getSelection();
+  if ($isRangeSelection(selection)) selection.insertText(text);
+}
 
 /** Split-owned history, focus shortcuts and navigation around the shared search input. */
 export function SoupSearchbar(props: SoupSearchbarProps) {
@@ -313,23 +328,41 @@ export function SearchbarInput(
       return true;
     })
     .onTab(() => false)
-    // The field holds a plain query: formatting pasted from a document, or
-    // set with Ctrl+B, would reach the search as Markdown. A paste keeps only
-    // its words, on one line.
+    // The field holds a plain query: formatting pasted or dropped from a
+    // document, or set with Cmd/Ctrl+B, would reach the search as Markdown.
     .use((lex) =>
       lex.registerCommand(
         PASTE_COMMAND,
         (event) => {
-          const data =
-            'clipboardData' in event
-              ? event.clipboardData
-              : 'dataTransfer' in event
-                ? event.dataTransfer
-                : null;
           event.preventDefault();
-          const text = data?.getData('text/plain').replace(/\s+/g, ' ');
-          const selection = $getSelection();
-          if (text && $isRangeSelection(selection)) selection.insertText(text);
+          if (event instanceof ClipboardEvent) {
+            $insertPlainText(event.clipboardData);
+          } else if (event instanceof InputEvent) {
+            $insertPlainText(event.dataTransfer);
+          }
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        DROP_COMMAND,
+        (event) => {
+          event.preventDefault();
+          $insertPlainText(event.dataTransfer);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        CONTROLLED_TEXT_INSERTION_COMMAND,
+        (input) => {
+          if (typeof input === 'string' || !input.dataTransfer) return false;
+          input.preventDefault();
+          $insertPlainText(input.dataTransfer);
           return true;
         },
         COMMAND_PRIORITY_CRITICAL
