@@ -54,7 +54,9 @@ the Soup-backed thread list, and saved email views.
   people after `from:`/`to:`/`cc:`/`bcc:`, labels and tags after `label:`,
   otherwise the filter a plain word stands for (`attachment` gives
   `has:attachment`), the operators that finish the typed token and mail from
-  or to someone a word names, then recent searches
+  or to the people a name typed at the end names (up to three words, matched
+  whole, digits allowed, by `core/util/trailing-name.ts`, which the Search
+  field shares), then recent searches
   (`create-email-search-suggestions.ts`, drawn by
   `components/EmailSearchSuggestionList.tsx`, fed people and labels by
   `queries/use-email-search-values.ts`, which reads them only while the
