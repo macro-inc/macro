@@ -300,9 +300,11 @@ and take `x-internal-auth-key`.
 - A property edit does not change its entity's own update time, so after an
   outage also run the properties backfill for the window, once for each
   entity type search indexes properties of (`document`, `task`, `thread`,
-  `chat`, `project`, `call_record`, `calendar_event`). Keep the window to the
-  outage's hours; an older window reads most of `entity_properties`. A
-  cleared property deletes its row, so no window finds it.
+  `chat`, `project`, `call_record`, `calendar_event`), one type at a time,
+  watching the read replica's IO and lag. The window is made for an outage
+  under about a day old: each day of age adds a tenth or so of
+  `entity_properties` to what it reads (see the service README). A cleared
+  property deletes its row, so no window finds it.
 - Deletions are not in the source any more, so only an agent-session backfill
   by id finds them (see [Offset reset](#offset-reset)).
 - Poll `GET /internal/backfill/{job_id}` until the job finishes, then search for

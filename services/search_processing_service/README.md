@@ -276,13 +276,19 @@ property rows, in entity id order: each page starts after the last id of the
 one before, so an entity that leaves the window while the job runs moves no
 other past a page. With `updated_after` and `updated_before` it takes only the
 entities with a property row written in that window, which is what recovers
-property events lost in an outage. A block-range index on
-`entity_properties.updated_at` finds a recent window's rows; each page reads
-the whole window again, and the further back a window lies, the more of the
-table it reads, so keep a window to the hours of an outage. Each page runs
-under a 60-second statement timeout. A cleared property deletes its row, so no
-window finds it: those entities keep the old value in search until their next
-full index.
+property events lost in an outage. It is made for recent windows, under about
+a day old. A block-range index on `entity_properties.updated_at` finds a
+window's rows: rows land in the table in the order they are written, but a
+row updated later lands in an old block range too, so a window's cost grows
+with its age. Measured on production's table, a window a few hours old shared
+about 2% of its block ranges with newer rows, a day old about 9%, two days
+about 15%, and a one-hour window a week back about 30%. A scan reads those
+ranges in full, and on a production-size copy a week-back window ran past two
+minutes. Each page runs under a 60-second statement timeout, and a page
+shorter than the page size ends the job, so a window costs one scan per type.
+Run the window soon after the outage, one type at a time, and watch the read
+replica. A cleared property deletes its row, so no window finds it: those
+entities keep the old value in search until their next full index.
 
 ### Search event queue workers
 

@@ -383,6 +383,7 @@ impl BackfillSource for PgBackfillSource {
         .map_err(BackfillError::Source)?;
 
         Ok(PropertySourcePage {
+            last: entity_ids.len() < PROPERTIES_PAGE_SIZE,
             entity_ids,
             entity_type,
         })

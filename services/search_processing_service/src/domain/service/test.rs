@@ -708,6 +708,7 @@ fn property_page(
     PropertySourcePage {
         entity_ids: entity_ids.into_iter().map(Into::into).collect(),
         entity_type,
+        last: false,
     }
 }
 
@@ -764,7 +765,7 @@ impl WindowedPropertySource {
         &self,
         after_entity_id: Option<String>,
     ) -> Result<PropertySourcePage, BackfillError> {
-        let entity_ids = self
+        let entity_ids: Vec<String> = self
             .in_window
             .lock()
             .unwrap()
@@ -774,6 +775,7 @@ impl WindowedPropertySource {
             .map(|id| (*id).to_owned())
             .collect();
         Ok(PropertySourcePage {
+            last: entity_ids.len() < 2,
             entity_ids,
             entity_type: EntityType::Thread,
         })
@@ -818,6 +820,32 @@ async fn an_entity_edited_out_of_the_window_moves_no_other_past_a_page() {
     indexed.sort();
     assert_eq!(indexed, ["a", "b", "c", "d"]);
     assert_eq!(receipt.enqueued, 4);
+}
+
+#[tokio::test]
+async fn a_short_last_page_ends_the_property_backfill_without_another_read() {
+    let entity_type = EntityType::Task;
+    let mut last_page = property_page(entity_type, ["three"]);
+    last_page.last = true;
+    let source = FakePropertySource::new(
+        entity_type,
+        vec![property_page(entity_type, ["one", "two"]), last_page],
+    );
+    let indexer = RecordingPropertyIndexer::default();
+    let (progress, cancel) = detached();
+
+    let receipt = drain_property_source(
+        &indexer,
+        &BackfillGate::open(20),
+        &progress,
+        &cancel,
+        |after| source.fetch_page(after),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(receipt.enqueued, 3);
+    assert_eq!(source.observed_cursors(), cursors(&[None, Some("two")]));
 }
 
 #[tokio::test]

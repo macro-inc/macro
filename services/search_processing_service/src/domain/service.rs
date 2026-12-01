@@ -245,6 +245,7 @@ where
         let PropertySourcePage {
             entity_ids,
             entity_type,
+            last,
         } = fetch(after_entity_id.clone()).await?;
         let Some(last_entity_id) = entity_ids.last().cloned() else {
             break;
@@ -277,6 +278,9 @@ where
         enqueued += page_len;
         after_entity_id = Some(last_entity_id);
         progress.add(page_len).await;
+        if last {
+            break;
+        }
     }
 
     Ok(BackfillReceipt {

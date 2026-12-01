@@ -50,6 +50,9 @@ pub struct PropertySourcePage {
     pub entity_ids: Vec<String>,
     /// Property entity type shared by every ID in this page.
     pub entity_type: EntityType,
+    /// The source has nothing after this page (it came back short), so the
+    /// backfill ends without reading the source again.
+    pub last: bool,
 }
 
 impl PropertySourcePage {
@@ -58,6 +61,7 @@ impl PropertySourcePage {
         Self {
             entity_ids: Vec::new(),
             entity_type,
+            last: true,
         }
     }
 }
@@ -278,7 +282,8 @@ pub struct EmailBackfillRequest {
 /// Property-only backfill: directly reindex every entity of one type that has
 /// property rows, refreshing the denormalized `properties` field without
 /// re-extracting content. Used after adding the field to an index's mapping,
-/// and with a time window after an outage lost property events.
+/// and with a time window under about a day old after an outage lost
+/// property events (README "Properties" says what older windows cost).
 #[derive(Debug, Clone, Deserialize)]
 pub struct PropertiesBackfillRequest {
     /// The property entity type to backfill (e.g. "thread").

@@ -880,9 +880,12 @@ pub struct EntityIdsWithPropertiesFilter<'a> {
 /// Page through the distinct entity ids that hold property rows of one
 /// entity type, in entity id order after the filter's cursor. Used by the
 /// search properties backfill. With a time bound, the block-range index on
-/// `updated_at` finds the window's rows and each page reads the whole window
-/// again, so a window is meant to cover an outage, not months. An entity
-/// whose property was cleared in the window has no row left to find.
+/// `updated_at` finds the window's rows, and each page reads the window
+/// again. The index narrows a recent window to a few block ranges, but rows
+/// updated later land in old ranges too, so the further back a window lies,
+/// the more of the table it reads: a window under a day old is the intended
+/// use. An entity whose property was cleared in the window has no row left
+/// to find.
 #[tracing::instrument(skip(pool), err)]
 pub async fn get_entity_ids_with_properties(
     pool: &Pool<Postgres>,
@@ -911,15 +914,22 @@ pub async fn get_entity_ids_with_properties(
         .fetch_all(&mut *tx)
         .await?
     } else {
+        // OFFSET 0 keeps the type and the cursor out of the window scan: a
+        // reused (generic) plan cannot tell how few rows they remove and
+        // intersects the window with a scan of the whole entity_id index.
         sqlx::query_scalar!(
             r#"
-            SELECT DISTINCT entity_id
-            FROM entity_properties
-            WHERE updated_at >= COALESCE($2::timestamptz, '-infinity')
-              AND updated_at < COALESCE($3::timestamptz, 'infinity')
-              AND entity_type = $1
+            SELECT DISTINCT entity_id AS "entity_id!"
+            FROM (
+                SELECT entity_id, entity_type
+                FROM entity_properties
+                WHERE updated_at >= COALESCE($2::timestamptz, '-infinity')
+                  AND updated_at < COALESCE($3::timestamptz, 'infinity')
+                OFFSET 0
+            ) window_rows
+            WHERE entity_type = $1
               AND entity_id > COALESCE($4, '')
-            ORDER BY entity_id
+            ORDER BY 1
             LIMIT $5
             "#,
             entity_type as EntityType,
