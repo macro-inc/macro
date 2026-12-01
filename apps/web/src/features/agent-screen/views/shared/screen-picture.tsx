@@ -88,7 +88,6 @@ export function ScreenPicture(props: {
       <Show when={props.model.takeOverPrompt.open()}>
         <TakeOverPrompt
           agentName={props.model.agentName()}
-          focus={!isTouchDevice()}
           onTakeOver={() => props.model.takeOverPrompt.accept()}
           onCancel={() => props.model.takeOverPrompt.cancel()}
         />

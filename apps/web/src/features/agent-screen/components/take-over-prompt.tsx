@@ -9,8 +9,6 @@ import { createUniqueId, onMount } from 'solid-js';
  */
 export function TakeOverPrompt(props: {
   agentName: string;
-  /** Put the keyboard on Take control (not on touch screens). */
-  focus: boolean;
   onTakeOver: () => void;
   onCancel: () => void;
 }) {
@@ -22,9 +20,9 @@ export function TakeOverPrompt(props: {
       ? document.activeElement
       : undefined;
 
-  onMount(() => {
-    if (props.focus) takeControl?.focus({ preventScroll: true });
-  });
+  // A button takes focus without raising a touch screen's keyboard, and
+  // Escape then reaches the prompt rather than the picture's field.
+  onMount(() => takeControl?.focus({ preventScroll: true }));
 
   const cancel = () => {
     props.onCancel();
@@ -37,10 +35,14 @@ export function TakeOverPrompt(props: {
         role="dialog"
         aria-labelledby={titleId}
         data-screen-take-over-prompt=""
+        // Its keys are its own: the app's hotkeys (which listen first) stand down.
+        data-owns-keyboard=""
         class="menu-surface pointer-events-auto flex w-full max-w-80 flex-col gap-3 p-4"
         onKeyDown={(event) => {
           // The keys here are the prompt's, never the app's hotkeys.
           event.stopPropagation();
+          // A held Enter (the key that opened it) would repeat on Take control and click it.
+          if (event.repeat && event.key === 'Enter') event.preventDefault();
           if (event.key !== 'Escape') return;
           event.preventDefault();
           cancel();

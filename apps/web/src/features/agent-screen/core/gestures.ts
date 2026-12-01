@@ -82,6 +82,8 @@ type Phase =
       start: Point;
       last: Point;
       panning: boolean;
+      /** Went past `TAP_SLOP` from `start` at some point: a drag, not a click. */
+      moved: boolean;
     }
   | {
       kind: 'oneFinger';
@@ -226,6 +228,7 @@ function stepMouse(
             start: point,
             last: point,
             panning: true,
+            moved: false,
           },
         },
         effects: [],
@@ -238,8 +241,9 @@ function stepMouse(
         point.x - phase.last.x,
         point.y - phase.last.y
       );
+      const moved = phase.moved || distance(point, phase.start) >= TAP_SLOP;
       return {
-        state: { ...state, phase: { ...phase, last: point } },
+        state: { ...state, phase: { ...phase, last: point, moved } },
         effects: [{ type: 'viewport', viewport }],
       };
     }
@@ -248,6 +252,7 @@ function stepMouse(
         event.type === 'up' &&
         phase.kind === 'mouse' &&
         (phase.buttons & RFB_LEFT) !== 0 &&
+        !phase.moved &&
         distance(point, phase.start) < TAP_SLOP;
       return {
         state: { ...state, phase: { kind: 'idle' } },
@@ -266,6 +271,7 @@ function stepMouse(
         start: phase.kind === 'mouse' ? phase.start : point,
         last: point,
         panning: false,
+        moved: false,
       }
     : { kind: 'idle' };
   // Keep reporting while a button is held, even off the frame, so a drag ends
