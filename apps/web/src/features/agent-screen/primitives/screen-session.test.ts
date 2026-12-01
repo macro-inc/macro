@@ -222,6 +222,46 @@ describe('createScreenSession', () => {
     });
   });
 
+  it('stays deleted when the list drops the computer while a reconnect waits', async () => {
+    let issued = 0;
+    const connections: FakeConnection[] = [];
+    const capabilities: ScreenCapabilities = {
+      requestTicket: async () => {
+        issued += 1;
+        return ok({
+          socketUrl: 'wss://screen.test/ws?ticket=t1',
+          expiresAt: '',
+        });
+      },
+      transport: () => fakeTransport(connections),
+    };
+    const [deleted, setDeleted] = createSignal(false);
+
+    await createRoot(async (dispose) => {
+      const session = createScreenSession({
+        harnessId: 'harness-1',
+        canDrive: () => false,
+        accessKnown: () => true,
+        deleted,
+        transport: () => 'vnc',
+        capabilities,
+      });
+      session.attach(document.createElement('div'));
+      await settle();
+      connections[0].handlers.onEnded('connectionLost');
+      expect(session.store.status.kind).toBe('reconnecting');
+
+      setDeleted(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(session.store.status).toEqual({
+        kind: 'ended',
+        reason: 'deleted',
+      });
+      expect(issued).toBe(1);
+      dispose();
+    });
+  });
+
   it('says when a drop cost this viewer the lease, and offers it back', async () => {
     const connections: FakeConnection[] = [];
     const capabilities: ScreenCapabilities = {

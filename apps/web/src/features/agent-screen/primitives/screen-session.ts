@@ -70,9 +70,9 @@ export type ScreenSessionOptions = {
    */
   accessKnown: Accessor<boolean>;
   /**
-   * The harness list, loaded, no longer has this computer: it was deleted.
-   * The session ends as `deleted` without minting a ticket, and drops a
-   * connection it has.
+   * The harness list had this computer and has since dropped it: it was
+   * deleted. The session ends as `deleted` without minting a ticket, and
+   * drops a connection it has.
    */
   deleted?: Accessor<boolean>;
   /**
@@ -428,6 +428,8 @@ export function createScreenSession(options: ScreenSessionOptions) {
     if (current !== generation || disposed) return;
     if (ticket.isErr()) {
       connectSpan.setAttr('screen.ticket_failure', ticket.error);
+      // Unknown to the harness: deleted, filtered like the list's drop.
+      if (ticket.error === 'notFound') markDeletedOnView();
       trace.finish('ticket_failed');
       endConnectionSpan(`ticket_${ticket.error}`);
       apply(
@@ -662,19 +664,24 @@ export function createScreenSession(options: ScreenSessionOptions) {
   };
   window.addEventListener('pagehide', handBackOnPageHide);
 
+  /** One outcome on the view's load flow for every way of finding it deleted. */
+  function markDeletedOnView() {
+    options.parentSpan?.().setAttr('computer.screen.outcome', 'deleted');
+  }
+
   /**
    * The computer is gone: nothing to connect to again. Ends what is open
-   * (the connection's outcome says why) and drops a connect in flight. When
-   * it never connected, the view's load flow carries the outcome instead.
+   * (the connection's outcome says why), a retry waiting to run, and a
+   * connect in flight.
    */
   function showDeleted() {
     if (disposed) return;
     if (store.status.kind === 'ended' && store.status.reason === 'deleted')
       return;
+    clearTimeout(retryTimer);
     generation += 1;
     teardown();
-    if (!connectionSpan && firstConnect)
-      options.parentSpan?.().setAttr('computer.screen.outcome', 'deleted');
+    markDeletedOnView();
     batch(() => {
       setStore('server', undefined);
       apply({ kind: 'show', status: { kind: 'ended', reason: 'deleted' } }, 0);
