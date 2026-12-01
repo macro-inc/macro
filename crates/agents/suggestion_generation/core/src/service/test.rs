@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 
-use agent_session::domain::routines::{
+use agent_session_core::routines::{
     PreparedRoutineSession, RoutineActionStatus, RoutineActivity, RoutineFailureReason,
     RoutinePendingReason, RoutinePromptAccepted, ValidatedRoutineSession,
 };

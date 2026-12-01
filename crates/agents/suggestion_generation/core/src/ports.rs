@@ -2,7 +2,7 @@
 
 use std::future::Future;
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use bot_id::BotId;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;

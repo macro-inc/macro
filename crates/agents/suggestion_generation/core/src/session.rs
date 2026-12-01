@@ -12,7 +12,7 @@
 //! code keeps a generation session's narrow scope. Its ending is stored when
 //! it leaves `open`, before what it changed is counted.
 
-use agent_session::domain::routines::{
+use agent_session_core::routines::{
     RoutineActionStatus, RoutineFailureReason, RoutinePendingReason,
 };
 use strum::IntoEnumIterator as _;
