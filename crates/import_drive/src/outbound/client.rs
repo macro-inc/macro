@@ -187,10 +187,18 @@ impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
             .await?;
         let root = FileId::try_from(root.id)?;
 
-        let files_span = tracing::info_span!("import.drive.read.files", pages = 0, restarts = 0);
-        let (listed, warnings) = list_files(&session, progress)
-            .instrument(files_span)
-            .await?;
+        let files_span = tracing::info_span!(
+            "import.drive.read.files",
+            pages = tracing::field::Empty,
+            restarts = tracing::field::Empty
+        );
+        let mut paging = Paging::default();
+        let listed = list_files(&session, progress, &mut paging)
+            .instrument(files_span.clone())
+            .await;
+        files_span.record("pages", paging.pages);
+        files_span.record("restarts", paging.restarts);
+        let (listed, warnings) = listed?;
 
         let total = listed.len();
         let items = my_drive(&root, listed);
@@ -256,6 +264,13 @@ impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
     }
 }
 
+/// Pages read and fresh starts taken by one listing.
+#[derive(Debug, Default)]
+struct Paging {
+    pages: usize,
+    restarts: usize,
+}
+
 /// Every item the account sees, from the first page to the last. A paging
 /// token Google rejects, or a page Google marks incomplete, starts the
 /// listing over from the first page (a bounded number of times), dropping
@@ -263,10 +278,8 @@ impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
 async fn list_files<S: ApiConnectionsService>(
     session: &Session<S>,
     progress: &(dyn Fn(ReadProgress) + Send + Sync),
+    paging: &mut Paging,
 ) -> Result<(Vec<Item>, Vec<String>), DriveError> {
-    let span = tracing::Span::current();
-    let mut restarts = 0;
-    let mut pages = 0;
     'listing: loop {
         let mut listed = Vec::new();
         let mut warnings = Vec::new();
@@ -276,20 +289,17 @@ async fn list_files<S: ApiConnectionsService>(
             let page: WirePage = match get(session, &DriveRead::Files, token.as_deref()).await {
                 Ok(page) => page,
                 Err(DriveError::Upstream { status: 400 } | DriveError::NotFound)
-                    if token.is_some() && restarts < LISTING_RESTARTS =>
+                    if token.is_some() && paging.restarts < LISTING_RESTARTS =>
                 {
-                    restarts += 1;
-                    span.record("restarts", restarts);
+                    paging.restarts += 1;
                     continue 'listing;
                 }
                 Err(error) => return Err(error),
             };
-            pages += 1;
-            span.record("pages", pages);
+            paging.pages += 1;
             if page.incomplete_search {
-                if restarts < LISTING_RESTARTS {
-                    restarts += 1;
-                    span.record("restarts", restarts);
+                if paging.restarts < LISTING_RESTARTS {
+                    paging.restarts += 1;
                     continue 'listing;
                 }
                 return Err(DriveError::Unavailable);

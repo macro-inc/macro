@@ -101,7 +101,8 @@ export function decodePlanEntries(
             'drive_document',
             () => 'page' as const
           )
-          .exhaustive(),
+          // A kind a newer server adds reads as a page until this build knows it.
+          .exhaustive(() => 'page' as const),
         title: metadata.data.title,
         decision: plan.decision ?? null,
         reason: plan.reason ?? null,
