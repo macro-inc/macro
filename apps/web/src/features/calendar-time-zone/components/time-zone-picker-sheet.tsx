@@ -9,6 +9,7 @@ import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import { Button, Input } from '@ui';
+import { cn } from '@ui/utils/classname';
 import { createMemo, createSignal } from 'solid-js';
 import { Virtualizer } from 'virtua/solid';
 import { timeZonePlace } from '../core/time-zone';
@@ -82,6 +83,7 @@ export function TimeZonePickerSheet(props: {
 export function TimeZonePickerButton(props: {
   value: string;
   disabled?: boolean;
+  class?: string;
   onPick: (zone: string) => void;
 }) {
   const [open, setOpen] = createSignal(false);
@@ -90,7 +92,10 @@ export function TimeZonePickerButton(props: {
       <Button
         variant="ghost"
         size="md"
-        class="min-w-0 max-w-[60%] justify-end gap-1 font-normal text-ink-muted"
+        class={cn(
+          'min-w-0 max-w-full justify-end gap-1 font-normal text-ink-muted',
+          props.class
+        )}
         aria-label={t('calendar.timeZone')}
         disabled={props.disabled}
         onClick={() => setOpen(true)}

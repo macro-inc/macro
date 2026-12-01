@@ -34,6 +34,7 @@ export function CalendarTimeZoneSettingsGroup() {
               <>
                 <CalendarSettingsRow label={t('calendar.yourTimeZone')}>
                   <TimeZonePickerButton
+                    class="max-w-[55%]"
                     value={
                       settings().timeZone?.timeZone ?? deviceTimeZone() ?? 'UTC'
                     }
