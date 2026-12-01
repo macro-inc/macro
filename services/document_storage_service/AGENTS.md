@@ -17,7 +17,9 @@ threads, pins, recents, notifications, folders, activity.
   `serve_artifact_content_by_host` in `src/api.rs` sends every request for the
   artifact content host (`ArtifactContentUrl`) to its content router before
   CORS, auth or any route; `src/outbound/artifacts.rs` adapts the documents
-  domain for it. Shared reads mount beside it (`shared_reads_router`);
+  domain, the authentication service (page credentials) and document access
+  (rail pins) for it, and the runtime routes (`runtime_router`) are merged
+  into `/artifacts`. Shared reads mount beside it (`shared_reads_router`);
   `src/outbound/artifact_shared_reads.rs` adapts the databases SQL service,
   entity access and the notification ingress for them, and `src/server.rs`
   runs their `artifact-shared-reads` consumer of `macro.databases` and their
