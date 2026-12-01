@@ -45,6 +45,12 @@ tools/HTTP/GraphQL surfaces over them.
   that lock and the stamp are bounded by a five-second `lock_timeout`
   (`Contended`); a pipeline's create reports a refusal as
   `PipelineCreated::Refused`. A viewer in no team any more is a team change.
+  Deal writes and contact completion lock the receipt first, then the member;
+  company, contact and pipeline creates take the member, then stamp the
+  receipt. Both hold the member in share mode, so neither order waits on the
+  other. Deleting a team cascades to `team_user` and `crm_import_requests` in
+  trigger order, so it can deadlock with an import still writing in that team:
+  the loser (rare, and the team is going) fails with a storage error.
   A made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
   reserved with a fresh UUIDv7 record id and the record's own transaction
