@@ -20,6 +20,13 @@ const VISITS: RateLimitConfig = RateLimitConfig {
     window: Duration::from_secs(10 * 60),
 };
 
+/// How many shared reads one address may read from one public page. A page
+/// may show several and refresh them, so this only stops a page that loops.
+pub const SHARED_READS: RateLimitConfig = RateLimitConfig {
+    max_count: 600,
+    window: Duration::from_secs(10 * 60),
+};
+
 /// How many reports one address may send about one page.
 const REPORTS: RateLimitConfig = RateLimitConfig {
     max_count: 5,

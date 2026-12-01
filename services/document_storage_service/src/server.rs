@@ -2103,42 +2103,6 @@ async fn run_server() -> anyhow::Result<()> {
         ))),
     );
 
-    // Artifacts are documents whose files live in the document bucket and
-    // are served from their own origins; content tokens are signed with the
-    // document permission secret under their own audience and issuer. An
-    // artifact's own database is a database like any other, written through
-    // the databases service.
-    let artifact_documents = crate::outbound::artifacts::DssArtifactDocuments::new(
-        document_creator.clone(),
-        document_service.clone(),
-    );
-    let artifacts_state = artifacts::inbound::axum_router::ArtifactsRouterState {
-        service: Arc::new(artifacts::domain::service::ArtifactService::new(
-            artifacts::domain::service::ArtifactPorts {
-                versions: artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
-                objects: artifacts::outbound::s3_objects::S3ArtifactObjects::new(
-                    macro_aws_config::s3_client().await,
-                    config.document_storage_bucket.to_string(),
-                ),
-                documents: artifact_documents.clone(),
-                rollout: artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
-                records: artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
-                databases: artifacts::outbound::service_databases::ServiceDatabases(
-                    databases_service.clone(),
-                ),
-            },
-            artifacts::domain::token::ContentTokens::new(
-                config.document_permission_jwt.as_ref().as_bytes(),
-            ),
-            crate::outbound::artifacts::content_origins(config.environment)?,
-        )),
-        documents: Arc::new(artifact_documents),
-        access_service: entity_access_service.clone(),
-        authorization_state: authorization_state.clone(),
-        non_user_owners,
-        limiter: call_public_rate_limiter.clone(),
-    };
-
     let database_webhooks_service = Arc::new(database_webhooks::wiring::build_service(
         db.clone(),
         databases_service.clone(),
@@ -2224,6 +2188,7 @@ async fn run_server() -> anyhow::Result<()> {
     let artifact_documents = crate::outbound::artifacts::DssArtifactDocuments::new(
         document_creator.clone(),
         document_service.clone(),
+        crate::outbound::artifacts::DssArtifactAccess::new(db.clone()),
     );
     // Shared reads run saved queries as their approver through the SQL
     // service, and a save that asks the owner to share data tells them.
@@ -2246,11 +2211,16 @@ async fn run_server() -> anyhow::Result<()> {
             },
         ),
     );
+    let artifact_content_tokens = artifacts::domain::token::ContentTokens::new(
+        config.document_permission_jwt.as_ref().as_bytes(),
+    );
     let shared_reads_state = artifacts::inbound::shared_reads_router::SharedReadsRouterState {
         service: shared_reads_service.clone(),
         documents: Arc::new(artifact_documents.clone()),
         access_service: entity_access_service.clone(),
         authorization_state: authorization_state.clone(),
+        tokens: artifact_content_tokens.clone(),
+        limiter: Arc::new(call_public_rate_limiter.clone()),
     };
     // Stored answers follow their databases: changes make reads due, a
     // purge stops them, and the refresher re-runs what is due.
@@ -2295,27 +2265,35 @@ async fn run_server() -> anyhow::Result<()> {
             }
         }
     });
+    // An artifact's own database is a database like any other, written
+    // through the databases service; public links share the public call
+    // routes' Redis limiter.
     let artifacts_state = artifacts::inbound::axum_router::ArtifactsRouterState {
         service: Arc::new(
             artifacts::domain::service::ArtifactService::new(
-                artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
-                artifacts::outbound::s3_objects::S3ArtifactObjects::new(
-                    macro_aws_config::s3_client().await,
-                    config.document_storage_bucket.to_string(),
-                ),
-                artifact_documents.clone(),
-                artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
-                artifacts::domain::token::ContentTokens::new(
-                    config.document_permission_jwt.as_ref().as_bytes(),
-                ),
+                artifacts::domain::service::ArtifactPorts {
+                    versions: artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
+                    objects: artifacts::outbound::s3_objects::S3ArtifactObjects::new(
+                        macro_aws_config::s3_client().await,
+                        config.document_storage_bucket.to_string(),
+                    ),
+                    documents: artifact_documents.clone(),
+                    rollout: artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
+                    records: artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
+                    databases: artifacts::outbound::service_databases::ServiceDatabases(
+                        databases_service.clone(),
+                    ),
+                },
+                artifact_content_tokens,
                 crate::outbound::artifacts::content_origins(config.environment)?,
             )
-            .with_version_listener(shared_reads_service),
+            .with_version_listener(shared_reads_service.clone()),
         ),
         documents: Arc::new(artifact_documents),
         access_service: entity_access_service.clone(),
         authorization_state: authorization_state.clone(),
         non_user_owners,
+        limiter: call_public_rate_limiter.clone(),
     };
     // A page's requests carry a credential the authentication service signs
     // after the artifact's own access check; credentials are limited per

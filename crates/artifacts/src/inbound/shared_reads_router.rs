@@ -32,12 +32,17 @@ use uuid::Uuid;
 use crate::domain::error::ArtifactError;
 use crate::domain::shared_reads::api::{SharedReadReader, SharedReadsApi};
 use crate::domain::shared_reads::models::{
-    ExposingArtifact, Person, ServedRead, SharedReadPreview, SharedReadState, SharedReadStatus,
-    SharedReadsOverview,
+    ExposingArtifact, Person, PublicVisitor, ServedRead, SharedReadPreview, SharedReadState,
+    SharedReadStatus, SharedReadsOverview,
 };
+use crate::domain::token::ContentTokens;
+use crate::inbound::axum_router::PublicLimiter;
+use crate::inbound::axum_router::public::SHARED_READS;
 use crate::inbound::axum_router::{
     ArtifactDocumentContext, SharedReadErrorCode, SharedReadErrorResponse,
 };
+use ip_extractor::ClientIp;
+use rate_limit::RateLimitKey;
 
 /// State for the shared-read routes.
 pub struct SharedReadsRouterState<T, D, Svc, Auth> {
@@ -49,6 +54,12 @@ pub struct SharedReadsRouterState<T, D, Svc, Auth> {
     pub access_service: Arc<Svc>,
     /// Request authorization.
     pub authorization_state: MacroAuthorizationState<Auth>,
+    /// Verifies a public-link visitor's content token, their only claim to
+    /// the artifact's shared reads.
+    pub tokens: ContentTokens,
+    /// Limits a visitor's shared reads per artifact and address, as the
+    /// public link's other routes are limited.
+    pub limiter: Arc<dyn PublicLimiter>,
 }
 
 impl<T, D, Svc, Auth> Clone for SharedReadsRouterState<T, D, Svc, Auth> {
@@ -58,6 +69,8 @@ impl<T, D, Svc, Auth> Clone for SharedReadsRouterState<T, D, Svc, Auth> {
             documents: Arc::clone(&self.documents),
             access_service: Arc::clone(&self.access_service),
             authorization_state: self.authorization_state.clone(),
+            tokens: self.tokens.clone(),
+            limiter: Arc::clone(&self.limiter),
         }
     }
 }
@@ -422,6 +435,79 @@ where
     .await
 }
 
+/// `POST /artifacts/{document_id}/public/shared/{name}`.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VisitorSharedReadRequest {
+    /// The content token the public link issued for this artifact (the
+    /// `token` of `POST /artifacts/{document_id}/public`), whose viewer is a
+    /// visitor. A signed-in viewer's token is refused here.
+    pub token: String,
+}
+
+/// The stored answer of one shared read, for a visitor on the artifact's
+/// public link. The visitor proves nothing but the content token the public
+/// link gave them for this artifact, sent in the body so it never reaches a
+/// URL or a log; the answer and its refusals are those of
+/// `GET /artifacts/{document_id}/shared/{name}`. Never runs a query.
+#[utoipa::path(
+    tag = "artifacts",
+    post,
+    path = "/artifacts/{document_id}/public/shared/{name}",
+    operation_id = "get_public_artifact_shared_read",
+    params(
+        ("document_id" = String, Path, description = "The artifact document"),
+        ("name" = String, Path, description = "The shared read's name"),
+    ),
+    request_body = VisitorSharedReadRequest,
+    responses(
+        (status = 200, body = ServedSharedReadResponse),
+        (status = 401, description = "The token is not a live visitor token for this artifact", body = ErrorResponse),
+        (status = 404, description = "Not shared", body = SharedReadErrorResponse),
+        (status = 409, description = "Waiting for the owner's approval", body = SharedReadErrorResponse),
+        (status = 429, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all, fields(document_id = %path.document_id))]
+async fn visitor_shared_read_handler<T, D, Svc, Auth>(
+    State(state): State<SharedReadsRouterState<T, D, Svc, Auth>>,
+    Path(path): Path<VisitorReadPath>,
+    address: ClientIp,
+    Json(request): Json<VisitorSharedReadRequest>,
+) -> Response
+where
+    T: SharedReadsApi,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let key = RateLimitKey::builder(&"artifact-public-shared-reads")
+        .append(&path.document_id)
+        .append(&address.origin_ip())
+        .finish();
+    if let Err(error) = state.limiter.spend(key, SHARED_READS).await {
+        return error.into_response();
+    }
+    if let Err(error) = state
+        .tokens
+        .verify_visitor(&request.token, &path.document_id, Utc::now())
+    {
+        return error.into_response();
+    }
+    let visitor = PublicVisitor::verified_for(path.document_id.as_str());
+    served_read_response(
+        state.service.as_ref(),
+        SharedReadReader::Visitor(&visitor),
+        &path.name,
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+struct VisitorReadPath {
+    document_id: String,
+    name: String,
+}
+
 /// What approving a declared read would share, and who gains it. Owner only.
 #[utoipa::path(
     tag = "artifacts",
@@ -615,6 +701,7 @@ where
     paths(
         list_shared_reads_handler,
         get_shared_read_handler,
+        visitor_shared_read_handler,
         preview_shared_read_handler,
         approve_shared_read_handler,
         revoke_shared_read_handler,
@@ -629,6 +716,7 @@ where
         SharedReadPreviewResponse,
         SharedReadExposureResponse,
         ApproveSharedReadRequest,
+        VisitorSharedReadRequest,
         ServedSharedReadResponse,
         SharedByResponse,
         SharedReadErrorResponse,
@@ -689,10 +777,16 @@ where
             load_artifact_document::<T, D, Svc, Auth>,
         ));
 
+    // A visitor brings no credential, so no document is loaded for an access
+    // check; the handler verifies their token for this artifact instead.
     Router::new()
         .route(
             "/databases/{database_id}/exposing",
             get(exposing_handler::<T, D, Svc, Auth>),
+        )
+        .route(
+            "/{document_id}/public/shared/{name}",
+            post(visitor_shared_read_handler::<T, D, Svc, Auth>),
         )
         .merge(document_routes)
         .with_state(state)
