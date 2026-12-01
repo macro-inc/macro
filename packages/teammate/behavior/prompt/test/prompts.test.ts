@@ -22,6 +22,7 @@ import {
 import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
 import { workerPrompt } from '../../capabilities/workers/index.ts';
+import { updateWake } from '../../capabilities/workers/watch.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -269,4 +270,38 @@ test('workers', () => {
         'In acme/web, the login page redirects forever. Find why and fix it.',
     })
   ).toMatchSnapshot('worker prompt');
+  expect(
+    updateWake([
+      {
+        record: {
+          name: 'DB-245 login redirect',
+          sessionId: 'session-1',
+          taskId: 'task-1',
+          startedAt: '2026-11-30T12:00:00Z',
+        },
+        status: {
+          kind: 'turn_done',
+          turn: 1,
+          stop: 'end_turn',
+          reply: 'DONE: https://github.com/acme/web/pull/7 - fixed the loop',
+          pullRequests: ['https://github.com/acme/web/pull/7'],
+        },
+        sessionUrl: 'https://macro.com/app/agent/session-1',
+      },
+      {
+        record: {
+          name: 'DB-246 flaky test',
+          sessionId: 'session-2',
+          taskId: 'task-2',
+          startedAt: '2026-11-30T12:00:00Z',
+        },
+        status: {
+          kind: 'needs_answer',
+          request: 'elicitation',
+          summary: 'Which branch should I start from?',
+        },
+        sessionUrl: 'https://macro.com/app/agent/session-2',
+      },
+    ])
+  ).toMatchSnapshot('update wake');
 });

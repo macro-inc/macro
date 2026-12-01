@@ -51,6 +51,7 @@ import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { workersHandlers } from './events/handlers/workers.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -145,6 +146,7 @@ export const assistant = (
     .use(mailboxCapabilities)
     .use(workers)
     .use(workersCapabilities)
+    .use(workersHandlers(scheduled))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
