@@ -11556,6 +11556,50 @@
         }
       }
     },
+    "/crm/pipelines/{id}/previews": {
+      "post": {
+        "tags": ["crm::inbound::pipelines"],
+        "summary": "Name the companies or contacts a pipeline's rows reference.",
+        "description": "For anyone who can view the pipeline: a team member without CRM access\nsees which record each row is, though the records still don't open for\nthem. A record the pipeline doesn't reference, or that the viewer's team\nmembership wouldn't show, is left out.",
+        "operationId": "preview_crm_pipeline_records",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineRecordPreviewsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecordPreviews"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than 100 ids"
+          }
+        }
+      }
+    },
     "/crm/pipelines/{id}/rows": {
       "get": {
         "tags": ["crm::inbound::pipelines"],
@@ -61018,6 +61062,56 @@
             "description": "Records that could not be found or created."
           }
         }
+      },
+      "PipelineRecord": {
+        "type": "object",
+        "description": "The company or contact an entry tracks.",
+        "required": ["id"],
+        "properties": {
+          "detail": {
+            "type": ["string", "null"],
+            "description": "A company's primary domain, or a contact's email address."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The CRM company or contact id."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Its display name; `None` when the viewer cannot see the record."
+          }
+        }
+      },
+      "PipelineRecordPreviews": {
+        "type": "object",
+        "description": "The requested records this pipeline's rows reference that its viewer may see.",
+        "required": ["records"],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineRecord"
+            },
+            "description": "Named records, in no particular order; any other requested id is left out."
+          }
+        }
+      },
+      "PipelineRecordPreviewsRequest": {
+        "type": "object",
+        "description": "The companies or contacts whose names a pipeline's rows need.",
+        "required": ["recordIds"],
+        "properties": {
+          "recordIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Record ids, at most 100."
+          }
+        },
+        "additionalProperties": false
       },
       "PipelineRecordType": {
         "type": "string",

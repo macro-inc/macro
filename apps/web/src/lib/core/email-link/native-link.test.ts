@@ -44,6 +44,9 @@ vi.mock('@core/mobile/isNativeMobilePlatform', () => ({
 vi.mock('@core/util/platform', () => ({
   isPlatform: () => mocks.desktop,
 }));
+vi.mock('@core/util/webOrigin', () => ({
+  getWebOrigin: () => 'https://dev.macro.com',
+}));
 vi.mock('@queries/auth', () => ({
   useInitGmailLink: () => ({ mutateAsync: mocks.start }),
 }));
@@ -128,7 +131,7 @@ describe('desktop account linking', () => {
         emailAddress: 'second@example.com',
       });
       expect(mocks.start).toHaveBeenCalledExactlyOnceWith({
-        originalUrl: 'macro:///inbox-link-callback',
+        originalUrl: 'https://dev.macro.com/app/inbox-link-return.html',
         scopes,
       });
       expect(mocks.openDesktop).toHaveBeenCalledExactlyOnceWith(
@@ -164,7 +167,7 @@ describe('desktop account linking', () => {
       });
       expect(mocks.start).not.toHaveBeenCalled();
       expect(mocks.startOutlook).toHaveBeenCalledExactlyOnceWith({
-        originalUrl: 'macro:///inbox-link-callback',
+        originalUrl: 'https://dev.macro.com/app/inbox-link-return.html',
         calendar: scopes !== 'gmail',
         reconnectLinkId: 'existing-outlook-link',
       });

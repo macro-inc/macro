@@ -12,34 +12,123 @@ use tokio::time::Instant;
 
 use crate::domain::model::{ForbiddenReason, TrackerError};
 
+/// The longest a provider's rate-limit answer may hold an account unless
+/// the provider says otherwise: Linear's request and complexity windows
+/// last an hour.
+pub const DEFAULT_MAX_HOLD: Duration = Duration::from_secs(60 * 60);
+
 /// One account's request budget, retained across clients and retry delays.
 #[derive(Debug)]
 pub struct RequestPacer {
     next: tokio::sync::Mutex<Instant>,
     interval: Duration,
+    max_hold: Duration,
 }
 
 impl RequestPacer {
-    /// Space requests by `interval`.
-    pub fn new(interval: Duration) -> Self {
+    /// Space requests by `interval`, and let a rate-limit answer hold the
+    /// account for at most `max_hold`.
+    pub fn new(interval: Duration, max_hold: Duration) -> Self {
         Self {
             next: tokio::sync::Mutex::new(Instant::now()),
             interval,
+            max_hold,
         }
     }
 
-    /// Wait while holding the scheduling lock so a rate-limit hold affects
-    /// requests already queued, too.
+    /// Wait for this account's next slot and take it. A waiter sleeps
+    /// without the lock and checks the slot again when it wakes, so a
+    /// rate-limit hold installed while it slept (by another request's
+    /// answer) delays it too, and of waiters woken together only one takes
+    /// the slot.
     pub async fn wait(&self) {
-        let mut next = self.next.lock().await;
-        tokio::time::sleep_until(*next).await;
-        *next = Instant::now() + self.interval;
+        loop {
+            let slot = *self.next.lock().await;
+            tokio::time::sleep_until(slot).await;
+            let mut next = self.next.lock().await;
+            let now = Instant::now();
+            if *next <= now {
+                *next = now + self.interval;
+                return;
+            }
+        }
     }
 
-    /// Delay every request on this account.
+    /// Delay every request on this account, for at most its `max_hold`:
+    /// the delay comes from a provider's headers and is not trusted.
     pub async fn hold(&self, delay: Duration) {
         let mut next = self.next.lock().await;
-        *next = (*next).max(Instant::now() + delay);
+        *next = (*next).max(Instant::now() + delay.min(self.max_hold));
+    }
+}
+
+/// How a provider reports when its rate-limit window resets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RateLimitHeaders {
+    /// Linear's millisecond epoch resets for its request and complexity
+    /// budgets (`X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`),
+    /// read on a rate-limited answer.
+    LinearMillis,
+    /// `X-RateLimit-Remaining` and a Unix-seconds `X-RateLimit-Reset`
+    /// (ClickUp). Read on every answer: a window with nothing remaining holds
+    /// the account until it resets, before the next request is refused.
+    UnixSeconds,
+}
+
+impl RateLimitHeaders {
+    /// How long to wait for the window in `headers` to reset, if it says.
+    fn reset(self, headers: &HeaderMap) -> Option<Duration> {
+        let header = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u64>().ok();
+        let until = |reset: Duration| {
+            std::time::UNIX_EPOCH
+                .checked_add(reset)?
+                .duration_since(std::time::SystemTime::now())
+                .ok()
+        };
+        match self {
+            Self::LinearMillis => ["x-ratelimit-requests-reset", "x-ratelimit-complexity-reset"]
+                .iter()
+                .filter_map(|name| header(name))
+                .filter_map(|millis| until(Duration::from_millis(millis)))
+                .max(),
+            Self::UnixSeconds => {
+                header("x-ratelimit-reset").and_then(|seconds| until(Duration::from_secs(seconds)))
+            }
+        }
+    }
+
+    /// How long to hold a successful answer's account: until the window
+    /// resets when it has no requests left.
+    fn exhausted(self, headers: &HeaderMap) -> Option<Duration> {
+        match self {
+            Self::LinearMillis => None,
+            Self::UnixSeconds => {
+                let remaining = headers
+                    .get("x-ratelimit-remaining")?
+                    .to_str()
+                    .ok()?
+                    .parse::<u64>()
+                    .ok()?;
+                if remaining == 0 {
+                    self.reset(headers)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+}
+
+/// Why a provider refused a read, from the refusal's body. The body itself
+/// is never kept.
+pub type ForbiddenClassifier = fn(&str) -> ForbiddenReason;
+
+/// HubSpot's missing-scope refusal; anything else is [`ForbiddenReason::Other`].
+fn missing_scopes(body: &str) -> ForbiddenReason {
+    if body.contains("MISSING_SCOPES") {
+        ForbiddenReason::MissingScopes
+    } else {
+        ForbiddenReason::Other
     }
 }
 
@@ -50,6 +139,9 @@ pub struct Connections<S> {
     pacers: Mutex<HashMap<MacroUserIdStr<'static>, Arc<RequestPacer>>>,
     app: &'static str,
     interval: Duration,
+    max_hold: Duration,
+    limits: RateLimitHeaders,
+    forbidden: ForbiddenClassifier,
 }
 
 impl<S: ApiConnectionsService> Connections<S> {
@@ -61,7 +153,30 @@ impl<S: ApiConnectionsService> Connections<S> {
             pacers: Mutex::new(HashMap::new()),
             app,
             interval,
+            max_hold: DEFAULT_MAX_HOLD,
+            limits: RateLimitHeaders::LinearMillis,
+            forbidden: missing_scopes,
         }
+    }
+
+    /// Read the provider's rate-limit window from `limits` instead of
+    /// Linear's headers.
+    pub fn with_rate_limit_headers(mut self, limits: RateLimitHeaders) -> Self {
+        self.limits = limits;
+        self
+    }
+
+    /// Let a rate-limit answer hold an account for at most `max_hold`, the
+    /// provider's longest documented window.
+    pub fn with_max_hold(mut self, max_hold: Duration) -> Self {
+        self.max_hold = max_hold;
+        self
+    }
+
+    /// Classify the provider's 401/403 bodies with `forbidden`.
+    pub fn with_forbidden_classifier(mut self, forbidden: ForbiddenClassifier) -> Self {
+        self.forbidden = forbidden;
+        self
     }
 
     /// Open the user's API access to the app. A user whose connection gives
@@ -81,12 +196,14 @@ impl<S: ApiConnectionsService> Connections<S> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(user.clone())
-            .or_insert_with(|| Arc::new(RequestPacer::new(self.interval)))
+            .or_insert_with(|| Arc::new(RequestPacer::new(self.interval, self.max_hold)))
             .clone();
         Ok(Session {
             service: self.service.clone(),
             handle,
             pacer,
+            limits: self.limits,
+            forbidden: self.forbidden,
         })
     }
 }
@@ -98,6 +215,8 @@ pub struct Session<S> {
     handle: ApiHandle,
     /// Shared account budget, including GraphQL complexity exhaustion.
     pub pacer: Arc<RequestPacer>,
+    limits: RateLimitHeaders,
+    forbidden: ForbiddenClassifier,
 }
 
 impl<S: ApiConnectionsService> Session<S> {
@@ -165,40 +284,37 @@ impl<S: ApiConnectionsService> Session<S> {
                 || response.status.is_server_error()
                 || graphql_limited
             {
-                if attempt < 4 {
-                    // Linear returns millisecond epoch resets for both request
-                    // and complexity budgets; never immediately retry a 200 rate error.
-                    let reset = ["x-ratelimit-requests-reset", "x-ratelimit-complexity-reset"]
-                        .iter()
-                        .filter_map(|header| {
-                            response
-                                .headers
-                                .get(*header)?
-                                .to_str()
-                                .ok()?
-                                .parse::<u64>()
-                                .ok()
-                        })
-                        .filter_map(|millis| {
-                            std::time::UNIX_EPOCH
-                                .checked_add(Duration::from_millis(millis))?
-                                .duration_since(std::time::SystemTime::now())
-                                .ok()
-                        })
-                        .max();
+                if attempt == 4 && response.status == StatusCode::TOO_MANY_REQUESTS {
+                    // Out of retries: the window still applies to every other
+                    // request on this account, with the same fallback.
                     self.pacer
                         .hold(
                             response
                                 .retry_after()
-                                .or(reset)
+                                .or_else(|| self.limits.reset(&response.headers))
+                                .unwrap_or(Duration::from_secs(1 << attempt)),
+                        )
+                        .await;
+                }
+                if attempt < 4 {
+                    // Never immediately retry a rate error, including
+                    // Linear's 200 rate error.
+                    self.pacer
+                        .hold(
+                            response
+                                .retry_after()
+                                .or_else(|| self.limits.reset(&response.headers))
                                 .unwrap_or(Duration::from_secs(1 << attempt)),
                         )
                         .await;
                     continue;
                 }
             } else if response.status.is_success() {
+                if let Some(reset) = self.limits.exhausted(&response.headers) {
+                    self.pacer.hold(reset).await;
+                }
                 return serde_json::from_str(&response.body)
-                    .map_err(|error| TrackerError::Decode(error.to_string()));
+                    .map_err(|_| TrackerError::Decode("a response that is not JSON"));
             }
             if matches!(
                 response.status,
@@ -208,11 +324,7 @@ impl<S: ApiConnectionsService> Session<S> {
                     status: response.status.as_u16(),
                     // Classified here so no caller ever holds the provider's
                     // text, which can name people or projects.
-                    reason: if response.body.contains("MISSING_SCOPES") {
-                        ForbiddenReason::MissingScopes
-                    } else {
-                        ForbiddenReason::Other
-                    },
+                    reason: (self.forbidden)(&response.body),
                 });
             }
             return Err(TrackerError::Upstream {
@@ -220,9 +332,7 @@ impl<S: ApiConnectionsService> Session<S> {
                 message: response.body.chars().take(500).collect(),
             });
         }
-        Err(TrackerError::Decode(
-            "request retry budget exhausted".into(),
-        ))
+        Err(TrackerError::Decode("request retry budget exhausted"))
     }
 }
 
