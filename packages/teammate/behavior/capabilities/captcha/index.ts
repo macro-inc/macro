@@ -11,6 +11,7 @@ import {
   telemetryEnvironment,
 } from '../../context/telemetry.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
+import type { StatusContext } from '../status/context.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
 import type { Recorded } from './mcp.ts';
@@ -21,7 +22,8 @@ type Needs = Pick<
   CaptchaContext,
   'captcha' | 'shell' | 'sandbox' | 'join' | 'relay' | 'macro' | 'trace'
 > &
-  Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> & {
+  Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> &
+  Pick<StatusContext, 'status'> & {
     readonly config: Pick<CaptchaContext['config'], 'me'>;
   };
 
@@ -276,6 +278,12 @@ export const solveCaptcha = (
       // and how it went after, from here rather than the agent, whose own
       // milestone so soon after would be held back as too frequent.
       await tell(needs, span, 'captcha.start_line', startLine(place));
+      const host = new URL(found.url).hostname;
+      needs.status.signal({
+        kind: 'captcha',
+        phase: 'start',
+        ...(host === '' ? {} : { host }),
+      });
       // A solver run that throws ends as a solver failure.
       let observed: Observed = { outcome: 'solverFailed' };
       try {
@@ -295,6 +303,7 @@ export const solveCaptcha = (
         );
         return await answer(result);
       } finally {
+        needs.status.signal({ kind: 'captcha', phase: 'end' });
         // A failure to end it only delays the next run until the run expires.
         await needs.trace('captcha.end_run', async () =>
           endRun(
@@ -325,5 +334,7 @@ Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupporte
 });
 
 export const captchaCapabilities = behavior<
-  CaptchaContext & Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'>
+  CaptchaContext &
+    Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> &
+    Pick<StatusContext, 'status'>
 >().capability(captchaModule);

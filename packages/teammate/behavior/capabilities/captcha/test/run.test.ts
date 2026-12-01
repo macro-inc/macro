@@ -3,6 +3,7 @@
  * when the run ends, what it tells the harness the page did, and what
  * whoever waits on the running task is told around it.
  */
+
 import { afterAll, afterEach, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,7 @@ import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
+import type { StatusSignal } from '../../status/signals.ts';
 import { solveCaptcha } from '../index.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
@@ -89,6 +91,7 @@ const solveWith = async (
     )
   );
   const runs = { started: 0 };
+  const signals: StatusSignal[] = [];
   const advisory = join(directory, 'screen-driver');
   const driving = driverPorts({
     advisory,
@@ -152,17 +155,29 @@ const solveWith = async (
         posted.push({ channelId, text, runsStarted: runs.started });
         return { messageId: `m${posted.length}` };
       },
+      status: {
+        signal: (signal) => {
+          signals.push(signal);
+        },
+        jobEnded: () => undefined,
+        publish: () => undefined,
+      },
     },
     { reason: 'signing in to the shop' }
   );
-  return { answer, driving, posted, runs };
+  return { answer, driving, posted, runs, signals };
 };
 
 test('a run the owner cut short by taking the screen answers ownerDriving', async () => {
   const before = fixture.seen.length;
-  const { answer, driving } = await solveWith((advisory) =>
+  const { answer, driving, signals } = await solveWith((advisory) =>
     writeFile(advisory, 'human')
   );
+  // The status line hears the solve start, on the page's host only, and end.
+  expect(signals).toEqual([
+    { kind: 'captcha', phase: 'start', host: '127.0.0.1' },
+    { kind: 'captcha', phase: 'end' },
+  ]);
   expect(answer).toEqual({
     outcome: 'ownerDriving',
     next: 'Your owner is driving your screen. Do not reach it another way (desktop tools included) until they hand it back, then look before acting.',

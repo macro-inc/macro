@@ -25,7 +25,9 @@ import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { repositoryOf } from './capabilities/heartbeat/live.ts';
+import { tick } from './capabilities/heartbeat/schedules.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
+import { ownedByJobs } from './capabilities/jobs/names.ts';
 import {
   wakes as wakeDigest,
   wakesDirectory,
@@ -41,11 +43,13 @@ import {
   peopleContext,
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
+import { pollSchedule } from './capabilities/secrets/config.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
 } from './capabilities/secrets/index.ts';
+import { statusContext } from './capabilities/status/context.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
@@ -54,12 +58,13 @@ import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
-import { showIdentity } from './events/handlers/identity.ts';
+import { introduction, showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { statusHandlers } from './events/handlers/status.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -70,6 +75,13 @@ const schedulesFile = 'schedules.json';
 const bootOwner = 'boot';
 const bootRecordFile = 'record.json';
 const cleanStopFile = 'clean-stop.json';
+
+/** The agent's own schedules, which the status line never shows as what is next. */
+const internalSchedule = (name: string): boolean =>
+  name === tick ||
+  name === pollSchedule ||
+  name === introduction ||
+  ownedByJobs(name);
 
 export const assistant = (
   base: Base,
@@ -142,6 +154,15 @@ export const assistant = (
     heartbeat.decorations.heartbeat.lock,
     bootRecord
   );
+  // What the agent is doing, as a line in Macro: its wakes tell it through
+  // the agent (`index.ts`), its scripts and areas through `context.status`.
+  const status = statusContext(base, {
+    schedules: scheduled.decorations.schedules,
+    jobs: later.decorations.jobs,
+    catalog: () => functionNames,
+    internal: internalSchedule,
+    spend: claude.spend,
+  });
   const people = peopleContext(base, chat.decorations, claude);
   const calls = callsContext(base, {
     chat: chat.decorations.chat,
@@ -172,6 +193,8 @@ export const assistant = (
       }),
     })
     .use(scheduled)
+    .use(status)
+    .use(statusHandlers(booted))
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)

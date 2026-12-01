@@ -31,6 +31,7 @@ import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { wakeStatus } from './behavior/capabilities/status/context.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -258,6 +259,7 @@ const claudeAgent = agentClaude({
   // A reply's request lists its conversation's messages already.
   shownInRequest: [conversationsSource],
   processStopped: stops.stopped,
+  status: wakeStatus(base),
   sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);

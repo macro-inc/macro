@@ -150,6 +150,7 @@ const area = (
     agentBoot: async () => 'boot-2',
     slot: { busy: false },
     seen: new Map<string, string>(),
+    status: { signal: () => undefined, jobEnded: () => undefined },
     tasks,
     taskCalls,
     synced: new Map<string, Synced>(),

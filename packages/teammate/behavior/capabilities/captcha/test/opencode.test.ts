@@ -108,6 +108,11 @@ test.skipIf(!available)(
         clock: fixedClock('2026-01-05T10:00:00Z'),
         post: () => Promise.reject(new Error('no task is running')),
         agentBoot: async () => 'boot-1',
+        status: {
+          signal: () => undefined,
+          jobEnded: () => undefined,
+          publish: () => undefined,
+        },
       },
       { reason: 'signing in to the shop' }
     );
