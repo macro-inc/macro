@@ -126,6 +126,8 @@ export type SideRunResult = {
   readonly end: SideRunEnd;
   readonly turns: number;
   readonly costUsd: number;
+  /** False when the cost couldn't be written to the ledger. */
+  readonly spent: boolean;
 };
 
 /** A short model run with the caller's tools; what it did is the tools' to say. */
@@ -194,7 +196,21 @@ export const sideRuns = ({
         (lastAssistant(session)?.stopReason === 'error'
           ? 'providerError'
           : 'finished');
-      return { end, turns, costUsd };
+      // A ledger that can't be written never turns the run's result into a failure: it says so.
+      const spent = await spend({
+        event: call.purpose,
+        cost_usd: costUsd,
+      }).then(
+        () => true,
+        () => false
+      );
+      return { end, turns, costUsd, spent };
+    } catch (error) {
+      // What it spent before it failed still counts toward the day.
+      await spend({ event: call.purpose, cost_usd: costUsd }).catch(
+        () => undefined
+      );
+      throw error;
     } finally {
       clearTimeout(timer);
       call.signal?.removeEventListener('abort', aborted);
@@ -203,7 +219,6 @@ export const sideRuns = ({
       } catch {
         // A session that can't be disposed holds nothing on disk.
       }
-      await spend({ event: call.purpose, cost_usd: costUsd });
     }
   };
 };

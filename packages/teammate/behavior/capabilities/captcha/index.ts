@@ -10,7 +10,7 @@ import { type LaterContext, tellRunningTask } from '../later/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
 import { fallbackTrigger, runFallback } from './fallback.ts';
-import { withTargetPage } from './page.ts';
+import { targetIdOf, withTargetPage } from './page.ts';
 import { findChallenge, type Outcome, solveOnPage } from './solve.ts';
 
 type Needs = Pick<CaptchaContext, 'captcha' | 'relay' | 'macro' | 'trace'> &
@@ -227,6 +227,8 @@ export const withFallback =
     needs: Needs,
     span: TraceSpan,
     deadline: AbortSignal,
+    /** The tab the check was found on. */
+    targetId: string,
     plain: Solver
   ): Solver =>
   async (runId) => {
@@ -236,21 +238,27 @@ export const withFallback =
     if (fallback === undefined || trigger === undefined || deadline.aborted)
       return first;
     span.set('captcha.fallback', trigger);
-    const relay = await needs.relay();
     const { captcha } = needs;
-    return runFallback(
-      {
-        ...fallback,
-        config: captcha.config.fallback,
-        withPage: captcha.withPage,
-        relay,
-        fetch: captcha.fetch,
-        trace: needs.trace,
-        ownerDriving: async () =>
-          (await captcha.driving.driver()).kind === 'owner',
-      },
-      { runId, plain: first, trigger, deadline }
-    );
+    try {
+      return await runFallback(
+        {
+          ...fallback,
+          config: captcha.config.fallback,
+          withTarget: (target, use) =>
+            withTargetPage(captcha.browserEndpoint, target, use),
+          relay: await needs.relay(),
+          fetch: captcha.fetch,
+          trace: needs.trace,
+          ownerDriving: async () =>
+            (await captcha.driving.driver()).kind === 'owner',
+        },
+        { runId, targetId, plain: first, trigger, deadline }
+      );
+    } catch {
+      // A fallback that fails leaves the plain outcome standing.
+      span.fail?.('fallback_threw');
+      return first;
+    }
   };
 
 /**
@@ -324,12 +332,15 @@ export const solveCaptcha = (
       return answer(found);
     if ('challenge' in found) span.set('captcha.kind', found.challenge.kind);
     if (puzzle !== undefined) span.set('captcha.puzzle', puzzle);
-    let url: string;
+    let tab: { readonly url: string; readonly targetId: string };
     try {
-      url =
+      tab =
         'challenge' in found
-          ? found.url
-          : await needs.captcha.withPage(async (page) => page.url());
+          ? found
+          : await needs.captcha.withPage(async (page) => ({
+              url: page.url(),
+              targetId: await targetIdOf(page),
+            }));
     } catch {
       return answer({ outcome: 'browserUnavailable' });
     }
@@ -338,7 +349,7 @@ export const solveCaptcha = (
     if (!(await needs.captcha.driving.acquire(leaseId)))
       return answer({ outcome: 'busy' });
     try {
-      const place = placeOf(url);
+      const place = placeOf(tab.url);
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
       const run = await needs.trace('captcha.start_run', async () =>
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
@@ -361,6 +372,7 @@ export const solveCaptcha = (
               needs,
               span,
               deadline,
+              tab.targetId,
               plainSolver(needs, span, deadline)
             ),
             deadline

@@ -25,7 +25,8 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
 
 - **Code first, a model only as a fallback.** The plain solve is all code: find the widget, have
   the harness solve it, put the token in and run the widget's callback, look again. Only when it
-  ends `injected`, `stillChallenged`, or `unsupported` for a picture or slider puzzle (`detect.ts`
+  ends `injected` (on a widget with something to click: never v3 or invisible v2), `stillChallenged`,
+  or `unsupported` for a picture or slider puzzle (`detect.ts`
   reads a 9- or 16-image grid or a slider inside a captcha-named element) does the fallback run:
   one Pi side run (`context/side.ts` `sideRuns`) in the same harness run, under the same lease,
   on `config.fallback.model` (`anthropic/claude-haiku-4-5` unless set), capped at 60 s and 6 turns,
@@ -33,8 +34,11 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   fallback's own (`snapshot`, `screenshot`, `click`, `drag`, `recognize` through the harness's
   `/brain/captcha/recognize`, `solveToken` once and `inject` when the page has a token widget, an
   optional `clicker` port, and `done`): no bash, files or repository. Each tool checks the owner's
-  take-over first, and a take-over stops the run. The model's words decide nothing: the page is
-  looked at after, as the plain solve does, and a failure hands off with a typed `why`.
+  take-over first, and a take-over stops the run. It drives the tab the check was found on, acts
+  only on refs it handed out (a per-run prefix the page can't plant), and sends the solver only a
+  puzzle's, tile's, widget's or slider's picture. The model's words decide nothing: the page is
+  looked at after, as the plain solve does (a check that looks gone is read twice), and a failure
+  hands off with a typed `why`. A fallback that throws leaves the plain outcome standing.
 - **No key here.** CapSolver's key stays in the harness. The agent reaches it through the relay
   with the relay's capability.
 - **What CapSolver gets:** the task type, the page's origin and path (no query or fragment), the

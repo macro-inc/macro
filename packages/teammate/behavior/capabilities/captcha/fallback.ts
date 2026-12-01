@@ -19,7 +19,7 @@ import { modelName } from '../../agent/pi/models.ts';
 import type { TraceSpan } from '../../agent/trace.ts';
 import type { SideRun, SideRunEnd } from '../../context/side.ts';
 import { type RecognizeTask, requestRecognize, requestSolve } from './brain.ts';
-import { clickOn, dragFrom, screenshotOf, snapshot } from './controls.ts';
+import { controlsOf, refPattern } from './controls.ts';
 import { type Detection, detect, solvePageUrl } from './detect.ts';
 import type { HandOffWhy, RunOutcome } from './index.ts';
 import { injectToken, type Page, readFacts, settle } from './page.ts';
@@ -36,8 +36,8 @@ export type FallbackConfig = {
 
 /**
  * Hands one subgoal (e.g. "select the tiles with a boat, then Verify") to
- * the fast browser loop (`runSubgoal` in `browser/fast/loop.ts`). Not wired
- * yet: the fallback offers it as a tool only when it is given.
+ * the fast browser loop's `runSubgoal`, which hasn't landed yet. Not wired:
+ * the fallback offers it as a tool only when it is given.
  */
 export type Clicker = (subgoal: {
   readonly goal: string;
@@ -51,7 +51,7 @@ export type FallbackPorts = {
 
 export type FallbackNeeds = Pick<
   SolveNeeds,
-  'withPage' | 'relay' | 'fetch' | 'trace' | 'ownerDriving'
+  'withTarget' | 'relay' | 'fetch' | 'trace' | 'ownerDriving'
 > &
   FallbackPorts & { readonly config: FallbackConfig };
 
@@ -127,11 +127,9 @@ const said = (outcome: ToolOutcome, value: unknown): ToolAnswer => ({
   ],
 });
 
-const ref = z.string().regex(/^f\d+-\d+$/);
+const ref = z.string().regex(refPattern);
 
-/** What the page shows now, after giving a click's navigation a moment to start. */
-const lookAgain = async (page: Page): Promise<Detection> => {
-  await settle(page, page.url(), 1_500);
+const readDetection = async (page: Page): Promise<Detection> => {
   try {
     return detect(await readFacts(page));
   } catch (error) {
@@ -141,13 +139,33 @@ const lookAgain = async (page: Page): Promise<Detection> => {
   }
 };
 
+/**
+ * What the page shows now, after giving a click's navigation a moment to
+ * start. A check that looks gone is read again a second later: a grid
+ * mid-redraw is not a cleared one.
+ */
+const lookAgain = async (page: Page): Promise<Detection> => {
+  await settle(page, page.url(), 1_500);
+  const first = await readDetection(page);
+  if (first.kind !== 'none') return first;
+  await settle(page, page.url(), 1_000);
+  return readDetection(page);
+};
+
+/** A token widget with nothing to click: reCAPTCHA v3, or an invisible v2. */
+const invisible = (detection: Detection): boolean =>
+  detection.kind === 'supported' &&
+  (detection.challenge.kind === 'recaptchaV3' ||
+    (detection.challenge.kind === 'recaptchaV2' &&
+      detection.challenge.invisible));
+
 /** Why a fallback that didn't clear the check hands it over. */
 const whyFailed = (
   trigger: Trigger,
-  end: SideRunEnd,
+  end: SideRunEnd | 'deadline',
   buttons: number
 ): HandOffWhy =>
-  end === 'timeout'
+  end === 'timeout' || end === 'deadline'
     ? 'fallbackOutOfTime'
     : trigger === 'unsupported'
       ? 'imageChallenge'
@@ -155,27 +173,27 @@ const whyFailed = (
         ? 'verifyButtonMissing'
         : 'fallbackGaveUp';
 
+type FallbackRun = {
+  readonly runId: string;
+  /** The tab the check was found on: the fallback drives it, never whichever tab is newest. */
+  readonly targetId: string;
+  readonly plain: RunOutcome;
+  readonly trigger: Trigger;
+  readonly deadline: AbortSignal;
+};
+
 /**
- * Runs the fallback on the current tab after `plain` ended with `trigger`,
+ * Runs the fallback on the check's tab after `plain` ended with `trigger`,
  * inside the harness's run `runId`, until `deadline` aborts at the latest.
+ * A tab that is gone leaves the plain outcome standing.
  */
 export const runFallback = (
   needs: FallbackNeeds,
-  {
-    runId,
-    plain,
-    trigger,
-    deadline,
-  }: {
-    readonly runId: string;
-    readonly plain: RunOutcome;
-    readonly trigger: Trigger;
-    readonly deadline: AbortSignal;
-  }
+  run: FallbackRun
 ): Promise<RunOutcome> =>
   needs.trace('captcha.fallback', async (span) => {
     const started = performance.now();
-    span.set('captcha.fallback.trigger', trigger);
+    span.set('captcha.fallback.trigger', run.trigger);
     span.set('captcha.fallback.model', modelName(needs.config.model));
     const finish = (result: RunOutcome): RunOutcome => {
       span.set('captcha.fallback.outcome', result.outcome);
@@ -189,9 +207,9 @@ export const runFallback = (
     };
     if (await needs.ownerDriving()) return finish({ outcome: 'ownerDriving' });
     return finish(
-      await needs.withPage((page) =>
-        drive(needs, span, page, { runId, plain, trigger, deadline })
-      )
+      (await needs.withTarget(run.targetId, (page) =>
+        drive(needs, span, page, run)
+      )) ?? run.plain
     );
   });
 
@@ -199,35 +217,40 @@ const drive = async (
   needs: FallbackNeeds,
   span: TraceSpan,
   page: Page,
-  {
-    runId,
-    plain,
-    trigger,
-    deadline,
-  }: {
-    readonly runId: string;
-    readonly plain: RunOutcome;
-    readonly trigger: Trigger;
-    readonly deadline: AbortSignal;
-  }
+  { runId, plain, trigger, deadline }: FallbackRun
 ): Promise<RunOutcome> => {
   const startPage = solvePageUrl(page.url());
-  const first = detect(await readFacts(page));
+  const first = await readDetection(page);
   // Gone already (the page took the token late): nothing for a model to do.
   if (first.kind === 'none')
     return { outcome: 'solved', evidence: 'challengeGone' };
+  // A token in an invisible widget is the normal end: the agent submits the form.
+  if (trigger === 'injected' && invisible(first)) return plain;
 
+  const controls = controlsOf(page);
   const stopped = new AbortController();
   const signal = AbortSignal.any([deadline, stopped.signal]);
-  const relay = {
-    relay: needs.relay,
-    fetch: (request: Request) => needs.fetch(new Request(request, { signal })),
+  /** The relay, bounded by the run and by the tool call's own signal. */
+  const relayFor = (toolSignal: AbortSignal | undefined) => {
+    const bounded =
+      toolSignal === undefined ? signal : AbortSignal.any([signal, toolSignal]);
+    return {
+      relay: needs.relay,
+      fetch: (request: Request) =>
+        needs.fetch(new Request(request, { signal: bounded })),
+    };
   };
   const used = new Map<string, number>();
   let ownerTookOver = false;
   let saidDone = false;
-  let buttons = 0;
-  let solvedToken: string | undefined;
+  /** The fresh token, with the page and widget it was solved for. */
+  let fresh:
+    | {
+        readonly token: string;
+        readonly pageUrl: string;
+        readonly siteKey: string;
+      }
+    | undefined;
   let tokensAsked = 0;
   const parent = span.traceparent();
 
@@ -237,7 +260,8 @@ const drive = async (
     shape: Shape,
     act: (
       input: z.infer<z.ZodObject<Shape>>,
-      call: TraceSpan
+      call: TraceSpan,
+      toolSignal: AbortSignal | undefined
     ) => Promise<ToolAnswer>
   ): ToolDefinition => {
     const schema = z.object(shape);
@@ -247,7 +271,7 @@ const drive = async (
       description,
       parameters: Type.Unsafe<z.infer<typeof schema>>(z.toJSONSchema(schema)),
       executionMode: 'sequential',
-      execute: (_toolCallId, input) =>
+      execute: (_toolCallId, input, toolSignal) =>
         needs.trace(
           'captcha.fallback.tool',
           async (call) => {
@@ -258,13 +282,16 @@ const drive = async (
               if (await needs.ownerDriving()) {
                 ownerTookOver = true;
                 stopped.abort();
-                return said('ownerDriving', 'The owner took over: stop.');
+                return {
+                  ...said('ownerDriving', 'The owner took over: stop.'),
+                  terminate: true,
+                };
               }
               const parsed = schema.safeParse(input);
               if (!parsed.success)
                 return said('error', `Invalid input: ${parsed.error.message}`);
               try {
-                return await act(parsed.data, call);
+                return await act(parsed.data, call, toolSignal);
               } catch (error) {
                 if (contextDestroyed(error))
                   return said('ok', 'The page navigated.');
@@ -291,21 +318,16 @@ const drive = async (
       'snapshot',
       "Lists the page's frames and controls (puzzle, tile, widget, frame, slider, checkbox, button), each with a ref, a role and a short label.",
       {},
-      async () => {
-        const seen = await snapshot(page);
-        buttons = Math.max(
-          buttons,
-          seen.controls.filter(({ role }) => role === 'button').length
-        );
-        return said('ok', seen);
-      }
+      async () => said('ok', await controls.snapshot())
     ),
     tool(
       'screenshot',
-      'A picture of one control, by ref.',
+      'A picture of one control, by ref (not of a frame).',
       { ref },
       async (input) => {
-        const image = await screenshotOf(page, input.ref);
+        if (controls.roleOf(input.ref) === 'frame')
+          return said('refused', 'Not a picture of a frame: pick a control.');
+        const image = await controls.screenshot(input.ref);
         return image === undefined
           ? said('missing', 'No control has that ref now: snapshot again.')
           : {
@@ -315,7 +337,7 @@ const drive = async (
       }
     ),
     tool('click', 'Clicks one control, by ref.', { ref }, async (input) =>
-      (await clickOn(page, input.ref))
+      (await controls.click(input.ref))
         ? said('ok', 'Clicked.')
         : said('missing', 'No control has that ref now: snapshot again.')
     ),
@@ -328,7 +350,7 @@ const drive = async (
         dy: z.number().int().min(-1_000).max(1_000),
       },
       async (input) =>
-        (await dragFrom(page, input.ref, input.dx, input.dy))
+        (await controls.drag(input.ref, input.dx, input.dy))
           ? said('ok', 'Dragged.')
           : said('missing', 'No control has that ref now: snapshot again.')
     ),
@@ -346,9 +368,19 @@ const drive = async (
           .optional(),
         backgroundRef: ref.optional(),
       },
-      async (input, call) => {
+      async (input, call, toolSignal) => {
+        // Only the check's own pictures go to the solver.
+        const readable = new Set(['puzzle', 'tile', 'widget', 'slider']);
+        const roles = [input.ref, input.backgroundRef].flatMap((one) =>
+          one === undefined ? [] : [controls.roleOf(one)]
+        );
+        if (!roles.every((role) => role !== undefined && readable.has(role)))
+          return said(
+            'refused',
+            'Only a puzzle, tile, widget or slider can be read.'
+          );
         const pageUrl = solvePageUrl(page.url());
-        const image = await screenshotOf(page, input.ref);
+        const image = await controls.screenshot(input.ref);
         if (pageUrl === undefined || image === undefined)
           return said(
             'missing',
@@ -357,7 +389,12 @@ const drive = async (
         const background =
           input.backgroundRef === undefined
             ? undefined
-            : await screenshotOf(page, input.backgroundRef);
+            : await controls.screenshot(input.backgroundRef);
+        if (input.backgroundRef !== undefined && background === undefined)
+          return said(
+            'missing',
+            'No control has the background ref now: snapshot again.'
+          );
         const task = match(input.kind)
           .with('recaptchaTiles', (): RecognizeTask | string =>
             input.question === undefined || input.grid === undefined
@@ -396,7 +433,7 @@ const drive = async (
         if (typeof task === 'string') return said('error', task);
         call.set('captcha.recognize.kind', task.kind);
         const traceparent = call.traceparent();
-        const result = await requestRecognize(relay, {
+        const result = await requestRecognize(relayFor(toolSignal), {
           runId,
           recognizeId: crypto.randomUUID(),
           pageUrl,
@@ -415,16 +452,16 @@ const drive = async (
             'solveToken',
             "Gets a fresh token for the page's widget from the solver. Once per run.",
             {},
-            async (_input, call) => {
+            async (_input, call, toolSignal) => {
               if (tokensAsked > 0)
                 return said('refused', 'A fresh token was already asked for.');
               tokensAsked += 1;
-              const now = detect(await readFacts(page));
+              const now = await readDetection(page);
               const pageUrl = solvePageUrl(page.url());
               if (now.kind !== 'supported' || pageUrl === undefined)
                 return said('missing', 'No token widget on the page now.');
               const traceparent = call.traceparent();
-              const result = await requestSolve(relay, {
+              const result = await requestSolve(relayFor(toolSignal), {
                 runId,
                 solveId: crypto.randomUUID(),
                 pageUrl,
@@ -434,7 +471,11 @@ const drive = async (
               call.set('captcha.outcome', result.outcome);
               if (result.outcome !== 'solved')
                 return said('refused', { outcome: result.outcome });
-              solvedToken = result.token;
+              fresh = {
+                token: result.token,
+                pageUrl,
+                siteKey: now.challenge.siteKey,
+              };
               return said('ok', 'A token is ready: call inject.');
             }
           ),
@@ -443,20 +484,28 @@ const drive = async (
             "Puts the fresh token in the widget's field and runs the widget's callback.",
             {},
             async () => {
-              const now = detect(await readFacts(page));
-              if (solvedToken === undefined)
+              const now = await readDetection(page);
+              if (fresh === undefined)
                 return said('missing', 'No fresh token: call solveToken.');
-              if (now.kind !== 'supported')
-                return said('missing', 'No token widget on the page now.');
+              // The token is for the page and widget it was solved for, not one swapped in since.
+              if (
+                now.kind !== 'supported' ||
+                now.challenge.siteKey !== fresh.siteKey ||
+                solvePageUrl(page.url()) !== fresh.pageUrl
+              )
+                return said(
+                  'missing',
+                  "The page's widget changed since the token was solved."
+                );
               const injected = await injectToken(page, {
                 challenge: now.challenge,
-                token: solvedToken,
+                token: fresh.token,
                 ...(now.callback === undefined
                   ? {}
                   : { callback: now.callback }),
               });
               // A token is single-use.
-              solvedToken = undefined;
+              fresh = undefined;
               return said('ok', {
                 filled: injected.filled,
                 callback: injected.callback,
@@ -472,10 +521,16 @@ const drive = async (
             'clicker',
             'Hands one short subgoal on this page to a fast clicking loop, e.g. "select the tiles with a boat, then Verify".',
             { goal: z.string().min(1).max(200) },
-            async (input) => {
+            async (input, _call, toolSignal) => {
               const clicker = needs.clicker;
               if (clicker === undefined) return said('missing', 'No clicker.');
-              const result = await clicker({ goal: input.goal, signal });
+              const result = await clicker({
+                goal: input.goal,
+                signal:
+                  toolSignal === undefined
+                    ? signal
+                    : AbortSignal.any([signal, toolSignal]),
+              });
               return said(result.outcome === 'done' ? 'ok' : 'error', result);
             }
           ),
@@ -505,6 +560,7 @@ const drive = async (
   span.set('captcha.fallback.turns', ran.turns);
   span.set('captcha.fallback.cost_usd', ran.costUsd);
   span.set('captcha.fallback.end', ran.end);
+  span.set('captcha.fallback.spent', ran.spent);
   span.set('captcha.fallback.said_done', saidDone);
   for (const [name, count] of used)
     span.set(`captcha.fallback.tools.${name}`, count);
@@ -518,12 +574,15 @@ const drive = async (
       evidence:
         solvePageUrl(page.url()) === startPage ? 'challengeGone' : 'navigated',
     };
+  // Read by code, not from what the model happened to look at.
+  const buttons = (await controls.snapshot()).controls.filter(
+    ({ role }) => role === 'button'
+  ).length;
   const why = whyFailed(
     trigger,
-    deadline.aborted ? 'timeout' : ran.end,
+    deadline.aborted ? 'deadline' : ran.end,
     buttons
   );
-  if (why === 'fallbackOutOfTime') return { outcome: 'timeout', why };
   return plain.outcome === 'unsupported'
     ? { ...plain, why }
     : { outcome: 'stillChallenged', why };

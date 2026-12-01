@@ -241,7 +241,7 @@ test.skipIf(!available)(
           ({ role, label }) => role === 'button' && label === 'Verify'
         );
         return fauxAssistantMessage(
-          fauxToolCall('click', { ref: verify?.ref ?? 'f0-999' }),
+          fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
           { stopReason: 'toolUse' }
         );
       },
@@ -323,7 +323,7 @@ test.skipIf(!available)(
         );
         return fauxAssistantMessage(
           fauxToolCall('recognize', {
-            ref: puzzle?.ref ?? 'f0-999',
+            ref: puzzle?.ref ?? 'absent-999',
             kind: 'recaptchaTiles',
             question: 'Select all images with a boat',
             grid: '3x3',
@@ -338,7 +338,7 @@ test.skipIf(!available)(
         };
         const tiles = (read.tiles ?? []).map(
           (number) =>
-            controls.find(({ tile }) => tile === number)?.ref ?? 'f0-999'
+            controls.find(({ tile }) => tile === number)?.ref ?? 'absent-999'
         );
         const verify = controls.find(
           ({ role, label }) => role === 'button' && label === 'Verify'
@@ -346,7 +346,7 @@ test.skipIf(!available)(
         return fauxAssistantMessage(
           [
             ...tiles.map((ref) => fauxToolCall('click', { ref })),
-            fauxToolCall('click', { ref: verify?.ref ?? 'f0-999' }),
+            fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
           ],
           { stopReason: 'toolUse' }
         );
@@ -390,10 +390,12 @@ test.skipIf(!available)(
       'captcha.fallback.tools.click': 4,
       'captcha.fallback.outcome': 'solved',
     });
-    // Nothing of the page or the image on a span.
+    // Nothing of the page or the image on a span: ids, counts and short outcomes only.
     for (const { attributes } of spans)
-      for (const value of Object.values(attributes))
+      for (const value of Object.values(attributes)) {
         expect(String(value)).not.toContain('boat');
+        expect(String(value).length).toBeLessThan(80);
+      }
   },
   90_000
 );
@@ -413,7 +415,7 @@ test.skipIf(!available)(
         const puzzle = controls.find(({ role }) => role === 'puzzle');
         return fauxAssistantMessage(
           fauxToolCall('recognize', {
-            ref: puzzle?.ref ?? 'f0-999',
+            ref: puzzle?.ref ?? 'absent-999',
             kind: 'recaptchaTiles',
             question: 'Select all images with a boat',
             grid: '3x3',
@@ -431,10 +433,11 @@ test.skipIf(!available)(
             ...[0, 1, 2].map((number) =>
               fauxToolCall('click', {
                 ref:
-                  controls.find(({ tile }) => tile === number)?.ref ?? 'f0-999',
+                  controls.find(({ tile }) => tile === number)?.ref ??
+                  'absent-999',
               })
             ),
-            fauxToolCall('click', { ref: verify?.ref ?? 'f0-999' }),
+            fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
           ],
           { stopReason: 'toolUse' }
         );
@@ -449,6 +452,7 @@ test.skipIf(!available)(
       provider: 'siteOwn',
       puzzle: 'imageTiles',
       why: 'imageChallenge',
+      next: "This kind of human check is one a person has to complete. Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
     });
     expect(await pageUrl()).toBe('/image-tiles');
     expect(fixture.seen.slice(before).at(-1)?.body).toEqual({
@@ -519,6 +523,25 @@ test.skipIf(!available)(
       'captcha.fallback.tool.outcome': 'ownerDriving',
     });
     expect(await pageUrl()).toBe('/recaptcha-hidden-callback');
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  'a token in a reCAPTCHA v3 page is the normal end: no model runs, and the agent is told to submit the form',
+  async () => {
+    await open('/recaptcha-v3');
+    const { answer, faux, spent } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(answer).toEqual({
+      outcome: 'injected',
+      next: "The token is in the form, but the page hasn't reacted: submit the form, then check the page.",
+    });
+    expect(faux.state.callCount).toBe(0);
+    expect(spent).toEqual([]);
   },
   90_000
 );
