@@ -14,6 +14,7 @@ export {
   type ConnectorStatus,
   GITHUB_CONNECTOR_KEY,
   readConnectors,
+  refreshConnectors,
   useConnectors,
 } from './connectors';
 export {
