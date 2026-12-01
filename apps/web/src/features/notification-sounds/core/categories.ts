@@ -117,6 +117,7 @@ const CATEGORY_BY_EVENT: Record<
   entity_access_requested: 'other',
   entity_access_granted: 'other',
   runtime_access_removed: 'other',
+  artifact_shared_read_waiting: 'other',
   invite_to_team: 'other',
   inbox_reauth_required: 'other',
   crm_email_sharing_changed: 'other',
