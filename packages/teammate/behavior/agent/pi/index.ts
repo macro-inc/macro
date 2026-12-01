@@ -13,10 +13,10 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import {
   type AgentSession,
-  createBashToolDefinition,
-  createEditToolDefinition,
-  createReadToolDefinition,
-  createWriteToolDefinition,
+  type createBashToolDefinition,
+  type createEditToolDefinition,
+  type createReadToolDefinition,
+  type createWriteToolDefinition,
   defineTool,
   type ExtensionFactory,
   type SessionManager,
@@ -48,7 +48,7 @@ import {
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
 import { dangling } from './resume.ts';
-import { guardCall } from './tools.ts';
+import { guardCall, hostToolDefinitions } from './tools.ts';
 
 /** The custom entries a run writes into its session: where it starts, and how it ended. */
 export const wakeEntry = 'macro.wake';
@@ -138,7 +138,9 @@ type Outcome =
   | { readonly kind: 'no_reply' };
 
 /** One of the wake's own tools as a Pi tool: its zod shape, as JSON Schema, is the tool's parameters. */
-const piTool = <Shape extends z.ZodRawShape>(wakeTool: WakeTool<Shape>) => {
+export const piTool = <Shape extends z.ZodRawShape>(
+  wakeTool: WakeTool<Shape>
+) => {
   const schema = z.object(wakeTool.shape);
   return defineTool({
     name: wakeTool.name,
@@ -480,17 +482,7 @@ export const agentPi = ({
         const tools: readonly ToolDefinition[] = [
           piTool(runScript),
           piTool(describe),
-          defineTool(
-            createBashToolDefinition(cwd, {
-              operations: host.bash,
-              exposeSessionEnvironment: false,
-            })
-          ),
-          defineTool(createReadToolDefinition(cwd, { operations: host.read })),
-          defineTool(
-            createWriteToolDefinition(cwd, { operations: host.write })
-          ),
-          defineTool(createEditToolDefinition(cwd, { operations: host.edit })),
+          ...hostToolDefinitions(cwd, host),
           ...extra.tools,
         ];
         session = await openSession({

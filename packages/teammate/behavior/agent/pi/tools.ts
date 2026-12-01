@@ -5,6 +5,15 @@
  * set of guards for both brains, unchanged.
  */
 import { isAbsolute, resolve } from 'node:path';
+import {
+  createBashToolDefinition,
+  createEditToolDefinition,
+  createReadToolDefinition,
+  createWriteToolDefinition,
+  defineTool,
+  type ToolDefinition,
+} from '@earendil-works/pi-coding-agent';
+import type { ToolHost } from '../../context/tool-host/index.ts';
 import { capabilityServer } from '../wake.ts';
 
 /** Pi's own tools a wake has: they run in the tool host. */
@@ -17,6 +26,22 @@ const guardNames: Readonly<Record<(typeof hostTools)[number], string>> = {
   write: 'Write',
   edit: 'Edit',
 };
+
+/** Pi's own tools (`hostTools`), each run in `host`. */
+export const hostToolDefinitions = (
+  cwd: string,
+  host: ToolHost
+): readonly ToolDefinition[] => [
+  defineTool(
+    createBashToolDefinition(cwd, {
+      operations: host.bash,
+      exposeSessionEnvironment: false,
+    })
+  ),
+  defineTool(createReadToolDefinition(cwd, { operations: host.read })),
+  defineTool(createWriteToolDefinition(cwd, { operations: host.write })),
+  defineTool(createEditToolDefinition(cwd, { operations: host.edit })),
+];
 
 const isHostTool = (name: string): name is (typeof hostTools)[number] =>
   hostTools.some((tool) => tool === name);

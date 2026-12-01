@@ -5,8 +5,8 @@
  * Everything here runs beside the watch loop, never in it.
  *
  * Rules first, with no chat read and no model: on another call (`ruleOut` in
- * the arbiter), a channel that said nothing. The rest is one Claude call,
- * with no project and no tools, so the worst a message can do is get the
+ * the arbiter), a channel that said nothing. The rest is one model call (the
+ * `quick` role), with no project and no tools, so the worst a message can do is get the
  * agent into a call in a channel it's already in. Unsure is no.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
@@ -159,7 +159,7 @@ export type AskModel = (
 ) => Promise<string>;
 
 /** One cheap model call, tried twice. A failure is a no with the reason on record: the agent stays out, and the next real change asks again. */
-export const judgeWithClaude = async (
+export const judgeWithModel = async (
   candidate: Candidate,
   context: JudgeContext,
   ask: AskModel,

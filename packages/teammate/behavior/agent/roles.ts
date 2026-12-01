@@ -4,8 +4,9 @@
  * shipped with each release) under the teammate's own `config/models.json`,
  * which may replace any role. `brain` runs the wakes; `deep` takes over a job
  * whose runs keep failing; `quick` answers side questions; `vision` reads
- * screens; `decide` is Jev, the batched action picker; `call` is the model a
- * call's brain runs on while calls are still on Claude Code (Anthropic only).
+ * screens; `decide` is Jev, the batched action picker; `call` is a voice
+ * call's brain, its own role so a voice stays quick however hard the wakes
+ * think.
  */
 import { z } from 'zod';
 import { type ModelChoice, modelChoice, thinkingLevels } from './pi/models.ts';
@@ -31,14 +32,6 @@ export type RoleModel = z.infer<typeof RoleModel>;
 
 const Decide = z.strictObject({ model: z.literal('macro/jev') });
 
-/** A call's brain is Claude Code until calls move to Pi, and Claude Code runs only Anthropic's models. */
-const Call = z.strictObject({
-  model: Model.refine((model) => model.provider === 'anthropic', {
-    message:
-      "a call's brain runs on Claude Code, which runs only anthropic/ models",
-  }),
-});
-
 const Escalation = z.strictObject({
   /** A job's run goes to `deep` once this many of its earlier runs failed. */
   afterFailedRuns: z.number().int().positive(),
@@ -50,7 +43,7 @@ export const Roles = z.strictObject({
   vision: RoleModel,
   deep: RoleModel,
   decide: Decide,
-  call: Call,
+  call: RoleModel,
   escalation: Escalation,
 });
 export type Roles = z.infer<typeof Roles>;

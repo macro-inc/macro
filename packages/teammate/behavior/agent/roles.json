@@ -4,6 +4,6 @@
   "vision": { "model": "anthropic/claude-haiku-5-5", "thinking": "off" },
   "deep": { "model": "openai/gpt-6.2-sol", "thinking": "high" },
   "decide": { "model": "macro/jev" },
-  "call": { "model": "anthropic/claude-opus-5-5" },
+  "call": { "model": "anthropic/claude-opus-5-5", "thinking": "low" },
   "escalation": { "afterFailedRuns": 2 }
 }

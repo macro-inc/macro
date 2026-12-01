@@ -302,13 +302,18 @@ const side = sideCalls({
   now: () => base.clock.now().epochMilliseconds,
 });
 
+const openSession = piSessions({
+  runtime: models,
+  agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
+  skills: [packagedSkills],
+});
+
+const toolHost = (environment: Readonly<Record<string, string>>) =>
+  startToolHost({ sandbox: started.sandbox, environment });
+
 const piAgent = agentPi({
   roles: base.config.roles,
-  openSession: piSessions({
-    runtime: models,
-    agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
-    skills: [packagedSkills],
-  }),
+  openSession,
   sessions: sessionStore,
   effects: wiring.effects,
   ended: async (run) => {
@@ -329,8 +334,7 @@ const piAgent = agentPi({
       session: { kind, id, path: relative(base.config.root, committed) },
     });
   },
-  toolHost: (environment) =>
-    startToolHost({ sandbox: started.sandbox, environment }),
+  toolHost,
   extraTools: mcpTools({
     servers: started.mcpServers,
     sandbox: started.sandbox,
@@ -385,6 +389,9 @@ export const assistant = (): Promise<Assistant> => {
       base,
       agent,
       side,
+      // A call's brain is a Pi session in its own session file, on the same
+      // runtime and tool host as a wake.
+      { openSession, sessions: sessionStore, toolHost },
       await ownCapabilities({
         root: base.config.root,
         join: base.join,
