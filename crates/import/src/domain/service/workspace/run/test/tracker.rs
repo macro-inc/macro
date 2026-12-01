@@ -33,6 +33,7 @@ fn snapshot() -> Inventory {
             url: "https://linear.app/issue/ENG-1".into(),
             comments: Vec::new(),
             dates: None,
+            due_at: None,
         }],
         ..Inventory::default()
     }

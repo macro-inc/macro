@@ -22,18 +22,18 @@ to `https://api.clickup.com` and adds the OAuth token. Every request is a
 | Read | Request | Reference |
 | --- | --- | --- |
 | `Workspaces` | `GET /v2/team` | Get Authorized Workspaces, `/reference/getauthorizedteams` |
-| `Spaces` | `GET /v2/team/{team_id}/space` | Get Spaces, `/reference/getspaces` |
-| `Folders` | `GET /v2/space/{space_id}/folder` | Get Folders, `/reference/getfolders` |
-| `FolderlessLists` | `GET /v2/space/{space_id}/list` | Get Folderless Lists, `/reference/getfolderlesslists` |
-| `Lists` | `GET /v2/folder/{folder_id}/list` | Get Lists, `/reference/getlists` |
-| `Tasks` | `GET /v2/list/{list_id}/task?page={n}&include_closed=true&subtasks=true&include_markdown_description=true` | Get Tasks, `/reference/gettasks` |
+| `Spaces` | `GET /v2/team/{team_id}/space?archived=false` | Get Spaces, `/reference/getspaces` |
+| `Folders` | `GET /v2/space/{space_id}/folder?archived=false` | Get Folders, `/reference/getfolders` |
+| `FolderlessLists` | `GET /v2/space/{space_id}/list?archived=false` | Get Folderless Lists, `/reference/getfolderlesslists` |
+| `Lists` | `GET /v2/folder/{folder_id}/list?archived=false` | Get Lists, `/reference/getlists` |
+| `Tasks` | `GET /v2/list/{list_id}/task?page={n}&archived=false&include_closed=true&subtasks=true&include_markdown_description=true` | Get Tasks, `/reference/gettasks` |
 | `Comments` | `GET /v2/task/{task_id}/comment[?start={date}&start_id={id}]` | Get Task Comments, `/reference/gettaskcomments`; Task comments pagination, `/docs/task-comments-pagination` |
 
 ### Parameters
 
-- `archived` is never sent on Spaces, Folders and Lists, nor on Tasks: the
-  reference's default leaves archived ones out, and the importer imports live
-  work only.
+- `archived=false` is sent on Spaces, Folders, Folderless Lists, Lists and
+  Tasks: the importer imports live work only, and the reference shows `false`
+  as an example without declaring a default, so it is not left to one.
 - Get Tasks:
   - `page`: "Page to fetch (starts at 0)." Responses are "limited to 100
     tasks per page".
@@ -112,8 +112,12 @@ to `https://api.clickup.com` and adds the OAuth token. Every request is a
     parameter, not in Get Tasks' response). The importer takes the UTC date
     of `due_date` plus 10 hours. For an untimed due date that is the intended
     day for every zone from UTC-09:30 to UTC+14:00; further west (Hawaii,
-    UTC-11, UTC-12) it is a day late. A due date with a time can land a day
-    off near midnight. Approximate, by design.
+    UTC-11, UTC-12) it is a day late, and a due date with a time can land a
+    day off (18:00 UTC becomes the next day). Approximate, by design: the
+    task's body keeps the exact instant beside the date ("Due: <date>
+    (approximate; due in the source at <instant> UTC)"). A due time too far
+    out to shift onto a calendar day keeps its instant, leaves the date empty
+    and adds one warning to the import.
   - `points` (nullable number): the estimate.
 - Comment (`comments[]`): `id`, `comment_text` (plain text of the `comment`
   segments), `user`, `date` (Unix milliseconds, string).

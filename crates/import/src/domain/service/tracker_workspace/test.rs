@@ -22,6 +22,7 @@ fn issue(id: &str, parent: Option<&str>, group: Option<&str>) -> Issue {
         url: format!("https://example.com/{id}"),
         comments: Vec::new(),
         dates: None,
+        due_at: None,
     }
 }
 
@@ -124,4 +125,22 @@ fn target_ids_are_stable_random_uuids() {
     assert_ne!(id, values::target_id(Uuid::now_v7()));
     // Project descriptions are collab surfaces, which reject non-random ids.
     assert_eq!(id.get_version(), Some(uuid::Version::Random));
+}
+
+/// A due date derived from a source instant says it is approximate and keeps
+/// the instant in the body.
+#[test]
+fn an_approximate_due_date_keeps_its_source_instant_in_the_body() {
+    let mut issue = issue("13", None, None);
+    issue.due_date = Some("2024-03-11".into());
+    issue.due_at = chrono::DateTime::from_timestamp_millis(1710093600000);
+    let body = values::task_body(&issue);
+    assert!(
+        body.contains("Due: 2024-03-11 (approximate; due in the source at 2024-03-10 18:00 UTC)"),
+        "{body}"
+    );
+    assert_eq!(
+        values::properties(&issue).due_date.as_deref(),
+        Some("2024-03-11")
+    );
 }

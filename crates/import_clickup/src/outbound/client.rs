@@ -47,7 +47,7 @@ pub struct CommentCursor {
 pub enum ClickupRead {
     /// Get Authorized Workspaces: the Workspaces and their members.
     Workspaces,
-    /// Get Spaces of one Workspace (archived ones are left out).
+    /// Get Spaces of one Workspace, archived ones left out.
     Spaces {
         /// The Workspace (`team_id`).
         workspace: ObjectId,
@@ -102,12 +102,20 @@ impl ClickupRead {
     pub fn url(&self) -> String {
         match self {
             Self::Workspaces => format!("{API}/team"),
-            Self::Spaces { workspace } => format!("{API}/team/{}/space", workspace.as_str()),
-            Self::Folders { space } => format!("{API}/space/{}/folder", space.as_str()),
-            Self::FolderlessLists { space } => format!("{API}/space/{}/list", space.as_str()),
-            Self::Lists { folder } => format!("{API}/folder/{}/list", folder.as_str()),
+            Self::Spaces { workspace } => {
+                format!("{API}/team/{}/space?archived=false", workspace.as_str())
+            }
+            Self::Folders { space } => {
+                format!("{API}/space/{}/folder?archived=false", space.as_str())
+            }
+            Self::FolderlessLists { space } => {
+                format!("{API}/space/{}/list?archived=false", space.as_str())
+            }
+            Self::Lists { folder } => {
+                format!("{API}/folder/{}/list?archived=false", folder.as_str())
+            }
             Self::Tasks { list, page } => format!(
-                "{API}/list/{}/task?page={page}&include_closed=true&subtasks=true&include_markdown_description=true",
+                "{API}/list/{}/task?page={page}&archived=false&include_closed=true&subtasks=true&include_markdown_description=true",
                 list.as_str()
             ),
             Self::Comments { task, after: None } => {
@@ -377,7 +385,10 @@ impl<Service: ApiConnectionsService> Client<Service> {
         inventory: &mut Inventory,
     ) -> Result<(), TrackerError> {
         let group = key(GroupKind::List, list)?;
-        let mut seen = HashSet::new();
+        // Every row id read so far, readable or not, apart from the tasks
+        // emitted: a page repeating rows that never decoded is a repeat too.
+        let mut rows_seen = HashSet::new();
+        let mut emitted = HashSet::new();
         let mut page = 0;
         loop {
             let found: TasksPage = self
@@ -408,20 +419,26 @@ impl<Service: ApiConnectionsService> Client<Service> {
                     "a ClickUp Get Tasks page with no readable task ids",
                 ));
             }
-            if ids.iter().all(|id| seen.contains(id)) {
+            if ids.iter().all(|id| rows_seen.contains(id)) {
                 return Err(TrackerError::Decode("ClickUp repeated a page of tasks"));
             }
+            rows_seen.extend(ids);
             for raw in rows {
                 let Some(task) = decode::<WireTask>(raw, "a task", &mut inventory.warnings) else {
                     continue;
                 };
-                if !seen.insert(task.id.clone()) {
+                if !emitted.insert(task.id.clone()) {
                     continue;
                 }
                 let comments = self.comments(&task.id, &mut inventory.warnings).await?;
-                inventory
-                    .issues
-                    .push(issue(task, &group, members, comments));
+                let issue = issue(task, &group, members, comments);
+                if issue.due_at.is_some() && issue.due_date.is_none() {
+                    warn_once(
+                        &mut inventory.warnings,
+                        "Omitted a ClickUp due date too far in the future to place on a calendar day.",
+                    );
+                }
+                inventory.issues.push(issue);
             }
             if last {
                 return Ok(());
@@ -529,6 +546,7 @@ fn issue(task: WireTask, list: &ObjectId, members: &Members, comments: Vec<Comme
         (Some(created), Some(updated)) => Some(IssueDates { created, updated }),
         _ => None,
     };
+    let due_at = task.due_date.as_deref().and_then(millis);
     let description = [
         task.markdown_description,
         task.description,
@@ -568,11 +586,10 @@ fn issue(task: WireTask, list: &ObjectId, members: &Members, comments: Vec<Comme
             .assignees
             .into_iter()
             .find_map(|assignee| assignee_email(assignee, members)),
-        due_date: task
-            .due_date
-            .as_deref()
-            .and_then(millis)
-            .map(|due| (due + DUE_DATE_SHIFT).date_naive().to_string()),
+        due_date: due_at
+            .and_then(|due| due.checked_add_signed(DUE_DATE_SHIFT))
+            .map(|due| due.date_naive().to_string()),
+        due_at,
         labels: task.tags.into_iter().map(Tag::name).collect(),
         estimate: task.points,
         parent: task.parent,
@@ -608,6 +625,14 @@ fn key(kind: GroupKind, id: &ObjectId) -> Result<ObjectId, TrackerError> {
         }
     };
     ObjectId::parse(format!("{prefix}:{}", id.as_str()))
+}
+
+/// Record `warning` unless the inventory already has it: one each, however
+/// many items it applies to.
+fn warn_once(warnings: &mut Vec<String>, warning: &str) {
+    if !warnings.iter().any(|seen| seen == warning) {
+        warnings.push(warning.to_owned());
+    }
 }
 
 /// A Unix-milliseconds string as a time.

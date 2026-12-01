@@ -61,6 +61,7 @@ fn workspace() -> Inventory {
         url: format!("https://app.clickup.com/t/{id}"),
         comments: Vec::new(),
         dates: Some(IssueDates { created, updated }),
+        due_at: None,
     };
     Inventory {
         groups: vec![

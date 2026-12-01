@@ -63,8 +63,13 @@ pub(in crate::domain::service) fn task_body(issue: &Issue) -> String {
     if let Some(assignee) = &issue.assignee_email {
         details.push(format!("Assignee: {assignee}"));
     }
-    if let Some(due) = &issue.due_date {
-        details.push(format!("Due: {due}"));
+    match (&issue.due_date, issue.due_at) {
+        (Some(due), Some(at)) => details.push(format!(
+            "Due: {due} (approximate; due in the source at {} UTC)",
+            at.format("%Y-%m-%d %H:%M")
+        )),
+        (Some(due), None) => details.push(format!("Due: {due}")),
+        (None, _) => {}
     }
     if let Some(estimate) = issue.estimate {
         details.push(format!("Estimate: {estimate}"));

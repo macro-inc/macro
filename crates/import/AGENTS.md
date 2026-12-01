@@ -343,8 +343,12 @@ flag client, `ImportsOff` without one, where a failed flag load is off) decides
 per user. `prepare_workspace_import` refuses with
 `ImportError::NotRolledOut(source)` before a run starts, `plan_tracker` again
 before reading, `start_tracker_write` before an approval changes anything, and
-`write_tracker` before a resumed or adopted write, so turning the flag off
-stops reads and writes alike. The tracker tools answer it with
+`write_tracker` before a resumed or adopted write. The flag blocks starts,
+approvals and resumptions; it does not stop a plan or write already running,
+which ends under its own cancellation and lease. An adopted write it refuses
+fails its run like any failed write, which puts its rows back to staged. The
+host maps an approval it refuses to `NotApprovable`, so the review item goes
+back to pending. The tracker tools answer it with
 `not_rolled_out_message`, calm and without a retry. The same key gates the web
 catalog row (`ImportProvider.flag`).
 
@@ -360,9 +364,10 @@ Builds tolerate sources they do not know: `get`, `get_own_by_foreign_id` and
 (`fail_stale_importing`, `fail_stale_runs`) touches only the sources this
 build manages (`managed_sources`). Builds from before ClickUp have neither:
 they fail to list a ClickUp run and their reapers restage or fail ClickUp
-rows. So flip a new source's rollout flag (`enable-clickup-import`) only once
-the rollback baseline is a build that has both; while the flag is off there are
-no rows of that source for an older build to trip on.
+rows. So turn a new source's rollout flag (`enable-clickup-import`) on only
+once the rollback baseline is a build that has both. Until the flag has ever
+been on there are no rows of that source for an older build to trip on;
+turning it off later does not remove rows already written.
 
 `ImportFromLinear`, `ImportFromJira` and `ImportFromClickup` use the same
 reviewed lifecycle as Notion. Hosts register their read-only

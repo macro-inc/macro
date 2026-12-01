@@ -77,11 +77,11 @@ fn every_request_only_reads() {
         seen,
         [
             "https://api.clickup.com/api/v2/team",
-            "https://api.clickup.com/api/v2/team/1234/space",
-            "https://api.clickup.com/api/v2/space/789/folder",
-            "https://api.clickup.com/api/v2/space/789/list",
-            "https://api.clickup.com/api/v2/folder/456/list",
-            "https://api.clickup.com/api/v2/list/124/task?page=2&include_closed=true&subtasks=true&include_markdown_description=true",
+            "https://api.clickup.com/api/v2/team/1234/space?archived=false",
+            "https://api.clickup.com/api/v2/space/789/folder?archived=false",
+            "https://api.clickup.com/api/v2/space/789/list?archived=false",
+            "https://api.clickup.com/api/v2/folder/456/list?archived=false",
+            "https://api.clickup.com/api/v2/list/124/task?page=2&archived=false&include_closed=true&subtasks=true&include_markdown_description=true",
             "https://api.clickup.com/api/v2/task/9hx/comment",
             "https://api.clickup.com/api/v2/task/9hx/comment?start=1568036964079&start_id=458",
         ]
@@ -114,14 +114,14 @@ async fn the_references_examples_become_groups_and_a_task() {
         urls(&fake),
         [
             "https://api.clickup.com/api/v2/team",
-            "https://api.clickup.com/api/v2/team/1234/space",
-            "https://api.clickup.com/api/v2/space/790/folder",
-            "https://api.clickup.com/api/v2/folder/457/list",
-            "https://api.clickup.com/api/v2/folder/458/list",
-            "https://api.clickup.com/api/v2/space/790/list",
-            "https://api.clickup.com/api/v2/space/791/folder",
-            "https://api.clickup.com/api/v2/space/791/list",
-            "https://api.clickup.com/api/v2/list/124/task?page=0&include_closed=true&subtasks=true&include_markdown_description=true",
+            "https://api.clickup.com/api/v2/team/1234/space?archived=false",
+            "https://api.clickup.com/api/v2/space/790/folder?archived=false",
+            "https://api.clickup.com/api/v2/folder/457/list?archived=false",
+            "https://api.clickup.com/api/v2/folder/458/list?archived=false",
+            "https://api.clickup.com/api/v2/space/790/list?archived=false",
+            "https://api.clickup.com/api/v2/space/791/folder?archived=false",
+            "https://api.clickup.com/api/v2/space/791/list?archived=false",
+            "https://api.clickup.com/api/v2/list/124/task?page=0&archived=false&include_closed=true&subtasks=true&include_markdown_description=true",
             "https://api.clickup.com/api/v2/task/9hx/comment",
         ]
     );
@@ -218,7 +218,7 @@ async fn the_references_get_tasks_page_reads_through_to_an_empty_page() {
     );
     assert_eq!(
         urls(&fake).last().unwrap(),
-        "https://api.clickup.com/api/v2/list/100/task?page=1&include_closed=true&subtasks=true&include_markdown_description=true"
+        "https://api.clickup.com/api/v2/list/100/task?page=1&archived=false&include_closed=true&subtasks=true&include_markdown_description=true"
     );
 }
 
@@ -362,11 +362,11 @@ async fn task_pages_continue_until_an_empty_page() {
     assert_eq!(
         urls(&fake)[4..],
         [
-            "https://api.clickup.com/api/v2/list/100/task?page=0&include_closed=true&subtasks=true&include_markdown_description=true",
+            "https://api.clickup.com/api/v2/list/100/task?page=0&archived=false&include_closed=true&subtasks=true&include_markdown_description=true",
             "https://api.clickup.com/api/v2/task/a/comment",
-            "https://api.clickup.com/api/v2/list/100/task?page=1&include_closed=true&subtasks=true&include_markdown_description=true",
+            "https://api.clickup.com/api/v2/list/100/task?page=1&archived=false&include_closed=true&subtasks=true&include_markdown_description=true",
             "https://api.clickup.com/api/v2/task/b/comment",
-            "https://api.clickup.com/api/v2/list/100/task?page=2&include_closed=true&subtasks=true&include_markdown_description=true",
+            "https://api.clickup.com/api/v2/list/100/task?page=2&archived=false&include_closed=true&subtasks=true&include_markdown_description=true",
         ]
     );
 }
@@ -616,4 +616,109 @@ async fn an_inventory_needs_a_connection_with_api_access() {
             .await,
         Err(TrackerError::NotConnected)
     ));
+}
+
+/// A page whose rows never decode, repeated from the first page on, is a
+/// repeat too: the walk fails instead of reading the same page forever.
+#[tokio::test(start_paused = true)]
+async fn a_repeated_page_of_unreadable_tasks_fails() {
+    let (_, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"last_page": false, "tasks": [{"id": "a"}]})),
+        support::ok(json!({"last_page": false, "tasks": [{"id": "a"}]})),
+    ])
+    .await;
+
+    assert!(
+        matches!(
+            &found,
+            Err(TrackerError::Decode("ClickUp repeated a page of tasks"))
+        ),
+        "{found:?}"
+    );
+}
+
+/// The due date follows the documented rule whatever the source meant: a
+/// deadline timed 18:00 UTC lands on the next day, 4 a.m. at UTC-09:30 on
+/// its own day and 4 a.m. at UTC-10:00 a day late. The exact instant is kept
+/// beside it. A due time too far out for a calendar day is left out, with
+/// one warning, and the task is kept.
+#[tokio::test(start_paused = true)]
+async fn due_dates_follow_the_documented_rule_and_keep_their_instant() {
+    let (_, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"last_page": true, "tasks": [
+            // 2024-03-10T18:00:00Z, a deadline with a time.
+            {"id": "timed", "name": "Timed", "status": {"status": "open", "type": "open"},
+             "due_date": "1710093600000", "url": "https://app.clickup.com/t/timed"},
+            // 2024-03-10 04:00 at UTC-09:30 is 2024-03-10T13:30:00Z.
+            {"id": "marquesas", "name": "UTC-09:30", "status": {"status": "open", "type": "open"},
+             "due_date": "1710077400000", "url": "https://app.clickup.com/t/marquesas"},
+            // 2024-03-10 04:00 at UTC-10:00 is 2024-03-10T14:00:00Z.
+            {"id": "honolulu", "name": "UTC-10", "status": {"status": "open", "type": "open"},
+             "due_date": "1710079200000", "url": "https://app.clickup.com/t/honolulu"},
+            // The latest instant chrono represents: no day ten hours later.
+            {"id": "far", "name": "Far", "status": {"status": "open", "type": "open"},
+             "due_date": "8210266876799999", "url": "https://app.clickup.com/t/far"},
+            {"id": "farther", "name": "Farther", "status": {"status": "open", "type": "open"},
+             "due_date": "8210266876799999", "url": "https://app.clickup.com/t/farther"},
+        ]})),
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"comments": []})),
+    ])
+    .await;
+    let found = found.unwrap();
+
+    assert_eq!(
+        found
+            .issues
+            .iter()
+            .map(|issue| (
+                issue.id.as_str(),
+                issue.due_date.as_deref(),
+                issue.due_at.map(|at| at.timestamp_millis())
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("timed", Some("2024-03-11"), Some(1710093600000)),
+            ("marquesas", Some("2024-03-10"), Some(1710077400000)),
+            ("honolulu", Some("2024-03-11"), Some(1710079200000)),
+            ("far", None, Some(8210266876799999)),
+            ("farther", None, Some(8210266876799999)),
+        ]
+    );
+    assert_eq!(
+        found.warnings,
+        ["Omitted a ClickUp due date too far in the future to place on a calendar day."]
+    );
+}
+
+/// A response that is valid JSON of the wrong shape fails with the read's
+/// name, never the value it carried.
+#[tokio::test(start_paused = true)]
+async fn a_wrongly_shaped_response_names_the_read_not_its_values() {
+    let (_, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": "sensitive space name"})),
+    ])
+    .await;
+    let error = found.unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            TrackerError::Decode("a ClickUp Get Spaces response with an unexpected shape")
+        ),
+        "{error:?}"
+    );
+    assert!(!format!("{error} {error:?}").contains("sensitive"));
 }
