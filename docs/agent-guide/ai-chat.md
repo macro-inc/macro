@@ -2069,7 +2069,27 @@ are all calendar days (`2026-11-20`) read as dates, in calendar order whatever
 order they came in. A chart whose series do not
 each give one value per distinct label is never presented, and the agent is
 told what to change. Data in a Macro database is charted with a saved query
-instead, which stays live. A list holds a fixed height and says how many
+instead, which stays live.
+
+Generative UI (`enable-generative-ui`, per person) adds widgets an agent
+builds from numbers and words it worked out: a table (one to eight columns,
+up to 100 rows), stats (one to six headline numbers with a change, sparkline
+or progress), a comparison (two to four options, one recommended), choices
+(two to six buttons whose pick is sent as the user's next message, several
+at once with `multiple`), a callout (info, success, warning, danger or tip)
+and steps (a plan or checklist with each step's status). Charts gain area and
+donut kinds, stacking, horizontal bars, number formats (currency, percent,
+unit, decimals) and a goal line, and every new widget and chart takes a
+one-sentence `summary` for screen readers and surfaces that cannot draw it.
+The flag decides only what the model reads: its owner's `DisplayResults`
+schema in chat, ExecuteCode's view schema and the code-mode prompt's line on
+views in a session; every widget decodes for everyone, and a problem names
+only the widgets that model was offered. With the flag off the model reads
+exactly what it read before. The web renders the new widgets only with the
+flag on. `cargo run -q -p dynamic_ui --features cli --bin decode_view` checks
+a view from stdin as a host would.
+
+A list holds a fixed height and says how many
 items are below it. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
 each widget. Task list titles wrap above their live properties and timestamps;
 side-by-side project groups stack below 672px of available container width,
