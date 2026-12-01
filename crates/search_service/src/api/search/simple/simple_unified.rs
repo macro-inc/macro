@@ -624,6 +624,7 @@ pub(in crate::api::search) async fn perform_unified_search(
                 SearchError::RateLimited { .. }
                     | SearchError::OperatorsNeedAWord
                     | SearchError::SpeakersDontCombine
+                    | SearchError::TypesDontCombine
                     | SearchError::TooManyChannelNames(_)
             ) {
                 tracing::error!(error = %error);

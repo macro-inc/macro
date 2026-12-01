@@ -16,7 +16,7 @@ import {
   propertyEditorOpen,
   propertyEditorState,
 } from '../../../property/editor/state/propertyEditor';
-import { useTaskPanelRows } from './task-default-properties';
+import { useMarkdownPanelRows } from './markdown-panel-rows';
 
 type AccessState = 'pending' | 'allowed' | 'denied' | 'error';
 type TeamQuery = { isPending: boolean; data: unknown };
@@ -174,8 +174,9 @@ function teamQuery(crmEnabled: boolean): TeamQuery {
   };
 }
 
-function TaskPanel() {
-  const rows = useTaskPanelRows(() => false);
+function TaskPanel(props: { kind?: 'task' | 'document' }) {
+  const isTask = () => props.kind !== 'document';
+  const rows = useMarkdownPanelRows(isTask, () => false);
   const [pins, setPins] = createSignal<string[]>(mocks.pins);
   return (
     <EntityPropertiesSection
@@ -184,20 +185,22 @@ function TaskPanel() {
       onPropertyUnpinned={(id) =>
         setPins((current) => current.filter((pinned) => pinned !== id))
       }
-      entityId="task-1"
-      entityType="TASK"
+      entityId={isTask() ? 'task-1' : 'document-1'}
+      entityType={isTask() ? 'TASK' : 'DOCUMENT'}
       canEdit
       showTags={false}
-      defaultProperties={rows.defaults}
-      hidePropertyDefinitionIds={rows.hiddenDefinitionIds()}
-      addPropertyHiddenDefinitionIds={rows.addPropertyHiddenDefinitionIds}
       pinnedPropertyDefinitionOrder={CRM_RECORD_PROPERTY_ORDER}
+      {...rows}
     />
   );
 }
 
 function renderTaskPanel() {
   render(() => <TaskPanel />);
+}
+
+function renderDocumentPanel() {
+  render(() => <TaskPanel kind="document" />);
 }
 
 function collection(
@@ -545,4 +548,65 @@ it('keeps Companies and Contacts above the other list rows, and swaps a placehol
       removeAction
     )
   ).toBeNull();
+});
+
+it.each([
+  ['denied CRM access', () => (mocks.access = () => 'denied')],
+  ['in a team without CRM', () => (mocks.team = () => teamQuery(false))],
+])(
+  'shows a member %s no Companies or Contacts rows on a plain document that holds them, and keeps the values',
+  (_viewer, setup) => {
+    setup();
+    mocks.properties = () => [
+      collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', [
+        { entity_id: 'company-1', entity_type: 'COMPANY' },
+      ]),
+      collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', null),
+      collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+    ];
+    renderDocumentPanel();
+
+    expect(screen.queryByRole('group', { name: 'Companies' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Contacts' })).toBeNull();
+    expect(screen.queryByText('Northwind')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Depends On' })).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
+  }
+);
+
+it('shows a plain document the Companies it holds once CRM access is proven, and no empty CRM rows', () => {
+  const [access, setAccess] = createSignal<AccessState>('denied');
+  mocks.access = access;
+  mocks.properties = () => [
+    collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', [
+      { entity_id: 'company-1', entity_type: 'COMPANY' },
+    ]),
+  ];
+  renderDocumentPanel();
+  expect(screen.queryByRole('group', { name: 'Companies' })).toBeNull();
+
+  setAccess('allowed');
+
+  expect(screen.getByRole('group', { name: 'Companies' })).toBeTruthy();
+  expect(screen.getByText('Northwind')).toBeTruthy();
+  // A document gets no empty rows: only what it holds.
+  expect(screen.queryByRole('group', { name: 'Contacts' })).toBeNull();
+  expect(screen.queryByText('Project')).toBeNull();
+});
+
+it("leaves Companies and Contacts out of a plain document's Add property for someone who cannot use CRM", async () => {
+  mocks.access = () => 'denied';
+  renderDocumentPanel();
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+
+  expect(propertyEditorOpen()).toBe(true);
+  const hidden = propertyEditorState.hiddenDefinitionIds ?? [];
+  expect(hidden).toEqual(
+    expect.arrayContaining([
+      SYSTEM_PROPERTY_IDS.COMPANIES,
+      SYSTEM_PROPERTY_IDS.CONTACTS,
+    ])
+  );
+  expect(hidden).not.toContain(SYSTEM_PROPERTY_IDS.PROJECT);
 });

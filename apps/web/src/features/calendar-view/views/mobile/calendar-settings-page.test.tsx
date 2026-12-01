@@ -50,6 +50,9 @@ const { passThrough } = vi.hoisted(() => ({
   ),
 }));
 
+vi.mock('./calendar-time-zone-settings', () => ({
+  CalendarTimeZoneSettingsGroup: () => null,
+}));
 vi.mock('@app/components/view-shell', () => ({
   ViewShell: {
     Root: passThrough,

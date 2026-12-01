@@ -29,6 +29,7 @@ import {
   CalendarSettingsSelect,
   CalendarSettingsSwitch,
 } from './calendar-settings-parts';
+import { CalendarTimeZoneSettingsGroup } from './calendar-time-zone-settings';
 
 /** The phone page uses the same preferences and mutations as the desktop settings. */
 export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
@@ -188,6 +189,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                     }
                   />
                 </CalendarSettingsGroup>
+                <CalendarTimeZoneSettingsGroup />
                 <CalendarSettingsGroup title={t('calendar.accounts')}>
                   <For each={controls.accounts()}>
                     {(account) => (

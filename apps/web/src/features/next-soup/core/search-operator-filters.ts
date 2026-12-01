@@ -2,6 +2,10 @@ import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
+  buildDocumentTypeQuery,
+  type DocumentTypeFilterId,
+} from '../filters/configs/document-type-query';
+import {
   bothTargetAsts,
   compileToAst,
   defineQueryFilters,
@@ -10,6 +14,7 @@ import {
   type QueryState,
   queryStateFrom,
 } from '../filters/filter-store';
+import { normalizeDocumentWhere } from '../filters/filter-store/compile';
 import {
   DEFAULT_SECTIONS,
   type SearchFiltersState,
@@ -19,7 +24,9 @@ import {
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   type SearchOperatorCallStatus,
+  type SearchOperatorFileType,
   type SearchOperatorGroup,
+  type SearchOperatorKnownNames,
   type SearchOperatorName,
   type SearchOperatorPriority,
   type SearchOperators,
@@ -27,6 +34,7 @@ import {
   type SearchOperatorTaskStatus,
   type SearchQueryParts,
   searchOperatorIndexes,
+  searchOperatorTypesConflict,
 } from './search-operators';
 import {
   compileSearchQuery,
@@ -86,6 +94,16 @@ export const NO_SEARCH_OPERATOR_NAMES: SearchOperatorLookup = {
   channels: () => [],
 };
 
+/** The tag and channel names `lookup` reaches, read whole across words. */
+export function searchOperatorKnownNames(
+  lookup: SearchOperatorLookup
+): SearchOperatorKnownNames {
+  return (operator, name) =>
+    operator === 'tag'
+      ? lookup.tags(name).length > 0
+      : lookup.channels(name).length > 0;
+}
+
 export type SearchOperatorFilters = {
   state: SearchFiltersState;
   /**
@@ -96,7 +114,10 @@ export type SearchOperatorFilters = {
   indexes: SearchIndexId[] | undefined;
   /** The operators ask for something no item the client lists can be. */
   matchesNothing: boolean;
-  /** A `type:` operator chose the types, not the other operators alone. */
+  /**
+   * A `type:` operator (or the search's scope) chose the types, not the
+   * other operators alone.
+   */
   typeChosen: boolean;
   /**
    * An `in:` name without a `#` names a Mail label too, which the view's
@@ -109,7 +130,43 @@ export type SearchOperatorFilters = {
    * tags, which every item must also meet (`searchOperatorTagAst`).
    */
   moreTagGroups: SearchFiltersState['tags'][];
+  /**
+   * Drive's file type filters for the file types `type:` names, any of
+   * which a document listed must meet; none when `doc` keeps them all.
+   */
+  documentTypes: DocumentTypeFilterId[];
 };
+
+/** Drive's file type filter for each file type `type:` names. */
+const DOCUMENT_TYPE_IDS: Record<SearchOperatorFileType, DocumentTypeFilterId> =
+  {
+    markdown: 'doc-markdown',
+    canvas: 'doc-canvas',
+    spreadsheet: 'doc-spreadsheet',
+    code: 'file-code',
+    image: 'file-image',
+    pdf: 'file-pdf',
+    docx: 'file-docx',
+    video: 'file-video',
+    snippet: 'doc-snippet',
+    skill: 'doc-skill',
+    other: 'file-other',
+  };
+
+/** Drive's file type filters for the file types a `type:` names. */
+function documentTypes(groups: SearchOperatorGroup[]): DocumentTypeFilterId[] {
+  return groups.flatMap((group) => {
+    if (
+      group.values.some(
+        (value) => value.kind === 'type' && value.type === 'doc'
+      )
+    )
+      return [];
+    return group.values.flatMap((value) =>
+      value.kind === 'file-type' ? [DOCUMENT_TYPE_IDS[value.fileType]] : []
+    );
+  });
+}
 
 type TargetAstMap = ReturnType<typeof compileToAst>;
 
@@ -168,6 +225,27 @@ export function searchResultIndexes(
   if (read.operators === 0) return undefined;
   const indexes = searchOperatorIndexes(read);
   return indexes.length === SEARCH_OPERATOR_TYPES.length ? undefined : indexes;
+}
+
+/**
+ * The filters an item the client matches by name meets, any one of them:
+ * the types `indexes` keeps, with documents kept to the file types `type:`
+ * names, which the service and the feed's query apply themselves.
+ */
+export function searchNameMatchIndexes(
+  read: SearchOperators,
+  indexes: readonly SearchIndexId[] | undefined
+): (SearchIndexId | DocumentTypeFilterId)[] | undefined {
+  const fileTypes = documentTypes(
+    read.groups.filter((group) => group.name === 'type')
+  );
+  if (fileTypes.length === 0) return indexes && [...indexes];
+  return [
+    ...(indexes ?? searchOperatorIndexes(read)).filter(
+      (index) => index !== 'document-or-file'
+    ),
+    ...fileTypes,
+  ];
 }
 
 /**
@@ -256,6 +334,9 @@ export function searchOperatorFilters(
     (index) => !namesNoChannel || (index !== 'channels' && index !== 'calls')
   );
   if (indexes.length === 0) matchesNothing = true;
+  // A file type and a task, snippet or skill can't be alternatives in one
+  // document filter, so nothing lists them.
+  if (searchOperatorTypesConflict(read)) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
   const state: SearchFiltersState = {
@@ -278,6 +359,7 @@ export function searchOperatorFilters(
     typeChosen: read.types !== undefined,
     labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
+    documentTypes: documentTypes(groupsOf('type')),
   };
 }
 
@@ -338,6 +420,7 @@ export function searchOperatorQuery({
   matchesNothing,
   typeChosen,
   labelsMail,
+  documentTypes,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
   const indexes = labelsMail
@@ -396,7 +479,21 @@ export function searchOperatorQuery({
     })),
   ];
   if (properties.length) include.properties = properties;
-  return { include, exclude };
+  const fileTypes =
+    documentTypes.length > 0
+      ? buildDocumentTypeQuery(documentTypes)?.documentWhere
+      : undefined;
+  // Tasks list from the documents' target, so beside a snippet or a skill
+  // they need their own clause or the file type's filter drops them.
+  const documentWhere: Query['documentWhere'] =
+    fileTypes && indexes?.includes('task')
+      ? { op: 'or', clauses: [fileTypes, { include: { subType: ['task'] } }] }
+      : fileTypes;
+  return {
+    include,
+    exclude,
+    ...(documentWhere ? { documentWhere } : {}),
+  };
 }
 
 /**
@@ -417,10 +514,16 @@ export function withSearchOperatorQuery(
         : values
     ) as never;
   }
+  // Every document expression holds, the view's and the operators' file types.
+  const documentWhere = [
+    ...(state.documentWhere ?? []),
+    ...(normalizeDocumentWhere(operators.documentWhere) ?? []),
+  ];
   return {
     ...state,
     include: { ...state.include, ...operators.include },
     exclude,
+    documentWhere: documentWhere.length > 0 ? documentWhere : undefined,
   };
 }
 
