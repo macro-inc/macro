@@ -19,7 +19,6 @@ import { Wordcount } from '@core/component/LexicalMarkdown/component/status/Word
 import { Notifications } from '@core/component/Notifications';
 import { References } from '@core/component/References';
 import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
-import { useIsAuthenticated } from '@core/context/user';
 import type { Entity } from '@core/types';
 import type { DateValue } from '@core/util/date';
 import { openExternalUrl } from '@core/util/url';
@@ -48,7 +47,7 @@ import { useMarkdownName } from '../MarkdownNameProvider';
 import { TaskDuplicateMatchesSidePanelSection } from '../TaskDuplicateMatches';
 import {
   TASK_CRM_PROPERTY_ORDER,
-  taskDefaultProperties,
+  useTaskDefaultProperties,
 } from './task-default-properties';
 
 /** Registers markdown panel sections and shared metadata. */
@@ -186,12 +185,15 @@ function PropertiesSectionContent(props: {
 
   const entityType: PropertiesEntityType = props.isTask ? 'TASK' : 'DOCUMENT';
   const startDateEnabled = useStartDateEnabled();
-  const isAuthenticated = useIsAuthenticated();
   const pairsStartAndDue = () => props.isTask && startDateEnabled();
+  const taskDefaultProperties = useTaskDefaultProperties(pairsStartAndDue);
   const propertyOrder = () => {
     if (!props.isTask) return PINNED_ORDER;
     return pairsStartAndDue() ? TASK_ORDER_WITH_DATES : TASK_ORDER;
   };
+
+  // A task joins a project through its Project property, edited like the others.
+  const defaultProperties = () => (props.isTask ? taskDefaultProperties() : []);
 
   const defaultTitlePropertyDefinitionIds = () =>
     props.isTask
@@ -222,14 +224,9 @@ function PropertiesSectionContent(props: {
       onPropertyUnpinned={pins.unpin}
       showTags={false}
       renderSection={props.renderSection}
-      // A task joins a project through its Project property, edited like the others.
-      defaultProperties={() =>
-        props.isTask
-          ? taskDefaultProperties({
-              withStartDate: pairsStartAndDue(),
-              signedIn: isAuthenticated() === true,
-            })
-          : []
+      defaultProperties={defaultProperties}
+      addPropertyHiddenDefinitionIds={() =>
+        defaultProperties().map((property) => property.propertyDefinitionId)
       }
     />
   );

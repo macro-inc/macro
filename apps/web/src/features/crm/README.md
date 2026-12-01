@@ -5,7 +5,10 @@ export, and company actions belong here. The dependency rules are enforced by
 `architecture.test.ts` and the feature rules in `rules/ast-grep`.
 
 Read `crmAccessAllowed` for navigation and create entry points: pending or failed
-proofs keep them visible, while proven denial hides them. Pass
+proofs keep them visible, while proven denial hides them. Fields that link a
+task to CRM records read `useCanUseCrm` (`can-use-crm.ts`) instead: a signed-in
+member of a team with CRM whose access is proven, so they appear once the proof
+arrives and never for a pending or failed one. Pass
 `crmAccessAuthority.allowed` through `CrmContext.canAccess` for record data and
 CRM-owned views; the workspace retains its loading, retry, and denied states, and
 keeps its sidebar tools (import, export, new list) disabled until access is proven.
@@ -267,10 +270,11 @@ fetching details or capturing navigation history. Record contexts isolate drafts
 
 The workspace activity tabs are labelled Sales Tasks, Sales Email, Sales Notes and
 Sales Calls. CRM supplies its composer context, and the task composer and Universal
-Input's task mode show the Customer / Contact pill. The same members get empty
-Companies and Contacts rows in every task's Properties panel, desktop and phone
+Input's task mode show the Customer / Contact pill to people who can use CRM
+(`useCanUseCrm`). The same people get empty Companies and Contacts rows in every
+task's Properties panel, desktop and phone
 (`block-md/component/sidepanel/task-default-properties.ts`), so linking an
-existing task to a record needs no Add property.
+existing task to a record needs no Add property, which then doesn't offer them.
 The standard record task action still associates the task with its record.
 The registry and launcher never read this flag. With no supplied context, the
 standard composer opens immediately. Each opening snapshots its

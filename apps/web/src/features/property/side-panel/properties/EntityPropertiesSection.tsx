@@ -95,6 +95,11 @@ export interface EntityPropertiesSectionProps {
    * team has its own stage set.
    */
   hidePropertyDefinitionIds?: string[];
+  /**
+   * Definitions Add property doesn't offer because the panel always shows
+   * their rows, as it never offers Project or Start Date.
+   */
+  addPropertyHiddenDefinitionIds?: () => string[];
   /** Start Date and Due Date rows open one picker for both, each on its own end. */
   pairStartAndDue?: () => boolean;
 }
@@ -494,6 +499,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
       addProperty={addEntityProperty}
       removeProperty={removeEntityProperty}
       saveHandler={saveHandler}
+      selectorHiddenDefinitionIds={props.addPropertyHiddenDefinitionIds}
     >
       {props.renderSection
         ? props.renderSection(

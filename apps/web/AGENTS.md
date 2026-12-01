@@ -159,7 +159,11 @@ remote `enable-crm-member-access-changes` flag, never denial enforcement.
 Use `crmAccessAllowed` for navigation and create entry points, and
 `crmAccessAuthority.allowed` for record data and `CrmContext.canAccess`; pending
 or failed proofs keep entry points visible while workspace content shows its
-loading or retry state. Preserve the team-less join-team empty state. Exercise
+loading or retry state. Fields that link a task to CRM records (the task
+composer's Customer / Contact pill, a task's Companies and Contacts rows) use
+`useCanUseCrm` (`features/crm/can-use-crm.ts`): signed in, in a team with CRM,
+and access proven, so they stay hidden while a proof is pending or after it
+fails. Preserve the team-less join-team empty state. Exercise
 the real workspace and shell in `features/crm/browser-test/member-access`, with
 synthetic records and the privacy preview adapters, rather than duplicating its
 permission gate in the fixture.

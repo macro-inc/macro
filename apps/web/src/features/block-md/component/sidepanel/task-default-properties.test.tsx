@@ -1,5 +1,4 @@
 import { EntityPropertiesSection } from '@app/features/property/side-panel/properties';
-import type { usePropertiesContext } from '@property/context/PropertiesContext';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { EntityProperty, Property } from '@property/types';
 import {
@@ -12,20 +11,48 @@ import {
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
+  closePropertyEditor,
+  propertyEditorOpen,
+  propertyEditorState,
+} from '../../../property/editor/state/propertyEditor';
+import {
   TASK_CRM_PROPERTY_ORDER,
-  taskDefaultProperties,
+  useTaskDefaultProperties,
 } from './task-default-properties';
 
-type PropertiesContext = ReturnType<typeof usePropertiesContext>;
+type AccessState = 'pending' | 'allowed' | 'denied' | 'error';
+type TeamQuery = { isPending: boolean; data: unknown };
 const mocks = vi.hoisted(() => ({
-  context: undefined as unknown as PropertiesContext,
-  crmAccess: (() => true) as () => boolean,
+  access: (() => 'allowed') as () => string,
+  signedIn: (() => true) as () => boolean,
+  team: (() => ({ isPending: true, data: undefined })) as () => {
+    isPending: boolean;
+    data: unknown;
+  },
   properties: (() => []) as () => Property[],
   save: vi.fn(),
 }));
 
 vi.mock('@service-storage/crm-access-authority', () => ({
-  crmAccessAllowed: () => mocks.crmAccess(),
+  crmAccessAuthority: {
+    allowed: () => mocks.access() === 'allowed',
+    state: () => mocks.access(),
+  },
+  crmAccessAllowed: () => mocks.access() !== 'denied',
+}));
+vi.mock('@queries/team/teams', () => ({
+  useCurrentTeamQuery: () => ({
+    get isPending() {
+      return mocks.team().isPending;
+    },
+    get data() {
+      return mocks.team().data;
+    },
+  }),
+}));
+vi.mock('@core/context/user', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/context/user')>()),
+  useIsAuthenticated: () => () => mocks.signedIn(),
 }));
 vi.mock('@components/app/side-panel/SidePanel', () => ({
   SidePanel: {
@@ -47,15 +74,6 @@ vi.mock('@core/util/useSplitNavigationHandler', () => ({
 vi.mock('@property/component/modal', () => ({ Modals: () => null }));
 vi.mock('@property/component/propertyValue/PropertyValueIcon', () => ({
   PropertyValueIcon: () => null,
-}));
-vi.mock('@property/context/PropertiesContext', () => ({
-  PropertiesProvider: (
-    props: PropertiesContext & { children: JSX.Element }
-  ) => {
-    mocks.context = props;
-    return props.children;
-  },
-  usePropertiesContext: () => mocks.context,
 }));
 vi.mock('@property/editor/hooks/useAllProperties', () => ({
   useAllProperties: () => () => [],
@@ -149,19 +167,32 @@ vi.mock('@property', async () => {
   };
 });
 
-function renderTaskPanel(signedIn = true) {
-  render(() => (
+function teamQuery(crmEnabled: boolean): TeamQuery {
+  return {
+    isPending: false,
+    data: { team: { id: 'team-1', crm_enabled: crmEnabled }, members: [] },
+  };
+}
+
+function TaskPanel() {
+  const defaults = useTaskDefaultProperties(() => false);
+  return (
     <EntityPropertiesSection
       entityId="task-1"
       entityType="TASK"
       canEdit
       showTags={false}
-      defaultProperties={() =>
-        taskDefaultProperties({ withStartDate: false, signedIn })
+      defaultProperties={defaults}
+      addPropertyHiddenDefinitionIds={() =>
+        defaults().map((property) => property.propertyDefinitionId)
       }
       pinnedPropertyDefinitionOrder={TASK_CRM_PROPERTY_ORDER}
     />
-  ));
+  );
+}
+
+function renderTaskPanel() {
+  render(() => <TaskPanel />);
 }
 
 function collection(
@@ -189,33 +220,109 @@ function rowNames() {
     .map((group) => group.getAttribute('aria-label'));
 }
 
+function expectNoCrmRows() {
+  expect(screen.getByText('Project')).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'Companies' })).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Contacts' })).toBeNull();
+}
+
 beforeEach(() => {
-  mocks.crmAccess = () => true;
+  mocks.access = () => 'allowed';
+  mocks.signedIn = () => true;
+  mocks.team = () => teamQuery(true);
   mocks.properties = () => [];
   mocks.save.mockReset().mockResolvedValue(undefined);
 });
-afterEach(cleanup);
-
-it('shows no Companies or Contacts rows to a member without CRM access, and shows them once access is granted', () => {
-  const [crmAccess, setCrmAccess] = createSignal(false);
-  mocks.crmAccess = crmAccess;
-  renderTaskPanel();
-
-  expect(screen.getByText('Project')).toBeTruthy();
-  expect(screen.queryByRole('group', { name: 'Companies' })).toBeNull();
-  expect(screen.queryByRole('group', { name: 'Contacts' })).toBeNull();
-
-  setCrmAccess(true);
-  expect(screen.getByRole('group', { name: 'Companies' })).toBeTruthy();
-  expect(screen.getByRole('group', { name: 'Contacts' })).toBeTruthy();
+afterEach(() => {
+  closePropertyEditor();
+  cleanup();
 });
 
-it('shows no Companies or Contacts rows to a signed-out viewer', () => {
-  renderTaskPanel(false);
+it.each([
+  {
+    viewer: 'a person in no team',
+    setup: () => {
+      mocks.team = () => ({ isPending: false, data: null });
+    },
+  },
+  {
+    viewer: 'a member of a team without CRM',
+    setup: () => {
+      mocks.team = () => teamQuery(false);
+    },
+  },
+  {
+    viewer: 'a member whose CRM access is still being checked',
+    setup: () => {
+      mocks.access = () => 'pending';
+    },
+  },
+  {
+    viewer: 'a member whose CRM access check failed',
+    setup: () => {
+      mocks.access = () => 'error';
+    },
+  },
+  {
+    viewer: 'a member denied CRM access',
+    setup: () => {
+      mocks.access = () => 'denied';
+    },
+  },
+  {
+    viewer: 'a signed-out viewer',
+    setup: () => {
+      mocks.signedIn = () => false;
+      mocks.access = () => 'pending';
+      mocks.team = () => ({ isPending: true, data: undefined });
+    },
+  },
+])('shows no Companies or Contacts rows to $viewer', ({ setup }) => {
+  setup();
+  renderTaskPanel();
 
-  expect(screen.getByText('Project')).toBeTruthy();
-  expect(screen.queryByRole('group', { name: 'Companies' })).toBeNull();
-  expect(screen.queryByRole('group', { name: 'Contacts' })).toBeNull();
+  expectNoCrmRows();
+});
+
+it('shows the Companies and Contacts rows once CRM access is proven', () => {
+  const [access, setAccess] = createSignal<AccessState>('pending');
+  mocks.access = access;
+  renderTaskPanel();
+  expectNoCrmRows();
+
+  setAccess('allowed');
+  expect(screen.getByRole('group', { name: 'Companies' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Contacts' })).toBeTruthy();
+
+  setAccess('denied');
+  expectNoCrmRows();
+});
+
+it('leaves Companies and Contacts out of Add property on a task that shows their rows', async () => {
+  renderTaskPanel();
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+
+  expect(propertyEditorOpen()).toBe(true);
+  expect(propertyEditorState.hiddenDefinitionIds).toEqual(
+    expect.arrayContaining([
+      SYSTEM_PROPERTY_IDS.COMPANIES,
+      SYSTEM_PROPERTY_IDS.CONTACTS,
+    ])
+  );
+});
+
+it('still offers Companies and Contacts in Add property when the task shows no rows for them', async () => {
+  mocks.access = () => 'pending';
+  renderTaskPanel();
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+
+  expect(propertyEditorOpen()).toBe(true);
+  const hidden = propertyEditorState.hiddenDefinitionIds ?? [];
+  expect(hidden).toContain(SYSTEM_PROPERTY_IDS.PROJECT);
+  expect(hidden).not.toContain(SYSTEM_PROPERTY_IDS.COMPANIES);
+  expect(hidden).not.toContain(SYSTEM_PROPERTY_IDS.CONTACTS);
 });
 
 it('shows empty Companies and Contacts rows that cannot be removed before they hold a value', () => {

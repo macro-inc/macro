@@ -233,14 +233,17 @@ No due date, or No project with the shared empty-value icons; custom fields show
 Not set. Click the empty value to open its existing picker or inline editor.
 The Properties panel also uses 16px Project icons on touch, for both assigned
 and empty values, without changing desktop sizes.
-Members with CRM access (those who get the composer's **Customer / Contact**
-pill) also see **Companies** and **Contacts** on every task, on desktop and in
-the phone sheet, empty until set: each row's **Add** opens its company or
-contact picker, and the first pick saves the property. They are the first list
-rows, above Subtasks, Depends On and Relevant Docs, and offer no remove action
-until they hold a value; removing a set row brings the empty row back. Neither
-is pinned below the title by default. Signed-out viewers and members denied CRM
-access get neither empty row; a value already set still shows, like any other
+People who can use CRM (signed in, in a team with CRM, with access proven: the
+people who get the composer's **Customer / Contact** pill) also see
+**Companies** and **Contacts** on every task, on desktop and in the phone sheet,
+empty until set: each row's **Add** opens its company or contact picker, and the
+first pick saves the property. They are the first list rows, above Subtasks,
+Depends On and Relevant Docs, and offer no remove action until they hold a
+value; removing a set row brings the empty row back. Neither is pinned below
+the title by default, and the panel's **Add property** doesn't offer them.
+Signed-out viewers, people in no team, and members whose access is denied,
+still being checked, or failed to check get neither empty row (the rows appear
+once the check proves access); a value already set still shows, like any other
 property.
 Enter activates a pill or any other document control holding focus, including one
 that gets focus back when its picker or menu closes, however it closed. After a
@@ -1270,7 +1273,8 @@ Without a preset, the standard property row and draft are used. The shared
 composer's only flag gate is the Customer / Contact pill below. Create-menu actions, shortcuts, and pane buttons
 capture the provider during setup and read the preset when invoked.
 
-Every opening of the
+For people who can use CRM (signed in, in a team with CRM, with access proven;
+not while the check is pending or after it fails), every opening of the
 composer, and Universal Input's task mode, shows one **Customer / Contact** pill, a single-choice picker of companies
 and contacts that writes the Companies and Contacts properties. Picking a company
 leaves the contact unset; picking a contact also sets its company, and the pill
