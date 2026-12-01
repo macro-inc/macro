@@ -11,6 +11,7 @@ export const bucketNames: readonly Bucket[] = [
   'private',
   'run',
   'log',
+  'jobs',
 ];
 
 /** What each bucket is for, for whoever asks where something goes. */
@@ -20,6 +21,7 @@ export const what: Readonly<Record<Bucket, string>> = {
     'People, their messages, mail, screenshots, profiles. Stays on this machine.',
   run: 'Volatile: locks, cursors, flags, per-run records. Safe to delete when nothing is running.',
   log: 'Logs and recordings. Pruned by the prune capability.',
+  jobs: "The library's job digests: one file per job you hand yourself. Written only by the later capability.",
 };
 
 const isBucket = (name: string): name is Bucket => name in buckets;

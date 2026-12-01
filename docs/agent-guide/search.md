@@ -18,6 +18,11 @@ sends the text as typed, which the search service still parses. A tag or a
 Command K category opens Search on that filter. The rest of this section
 describes the flag on.
 
+Whether or not typed search is on, the field's x clears it and leaves the
+cursor in it, and going Back to a search restores the field as it was, @mention
+pills included. In this field, find in a channel and Command K's **Search
+for**, `;` types a semicolon: the field offers people but no snippets menu.
+
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
@@ -46,8 +51,24 @@ results and its Escape, which closes the rows rather than the menu; in find in
 a channel the rows keep the arrows and the find bar steps matches only once
 they are closed. As in Mail, a plain word
 offers the filter it stands for first (`tasks` gives `type:task`, also `email`,
-`docs`, `unread`), and a word of three letters or more that starts a person's
-name offers `from:` and `assignee:` them; Enter alone still searches the words.
+`docs`, `unread`), and a name typed at the end (up to three words, the last of
+three letters or more, digits allowed) offers `from:` and `assignee:` for
+everyone it names, whole names first and then in the people source's order; a
+picked row writes over the whole name, and Enter alone still searches the
+words. Mail's field reads names the same way
+(`components/view-shell/trailing-name.ts`); no name is read inside an open
+phrase quote, or from a last word without a letter.
+After `assignee:`, `author:` or `from:`, the words that follow go on with the
+value while they still start words of someone's name (`assignee:Pine Martin`)
+and are search words once they don't (`assignee:pine budget`); a whole `me`
+never goes on. Enter and Tab take the top person row for such a value, as for
+any operator still being typed. A finished
+operator offers nothing, whatever its case (`TYPE:DOC`). Channels or DMs of
+one name are told apart by their other members, or their team; in the Search
+view a pick binds `in:#` to that one channel (a later pick for the same token
+replaces it), and the rows stay listed when the name is typed whole. Command
+K's **Search for** and phone Search write the name, which searches all of
+them, and close the rows once it is typed whole.
 Hovering the info button beside the `Search` title lists eight operators with
 what each finds, and pressing it (or `All search operators`) opens the docs'
 `#search-operators` section; on touch, the empty bottom field has an info
@@ -58,7 +79,9 @@ joined to the feed's query as its own any-of tag filter. A sender or an
 `in:` name alone goes to the service, which searches the mail it reaches
 (`from:me`, `in:travel`); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
-(`searchServiceText`). A sender beside `type:channel` or `in:#` with no word
+(`searchServiceText`). A name that is one of Mail's views is that view first:
+`in:inbox` stays Mail's Inbox beside a channel named Inbox, which `in:#Inbox`
+names, and the suggestions offer. A sender beside `type:channel` or `in:#` with no word
 waits for one. A minus before a word or quoted phrase
 (`budget -draft`) leaves out every result holding it, the name matches below
 included; minus words alone wait for a word, as an operator still being typed

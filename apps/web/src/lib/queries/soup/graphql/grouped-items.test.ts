@@ -37,6 +37,8 @@ vi.mock('../grouped/mail-date-groups', () => ({
 }));
 vi.mock('../transform-utils', () => ({ mapSoupPageToEntityList: vi.fn() }));
 
+import type { UrqlQueryRefetchOptions } from '@app/lib/urql-solid';
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { createGraphqlGroupedSoupAstItemsQuery } from './grouped-items';
@@ -55,6 +57,9 @@ function fixture(emailView: 'inbox' | 'drafts' | 'all' = 'drafts') {
   const network = { entities: [{ id: 'server-draft' }] };
   const [optimistic, setOptimistic] = createSignal(true);
   const [revision, setRevision] = createSignal('1');
+  const refetch = vi.fn<(options?: UrqlQueryRefetchOptions) => Promise<void>>(
+    async () => {}
+  );
   let onResult!: (result: OperationResult) => void;
   mocks.local.mockReturnValue({
     data: () => local,
@@ -75,6 +80,7 @@ function fixture(emailView: 'inbox' | 'drafts' | 'all' = 'drafts') {
           data: network,
         }),
         error: undefined,
+        refetch,
       };
     }
   );
@@ -93,16 +99,49 @@ function fixture(emailView: 'inbox' | 'drafts' | 'all' = 'drafts') {
     ...root,
     local,
     network,
+    refetch,
     setOptimistic,
     setRevision,
     publish(persistence: Promise<string | undefined>) {
       onResult({
+        operation: { context: {} },
         data: { user: { id: 'viewer', groupSoup: { bins: [] } } },
         metadata: { source: 'live-network', persistence },
       } as unknown as OperationResult);
     },
   };
 }
+
+it('scopes the recovery trace to the grouped reread', async () => {
+  const f = fixture();
+  const entered = vi.fn();
+  const trace = {
+    run<T>(work: () => T): T {
+      entered();
+      return work();
+    },
+  };
+  const request = Promise.withResolvers<void>();
+  f.refetch.mockReturnValueOnce(request.promise);
+  try {
+    const refresh = f.query.refresh(trace);
+    expect(f.refetch.mock.calls[0]?.[0]).toMatchObject({
+      requestPolicy: 'network-only',
+      throwOnError: true,
+    });
+    const context =
+      f.refetch.mock.calls[0]?.[0]?.context?.[TRACE_PARENT_CONTEXT_KEY];
+    context?.run(() => {});
+    context?.run(() => {});
+    expect(entered).toHaveBeenCalledTimes(2);
+    request.resolve();
+    await refresh;
+    context?.run(() => {});
+    expect(entered).toHaveBeenCalledTimes(2);
+  } finally {
+    f.dispose();
+  }
+});
 
 describe('grouped Mail cache acknowledgement', () => {
   it('retains pending drafts through network persistence, then accepts the settled server page', async () => {
