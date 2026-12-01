@@ -7,16 +7,19 @@
 #
 #   nix run .#backfill-alb -- [--hours N] [--service NAME] [--url PUSH_URL]
 #
-# --hours: how far back from the newest finished bucket (default 696, 29
-#   days; Mimir accepts samples up to its 30-day out-of-order window old).
+# --hours: how far back from half an hour ago (default 696, 29 days; Mimir
+#   accepts samples up to its 30-day out-of-order window old).
 # --service: one service (as in slo/objectives.nix) instead of all.
-# --url: a Prometheus remote-write URL; by default a port-forward to the
+# --url: a Mimir remote-write URL ending in /api/v1/push; its query API is
+#   read under /prometheus next to it. By default a port-forward to the
 #   cluster's Mimir (kubectl context `observability`).
 #
 # Needs AWS credentials that can call cloudwatch:GetMetricData in us-east-1.
-# It writes exactly what the Alloy writes (same names, labels, timestamps), so
-# a bucket already there is left as it is; Mimir counts a bucket whose value
-# changed since as a duplicate and keeps the first.
+# It writes what the Alloy writes (same names, labels, timestamps), and only
+# the buckets Mimir doesn't have: Mimir would take a second, different value
+# for an old bucket and refuse one for a series' newest. Samples older than
+# 13 hours are invisible to queries until Mimir uploads them (up to about three
+# hours), so don't run it twice for the same period within that time.
 hours=696
 only=""
 url=""
@@ -31,24 +34,30 @@ done
 
 spec="$ALB_SERIES"
 bucket=$(jq -r .bucket "$spec")
+job=$(jq -r .job "$spec")
 work=$(mktemp -d)
 trap 'rm -rf "$work"; [ -n "${forward:-}" ] && kill "$forward" 2>/dev/null' EXIT
 
 if [ -z "$url" ]; then
-  port=18080
-  kubectl --context observability -n observability port-forward svc/mimir "$port:8080" >"$work/forward.log" 2>&1 &
+  # A free local port on 127.0.0.1 only, so nothing else listening there can
+  # take the writes.
+  kubectl --context observability -n observability port-forward --address 127.0.0.1 svc/mimir :8080 >"$work/forward.log" 2>&1 &
   forward=$!
-  until grep -q "Forwarding from" "$work/forward.log"; do
+  until port=$(grep -oE '^Forwarding from 127\.0\.0\.1:[0-9]+' "$work/forward.log" | grep -oE '[0-9]+$'); do
     kill -0 "$forward" 2>/dev/null || { cat "$work/forward.log" >&2; exit 1; }
     sleep 1
   done
   url="http://127.0.0.1:$port/api/v1/push"
 fi
+case "$url" in
+  */api/v1/push) query="${url%/api/v1/push}/prometheus/api/v1/query" ;;
+  *) echo "--url must end in /api/v1/push" >&2; exit 2 ;;
+esac
 
-# The newest bucket the Alloy has read: the one that ended `bucket` seconds
-# before the current bucket began.
+# Up to half an hour ago, well behind the buckets the Alloy is writing (it
+# reads each one five to ten minutes after it ends), so the two never race.
 now=$(date +%s)
-end=$(( now / bucket * bucket - bucket ))
+end=$(( now / bucket * bucket - 1800 ))
 start=$(( end - hours * 3600 ))
 iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
 echo "backfilling $(iso "$start") to $(iso "$end") into $url"
@@ -80,19 +89,36 @@ jq -c '.services[]' "$spec" | while read -r service; do
     --start-time "$(iso "$start")" --end-time "$(iso "$end")" \
     --metric-data-queries "file://$work/queries.json" \
     --output json >"$work/data.json"
+  # Every page of every query must be complete: a missing 5xx page would
+  # read as an available service.
+  if ! jq -e '[.MetricDataResults[].StatusCode] | all(. == "Complete")' "$work/data.json" >/dev/null; then
+    echo "$name: CloudWatch returned incomplete data:" >&2
+    jq -c '.MetricDataResults[] | select(.StatusCode != "Complete") | {Id, StatusCode, Messages}' "$work/data.json" >&2
+    exit 1
+  fi
 
-  # Prometheus text format, one family after another, each sample with its
-  # bucket's start in milliseconds.
-  jq -r --slurpfile spec "$spec" --argjson s "$service" '
+  # The buckets Mimir already has, as "<name>/<timestamp ms>".
+  selector="service=\"$name\",target_group=\"$(jq -r .targetGroup <<<"$service")\",load_balancer=\"$(jq -r .loadBalancer <<<"$service")\",job=\"$job\""
+  curl -sfG "$query" \
+    --data-urlencode "query={__name__=~\"alb_target_.+\",$selector}[$((end - start))s]" \
+    --data-urlencode "time=$((end - 1))" |
+    jq '[.data.result[] | .metric.__name__ as $n | .values[] | "\($n)/\(.[0] * 1000 | round)"] | map({(.): true}) | add // {}' >"$work/existing.json"
+
+  # Prometheus text format, each sample with its bucket's start in
+  # milliseconds, without the buckets Mimir has.
+  jq -r --slurpfile spec "$spec" --slurpfile existing "$work/existing.json" --argjson s "$service" '
     ($spec[0].series) as $series
     | ("service=\"\($s.service)\",target_group=\"\($s.targetGroup)\",load_balancer=\"\($s.loadBalancer)\"") as $labels
     | .MetricDataResults
-    | group_by(.Id)[]
-    | map(. as $r | [$r.Timestamps, $r.Values] | transpose[] | {id: $r.Id, t: .[0], v: .[1]})
+    | map(. as $r | [$r.Timestamps, $r.Values] | transpose[]
+        | {name: $series[$r.Id].name, within: ($r.Id == "within"), t: (.[0] | sub("\\+00:00$"; "Z") | fromdateiso8601 * 1000), v: .[1]})
     | .[]
-    | "\($series[.id].name){\($labels)\(if .id == "within" then ",le=\"\($s.le)\"" else "" end)} \(.v) \(.t | sub("\\+00:00$"; "Z") | fromdateiso8601 * 1000)"
+    | select($existing[0]["\(.name)/\(.t)"] | not)
+    | "\(.name){\($labels)\(if .within then ",le=\"\($s.le)\"" else "" end)} \(.v) \(.t)"
   ' "$work/data.json" >"$work/samples.prom"
 
-  echo "$name: $(wc -l <"$work/samples.prom") samples"
-  promtool push metrics --label "job=$(jq -r .job "$spec")" "$url" "$work/samples.prom" >/dev/null
+  echo "$name: $(wc -l <"$work/samples.prom") samples, $(jq length "$work/existing.json") already there"
+  if [ -s "$work/samples.prom" ]; then
+    promtool push metrics --label "job=$job" "$url" "$work/samples.prom" >/dev/null
+  fi
 done

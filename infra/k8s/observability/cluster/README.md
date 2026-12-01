@@ -280,11 +280,11 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
 
 ## CloudWatch metrics
 
-The SLO and on-call dashboards read prod's load balancer counts per target
+The SLO and on-call dashboards need prod's load balancer counts per target
 group: requests, target 5xx, responses and responses within each service's
 latency bound. Asking CloudWatch for them on every view took about 225
 GetMetricData calculations a load, so `modules/cloudwatch-metrics/` copies
-them into Mimir once, and the dashboards sum them there:
+them into Mimir once, for the dashboards to sum there:
 
 ```
 CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-metrics (Alloy) ── remote write ──▶ Mimir
@@ -305,9 +305,15 @@ CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-me
   29 days) through Mimir's 30-day out-of-order window. Run it after a service
   is added, a target group moves or a latency bound changes, or to fill a gap.
   It needs AWS credentials that read CloudWatch in us-east-1 and the `observability`
-  kube context. A bucket Mimir already has keeps its first value. Samples
-  older than 13 hours show in queries once Mimir has cut and uploaded them, up to
-  about three hours later.
+  kube context. It writes only the buckets Mimir doesn't have, up to half an
+  hour ago: Mimir would take a second, different value for an old bucket and
+  refuse one for a series' newest. Samples older than 13 hours show in queries,
+  and count as already there, once Mimir has cut and uploaded them, up to about
+  three hours later: don't run it twice for the same period within that time.
+- CloudWatch lists a metric up to 15 minutes after its first datapoint, and
+  drops it after two weeks without one. A target group's first 5xx in two weeks
+  can be missing from Mimir for its first 10 to 15 minutes; the backfill
+  restores them.
 - The alert rules still read CloudWatch (`slo/default.nix`, `rule`).
 - Cost: about 70 metrics a scrape, $12 a month of GetMetricData.
 

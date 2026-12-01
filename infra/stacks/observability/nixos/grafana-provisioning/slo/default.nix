@@ -209,29 +209,6 @@ let
     bounds = lib.unique (map (service: service.latency.seconds) objectives.services);
   };
 
-  # An SLI's two sums over `range` (a PromQL duration or a Grafana variable)
-  # from albMetrics: `bad` (availability) or `good` (latency), and `total`.
-  # No 5xx (or no fast response) in the range is no series, so zero.
-  albSums =
-    service: kind: range:
-    let
-      sum =
-        series: extra:
-        ''sum(sum_over_time(${
-          albMetrics.series.${series}.name
-        }{service="${service.service}"${extra}}[${range}]))'';
-    in
-    if kind == "availability" then
-      {
-        bad = "(${sum "errors" ""} or vector(0))";
-        total = sum "requests" "";
-      }
-    else
-      {
-        good = "(${sum "within" '',le="${secondsText service.latency.seconds}"''} or vector(0))";
-        total = sum "responses" "";
-      };
-
   # ---- Spans (Mimir) ----------------------------------------------------------
 
   # Server spans of HTTP requests: those with a status code.
@@ -554,7 +531,6 @@ in
     albCounts
     albPeriod
     albMetrics
-    albSums
     spanCounts
     spanLatency
     groups
