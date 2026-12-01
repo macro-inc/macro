@@ -858,26 +858,20 @@ fn check_request_team(
 /// [`pipeline_blueprint`] for an import request: the pipeline takes the
 /// request's reserved id, the import's `stages` in place of the team's, and
 /// its `fields`, so the whole pipeline is made in one transaction, which also
-/// stamps the request's receipt.
+/// stamps the request's receipt (`import`, whose reserved record id the
+/// pipeline takes).
 pub(crate) fn import_blueprint(
     team_id: Uuid,
     creator: MacroUserIdStr<'static>,
     input: CreatePipeline,
     stages: Vec<String>,
     fields: Vec<ProvisionedColumn>,
-    request: ImportRequest,
-    record_id: Uuid,
-    member: Option<String>,
+    import: ImportMark,
 ) -> PipelineBlueprint {
     let mut blueprint = pipeline_blueprint(team_id, creator, input, stages);
-    blueprint.id = record_id;
+    blueprint.id = import.record_id;
     blueprint.database.columns.extend(fields);
-    blueprint.import = Some(ImportMark {
-        request,
-        record_id,
-        completed: true,
-        member,
-    });
+    blueprint.import = Some(import);
     blueprint
 }
 
@@ -1296,9 +1290,12 @@ where
                 CreatePipeline { name, ..input },
                 stages,
                 fields,
-                request,
-                receipt.record_id,
-                team.member_user().map(str::to_owned),
+                ImportMark {
+                    request,
+                    record_id: receipt.record_id,
+                    completed: true,
+                    member: team.member_user().map(str::to_owned),
+                },
             );
             let refusal = match self.repo.create(&blueprint).await {
                 Ok(PipelineCreated::Created) => None,

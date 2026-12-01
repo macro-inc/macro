@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::import_requests::{ImportRecordKind, ImportRequest};
+use crate::domain::import_requests::{ImportMark, ImportRecordKind, ImportRequest};
 use crate::domain::pipelines::{
     CreatePipeline, ImportRefusal, PipelineCreated, PipelineRepo, import_blueprint,
 };
@@ -70,9 +70,12 @@ async fn a_stale_import_writer_does_not_remake_a_removed_pipeline(pool: PgPool) 
             },
             vec!["Open".into()],
             Vec::new(),
-            request,
-            reservation.record_id,
-            None,
+            ImportMark {
+                request,
+                record_id: reservation.record_id,
+                completed: true,
+                member: None,
+            },
         )
     };
     assert_eq!(
