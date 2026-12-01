@@ -32,17 +32,35 @@ import { MergePullRequestButton } from './MergePullRequestButton';
 const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   failure: vi.fn(),
+  account: { userId: 'viewer', session: 1 },
+  beforeMutation: vi.fn(),
 }));
 
 vi.mock('@queries/auth/account-scope', () => ({
-  currentQueryAccount: () => ({ userId: 'viewer', session: 1 }),
+  currentQueryAccount: () => mocks.account,
   isCurrentQueryAccount: (captured: { userId: string; session: number }) =>
-    captured.userId === 'viewer' && captured.session === 1,
+    captured?.userId === mocks.account.userId &&
+    captured.session === mocks.account.session,
+  assertQueryAccount: (captured: { userId: string; session: number }) => {
+    if (
+      captured?.userId !== mocks.account.userId ||
+      captured.session !== mocks.account.session
+    )
+      throw new Error('Query account changed');
+  },
+  mutationQueryAccount: (context: { meta?: { queryAccount?: unknown } }) =>
+    context.meta?.queryAccount,
+}));
+vi.mock('@queries/auth/use-query-account', () => ({
+  useQueryAccount: () => () => mocks.account,
 }));
 vi.mock('@queries/client', async () => {
-  const { QueryClient } = await import('@tanstack/solid-query');
+  const { MutationCache, QueryClient } = await import('@tanstack/solid-query');
   return {
     queryClient: new QueryClient({
+      mutationCache: new MutationCache({
+        onMutate: () => mocks.beforeMutation(),
+      }),
       defaultOptions: { queries: { retry: false } },
     }),
   };
@@ -98,6 +116,7 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   vi.clearAllMocks();
+  mocks.account = { userId: 'viewer', session: 1 };
   vi.useRealTimers();
 });
 
@@ -314,6 +333,172 @@ describe('MergePullRequestButton', () => {
     expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { userId: 'other-viewer', session: 1 },
+    { userId: 'viewer', session: 2 },
+  ])(
+    'does not dispatch a confirmed merge after account changes to %j',
+    async (next) => {
+      let confirm!: (value: boolean) => void;
+      const confirmation = new Promise<boolean>((resolve) => {
+        confirm = resolve;
+      });
+      vi.mocked(confirmDialog).mockReturnValue(confirmation);
+      renderButton({ status: 'open' });
+
+      fireEvent.click(screen.getByRole('button'));
+      expect(confirmDialog).toHaveBeenCalledOnce();
+      mocks.account = next;
+      confirm(true);
+      await confirmation;
+
+      expect(queryClient.isMutating()).toBe(0);
+      expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+      expect(mocks.success).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['dispatch', 'publish'])(
+    'fences automatic merge during %s after an account change',
+    async (phase) => {
+      let announce!: () => void;
+      let release!: () => void;
+      const started = new Promise<void>((resolve) => {
+        announce = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const snapshot: GithubPullRequestMergeOptions = {
+        allowedMergeMethods: ['squash'],
+        defaultMergeMethod: 'squash',
+        autoMergeAllowed: true,
+        autoMerge: { mergeMethod: 'squash', enabledByLogin: null },
+        mergeQueue: { required: false, mergeMethod: null, entry: null },
+        viewerCanEnableAutoMerge: false,
+        viewerCanDisableAutoMerge: true,
+      };
+      vi.mocked(
+        authServiceClient.setGithubPullRequestAutoMerge
+      ).mockResolvedValue(ok(snapshot));
+      mocks.beforeMutation.mockImplementationOnce(async () => {
+        if (phase === 'dispatch') {
+          announce();
+          await gate;
+        }
+      });
+      const originalCancel = queryClient.cancelQueries.bind(queryClient);
+      let cancellations = 0;
+      const cancel = vi
+        .spyOn(queryClient, 'cancelQueries')
+        .mockImplementation(async (...args) => {
+          await originalCancel(...args);
+          cancellations += 1;
+          if (phase === 'publish' && cancellations === 2) {
+            announce();
+            await gate;
+          }
+        });
+      const { mutation, dispose } = createRoot((dispose) => ({
+        mutation: useSetGithubPullRequestAutoMergeMutation(),
+        dispose,
+      }));
+      const options = prMergeOptionsQueryOptions('auto-account', target);
+      try {
+        const work = mutation
+          .mutateAsync({
+            id: 'auto-account',
+            request: { ...target, enabled: true },
+            traceContext: Telemetry.captureContext(),
+          })
+          .then(
+            () => 'resolved',
+            () => 'rejected'
+          );
+        await started;
+        mocks.account = { userId: 'other-viewer', session: 2 };
+        queryClient.clear();
+        release();
+        expect(await work).toBe(phase === 'dispatch' ? 'rejected' : 'resolved');
+        expect(
+          authServiceClient.setGithubPullRequestAutoMerge
+        ).toHaveBeenCalledTimes(phase === 'dispatch' ? 0 : 1);
+        expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
+      } finally {
+        release();
+        cancel.mockRestore();
+        dispose();
+      }
+    }
+  );
+
+  it('fences a merge when the account changes during TanStack mutation startup', async () => {
+    let started!: () => void;
+    let release!: () => void;
+    const startup = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.beforeMutation.mockImplementation(async () => {
+      started();
+      await gate;
+    });
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    renderButton({ status: 'open' });
+
+    fireEvent.click(screen.getByRole('button'));
+    try {
+      await startup;
+      expect(queryClient.isMutating()).toBe(1);
+      mocks.account = { userId: 'other-viewer', session: 1 };
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+    expect(mocks.failure).not.toHaveBeenCalled();
+    expect(mocks.success).not.toHaveBeenCalled();
+  });
+
+  it('does not publish a merge outcome after the account changes in flight', async () => {
+    let started!: () => void;
+    let release!: () => void;
+    const dispatched = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(authServiceClient.mergeGithubPullRequest).mockImplementation(
+      async () => {
+        started();
+        await gate;
+        return ok({
+          sha: 'abc123',
+          message: 'Pull Request successfully merged',
+        });
+      }
+    );
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    const onMerged = vi.fn();
+    renderButton({ status: 'open', onMerged });
+
+    fireEvent.click(screen.getByRole('button'));
+    try {
+      await dispatched;
+      mocks.account = { userId: 'other-viewer', session: 1 };
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    expect(mocks.success).not.toHaveBeenCalled();
+    expect(onMerged).not.toHaveBeenCalled();
+  });
+
   it('retries unknown mergeability three times and resets the budget on invalidation', async () => {
     vi.useFakeTimers();
     vi.mocked(
@@ -332,6 +517,7 @@ describe('MergePullRequestButton', () => {
         authServiceClient.getGithubPullRequestMergeability
       ).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(9_000);
+
       expect(
         authServiceClient.getGithubPullRequestMergeability
       ).toHaveBeenCalledTimes(4);
