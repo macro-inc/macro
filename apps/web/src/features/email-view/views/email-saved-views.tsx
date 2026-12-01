@@ -3,8 +3,10 @@ import { createTagFacetContext } from '@app/features/soup';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import BookmarkIcon from '@phosphor/bookmark-simple.svg';
@@ -562,6 +564,7 @@ function EmailSavedViewRows(props: {
   draggable?: boolean;
 }) {
   const { savedViewsList, savedViewCreation } = useEmailView();
+  const panel = useSplitPanel();
   const create = useCreateEmailSavedView(props.dialogOwner ?? getOwner());
   const owner = props.dialogOwner ?? getOwner();
   const order = createEmailSavedViewOrder();
@@ -671,7 +674,17 @@ function EmailSavedViewRows(props: {
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => run(() => create({ fromCurrent: false }))}
+                onClick={() =>
+                  run(() => {
+                    // This empty state goes as the draft it starts appears,
+                    // and with it the focus the Save view dialog hands back
+                    // on closing, which would leave Mail's keys off. The
+                    // split takes focus first, so the dialog returns it there.
+                    if (!isTouchDevice())
+                      panel?.panelRef()?.focus({ preventScroll: true });
+                    create({ fromCurrent: false });
+                  })
+                }
               >
                 <PlusIcon class="size-3.5" />
                 {t('viewMenus.createSavedView')}

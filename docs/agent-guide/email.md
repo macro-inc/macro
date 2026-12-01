@@ -107,7 +107,8 @@ hands the keyboard to the view; a search shows no tabs, so `Tab` and `1`–`3`
 switch them again once it closes. `j`/`k`, `e` and `Cmd+K` keep working after
 a click on Saved views' `+` or Create view, and after the Save view or routine
 suggestions dialog closes, which hands focus back to the button that opened
-it; `Enter` on a focused button presses it.
+it, or to Mail's split when the empty list's Create view has gone; `Enter` on
+a focused button presses it.
 Calendar mail
 remains available through
 the calendar filter and existing Calendar route. Touch shows the same Inbox

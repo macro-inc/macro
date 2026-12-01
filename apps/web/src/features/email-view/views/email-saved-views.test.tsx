@@ -13,7 +13,18 @@ import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EmailSavedViewsSection } from './email-saved-views';
 
+const mocks = vi.hoisted(() => ({
+  split: undefined as HTMLElement | undefined,
+  focusAtStart: undefined as Element | null | undefined,
+}));
+
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
+vi.mock('@components/app/split-layout/layoutUtils', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@components/app/split-layout/layoutUtils')
+  >()),
+  useSplitPanel: () => ({ panelRef: () => mocks.split }),
+}));
 vi.mock('@app/components/view-shell', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/components/view-shell')>()),
   useViewShell: () => ({ aside: { isSheet: () => false } }),
@@ -35,9 +46,15 @@ vi.mock(
   }
 );
 // A viewer with no saved views yet: the section's header has its "+" and
-// the empty list its Create view.
+// the empty list its Create view. Starting a view records where focus is as
+// the Save view dialog opens, which is where it hands focus back on closing.
 vi.mock('../email-view-context', () => ({
   useEmailView: () => ({
+    savedViews: { revision: () => 0 },
+    inboxOptions: () => [],
+    startSavedView: () => {
+      mocks.focusAtStart = document.activeElement;
+    },
     savedViewsEnabled: () => true,
     savedViewsList: {
       items: () => [],
@@ -67,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setActiveScope('global');
+  mocks.focusAtStart = undefined;
   vi.unstubAllGlobals();
 });
 
@@ -92,7 +110,13 @@ function Harness(props: { onMove: () => void }) {
     },
   });
   return (
-    <div ref={attachSplit} tabIndex={-1}>
+    <div
+      ref={(element) => {
+        mocks.split = element;
+        attachSplit(element);
+      }}
+      tabIndex={-1}
+    >
       <EmailSavedViewsSection />
     </div>
   );
@@ -112,3 +136,18 @@ it.each(['New saved view', 'Create view'])(
     expect(onMove).toHaveBeenCalledTimes(1);
   }
 );
+
+// The empty list's Create view goes as the draft it starts appears, so the
+// focus the Save view dialog hands back must not be on it.
+it('opens the Save view dialog from the split when Create view goes away', () => {
+  const onMove = vi.fn();
+  render(() => <Harness onMove={onMove} />);
+  const createView = screen.getByRole('button', { name: 'Create view' });
+
+  createView.focus();
+  fireEvent.click(createView);
+
+  expect(mocks.focusAtStart).toBe(mocks.split);
+  press('j');
+  expect(onMove).toHaveBeenCalledTimes(1);
+});
