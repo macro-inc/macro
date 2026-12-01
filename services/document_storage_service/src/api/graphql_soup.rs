@@ -102,9 +102,10 @@ fn graphql_response(result: async_graphql::Response) -> Response {
     response
 }
 
-/// The span records the account the socket is authenticated as, so a client
-/// that reports its socket belongs to another account can be matched to the
-/// upgrade that authenticated it.
+/// The span records the account the socket is authenticated as, by its opaque
+/// id. The client's identity check compares Macro user ids and records none;
+/// its spans carry the signed-in user, so matching a mismatched socket to its
+/// upgrade goes through `macro_user`, which holds both ids.
 #[tracing::instrument(
     skip_all,
     name = "graphql.websocket.upgrade",
