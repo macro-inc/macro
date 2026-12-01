@@ -1,0 +1,64 @@
+# `agent-browser-network <agent.env> <out>`: how the agent's browser reaches
+# the web, read from Macro with the agent's own key
+# (GET /team_agents/me/browser_network), written to <out> (0600) for
+# `agent-browser`. Until it is read, <out> says `pending` and the browser
+# doesn't start: an agent set to residential must never browse directly
+# because Macro was unreachable. The answer holds the pool's credentials, so
+# it is never printed. Bash for `setting` (files/agent-env-setting).
+credentials=$1
+out=$2
+
+write() {
+  local partial="$out.partial"
+  (umask 077 && printf '%s\n' "$1" >"$partial")
+  mv -f "$partial" "$out"
+}
+
+write '{"kind":"pending"}'
+
+auth=$(setting "$credentials" OVERRIDE_AUTH_SERVICE_URL)
+key=$(setting "$credentials" MACRO_API_KEY)
+gateway=$(setting "$credentials" MACRO_GATEWAY)
+for name in OVERRIDE_AUTH_SERVICE_URL MACRO_API_KEY MACRO_GATEWAY; do
+  if [[ -z "$(setting "$credentials" "$name")" ]]; then
+    echo "agent.env has no $name: can't read the browser network" >&2
+    exit 78
+  fi
+done
+
+# The key goes in a header file, not argv, where other processes could read it.
+headers=$(mktemp)
+trap 'rm -f "$headers"' EXIT
+printf 'x-macro-user-api-key: %s\n' "$key" >"$headers"
+
+answer=$(mktemp)
+trap 'rm -f "$headers" "$answer"' EXIT
+status=$(curl --silent --show-error --max-time 30 --header "@$headers" \
+  --output "$answer" --write-out '%{http_code}' \
+  "${auth%/}/team_agents/me/browser_network") || {
+  echo "could not reach Macro for the browser network; the browser waits" >&2
+  exit 1
+}
+if [[ $status != 200 ]]; then
+  # 409: set to residential where Macro has no pool configured.
+  echo "Macro answered $status for the browser network; the browser waits" >&2
+  exit 1
+fi
+
+kind=$(jq -r '.kind' "$answer")
+case $kind in
+  direct)
+    write '{"kind":"direct"}'
+    echo "browser network: direct"
+    ;;
+  residential)
+    # The bypass reaches Macro's own hosts directly; the probe checks the
+    # pool through the forwarder against Macro's gateway.
+    write "$(jq -c --arg probe "$gateway" '. + {probeUrl: $probe}' "$answer")"
+    echo "browser network: residential ($(jq -r '.country' "$answer"))"
+    ;;
+  *)
+    echo "Macro answered an unknown browser network kind; the browser waits" >&2
+    exit 1
+    ;;
+esac

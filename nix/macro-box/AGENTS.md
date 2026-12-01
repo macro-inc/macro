@@ -68,7 +68,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `_computer-use-linux.nix` builds computer-use-linux (MIT) from source at a
   pinned release.
 - `files/` holds the enrollment probe script, the agent's `start-agent`,
-  `agent-stopped` and `git-credential-agent`, the VM test's git server and
+  `agent-stopped`, `git-credential-agent`, `agent-browser` and
+  `agent-browser-network`, the VM test's git server and
   computer-use client, and `/etc/claude-code/CLAUDE.md`;
   `skills/` is copied into `/etc/skel/.claude/skills` and macro's home.
 - herdr is built from the `herdr` flake input (`github:herdrdev/herdr/v<version>`)
@@ -256,6 +257,24 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `GSETTINGS_SCHEMA_DIR` with GNOME's `toolkit-accessibility` on by default
   (there is no dconf), which computer-use-linux needs before it reads a tree.
   `xclip` is on the unit's PATH for the clipboard.
+- The agent's browser network (`crates/team_agents/AGENTS.md`): with
+  `agent.env`, `macro-agent-browser-network` (oneshot, in the sandbox,
+  `agent.env` as a credential; `files/agent-browser-network`) reads
+  `GET /team_agents/me/browser_network` with the agent's key into
+  `/run/macro-agent/browser-network.json` (0600 macro), writing `pending`
+  first and retrying a failed read; `macro-agent-browser-network.path`
+  (`PathChanged` on `agent.env`) reads it again and restarts the browser.
+  `macro-agent-browser` starts through `files/agent-browser`: no file (no
+  agent) or `direct` is plain Chromium; `pending` refuses to start;
+  `residential` starts gost (`pkgs.gost`, config in
+  `/run/macro-agent/browser-forwarder.json`, never argv) on 127.0.0.1:18118
+  chained to the pool with the agent's credentials, probes through it to
+  `MACRO_GATEWAY` (fails the unit with `can't reach the proxy pool: <why>` in
+  its journal), then runs Chromium with `--proxy-server`, the bypass list,
+  `--disable-quic`, `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
+  `--lang`/`--accept-lang` and `TZ`; if gost or Chromium exits, the unit does.
+  Never a direct fallback. The pool's credentials are on the computer, so
+  the agent (same user) can read them.
 - `harnessd.service` runs `harnessd serve` as `macro` (socket
   `/run/harnessd/harnessd.sock`, RuntimeDirectory 0700; restarts always) with
   the unwrapped pinned Claude Code. The control plane execs `harnessd` (the
@@ -440,7 +459,12 @@ existing credentials: no new pairing and no Claude login.
   gets `CLAUDE_CODE_OAUTH_TOKEN` from a (fake) `credential.json`, which it
   cannot write;
   three failed boots of a broken commit roll the workspace back to last-good;
-  the restart marker restarts it; removing the file stops it.
+  the restart marker restarts it; its browser runs direct, then, set to
+  residential against a stand-in Macro and pool
+  (`files/test-browser-network.py`), reaches a site through gost and the
+  pool in the country's time zone while Macro's host bypasses it, with the
+  pool's password in no argv or log; an unreachable pool keeps the browser
+  down; removing the file stops it and the browser runs direct again.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on
   loopback while `network-online.target` never comes: the claim and macrod's
   runtime connection still go through, and neither unit is ordered after it.

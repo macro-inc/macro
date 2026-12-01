@@ -29,15 +29,16 @@ let
     };
   };
   # A fake agent environment as `macrod enroll` writes it (systemd's quoted
-  # KEY="value" lines). Macro itself is
-  # unreachable; the repo is the in-VM git server.
+  # KEY="value" lines). Macro itself is unreachable but for the gateway and
+  # auth service's browser network (files/test-browser-network.py); the repo
+  # is the in-VM git server.
   agentEnvironment =
     repoUrl:
     pkgs.writeText "agent.env" ''
       MACRO_API_KEY="mak_test"
-      MACRO_GATEWAY="http://127.0.0.1:9"
+      MACRO_GATEWAY="http://gateway.test:8091"
       OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL="http://127.0.0.1:9"
-      OVERRIDE_AUTH_SERVICE_URL="http://127.0.0.1:9"
+      OVERRIDE_AUTH_SERVICE_URL="http://gateway.test:8091"
       OVERRIDE_DOCUMENT_COGNITION_SERVICE_URL="http://127.0.0.1:9"
       OVERRIDE_AGENT_HARNESS_SERVICE_URL="http://127.0.0.1:9"
       OVERRIDE_SCHEDULED_ACTION_SERVICE_URL="http://127.0.0.1:9"
@@ -55,6 +56,26 @@ let
     builtins.toJSON { MACRO_AGENT_NAME = "Refused"; }
   );
   goodAgentEnvironment = agentEnvironment "http://127.0.0.1:8080/repo.git";
+  # The residential setting the stand-in Macro answers, as the auth service
+  # fills it: the stand-in pool on `poolPort`, Macro's own host bypassed.
+  residentialNetwork =
+    poolPort:
+    pkgs.writeText "browser-network.json" (
+      builtins.toJSON {
+        kind = "residential";
+        country = "DE";
+        timeZone = "Europe/Berlin";
+        locale = "de-DE";
+        upstream = {
+          scheme = "http";
+          host = "127.0.0.1";
+          port = poolPort;
+          username = "pool-user";
+          password = "pool-pass";
+        };
+        bypass = [ "macro.test" ];
+      }
+    );
   credentialedAgentEnvironment = agentEnvironment "http://agent:test-token@127.0.0.1:8080/repo.git";
   # The repo agent_git renders: the starter agent without its packages.
   starterAgent = pkgs.lib.fileset.toSource {
@@ -128,6 +149,21 @@ pkgs.testers.runNixOSTest {
       wantedBy = [ "multi-user.target" ];
       path = [ pkgs.git ];
       serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-git-server.py}";
+    };
+    # Macro's gateway and auth service (gateway.test), Macro's own host
+    # (macro.test) and any other site (site.test), and the residential pool.
+    networking.hosts."127.0.0.1" = [
+      "gateway.test"
+      "macro.test"
+      "site.test"
+    ];
+    systemd.services.test-macro = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-browser-network.py} macro 8091";
+    };
+    systemd.services.test-pool = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-browser-network.py} pool 3128";
     };
   };
   # A computer whose enrollment succeeds against a fake Macro on loopback
@@ -438,6 +474,8 @@ pkgs.testers.runNixOSTest {
           agent.succeed(f"rm {sign_in}/credential.json")
 
       with subtest("the agent and its desktop can't reach macro's session, desktop or files"):
+          # Its browser restarted with the agent environment.
+          agent.wait_for_open_port(9223)
           # The units macro's own sessions use: its Xvnc :0 and its Chromium.
           agent.wait_for_open_port(5900)
           agent.wait_for_open_port(9222)
@@ -509,9 +547,43 @@ pkgs.testers.runNixOSTest {
           agent.succeed("su - macro -c 'touch /home/macro/agent/.restart'")
           agent.wait_until_succeeds(f"[ $(systemctl show macro-agent.service --property=InvocationID --value) != {before} ]")
 
+      with subtest("a residential browser goes through the forwarder to the pool; Macro's hosts don't"):
+          # Direct until now: Macro answered direct when agent.env arrived.
+          agent.succeed("journalctl -u macro-agent-browser-network.service | grep -F 'browser network: direct'")
+          browser = agent.succeed("systemctl show macro-agent-browser.service --property=MainPID --value").strip()
+          agent.fail(f"pgrep -P {browser} gost")
+          agent.succeed("install -m 0644 ${residentialNetwork 3128} /run/test-browser-network.json")
+          # Re-enrollment rewrites agent.env, which reads the setting again
+          # and restarts the browser.
+          agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
+          agent.wait_until_succeeds("journalctl -u macro-agent-browser.service | grep -F 'browser network: residential (DE), pool reachable'")
+          agent.wait_for_open_port(9223)
+          agent.succeed("stat -c '%U %a' /run/macro-agent/browser-network.json | grep -x 'macro 600'")
+          page = agent.succeed(f"{browse} http://site.test:8091/")
+          assert "where: Europe/Berlin de" in page, page
+          agent.succeed("journalctl -u test-pool.service | grep -F 'tunnel site.test:8091'")
+          assert "where:" in agent.succeed(f"{browse} http://macro.test:8091/")
+          agent.succeed("journalctl -u test-macro.service | grep -F 'page macro.test:8091/'")
+          agent.fail("journalctl -u test-pool.service | grep -F macro.test")
+          agent.fail("journalctl -u test-pool.service | grep -F refused")
+          # The pool's password is in no process's arguments and no log.
+          # (The bracket keeps grep's own arguments from matching.)
+          agent.fail("grep -l 'pool-pas[s]' /proc/[0-9]*/cmdline")
+          agent.fail("journalctl -b | grep 'pool-pas[s]'")
+
+      with subtest("a residential browser whose pool is unreachable doesn't start, and never browses directly"):
+          agent.succeed("install -m 0644 ${residentialNetwork 3129} /run/test-browser-network.json")
+          agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
+          agent.wait_until_succeeds("journalctl -u macro-agent-browser.service | grep -F \"browser network: residential (DE) can't reach the proxy pool\"")
+          agent.fail("curl --silent --max-time 2 http://127.0.0.1:9223/json/version")
+          agent.succeed("rm /run/test-browser-network.json")
+
       with subtest("removing the agent environment stops the agent"):
           agent.succeed("rm /var/lib/macrod/agent.env")
           agent.wait_until_fails("systemctl is-active --quiet macro-agent.service")
+          # No agent, no setting: its browser runs direct again.
+          agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version")
+          agent.fail("test -e /run/macro-agent/browser-network.json")
           agent.shutdown()
 
       with subtest("enrollment and macrod connect without waiting for network-online"):

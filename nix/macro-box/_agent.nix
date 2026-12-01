@@ -125,6 +125,32 @@ let
       + builtins.readFile ./files/agent-env-setting
       + builtins.readFile ./files/start-agent;
   };
+  # How the agent's browser reaches the web (files/agent-browser-network):
+  # read from Macro into browserNetwork before the browser starts, and again
+  # whenever agent.env changes.
+  browserNetwork = "${desktopRuntime}/browser-network.json";
+  # The residential forwarder's loopback port (files/agent-browser).
+  browserForwarderPort = 18118;
+  readBrowserNetwork = pkgs.writeShellApplication {
+    name = "agent-browser-network";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.gnused
+      pkgs.jq
+    ];
+    text = builtins.readFile ./files/agent-env-setting + builtins.readFile ./files/agent-browser-network;
+  };
+  startBrowser = pkgs.writeShellApplication {
+    name = "agent-browser";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.gost
+      pkgs.jq
+    ];
+    text = builtins.readFile ./files/agent-browser;
+  };
   agentStopped = pkgs.writeShellApplication {
     name = "agent-stopped";
     runtimeInputs = [ pkgs.coreutils ];
@@ -646,6 +672,9 @@ in
         {
           ExecStartPre = waitForDisplay;
           ExecStart = lib.concatStringsSep " " [
+            (lib.getExe startBrowser)
+            browserNetwork
+            (toString browserForwarderPort)
             (lib.getExe pkgs.chromium)
             "--user-data-dir=${browserProfile}"
             "--remote-debugging-address=127.0.0.1"
@@ -665,11 +694,60 @@ in
             "macro-agent-openbox.service"
             "macro-agent-bus.service"
             "macro-agent-sound.service"
+            "macro-agent-browser-network.service"
           ];
           wants = [
             "macro-agent-bus.service"
             "macro-agent-sound.service"
+            "macro-agent-browser-network.service"
           ];
         };
+    # The browser network, read with the agent's key before the browser
+    # starts. Without agent.env there is no agent, so nothing to read (the
+    # condition skips it and the browser runs direct). A failed read leaves
+    # it `pending` and retries; the browser refuses to start meanwhile.
+    systemd.services.macro-agent-browser-network = {
+      description = "Read how the agent teammate's browser reaches the web";
+      wantedBy = [ "multi-user.target" ];
+      after = [
+        "network-online.target"
+        "macrod-enroll.service"
+      ];
+      wants = [ "network-online.target" ];
+      unitConfig = {
+        ConditionPathExists = agentEnvironment;
+        StartLimitIntervalSec = 0;
+      };
+      serviceConfig = sandbox // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        LoadCredential = "agent.env:${agentEnvironment}";
+        ExecStart = "${lib.getExe readBrowserNetwork} %d/agent.env ${browserNetwork}";
+        ExecStopPost = "${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork}";
+        Restart = "on-failure";
+        # 78: agent.env lacks what the read needs; only a new one helps.
+        RestartPreventExitStatus = 78;
+        RestartSec = 5;
+        RestartSteps = 5;
+        RestartMaxDelaySec = 60;
+      };
+    };
+    # A new, rewritten or removed agent environment reads the setting again
+    # and restarts the browser with it.
+    systemd.paths.macro-agent-browser-network = {
+      description = "Watch the agent environment for the browser network";
+      wantedBy = [ "multi-user.target" ];
+      pathConfig = {
+        PathChanged = agentEnvironment;
+        Unit = "macro-agent-browser-network-restart.service";
+      };
+    };
+    systemd.services.macro-agent-browser-network-restart = {
+      description = "Apply the agent teammate's browser network";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${systemctl} restart macro-agent-browser-network.service macro-agent-browser.service";
+      };
+    };
   };
 }

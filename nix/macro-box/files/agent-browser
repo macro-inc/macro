@@ -1,0 +1,99 @@
+# `agent-browser <network.json> <forwarder port> <chromium> <args...>`: the
+# agent's Chromium, started as its browser network says
+# (`agent-browser-network` writes the file).
+#
+# - No file: no agent on this computer, so nothing to apply; direct.
+# - `pending`: the setting isn't known yet; fail, and systemd retries.
+# - `direct`: Chromium as given.
+# - `residential`: gost on 127.0.0.1:<port>, chained to the pool with the
+#   agent's credentials (in a 0600 config file, never argv); a probe through
+#   it to Macro's gateway must pass before Chromium starts, with the proxy,
+#   Macro's hosts bypassed, no QUIC, no WebRTC UDP outside the proxy, and the
+#   country's time zone and locale. If either process exits, so does the
+#   unit: a dead forwarder is an error, never direct browsing.
+network=$1
+port=$2
+shift 2
+
+if [[ ! -e $network ]]; then
+  exec "$@"
+fi
+
+kind=$(jq -r '.kind' "$network")
+case $kind in
+  direct)
+    exec "$@"
+    ;;
+  residential) ;;
+  *)
+    echo "the agent's browser network isn't known yet (Macro unreachable?); not starting the browser" >&2
+    exit 1
+    ;;
+esac
+
+country=$(jq -r '.country' "$network")
+config=$(dirname "$network")/browser-forwarder.json
+(
+  umask 077
+  jq --arg listen "127.0.0.1:$port" '{
+    log: {level: "warn"},
+    services: [{
+      name: "browser",
+      addr: $listen,
+      handler: {type: "http", chain: "pool"},
+      listener: {type: "tcp"}
+    }],
+    chains: [{
+      name: "pool",
+      hops: [{
+        name: "pool",
+        nodes: [{
+          name: "pool",
+          addr: "\(.upstream.host):\(.upstream.port)",
+          connector: {
+            type: (if .upstream.scheme == "socks5" then "socks5" else "http" end),
+            auth: {username: .upstream.username, password: .upstream.password}
+          },
+          dialer: {type: (if .upstream.scheme == "https" then "tls" else "tcp" end)}
+        }]
+      }]
+    }]
+  }' "$network" >"$config"
+)
+
+gost -C "$config" &
+forwarder=$!
+trap 'kill "$forwarder" 2>/dev/null' EXIT
+
+# Through the forwarder and the pool to Macro's gateway, tunneled as an
+# https page would be. Any answer from the gateway passes; no tunnel fails.
+probe=$(jq -r '.probeUrl' "$network")
+if ! error=$(curl --silent --show-error --output /dev/null --max-time 20 \
+  --retry 5 --retry-delay 1 --retry-connrefused --retry-all-errors \
+  --proxytunnel --proxy "http://127.0.0.1:$port" "$probe" 2>&1); then
+  # curl prints one line per attempt; the last says why.
+  echo "browser network: residential ($country) can't reach the proxy pool: ${error##*$'\n'}" >&2
+  exit 1
+fi
+echo "browser network: residential ($country), pool reachable"
+
+time_zone=$(jq -r '.timeZone' "$network")
+locale=$(jq -r '.locale' "$network")
+bypass=$(jq -r '.bypass | join(";")' "$network")
+TZ=$time_zone LANGUAGE=${locale//-/_} "$@" \
+  "--proxy-server=http://127.0.0.1:$port" \
+  "--proxy-bypass-list=$bypass" \
+  --disable-quic \
+  --force-webrtc-ip-handling-policy=disable_non_proxied_udp \
+  "--lang=$locale" \
+  "--accept-lang=$locale,${locale%%-*}" &
+browser=$!
+trap 'kill "$forwarder" "$browser" 2>/dev/null' EXIT
+
+status=0
+wait -n "$forwarder" "$browser" || status=$?
+if ! kill -0 "$forwarder" 2>/dev/null; then
+  echo "browser network: the proxy forwarder exited ($status); stopping the browser" >&2
+  exit 1
+fi
+exit "$status"
