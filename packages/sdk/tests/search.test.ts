@@ -252,6 +252,9 @@ test('rejects a bad page size, an unknown filter, an unknown type and an unknown
     macro().search.page('plan', { channels: { since: 'yesterday' } }),
   ).rejects.toThrow('Invalid search channels.since');
   await expect(
+    macro().search.page('plan', { channels: { senders: [] } }),
+  ).rejects.toThrow('Invalid search channels.senders: an empty list');
+  await expect(
     // @ts-expect-error an unsupported type
     macro().search.page('plan', { types: ['spreadsheet'] }),
   ).rejects.toThrow('Invalid search types');

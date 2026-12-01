@@ -153,7 +153,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
     return records.map((r) => Contact.from(this.client, r));
   }
 
-  /** Search CRM companies by name/domain, most relevant first, auto-paginated; `maxItems` caps the total. */
+  /** Search CRM companies by name/domain, newest first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     filters: { crm_company_filters: {} },
     type: 'company',

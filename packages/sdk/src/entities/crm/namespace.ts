@@ -300,7 +300,7 @@ export class CrmNamespace {
   }
 
   /**
-   * Search CRM companies by name/domain, most relevant first, auto-paginated; `maxItems` caps the total.
+   * Search CRM companies by name/domain, newest first, auto-paginated; `maxItems` caps the total.
    *
    * @readonly
    */

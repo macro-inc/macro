@@ -23,7 +23,7 @@ import type { User } from '../users/user';
 export type ChannelMessageFilter = {
   /** Only messages sent by one of these users. */
   senders?: User[];
-  /** Only messages that @-mention one of these users. */
+  /** Only messages that @-mention one of these users by name; `@here` and other group mentions don't count. */
   mentions?: User[];
   /** Only messages in these threads: each thread's root message, which matches it and every reply. */
   threads?: Message[];
@@ -31,7 +31,10 @@ export type ChannelMessageFilter = {
   channels?: Channel[];
   /** Only messages in channels of these types. */
   channelTypes?: ChannelType[];
-  /** Only messages sent at or after this instant. */
+  /**
+   * Only messages sent at or after this instant. A date alone is UTC
+   * midnight, so for "today" pass the user's local midnight as an instant.
+   */
   since?: Date | string;
   /** Only messages sent before this instant. */
   until?: Date | string;
@@ -125,6 +128,11 @@ export function validateKindFilters(filters: KindFilters): void {
       const list = !['since', 'until', 'status'].includes(key);
       if (list && field !== undefined && !Array.isArray(field))
         throw new Error(`Invalid search ${kind}.${key}: expected an array.`);
+      // An empty list would apply no filter and widen the search.
+      if (list && Array.isArray(field) && field.length === 0)
+        throw new Error(
+          `Invalid search ${kind}.${key}: an empty list; leave it out to apply no filter.`,
+        );
     }
   }
   const status = filters.calls?.status;

@@ -719,7 +719,7 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
     return { ...super.toJSON(), url: this.webUrl() };
   }
 
-  /** Search channels by content, most relevant first, auto-paginated; `maxItems` caps the total. */
+  /** Search channels by content, newest first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     type: 'channel',
     filters: onlyType('channel'),

@@ -399,7 +399,7 @@ export class DocumentNamespace {
   }
 
   /**
-   * Search documents by name and content, most relevant first, auto-paginated; `maxItems` caps the total.
+   * Search documents by name and content, newest first, auto-paginated; `maxItems` caps the total.
    *
    * @readonly
    */

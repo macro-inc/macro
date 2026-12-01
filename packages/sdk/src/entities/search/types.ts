@@ -108,7 +108,8 @@ export type ChannelHit = HitOf<'channel'>;
 /**
  * A channel message hit: `channel_name` (as the user sees it), `sender_id`,
  * `mentioned_user_ids`, `thread_id` (absent for a thread's root),
- * `created_at`, `updated_at`, `deleted_at` and the matching `highlight`.
+ * `created_at`, `updated_at`, `deleted_at` and `highlight.content`: the
+ * matched passage, or the message's start when the search had no word.
  */
 export type ChannelMessageHit = HitOf<'channelMessage'>;
 /** A project hit: `name`, `created_at`, `updated_at` and `metadata`. */
@@ -169,7 +170,7 @@ export type AgentSessionResult = Entry<
 export type ChatResult = Entry<'chat', Chat, ChatHit>;
 export type CompanyResult = Entry<'company', Company, CompanyHit>;
 
-/** One match, discriminated by `type`, which is the {@link SearchType} spelling (`channel_message` for a message). */
+/** One match, discriminated by its snake_case `type`: a {@link SearchType}, or `channel_message` for a message in a channel. */
 export type SearchResult =
   | DocumentResult
   | EmailResult
