@@ -61,4 +61,8 @@ WITH removed AS (
     RETURNING p.id, p.user_id, p.revision, p.configuration
 )
 INSERT INTO scheduling_profile_calendarless_removal (id, user_id, revision, configuration)
-SELECT id, user_id, revision, configuration FROM removed;
+SELECT id, user_id, revision, configuration FROM removed
+ON CONFLICT (id) DO UPDATE SET
+    revision = EXCLUDED.revision,
+    configuration = EXCLUDED.configuration,
+    removed_at = now();
