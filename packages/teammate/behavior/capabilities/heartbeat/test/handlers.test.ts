@@ -12,6 +12,7 @@ import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
+import { unrecorded } from '../../../context/effects.ts';
 import type { Base } from '../../../context/index.ts';
 import { log as makeLog } from '../../../context/log.ts';
 import type { Ran, Shell } from '../../../context/shell.ts';
@@ -91,6 +92,7 @@ const setup = (trace: Trace = passthrough) => {
     },
     relayed: async () => ({}),
     trace,
+    effects: unrecorded,
     sandbox: [],
     browserEndpoint: 'http://127.0.0.1:9223',
   };

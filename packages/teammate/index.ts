@@ -66,6 +66,8 @@ const blobsOwner = 'blobs';
 const piAgentDirectory = 'agent';
 /** Where a script's process finds the wake it runs in (the secrets capability's session id). */
 const wakeVariable = 'MUPPET_WAKE_ID';
+/** And the tool call that runs it, which its side effects are recorded under. */
+const invocationVariable = 'MUPPET_INVOCATION_ID';
 const restartVariable = 'MUPPET_RESTART_FILE';
 /** The flag that makes `cli.ts exec` print its result for `inSubprocess` to read. */
 export const resultFlag = '--result-line';
@@ -181,7 +183,7 @@ export const scripts: Scripts = {
   signatures: async (file, names) => (await check()).signatures(file, names),
   run: inSubprocess({
     timeoutMs: base.config.scriptTimeoutMs,
-    run: (source, { timeoutMs, wakeId }) =>
+    run: (source, { timeoutMs, wakeId, invocationId }) =>
       trace('agent.capability_script', async (span) => {
         if (wakeId !== undefined) span.set('agent.wake_id', wakeId);
         const parent = span.traceparent();
@@ -201,6 +203,9 @@ export const scripts: Scripts = {
               ...(await wiring.relayed()),
               ...launcher,
               ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
+              ...(invocationId === undefined
+                ? {}
+                : { [invocationVariable]: invocationId }),
               ...(parent === undefined
                 ? {}
                 : { [traceparentVariable]: parent }),
@@ -313,7 +318,8 @@ const piAgent = agentPi({
     skills: [packagedSkills],
   }),
   sessions: sessionStore,
-  settled: async (kind, id) => {
+  effects: wiring.effects,
+  ended: async ({ session: { kind, id } }) => {
     await trace('agent.transcript.copy', async (span) => {
       span.set('agent.session.kind', kind);
       span.set('gen_ai.conversation.id', id);
