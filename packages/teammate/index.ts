@@ -18,9 +18,9 @@ import {
 } from '@macro-inc/muppet/utilities/scripts';
 import { authorized } from './behavior/agent/authority.ts';
 import {
+  agentLedger,
   budgeted,
   capped,
-  fileLedger,
   recordSpend,
 } from './behavior/agent/budget.ts';
 import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
@@ -37,6 +37,7 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
   scriptFailure,
   scriptSpan,
@@ -60,7 +61,6 @@ import {
 import { type Assistant, assistant as makeAgent } from './behavior/index.ts';
 
 const wakesLog = 'wakes';
-const budgetOwner = 'budget';
 /** Where a script's process finds the wake it runs in (the secrets capability's session id). */
 const wakeVariable = 'MUPPET_WAKE_ID';
 const restartVariable = 'MUPPET_RESTART_FILE';
@@ -234,11 +234,7 @@ export const scripts: Scripts = {
     }),
 };
 
-const ledger = fileLedger({
-  disk: base.disk,
-  join: base.join,
-  directory: base.state.run(budgetOwner),
-});
+const ledger = agentLedger(base);
 const spend = recordSpend({
   ledger,
   clock: base.clock,
@@ -306,8 +302,9 @@ const claudeAgent = agentClaude({
   },
   trace,
   screenDriver: async () => (await screen.driver()).kind,
-  // A reply's request lists its conversation's messages already.
-  shownInRequest: [conversationsSource],
+  // A reply's request lists its conversation's messages already, and a
+  // diagnosis's request names its failure's fields.
+  shownInRequest: [conversationsSource, diagnosisEvent],
   processStopped: stops.stopped,
   sandbox: claudeSandbox,
   record: async (entry) => {

@@ -367,3 +367,22 @@ test("secrets are masked out of a script's result and other tools' output before
     'agent.tool_output_secrets_masked': 1,
   });
 });
+
+test("a profile's turn limit reaches the SDK, and none is set without one", async () => {
+  const held = recording();
+  await agentClaude({
+    ...agentOptions,
+    query: held.query,
+    profile: () => ({
+      budgetUsd: 0.5,
+      timeoutMs: 60_000,
+      maxTurns: 8,
+      cwd: '/w',
+      directories: [],
+    }),
+  }).wake(wake);
+  const free = recording();
+  await agentClaude({ ...agentOptions, query: free.query }).wake(wake);
+  expect(held.calls[0]?.maxTurns).toBe(8);
+  expect(free.calls[0]?.maxTurns).toBeUndefined();
+});

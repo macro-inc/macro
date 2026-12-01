@@ -26,10 +26,10 @@ import {
   type Profile,
   spannedWakes,
   startedEntry,
+  timedOutPrefix,
   toolGate,
   toolMaskedAttribute,
   type WakeTool,
-  timedOutPrefix,
   wakePrompt,
 } from './wake.ts';
 
@@ -167,7 +167,8 @@ export const agentClaude = ({
         tools: [sdkTool(runScript), sdkTool(describe)],
       });
 
-      const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
+      const { budgetUsd, timeoutMs, maxTurns, cwd, directories } =
+        profile(event);
       const env = mainLoop(
         Object.fromEntries(
           Object.entries(await environment()).flatMap(([name, value]) =>
@@ -201,6 +202,7 @@ export const agentClaude = ({
             cwd,
             additionalDirectories: [...directories],
             maxBudgetUsd: budgetUsd,
+            ...(maxTurns === undefined ? {} : { maxTurns }),
             abortController: abort,
             env,
             pathToClaudeCodeExecutable: claude(),
