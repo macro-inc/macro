@@ -511,6 +511,8 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/agents/computer_screen/core",
+  "crates/agents/computer_screen/outbound",
 ]
 
 [workspace.dependencies]
@@ -997,6 +999,8 @@ comms_db_client = { path = "crates/comms/comms_db_client" }
 complete_graph = { path = "crates/graphql/complete_graph" }
 computer_id = { path = "crates/types/computer_id" }
 computer_screen = { path = "crates/agents/computer_screen" }
+computer_screen_core = { path = "crates/agents/computer_screen/core", default-features = false }
+computer_screen_outbound = { path = "crates/agents/computer_screen/outbound", default-features = false }
 computer_types = { path = "crates/types/computer_types" }
 connect_api_url = { path = "crates/platform/service_urls/connect_api_url" }
 connect_client = { path = "crates/clients/connect_client" }

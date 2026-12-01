@@ -9,11 +9,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::domain::models::{
+use computer_screen_core::models::{
     AgentNotice, DriveEnd, DriveId, Driver, EndReason, Lease, NoticeClaim, NoticeName, OwedThaw,
     PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawSettled,
 };
-use crate::domain::ports::{ScreenRepo, TicketHash};
+use computer_screen_core::ports::{ScreenRepo, TicketHash};
 
 #[cfg(test)]
 mod test;

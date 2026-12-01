@@ -41,6 +41,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_trigger`](agent_trigger/AGENTS.md) | Part of agent sessions: decides whether a posted channel message, task assignment, or project assignment should start an agent session, and assembles the prompt context … |
 | [`bots`](bots/AGENTS.md) | Part of agent sessions: owns the bot entity itself — models, persistence, ownership (user or team), and HTTP/AI-tool adapters, plus lifecycle events for bot mutations … |
 | [`computer_screen`](computer_screen/AGENTS.md) | Computer screen frame and live-view storage for agent sessions. |
+| [`computer_screen/core`](computer_screen/core/AGENTS.md) (package `computer_screen_core`) | Part of `computer_screen`: the domain: models, ports and services. No I/O. |
+| [`computer_screen/outbound`](computer_screen/outbound/AGENTS.md) (package `computer_screen_outbound`) | Part of `computer_screen`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `claude_fold` |  |
 | [`code_execution_core`](code_execution_core/AGENTS.md) | Part of agent code mode: the domain half of bounded JavaScript execution. |
 | [`code_execution_outbound`](code_execution_outbound/AGENTS.md) |  |

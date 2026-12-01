@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use super::pg::LEASE_CHANGED_CHANNEL;
-use crate::domain::ports::LeaseChanges;
+use computer_screen_core::ports::LeaseChanges;
 
 /// How long a failed listener waits before connecting again.
 const RECONNECT_DELAY: std::time::Duration = std::time::Duration::from_secs(1);

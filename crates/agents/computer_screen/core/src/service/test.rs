@@ -18,14 +18,14 @@ use super::{
     HOLD_RECHECK, Hold, MAX_SOCKETS_PER_VIEWER, MAX_TICKETS_PER_WINDOW, ScreenError, ScreenService,
     THAW_FAILURES_BEFORE_DEAD_MAN,
 };
-use crate::domain::models::{
+use crate::models::{
     Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim,
     NoticeName, OwedThaw, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId,
     Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret, Transport,
 };
-use crate::domain::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
-use crate::outbound::lease_changes::PgLeaseChanges;
-use crate::outbound::pg::{PgScreenError, PgScreenRepo};
+use crate::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
+use computer_screen_outbound::lease_changes::PgLeaseChanges;
+use computer_screen_outbound::pg::{PgScreenError, PgScreenRepo};
 
 const COMPUTER: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(0xC0));
 

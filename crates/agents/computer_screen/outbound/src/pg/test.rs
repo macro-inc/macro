@@ -9,11 +9,11 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{PgScreenError, PgScreenRepo};
-use crate::domain::models::{
+use computer_screen_core::models::{
     AgentNotice, Driver, EndReason, Mode, NoticeClaim, NoticeName, Release, ScreenGrant, SessionId,
     Surface, TakeOver, Transport,
 };
-use crate::domain::ports::ScreenRepo;
+use computer_screen_core::ports::ScreenRepo;
 
 const COMPUTER: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(0xC0));
 const TWO_MINUTES: Duration = Duration::from_secs(120);
