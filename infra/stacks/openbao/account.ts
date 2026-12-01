@@ -12,12 +12,15 @@ export const OPENBAO_ACCOUNT_ID = '169344408001';
  * `openbao-deploy-<env>`) for everything in the OpenBao account. The deploy
  * roles deny touching anything tagged for the other environment.
  */
+/** This environment's deploy role; the stack's key policies name it. */
+export const DEPLOY_ROLE_ARN = new pulumi.Config().require('deployRoleArn');
+
 export const openbaoAccount = new aws.Provider(`openbao-account-${stack}`, {
   region: aws.config.requireRegion(),
   allowedAccountIds: [OPENBAO_ACCOUNT_ID],
   assumeRoles: [
     {
-      roleArn: new pulumi.Config().require('deployRoleArn'),
+      roleArn: DEPLOY_ROLE_ARN,
       sessionName: `pulumi-openbao-${stack}`,
     },
   ],

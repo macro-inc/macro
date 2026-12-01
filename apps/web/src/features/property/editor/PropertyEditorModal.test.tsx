@@ -95,11 +95,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openSelector(entity: PropertyEditorEntity) {
+function openSelector(
+  entity: PropertyEditorEntity,
+  hiddenDefinitionIds?: string[]
+) {
   render(() => (
     <PropertyEditorDialog
       isOpen
-      state={{ mode: 'selector', selectedEntities: [entity] }}
+      state={{
+        mode: 'selector',
+        selectedEntities: [entity],
+        hiddenDefinitionIds,
+      }}
       onModeChange={vi.fn()}
       onTargetChange={vi.fn()}
       onClose={vi.fn()}
@@ -142,4 +149,13 @@ it('treats a task picked from a list as a task, not a document', () => {
   expect(listed('Parent Task')).toBe(true);
   expect(listed('Phone')).toBe(true);
   expect(listed('Stage')).toBe(false);
+});
+
+it('leaves out the properties its opener already shows as rows', () => {
+  openSelector({ id: 'task-1', name: 'Write the brief', entityType: 'TASK' }, [
+    PARENT_TASK.id,
+  ]);
+
+  expect(listed('Parent Task')).toBe(false);
+  expect(listed('Phone')).toBe(true);
 });

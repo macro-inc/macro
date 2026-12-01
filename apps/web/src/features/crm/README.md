@@ -5,7 +5,11 @@ export, and company actions belong here. The dependency rules are enforced by
 `architecture.test.ts` and the feature rules in `rules/ast-grep`.
 
 Read `crmAccessAllowed` for navigation and create entry points: pending or failed
-proofs keep them visible, while proven denial hides them. Pass
+proofs keep them visible, while proven denial hides them. Fields that link a
+task to CRM records read `useCanUseCrm` (`can-use-crm.ts`) instead: a signed-in
+member of a team with CRM whose access is proven, so they appear once the first
+proof arrives, never for a pending or failed one, and stay through a later
+re-check until it proves a denial (`crmAccessAuthority.provenAllowed`). Pass
 `crmAccessAuthority.allowed` through `CrmContext.canAccess` for record data and
 CRM-owned views; the workspace retains its loading, retry, and denied states, and
 keeps its sidebar tools (import, export, new list) disabled until access is proven.
@@ -107,7 +111,11 @@ and, on touch, from the filter drawer's Sort section (`CRM_COMPANY_SORT_OPTIONS`
 `CRM_PEOPLE_SORT_OPTIONS`). The `name` sort asks Soup for `sort_method=name` in the
 chosen direction; loaded rows reorder with the same comparator (`compareSoupNames`,
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
-loaded rows.
+loaded rows. A header button carries `data-owns-enter`, so the Soup view's Enter
+hotkey leaves it to the button; after a mouse click it focuses the list again
+(`host.focus()`), so Enter opens the highlighted row. The sidebar opens Companies,
+People and lists with `apply(config, { keepSort: true })`, so applying a saved or
+default view is the only navigation that replaces the sort.
 CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
@@ -273,7 +281,11 @@ fetching details or capturing navigation history. Record contexts isolate drafts
 
 The workspace activity tabs are labelled Sales Tasks, Sales Email, Sales Notes and
 Sales Calls. CRM supplies its composer context, and the task composer and Universal
-Input's task mode show the Customer / Contact pill.
+Input's task mode show the Customer / Contact pill to people who can use CRM
+(`useCanUseCrm`). The same people get empty Companies and Contacts rows in every
+task's Properties panel, desktop and phone
+(`block-md/component/sidepanel/task-default-properties.ts`), so linking an
+existing task to a record needs no Add property, which then doesn't offer them.
 The standard record task action still associates the task with its record.
 The registry and launcher never read this flag. With no supplied context, the
 standard composer opens immediately. Each opening snapshots its
@@ -376,6 +388,15 @@ Sales Tasks reuse the production Tasks filters, sort, grouping, and list/board/G
 layouts (subject to the normal feature flags and touch fallback). They use a separate
 CRM persistence scope, and every query, including search and grouped continuation,
 retains the mandatory CRM association. Record-detail Tasks stay unchanged.
+A record's Projects tab (`record-projects-adapter.tsx`, `CrmContext.RecordProjects`)
+mounts the production project rows from `CrmRecordProjectsList` in the projects
+feature, scoped with Soup's `crmAssociation` (Tasks' association, without custom entity
+properties), in
+`RecordSection` with search and New project. Customers nests no projects, so a row
+opens through the projects feature's `openProject`, which reuses a split already
+showing it and takes Shift as a new split. New project opens the project composer
+with the record in Companies or Contacts (a contact adds its company), from the
+same `crmRecordPropertyValues` the task preset uses.
 Sales Email reuses the shared read/done/attachment/calendar/tag facets. Sales Notes expose
 creator and tag filters; Sales Calls expose audience and tag filters. These lists have independent
 per-entry search, sort direction, and date/none grouping settings. Date headings follow

@@ -57,6 +57,10 @@ vi.mock('./project-collection-persistence', () => ({}));
 vi.mock('./project-share', () => ({}));
 vi.mock('./views/project-assignment', () => ({}));
 vi.mock('./views/projects-collection', () => ({}));
+vi.mock('./views/projects-list', () => ({}));
+vi.mock('@app/features/crm/crm-record-properties', () => ({
+  useCrmRecordDefaultProperties: () => () => [],
+}));
 vi.mock('../entity-appearance/entity-appearance', () => ({
   useChangeEntityIcon: () => vi.fn(),
   EntityAppearanceTrigger: (props: { entity: EntityData }) => (

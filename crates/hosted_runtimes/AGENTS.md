@@ -79,6 +79,15 @@ read it before changing behaviour.
   moves and image upgrades while the host's fixed guest updater runs.
   Repeated failed settlement probes past the deadline leave a recovery
   hold that a successful image upgrade clears.
+  The controller (`outbound/configured_fleet/runtime_update.rs`) reads the
+  updater's stdout as it streams: each `macro-agent-runtime-phase=` line
+  opens or closes a `computer.runtime_update.<phase>` span under
+  `computer.runtime_update.guest`, and the drain and restart starts reach
+  the operator as `RuntimeUpdateProgress`, which stamps `fenced_at` and
+  `restarted_at` under the lease. `ComputerService::agent_online` stamps
+  `back_online_at` and emits `computer.runtime_update.back_online`
+  (`unavailable_ms`, `offline_ms`); see the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope
 

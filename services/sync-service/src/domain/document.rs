@@ -277,3 +277,6 @@ pub fn prepare_update(
 
 #[cfg(test)]
 mod test;
+
+#[cfg(test)]
+mod legacy_loro_test;

@@ -4,6 +4,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::domain::jobs::IndexedJob;
 use crate::domain::models::{AgentRepo, RepoTokenHash};
 use crate::domain::ports::RepoRepository;
 
@@ -185,6 +186,87 @@ impl RepoRepository for PgRepoRepository {
         .execute(&self.pool)
         .await?;
 
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn indexed_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<(String, String)>, PgRepoRepositoryError> {
+        let rows = sqlx::query!(
+            "SELECT job_id, blob_sha FROM agent_job_index WHERE agent_user_id = $1",
+            agent_user_id.as_ref(),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.job_id, row.blob_sha))
+            .collect())
+    }
+
+    #[tracing::instrument(skip_all, fields(jobs = jobs.len(), removed = removed.len()), err)]
+    async fn replace_indexed_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        jobs: &[IndexedJob],
+        removed: &[String],
+    ) -> Result<(), PgRepoRepositoryError> {
+        let mut transaction = self.pool.begin().await?;
+        if !removed.is_empty() {
+            sqlx::query!(
+                "DELETE FROM agent_job_index WHERE agent_user_id = $1 AND job_id = ANY($2)",
+                agent_user_id.as_ref(),
+                removed,
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+        for job in jobs {
+            let last = job.last_report.as_ref();
+            sqlx::query!(
+                r#"
+                INSERT INTO agent_job_index (
+                    agent_user_id, job_id, blob_sha, commit_sha, label, status,
+                    blocker_text, last_report_kind, last_report_text, last_report_at,
+                    macro_task_id, cost_usd, queued_at, updated_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                ON CONFLICT (agent_user_id, job_id) DO UPDATE SET
+                    blob_sha = EXCLUDED.blob_sha,
+                    commit_sha = EXCLUDED.commit_sha,
+                    label = EXCLUDED.label,
+                    status = EXCLUDED.status,
+                    blocker_text = EXCLUDED.blocker_text,
+                    last_report_kind = EXCLUDED.last_report_kind,
+                    last_report_text = EXCLUDED.last_report_text,
+                    last_report_at = EXCLUDED.last_report_at,
+                    macro_task_id = EXCLUDED.macro_task_id,
+                    cost_usd = EXCLUDED.cost_usd,
+                    queued_at = EXCLUDED.queued_at,
+                    updated_at = EXCLUDED.updated_at,
+                    indexed_at = now()
+                "#,
+                agent_user_id.as_ref(),
+                job.job_id,
+                job.blob_sha,
+                job.commit_sha,
+                job.label,
+                job.status.as_ref(),
+                job.blocker_text,
+                last.map(|report| report.kind.as_ref()),
+                last.map(|report| report.text.as_str()),
+                last.map(|report| report.at),
+                job.macro_task_id,
+                job.cost_usd,
+                job.queued_at,
+                job.updated_at,
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
         Ok(())
     }
 

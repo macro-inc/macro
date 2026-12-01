@@ -5,7 +5,6 @@ import {
   OnboardingSignup,
 } from '@app/features/onboarding/onboarding';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { enableMicrosoftSignup } from '@core/constant/featureFlags';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
@@ -62,8 +61,9 @@ export function Login(props: { signupMode?: boolean }) {
         }
         onSignIn={() => navigate('/login')}
         onAgentSignup={() => navigate('/signup/agent')}
-        // Web sign-up resolves into onboarding's frame either way.
-        pending={webSignup() ? () => <OnboardingPending /> : undefined}
+        // Sign-in's surface holds while the session resolves, so signing in
+        // never shows the app's bare background before the page it opens.
+        pending={() => <OnboardingPending />}
         signedIn={(user) => (
           <PostAuthGate
             user={user()}
@@ -139,12 +139,16 @@ function PostAuthGate(props: { user: AuthUser; redirect: unknown }) {
   );
 }
 
-/** Login init runs in the per-method handlers; this only navigates. */
+/**
+ * Login init runs in the per-method handlers; this only navigates. It keeps
+ * sign-in's surface until the next page draws, so leaving sign-in (for an
+ * invite, or the app) never shows the app's bare background in between.
+ */
 function PostLoginRedirect(props: { target: string }) {
   const navigate = useNavigate();
   onMount(() => {
     clearSignupDraft();
     navigate(props.target, { replace: true });
   });
-  return <LoadingBlock />;
+  return <OnboardingPending />;
 }

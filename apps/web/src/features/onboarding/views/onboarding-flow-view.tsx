@@ -25,6 +25,7 @@ import {
   previousOnboardingStep,
   type StepOutcome,
 } from '../core/steps';
+import { joinedTeamName, type Welcome } from '../core/team';
 import { createFlowFinish } from '../primitives/flow-finish';
 import { createOnboardingFlow } from '../primitives/onboarding-flow';
 import { EmailStep } from './email-step';
@@ -137,6 +138,22 @@ export function OnboardingFlowView(props: {
     const teams = teamDirectory.teams();
     return target === 'team' && teams.t === 'ready' && teams.value.length > 0;
   };
+  // Someone who already joined a team is welcomed to it instead of being asked
+  // to create a workspace. The welcome waits for the team list so it never
+  // flashes the creation copy first. When the list can't be read (offline, or
+  // the read failed) it welcomes them to Macro, promising neither, rather
+  // than holding up setup.
+  const welcome = (): Welcome => {
+    const teams = teamDirectory.teams();
+    if (teams.t === 'error') return { t: 'unknown' };
+    const viewer = context.viewer();
+    if (teams.t !== 'ready' || viewer.t !== 'signed-in')
+      return { t: 'workspace' };
+    const name = joinedTeamName(teams.value, viewer.viewer.id);
+    return name ? { t: 'team', name } : { t: 'workspace' };
+  };
+  const welcomeAwaitsTeams = () =>
+    storyStep() === 'welcome' && teamDirectory.teams().t === 'loading';
   const licensed = () => {
     const viewer = context.viewer();
     return viewer.t === 'signed-in' && viewer.viewer.licensed;
@@ -244,10 +261,14 @@ export function OnboardingFlowView(props: {
     >
       <div ref={content} class="flex flex-col gap-8">
         <Switch fallback={<StepFallback />}>
+          <Match when={welcomeAwaitsTeams()}>
+            <StepFallback />
+          </Match>
           <Match when={storyStep()}>
             {(story) => (
               <StoryStageView
                 step={story()}
+                welcome={welcome()}
                 onNext={() => advance()}
                 onWorkspaceContinue={(color) => {
                   const viewer = context.viewer();
