@@ -49,7 +49,14 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   one (level 0); checking the repository's `teammate` version against the
   runtime's is the semver rollout's job. The runtime also supplies the starter
   dependency manifest for service-only compatibility checks. The
-  `macro-agent-runtime-update` root helper stages immutable bundles and
+  `macro-agent-runtime-update` root helper downloads bundles only from the
+  runtime bucket the enrollment named (`/var/lib/macrod/runtime-bucket-url`,
+  written by `macrod enroll`; without one, the deployed S3 bucket), with
+  curl limited to that origin's scheme, so only a local stack's LocalStack
+  is plain http. An image runtime that ships `identity`
+  (`<version>:<digest>`, a pinned published release) answers a plain update
+  to that release as already ready, without a download or restart. It
+  stages immutable bundles and
   keeps the atomic selection and recovery journal in `/home/.macro-agent-runtime`.
   The ordered boot unit reconciles interruptions before the agent starts
   and resets the selection when the system image changes. Inspection uses
