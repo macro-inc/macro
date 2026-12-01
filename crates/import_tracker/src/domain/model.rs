@@ -213,13 +213,23 @@ pub enum TrackerError {
     Upstream {
         /// HTTP status, or 200 for GraphQL errors.
         status: u16,
-        /// Bounded provider explanation, for classifying the failure only;
-        /// never displayed, debug-printed or recorded.
-        message: String,
+        /// What the refusal means, as far as the provider adapter can tell.
+        /// The provider's text is never kept: it can quote names or content.
+        reason: UpstreamReason,
     },
     /// The connection lookup or the call through it failed.
     #[error("Issue tracker transport failed: {0}")]
     Transport(rootcause::Report),
+}
+
+/// What a provider's failed answer means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpstreamReason {
+    /// The workspace lacks a feature or field an optional read needs
+    /// (Linear's schema and permission errors).
+    FeatureUnavailable,
+    /// Any other failure.
+    Other,
 }
 
 impl std::fmt::Debug for TrackerError {
@@ -232,10 +242,11 @@ impl std::fmt::Debug for TrackerError {
                 .field("reason", reason)
                 .finish(),
             Self::Decode(what) => formatter.debug_tuple("Decode").field(what).finish(),
-            Self::Upstream { status, .. } => formatter
+            Self::Upstream { status, reason } => formatter
                 .debug_struct("Upstream")
                 .field("status", status)
-                .finish_non_exhaustive(),
+                .field("reason", reason)
+                .finish(),
             Self::Transport(report) => formatter.debug_tuple("Transport").field(report).finish(),
         }
     }

@@ -1048,6 +1048,17 @@ export const enablePasswords = defineFlag({
 });
 
 /**
+ * The reviewed Asana import (`ImportFromAsana`), still being rolled out. Off
+ * everywhere, dev included, until PostHog turns it on: the backend gates the
+ * same key (`ImportSource::rollout_flag`). While it is off the Tasks import
+ * card keeps handing Asana to the agent.
+ */
+export const enableAsanaImport = defineFlag({
+  key: 'enable-asana-import',
+  env: 'ENABLE_ASANA_IMPORT',
+});
+
+/**
  * The ClickUp import: its row in the tasks import dialog. The backend refuses
  * ImportFromClickup with the same key off. Off everywhere, dev included,
  * until a real ClickUp workspace has been imported; follows PostHog. Override

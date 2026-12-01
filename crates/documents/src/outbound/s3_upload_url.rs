@@ -74,7 +74,8 @@ impl PresignedUploadUrlPort for S3UploadUrlAdapter {
         }
     }
 
-    #[tracing::instrument(skip(self), err)]
+    // The key starts with the owner's id, an email: never recorded.
+    #[tracing::instrument(skip(self, key), err)]
     async fn put_document_storage_presigned_url(
         &self,
         key: &str,
