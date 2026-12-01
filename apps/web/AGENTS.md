@@ -277,8 +277,8 @@ Agent image attachments preserve external and inline image URLs; only configured
 static-file endpoints receive thumbnail sizing. The backend-free regression is
 `bunx playwright test --config src/features/block-agent/browser-test/attachments.playwright.config.ts`.
 
-A task's pull request pill keeps its title readable on a phone, cutting the
-repository before the title, and shows everything when it fits. The
+A task's pull request pill keeps its title readable on a phone, cutting
+`owner/repo#n` before the title, and shows everything when it fits. The
 backend-free regression is
 `bunx playwright test --config src/features/block-md/browser-test/playwright.config.ts pr-pill.browser.e2e.ts --project chromium --project phone`.
 

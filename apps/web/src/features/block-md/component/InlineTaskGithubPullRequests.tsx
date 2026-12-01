@@ -82,9 +82,9 @@ function PullRequestPillFace(props: { pr: GithubPullRequest }): JSX.Element {
         fallback={<span class="min-w-0 truncate">{props.pr.displayName}</span>}
       >
         {(title) => (
-          // One truncating run, so a narrow pill cuts the repository before the title.
-          <span class="min-w-0 truncate">
-            <span class="text-ink">{title()}</span>
+          // One truncating run, so a narrow pill cuts owner/repo#n before the title.
+          <span class="min-w-0 truncate text-ink">
+            <span>{title()}</span>
             <span class="ml-1.5 text-ink-extra-muted">
               {props.pr.displayName}
             </span>

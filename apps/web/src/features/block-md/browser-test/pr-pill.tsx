@@ -8,15 +8,15 @@ import { PullRequestPill } from '../component/InlineTaskGithubPullRequests';
 const PULL_REQUEST: GithubPullRequest = {
   additions: 1284,
   deletions: 317,
-  displayName: 'example-org/example-repository#1234',
+  displayName: 'example-org/example-repo#1234',
   foreignEntityId: 'pr-fixture',
-  githubKey: 'example-org/example-repository/pull/1234',
+  githubKey: 'example-org/example-repo/pull/1234',
   name: 'fix(tasks): keep the selected view when the list refreshes',
   number: 1234,
   owner: 'example-org',
-  repo: 'example-repository',
+  repo: 'example-repo',
   status: 'open',
-  url: 'https://github.com/example-org/example-repository/pull/1234',
+  url: 'https://github.com/example-org/example-repo/pull/1234',
 };
 
 applyTheme('Macro Light');
@@ -25,8 +25,10 @@ document.documentElement.dataset.touchDevice = String(isTouchDevice());
 render(
   () => (
     <div class="px-6 pt-6">
-      <div class="flex flex-row flex-wrap items-center gap-2 text-sm">
-        <PullRequestPill pr={PULL_REQUEST} />
+      <div class="mx-auto min-w-0 max-w-3xl">
+        <div class="flex flex-row flex-wrap items-center gap-2 text-sm">
+          <PullRequestPill pr={PULL_REQUEST} />
+        </div>
       </div>
     </div>
   ),
