@@ -552,7 +552,7 @@ describe('mouse', () => {
     expect(effects.map((effect) => effect.type)).toEqual(['viewport']);
   });
 
-  test('a watcher who drags the view away and back before letting go has panned, not clicked', () => {
+  it('a watcher who drags the view away and back before letting go has panned, not clicked', () => {
     const { effects } = run(
       [
         {
