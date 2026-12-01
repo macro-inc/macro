@@ -526,8 +526,9 @@ describe('sending', () => {
 
   it('leaves no new draft when a save waiting behind a held one runs after the send', async () => {
     // A busy local cache holds the composer's save before the draft queue,
-    // and the next edit's save waits behind it. Send goes out meanwhile, so
-    // both saves still waiting hold the sent text.
+    // and the next edit's save waits behind it in the composer. Send goes
+    // out meanwhile: the held save reaches the queue as the sent draft's,
+    // and the one behind it must not become a new draft.
     const composer = world.page.compose();
     composer.type('Agenda');
     await world.advance(2_000);

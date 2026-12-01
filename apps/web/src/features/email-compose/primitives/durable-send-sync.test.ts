@@ -234,6 +234,37 @@ it.each(['standalone', 'reply'] as const)(
 );
 
 it.each(['standalone', 'reply'] as const)(
+  'reports what fails after the %s send was accepted',
+  async (kind) => {
+    const { context } = durableContext();
+    vi.mocked(context.drafts.saveDraft).mockImplementation(async (input) =>
+      queued(input)
+    );
+    vi.mocked(context.delivery.sendMessage).mockResolvedValue({
+      draftId: 'sent',
+      threadId: 'thread',
+      inboxId: 'inbox',
+      sendAttemptId: 'attempt',
+    });
+    const failure = new Error('could not follow the send');
+    context.delivery.watchSend = vi.fn(() => {
+      throw failure;
+    });
+    const root = mount(kind, context);
+    try {
+      root.edit('Agenda');
+      await vi.advanceTimersByTimeAsync(600);
+      await root.send();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
+      expect(context.notices.reportError).toHaveBeenCalledWith(failure);
+    } finally {
+      root.dispose();
+    }
+  }
+);
+
+it.each(['standalone', 'reply'] as const)(
   'sends the latest %s text once after reconnecting finds an unconfirmed offline save',
   async (kind) => {
     const { context, settle } = durableContext();
