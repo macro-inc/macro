@@ -532,6 +532,9 @@ members = [
   "crates/agents/bots/core",
   "crates/agents/bots/inbound",
   "crates/agents/bots/outbound",
+  "crates/agents/agent_preview/core",
+  "crates/agents/agent_preview/inbound",
+  "crates/agents/agent_preview/outbound",
 ]
 
 [workspace.dependencies]
@@ -945,6 +948,9 @@ agent_loop = { path = "crates/ai/agent_loop" }
 agent_mailbox = { path = "crates/agents/agent_mailbox" }
 agent_mailbox_fake_vendor = { path = "crates/testing/agent_mailbox_fake_vendor" }
 agent_preview = { path = "crates/agents/agent_preview" }
+agent_preview_core = { path = "crates/agents/agent_preview/core", default-features = false }
+agent_preview_inbound = { path = "crates/agents/agent_preview/inbound", default-features = false }
+agent_preview_outbound = { path = "crates/agents/agent_preview/outbound", default-features = false }
 agent_prompts = { path = "crates/agents/agent_prompts" }
 agent_runtime_protocol = { path = "crates/agents/agent_runtime_protocol", default-features = false }
 agent_runtime_protocol_core = { path = "crates/agents/agent_runtime_protocol/core", default-features = false }
