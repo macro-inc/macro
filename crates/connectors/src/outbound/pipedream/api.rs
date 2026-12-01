@@ -531,13 +531,15 @@ fn offered_catalog_entry(app: AppResponse) -> Option<CatalogEntry> {
     })
 }
 
+/// A non-2xx Pipedream answer as an error naming only its status. The body
+/// is never kept: it can quote the request, a user or an app's answer, and
+/// these errors are recorded on spans.
 async fn error_for_status(response: reqwest::Response) -> anyhow::Result<reqwest::Response> {
     let status = response.status();
     if status.is_success() {
         return Ok(response);
     }
-    let body = response.text().await.unwrap_or_default();
-    anyhow::bail!("Pipedream API returned {status}: {body}");
+    anyhow::bail!("Pipedream API returned {status}");
 }
 
 // -- wire types ---------------------------------------------------------------

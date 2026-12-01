@@ -149,3 +149,40 @@ async fn proxy_traces_never_carry_the_user_or_the_answer() {
     assert!(!traces.contains("sensitive-owner"), "{traces}");
     assert!(!traces.contains("sensitive-workspace-name"), "{traces}");
 }
+
+/// A refused token request fails the proxy call with only its status: the
+/// refusal's body never reaches the error or the trace.
+#[tokio::test]
+async fn a_refused_token_request_leaves_its_body_out_of_traces() {
+    let captured = Captured::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(captured.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .with_span_events(FmtSpan::CLOSE)
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/oauth/token"))
+        .respond_with(
+            ResponseTemplate::new(401).set_body_string("sensitive-refusal for sensitive-owner"),
+        )
+        .mount(&server)
+        .await;
+
+    let error = client(&server.uri())
+        .proxy(&connection(), read())
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        format!("{error:#}"),
+        "Pipedream API returned 401 Unauthorized"
+    );
+    let traces = captured.text();
+    assert!(traces.contains("Pipedream API returned 401"), "{traces}");
+    assert!(!traces.contains("sensitive-refusal"), "{traces}");
+    assert!(!traces.contains("sensitive-owner"), "{traces}");
+}
