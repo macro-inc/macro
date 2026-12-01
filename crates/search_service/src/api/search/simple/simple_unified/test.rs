@@ -724,6 +724,39 @@ fn the_unified_search_span_defaults_the_page_size() {
     assert_eq!(span["search.page_size"], "10");
 }
 
+/// An internal caller without a FusionAuth id leaves the field off the span
+/// rather than recording it empty.
+#[test]
+fn the_unified_search_span_leaves_out_a_missing_fusionauth_id() {
+    use crate::api::search::span_capture::SpanFields;
+
+    let (fields, _guard) = SpanFields::install();
+    let mut user = caller(macro_authorization::CredentialOrigin::Internal);
+    user.user_context.fusion_user_id = String::new();
+    let req = UnifiedSearchRequest {
+        query: "quarterly plan".to_string(),
+        match_type: MatchType::Exact,
+        filters: Default::default(),
+        search_on: SearchOn::Content,
+        include_crm: false,
+        calendar_event_scope: Default::default(),
+        term_matching: Default::default(),
+        collapse: None,
+        time_zone: None,
+    };
+    let query_params = SearchPaginationParams {
+        page: None,
+        page_size: None,
+        cursor: None,
+    };
+
+    let _span = unified_search_span(&user, &query_params, &req);
+
+    let span = fields.of("perform_unified_search");
+    assert!(!span.contains_key("fusionauth_user_id"), "{span:?}");
+    assert!(span.values().all(|value| !value.contains('@')), "{span:?}");
+}
+
 /// Opens `future`'s span by polling it once, then drops it.
 fn open_span(future: impl std::future::Future) {
     let mut future = std::pin::pin!(future);

@@ -42,8 +42,8 @@ pub(in crate::api::search) async fn enrich_call_records(
             .await
             .map_err(SearchError::InternalError)?;
 
-    let viewer_user_id = MacroUserIdStr::parse_from_str(user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?;
+    let viewer_user_id =
+        MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
     let unique_channel_ids: Vec<Uuid> = {
         let mut seen: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
         metadata_rows
