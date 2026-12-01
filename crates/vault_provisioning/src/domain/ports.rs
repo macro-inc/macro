@@ -21,6 +21,10 @@ pub enum AdminError {
     /// The provisioner could not sign its login JWT.
     #[error("login signer unavailable")]
     Signer,
+    /// The vault refused the provisioner's login: wrong issuer or key, or
+    /// `bootstrap_root` never set up its identity.
+    #[error("vault refused the provisioner login")]
+    LoginRefused,
 }
 
 /// Logs the provisioner in. Each login is one short-lived vault session.

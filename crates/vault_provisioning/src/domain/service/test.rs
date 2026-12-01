@@ -537,13 +537,42 @@ async fn a_vault_without_lifecycle_trust_is_not_bootstrapped() {
             UnavailableCause::NotBootstrapped
         ))
     );
-    assert_eq!(
-        provisioner.inspect(TEAM).await,
-        Err(ProvisionError::Unavailable(
-            UnavailableCause::NotBootstrapped
-        ))
-    );
+    // An unknown team needs no trust to be reported absent.
+    assert_eq!(provisioner.inspect(TEAM).await, Ok(Readiness::Absent));
     assert_eq!(vault.writes(), []);
+}
+
+#[tokio::test]
+async fn a_lost_write_that_finds_someone_elses_value_is_incompatible() {
+    let vault = FakeVault::new();
+    // Another writer stores a different policy; this call's write is lost to a 5xx.
+    vault.fault(
+        Call::WriteServicePolicy,
+        Fault::Instead(
+            Box::new(|vault| {
+                let team = vault.teams.get_mut(NAMESPACE).expect("team");
+                team.policy = Some(r#"path "*" { capabilities = ["read"] }"#.into());
+            }),
+            AdminError::Unavailable,
+        ),
+    );
+    let provisioner = provisioner_over(&vault);
+
+    assert_eq!(
+        provisioner.provision(TEAM, BUDGET).await,
+        Err(ProvisionError::Incompatible(Piece::ServicePolicy))
+    );
+    let snapshot = vault.snapshot();
+    assert_eq!(
+        snapshot.teams[NAMESPACE].policy.as_deref(),
+        Some(r#"path "*" { capabilities = ["read"] }"#)
+    );
+    let writes = vault
+        .writes()
+        .iter()
+        .filter(|call| **call == Call::WriteServicePolicy)
+        .count();
+    assert_eq!(writes, 1, "someone else's value is never overwritten");
 }
 
 #[tokio::test]

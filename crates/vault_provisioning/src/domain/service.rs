@@ -83,7 +83,7 @@ where
 {
     #[tracing::instrument(
         skip_all,
-        err,
+        err(level = tracing::Level::WARN),
         name = "openbao_provisioner.provision_team",
         fields(
             team_id = %team.0,
@@ -128,7 +128,7 @@ where
 
     #[tracing::instrument(
         skip_all,
-        err,
+        err(level = tracing::Level::WARN),
         name = "openbao_provisioner.inspect_team",
         fields(
             team_id = %team.0,
@@ -181,6 +181,23 @@ enum Finish {
     Absent,
     Partial,
     Ready,
+}
+
+/// A piece as a re-read after a failed write finds it.
+enum Found {
+    Missing,
+    Matches,
+    Differs,
+}
+
+impl Found {
+    fn of<Stored>(found: Option<Stored>, matches: impl Fn(&Stored) -> bool) -> Self {
+        match found {
+            None => Self::Missing,
+            Some(found) if matches(&found) => Self::Matches,
+            Some(_) => Self::Differs,
+        }
+    }
 }
 
 /// One piece's outcome.
@@ -278,12 +295,13 @@ where
                 UnavailableCause::AuditNotRedacting,
             ));
         }
-        let trust = self
-            .read(Piece::JwtConfig, false, || admin.service_trust())
-            .await?
-            .ok_or(ProvisionError::Unavailable(
-                UnavailableCause::NotBootstrapped,
-            ))?;
+
+        // Applying checks the bootstrap before writing anything; a read-only
+        // run needs the trust only once it reaches the JWT config.
+        let trust = match self.applies() {
+            true => Some(self.service_trust().await?),
+            false => None,
+        };
 
         let state = self
             .read(Piece::Namespace, false, || admin.namespace(namespace))
@@ -323,6 +341,10 @@ where
             return Ok(Finish::Partial);
         }
 
+        let trust = match trust {
+            Some(trust) => trust,
+            None => self.service_trust().await?,
+        };
         let trust = ServiceTrust {
             public_keys: trust
                 .public_keys
@@ -367,6 +389,18 @@ where
             return Ok(Finish::Partial);
         }
         Ok(Finish::Ready)
+    }
+
+    /// What every namespace's service login must trust: what the root
+    /// lifecycle mount was bootstrapped with. One source, so a key rotation
+    /// needs no provisioner config change.
+    async fn service_trust(&self) -> Result<ServiceTrust, ProvisionError> {
+        let admin = self.admin;
+        self.read(Piece::JwtConfig, false, || admin.service_trust())
+            .await?
+            .ok_or(ProvisionError::Unavailable(
+                UnavailableCause::NotBootstrapped,
+            ))
     }
 
     /// Creates the namespace unless it appears first; true when this call created it.
@@ -493,10 +527,13 @@ where
                         true,
                         || admin.write_kv_config(namespace, expected),
                         || async move {
-                            admin
-                                .kv_config(namespace)
-                                .await
-                                .map(|found| kv_state(found, expected) == KvState::Matches)
+                            admin.kv_config(namespace).await.map(|found| {
+                                match kv_state(found, expected) {
+                                    KvState::Unset => Found::Missing,
+                                    KvState::Matches => Found::Matches,
+                                    KvState::Differs => Found::Differs,
+                                }
+                            })
                         },
                     )
                     .await?;
@@ -563,9 +600,7 @@ where
             None => {
                 let wrote = self
                     .write(piece, false, &write, || async {
-                        read()
-                            .await
-                            .map(|found| found.is_some_and(|found| matches(&found)))
+                        read().await.map(|found| Found::of(found, &matches))
                     })
                     .await?;
                 Ok(if wrote { Step::Created } else { Step::Kept })
@@ -604,20 +639,21 @@ where
     ///
     /// Concurrent writes to one path can fail with a 5xx ("transaction commit
     /// failed"), and a just-mounted KV engine answers 400 while it starts.
-    /// Either way, re-read: a match means done; otherwise retry within the
-    /// bound. A denial is never retried.
-    async fn write<Write, WriteFuture, Matches, MatchesFuture>(
+    /// Either way, re-read: a match means done, a different value is someone
+    /// else's and is never overwritten, and a missing one is written again
+    /// within the bound. A denial is never retried.
+    async fn write<Write, WriteFuture, Reread, RereadFuture>(
         &self,
         piece: Piece,
         retry_initializing: bool,
         write: Write,
-        matches: Matches,
+        reread: Reread,
     ) -> Result<bool, ProvisionError>
     where
         Write: Fn() -> WriteFuture,
         WriteFuture: Future<Output = Result<(), AdminError>>,
-        Matches: Fn() -> MatchesFuture,
-        MatchesFuture: Future<Output = Result<bool, AdminError>>,
+        Reread: Fn() -> RereadFuture,
+        RereadFuture: Future<Output = Result<Found, AdminError>>,
     {
         let mut last = AdminError::Unavailable;
         for delay in RETRY_DELAYS {
@@ -630,8 +666,10 @@ where
                 }
                 Err(error) => return Err(unavailable(Some(piece), error)),
             }
-            if self.read(piece, retry_initializing, &matches).await? {
-                return Ok(false);
+            match self.read(piece, retry_initializing, &reread).await? {
+                Found::Matches => return Ok(false),
+                Found::Differs => return Err(ProvisionError::Incompatible(piece)),
+                Found::Missing => {}
             }
             self.clock.sleep(delay).await;
         }
@@ -651,6 +689,13 @@ fn unavailable(piece: Option<Piece>, error: AdminError) -> ProvisionError {
             UnavailableCause::Forbidden
         }
         AdminError::Signer => UnavailableCause::Signer,
+        AdminError::LoginRefused => {
+            tracing::error!(
+                "the vault refused the provisioner's login: check its issuer, its KMS key, \
+                 and that bootstrap_root ran with them"
+            );
+            UnavailableCause::LoginRefused
+        }
         AdminError::Unavailable | AdminError::Initializing | AdminError::Rejected => {
             UnavailableCause::Vault
         }

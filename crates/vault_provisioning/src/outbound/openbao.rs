@@ -98,7 +98,10 @@ impl VaultAdminLogin for OpenBaoVaultAdmin {
             }
             Err(error) => {
                 span.record("outcome", "refused");
-                Err(admin_error(error))
+                Err(match admin_error(error) {
+                    AdminError::Forbidden => AdminError::LoginRefused,
+                    other => other,
+                })
             }
         }
     }

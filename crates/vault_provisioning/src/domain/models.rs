@@ -118,6 +118,8 @@ pub enum UnavailableCause {
     Forbidden,
     /// The provisioner could not sign its login.
     Signer,
+    /// The vault refused the provisioner's login.
+    LoginRefused,
     /// The vault failed, timed out, or answered something unexpected.
     Vault,
 }
@@ -130,6 +132,7 @@ impl UnavailableCause {
             Self::NotBootstrapped => "not_bootstrapped",
             Self::Forbidden => "forbidden",
             Self::Signer => "signer",
+            Self::LoginRefused => "login_refused",
             Self::Vault => "vault",
         }
     }

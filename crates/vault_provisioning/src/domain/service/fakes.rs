@@ -57,6 +57,8 @@ pub enum Fault {
     FailAfterApplying(AdminError),
     /// A concurrent caller changes the vault first; then the call runs normally.
     Before(Box<dyn FnOnce(&mut Vault) + Send>),
+    /// A concurrent caller changes the vault instead; then the call fails.
+    Instead(Box<dyn FnOnce(&mut Vault) + Send>, AdminError),
     /// `create_namespace` answers that another caller is creating it.
     Racing,
 }
@@ -174,6 +176,10 @@ impl FakeVault {
             Some(Fault::Before(change)) => {
                 change(&mut vault);
                 operation(&mut vault)
+            }
+            Some(Fault::Instead(change, error)) => {
+                change(&mut vault);
+                Err(error)
             }
             Some(Fault::Racing) => panic!("Racing only scripts create_namespace"),
         }
