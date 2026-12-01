@@ -63,13 +63,18 @@ pub(in crate::domain::service) fn task_body(issue: &Issue) -> String {
     if let Some(assignee) = &issue.assignee_email {
         details.push(format!("Assignee: {assignee}"));
     }
-    match (&issue.due_date, issue.due_at) {
+    // A due date derived from a source instant is approximate: the exact
+    // instant goes beside it, and alone when no day could be derived.
+    let due_at = issue
+        .due_at
+        .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+    match (&issue.due_date, due_at) {
         (Some(due), Some(at)) => details.push(format!(
-            "Due: {due} (approximate; due in the source at {} UTC)",
-            at.format("%Y-%m-%d %H:%M")
+            "Due: {due} (approximate; due in the source at {at})"
         )),
         (Some(due), None) => details.push(format!("Due: {due}")),
-        (None, _) => {}
+        (None, Some(at)) => details.push(format!("Due in the source at {at}")),
+        (None, None) => {}
     }
     if let Some(estimate) = issue.estimate {
         details.push(format!("Estimate: {estimate}"));

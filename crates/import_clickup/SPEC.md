@@ -114,10 +114,11 @@ to `https://api.clickup.com` and adds the OAuth token. Every request is a
     day for every zone from UTC-09:30 to UTC+14:00; further west (Hawaii,
     UTC-11, UTC-12) it is a day late, and a due date with a time can land a
     day off (18:00 UTC becomes the next day). Approximate, by design: the
-    task's body keeps the exact instant beside the date ("Due: <date>
-    (approximate; due in the source at <instant> UTC)"). A due time too far
-    out to shift onto a calendar day keeps its instant, leaves the date empty
-    and adds one warning to the import.
+    task's body keeps the exact instant, RFC 3339 to the millisecond, beside
+    the date ("Due: <date> (approximate; due in the source at
+    2024-03-10T18:00:07.123Z)"). A due time too far out to shift onto a
+    calendar day leaves the date empty, adds one warning to the import, and
+    the body keeps the instant alone ("Due in the source at <instant>").
   - `points` (nullable number): the estimate.
 - Comment (`comments[]`): `id`, `comment_text` (plain text of the `comment`
   segments), `user`, `date` (Unix milliseconds, string).
@@ -128,10 +129,20 @@ to `https://api.clickup.com` and adds the OAuth token. Every request is a
 Forever, Unlimited and Business, more on higher plans. Over the limit the API
 answers `429` with `X-RateLimit-Limit`, `X-RateLimit-Remaining` and
 `X-RateLimit-Reset` ("Time when the rate limit will reset, in Unix timestamp
-format", seconds). The importer spaces requests 600 ms apart per account (100
-a minute), holds the account until `X-RateLimit-Reset` on a `429` (or when an
-answer shows `X-RateLimit-Remaining: 0`), and retries a `429` or `5xx` up to
-four times with backoff when no reset is given.
+format", seconds). The importer:
+
+- spaces requests 600 ms apart per account (100 a minute, the lowest plan's
+  limit), in one process;
+- on a `429` or `5xx`, holds the account and retries the same read, up to four
+  retries. The hold is `Retry-After` when the answer has one (the reference
+  does not document it for ClickUp; it is honoured if sent), else
+  `X-RateLimit-Reset`, else a backoff of 1, 2, 4 and 8 seconds;
+- holds the account until `X-RateLimit-Reset` when a successful answer shows
+  `X-RateLimit-Remaining: 0`, before the next request is refused;
+- after the last retry of a `429`, still holds the account the same way
+  (reset, else a 16-second backoff), so the next read waits too;
+- caps every hold at 15 minutes: the headers are the provider's and not
+  trusted, and ClickUp's windows are a minute.
 
 The fields a task needs to be imported are `id`, `name`, `status` and
 `url`; a task without them is skipped with a warning that names no content.
