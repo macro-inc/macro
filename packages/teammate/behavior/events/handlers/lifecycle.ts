@@ -3,8 +3,9 @@
  * and one line in the lifecycle log, saying why it is up (first boot,
  * restart, crash, update, a move to another host), what it runs and ran
  * before, and how long it was down: so a crash is never mistaken for a quiet
- * day, and an update is on record. Work a restart cut off is settled by the
- * job store's own handler on the same event.
+ * day, and an update is on record. This handler only reports: it settles
+ * no work. Settling jobs a restart cut off is the job store's, in a handler
+ * of its own on the same event.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Source } from '@macro-inc/muppet/core/event';
