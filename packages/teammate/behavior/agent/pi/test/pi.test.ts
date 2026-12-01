@@ -86,12 +86,15 @@ const rig = async ({
   guards = [],
   costPerAnswer = 0,
   after = () => () => undefined,
+  job,
 }: {
   readonly budgetUsd?: number;
   readonly guards?: readonly Guard[];
   /** What each of the model's answers costs, in USD. */
   readonly costPerAnswer?: number;
   readonly after?: (milliseconds: number, run: () => void) => () => void;
+  /** Run every wake in this job's session instead of its own. */
+  readonly job?: string;
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
@@ -100,6 +103,7 @@ const rig = async ({
   });
   runtime.registerNativeProvider(faux.provider);
   const recorded: object[] = [];
+  const settled: string[] = [];
   const { spans, trace } = recording();
   const sessions = sessionFiles({
     directory: join(root, 'sessions'),
@@ -145,6 +149,12 @@ const rig = async ({
     }),
     environment: async () => ({ PATH: process.env.PATH, GH_TOKEN: undefined }),
     after,
+    ...(job === undefined
+      ? {}
+      : { thread: () => ({ kind: 'job' as const, id: job }) }),
+    settled: async (kind, id) => {
+      settled.push(`${kind}/${id}`);
+    },
     clock: { now: () => Temporal.Now.instant() },
     guards,
     record: async (entry) => {
@@ -153,7 +163,15 @@ const rig = async ({
     wakeId: () => wakeId,
     trace,
   });
-  return { agent, faux, recorded, spans, file: sessions.file('wake', wakeId) };
+  return {
+    agent,
+    faux,
+    recorded,
+    spans,
+    settled,
+    sessions,
+    file: sessions.file('wake', wakeId),
+  };
 };
 
 /** A file's text once something has written a line to it, watched rather than polled. */
@@ -437,4 +455,114 @@ test("a provider error fails the wake, and its prompt leaves the session's conte
     .filter((entry) => entry.type === 'context_edit');
   expect(edits).toHaveLength(2);
   expect(edits.every((entry) => entry.replacement === null)).toBe(true);
+});
+
+const entries = (file: string) =>
+  readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line));
+
+test("a wake's session records where the run started and how it ended, and is settled after", async () => {
+  const { agent, faux, file, settled } = await rig();
+  faux.setResponses([fauxAssistantMessage('hello')]);
+  await agent.wake(wake());
+  const custom = entries(file).filter((entry) => entry.type === 'custom');
+  expect(custom.map(({ customType, data }) => ({ customType, data }))).toEqual([
+    {
+      customType: 'macro.wake',
+      data: { event: 'conversations', wakeId, run: 1, traceparent: null },
+    },
+    {
+      customType: 'macro.end',
+      data: expect.objectContaining({ wakeId, outcome: 'done', turns: 1 }),
+    },
+  ]);
+  expect(entries(file).find((entry) => entry.type === 'label')).toMatchObject({
+    label: 'run-1',
+  });
+  expect(settled).toEqual([`wake/${wakeId}`]);
+});
+
+test('a job cut off mid-tool goes on in its session: the dangling call gets a real result, by its effects', async () => {
+  const job = '0190e3b0-0000-7000-8000-0000000000f1';
+  const first = await rig({ job });
+  first.faux.setResponses([fauxAssistantMessage('noted')]);
+  await first.agent.wake(wake());
+  // What a process killed mid-tool leaves: the call, an effect started and
+  // one committed, and no result.
+  const manager = first.sessions.open('job', job);
+  manager.appendMessage({
+    role: 'assistant',
+    content: [
+      {
+        type: 'toolCall',
+        id: 'call-1',
+        name: 'RunCapabilityScript',
+        arguments: { source: 'x' },
+      },
+    ],
+    api: 'anthropic-messages',
+    provider: 'anthropic',
+    model: 'claude-test',
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason: 'toolUse',
+    timestamp: 0,
+  });
+  for (const effect of [
+    {
+      actionId: 'a1',
+      toolCallId: 'call-1',
+      effect: 'chat.send',
+      target: 'c1',
+      phase: 'started',
+    },
+    {
+      actionId: 'a1',
+      toolCallId: 'call-1',
+      effect: 'chat.send',
+      target: 'c1',
+      phase: 'committed',
+      ref: 'm1',
+    },
+    {
+      actionId: 'a2',
+      toolCallId: 'call-1',
+      effect: 'task.create',
+      phase: 'started',
+    },
+  ])
+    manager.appendCustomEntry('macro.effect', effect);
+  first.sessions.release('job', job);
+
+  const second = await rig({ job });
+  let told = '';
+  second.faux.setResponses([
+    (context) => {
+      const result = context.messages.find(
+        (message) =>
+          message.role === 'toolResult' && message.toolCallId === 'call-1'
+      );
+      told = result?.role === 'toolResult' ? text(result) : '';
+      return fauxAssistantMessage('checked');
+    },
+  ]);
+  expect(await second.agent.wake(wake())).toEqual({
+    kind: 'done',
+    reply: 'checked',
+  });
+  expect(told).toBe(
+    'Interrupted by a restart: done before the restart: chat.send to c1 (m1); may have happened (task.create); check before repeating.'
+  );
+  const labels = entries(second.sessions.file('job', job))
+    .filter((entry) => entry.type === 'label')
+    .map(({ label }) => label);
+  expect(labels).toEqual(['run-1', 'run-2']);
 });
