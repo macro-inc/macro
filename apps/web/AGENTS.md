@@ -498,8 +498,19 @@ has a backend-free regression over the real list, snapshot and stacking:
 `bunx playwright test --config src/features/channel-notification-stacks/browser-test/playwright.config.ts`.
 
 Channel history keeps the message being read in place when a split opens or
-closes beside the channel (the pane rewraps every message); the backend-free
-regression over the production `ThreadList` is
+closes beside the channel (the pane rewraps every message), and Back or
+Forward to a channel returns to it, in a channel split
+(`NewChannelBlockAdapter`) and in a conversation hosted by `ChannelDetail`
+(Chat, Home and Notifications previews): the scroll snapshot anchors on that
+message (or the nearest one when none is in view), the history entry's
+original target never overrides it (`historyRestoreSnapshot`; a
+`ChannelDetail` snapshot restores only into the channel it was taken in,
+since its host stays mounted across conversations; Back between two entries
+of one channel stays put when the entry's captured route target matches, as
+the history cause alone survives a search carried in after a Back), and a
+cached window that lost it loads around it without a highlight
+(`prepareUntargetedChannelWindow`). The backend-free regression over the
+production `ThreadList`, including a restore into a different loaded window, is
 `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.
 
 Discussion link scrolling has a backend-free browser regression:
