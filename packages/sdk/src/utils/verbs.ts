@@ -51,7 +51,8 @@ export type SdkVerb =
 const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
   'agent-harness': {
     read: `
-      getAgentAutoArchivePreferences getAgentCodingPreferences getAgentSandboxSize getAgentSession
+      getAgentAutoArchivePreferences getAgentCodingPreferences getAgentDefaults getAgentSandboxSize
+      getAgentSession
       getAgentSessionAutoArchive getAgentSessionChanges getAgentSessionChangesPatch getCodeExecution
       getAgentSessionLog getAgentSessionFoldedLog getAgentSessionPermissions getSessionReview
     `,
@@ -65,7 +66,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     searched: 'discoverConnectedApps searchConnectedAppTools',
     created: 'createAgentSession createSessionReview',
     edited: `
-      putAgentAutoArchivePreferences putAgentCodingPreferences putAgentSandboxSize chooseAgentMode
+      putAgentAutoArchivePreferences putAgentCodingPreferences putAgentDefaults putAgentSandboxSize
+      chooseAgentMode
       putAgentSessionAutoArchive updateAgentSessionPermissions editQueuedAction
       putAgentSessionSandboxSize
     `,

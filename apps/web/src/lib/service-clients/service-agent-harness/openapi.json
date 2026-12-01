@@ -408,6 +408,102 @@
         ]
       }
     },
+    "/agent-defaults": {
+      "get": {
+        "tags": ["agent-sessions"],
+        "summary": "Read where the caller's new conversations start.",
+        "operationId": "get_agent_defaults",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDefaultsBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["agent-sessions"],
+        "summary": "Replace where the caller's new conversations start, for both modes.",
+        "operationId": "put_agent_defaults",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDefaultsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDefaultsBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agent-mode-choice": {
       "post": {
         "tags": ["agent-mode-choice"],
@@ -4872,6 +4968,49 @@
               "$ref": "#/components/schemas/AgentConversationDto"
             },
             "description": "Empty for ordinary channels and other people's conversations."
+          }
+        }
+      },
+      "AgentDefaultBody": {
+        "type": "object",
+        "description": "An agent, which fixes the runtime it runs on, and a model from its catalog.",
+        "required": ["agentId"],
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "description": "`macro` for Macro's own agent, else the bot id of a saved agent."
+          },
+          "model": {
+            "type": ["string", "null"],
+            "description": "A model id from the agent's catalog, or `null` for the agent's own default model."
+          }
+        }
+      },
+      "AgentDefaultsBody": {
+        "type": "object",
+        "description": "Where the caller's new conversations start, per composer mode. `null` is no default.",
+        "properties": {
+          "chat": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentDefaultBody",
+                "description": "The default for new chat conversations."
+              }
+            ]
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentDefaultBody",
+                "description": "The default for new coding conversations."
+              }
+            ]
           }
         }
       },
