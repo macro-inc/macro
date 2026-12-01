@@ -2,26 +2,16 @@ use super::*;
 use connectors::ApiResponse;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use http::StatusCode;
+use serde_json::json;
 #[path = "../../../../import_tracker/test_support.rs"]
 mod support;
 
-fn fixture(name: &str) -> ApiResponse {
-    let body = match name {
-        "workspaces" => include_str!("fixtures/workspaces.json"),
-        "users" => include_str!("fixtures/users.json"),
-        "projects_page1" => include_str!("fixtures/projects_page1.json"),
-        "projects_page2" => include_str!("fixtures/projects_page2.json"),
-        "tasks_1201" => include_str!("fixtures/tasks_1201.json"),
-        "tasks_1202" => include_str!("fixtures/tasks_1202.json"),
-        "subtasks_1301" => include_str!("fixtures/subtasks_1301.json"),
-        "stories_1301" => include_str!("fixtures/stories_1301.json"),
-        "stories_empty" => include_str!("fixtures/stories_empty.json"),
-        other => panic!("no fixture {other}"),
-    };
+/// An Asana `200` answer with `json` as its body.
+fn body(json: &str) -> ApiResponse {
     ApiResponse {
         status: StatusCode::OK,
         headers: http::HeaderMap::new(),
-        body: body.to_owned(),
+        body: json.to_owned(),
     }
 }
 
@@ -75,8 +65,25 @@ fn every_read_is_a_fixed_get_on_asanas_api_with_only_the_mapped_fields() {
             offset: None
         }
         .url(),
-        "https://app.asana.com/api/1.0/tasks/1301/stories?resource_subtype=comment_added&limit=100&opt_fields=type%2Ctext%2Ccreated_at%2Ccreated_by.name"
+        "https://app.asana.com/api/1.0/tasks/1301/stories?resource_subtype=comment_added&limit=100&opt_fields=resource_subtype%2Ctext%2Ccreated_at%2Ccreated_by.name"
     );
+}
+
+/// The request path and filter of each call, without the paging and field
+/// parameters the URL test pins.
+fn reads(fake: &FakeConnectors) -> Vec<String> {
+    fake.api_calls()
+        .into_iter()
+        .map(|call| {
+            let url = url::Url::parse(&call.url).unwrap();
+            let filters: Vec<String> = url
+                .query_pairs()
+                .filter(|(name, _)| !["limit", "opt_fields"].contains(&name.as_ref()))
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect();
+            format!("{}?{}", url.path(), filters.join("&"))
+        })
+        .collect()
 }
 
 /// A whole workspace, read in order: users, both project pages, each
@@ -86,83 +93,43 @@ fn every_read_is_a_fixed_get_on_asanas_api_with_only_the_mapped_fields() {
 async fn a_workspace_maps_into_the_tracker_inventory() {
     let (fake, service) = support::connected(
         "asana",
-        [
-            "workspaces",
-            "users",
-            "projects_page1",
-            "projects_page2",
-            "tasks_1201",
-            "tasks_1202",
-            "subtasks_1301",
-            "stories_1301",
-            "stories_empty",
-            "stories_empty",
-            "stories_empty",
-            "stories_empty",
-        ]
-        .into_iter()
-        .map(fixture)
-        .collect(),
+        vec![
+            body(include_str!("fixtures/workspaces.json")),
+            body(include_str!("fixtures/users.json")),
+            body(include_str!("fixtures/projects_page1.json")),
+            body(include_str!("fixtures/projects_page2.json")),
+            body(include_str!("fixtures/tasks_1201.json")),
+            body(include_str!("fixtures/tasks_1202.json")),
+            body(include_str!("fixtures/subtasks_1301.json")),
+            body(include_str!("fixtures/stories_1301.json")),
+            body(include_str!("fixtures/stories_empty.json")),
+            body(include_str!("fixtures/stories_empty.json")),
+            body(include_str!("fixtures/stories_empty.json")),
+            body(include_str!("fixtures/stories_empty.json")),
+        ],
     );
     let inventory = AsanaConnections::new(service)
         .inventory(&support::user(), &|_, _| {})
         .await
         .unwrap();
 
-    let urls: Vec<String> = fake.api_calls().into_iter().map(|call| call.url).collect();
-    let workspace = id("1100");
-    let next_projects = Some("eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.projects".to_string());
-    let expected: Vec<String> = [
-        AsanaRead::Workspaces { offset: None },
-        AsanaRead::Users {
-            workspace: workspace.clone(),
-            offset: None,
-        },
-        AsanaRead::Projects {
-            workspace: workspace.clone(),
-            offset: None,
-        },
-        AsanaRead::Projects {
-            workspace,
-            offset: next_projects,
-        },
-        AsanaRead::Tasks {
-            project: id("1201"),
-            offset: None,
-        },
-        AsanaRead::Tasks {
-            project: id("1202"),
-            offset: None,
-        },
-        AsanaRead::Subtasks {
-            task: id("1301"),
-            offset: None,
-        },
-        AsanaRead::Stories {
-            task: id("1301"),
-            offset: None,
-        },
-        AsanaRead::Stories {
-            task: id("1302"),
-            offset: None,
-        },
-        AsanaRead::Stories {
-            task: id("1303"),
-            offset: None,
-        },
-        AsanaRead::Stories {
-            task: id("1304"),
-            offset: None,
-        },
-        AsanaRead::Stories {
-            task: id("1305"),
-            offset: None,
-        },
-    ]
-    .iter()
-    .map(AsanaRead::url)
-    .collect();
-    assert_eq!(urls, expected);
+    assert_eq!(
+        reads(&fake),
+        [
+            "/api/1.0/workspaces?",
+            "/api/1.0/users?workspace=1100",
+            "/api/1.0/projects?workspace=1100",
+            "/api/1.0/projects?workspace=1100&offset=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.projects",
+            "/api/1.0/tasks?project=1201",
+            "/api/1.0/tasks?project=1202",
+            "/api/1.0/tasks/1301/subtasks?",
+            "/api/1.0/tasks/1301/stories?resource_subtype=comment_added",
+            "/api/1.0/tasks/1302/stories?resource_subtype=comment_added",
+            "/api/1.0/tasks/1303/stories?resource_subtype=comment_added",
+            "/api/1.0/tasks/1304/stories?resource_subtype=comment_added",
+            "/api/1.0/tasks/1305/stories?resource_subtype=comment_added",
+        ]
+    );
     assert!(
         fake.api_calls()
             .iter()
@@ -171,12 +138,13 @@ async fn a_workspace_maps_into_the_tracker_inventory() {
     assert!(support::bodies(&fake).iter().all(Option::is_none));
 
     // The team and the workspace (for the project with no team) are groups.
-    let groups: Vec<(&str, GroupKind, Option<&str>)> = inventory
+    let groups: Vec<(&str, &str, GroupKind, Option<&str>)> = inventory
         .groups
         .iter()
         .map(|group| {
             (
                 group.id.as_str(),
+                group.title.as_str(),
                 group.kind,
                 group.parent.as_ref().map(ObjectId::as_str),
             )
@@ -185,13 +153,12 @@ async fn a_workspace_maps_into_the_tracker_inventory() {
     assert_eq!(
         groups,
         vec![
-            ("1101", GroupKind::Team, None),
-            ("1201", GroupKind::Project, Some("1101")),
-            ("1100", GroupKind::Team, None),
-            ("1202", GroupKind::Project, Some("1100")),
+            ("1101", "Marketing", GroupKind::Team, None),
+            ("1201", "Website relaunch", GroupKind::Project, Some("1101")),
+            ("1100", "Acme", GroupKind::Team, None),
+            ("1202", "Old backlog", GroupKind::Project, Some("1100")),
         ]
     );
-    assert_eq!(inventory.groups[1].title, "Website relaunch");
     assert_eq!(
         inventory.groups[1].description.as_deref(),
         Some("Ship the new site.")
@@ -200,7 +167,6 @@ async fn a_workspace_maps_into_the_tracker_inventory() {
         inventory.groups[1].url.as_deref(),
         Some("https://app.asana.com/0/1201/1201")
     );
-    assert_eq!(inventory.groups[2].title, "Workspace");
     assert_eq!(inventory.groups[3].description, None);
     assert_eq!(inventory.users.len(), 3);
     assert_eq!(inventory.users[2].email, None);
@@ -221,7 +187,8 @@ async fn a_workspace_maps_into_the_tracker_inventory() {
     assert_eq!(copy.parent, None);
     assert_eq!(copy.group.as_ref().map(ObjectId::as_str), Some("1201"));
     assert_eq!(copy.url, "https://app.asana.com/0/1201/1301");
-    assert_eq!(copy.comments.len(), 1, "system stories are not comments");
+    // Only the comment with text; the assignment story is not a comment.
+    assert_eq!(copy.comments.len(), 1);
     assert_eq!(copy.comments[0].id.as_str(), "1701");
     assert_eq!(copy.comments[0].author, "Ben Builder");
     assert_eq!(copy.comments[0].body, "Looks good to me.");
@@ -258,14 +225,93 @@ async fn a_workspace_maps_into_the_tracker_inventory() {
             "1 Asana task has custom field values, which were not imported.",
             "1 Asana task has dependencies, which were not imported.",
             "1 Asana task is in more than one project; it was imported once, under one of them.",
+            "1 Asana comment had no text and was left out.",
             "Asana attachments, and tasks that are in no project, are not imported.",
         ]
     );
 }
 
+/// One project in one workspace, its single task page as given, and no
+/// comments: the reads every single-task test below shares.
+fn one_task(task: serde_json::Value) -> Vec<ApiResponse> {
+    vec![
+        support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+        support::ok(json!({"data": [], "next_page": null})),
+        support::ok(
+            json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
+        ),
+        support::ok(json!({"data": [task], "next_page": null})),
+    ]
+}
+
+/// A task whose response leaves out its subtask count, memberships and
+/// section is still read whole: its subtasks are listed anyway, it stays in
+/// the project that listed it, and the gap is counted.
+#[tokio::test(start_paused = true)]
+async fn a_task_missing_requested_fields_keeps_what_its_listings_proved() {
+    let mut responses = one_task(json!({"gid": "1301", "name": "Bare", "completed": false}));
+    responses.push(support::ok(json!({"data": [
+        {"gid": "1305", "name": "Child", "completed": false, "num_subtasks": 0, "memberships": [], "parent": null}
+    ], "next_page": null})));
+    responses.push(support::ok(json!({"data": [], "next_page": null})));
+    responses.push(support::ok(json!({"data": [], "next_page": null})));
+    let (fake, service) = support::connected("asana", responses);
+    let inventory = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap();
+
+    assert!(reads(&fake).contains(&"/api/1.0/tasks/1301/subtasks?".to_string()));
+    let bare = &inventory.issues[0];
+    assert_eq!(bare.group.as_ref().map(ObjectId::as_str), Some("1201"));
+    assert_eq!(bare.status, "Incomplete");
+    // The subtask listing proves the parent the payload left out.
+    let child = &inventory.issues[1];
+    assert_eq!(child.parent.as_ref().map(ObjectId::as_str), Some("1301"));
+    assert_eq!(child.group.as_ref().map(ObjectId::as_str), Some("1201"));
+    assert!(
+        inventory
+            .warnings
+            .iter()
+            .any(|warning| warning.starts_with("2 Asana tasks came back without some")),
+        "{:?}",
+        inventory.warnings
+    );
+}
+
+/// A membership with `section: null` is a task outside any section, not a
+/// missing field; a membership without `section` is.
+#[tokio::test(start_paused = true)]
+async fn a_null_section_is_unsectioned_and_a_missing_one_is_counted() {
+    for (membership, degraded) in [
+        (json!({"project": {"gid": "1201"}, "section": null}), false),
+        (json!({"project": {"gid": "1201"}}), true),
+    ] {
+        let mut responses = one_task(json!({
+            "gid": "1301", "name": "T", "completed": true, "notes": "", "due_on": null,
+            "assignee": null, "parent": null, "memberships": [membership], "tags": [],
+            "custom_fields": [], "dependencies": [], "num_subtasks": 0,
+        }));
+        responses.push(support::ok(json!({"data": [], "next_page": null})));
+        let (_, service) = support::connected("asana", responses);
+        let inventory = AsanaConnections::new(service)
+            .inventory(&support::user(), &|_, _| {})
+            .await
+            .unwrap();
+        assert_eq!(inventory.issues[0].status, "Completed");
+        assert_eq!(
+            inventory
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("came back without")),
+            degraded
+        );
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_repeated_offset_stops_the_read_instead_of_looping() {
-    let page = serde_json::json!({
+    let page = json!({
         "data": [{"gid": "1100", "name": "Acme"}],
         "next_page": {"offset": "same", "path": "/workspaces?offset=same", "uri": "https://app.asana.com/api/1.0/workspaces?offset=same"}
     });
@@ -282,19 +328,39 @@ async fn a_repeated_offset_stops_the_read_instead_of_looping() {
     assert_eq!(fake.api_calls().len(), 2);
 }
 
+/// A page without `next_page`, or with an empty offset, is malformed: it
+/// never reads as the last page.
 #[tokio::test(start_paused = true)]
-async fn a_workspace_that_hides_its_members_still_imports() {
-    let (_, service) = support::connected(
-        "asana",
+async fn a_page_without_a_usable_marker_is_an_error() {
+    for page in [
+        json!({"data": [{"gid": "1100", "name": "Acme"}]}),
+        json!({"data": [], "next_page": {"offset": "", "path": "/workspaces", "uri": "https://app.asana.com/api/1.0/workspaces"}}),
+    ] {
+        let (fake, service) = support::connected("asana", vec![support::ok(page)]);
+        let error = AsanaConnections::new(service)
+            .inventory(&support::user(), &|_, _| {})
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&error, TrackerError::Decode(message) if message.contains("workspace")),
+            "{error:?}"
+        );
+        assert_eq!(fake.api_calls().len(), 1, "nothing is read past it");
+    }
+}
+
+/// A 403 on the member list (a guest, or a grant without users:read) still
+/// imports, unassigned and said so; a 401 is lost access and fails.
+#[tokio::test(start_paused = true)]
+async fn a_member_list_refusal_degrades_and_lost_access_fails() {
+    let refused = |status| {
         vec![
-            fixture("workspaces"),
-            support::answer(
-                StatusCode::FORBIDDEN,
-                serde_json::json!({"errors":[{"message":"Forbidden"}]}),
-            ),
-            support::ok(serde_json::json!({"data": [], "next_page": null})),
-        ],
-    );
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            support::answer(status, json!({"errors": [{"message": "Not Authorized"}]})),
+            support::ok(json!({"data": [], "next_page": null})),
+        ]
+    };
+    let (_, service) = support::connected("asana", refused(StatusCode::FORBIDDEN));
     let inventory = AsanaConnections::new(service)
         .inventory(&support::user(), &|_, _| {})
         .await
@@ -302,32 +368,72 @@ async fn a_workspace_that_hides_its_members_still_imports() {
     assert!(inventory.users.is_empty());
     assert_eq!(
         inventory.warnings[0],
-        "An Asana workspace does not allow listing its members; tasks assigned there are imported unassigned."
+        "Asana refused to list a workspace's members (a guest account, or a connection without permission to read users), so tasks assigned there are imported unassigned."
+    );
+
+    let (_, service) = support::connected("asana", refused(StatusCode::UNAUTHORIZED));
+    let error = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, TrackerError::Forbidden { status: 401, .. }),
+        "{error:?}"
     );
 }
 
+/// An unreadable task is skipped and counted by its gid; nothing Asana sent
+/// in it reaches the warnings.
 #[tokio::test(start_paused = true)]
-async fn an_unreadable_task_is_skipped_with_a_warning() {
+async fn an_unreadable_task_is_counted_without_its_contents() {
     let (_, service) = support::connected(
         "asana",
-        vec![
-            fixture("workspaces"),
-            support::ok(serde_json::json!({"data": [], "next_page": null})),
-            support::ok(
-                serde_json::json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
-            ),
-            support::ok(
-                serde_json::json!({"data": [{"gid": "bad/gid", "name": "Broken"}], "next_page": null}),
-            ),
-        ],
+        one_task(json!({"gid": "1301", "name": "T", "completed": "SENTINEL-provider-text"})),
     );
     let inventory = AsanaConnections::new(service)
         .inventory(&support::user(), &|_, _| {})
         .await
         .unwrap();
     assert!(inventory.issues.is_empty());
+    assert_eq!(
+        inventory.warnings[0],
+        "Skipped 1 unreadable Asana task (1301)."
+    );
     assert!(
-        inventory.warnings[0].starts_with("Skipped an unreadable Asana task"),
+        inventory
+            .warnings
+            .iter()
+            .all(|warning| !warning.contains("SENTINEL")),
+        "{:?}",
+        inventory.warnings
+    );
+}
+
+/// A task deleted between being listed and having its comments read is that
+/// task's counted loss; the rest of the workspace still imports.
+#[tokio::test(start_paused = true)]
+async fn a_task_that_vanished_mid_read_is_a_counted_loss() {
+    let mut responses = one_task(json!({
+        "gid": "1301", "name": "Gone", "completed": false, "notes": "", "due_on": null,
+        "assignee": null, "parent": null, "memberships": [], "tags": [],
+        "custom_fields": [], "dependencies": [], "num_subtasks": 0,
+    }));
+    responses.push(support::answer(
+        StatusCode::NOT_FOUND,
+        json!({"errors": [{"message": "task: Unknown object: 1301"}]}),
+    ));
+    let (_, service) = support::connected("asana", responses);
+    let inventory = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap();
+    assert_eq!(inventory.issues.len(), 1);
+    assert!(inventory.issues[0].comments.is_empty());
+    assert!(
+        inventory
+            .warnings
+            .iter()
+            .any(|warning| warning.starts_with("1 Asana task could not be read again")),
         "{:?}",
         inventory.warnings
     );

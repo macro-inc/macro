@@ -1,7 +1,7 @@
 //! Asana REST reads through the user's connected Asana API
 //! (https://developers.asana.com/reference/rest-api-reference).
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,6 +14,7 @@ use import_tracker::domain::model::{
 use import_tracker::outbound::connection::{Connections, Session};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use tracing::Instrument;
 
 mod wire;
@@ -109,7 +110,7 @@ impl AsanaRead {
             Self::Stories { task, offset } => (
                 format!("tasks/{}/stories", task.as_str()),
                 Some(("resource_subtype", "comment_added")),
-                "type,text,created_at,created_by.name",
+                "resource_subtype,text,created_at,created_by.name",
                 offset,
             ),
         };
@@ -185,10 +186,7 @@ impl<S: ApiConnectionsService> TrackerConnections for AsanaConnections<S> {
         let mut inventory = Inventory::default();
         let mut losses = Losses::default();
         let workspaces: Vec<Workspace> = client
-            .list(
-                AsanaRead::Workspaces { offset: None },
-                &mut inventory.warnings,
-            )
+            .list(AsanaRead::Workspaces { offset: None }, &mut losses)
             .await?;
         for workspace in &workspaces {
             let span = tracing::info_span!(
@@ -212,60 +210,154 @@ impl<S: ApiConnectionsService> TrackerConnections for AsanaConnections<S> {
     }
 }
 
-/// Counts of what Asana holds that the import leaves out.
+/// Counts of what Asana holds that the import leaves out. Warnings carry
+/// kinds, counts and gids only: never names, emails or Asana's text.
 #[derive(Default)]
 struct Losses {
     custom_fields: usize,
     dependencies: usize,
     multi_homed: usize,
+    /// Tasks whose response left out a requested field.
+    degraded: usize,
+    /// Tasks deleted, or made unreadable, between being listed and read.
+    vanished: usize,
+    comments_without_text: usize,
+    /// Workspaces that refused to list their members.
+    hidden_members: usize,
+    /// Unreadable items by kind, with the gids that could be read.
+    unreadable: BTreeMap<&'static str, (usize, Vec<ObjectId>)>,
 }
+
+/// Most gids named in one unreadable-items warning.
+const NAMED_GIDS: usize = 5;
 
 impl Losses {
     fn warn(&self, warnings: &mut Vec<String>) {
-        let tasks = |count: usize| {
+        let tasks = |count: usize, one: &str, many: &str| {
             if count == 1 {
-                "1 Asana task has".to_string()
+                format!("1 Asana task {one}")
             } else {
-                format!("{count} Asana tasks have")
+                format!("{count} Asana tasks {many}")
             }
         };
-        if self.custom_fields > 0 {
+        for (noun, (count, gids)) in &self.unreadable {
+            let plural = if *count == 1 { "" } else { "s" };
+            let named = if gids.is_empty() {
+                String::new()
+            } else {
+                let gids: Vec<&str> = gids.iter().map(ObjectId::as_str).collect();
+                format!(" ({})", gids.join(", "))
+            };
             warnings.push(format!(
-                "{} custom field values, which were not imported.",
-                tasks(self.custom_fields)
+                "Skipped {count} unreadable Asana {noun}{plural}{named}."
+            ));
+        }
+        if self.hidden_members > 0 {
+            warnings.push(
+                "Asana refused to list a workspace's members (a guest account, or a connection without permission to read users), so tasks assigned there are imported unassigned."
+                    .into(),
+            );
+        }
+        if self.custom_fields > 0 {
+            warnings.push(tasks(
+                self.custom_fields,
+                "has custom field values, which were not imported.",
+                "have custom field values, which were not imported.",
             ));
         }
         if self.dependencies > 0 {
-            warnings.push(format!(
-                "{} dependencies, which were not imported.",
-                tasks(self.dependencies)
+            warnings.push(tasks(
+                self.dependencies,
+                "has dependencies, which were not imported.",
+                "have dependencies, which were not imported.",
             ));
         }
-        match self.multi_homed {
-            0 => {}
-            1 => warnings.push(
-                "1 Asana task is in more than one project; it was imported once, under one of them."
-                    .into(),
-            ),
-            count => warnings.push(format!(
-                "{count} Asana tasks are in more than one project; each was imported once, under one of them."
-            )),
+        if self.multi_homed > 0 {
+            warnings.push(tasks(
+                self.multi_homed,
+                "is in more than one project; it was imported once, under one of them.",
+                "are in more than one project; each was imported once, under one of them.",
+            ));
+        }
+        if self.degraded > 0 {
+            warnings.push(tasks(
+                self.degraded,
+                "came back without some of its fields; those were left empty.",
+                "came back without some of their fields; those were left empty.",
+            ));
+        }
+        if self.vanished > 0 {
+            warnings.push(tasks(
+                self.vanished,
+                "could not be read again after it was listed, so its comments or subtasks were not imported.",
+                "could not be read again after they were listed, so their comments or subtasks were not imported.",
+            ));
+        }
+        if self.comments_without_text > 0 {
+            let count = self.comments_without_text;
+            warnings.push(if count == 1 {
+                "1 Asana comment had no text and was left out.".to_string()
+            } else {
+                format!("{count} Asana comments had no text and were left out.")
+            });
         }
         warnings
             .push("Asana attachments, and tasks that are in no project, are not imported.".into());
     }
 }
 
+/// A task as it was listed, with the edges the listings proved: the projects
+/// it was listed under and the parent whose subtasks included it.
+struct Listed {
+    task: Task,
+    projects: Vec<ObjectId>,
+    parent: Option<ObjectId>,
+}
+
+/// Tasks in the order they were found, deduplicated by gid.
+#[derive(Default)]
+struct Found {
+    tasks: Vec<Listed>,
+    index: HashMap<ObjectId, usize>,
+}
+
+impl Found {
+    /// Record `task` as listed under `project` or as a subtask of `parent`;
+    /// `true` when it was new.
+    fn add(&mut self, task: Task, project: Option<&ObjectId>, parent: Option<&ObjectId>) -> bool {
+        if let Some(&at) = self.index.get(&task.gid) {
+            let listed = &mut self.tasks[at];
+            if let Some(project) = project
+                && !listed.projects.contains(project)
+            {
+                listed.projects.push(project.clone());
+            }
+            if listed.parent.is_none() {
+                listed.parent = parent.cloned();
+            }
+            return false;
+        }
+        self.index.insert(task.gid.clone(), self.tasks.len());
+        self.tasks.push(Listed {
+            task,
+            projects: project.into_iter().cloned().collect(),
+            parent: parent.cloned(),
+        });
+        true
+    }
+}
+
 struct Client<S>(Session<S>);
 
 impl<S: ApiConnectionsService> Client<S> {
-    /// Every item of a listing, following `next_page.offset` to the end. An
-    /// offset seen before is an error rather than a loop or a silent
-    /// truncation; an unreadable item is skipped with a warning.
+    /// Every item of a listing, following `next_page.offset` to the end. A
+    /// missing page marker, an empty offset or one seen before is an error
+    /// rather than a silent truncation or a loop; an unreadable item is
+    /// skipped and counted.
     async fn list<T: DeserializeOwned>(
         &self,
         mut read: AsanaRead,
-        warnings: &mut Vec<String>,
+        losses: &mut Losses,
     ) -> Result<Vec<T>, TrackerError> {
         let noun = read.noun();
         let mut items = Vec::new();
@@ -273,27 +365,55 @@ impl<S: ApiConnectionsService> Client<S> {
         loop {
             let page: Page =
                 serde_json::from_value(self.0.read(Method::GET, &read.url(), None).await?)
-                    .map_err(|error| TrackerError::Decode(error.to_string()))?;
+                    .map_err(|_| TrackerError::Decode(format!("malformed Asana {noun} page")))?;
             for raw in page.data {
+                let gid = raw
+                    .get("gid")
+                    .and_then(Value::as_str)
+                    .and_then(|gid| ObjectId::parse(gid).ok());
                 match serde_json::from_value(raw) {
                     Ok(item) => items.push(item),
-                    Err(error) => warnings.push(
-                        format!("Skipped an unreadable Asana {noun}: {error}")
-                            .chars()
-                            .take(WARNING_CHARS)
-                            .collect(),
-                    ),
+                    Err(_) => {
+                        let (count, gids) = losses.unreadable.entry(noun).or_default();
+                        *count += 1;
+                        if let Some(gid) = gid
+                            && gids.len() < NAMED_GIDS
+                        {
+                            gids.push(gid);
+                        }
+                    }
                 }
             }
             let Some(next) = page.next_page else {
                 return Ok(items);
             };
+            if next.offset.is_empty() {
+                return Err(TrackerError::Decode(format!(
+                    "Asana {noun} page has an empty offset"
+                )));
+            }
             if !offsets.insert(next.offset.clone()) {
                 return Err(TrackerError::Decode(format!(
                     "Asana {noun} pagination offset repeated"
                 )));
             }
             read = read.at(next.offset);
+        }
+    }
+
+    /// A listing under a task that may have been deleted since it was found:
+    /// a 404 is that one task's loss, not the workspace's.
+    async fn under_task<T: DeserializeOwned>(
+        &self,
+        read: AsanaRead,
+        losses: &mut Losses,
+    ) -> Result<Vec<T>, TrackerError> {
+        match self.list(read, losses).await {
+            Err(TrackerError::Upstream { status: 404, .. }) => {
+                losses.vanished += 1;
+                Ok(Vec::new())
+            }
+            result => result,
         }
     }
 
@@ -304,24 +424,23 @@ impl<S: ApiConnectionsService> Client<S> {
         losses: &mut Losses,
         progress: &(dyn Fn(usize, usize) + Send + Sync),
     ) -> Result<(), TrackerError> {
-        // Guests may not list members; assignee emails come only from this
-        // list, so such a workspace imports its tasks unassigned.
+        // A guest, or a grant without users:read, may not list members
+        // (403); assignee emails come only from this list, so such a
+        // workspace imports its tasks unassigned. A 401 is lost access and
+        // fails the import.
         let members = self
             .list::<WireUser>(
                 AsanaRead::Users {
                     workspace: workspace.gid.clone(),
                     offset: None,
                 },
-                &mut inventory.warnings,
+                losses,
             )
             .await;
         let members = match members {
             Ok(members) => members,
-            Err(TrackerError::Forbidden { .. }) => {
-                inventory.warnings.push(
-                    "An Asana workspace does not allow listing its members; tasks assigned there are imported unassigned."
-                        .into(),
-                );
+            Err(TrackerError::Forbidden { status: 403, .. }) => {
+                losses.hidden_members += 1;
                 Vec::new()
             }
             Err(error) => return Err(error),
@@ -344,17 +463,16 @@ impl<S: ApiConnectionsService> Client<S> {
                     workspace: workspace.gid.clone(),
                     offset: None,
                 },
-                &mut inventory.warnings,
+                losses,
             )
             .await?;
         tracing::Span::current().record("projects", projects.len());
         let readable: HashSet<ObjectId> = projects.iter().map(|p| p.gid.clone()).collect();
         let mut parents = HashSet::new();
-        let mut tasks: Vec<Task> = Vec::new();
-        let mut seen = HashSet::new();
+        let mut found = Found::default();
         for project in projects {
-            // A project's team is its group; a project without one (in a
-            // workspace that is not an organization) sits under the workspace.
+            // A project shared with a team sits under that team; one without
+            // a team sits under its workspace.
             let parent = match project.team {
                 Some(team) => {
                     if parents.insert(team.gid.clone()) {
@@ -373,7 +491,7 @@ impl<S: ApiConnectionsService> Client<S> {
                     if parents.insert(workspace.gid.clone()) {
                         inventory.groups.push(Group {
                             id: workspace.gid.clone(),
-                            title: "Workspace".into(),
+                            title: workspace.name.clone(),
                             kind: GroupKind::Team,
                             parent: None,
                             url: None,
@@ -394,54 +512,56 @@ impl<S: ApiConnectionsService> Client<S> {
             let listed: Vec<Task> = self
                 .list(
                     AsanaRead::Tasks {
-                        project: project.gid,
+                        project: project.gid.clone(),
                         offset: None,
                     },
-                    &mut inventory.warnings,
+                    losses,
                 )
                 .await?;
             // A task in several projects is listed under each of them.
-            tasks.extend(
-                listed
-                    .into_iter()
-                    .filter(|task| seen.insert(task.gid.clone())),
+            for task in listed {
+                found.add(task, Some(&project.gid), None);
+            }
+            progress(
+                inventory.issues.len() + found.tasks.len(),
+                inventory.groups.len(),
             );
-            progress(inventory.issues.len() + tasks.len(), inventory.groups.len());
         }
 
         // Subtasks, breadth first, so a parent's home is known before its
-        // subtasks are placed.
-        let mut pending: VecDeque<ObjectId> = tasks
+        // subtasks are placed. A task whose subtask count is missing is
+        // read anyway: the subtask listing is the authority.
+        let wants_subtasks = |task: &Task| !matches!(task.num_subtasks, Field::Present(0));
+        let mut pending: VecDeque<ObjectId> = found
+            .tasks
             .iter()
-            .filter(|task| task.num_subtasks > 0)
-            .map(|task| task.gid.clone())
+            .filter(|listed| wants_subtasks(&listed.task))
+            .map(|listed| listed.task.gid.clone())
             .collect();
         while let Some(parent) = pending.pop_front() {
             let subtasks: Vec<Task> = self
-                .list(
+                .under_task(
                     AsanaRead::Subtasks {
-                        task: parent,
+                        task: parent.clone(),
                         offset: None,
                     },
-                    &mut inventory.warnings,
+                    losses,
                 )
                 .await?;
             for subtask in subtasks {
-                if !seen.insert(subtask.gid.clone()) {
-                    continue;
+                let gid = subtask.gid.clone();
+                let wants = wants_subtasks(&subtask);
+                if found.add(subtask, None, Some(&parent)) && wants {
+                    pending.push_back(gid);
                 }
-                if subtask.num_subtasks > 0 {
-                    pending.push_back(subtask.gid.clone());
-                }
-                tasks.push(subtask);
             }
         }
-        tracing::Span::current().record("tasks", tasks.len());
+        tracing::Span::current().record("tasks", found.tasks.len());
 
         let mut homes: HashMap<ObjectId, ObjectId> = HashMap::new();
-        for task in tasks {
-            let comments = self.comments(&task.gid, &mut inventory.warnings).await?;
-            let issue = issue(task, comments, &readable, &emails, &mut homes, losses);
+        for listed in found.tasks {
+            let comments = self.comments(&listed.task.gid, losses).await?;
+            let issue = issue(listed, comments, &readable, &emails, &mut homes, losses);
             inventory.issues.push(issue);
             progress(inventory.issues.len(), inventory.groups.len());
         }
@@ -451,74 +571,114 @@ impl<S: ApiConnectionsService> Client<S> {
     async fn comments(
         &self,
         task: &ObjectId,
-        warnings: &mut Vec<String>,
+        losses: &mut Losses,
     ) -> Result<Vec<Comment>, TrackerError> {
         let stories: Vec<Story> = self
-            .list(
+            .under_task(
                 AsanaRead::Stories {
                     task: task.clone(),
                     offset: None,
                 },
-                warnings,
+                losses,
             )
             .await?;
-        Ok(stories
-            .into_iter()
-            .filter(|story| story.kind.as_deref() == Some("comment"))
-            .map(|story| Comment {
+        let mut comments = Vec::new();
+        for story in stories {
+            if story.resource_subtype != StorySubtype::CommentAdded {
+                continue;
+            }
+            let Some(body) = story.text.filter(|text| !text.is_empty()) else {
+                losses.comments_without_text += 1;
+                continue;
+            };
+            comments.push(Comment {
                 id: story.gid,
                 author: story
                     .created_by
                     .and_then(|author| author.name)
                     .unwrap_or_else(|| "Unknown author".into()),
-                body: story.text.unwrap_or_default(),
+                body,
                 created_at: story.created_at,
-            })
-            .collect())
+            });
+        }
+        Ok(comments)
     }
 }
 
-/// Map one task. Its home is the readable project with the smallest gid, so
-/// a multi-homed task lands in the same place on every run; a task in no
+/// Map one task. Its home is the readable project with the smallest gid
+/// among those it was listed under or names as memberships, so a
+/// multi-homed task lands in the same place on every run; a task in no
 /// readable project (a subtask, usually) goes where its parent went.
 fn issue(
-    task: Task,
+    listed: Listed,
     comments: Vec<Comment>,
     readable: &HashSet<ObjectId>,
     emails: &HashMap<ObjectId, String>,
     homes: &mut HashMap<ObjectId, ObjectId>,
     losses: &mut Losses,
 ) -> Issue {
-    let mut memberships: Vec<(ObjectId, Option<String>)> = task
-        .memberships
-        .into_iter()
-        .filter_map(|membership| {
-            let project = membership.project?.gid;
-            readable
-                .contains(&project)
-                .then(|| (project, membership.section.map(|section| section.name)))
-        })
-        .collect();
-    memberships.sort_by(|(a, _), (b, _)| {
+    let Listed {
+        task,
+        projects: listed_under,
+        parent: listed_parent,
+    } = listed;
+    let mut degraded = task.degraded();
+
+    // Every readable project the task is in, with its section where the
+    // membership says.
+    let mut homes_of: Vec<(ObjectId, Field<Option<Named>>)> = Vec::new();
+    if let Field::Present(memberships) = task.memberships {
+        for membership in memberships {
+            let Some(project) = membership.project.map(|project| project.gid) else {
+                continue;
+            };
+            if readable.contains(&project) && !homes_of.iter().any(|(gid, _)| *gid == project) {
+                homes_of.push((project, membership.section));
+            }
+        }
+    }
+    for project in listed_under {
+        if !homes_of.iter().any(|(gid, _)| *gid == project) {
+            homes_of.push((project, Field::Missing));
+        }
+    }
+    homes_of.sort_by(|(a, _), (b, _)| {
         (a.as_str().len(), a.as_str()).cmp(&(b.as_str().len(), b.as_str()))
     });
-    if memberships.len() > 1 {
+    if homes_of.len() > 1 {
         losses.multi_homed += 1;
     }
     if task
         .custom_fields
-        .iter()
-        .any(|field| field.display_value.is_some())
+        .as_present()
+        .is_some_and(|fields| fields.iter().any(|field| field.display_value.is_some()))
     {
         losses.custom_fields += 1;
     }
-    if !task.dependencies.is_empty() {
+    if task
+        .dependencies
+        .as_present()
+        .is_some_and(|dependencies| !dependencies.is_empty())
+    {
         losses.dependencies += 1;
     }
 
-    let parent = task.parent.map(|parent| parent.gid);
-    let (group, section) = match memberships.into_iter().next() {
-        Some((project, section)) => (Some(project), section),
+    // The listing that found a subtask proves its parent.
+    let parent = listed_parent.or(match task.parent {
+        Field::Present(parent) => parent.map(|parent| parent.gid),
+        Field::Missing => None,
+    });
+    let (group, section) = match homes_of.into_iter().next() {
+        Some((project, section)) => {
+            let section = match section {
+                Field::Present(section) => section.map(|section| section.name),
+                Field::Missing => {
+                    degraded = true;
+                    None
+                }
+            };
+            (Some(project), section)
+        }
         None => (
             parent
                 .as_ref()
@@ -527,6 +687,9 @@ fn issue(
             None,
         ),
     };
+    if degraded {
+        losses.degraded += 1;
+    }
     if let Some(group) = &group {
         homes.insert(task.gid.clone(), group.clone());
     }
@@ -543,7 +706,7 @@ fn issue(
             .permalink_url
             .unwrap_or_else(|| format!("https://app.asana.com/0/0/{}", task.gid.as_str())),
         title: task.name,
-        description: task.notes.unwrap_or_default(),
+        description: task.notes.or_default().unwrap_or_default(),
         status,
         status_category: if task.completed {
             "completed".into()
@@ -558,9 +721,15 @@ fn issue(
         priority: None,
         assignee_email: task
             .assignee
+            .or_default()
             .and_then(|assignee| emails.get(&assignee.gid).cloned()),
-        due_date: task.due_on,
-        labels: task.tags.into_iter().map(|tag| tag.name).collect(),
+        due_date: task.due_on.or_default(),
+        labels: task
+            .tags
+            .or_default()
+            .into_iter()
+            .map(|tag| tag.name)
+            .collect(),
         estimate: None,
         parent,
         group,

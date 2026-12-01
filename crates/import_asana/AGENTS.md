@@ -31,9 +31,26 @@ the `opt_fields` the mapping uses. Pagination follows `next_page.offset` to the
 end and rejects an offset that repeats instead of truncating a workspace.
 Asana gids are global, so ids are not namespaced by workspace.
 
+Required Asana scopes, a prerequisite for turning `enable-asana-import` on:
+`workspaces:read`, `users:read`, `projects:read`, `tasks:read` and
+`stories:read` (https://developers.asana.com/docs/oauth-scopes). Task
+memberships with section names may also need `project_sections:read`.
+Confirm what Pipedream's managed Asana grant authorizes, and that
+`memberships.section.name` comes back, on a real account before the flag
+flips; the stand-in does not prove it. A 401 anywhere fails the import as
+lost access; a 403 on the member list degrades to unassigned tasks with a
+warning (a guest, or a grant without `users:read`).
+
+A field the reader asked for and did not get is counted, never read as
+empty: a task without `num_subtasks` still has its subtasks listed, one
+without memberships stays in the project that listed it, and a membership
+without `section` is not an unsectioned task. Warnings carry kinds, counts and
+gids only. A task deleted mid-read is a counted loss; a 404 on a required
+listing still fails the import.
+
 Mapping: teams (or the workspace, for a project without a team) and projects
 are groups; tasks and subtasks are issues; the section of a task's home
-project is its status and `completed` its status category; comment stories are
+project is its status and `completed` its status category; `comment_added` stories are
 comments; tags are labels; the assignee's email comes from the workspace's
 user list. A task in several projects is imported once, under the project
 with the smallest gid. Custom field values, dependencies, attachments and tasks
