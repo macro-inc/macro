@@ -33,8 +33,10 @@ Asana gids are global, so ids are not namespaced by workspace.
 
 Required Asana scopes, a prerequisite for turning `enable-asana-import` on:
 `workspaces:read`, `users:read`, `projects:read`, `tasks:read` and
-`stories:read` (https://developers.asana.com/docs/oauth-scopes). Task
-memberships with section names may also need `project_sections:read`.
+`stories:read` (https://developers.asana.com/docs/oauth-scopes), plus
+`project_sections:read`: the task schema requires `projects:read` and
+`project_sections:read` for `memberships`, which carries each task's section
+(its status).
 Confirm what Pipedream's managed Asana grant authorizes, and that
 `memberships.section.name` comes back, on a real account before the flag
 flips; the stand-in does not prove it. A 401 anywhere fails the import as
