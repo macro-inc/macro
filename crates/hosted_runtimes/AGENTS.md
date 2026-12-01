@@ -124,17 +124,22 @@ read it before changing behaviour.
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.
-  Each pass, per unpaused channel: follow the newest release, check the
-  release is in the catalog, read the channel's computers
-  (`ReleaseChannels::channel_computers`) and this rollout's updates
+  Each pass, per unpaused channel: follow the newest release (settling a
+  replaced candidate first), check the release is in the catalog, skip the
+  reads when `ReleaseChannels::rollout_pending` finds nothing to do (no
+  candidate only), read the channel's computers
+  (`channel_computers`: `ready`, `held`) and this rollout's updates
   (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
   `channel`, `release_version`, `batch`), record applied versions, then
-  pause, start (`request_rollout_update`, which locks the channel row so
-  replicas can't overfill a batch) or promote. No state outside channel and
-  update rows; backoff and batches are recomputed from the rows. A pause
-  pages once: `mark_pause_notified` first, and only the replica that marks
-  logs `release channel rollout halted` (`rollout.halted = true`).
-  Halting evidence older than the channel's `resumed_at` is ignored. See the
+  pause, start (`request_rollout_updates`: one transaction under the
+  channel row's NO KEY UPDATE lock, counts read once, only computers still
+  on the channel fill a batch, `MAX_IN_FLIGHT` unsettled per channel) or
+  promote. Sleeping computers are deferred (block nothing); held ones pause
+  the channel; three guest refusals in a row skip a computer
+  (`exclusion`, logged once by the update pass). No state outside channel
+  and update rows. A pause pages once: `mark_pause_notified` first, and only
+  the replica that marks logs (`rollout.halted = true`). Halting evidence
+  older than the channel's `resumed_at` is ignored. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope

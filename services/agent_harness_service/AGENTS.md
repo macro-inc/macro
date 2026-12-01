@@ -241,8 +241,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   channel rows decide what rolls, and with none nothing does. The rollout
   pass reads release records from, and presigns bundle downloads in, the
   required `TEAMMATE_RUNTIME_BUCKET` (`macro-nix-cache` in dev and prd) in
-  the process's AWS region; the task role may only list
-  `agent-runtime-bundles/releases/` and read `agent-runtime-bundles/*` there.
+  the process's AWS region; the task role may list that bucket and read
+  only `agent-runtime-bundles/*` in it.
   See hosted_runtimes' `domain::release_rollout`.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal

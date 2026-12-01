@@ -63,7 +63,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   timed out, a pause, restart, land or commit is in progress, or the agent is
   frozen: retried later), 6 incompatible (the repository's behavior fails
   the bundle's revision checks), 7 needs migration. 5 and 6 come before the
-  swap and change nothing; the submit unit's `SuccessExitStatus` lists every
+  swap and change nothing (a migrate whose migrated head fails the checks
+  has already moved the repository, so it rolls back and ends 2); the submit unit's `SuccessExitStatus` lists every
   terminal code.
   A request with `"kind": "migrate"` first runs the bundle's
   `@macro-inc/teammate/migrate/thin.ts` (with the bundle's `template/`, the
