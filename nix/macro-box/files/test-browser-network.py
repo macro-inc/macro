@@ -2,7 +2,8 @@
 #
 # - `macro <port>`: Macro's auth service and any site. GET
 #   /team_agents/me/browser_network with the agent's key answers
-#   /run/test-browser-network.json (direct when absent); any other path is a
+#   /run/test-browser-network.json (direct when absent; 409 while
+#   /run/test-browser-network-refuse exists); any other path is a
 #   page that prints the browser's time zone and language.
 # - `pool <port>`: a residential pool. HTTP CONNECT with Basic auth
 #   pool-user:pool-pass; it logs each tunnel's target and each refusal.
@@ -14,6 +15,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SETTING = "/run/test-browser-network.json"
+# While it exists, the setting is refused (a 409, as for a removed pool).
+REFUSE = "/run/test-browser-network-refuse"
 PAGE = b"""<!doctype html><title>where</title><body><script>
 document.body.innerText = 'where: ' + Intl.DateTimeFormat().resolvedOptions().timeZone + ' ' + navigator.language;
 </script></body>"""
@@ -24,6 +27,11 @@ class Macro(BaseHTTPRequestHandler):
         if self.path == "/team_agents/me/browser_network":
             if self.headers.get("x-macro-user-api-key") != "mak_test":
                 self.send_response(401)
+                self.end_headers()
+                return
+            if os.path.exists(REFUSE):
+                print("browser network refused", flush=True)
+                self.send_response(409)
                 self.end_headers()
                 return
             body = open(SETTING, "rb").read() if os.path.exists(SETTING) else b'{"kind":"direct"}'

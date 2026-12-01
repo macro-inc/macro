@@ -262,8 +262,11 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `agent.env` as a credential; `files/agent-browser-network`) reads
   `GET /team_agents/me/browser_network` with the agent's key into
   `/run/macro-agent/browser-network.json` (0600 macro), writing `pending`
-  first and retrying a failed read; `macro-agent-browser-network.path`
-  (`PathChanged` on `agent.env`) reads it again and restarts the browser.
+  first and retrying a failed read (the file is never removed while there is
+  an agent); it is `PartOf` the browser, so a deliberate browser restart
+  reads it again, and `macro-agent-browser-network.path` (`PathChanged` on
+  `agent.env`) reads it again and restarts the browser, removing the file
+  first when `agent.env` is gone.
   `macro-agent-browser` starts through `files/agent-browser`: no file (no
   agent) or `direct` is plain Chromium; `pending` refuses to start;
   `residential` starts gost (`pkgs.gost`, config in
@@ -463,8 +466,9 @@ existing credentials: no new pairing and no Claude login.
   residential against a stand-in Macro and pool
   (`files/test-browser-network.py`), reaches a site through gost and the
   pool in the country's time zone while Macro's host bypasses it, with the
-  pool's password in no argv or log; an unreachable pool keeps the browser
-  down; removing the file stops it and the browser runs direct again.
+  pool's password in no argv or log; an unreachable pool, or a setting Macro
+  refuses, keeps the browser down until it can start as set; removing the
+  file stops it and the browser runs direct again.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on
   loopback while `network-online.target` never comes: the claim and macrod's
   runtime connection still go through, and neither unit is ordered after it.

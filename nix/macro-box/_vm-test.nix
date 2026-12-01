@@ -578,6 +578,18 @@ pkgs.testers.runNixOSTest {
           agent.fail("curl --silent --max-time 2 http://127.0.0.1:9223/json/version")
           agent.succeed("rm /run/test-browser-network.json")
 
+      with subtest("a setting Macro won't give keeps the browser down until it does"):
+          agent.succeed("touch /run/test-browser-network-refuse")
+          agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
+          agent.wait_until_succeeds("journalctl -u macro-agent-browser-network.service | grep -F 'Macro answered 409 for the browser network'")
+          agent.succeed("grep -F pending /run/macro-agent/browser-network.json")
+          agent.wait_until_succeeds("journalctl -u macro-agent-browser.service | grep -F \"the agent's browser network isn't known yet\"")
+          agent.fail("curl --silent --max-time 2 http://127.0.0.1:9223/json/version")
+          # Macro answers again: the read's retry lets the browser start, direct.
+          agent.succeed("rm /run/test-browser-network-refuse")
+          agent.wait_until_succeeds("grep -F direct /run/macro-agent/browser-network.json", timeout=120)
+          agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version", timeout=120)
+
       with subtest("removing the agent environment stops the agent"):
           agent.succeed("rm /var/lib/macrod/agent.env")
           agent.wait_until_fails("systemctl is-active --quiet macro-agent.service")

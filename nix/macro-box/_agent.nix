@@ -709,6 +709,8 @@ in
     systemd.services.macro-agent-browser-network = {
       description = "Read how the agent teammate's browser reaches the web";
       wantedBy = [ "multi-user.target" ];
+      # Read again whenever the browser is stopped or restarted on purpose.
+      partOf = [ "macro-agent-browser.service" ];
       after = [
         "network-online.target"
         "macrod-enroll.service"
@@ -722,8 +724,9 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
         LoadCredential = "agent.env:${agentEnvironment}";
+        # A failed read leaves `pending` in place (never removed here: the
+        # browser would take a missing file for no agent and start direct).
         ExecStart = "${lib.getExe readBrowserNetwork} %d/agent.env ${browserNetwork}";
-        ExecStopPost = "${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork}";
         Restart = "on-failure";
         # 78: agent.env lacks what the read needs; only a new one helps.
         RestartPreventExitStatus = 78;
@@ -733,7 +736,8 @@ in
       };
     };
     # A new, rewritten or removed agent environment reads the setting again
-    # and restarts the browser with it.
+    # and restarts the browser with it; without an agent the setting goes,
+    # so the browser runs direct.
     systemd.paths.macro-agent-browser-network = {
       description = "Watch the agent environment for the browser network";
       wantedBy = [ "multi-user.target" ];
@@ -746,7 +750,12 @@ in
       description = "Apply the agent teammate's browser network";
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${systemctl} restart macro-agent-browser-network.service macro-agent-browser.service";
+        ExecStart = pkgs.writeShellScript "macro-agent-browser-network-restart" ''
+          if [ ! -e ${agentEnvironment} ]; then
+            ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork}
+          fi
+          exec ${systemctl} restart macro-agent-browser-network.service macro-agent-browser.service
+        '';
       };
     };
   };
