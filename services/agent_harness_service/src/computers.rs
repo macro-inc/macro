@@ -275,19 +275,17 @@ impl screen::tunnel::GuestExec for Operator {
 }
 
 /// New computers on Firecracker hosts are created from their release
-/// channel's image target, so this control plane refuses to start without a
-/// default channel that has one. A Docker fleet runs local builds instead.
-async fn require_default_image(pool: &PgPool) -> anyhow::Result<()> {
+/// channel's image target. Without a default channel that has one this
+/// control plane still starts: it logs an error (`check_default_channel_image`)
+/// and refuses each creation that has no image. A Docker fleet runs local
+/// builds instead.
+async fn check_default_image(pool: &PgPool) {
     let channels = PgReleaseChannels::new(operator_pool(pool));
-    match hosted_runtimes::domain::operator::channel_images::default_channel_image(&channels)
-        .await
-        .map_err(|error| anyhow::anyhow!("could not read the default release channel: {error}"))?
+    if let Err(error) =
+        hosted_runtimes::domain::operator::channel_images::check_default_channel_image(&channels)
+            .await
     {
-        hosted_runtimes::domain::image::ChannelImage::Target(image) => {
-            tracing::info!(%image, "new computers are created from the default channel's image");
-            Ok(())
-        }
-        missing => anyhow::bail!("computers cannot be created: {missing}"),
+        tracing::warn!(error = %error, "could not read the default release channel's image");
     }
 }
 
@@ -308,7 +306,7 @@ pub(crate) async fn operator(
     };
     let fleet = match fleet_config {
         ComputerFleetConfig::Firecracker(settings) => {
-            require_default_image(pool).await?;
+            check_default_image(pool).await;
             HostFleets::new(
                 None,
                 Some(FirecrackerSettings {

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use chrono::Utc;
 use clap::{Args as ClapArgs, Parser, Subcommand};
 use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes::domain::operator::channel_images::set_image_target;
 use hosted_runtimes::domain::ports::ReleaseChannels;
 use hosted_runtimes::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, MaxUnavailableMs, NewReleaseChannel, PauseReason,
@@ -14,6 +15,7 @@ use hosted_runtimes::domain::release_channel::{
 };
 use hosted_runtimes::domain::runtime_release::parse_version;
 use hosted_runtimes::outbound::pg::{PgComputerError, PgReleaseChannels};
+use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use rootcause::Report;
 use semver::Version;
 use url::Url;
@@ -85,6 +87,23 @@ enum Command {
         /// An image release, major.minor.patch.
         #[arg(value_parser = parse_release)]
         version: Version,
+    },
+    /// Make a released image the channel's image target at once, for an
+    /// environment's first image or as a break-glass: it waits for no host to
+    /// stage it. Checked against the image catalog, and logged as an audit
+    /// event naming `--actor`.
+    SetImage {
+        /// The channel.
+        channel: ChannelName,
+        /// An image release, major.minor.patch.
+        #[arg(value_parser = parse_release)]
+        version: Version,
+        /// Who sets it, for the audit event.
+        #[arg(long)]
+        actor: String,
+        /// The bucket holding the image catalog (`TEAMMATE_RUNTIME_BUCKET`).
+        #[arg(long)]
+        catalog_bucket: String,
     },
     /// Pin a computer to a channel, or return it to the default channel.
     Pin {
@@ -217,6 +236,11 @@ fn confirm(target: &str, yes: bool, plan: &str) -> Result<(), String> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Report> {
+    // Audit events (`set-image`) go to stderr as JSON, for the shell's log.
+    tracing_subscriber::fmt()
+        .json()
+        .with_writer(std::io::stderr)
+        .init();
     // Print refusals (an unknown channel, a second default) as sentences.
     run(Args::parse())
         .await
@@ -357,6 +381,31 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
                 .set_image_candidate(&channel, &version, now)
                 .await?;
             println!("{}", describe(&promoted));
+        }
+        Command::SetImage {
+            channel,
+            version,
+            actor,
+            catalog_bucket,
+        } => {
+            let stored =
+                channels.get(&channel).await?.ok_or(
+                    ReleaseChannelError::<PgComputerError>::NotFound(channel.clone()),
+                )?;
+            let plan = format!(
+                "Make image {version} {channel}'s image target now (was {}), as {actor}. New \
+                 computers on {channel} are created from it; a host that has not staged it yet \
+                 refuses them until the channel image pass stages it.",
+                version_text(stored.image_target.as_ref()),
+            );
+            confirm(&target, yes, &plan)?;
+            let catalog = S3RuntimeReleaseCatalog::from_client(
+                macro_aws_config::s3_client().await,
+                catalog_bucket,
+            );
+            let set =
+                set_image_target(&channels, &catalog, &channel, &version, &actor, now).await?;
+            println!("{}", describe(&set));
         }
         Command::Pin {
             computer,

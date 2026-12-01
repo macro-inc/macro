@@ -40,7 +40,7 @@ ports = []
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
 runtime-update-cli = ["outbound", "dep:clap", "tokio/macros"]
 # The `release-channel` binary operators use to manage release channels.
-release-channel-cli = ["outbound", "dep:clap", "tokio/macros"]
+release-channel-cli = ["outbound", "dep:clap", "dep:tracing-subscriber", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
 schema = ["dep:utoipa"]
 
@@ -79,6 +79,7 @@ tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
 tokio-retry = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true, features = ["json"] }
 utoipa = { workspace = true, optional = true }
 url = { workspace = true, features = ["serde"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
