@@ -366,8 +366,9 @@ function runKey(record: HistoryRecord, index: number): string {
 }
 
 /**
- * Runs as list rows. Of consecutive skips the first shows, and the rest fold
- * into one row after it, listed below that row while `open` holds its key.
+ * Runs as list rows. Of three or more consecutive skips the first shows, and
+ * the rest fold into one row after it, listed below that row while `open`
+ * holds its key. Two in a row both show: folding one would save no row.
  */
 export function foldSkips(
   records: readonly HistoryRecord[],
@@ -387,7 +388,13 @@ export function foldSkips(
     const firstKey = runKey(first, index);
     entries.push({ kind: 'run', key: firstKey, record: first });
     index += 1;
-    if (!rest.length) continue;
+    if (rest.length < 2) {
+      for (const record of rest) {
+        entries.push({ kind: 'run', key: runKey(record, index), record });
+        index += 1;
+      }
+      continue;
+    }
     const key = `skips:${firstKey}`;
     entries.push({ kind: 'moreSkipped', key, records: rest });
     for (const record of rest) {
