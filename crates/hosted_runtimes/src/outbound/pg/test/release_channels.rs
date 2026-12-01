@@ -605,3 +605,58 @@ async fn a_new_computer_takes_its_channels_image_target_and_nothing_else(pool: P
         ChannelImage::Target(GuestImage::try_new("macro-box/1.3.0").unwrap())
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_image_target_is_set_directly_and_names_the_one_it_replaced(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let candidate = Version::new(3, 0, 9);
+    channels
+        .set_image_candidate(&stable, &candidate, now())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        channels
+            .set_image_target(&stable, &Version::new(3, 0, 4), now())
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        channels
+            .set_image_target(&stable, &Version::new(3, 0, 5), now())
+            .await
+            .unwrap(),
+        Some(Version::new(3, 0, 4))
+    );
+    let channel = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(channel.image_target, Some(Version::new(3, 0, 5)));
+    // The candidate stays.
+    assert_eq!(channel.image_candidate, Some(candidate));
+
+    assert!(matches!(
+        channels
+            .set_image_target(&stable, &Version::parse("3.0.6-rc.1").unwrap(), now())
+            .await,
+        Err(ReleaseChannelError::ImageVersion(_))
+    ));
+    let missing = ChannelName::try_new("missing").unwrap();
+    assert!(matches!(
+        channels
+            .set_image_target(&missing, &Version::new(3, 0, 5), now())
+            .await,
+        Err(ReleaseChannelError::NotFound(_))
+    ));
+}

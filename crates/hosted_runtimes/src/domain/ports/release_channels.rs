@@ -100,6 +100,18 @@ pub trait ReleaseChannels: Send + Sync {
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
+    /// Make image release `version` `name`'s image target directly, by hand,
+    /// leaving its image candidate; returns the target it replaced.
+    /// [`ReleaseChannelError::ImageVersion`] unless it is a plain
+    /// major.minor.patch. Callers check the image catalog first
+    /// ([`crate::domain::operator::channel_images::set_image_target`]).
+    fn set_image_target(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = ChannelResult<Option<Version>, Self::Err>> + Send;
+
     /// Pause `name` for `reason`. True when this newly paused it; a channel
     /// already paused keeps its first reason and time.
     fn pause(

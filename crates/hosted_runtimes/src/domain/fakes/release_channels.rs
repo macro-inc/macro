@@ -194,6 +194,22 @@ impl ReleaseChannels for FakeReleaseChannels {
         Ok(self.channels.lock().unwrap()[name].clone())
     }
 
+    async fn set_image_target(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> FakeResult<Option<Version>> {
+        check_image_version(version)?;
+        let mut previous = None;
+        self.change(name, |channel| {
+            previous = channel.image_target.replace(version.clone());
+            channel.updated_at = now;
+            true
+        })?;
+        Ok(previous)
+    }
+
     async fn promote_image_candidate(
         &self,
         name: &ChannelName,
