@@ -22,7 +22,11 @@ import {
 import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
 import { renderNotes } from '../../capabilities/steer/deliver.ts';
-import { jobsSection, steeredNote } from '../../capabilities/steer/index.ts';
+import {
+  jobsSection,
+  orphanedWork,
+  steeredNote,
+} from '../../capabilities/steer/index.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -274,6 +278,16 @@ test('notes for a running wake', () => {
       },
     ])
   ).toMatchSnapshot('tasks running now');
+  expect(
+    orphanedWork({ taskId: 'later-1', label: 'sign up for Slack' }, [
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: steeredNote('Owner: "use the work email instead"'),
+      },
+    ])
+  ).toMatchSnapshot('messages its run never read');
 });
 
 test('charter', () => {

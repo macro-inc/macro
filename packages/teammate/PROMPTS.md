@@ -38,6 +38,7 @@ Every non-call wake is one Claude Agent SDK `query`
 | 5 | `AGENT.md`, the charter, read from disk at boot | `cli.ts:181`, `context/config.ts:75` | the teammate's repo | 2,300 |
 | 6 | `## Who you are`: identity, or the "you are new, ask your owner" text | `events/handlers/identity.ts:50` → `capabilities/identity/prompt.ts:13,35` | template code + `identity.md` | 150–650 |
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
+| 7b | `## Tasks running now` (only when any): running tasks, and to pass messages on with `steerJob` | `events/handlers/steer.ts` | `capabilities/steer/jobs.md`, `job.md` | small |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
 | 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
 
@@ -73,7 +74,9 @@ hook's `additionalContext`: `renderNotes` (`capabilities/steer/notes.md`,
 `note.md`; `capabilities/steer/deliver.ts`), called from `agent/claude.ts`. A script reads the same notes with
 `checkMessages`; a reply run passes a message on to a running task with
 `steerJob` (`steered.md`), and every wake lists the tasks running now
-(`jobs.md`, `events/handlers/steer.ts`).
+(`jobs.md`, `events/handlers/steer.ts`). Messages passed on to a task whose
+run ended before reading them are answered by a task of their own
+(`orphaned-task.md`, `answerOrphans` in `events/handlers/steer.ts`).
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"

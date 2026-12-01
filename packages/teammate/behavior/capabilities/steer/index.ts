@@ -14,7 +14,11 @@ import { spans } from './config.ts';
 import type { SteerPorts } from './context.ts';
 import jobText from './job.md' with { type: 'text' };
 import jobsText from './jobs.md' with { type: 'text' };
-import type { Running } from './running.ts';
+import noneText from './none.md' with { type: 'text' };
+import type { Note } from './notes.ts';
+import orphanedLabel from './orphaned-label.md' with { type: 'text' };
+import orphanedTask from './orphaned-task.md' with { type: 'text' };
+import type { Job, Running } from './running.ts';
 import steeredText from './steered.md' with { type: 'text' };
 
 export type SteerNeeds = {
@@ -97,7 +101,20 @@ export const steerJob = async (
 
 /** The tasks running now, as text: "None." if there is none. */
 export const runningJobs = async ({ steer }: SteerNeeds): Promise<string> =>
-  jobsSection(await steer.running.all()) ?? 'None.';
+  jobsSection(await steer.running.all()) ?? fill(noneText);
+
+/** The task that answers messages a task's run ended without reading. */
+export const orphanedWork = (
+  job: Job,
+  notes: readonly Note[]
+): { readonly task: string; readonly label: string } => ({
+  task: fill(orphanedTask, {
+    label: job.label,
+    taskId: job.taskId,
+    notes: notes.map(({ text }) => text).join('\n\n'),
+  }),
+  label: fill(orphanedLabel, { label: job.label }),
+});
 
 export const steerModule = module({
   name: 'steer',

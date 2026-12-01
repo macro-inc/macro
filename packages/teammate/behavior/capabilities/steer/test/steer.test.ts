@@ -6,6 +6,7 @@ import { deliverNotes } from '../deliver.ts';
 import {
   checkMessages,
   jobsSection,
+  orphanedWork,
   runningJobs,
   steerJob,
   steerModule,
@@ -28,6 +29,7 @@ const ports = (wakeId: string | undefined): SteerPorts => {
     disk,
     join,
     directory: '/run/notes',
+    orphaned: '/run/orphaned',
     clock,
     id: () => `note-${++next}`,
   });
@@ -120,3 +122,58 @@ test('steerJob refuses an empty task or message, from the command line too', asy
 });
 
 const jsonless = (text: string | undefined): string => text ?? 'None.';
+
+test("messages a task's run ended without reading are answered by a run of their own where it reported", async () => {
+  const { answerOrphans } = await import('../../../events/handlers/steer.ts');
+  const steer = ports(undefined);
+  const payload = {
+    name: 'later-1',
+    due: '',
+    data: { job: { label: 'sign up', channelId: 'c1', root: 'm1' } },
+  };
+  const event = { name: 'schedules', payload };
+  await steer.notes.add(jobWake, {
+    kind: 'message',
+    text: 'use the work email',
+  });
+  await steer.notes.add(jobWake, { kind: 'computer', text: 'screen back' });
+  await steer.notes.orphan(jobWake);
+  const started: unknown[] = [];
+  const context = {
+    steer,
+    wakes: {
+      of: (given: unknown) => (given === payload ? jobWake : undefined),
+    },
+    work: {
+      start: async (asked: unknown) => {
+        started.push(asked);
+        return { id: 'later-2', ack: 'none' as const };
+      },
+    },
+    log: { event: async () => {} },
+    trace: <Value>(
+      _name: string,
+      run: (span: {
+        set: () => void;
+        traceparent: () => undefined;
+      }) => Promise<Value>
+    ) => run({ set: () => {}, traceparent: () => undefined }),
+  };
+  await answerOrphans(event, context);
+  expect(started).toEqual([
+    {
+      ...orphanedWork(
+        { taskId: 'later-1', label: 'sign up', channelId: 'c1', root: 'm1' },
+        [{ id: 'note-1', kind: 'message', at: '', text: 'use the work email' }]
+      ),
+      channelId: 'c1',
+      root: 'm1',
+    },
+  ]);
+  // Answered once: nothing left for a second end.
+  await answerOrphans(event, context);
+  expect(started).toHaveLength(1);
+  // Any other wake has no job, and nothing happens.
+  await answerOrphans({ name: 'conversations', payload: {} }, context);
+  expect(started).toHaveLength(1);
+});
