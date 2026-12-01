@@ -28,6 +28,8 @@ export function TasksPane(props: { agent: TeamAgent }) {
               tab: 'team-tasks',
               groupBy: 'status',
               facets: { assignees: [agentUserId] },
+              // The pane's own state: no saved Tasks preferences apply.
+              collapsedSidebarSectionIds: [],
             }}
             scopeKey={`teammate:${agentUserId}:tasks`}
             onOpenTask={(task, options) => {
