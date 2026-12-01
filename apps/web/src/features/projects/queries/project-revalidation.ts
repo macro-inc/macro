@@ -33,6 +33,12 @@ export async function refreshProjectQueries(
   ]);
 }
 
+/** Read mounted projects again after a write that changes the rows naming
+ * them, such as a Projects cell; their lists keep their own reads. */
+export function refreshProjectReferences(client = getGraphqlSoupClient()) {
+  return revalidateActivityQueries(client, null);
+}
+
 /**
  * Reads a mounted project again whenever the activity registry revalidates:
  * an activity push, the Soup websocket connecting or reconnecting, or one of

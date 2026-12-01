@@ -29,6 +29,10 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../block-database/database-mentions';
+import {
+  createDatabaseProjectNavigation,
+  refreshReferencedProjects,
+} from '../block-database/navigation-adapter';
 import { DatabaseToolbar } from '../database/components/database-toolbar';
 import { DatabaseProvider, useDatabase } from '../database/context/database';
 import type { CardMove } from '../database/core/board-moves';
@@ -120,6 +124,7 @@ function PipelineRecords(props: {
   onOpenRecord?(record: { type: 'company' | 'contact'; id: string }): void;
 }) {
   const deps = { storage: storageServiceClient, client: useQueryClient() };
+  const openProjectMention = createDatabaseProjectNavigation();
   const tableQuery = usePipelineTableQuery(deps, props.pipeline);
   const views = createPipelineViews(deps, props.pipeline);
   const storedViews = () =>
@@ -226,6 +231,8 @@ function PipelineRecords(props: {
               />
             </Show>
           )}
+          onOpenProjectMention={openProjectMention}
+          onProjectReferencesChanged={refreshReferencedProjects}
           onOpenTitleMention={(id, entityType) => {
             if (entityType === 'COMPANY')
               props.onOpenRecord?.({ type: 'company', id });

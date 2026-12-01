@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_graphql::{Enum, ID, Object};
 use crm::domain::pipelines::{
-    AccessiblePipeline, PipelineEntry, PipelineRecordType, PipelineSharing,
+    AccessiblePipeline, PipelineEntry, PipelineRecordType, PipelineRowReference, PipelineSharing,
 };
 use databases::domain::models::ColumnDetail;
 use entity_access::domain::models::AccessLevel;
@@ -251,5 +251,43 @@ impl GraphqlCrmPipelineColumn {
             .cloned()
             .map(GraphqlPropertyOption::from)
             .collect()
+    }
+}
+
+/// A row of a pipeline the viewer can open whose cell names a project.
+#[derive(Clone)]
+pub struct GraphqlCrmPipelineRowReference(pub(crate) PipelineRowReference);
+
+/// A row of a pipeline the viewer can open whose cell names a project.
+#[Object(name = "GraphqlCrmPipelineRowReference")]
+impl GraphqlCrmPipelineRowReference {
+    /// The row's identifier.
+    async fn id(&self) -> ID {
+        ID(self.0.row_id.to_string())
+    }
+
+    /// The pipeline holding the row.
+    async fn pipeline_id(&self) -> ID {
+        ID(self.0.pipeline_id.to_string())
+    }
+
+    /// The pipeline's name.
+    async fn pipeline_name(&self) -> &str {
+        &self.0.pipeline_name
+    }
+
+    /// Which CRM record the pipeline's rows are for; null in a generic pipeline.
+    async fn record_type(&self) -> Option<GraphqlCrmPipelineRecordType> {
+        self.0.record_type.map(Into::into)
+    }
+
+    /// The company or contact the row is for, in a pipeline that tracks one.
+    async fn record_id(&self) -> Option<ID> {
+        self.0.record_id.map(|id| ID(id.to_string()))
+    }
+
+    /// The row's title in a generic pipeline: its primary column's text.
+    async fn title(&self) -> Option<&str> {
+        self.0.title.as_deref()
     }
 }

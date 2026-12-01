@@ -173,6 +173,7 @@ const FIELD_CONFIG: Record<
   foreignEntityIncludesMe: { target: 'fef', field: 'me', unit: true },
   crmCompanyId: { target: 'ccf', field: 'id' },
   crmCompanyHidden: { target: 'ccf', field: 'hidden' },
+  crmCompanySearch: { target: 'ccf', field: 'search' },
   crmContactHidden: { target: 'crmf', field: 'hidden' },
   crmContactTeamId: { target: 'crmf', field: 'team_id' },
   crmContactSearch: { target: 'crmf', field: 'search' },

@@ -2704,7 +2704,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         })
     }
 
-    #[tracing::instrument(skip(self, user_id), err)]
+    #[tracing::instrument(skip(self, user_id, search), fields(searching = search.is_some()), err)]
     #[allow(clippy::too_many_arguments)]
     async fn list_companies_for_soup(
         &self,
@@ -2712,6 +2712,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,
@@ -2728,6 +2729,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                         user_id,
                         company_ids,
                         hidden,
+                        search,
                         ascending,
                         cursor,
                         limit,
@@ -2745,7 +2747,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // `$5` (`hidden`) defaults to visible-only when `NULL`; the
         // admin/owner role check for `Some(true)` is enforced upstream
         // in soup's axum router.
-        let rows = sqlx::query_file_as!(
+        let query = sqlx::query_file_as!(
             CompanySoupRow,
             "src/outbound/companies_repo/list_companies_for_soup.sql",
             team_id,
@@ -2756,10 +2758,34 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             cursor_ts,
             cursor_id,
             user_id,
-        )
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            search,
+        );
+        let rows = if search.is_some() {
+            // A rare match reads the team before the page fills, so the read
+            // grows with the team, as the name listing's does.
+            let mut tx = self
+                .pool
+                .begin()
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            sqlx::query!("SET LOCAL statement_timeout = '15s'")
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            let rows = query
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            tx.commit()
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            rows
+        } else {
+            query
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        };
 
         Ok(fold_company_soup_rows(rows))
     }
