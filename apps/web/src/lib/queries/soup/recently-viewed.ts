@@ -58,6 +58,8 @@ async function fetchRecentlyViewed(
       item.tag === 'channelThread' ||
       item.tag === 'calendarEvent' ||
       item.tag === 'databaseRow' ||
+      item.tag === 'database' ||
+      item.tag === 'form' ||
       item.tag === 'harness' ||
       item.tag === 'team'
     ) {

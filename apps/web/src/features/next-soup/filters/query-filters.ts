@@ -197,6 +197,8 @@ export function filterSoupItemByRequestBody(
     })
     .with(
       { tag: 'databaseRow' },
+      { tag: 'database' },
+      { tag: 'form' },
       { tag: 'crmContact' },
       { tag: 'harness' },
       { tag: 'team' },

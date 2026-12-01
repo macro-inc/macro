@@ -2411,6 +2411,12 @@ export function mapGraphqlSoupItem(
   if (item.__typename === 'GraphqlSoupDatabaseRow') return null;
   // Kept in the schema for older clients; the server never returns one.
   if (item.__typename === 'GraphqlSoupReminder') return null;
+  // Opt-in kinds no web query selects yet; Drive reads them from REST.
+  if (
+    item.__typename === 'GraphqlSoupDatabase' ||
+    item.__typename === 'GraphqlSoupForm'
+  )
+    return null;
 
   const frecency = item.frecencyScore ?? 0;
 

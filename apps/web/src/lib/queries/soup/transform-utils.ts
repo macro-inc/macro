@@ -702,6 +702,9 @@ export const isDisplayableSoupItem = (
 ): item is DisplayableSoupItem =>
   Boolean(item) &&
   item.tag !== 'databaseRow' &&
+  // Drive still lists databases and forms from their own endpoints.
+  item.tag !== 'database' &&
+  item.tag !== 'form' &&
   (item.tag !== 'document' ||
     item.data.subType?.type !== 'initiative_description');
 
@@ -772,6 +775,11 @@ export const mapApiSoupItemToEntity = (
     // them out of every list.
     .with({ tag: 'databaseRow' }, () => {
       throw new Error('Database rows are not rendered as Soup entities');
+    })
+    .with({ tag: 'database' }, { tag: 'form' }, () => {
+      throw new Error(
+        'Databases and forms are not rendered as Soup entities yet'
+      );
     })
     .with({ tag: 'agentSession' }, (item) => ({
       ...item.data,

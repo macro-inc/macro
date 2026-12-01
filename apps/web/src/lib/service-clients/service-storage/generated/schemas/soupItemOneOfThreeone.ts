@@ -4,15 +4,14 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-
+import type { SoupFormSoupPropertiesField } from './soupFormSoupPropertiesField';
 import type { SoupItemOneOfThreeoneTag } from './soupItemOneOfThreeoneTag';
-import type { SoupTeam } from './soupTeam';
 
 /**
- * Team, listed only by attention feeds.
+ * Macro form item.
  */
 export type SoupItemOneOfThreeone = {
-  /** Team, listed only by attention feeds. */
-  data: SoupTeam;
+  /** Macro form item. */
+  data: SoupFormSoupPropertiesField;
   tag: SoupItemOneOfThreeoneTag;
 };

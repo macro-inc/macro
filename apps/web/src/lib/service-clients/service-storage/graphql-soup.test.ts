@@ -253,6 +253,17 @@ it('skips a Soup item type from a newer server', async () => {
   expect(mapGraphqlSoupItem(fromNewerServer)).toBeNull();
 });
 
+it.each(['GraphqlSoupDatabase', 'GraphqlSoupForm'])(
+  'leaves a %s patch out of the REST-shaped list',
+  async (typename) => {
+    const { mapGraphqlSoupItem } = await import('./graphql-soup');
+    const item = JSON.parse(
+      `{"__typename":"${typename}","id":"db-1","frecencyScore":null}`
+    );
+    expect(mapGraphqlSoupItem(item)).toBeNull();
+  }
+);
+
 it('preserves the scheduled occurrence identity on reminder notifications', async () => {
   const { mapGraphqlNotification } = await import('./graphql-soup');
   const mapped = mapGraphqlNotification({
