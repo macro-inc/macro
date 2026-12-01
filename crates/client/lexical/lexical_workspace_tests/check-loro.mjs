@@ -12,7 +12,7 @@ const manifest = new URL(
 	"../package.json",
 	pathToFileURL(require.resolve("loro-crdt")),
 );
-assert.equal(JSON.parse(readFileSync(manifest, "utf8")).version, "1.17.1");
+assert.equal(JSON.parse(readFileSync(manifest, "utf8")).version, "1.19.1");
 const doc = new LoroDoc();
 if (process.argv.includes("--record")) {
 	doc.setPeerId("2");
@@ -21,5 +21,5 @@ if (process.argv.includes("--record")) {
 } else {
 	doc.import(Uint8Array.from(JSON.parse(readFileSync(0, "utf8"))));
 	assert.deepEqual(doc.toJSON(), { text: "snapshot Σ𐐀" });
-	console.log("Rust snapshot imports in loro-crdt 1.17.1 with identical state");
+	console.log("Rust snapshot imports in loro-crdt 1.19.1 with identical state");
 }

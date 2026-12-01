@@ -21,7 +21,7 @@ beforeAll(() => {
         'utf8'
       )
     ).version
-  ).toBe('1.17.1');
+  ).toBe('1.19.1');
   const result = spawnSync(
     'cargo',
     [

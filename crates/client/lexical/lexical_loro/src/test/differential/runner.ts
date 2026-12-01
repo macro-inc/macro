@@ -70,15 +70,15 @@ if (input.pair) {
 		),
 	).json();
 	if (
-		// The shipped pairing: Rust Loro 1.17.1 (the native editor and the sync
-		// worker) against the web catalog's JS Loro 1.16.3, with the worker's npm Loro.
-		catalog.workspaces.catalog["loro-crdt"] !== "1.16.3" ||
-		installed.version !== "1.16.3" ||
-		sync.packages["node_modules/loro-crdt"].version !== "1.13.7" ||
-		!cargo.includes('loro = "=1.17.1"') ||
-		!rustLock.includes('name = "loro"\nversion = "1.17.1"') ||
-		!bunLock.includes('"loro-crdt": "1.16.3"') ||
-		!bunLock.includes('"loro-crdt@1.16.3"')
+		// The shipped pairing: Rust Loro 1.19.1 (the native editor and the sync
+		// worker) against the web catalog's JS Loro 1.19.1, with the worker's npm Loro.
+		catalog.workspaces.catalog["loro-crdt"] !== "1.19.1" ||
+		installed.version !== "1.19.1" ||
+		sync.packages["node_modules/loro-crdt"].version !== "1.19.1" ||
+		!cargo.includes('loro = "=1.19.1"') ||
+		!rustLock.includes('name = "loro"\nversion = "1.19.1"') ||
+		!bunLock.includes('"loro-crdt": "1.19.1"') ||
+		!bunLock.includes('"loro-crdt@1.19.1"')
 	)
 		throw new Error("Loro versions differ");
 	const doc = new LoroDoc();

@@ -395,7 +395,7 @@
         "fake-indexeddb": "^6.2.5",
         "jsdom": "^26.1.0",
         "lexical": "0.45.0",
-        "loro-crdt": "1.16.3",
+        "loro-crdt": "catalog:",
         "typescript": "^5.9.3",
         "vite": "8.3.7",
         "vite-plugin-solid": "2.11.16",
