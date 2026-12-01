@@ -62,6 +62,18 @@ describe('relayHandler: the gate', () => {
         )
       ).status
     ).toBe(201);
+    // The routes this process serves itself pass it too.
+    expect(
+      (
+        await relay(
+          new Request('http://127.0.0.1:1/local/mcp-stdio/x/calls', {
+            method: 'POST',
+            headers,
+            body: '{}',
+          })
+        )
+      ).status
+    ).toBe(403);
     expect(
       (
         await relay(
@@ -75,6 +87,7 @@ describe('relayHandler: the gate', () => {
     ).toBe(403);
     expect(seen).toEqual([
       ['agent-harness', 'teammates', 'me'],
+      ['local', 'mcp-stdio', 'x', 'calls'],
       ['agent-harness', 'x', 'calls'],
     ]);
     expect(macro.seen).toHaveLength(1);

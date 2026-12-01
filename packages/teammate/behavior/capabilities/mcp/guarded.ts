@@ -15,7 +15,7 @@ import {
 } from './ledger.ts';
 
 /** The kinds of server there are. */
-export const serverKinds = ['app', 'custom'] as const;
+export const serverKinds = ['app', 'custom', 'stdio'] as const;
 export type ServerKind = (typeof serverKinds)[number];
 
 export const isServerKind = (kind: string): kind is ServerKind =>

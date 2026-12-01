@@ -15,7 +15,8 @@ import {
 } from '../index.ts';
 import { fileCallLedger } from '../ledger.ts';
 
-const origin = 'http://127.0.0.1:4000/agent-harness';
+const relayOrigin = 'http://127.0.0.1:4000';
+const origin = `${relayOrigin}/agent-harness`;
 const relayToken = 'relay-capability';
 const traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
 const gmail = { kind: 'app', key: 'gmail', name: 'Gmail' } as const;
@@ -59,7 +60,10 @@ const rig = ({
   const context: McpContext = {
     mcp: {
       harness: harness({
-        endpoint: async () => ({ origin, key: relayToken }),
+        endpoint: async (target) => ({
+          origin: target === 'relay' ? relayOrigin : origin,
+          key: relayToken,
+        }),
         answerBytes,
         deadline: (ms) => {
           const controller = new AbortController();
@@ -467,4 +471,54 @@ test('the command line refuses input the functions do not take', async () => {
       })
     ).kind
   ).toBe('invalid');
+});
+
+test('stdio servers the relay can reach are listed, and called through it in this wake', async () => {
+  const { context, requests } = rig({
+    answers: (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname.endsWith('/teammates/me/connected-apps'))
+        return ok([linear]);
+      if (pathname === '/local/mcp-stdio')
+        return ok([{ name: 'sqlite', description: 'Query a database.' }]);
+      if (pathname === '/local/mcp-stdio/files/calls')
+        return { status: 403, body: { code: 'not_enabled' } };
+      return ok({ isError: false, content: [] });
+    },
+  });
+  expect(await servers(context)).toEqual({
+    kind: 'ok',
+    servers: [linear, { kind: 'stdio', key: 'sqlite', name: 'sqlite' }],
+  });
+  const sqlite = { kind: 'stdio', key: 'sqlite' } as const;
+  expect(
+    (
+      await call(context, {
+        server: sqlite,
+        tool: 'query',
+        arguments: { sql: 'select 1' },
+      })
+    ).kind
+  ).toBe('ok');
+  const sent = requests.at(-1)?.request;
+  expect(sent?.url).toBe(`${relayOrigin}/local/mcp-stdio/sqlite/calls`);
+  expect(sent?.headers.get('x-muppet-wake-id')).toBe('wake-1');
+  expect(sent?.headers.get(keyHeader)).toBe(relayToken);
+  // One the owner turned off since.
+  expect(
+    await call(context, {
+      server: { kind: 'stdio', key: 'files' },
+      tool: 'read',
+    })
+  ).toEqual({ kind: 'not_connected' });
+});
+
+test('a relay that cannot list stdio servers leaves them out, not the apps', async () => {
+  const { context } = rig({
+    answers: (request) =>
+      new URL(request.url).pathname === '/local/mcp-stdio'
+        ? { status: 503, body: { code: 'enabled_unknown' } }
+        : ok([linear]),
+  });
+  expect(await servers(context)).toEqual({ kind: 'ok', servers: [linear] });
 });

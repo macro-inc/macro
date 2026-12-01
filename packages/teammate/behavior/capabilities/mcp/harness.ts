@@ -1,8 +1,9 @@
 /**
  * The agent harness's routes for the teammate's connected apps, reached as
  * the teammate: in a script's process through the relay, which swaps its
- * capability for the agent's key. One function sends a request and says what
- * came back; `failure` maps a refusal's status to a value. Nothing here
+ * capability for the agent's key; and the relay's own route to the stdio
+ * servers the agent's process hosts. One function sends a request and says
+ * what came back; `failure` maps a refusal's status to a value. Nothing here
  * throws for a refusal, and a failure never quotes what the harness or the
  * app sent.
  */
@@ -12,6 +13,17 @@ import { defaultRetryAfterMs } from './config.ts';
 
 /** Where the harness is (the relay's `agent-harness` address, or the real one), and the key to present. */
 export type Endpoint = { readonly origin: string; readonly key: string };
+
+/** Who answers: the agent harness, or the relay itself (its hosted stdio servers). */
+export type Target = 'harness' | 'relay';
+
+/** The code the relay's 403 carries when the owner hasn't turned a stdio server on. */
+export const notEnabledCode = 'not_enabled';
+
+/** The stdio servers the relay can reach: in the image's catalog and turned on by the owner. */
+export const StdioServers = z.array(
+  z.object({ name: z.string(), description: z.string() })
+);
 
 /** The header a Macro user key travels in. */
 export const keyHeader = 'x-macro-user-api-key';
@@ -47,6 +59,8 @@ export const CallAnswer = z.object({
 
 /** Why a request didn't give an answer: every way it can fail, as a value. */
 export type Failure =
+  /** The server isn't turned on for you: ask your owner to turn it on in your Connections settings. */
+  | { readonly kind: 'not_connected' }
   /** Macro refused the request: `reason` says why, in a sentence for you. */
   | { readonly kind: 'refused'; readonly reason: string }
   /** No such app or server, or no such tool on it. */
@@ -77,7 +91,7 @@ export type Sent =
 
 export type HarnessPorts = {
   readonly fetch: (request: Request) => Promise<Response>;
-  readonly endpoint: () => Promise<Endpoint>;
+  readonly endpoint: (target: Target) => Promise<Endpoint>;
   /** A signal that aborts after `ms`: the call's deadline. */
   readonly deadline: (ms: number) => AbortSignal;
   /** The most of an answer that is read: past it, the answer is given up. */
@@ -86,6 +100,8 @@ export type HarnessPorts = {
 
 export type Harness = {
   readonly send: (request: {
+    /** The harness (the default), or the relay's stdio servers. */
+    readonly target?: Target;
     /** The wake this process runs in, if any. */
     readonly wake?: string;
     readonly method: 'GET' | 'POST';
@@ -135,8 +151,17 @@ const relayReason = (json: unknown): string =>
     : "the agent's relay refused the request";
 
 export const harness = (ports: HarnessPorts): Harness => ({
-  send: async ({ wake, method, path, query, body, timeoutMs, traceparent }) => {
-    const where = await ports.endpoint().catch(() => undefined);
+  send: async ({
+    target = 'harness',
+    wake,
+    method,
+    path,
+    query,
+    body,
+    timeoutMs,
+    traceparent,
+  }) => {
+    const where = await ports.endpoint(target).catch(() => undefined);
     if (where === undefined) return { kind: 'unreachable' };
     const { origin, key } = where;
     const headers = new Headers({ [keyHeader]: key });
@@ -219,6 +244,15 @@ export const failure = (sent: Sent): Failure => {
       kind: 'refused',
       reason: 'Macro refused the request as malformed',
     };
+  const json = sent.json;
+  if (
+    status === 403 &&
+    typeof json === 'object' &&
+    json !== null &&
+    'code' in json &&
+    json.code === notEnabledCode
+  )
+    return { kind: 'not_connected' };
   if (status === 401 || status === 403)
     return {
       kind: 'refused',

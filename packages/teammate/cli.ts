@@ -45,6 +45,8 @@ import { stayOnline } from './behavior/capabilities/chat/presence.ts';
 import { gitCommand } from './behavior/capabilities/heartbeat/repository.ts';
 import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
+import { routes as mcpRoutes } from './behavior/capabilities/mcp/config.ts';
+import { catalogReport } from './behavior/capabilities/mcp/stdio.ts';
 import { macroKey } from './behavior/context/index.ts';
 import { reportRuntimeReady } from './behavior/context/runtime-maintenance.ts';
 import {
@@ -73,6 +75,9 @@ const loadedAt = Date.now();
 const usage =
   'usage: bin/agent <run|list|describe|exec|guard|function> [input]';
 const presenceLog = 'presence';
+/** Where the boot's report of the stdio MCP servers is logged when it fails. */
+const mcpLog = 'mcp';
+const stdioReportTimeoutMs = 10_000;
 /** How long a boot may take to hear Macro before it counts as failed. */
 const listeningDeadlineMs = 3 * 60_000;
 const openState = 1;
@@ -149,6 +154,47 @@ const run = async (): Promise<void> => {
           const apiKey = await phase('agent.start.credentials', () =>
             configured(() => base.credentials.get(macroKey))
           );
+          // The image's stdio MCP servers, for the owner to turn on: a report
+          // that fails is traced and logged, and the agent runs on.
+          void startContext
+            .run(() =>
+              Telemetry.span(
+                'agent.mcp.stdio.report',
+                { kind: 'client' },
+                async (span) => {
+                  const harness = hosts['agent-harness'];
+                  span.setAttr(
+                    'mcp.stdio.servers',
+                    Object.keys(wiring.stdioCatalog).length
+                  );
+                  if (harness === undefined) return;
+                  const headers: Record<string, string> = {
+                    'x-macro-user-api-key': apiKey,
+                    'content-type': 'application/json',
+                  };
+                  span.injectTraceHeaders(headers);
+                  const status = await fetch(
+                    `${harness}/${mcpRoutes.stdioServers}`,
+                    {
+                      method: 'PUT',
+                      headers,
+                      body: JSON.stringify(catalogReport(wiring.stdioCatalog)),
+                      signal: AbortSignal.timeout(stdioReportTimeoutMs),
+                    }
+                  ).then(
+                    (response) => response.status,
+                    () => 0
+                  );
+                  span.setAttr('http.response.status_code', status);
+                  if (status < 200 || status >= 300)
+                    await base.log.event(mcpLog, {
+                      kind: 'stdio-report-failed',
+                      status,
+                    });
+                }
+              )
+            )
+            .catch(() => undefined);
           process.on('SIGTERM', () => {
             // An orderly stop is on record first, so the next boot is a
             // restart, not a crash, and work it cuts off is told apart.

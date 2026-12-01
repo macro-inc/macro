@@ -6,8 +6,16 @@ teammate's side: four functions (`servers`, `tools`, `search`, `call`) over the 
 `/teammates/me/connected-apps` routes.
 
 ```
-script ─ mcp.call ─ guards, caps (early) ─ relay: gate.ts (guards, caps, counted) ─ /agent-harness/… ─ harness ─ the app
+script ─ mcp.call ─ guards, caps (early) ─ relay: gate.ts (guards, caps, counted) ─┬ /agent-harness/… ─ harness ─ the app
+                                                                                   └ /local/mcp-stdio/<name>/… ─ stdio.ts ─ stdio server (sandboxed)
 ```
+
+The image may also allow local stdio MCP servers (`MUPPET_MCP_STDIO_CATALOG_JSON`, the
+`mcpStdioCatalog` option in `nix/macro-box/_agent.nix`). The agent reports the catalog's names and
+descriptions at boot (`PUT /teammates/me/stdio-servers`, failure traced and logged, not fatal; the
+gate refuses that route to scripts, so only the agent's process reports); the owner turns each on in
+Connections settings. `servers` lists, as kind `stdio`, what the relay's `GET /local/mcp-stdio` gives:
+the catalog's names the owner turned on.
 
 | File         | What it holds                                                                            |
 | ------------ | ---------------------------------------------------------------------------------------- |
@@ -18,7 +26,12 @@ script ─ mcp.call ─ guards, caps (early) ─ relay: gate.ts (guards, caps, c
 | `ledger.ts`  | Calls per owner's day, by wake: files a script reads, held in memory by the agent.       |
 | `result.ts`  | A result cut to 256 KB (content first, then structured content). Pure.                   |
 | `index.ts`   | The four functions, their spans, and the module.                                         |
+| `stdio.ts`   | The stdio host behind the relay's local route `/local/mcp-stdio/`: running wakes, sessions, the list. |
 | `context.ts` | The real ports: the SDK client's `agent-harness` address and key, the wake id, the disk. |
+
+`context/stdio.ts` starts one server (the MCP SDK's stdio client, under `Base.sandbox` with
+`--die-with-parent`, from a cleared environment); `context/index.ts` builds the host and the gate
+with the agent's relay.
 
 - **No tool per app.** Claude Code's tool list stays fixed; a connected app's tools are data the
   agent finds with `search`/`tools` and calls through one function. A new connection needs no
@@ -49,9 +62,19 @@ script ─ mcp.call ─ guards, caps (early) ─ relay: gate.ts (guards, caps, c
 - **Bounded reads.** An answer is read off the wire up to 4 MB; a longer one is given up
   (`upstream_failed`), never read whole. What is read is then cut to 256 KB as above.
 - **Checked at run time.** A script can get around the types with JSON it parsed, so `kind` must be
-  `app` or `custom` and a key one path segment (not `.`, `..`, nor holding `/` or `\`).
+  `app`, `custom` or `stdio` and a key one path segment (not `.`, `..`, nor holding `/` or `\`).
+- **Stdio servers live in the agent's process.** A script's process is short and sandboxed; the
+  agent's keeps one client per server per running wake, started on first use (the script sends its
+  wake in `x-muppet-wake-id`), stopped when the wake ends. The host keeps its own set of running
+  wakes (`started`/`ended`), so a request naming none, a made-up id or an ended wake gets a server
+  for itself alone, and a fresh id buys no restarts: a crash is restarted once per wake, then
+  refused (502). Under bwrap a server dies with its sandbox (`--die-with-parent`); what it starts
+  itself shares the agent's pid namespace and is the server's to stop. Each request re-reads
+  `GET /teammates/me/stdio-servers`, so the owner turning one off applies at once (403
+  `not_enabled`, `not_connected` to the agent); a name not in the image's catalog is 404. A search
+  doesn't start them: they are in `unsearched`. Their calls pass the gate like an app's.
 - **Spans:** `agent.mcp.servers`, `agent.mcp.tools`, `agent.mcp.search`, `agent.mcp.call`, with
   `mcp.server.kind`, `mcp.server.key`, `mcp.tool.name`, `mcp.outcome`, `mcp.duration_ms`,
   `mcp.result.bytes`, `mcp.truncated`; `agent.mcp.gate` with the server, the tool and its
-  outcome. Never arguments, queries or results. The span's
+  outcome; `agent.mcp.stdio.start` and `agent.mcp.stdio.report`. Never arguments, queries or results. The span's
   `traceparent` goes on the request.
