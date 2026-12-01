@@ -91,7 +91,11 @@ joined to the feed's query as its own any-of tag filter. The names the client
 resolves itself (channels from Quick Access, tags, inboxes) narrow only the
 feed; the service's results keep every kind the operators reach
 (`searchResultIndexes`), so a channel search lists them while the channel list
-is still loading. A sender or an
+is still loading. While a kind of name is still loading (the lookup's
+`pending`), an operator alone whose name reaches none of them waits
+(`namesPending`): the feed isn't asked and the view shows loading rather than
+No results, on desktop, phone and embedded search, and an `in:` name alone
+waits to know whether it names a channel. A sender or an
 `in:` name alone goes to the service, which searches the mail it reaches
 (`from:me`, `in:travel`); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
