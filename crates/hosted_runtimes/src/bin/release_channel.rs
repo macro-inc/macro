@@ -15,12 +15,16 @@ use hosted_runtimes::domain::runtime_release::parse_version;
 use hosted_runtimes::outbound::pg::{PgComputerError, PgReleaseChannels};
 use rootcause::Report;
 use semver::Version;
+use url::Url;
 
 #[derive(Parser)]
 struct Args {
     /// A file holding the database URL.
     #[arg(long)]
     database_url_file: PathBuf,
+    /// Write the change; without it a write only prints its plan and fails.
+    #[arg(long, global = true)]
+    yes: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -41,24 +45,16 @@ enum Command {
         /// The runtime major it tracks; fixed for its life.
         #[arg(long)]
         major: RuntimeMajor,
-        /// Make the newest release of the major its candidate.
-        #[arg(long)]
-        follow_newest: bool,
-        /// Cumulative percents of its computers per batch.
-        #[arg(long, default_value_t = BatchPlan::all_at_once())]
-        batches: BatchPlan,
-        /// Keep rolling when an update rolls back.
-        #[arg(long)]
-        no_pause_on_rollback: bool,
-        /// The longest one computer may be unavailable.
-        #[arg(long)]
-        max_unavailable_ms: Option<MaxUnavailableMs>,
-        /// Computers without a channel of their own follow it.
-        #[arg(long)]
-        default: bool,
+        #[command(flatten)]
+        settings: SettingsArgs,
     },
     /// Change a channel's settings; what is not given stays.
-    Edit(Edit),
+    Edit {
+        /// The channel.
+        channel: ChannelName,
+        #[command(flatten)]
+        settings: SettingsArgs,
+    },
     /// Stop updates on a channel.
     Pause {
         /// The channel.
@@ -93,18 +89,19 @@ enum Command {
     },
 }
 
+/// Channel settings, the same for `create` (from the defaults) and `edit`
+/// (from the stored ones). A bare boolean flag means true;
+/// `--flag=false` turns it off.
 #[derive(ClapArgs)]
-struct Edit {
-    /// The channel.
-    channel: ChannelName,
+struct SettingsArgs {
     /// Make the newest release of the major its candidate.
-    #[arg(long)]
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     follow_newest: Option<bool>,
-    /// Cumulative percents of its computers per batch.
+    /// Cumulative percents of its computers per batch, such as 1,10,50,100.
     #[arg(long)]
     batches: Option<BatchPlan>,
-    /// Pause it when an update rolls back.
-    #[arg(long)]
+    /// Pause it when an update rolls back (on by default).
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     pause_on_rollback: Option<bool>,
     /// The longest one computer may be unavailable.
     #[arg(long, conflicts_with = "no_max_unavailable")]
@@ -112,45 +109,97 @@ struct Edit {
     /// Remove the downtime limit.
     #[arg(long)]
     no_max_unavailable: bool,
-    /// Whether computers without a channel of their own follow it.
-    #[arg(long)]
+    /// Computers without a channel of their own follow it.
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     default: Option<bool>,
+}
+
+impl SettingsArgs {
+    /// `settings` with what was given replaced.
+    fn apply(&self, mut settings: ChannelSettings) -> ChannelSettings {
+        if let Some(follow_newest) = self.follow_newest {
+            settings.follow_newest = follow_newest;
+        }
+        if let Some(batches) = &self.batches {
+            settings.batches = batches.clone();
+        }
+        if let Some(pause_on_rollback) = self.pause_on_rollback {
+            settings.pause_on_rollback = pause_on_rollback;
+        }
+        if let Some(limit) = self.max_unavailable_ms {
+            settings.max_unavailable = Some(limit);
+        }
+        if self.no_max_unavailable {
+            settings.max_unavailable = None;
+        }
+        if let Some(default) = self.default {
+            settings.is_default = default;
+        }
+        settings
+    }
 }
 
 fn parse_release(text: &str) -> Result<Version, String> {
     parse_version(text).map_err(|error| error.to_string())
 }
 
-fn describe(channel: &ReleaseChannel) -> String {
-    let version = |version: &Option<Version>| {
-        version
-            .as_ref()
-            .map_or_else(|| "none".to_owned(), Version::to_string)
-    };
-    let max_unavailable = channel
-        .settings
+/// Where the URL points, without its credentials: `host:port/database`.
+fn database_target(url: &str) -> Result<String, url::ParseError> {
+    let url = Url::parse(url)?;
+    let host = url.host_str().unwrap_or("(no host)");
+    let port = url
+        .port()
+        .map_or_else(String::new, |port| format!(":{port}"));
+    Ok(format!("{host}{port}{}", url.path()))
+}
+
+fn version_text(version: Option<&Version>) -> String {
+    version.map_or_else(|| "none".to_owned(), Version::to_string)
+}
+
+fn describe_settings(settings: &ChannelSettings) -> String {
+    let max_unavailable = settings
         .max_unavailable
         .map_or_else(|| "none".to_owned(), |limit| format!("{limit} ms"));
+    format!(
+        "  default {default}\n  follow newest {follow}\n  batches {batches}\n  pause on rollback {pause_on_rollback}\n  max unavailable {max_unavailable}",
+        default = settings.is_default,
+        follow = settings.follow_newest,
+        batches = settings.batches,
+        pause_on_rollback = settings.pause_on_rollback,
+    )
+}
+
+fn describe(channel: &ReleaseChannel) -> String {
     let pause = match &channel.pause {
         None => "no".to_owned(),
-        Some(pause) => format!("since {} ({})", pause.at, pause.reason),
+        Some(pause) => {
+            let paged = pause
+                .notified_at
+                .map_or_else(|| "not paged yet".to_owned(), |at| format!("paged {at}"));
+            format!("since {} ({}), {paged}", pause.at, pause.reason)
+        }
     };
     format!(
-        "{name}{default}\n  major {major}\n  target {target} (set {set_at})\n  candidate {candidate}\n  follow newest {follow}\n  batches {batches}\n  pause on rollback {pause_on_rollback}\n  max unavailable {max_unavailable}\n  paused {pause}",
+        "{name}\n  major {major}\n  target {target} (set {set_at})\n  candidate {candidate}\n{settings}\n  paused {pause}",
         name = channel.name,
-        default = if channel.settings.is_default {
-            " (default)"
-        } else {
-            ""
-        },
         major = channel.major,
-        target = version(&channel.target),
+        target = version_text(channel.target.as_ref()),
         set_at = channel.set_at,
-        candidate = version(&channel.candidate),
-        follow = channel.settings.follow_newest,
-        batches = channel.settings.batches,
-        pause_on_rollback = channel.settings.pause_on_rollback,
+        candidate = version_text(channel.candidate.as_ref()),
+        settings = describe_settings(&channel.settings),
     )
+}
+
+/// Print where a write goes and what it does; without `--yes`, stop there.
+fn confirm(target: &str, yes: bool, plan: &str) -> Result<(), String> {
+    println!("Database: {target}");
+    println!("{plan}");
+    if yes {
+        Ok(())
+    } else {
+        Err("nothing was written: pass --yes to make this change".to_owned())
+    }
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -163,11 +212,14 @@ async fn main() -> Result<(), Report> {
 
 async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let url = std::fs::read_to_string(args.database_url_file)?;
+    let url = url.trim();
+    let target = database_target(url)?;
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
-        .connect(url.trim())
+        .connect(url)
         .await?;
     let channels = PgReleaseChannels::new(pool);
+    let yes = args.yes;
     let now = Utc::now();
     match args.command {
         Command::List => {
@@ -189,72 +241,57 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
         Command::Create {
             channel,
             major,
-            follow_newest,
-            batches,
-            no_pause_on_rollback,
-            max_unavailable_ms,
-            default,
+            settings,
         } => {
+            let settings = settings.apply(ChannelSettings::default());
+            let plan = format!(
+                "Create release channel {channel}\n  major {major}\n{}",
+                describe_settings(&settings)
+            );
+            confirm(&target, yes, &plan)?;
             let created = channels
                 .create(
                     NewReleaseChannel {
                         name: channel,
                         major,
-                        settings: ChannelSettings {
-                            follow_newest,
-                            batches,
-                            pause_on_rollback: !no_pause_on_rollback,
-                            max_unavailable: max_unavailable_ms,
-                            is_default: default,
-                        },
+                        settings,
                     },
                     now,
                 )
                 .await?;
             println!("Created {}", describe(&created));
         }
-        Command::Edit(edit) => {
-            let channel =
-                channels.get(&edit.channel).await?.ok_or(
-                    ReleaseChannelError::<PgComputerError>::NotFound(edit.channel.clone()),
+        Command::Edit { channel, settings } => {
+            let stored =
+                channels.get(&channel).await?.ok_or(
+                    ReleaseChannelError::<PgComputerError>::NotFound(channel.clone()),
                 )?;
-            let mut settings = channel.settings.clone();
-            if let Some(follow_newest) = edit.follow_newest {
-                settings.follow_newest = follow_newest;
-            }
-            if let Some(batches) = edit.batches {
-                settings.batches = batches;
-            }
-            if let Some(pause_on_rollback) = edit.pause_on_rollback {
-                settings.pause_on_rollback = pause_on_rollback;
-            }
-            if let Some(limit) = edit.max_unavailable_ms {
-                settings.max_unavailable = Some(limit);
-            }
-            if edit.no_max_unavailable {
-                settings.max_unavailable = None;
-            }
-            if let Some(default) = edit.default {
-                settings.is_default = default;
-            }
-            if settings == channel.settings {
-                println!("Nothing to change on {}", channel.name);
+            let edited_settings = settings.apply(stored.settings.clone());
+            if edited_settings == stored.settings {
+                println!("Nothing to change on {channel}");
                 return Ok(());
             }
+            let plan = format!(
+                "Change {channel}'s settings from\n{}\nto\n{}",
+                describe_settings(&stored.settings),
+                describe_settings(&edited_settings)
+            );
+            confirm(&target, yes, &plan)?;
             let edited = channels
-                .update_settings(&edit.channel, &settings, now)
+                .update_settings(&channel, &edited_settings, now)
                 .await?;
-            println!("Was {}", describe(&channel));
             println!("Now {}", describe(&edited));
         }
         Command::Pause { channel, reason } => {
+            confirm(&target, yes, &format!("Pause {channel}: {reason}"))?;
             if channels.pause(&channel, &reason, now).await? {
-                println!("Paused {channel}: {reason}");
+                println!("Paused {channel}");
             } else {
                 println!("{channel} was already paused; its first reason stays");
             }
         }
         Command::Unpause { channel } => {
+            confirm(&target, yes, &format!("Unpause {channel}"))?;
             if channels.unpause(&channel, now).await? {
                 println!("Unpaused {channel}");
             } else {
@@ -262,14 +299,24 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
             }
         }
         Command::Promote { channel, version } => {
-            let before = channels.get(&channel).await?;
-            let promoted = channels.set_candidate(&channel, &version, now).await?;
-            let replaced = before
-                .and_then(|before| before.candidate)
-                .map_or_else(|| "none".to_owned(), |version| version.to_string());
-            println!(
-                "{channel}'s candidate is now {version} (was {replaced}); the operator makes it the target"
+            let stored =
+                channels.get(&channel).await?.ok_or(
+                    ReleaseChannelError::<PgComputerError>::NotFound(channel.clone()),
+                )?;
+            if stored.settings.follow_newest {
+                return Err(format!(
+                    "{channel} follows the newest release, which would replace a promoted candidate: \
+                     set --follow-newest=false with edit first, or let the operator choose the candidate"
+                )
+                .into());
+            }
+            let plan = format!(
+                "Make {version} {channel}'s candidate (was {}); the operator makes it the target.\n\
+                 {version} is not checked against the release catalog: check it is released first.",
+                version_text(stored.candidate.as_ref())
             );
+            confirm(&target, yes, &plan)?;
+            let promoted = channels.set_candidate(&channel, &version, now).await?;
             println!("{}", describe(&promoted));
         }
         Command::Pin {
@@ -277,16 +324,21 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
             channel,
             default: _,
         } => {
+            let name = |channel: Option<&ChannelName>| {
+                channel.map_or_else(|| "the default channel".to_owned(), ChannelName::to_string)
+            };
+            confirm(
+                &target,
+                yes,
+                &format!("Make computer {computer} follow {}", name(channel.as_ref())),
+            )?;
             let previous = channels
                 .set_computer_channel(computer, channel.as_ref())
                 .await?;
-            let name = |channel: Option<ChannelName>| {
-                channel.map_or_else(|| "the default channel".to_owned(), |name| name.to_string())
-            };
             println!(
                 "Computer {computer} now follows {} (was {})",
-                name(channel),
-                name(previous)
+                name(channel.as_ref()),
+                name(previous.as_ref())
             );
         }
     }
