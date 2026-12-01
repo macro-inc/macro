@@ -22,6 +22,7 @@ import {
   type ScreenDriver,
 } from './computer.ts';
 import { type Guard, refusal } from './guard.ts';
+import { packagedPlugin } from './skills.ts';
 
 /** The name of the agent's own MCP server, which no server it is given may take. */
 export const capabilityServer = 'agent';
@@ -238,6 +239,8 @@ export const agentClaude = ({
           },
           // Only what is passed here: the machine's own Claude settings belong to its user's sessions.
           settingSources: [],
+          // Skills the package ships, and nothing from the machine's or the repository's own.
+          plugins: [{ type: 'local', path: packagedPlugin }],
           hooks: {
             PreToolUse: [
               {
