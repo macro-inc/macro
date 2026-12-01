@@ -20,7 +20,7 @@ import { coparse_api_vpc_filtered_subnets } from '../../packages/vpc';
 import { DEPLOY_ROLE_ARN, OPENBAO_ACCOUNT_ID, openbaoAccount } from './account';
 import { BASE_NAME, DURABLE, HTTPS_PORT, TAGS } from './constants';
 import { createNetwork, ZONES } from './network';
-import { renderNodeUserData } from './node-bootstrap';
+import { LAUNCH_HOOK_NAME, renderNodeUserData } from './node-bootstrap';
 import {
   API_PORT,
   CLUSTER_PORT,
@@ -59,6 +59,11 @@ const AMI_ID = 'ami-02771ddfb8e749b97';
 /** One node's Raft data. gp3 gives 3000 IOPS at any size. */
 const DATA_VOLUME_GIB = 20;
 const ROOT_VOLUME_GIB = 16;
+/**
+ * How long a launching node may take to start OpenBao: waiting for its
+ * predecessor to release the volume, installing Docker, pulling the image.
+ */
+const LAUNCH_TIMEOUT_SECONDS = 20 * 60;
 /** A node that is down or sealed for this long raises an alarm. */
 const ALARM_MINUTES = 5;
 
@@ -742,6 +747,12 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
                 ],
               },
               {
+                Sid: 'CompleteOwnLaunch',
+                Effect: 'Allow',
+                Action: 'autoscaling:CompleteLifecycleAction',
+                Resource: `${arnPrefix('autoscaling')}:autoScalingGroup:*:autoScalingGroupName/${nodeId}`,
+              },
+              {
                 Sid: 'AttachToOwnInstance',
                 Effect: 'Allow',
                 Action: ['ec2:AttachVolume', 'ec2:AttachNetworkInterface'],
@@ -915,6 +926,17 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
           healthCheckType: 'EC2',
           healthCheckGracePeriod: 300,
           enabledMetrics: ['GroupInServiceInstances'],
+          // A launching instance stays out of service until its OpenBao
+          // answers (`openbao-started`); one that never does is abandoned
+          // and replaced. Initial hooks also cover the group's first launch.
+          initialLifecycleHooks: [
+            {
+              name: LAUNCH_HOOK_NAME,
+              lifecycleTransition: 'autoscaling:EC2_INSTANCE_LAUNCHING',
+              defaultResult: 'ABANDON',
+              heartbeatTimeout: LAUNCH_TIMEOUT_SECONDS,
+            },
+          ],
           // The provider's default tags don't reach Auto Scaling groups.
           tags: [
             { key: 'Name', value: nodeId, propagateAtLaunch: false },
@@ -1108,7 +1130,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
         comparisonOperator: 'LessThanThreshold',
         treatMissingData: 'breaching',
         dimensions: { AutoScalingGroupName: group.name },
-        alarmDescription: `OpenBao node ${nodes[index].nodeId} has no running instance (it can't launch, or can't attach its volume).`,
+        alarmDescription: `OpenBao node ${nodes[index].nodeId} has no instance in service: none launched, or none started OpenBao within the launch hook's timeout.`,
         alarmActions: [alarmTopic.arn],
         okActions: [alarmTopic.arn],
         tags,

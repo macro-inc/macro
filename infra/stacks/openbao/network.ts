@@ -19,7 +19,8 @@ export const ZONES = [
  * the image pull (layers come from S3 through the gateway endpoint), `logs`
  * for the awslogs driver, `kms` for the seal, `ec2` for attaching the node's
  * volume and for Raft `auto_join`, and `ssm`, `ssmmessages` and `ec2messages`
- * for Session Manager (no SSH). No STS: instances get their role's
+ * for Session Manager (no SSH), and `autoscaling` to complete the launch
+ * hook. No STS: instances get their role's
  * credentials from the instance metadata service.
  */
 const INTERFACE_SERVICES = [
@@ -31,6 +32,7 @@ const INTERFACE_SERVICES = [
   'ssm',
   'ssmmessages',
   'ec2messages',
+  'autoscaling',
 ] as const;
 // Every endpoint admits only this account's principals, so code on a node
 // can't use another account's credentials to push data out through it. Logs

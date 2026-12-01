@@ -1,6 +1,7 @@
-// First-boot script for an account vault node (EC2 user data). It holds no
-// secrets: user data is readable by anyone who can describe the instance, so
-// the node's TLS key comes from an SSM SecureString instead.
+// User data for an account vault node. It holds no secrets: user data is
+// readable by anyone who can describe the instance, so the node's TLS key
+// comes from an SSM SecureString instead.
+import { OPENBAO_GID, OPENBAO_UID } from './constants';
 import {
   API_PORT,
   CLUSTER_PORT,
@@ -8,24 +9,33 @@ import {
   NODE_TLS_DIRECTORY,
   NODE_TLS_SERVER_NAME,
 } from './server-config';
-import { OPENBAO_GID, OPENBAO_UID } from './constants';
 
 /** Where the node's EBS volume is mounted on the host. */
 export const HOST_DATA_DIRECTORY = '/var/lib/openbao';
+/** The Auto Scaling launch hook a node completes once OpenBao answers. */
+export const LAUNCH_HOOK_NAME = 'openbao-started';
 const HOST_CONFIG_DIRECTORY = '/etc/openbao/config';
 const HOST_TLS_DIRECTORY = '/etc/openbao/tls';
+const SETUP_SCRIPT = '/usr/local/sbin/openbao-node-setup';
+const STARTED_SCRIPT = '/usr/local/sbin/openbao-node-started';
 
 /**
- * Runs once per instance (cloud-init). In order:
- * 1. Attach this node's volume and network interface, waiting while a replaced
- *    instance lets go of them.
- * 2. Format it on first use only, then mount it by UUID.
- * 3. Write the server config and TLS files.
- * 4. Install Docker from the Amazon Linux repository (S3 gateway endpoint).
- * 5. Run the digest-pinned image under systemd with host networking, logging to
- *    CloudWatch through the awslogs driver.
+ * Cloud-init runs this once per instance: it writes the config, the TLS
+ * certificates, two scripts and three systemd units, then starts them. The
+ * units run on every boot, in order:
  *
- * The data volume and the interface, and so the node's Raft state and address,
+ * 1. `openbao-setup` (oneshot, idempotent): attach this node's network
+ *    interface and volume (waiting while a replaced instance lets go of them),
+ *    format the volume only if it has no file system, mount it, grow it to the
+ *    volume's size, read the TLS key from SSM, and install Docker from the
+ *    Amazon Linux repository if missing. AWS and package errors retry.
+ * 2. `openbao`: the digest-pinned image with host networking, logging to
+ *    CloudWatch through the awslogs driver.
+ * 3. `openbao-started` (oneshot): once the API answers, complete the Auto
+ *    Scaling launch hook, so an instance that never gets there is abandoned
+ *    and replaced.
+ *
+ * The volume and the interface, and so the node's Raft state and address,
  * survive the instance.
  */
 export function renderNodeUserData(args: {
@@ -50,47 +60,23 @@ export function renderNodeUserData(args: {
   const registry = args.imageUri.split('/')[0];
   // Nitro instances expose EBS volumes as NVMe devices named by volume ID.
   const device = `/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${args.volumeId.replace('-', '')}`;
-  return `#!/bin/bash
+  // Shared by both scripts: region, retries, and the instance's identity.
+  const preamble = `#!/bin/bash
 set -euo pipefail
 export AWS_DEFAULT_REGION=${args.region}
-
-imds_token=$(curl -sf -X PUT http://169.254.169.254/latest/api/token \\
-  -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
+retry() { until "$@"; do sleep 10; done; }
+# A fresh token per call: the attach loops can outlast any token.
 imds() {
-  curl -sf -H "X-aws-ec2-metadata-token: $imds_token" \\
+  local token
+  token=$(curl -sf -X PUT http://169.254.169.254/latest/api/token \\
+    -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+  curl -sf -H "X-aws-ec2-metadata-token: $token" \\
     "http://169.254.169.254/latest/meta-data/$1"
 }
-instance_id=$(imds instance-id)
-# Transient AWS or repository errors retry rather than leave a dead node.
-retry() { until "$@"; do sleep 10; done; }
+instance_id=$(imds instance-id)`;
+  return `#!/bin/bash
+set -euo pipefail
 
-# 1. The volume and the node's network interface stay attached to the
-#    instance this one replaces until that one has terminated.
-until aws ec2 attach-network-interface \\
-  --network-interface-id ${args.networkInterfaceId} \\
-  --instance-id "$instance_id" --device-index 1 >/dev/null; do
-  sleep 10
-done
-until aws ec2 attach-volume --volume-id ${args.volumeId} \\
-  --instance-id "$instance_id" --device /dev/sdf >/dev/null; do
-  sleep 10
-done
-until [ -e ${device} ]; do sleep 2; done
-# amazon-ec2-net-utils configures the second interface and its routing.
-until ip -4 -o addr show | grep -q "inet ${args.nodeIp}/"; do sleep 2; done
-
-# 2. Never format a volume that already has a file system.
-if ! blkid ${device} >/dev/null; then
-  mkfs.xfs -L openbao ${device}
-fi
-uuid=$(blkid -s UUID -o value ${device})
-mkdir -p ${HOST_DATA_DIRECTORY}
-echo "UUID=$uuid ${HOST_DATA_DIRECTORY} xfs defaults,nofail 0 2" >> /etc/fstab
-mount ${HOST_DATA_DIRECTORY}
-chown ${OPENBAO_UID}:${OPENBAO_GID} ${HOST_DATA_DIRECTORY}
-chmod 700 ${HOST_DATA_DIRECTORY}
-
-# 3. Config and TLS. Only the key is secret.
 install -d -m 755 ${HOST_CONFIG_DIRECTORY}
 cat > ${HOST_CONFIG_DIRECTORY}/server.hcl <<'OPENBAO_CONFIG'
 ${args.serverConfig}OPENBAO_CONFIG
@@ -101,25 +87,96 @@ OPENBAO_CA
 cat > ${HOST_TLS_DIRECTORY}/node.pem <<'OPENBAO_CERT'
 ${args.nodeCertificatePem.trimEnd()}
 OPENBAO_CERT
+chown ${OPENBAO_UID}:${OPENBAO_GID} ${HOST_TLS_DIRECTORY}/*.pem
+
+cat > ${SETUP_SCRIPT} <<'OPENBAO_SETUP'
+${preamble}
+
+interface_attached() {
+  local mac
+  for mac in $(imds network/interfaces/macs/); do
+    [ "$(imds "network/interfaces/macs/\${mac}interface-id")" = ${args.networkInterfaceId} ] && return 0
+  done
+  return 1
+}
+# Attach calls fail while the replaced instance still holds the resource, and
+# once it is attached here; either way, check again.
+until interface_attached; do
+  aws ec2 attach-network-interface --network-interface-id ${args.networkInterfaceId} \\
+    --instance-id "$instance_id" --device-index 1 >/dev/null || sleep 10
+done
+until [ -e ${device} ]; do
+  aws ec2 attach-volume --volume-id ${args.volumeId} \\
+    --instance-id "$instance_id" --device /dev/sdf >/dev/null || sleep 10
+  sleep 2
+done
+# amazon-ec2-net-utils configures the second interface and its routing.
+until ip -4 -o addr show | grep -q "inet ${args.nodeIp}/"; do sleep 2; done
+
+# Never format a volume that already has a file system.
+if ! blkid ${device} >/dev/null; then
+  mkfs.xfs -L openbao ${device}
+fi
+mkdir -p ${HOST_DATA_DIRECTORY}
+mountpoint -q ${HOST_DATA_DIRECTORY} ||
+  mount -t xfs "UUID=$(blkid -s UUID -o value ${device})" ${HOST_DATA_DIRECTORY}
+xfs_growfs ${HOST_DATA_DIRECTORY} >/dev/null
+chown ${OPENBAO_UID}:${OPENBAO_GID} ${HOST_DATA_DIRECTORY}
+chmod 700 ${HOST_DATA_DIRECTORY}
+
 (
   umask 077
   retry sh -c 'aws ssm get-parameter --name ${args.tlsKeyParameterName} \\
     --with-decryption --query Parameter.Value --output text \\
-    > ${HOST_TLS_DIRECTORY}/node-key.pem'
+    > ${HOST_TLS_DIRECTORY}/node-key.pem.new'
+  mv ${HOST_TLS_DIRECTORY}/node-key.pem.new ${HOST_TLS_DIRECTORY}/node-key.pem
 )
-chown ${OPENBAO_UID}:${OPENBAO_GID} ${HOST_TLS_DIRECTORY}/*.pem
+chown ${OPENBAO_UID}:${OPENBAO_GID} ${HOST_TLS_DIRECTORY}/node-key.pem
 chmod 400 ${HOST_TLS_DIRECTORY}/node-key.pem
 
-# 4. Docker, at the version this AMI's release pins.
-retry dnf install -y docker
+# At the version this AMI's release pins.
+rpm -q docker >/dev/null || retry dnf install -y docker
 systemctl enable --now docker
+OPENBAO_SETUP
 
-# 5. The server.
-cat > /etc/systemd/system/openbao.service <<OPENBAO_UNIT
+cat > ${STARTED_SCRIPT} <<'OPENBAO_STARTED'
+${preamble}
+
+# Any HTTP answer means the server runs (uninitialized and sealed included).
+until curl -s -o /dev/null --cacert ${HOST_TLS_DIRECTORY}/ca.pem \\
+  --resolve ${NODE_TLS_SERVER_NAME}:${API_PORT}:127.0.0.1 \\
+  https://${NODE_TLS_SERVER_NAME}:${API_PORT}/v1/sys/health; do
+  sleep 5
+done
+# Only a launching instance has a pending hook; on a reboot this fails.
+aws autoscaling complete-lifecycle-action \\
+  --lifecycle-hook-name ${LAUNCH_HOOK_NAME} --auto-scaling-group-name ${args.nodeId} \\
+  --instance-id "$instance_id" --lifecycle-action-result CONTINUE || true
+OPENBAO_STARTED
+chmod 755 ${SETUP_SCRIPT} ${STARTED_SCRIPT}
+
+cat > /etc/systemd/system/openbao-setup.service <<'OPENBAO_UNIT'
+[Unit]
+Description=OpenBao node volume, interface, TLS key and Docker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=infinity
+ExecStart=${SETUP_SCRIPT}
+
+[Install]
+WantedBy=multi-user.target
+OPENBAO_UNIT
+
+cat > /etc/systemd/system/openbao.service <<'OPENBAO_UNIT'
 [Unit]
 Description=OpenBao
-After=docker.service local-fs.target
-Requires=docker.service
+Requires=openbao-setup.service
+After=openbao-setup.service docker.service
+Wants=docker.service
 RequiresMountsFor=${HOST_DATA_DIRECTORY}
 
 [Service]
@@ -150,7 +207,25 @@ ExecStop=/usr/bin/docker stop -t 30 openbao
 [Install]
 WantedBy=multi-user.target
 OPENBAO_UNIT
+
+cat > /etc/systemd/system/openbao-started.service <<'OPENBAO_UNIT'
+[Unit]
+Description=Tell Auto Scaling the OpenBao node started
+Requires=openbao.service
+After=openbao.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=infinity
+ExecStart=${STARTED_SCRIPT}
+
+[Install]
+WantedBy=multi-user.target
+OPENBAO_UNIT
+
 systemctl daemon-reload
-systemctl enable --now openbao
+systemctl enable openbao-setup.service openbao.service openbao-started.service
+systemctl start --no-block openbao-started.service
 `;
 }

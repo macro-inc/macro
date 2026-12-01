@@ -112,4 +112,15 @@ describe('node user data', () => {
       '169344408001.dkr.ecr.us-east-1.amazonaws.com/openbao-dev@sha256:abc server'
     );
   });
+
+  test('sets the node up on every boot and completes its launch hook once OpenBao answers', () => {
+    expect(userData).toContain('WantedBy=multi-user.target');
+    expect(userData).toContain('Requires=openbao-setup.service');
+    expect(userData).toContain('xfs_growfs /var/lib/openbao');
+    expect(userData).toContain('rpm -q docker >/dev/null ||');
+    expect(userData).toContain(
+      '--lifecycle-hook-name openbao-started --auto-scaling-group-name openbao-dev-0'
+    );
+    expect(userData).not.toContain('/etc/fstab');
+  });
 });

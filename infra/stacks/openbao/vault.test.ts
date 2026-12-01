@@ -96,6 +96,14 @@ describe('account vault', () => {
         desiredCapacity: 1,
         healthCheckType: 'EC2',
       });
+      expect(group.inputs.initialLifecycleHooks).toEqual([
+        {
+          name: 'openbao-started',
+          lifecycleTransition: 'autoscaling:EC2_INSTANCE_LAUNCHING',
+          defaultResult: 'ABANDON',
+          heartbeatTimeout: 1200,
+        },
+      ]);
       expect(group.inputs.vpcZoneIdentifiers).toHaveLength(1);
     }
     expect(
