@@ -649,15 +649,22 @@ impl<S: ApiConnectionsService> Client<S> {
                     pending.push_back(gid);
                 }
             }
+            progress(
+                inventory.issues.len() + found.tasks.len(),
+                inventory.groups.len(),
+            );
         }
         tracing::Span::current().record("tasks", found.tasks.len());
 
+        // Reading comments finds no new tasks: the count stays at what was
+        // found, so it never goes backward while comments are read.
+        let found_count = inventory.issues.len() + found.tasks.len();
         let mut homes: HashMap<ObjectId, ObjectId> = HashMap::new();
         for listed in found.tasks {
             let comments = self.comments(&listed.task.gid, losses).await?;
             let issue = issue(listed, comments, &readable, &emails, &mut homes, losses);
             inventory.issues.push(issue);
-            progress(inventory.issues.len(), inventory.groups.len());
+            progress(found_count, inventory.groups.len());
         }
         Ok(())
     }

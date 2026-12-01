@@ -108,10 +108,20 @@ async fn a_workspace_maps_into_the_tracker_inventory() {
             body(include_str!("fixtures/stories_empty.json")),
         ],
     );
+    let counts = std::sync::Mutex::new(Vec::new());
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), &|issues, _| {
+            counts.lock().unwrap().push(issues)
+        })
         .await
         .unwrap();
+    // The scan count only grows, even while comments are read.
+    let counts = counts.into_inner().unwrap();
+    assert!(
+        counts.windows(2).all(|pair| pair[0] <= pair[1]),
+        "{counts:?}"
+    );
+    assert_eq!(counts.last(), Some(&inventory.issues.len()));
 
     assert_eq!(
         reads(&fake),
