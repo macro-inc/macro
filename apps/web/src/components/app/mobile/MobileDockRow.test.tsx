@@ -132,6 +132,11 @@ vi.mock('./mobile-dock-views', () => ({
 }));
 
 let drawerStyles: HTMLStyleElement;
+// The dock loads its customization drawer lazily. Load it while the file is
+// collected so opening the drawer is not waiting on a cold import, which took
+// longer than `findByRole`'s one-second budget on loaded CI workers.
+await import('./CustomizeDock');
+
 beforeEach(() => {
   // Supply browser motion defaults missing in jsdom for Corvu's presence tracking.
   reviewsFlag.enabled = false;
