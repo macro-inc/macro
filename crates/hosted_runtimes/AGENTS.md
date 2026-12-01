@@ -137,7 +137,11 @@ read it before changing behaviour.
   runtime major as image candidate; every channel's image target and
   candidate are staged on each admitting Firecracker host this control
   plane drives (no other image is staged); a candidate every such host
-  holds becomes the image target. New computers still boot the Doppler
+  holds becomes the image target, and none is promoted with no such host.
+  A host added later (`hosted_runtime_host.images_staged_at` NULL) takes no
+  purchase (`reserve`, `allocation`) until the pass has staged all of them
+  on it and marked it (`mark_host_images_staged`); past
+  `HOST_IMAGE_DEADLINE` each pass logs an error. New computers still boot the Doppler
   images (`COMPUTERS_IMAGE`, `COMPUTERS_AGENT_IMAGE`), and nothing moves an
   existing computer to its channel's image yet.
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
