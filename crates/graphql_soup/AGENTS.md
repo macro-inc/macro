@@ -61,7 +61,7 @@ viewer pattern), which apply to every type defined here.
   accepts it descending only and `groupSoup` rejects it. Its continuation
   cursors carry their own sort tag and string identifiers, separate from timestamp and selected-property cursors.
 - External chats are intentionally excluded from Soup hydration; use the `/external-chats` API.
-- `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (databases, forms, external chats), so a committed mutation on them returns empty effects, not a GraphQL error.
+- `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (such as external chats), so a committed mutation on them returns empty effects, not a GraphQL error. Databases and forms hydrate like documents; their trash is a cache deletion.
 - `SoupLaneLists` (request data, one per sync stream) makes timestamp-sorted
   `soup` pages slices of the lane's ordered list, fetched many pages per
   statement (`lane_list.rs`). A list's first statement fetches one page; each
