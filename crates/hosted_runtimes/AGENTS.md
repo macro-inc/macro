@@ -75,7 +75,10 @@ read it before changing behaviour.
 
 - `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
   the dev-only single-teammate runtime update, queued by the
-  `agent-runtime-update` CLI. The Postgres lease holds the computer against
+  `agent-runtime-update` CLI. Its `kind` is `update` or `migrate` (first move
+  a fat repository to the thin template; sent to the guest only then, so a
+  plain update's request is unchanged), and a plain update of a fat
+  repository ends `needs_migration` (guest result 7; 5 and 6 are reserved). The Postgres lease holds the computer against
   moves and image upgrades while the host's fixed guest updater runs.
   Repeated failed settlement probes past the deadline leave a recovery
   hold that a successful image upgrade clears.

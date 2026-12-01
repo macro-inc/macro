@@ -44,7 +44,9 @@ teammate DMs its owner what was left out and wakes itself
 once to hear it (`behavior/capabilities/migration/notice.ts`). Dry run by default (nothing written, not even objects); `--apply`
 moves the branch only if it hasn't moved since. For a dev teammate,
 `MACRO_DEV_API_KEY=... tooling/scripts/teammate-thin-dry-run.sh <agent user id>`
-prints the plan from a read-only clone. When `../starter-agent` changes, run
+prints the plan from a read-only clone; a runtime update of kind `migrate`
+(`docs/runbooks/firecracker-computers-rollout.md`) applies it on the
+computer. When `../starter-agent` changes, run
 `bun migrate/starter-history.ts` (its test fails until you do).
 
 ## Boundaries

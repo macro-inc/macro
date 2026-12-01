@@ -102,8 +102,10 @@ finish rollback
 # dependencies fails the boot, which rolls back: new packages need a new
 # image. The agent changed them if its package.json's dependency fields (as
 # checked out, so uncommitted changes count) differ from the template's (the
-# repository's first commit); scripts and other fields don't matter. A
-# rollback restores the template's, so a rolled-back agent boots again.
+# repository's first commit, or the one the runtime ships, which a repository
+# migrated from an older template has); scripts and other fields don't
+# matter. A rollback restores the template's, so a rolled-back agent boots
+# again.
 # `dependency_fields` prints them canonically (keys sorted) from stdin.
 dependency_fields() {
   bun -e '
@@ -119,10 +121,14 @@ dependency_fields() {
   '
 }
 dependencies_edited() {
-  local template ours theirs
+  local template ours theirs shipped
+  ours=$(dependency_fields <"$workspace/package.json") || return 0
+  if [[ -f $runtime/template.json ]] && shipped=$(dependency_fields <"$runtime/template.json") &&
+    [[ $ours == "$shipped" ]]; then
+    return 1
+  fi
   template=$(wgit rev-list --max-parents=0 HEAD | tail -n 1)
   theirs=$(wgit show "$template:package.json" | dependency_fields) || return 0
-  ours=$(dependency_fields <"$workspace/package.json") || return 0
   [[ $ours != "$theirs" ]]
 }
 begin

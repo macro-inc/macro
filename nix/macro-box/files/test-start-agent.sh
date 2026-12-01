@@ -126,6 +126,23 @@ ws commit -qam 'self-edit: a dev dependency'
 echo 'lock v2' >"$root/case/runtime/bun.lock"
 check 'B7a a changed devDependencies still fails the boot' bash -c "! MUPPET_CREDENTIALS_FILE='$root/case/agent.env' bash '$root/case/start-agent' run 2>/dev/null"
 
+# A repository migrated to the thin template: its first commit's
+# dependencies are the old template's, the runtime's template has none.
+fresh
+start
+ws checkout -q main
+echo '{"name":"@macro-inc/starter-agent","teammate":"0.2.0"}' >"$root/case/runtime/template.json"
+echo '{"name":"@macro-inc/starter-agent","teammate":"0.2.0"}' >"$root/case/workspace/package.json"
+ws commit -qam 'Move to @macro-inc/teammate'
+echo 'lock v2' >"$root/case/runtime/bun.lock"
+: >"$root/bun.ran"
+check "B7b a repository on the runtime's template boots on the image lock" start
+check 'B7b with the image lock' cmp -s "$root/case/workspace/bun.lock" "$root/case/runtime/bun.lock"
+echo '{"name":"@macro-inc/starter-agent","dependencies":{"left-pad":"1.3.0"}}' >"$root/case/workspace/package.json"
+ws commit -qam 'self-edit: add left-pad'
+echo 'lock v3' >"$root/case/runtime/bun.lock"
+check 'B7b and one that then adds a dependency still fails the boot' bash -c "! MUPPET_CREDENTIALS_FILE='$root/case/agent.env' bash '$root/case/start-agent' run 2>/dev/null"
+
 # --- B8: a rollback survives the runtime's next pull --rebase -----------------
 fresh
 start
