@@ -209,6 +209,37 @@ let
     bounds = lib.unique (map (service: service.latency.seconds) objectives.services);
   };
 
+  # An SLI's two sums over `range` (a PromQL duration or a Grafana variable)
+  # from albMetrics: `bad` (availability) or `good` (latency), and `total`.
+  # No 5xx (or no fast response) in the range is no series, so zero.
+  #
+  # Only the service's configured target group, as CloudWatch was asked, and
+  # only what the Alloy and the backfill wrote (`job`): after a move, the old
+  # pair's samples stay in Mimir but out of the sums. Offset
+  # by one bucket, because a sample sits at its bucket's start: at time t the
+  # range holds the buckets that start in (t - range - 5m, t - 5m], the
+  # requests from t - range to t, as CloudWatch counts them.
+  albSums =
+    service: kind: range:
+    let
+      pair = ''service="${service.service}",target_group="${service.alb.targetGroup}",load_balancer="${service.alb.loadBalancer}",job="${albMetrics.job}"'';
+      sum =
+        series: extra:
+        "sum(sum_over_time(${
+          albMetrics.series.${series}.name
+        }{${pair}${extra}}[${range}] offset ${toString albMetrics.bucket}s))";
+    in
+    if kind == "availability" then
+      {
+        bad = "(${sum "errors" ""} or vector(0))";
+        total = sum "requests" "";
+      }
+    else
+      {
+        good = "(${sum "within" '',le="${secondsText service.latency.seconds}"''} or vector(0))";
+        total = sum "responses" "";
+      };
+
   # ---- Spans (Mimir) ----------------------------------------------------------
 
   # Server spans of HTTP requests: those with a status code.
@@ -531,6 +562,7 @@ in
     albCounts
     albPeriod
     albMetrics
+    albSums
     spanCounts
     spanLatency
     groups

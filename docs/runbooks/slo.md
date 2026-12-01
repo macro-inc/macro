@@ -29,7 +29,9 @@ windows end three minutes ago, as CloudWatch publishes a minute or two late.
 
 1. Open the **SLOs** dashboard (the alert's `dashboard_url`) and open the service's
    row: the burn-rate graph shows when it started and whether it is
-   availability or latency.
+   availability or latency. Its load balancer numbers come from a copy in
+   Mimir that is 10 to 15 minutes behind the alert, which reads CloudWatch:
+   a burn that started minutes ago may not show yet.
 2. Open the service page (the alert's `apm_url`) for which endpoints fail or
    slow down, and open its **Traces** row for their traces.
 3. Open **Deploys** on the **On call** home dashboard: a burn that starts
@@ -57,11 +59,12 @@ spans** table, set to prod, shows both SLIs: the rules then read Mimir's span
 metrics instead of CloudWatch. A rule whose queries find nothing stays quiet,
 so a switch made too early silently stops its alerts.
 
-Mimir keeps a copy of the load balancer counts (cluster README, "CloudWatch
-metrics"). After adding a service, moving its target group or changing a
-latency bound, run
+The dashboards read a copy of the load balancer counts in Mimir (cluster
+README, "CloudWatch metrics"). After adding a service, moving its target
+group or changing a latency bound, run
 `nix run .#backfill-alb -- --service <name>` in `infra/k8s/observability/cluster`
-once the change is deployed: until then the copy has no history for it.
+once the change is deployed: until then the copy has no history for it, and
+the dashboards' latency SLI counts the past requests as too slow.
 
 ## Turning the rules off
 

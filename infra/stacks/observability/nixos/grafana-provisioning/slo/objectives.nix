@@ -19,7 +19,7 @@
 #   (no healthy target) are counted per load balancer only, so they are not
 #   in any service's SLI. The cluster's cloudwatch-metrics Alloy copies the
 #   same four counts into Mimir in 5-minute buckets (`albMetrics` in
-#   default.nix), for the dashboards. It finds a target group
+#   default.nix), which the dashboards read. It finds a target group
 #   by its `project` tag (`alb.project`), so a new or moved target group needs
 #   that tag right, and its history backfilled (`nix run .#backfill-alb` in
 #   infra/k8s/observability/cluster), as does a changed latency `seconds`.

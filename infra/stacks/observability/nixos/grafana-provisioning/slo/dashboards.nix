@@ -1,8 +1,9 @@
 # The "SLOs" dashboard and the on-call home dashboard, from objectives.nix.
 #
 # Both show each prod service's error budget over the last `windowDays` at
-# the load balancer: the SLI and what is left of the budget, per objective.
-# The SLOs dashboard adds the hourly burn rate and, for any environment, the
+# the load balancer (its CloudWatch counts, copied into Mimir in 5-minute
+# buckets): the SLI and what is left of the budget, per objective.
+# The SLOs dashboard adds the burn rate and, for any environment, the
 # same objectives measured from server spans. The home dashboard adds what is
 # firing and what was deployed.
 { lib }:
@@ -11,10 +12,6 @@ let
   inherit (slo) objectives windowDays;
   services = objectives.services;
 
-  cloudwatch = {
-    type = "cloudwatch";
-    uid = "cloudwatch";
-  };
   prometheus = {
     type = "prometheus";
     uid = "prometheus";
@@ -23,88 +20,39 @@ let
     type = "loki";
     uid = "loki";
   };
-  expr = {
-    type = "__expr__";
-    uid = "__expr__";
-  };
-  mixed = {
-    type = "datasource";
-    uid = "-- Mixed --";
-  };
 
   apmUrl = env: service: "/d/apm-service?var-env=${env}&var-service=${service}";
   sloUrl = "/d/${slo.dashboardUid}";
 
   window = "${toString windowDays}d";
-  hour = 3600;
 
-  # The CloudWatch queries of one SLI: `<prefix>bad` or `<prefix>good`, and
-  # `<prefix>total`, `period` seconds apart. Hidden ones still run for
-  # server-side expressions, but not for CloudWatch's own metric math.
-  albTargets =
-    prefix: hide: service: kind: period:
-    lib.mapAttrsToList (
-      count: model:
-      model
-      // {
-        refId = "${prefix}${count}";
-        id = "${prefix}${count}";
-        datasource = cloudwatch;
-        inherit hide;
-      }
-    ) (lib.filterAttrs (_: model: model != { }) (slo.albCounts service kind period));
-
-  sseTarget =
-    refId: model:
-    model
-    // {
-      inherit refId;
-      datasource = expr;
-    };
-  sum =
-    refId: input:
-    sseTarget refId {
-      type = "reduce";
-      expression = input;
-      reducer = "sum";
-      hide = true;
-    };
+  # An SLI over `range` (the share of good requests) from the load balancer's
+  # counts in Mimir (slo.albMetrics).
+  albSli =
+    service: kind: range:
+    let
+      sums = slo.albSums service kind range;
+    in
+    if kind == "availability" then
+      "1 - ${sums.bad} / ${sums.total}"
+    else
+      "${sums.good} / ${sums.total}";
 
   # Targets giving `<prefix>sli` (the share of good requests over the panel's
   # range) and `<prefix>left` (the budget left), each one number.
   budgetTargets =
     prefix: showSli: service: kind:
     let
-      good =
-        if kind == "availability" then
-          "(1 - \$${prefix}sum_bad / \$${prefix}sum_total)"
-        else
-          "(\$${prefix}sum_good / \$${prefix}sum_total)";
+      sli = albSli service kind "$__range";
+      target = refId: expr: {
+        inherit refId expr;
+        datasource = prometheus;
+        instant = true;
+        range = false;
+      };
     in
-    albTargets prefix true service kind hour
-    ++ map (count: sum "${prefix}sum_${count}" "${prefix}${count}") (
-      if kind == "availability" then
-        [
-          "bad"
-          "total"
-        ]
-      else
-        [
-          "good"
-          "total"
-        ]
-    )
-    ++ [
-      (sseTarget "${prefix}sli" {
-        type = "math";
-        expression = good;
-        hide = !showSli;
-      })
-      (sseTarget "${prefix}left" {
-        type = "math";
-        expression = "1 - (1 - \$${prefix}sli) / ${slo.budgetOf service kind}";
-      })
-    ];
+    lib.optional showSli (target "${prefix}sli" sli)
+    ++ [ (target "${prefix}left" "1 - (1 - (${sli})) / ${slo.budgetOf service kind}") ];
 
   # Red when the budget is spent, orange under a quarter, green above.
   budgetSteps = [
@@ -156,7 +104,7 @@ let
     attrs:
     {
       type = "stat";
-      datasource = mixed;
+      datasource = prometheus;
       # Grafana ignores it when the dashboard's range is absolute (zoomed to
       # fixed dates); the SLOs dashboard's text says so. Hidden from the
       # header, which would cut the objective in the title.
@@ -188,7 +136,7 @@ let
           "Availability ${slo.number service.availability} %"
         else
           "${slo.number service.latency.percent} % within ${slo.secondsText service.latency.seconds} s";
-      description = "Over the last ${toString windowDays} days at the prod load balancer (${service.alb.targetGroup}); zoomed to fixed dates, over those dates. Budget left: 100 % with no bad requests, 0 % when they reach the ${slo.budgetOf service kind} the objective allows, negative past it. Change the objective in slo/objectives.nix.";
+      description = "Over the last ${toString windowDays} days at the prod load balancer (${service.alb.targetGroup}), from its CloudWatch counts copied into Mimir (10 to 15 minutes behind); zoomed to fixed dates, over those dates, within the 30 days Mimir keeps. Budget left: 100 % with no bad requests, 0 % when they reach the ${slo.budgetOf service kind} the objective allows, negative past it. Change the objective in slo/objectives.nix.";
       inherit gridPos;
       links = links service;
       targets = budgetTargets "" true service kind;
@@ -223,7 +171,7 @@ let
     service: gridPos:
     statPanel {
       title = service.title;
-      description = "Budget left over the last ${toString windowDays} days at the prod load balancer: ${slo.describe service "availability"}; ${slo.describe service "latency"}. Zoomed to fixed dates, it covers those dates instead.";
+      description = "Budget left over the last ${toString windowDays} days at the prod load balancer (its CloudWatch counts in Mimir): ${slo.describe service "availability"}; ${slo.describe service "latency"}. Zoomed to fixed dates, it covers those dates instead, within the 30 days Mimir keeps.";
       inherit gridPos;
       links = links service;
       targets =
@@ -249,46 +197,34 @@ let
       };
     };
 
-  # Both objectives' burn rate per hour, from CloudWatch metric math.
+  # Both objectives' burn rate over the hour before each point, from the load
+  # balancer's counts in Mimir: a rolling hour, so a burn shows as soon as
+  # its buckets arrive rather than at the next whole hour.
   burnPanel =
     service: gridPos:
     let
-      math = id: label: expression: {
-        refId = id;
-        inherit id label expression;
-        datasource = cloudwatch;
-        region = "us-east-1";
-        period = toString hour;
-        # Required on every query; math ignores it.
-        statistic = "Sum";
-        metricQueryType = 0;
-        metricEditorMode = 1;
-        queryMode = "Metrics";
+      burn = refId: legendFormat: kind: {
+        inherit refId legendFormat;
+        datasource = prometheus;
+        expr = "(1 - (${albSli service kind "1h"})) / ${slo.budgetOf service kind}";
+        range = true;
+        instant = false;
       };
-      sources =
-        albTargets "a" false service "availability" hour ++ albTargets "l" false service "latency" hour;
     in
     {
       type = "timeseries";
-      title = "Burn rate per hour";
-      description = "How fast each objective spends its budget, hour by hour: at 1 it lasts exactly ${toString windowDays} days. Fast-burn alerts fire above 14.4 (one hour) and 6 (six hours), slow-burn above 3 (one day) and 1 (three days), each only while its short window agrees.";
-      datasource = cloudwatch;
+      title = "Burn rate, last hour";
+      description = "How fast each objective spends its budget over the hour before each point: at 1 it lasts exactly ${toString windowDays} days. Fast-burn alerts fire above 14.4 (one hour) and 6 (six hours), slow-burn above 3 (one day) and 1 (three days), each only while its short window agrees. The load balancer's counts reach Mimir 10 to 15 minutes late.";
+      datasource = prometheus;
+      # A point every 5 minutes at most, the buckets' size, and close enough
+      # on 30 days (Mimir's retention) that each bucket is in some point's hour.
+      interval = "5m";
+      maxDataPoints = 2000;
       inherit gridPos;
-      targets = sources ++ [
-        (math "aburn" "Availability" "FILL(abad, 0) / atotal / ${slo.budgetOf service "availability"}")
-        (math "lburn" "Latency" "(ltotal - FILL(lgood, 0)) / ltotal / ${slo.budgetOf service "latency"}")
+      targets = [
+        (burn "aburn" "Availability" "availability")
+        (burn "lburn" "Latency" "latency")
       ];
-      # The math's inputs run unhidden, and are left out of the graph.
-      fieldConfig.overrides = map (
-        target:
-        byRef target.refId [
-          (prop "custom.hideFrom" {
-            viz = true;
-            legend = true;
-            tooltip = true;
-          })
-        ]
-      ) sources;
       fieldConfig.defaults = {
         unit = "none";
         min = 0;
@@ -366,7 +302,7 @@ let
 
   # ---- SLOs ---------------------------------------------------------------
 
-  # One collapsed row per service: its CloudWatch queries run only when it is
+  # One collapsed row per service: its queries run only when it is
   # opened.
   serviceRows = lib.imap0 (
     i: service:
@@ -577,13 +513,13 @@ let
       from = "now-7d";
       to = "now";
     };
-    description = "Each user-facing service's availability and latency objectives (slo/objectives.nix): ${toString windowDays}-day SLI and error budget at the prod load balancer, hourly burn rate, and the same objectives from server spans in any environment.";
+    description = "Each user-facing service's availability and latency objectives (slo/objectives.nix): ${toString windowDays}-day SLI and error budget at the prod load balancer, burn rate over the last hour, and the same objectives from server spans in any environment.";
     links = dashboardLinks;
     templating.list = [ envVariable ];
     panels = number (
       [
         (text
-          "Each service has two objectives over a rolling ${toString windowDays} days, changed in [`slo/objectives.nix`](https://github.com/macro-inc/macro/blob/main/infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix): requests without a 5xx, and requests answered within a bound. The tiles read the prod load balancer for the last ${toString windowDays} days while the time range is relative (Last 7 days); zoomed to fixed dates, they cover those dates instead. The burn rates follow the time range. Open a service's row for its tiles and burn rate; closed rows run no queries. Burn-rate rules (folder *SLOs*) are in shadow: they post to GoAlert's Notify service and never page."
+          "Each service has two objectives over a rolling ${toString windowDays} days, changed in [`slo/objectives.nix`](https://github.com/macro-inc/macro/blob/main/infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix): requests without a 5xx, and requests answered within a bound. The tiles read the prod load balancer for the last ${toString windowDays} days while the time range is relative (Last 7 days); zoomed to fixed dates, they cover those dates instead, within the 30 days Mimir keeps. They read its CloudWatch counts from Mimir, copied in 5-minute buckets about 10 minutes behind; the alert rules still read CloudWatch. The burn rates follow the time range. Open a service's row for its tiles and burn rate; closed rows run no queries. Burn-rate rules (folder *SLOs*) are in shadow: they post to GoAlert's Notify service and never page."
           {
             x = 0;
             y = 0;
@@ -641,7 +577,7 @@ let
       h = tileH;
     }
   ) services;
-  deploysY = budgetY + 1;
+  deploysY = budgetY + 1 + (builtins.length services + perRow - 1) / perRow * tileH;
 
   # Every service's deploys, as the service pages mark them (apm/deploys.nix):
   # `deployed` is the service name spans carry, `env` the short spelling of
@@ -830,7 +766,7 @@ let
       from = "now-24h";
       to = "now";
     };
-    description = "The first page on call: what is firing, and in rows that query only when opened, every prod service's error budget and what was deployed.";
+    description = "The first page on call: what is firing, every prod service's error budget, and, in a row that queries only when opened, what was deployed.";
     links = [
       {
         title = "SLOs";
@@ -859,25 +795,28 @@ let
         targetBlank = true;
       }
     ];
-    panels = number ([
-      (row "Firing now" 0)
-      (alertList "Alerts" ''{shadow!="slo"}'' {
-        x = 0;
-        y = 1;
-        w = 14;
-        h = 8;
-      })
-      (alertList "SLO burn" ''{shadow="slo"}'' {
-        x = 14;
-        y = 1;
-        w = 10;
-        h = 8;
-      })
-      # Collapsed, so opening the page runs no queries: the SLO burn list
-      # above already shows a budget that is burning.
-      (collapsedRow "Error budget left, prod, last ${toString windowDays} days" budgetY budgetTiles)
-      (collapsedRow "Deploys" deploysY [ deploysTable ])
-    ]);
+    panels = number (
+      [
+        (row "Firing now" 0)
+        (alertList "Alerts" ''{shadow!="slo"}'' {
+          x = 0;
+          y = 1;
+          w = 14;
+          h = 8;
+        })
+        (alertList "SLO burn" ''{shadow="slo"}'' {
+          x = 14;
+          y = 1;
+          w = 10;
+          h = 8;
+        })
+        # Open: the tiles are cheap Mimir sums (slo.albSums). Deploys stays
+        # collapsed, so it queries Loki only when opened.
+        (row "Error budget left, prod, last ${toString windowDays} days" budgetY)
+      ]
+      ++ budgetTiles
+      ++ [ (collapsedRow "Deploys" deploysY [ deploysTable ]) ]
+    );
   };
 in
 {

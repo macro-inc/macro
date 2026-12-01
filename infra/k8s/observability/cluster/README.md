@@ -280,12 +280,12 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
 
 ## CloudWatch metrics
 
-The SLO and on-call dashboards need prod's load balancer counts per target
+The SLO and on-call dashboards read prod's load balancer counts per target
 group: requests, target 5xx, responses and responses within each service's
 latency bound. Asking CloudWatch for them on every view took 210 CloudWatch
 queries a load of both (150 for SLOs, 60 for On call), so
-`modules/cloudwatch-metrics/` copies them into Mimir once, for the dashboards
-to sum there:
+`modules/cloudwatch-metrics/` copies them into Mimir once, and the dashboards sum
+them there (`albSums`):
 
 ```
 CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-metrics (Alloy) ── remote write ──▶ Mimir
