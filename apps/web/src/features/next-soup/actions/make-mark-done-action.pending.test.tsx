@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
     alert: vi.fn(() => 2),
     dismiss: vi.fn(),
     failure: vi.fn(),
+    isNewest: vi.fn(() => true),
   },
 }));
 
@@ -890,6 +891,7 @@ describe('pending delegated Done', () => {
 
 describe('the Marked as done notice', () => {
   it('keeps one notice through a run of dones, shown on phones too', async () => {
+    mocks.toast.success.mockReturnValueOnce(11).mockReturnValueOnce(12);
     const { action } = mount();
     await action.execute([email('first')]);
     await action.execute([email('second')]);
@@ -897,7 +899,7 @@ describe('the Marked as done notice', () => {
     expect(mocks.toast.success).toHaveBeenCalledTimes(2);
     expect(mocks.toast.success).toHaveBeenLastCalledWith(
       'Marked as done',
-      expect.objectContaining({ replace: 1 })
+      expect.objectContaining({ replace: 11 })
     );
     for (const [, options] of mocks.toast.success.mock.calls as unknown as [
       string,

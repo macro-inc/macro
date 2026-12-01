@@ -215,6 +215,20 @@ it('changes an open toast in place through each state of one process', () => {
   expect(sent?.hasAttribute('data-closed')).toBe(true);
 });
 
+it('tells whether a toast is still the newest in its region', () => {
+  render(() => <ToastRegion />);
+  const first = toast.success('First saved', { stack: true })!;
+  expect(toast.isNewest(first)).toBe(true);
+  const second = toast.success('Second saved', { stack: true })!;
+  expect(toast.isNewest(first)).toBe(false);
+  toast.success('First saved again', { stack: true, replace: first });
+  expect(toast.isNewest(first)).toBe(false);
+  toast.dismiss(second);
+  expect(toast.isNewest(first)).toBe(true);
+  toast.dismiss(first);
+  expect(toast.isNewest(first)).toBe(false);
+});
+
 it('opens a new toast when the one it would replace has closed', () => {
   render(() => <ToastRegion />);
   const id = toast.success('Sending…', { persistent: true });

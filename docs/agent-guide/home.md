@@ -50,7 +50,8 @@ done** notice (`next-soup/actions/marked-done-notice.ts`): each done changes
 the open notice in place and restarts its 3 seconds, so a run of dones never
 stacks or queues. Its Undo takes back the latest done; Cmd/Ctrl+Z (Z in Mail)
 walks back through the earlier ones, and × closes it for good. A done that only
-partly applied gets a notice of its own. Check a run of three on desktop and
+partly applied gets a notice of its own, and a done after any later toast opens
+the notice fresh in front of it rather than changing it out of sight. Check a run of three on desktop and
 at 390px.
 
 GraphQL-attached notification rows share the global feed's local seen/done

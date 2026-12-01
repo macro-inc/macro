@@ -40,10 +40,15 @@ export function createMarkedDoneNotice(undo: () => void): MarkedDoneNotice {
 
   return {
     show: (message) => {
+      // Behind a later toast, the notice would change out of sight: open a
+      // fresh one in front instead.
+      const inPlace =
+        shown && toast.isNewest(shown.toastId) ? shown.toastId : undefined;
+      if (shown && inPlace === undefined) toast.dismiss(shown.toastId);
       const toastId = toast.success(message, {
         ...NOTICE,
         actions: actions(),
-        replace: shown?.toastId,
+        replace: inPlace,
         onDismiss: () => {
           if (shown?.owner === owner) shown = undefined;
         },

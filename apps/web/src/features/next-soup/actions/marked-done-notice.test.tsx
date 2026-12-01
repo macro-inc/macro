@@ -1,3 +1,4 @@
+import { toast } from '@core/component/Toast/Toast';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { toaster } from '@kobalte/core/toast';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
@@ -89,6 +90,20 @@ it('leaves 3 seconds after the latest done', () => {
   expect(openNotices()).toHaveLength(1);
   vi.advanceTimersByTime(1_100);
   expect(openNotices()).toHaveLength(0);
+});
+
+it('opens the next done in front of a toast that opened after the notice', () => {
+  render(() => <ToastRegion />);
+  markDoneInARow(1);
+  toast.failure('Failed to mark as done', { stack: true });
+  const [latest] = markDoneInARow(1);
+  vi.advanceTimersByTime(200);
+
+  const notices = openNotices();
+  expect(notices).toHaveLength(2);
+  expect(notices.at(-1)?.textContent).toContain('Marked as done');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(latest.undo).toHaveBeenCalledOnce();
 });
 
 it('shows a done that only partly applied as a notice of its own', () => {

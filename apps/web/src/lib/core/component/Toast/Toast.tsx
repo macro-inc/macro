@@ -662,6 +662,21 @@ function showToast(
   return toastId;
 }
 
+/**
+ * Whether an open toast is still the newest in its region. A toast changed in
+ * place (`replace`) keeps its place, so once a later toast opens in front of
+ * it, changing it would change a card the later one covers.
+ */
+function isNewest(toastId: number): boolean {
+  const open = openToasts.get(toastId);
+  if (!open) return false;
+  let newest: number | undefined;
+  for (const [id, other] of openToasts) {
+    if (other.region === open.region) newest = id;
+  }
+  return newest === toastId;
+}
+
 // ─── createToast (internal) ──────────────────────────────────────────────────
 
 function createToast(
@@ -820,4 +835,5 @@ export const toast = {
   embed,
   custom,
   dismiss,
+  isNewest,
 };

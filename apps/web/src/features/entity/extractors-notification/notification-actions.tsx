@@ -79,7 +79,7 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
     const notice = createMarkedDoneNotice(() => {
       fireAndForget(
         handle.undo({
-          onError: () => toast.failure('Failed to undo'),
+          onError: () => toast.failure(t('entityActions.toastUndoFailed')),
         }),
         'notifications'
       );
@@ -156,7 +156,7 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
       context?.handle?.dispose();
       context?.rollback();
       context?.finish(false);
-      toast.failure('Failed to mark as done');
+      toast.failure(t('entityActions.toastMarkDoneFailed'));
     },
   }));
 

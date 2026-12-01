@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     success: vi.fn(() => 7),
     dismiss: vi.fn(),
     failure: vi.fn(),
+    isNewest: vi.fn(() => true),
   },
 }));
 
