@@ -146,8 +146,11 @@ read it before changing behaviour.
   channel, else the default; `image::ChannelImage`), read at each Create
   effect; `FirecrackerFleet::create` refuses for good without one, and the
   Docker fleet ignores it for its local builds (`docker_fleet::DOCKER_IMAGES`).
-  `operator::channel_images::default_channel_image` is the harness's startup
-  check. Nothing moves an existing computer to its channel's image yet.
+  `operator::channel_images::check_default_channel_image` is the harness's
+  startup check (it logs; it never stops startup), and
+  `operator::channel_images::set_image_target` the audited `release-channel
+  set-image` write for bootstrap and break-glass. Nothing moves an existing
+  computer to its channel's image yet.
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.

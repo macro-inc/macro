@@ -310,9 +310,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   unfinished leases. See hosted_runtimes' AGENTS.md for redeploy grace,
   bounded effect execution, and hard-kill recovery.
   New Firecracker computers are created from their release channel's image
-  target (pinned channel, else the default); with a Firecracker fleet the
-  service refuses to start without a default channel that has one
-  (`require_default_image` in `src/computers.rs`). Docker computers run the
+  target (pinned channel, else the default). Without a default channel that
+  has one the service still starts, logs an error
+  (`computers.default_channel_image_missing`, `check_default_image` in
+  `src/computers.rs`) and refuses each creation with no image. Docker computers run the
   local builds. No image is configured. Each computer records its own image;
   existing computers move only through an image upgrade (the pass above).
   HostedHarnesses pairing records the buyer as the harness owner, but the

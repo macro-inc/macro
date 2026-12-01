@@ -202,23 +202,55 @@ not shared across `zfs send`.
   failed); it never falls back to the default's image. A host that lacks
   the image refuses the creation too (`imageMissing`), which the image pass
   above makes rare: hosts open only once they hold every channel image.
-  The harness refuses to start a Firecracker fleet without a default
-  channel that has an image target. Existing computers move only through
+  Without a default channel that has an image target the harness still
+  starts, logs `new computers have no image to be created from`
+  (`computers.default_channel_image_missing = true`, monitor
+  `computers-default-channel-image-missing-{dev,prod}`), and refuses every
+  creation that resolves to no image. Existing computers move only through
   the image rollout above. Local Docker computers run the locally built
   `macro-box:latest` / `macro-box-agent:latest`, not releases.
 - **Moving an environment off the Doppler image keys** (`COMPUTERS_IMAGE`,
   `COMPUTERS_AGENT_IMAGE`), in this order:
-  1. Give the environment a default channel with an image target:
-     `release-channel $db create <channel> --major <n> --default --yes`
-     (or `edit <channel> --default`), then `release-channel $db
-     promote-image <channel> <x.y.z> --yes` for a released image, and wait
-     until the channel image pass has made it the target (every admitting
-     host holds it).
-  2. Deploy the harness that reads images from channels. It refuses to
-     start until step 1 is done.
+  1. Give the environment a default channel with an image target (see
+     **Bootstrap and break-glass** below).
+  2. Deploy the harness that reads images from channels. Until step 1 is
+     done it starts but refuses every new computer, and the monitor above
+     fires.
   3. Only then delete `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` from
      the environment's Doppler config: a harness still running the
      previous release requires them until it is replaced.
+
+### Bootstrap and break-glass: setting a channel's image by hand
+
+A channel's image target normally moves only by promotion: a candidate
+becomes the target once every admitting Firecracker host holds it. That
+cannot give an environment its first image when no host admits yet, nor
+undo a bad target fast. `set-image` writes the target directly:
+
+```sh
+release-channel --database-url-file <file> set-image <channel> <x.y.z> \
+  --actor <your name> --catalog-bucket <TEAMMATE_RUNTIME_BUCKET> --yes
+```
+
+- It refuses an image the catalog
+  (`firecracker-images/releases/<x.y.z>.json`) does not have, and one whose
+  baked teammate runtime is not the channel's major. Without `--yes` it only
+  prints the plan.
+- It leaves the image candidate alone, and stages nothing itself: the
+  channel image pass stages the new target on every admitting host within
+  a pass or two. Until a host holds it, that host refuses new computers
+  (`imageMissing`, the team is told setup failed); for an environment's
+  first image, no host is admitting yet, so nothing is refused.
+- Each write is audited as one warning event, `release channel image
+  target set by hand`, with `release_channel.image_set = true`, `actor`,
+  `channel`, `from`, `to` and `at`, printed as JSON on the command's
+  stderr. There is no audit table: keep that output (paste it into the
+  deploy log or incident). The row's `updated_at` records when.
+- Bootstrap: `release-channel ... create <channel> --major <n> --default
+  --yes`, then `set-image` it to the newest released image of that major.
+- Break-glass: `set-image` the last good image; if the channel follows the
+  newest image, `edit <channel> --follow-newest=false` first or the pass
+  makes the bad one the candidate again.
 
 ### Service-only runtime updates in dev
 
