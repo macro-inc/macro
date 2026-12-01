@@ -10,7 +10,8 @@ use crate::domain::{
 
 /// JWT validator for services that only support internal authorization.
 ///
-/// Calling [`JwtValidator::validate_credential`] is a configuration error and will panic.
+/// Every user credential is refused as invalid, so a caller that sends one
+/// gets a 401 instead of reaching any handler.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoopMacroAuthJwtValidator;
 
@@ -19,6 +20,6 @@ impl JwtValidator for NoopMacroAuthJwtValidator {
         &self,
         _jwt: &str,
     ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
-        unimplemented!("NoopMacroAuthJwtValidator cannot validate JWTs")
+        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
 }

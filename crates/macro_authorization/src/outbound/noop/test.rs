@@ -1,7 +1,12 @@
 use super::*;
 
 #[test]
-#[should_panic(expected = "NoopMacroAuthJwtValidator cannot validate JWTs")]
-fn validate_panics() {
-    let _ = NoopMacroAuthJwtValidator.validate("jwt");
+fn every_user_credential_is_invalid() {
+    let error = NoopMacroAuthJwtValidator
+        .validate("jwt")
+        .expect_err("internal-only services accept no user credential");
+    assert!(matches!(
+        error.current_context(),
+        MacroAuthorizationError::InvalidCredentials
+    ));
 }
