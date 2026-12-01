@@ -2,7 +2,7 @@ use super::{models::*, ports::*};
 use async_trait::async_trait;
 use call::domain::imports::CallImportService;
 use macro_user_id::user_id::MacroUserIdStr;
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 use tracing::Instrument;
 use uuid::Uuid;
 
@@ -14,42 +14,43 @@ const RECONCILE_BATCH: usize = 20;
 const SETUP_RETRY: chrono::Duration = chrono::Duration::hours(1);
 /// Matches the reservation window in which another instance owns setup.
 const SETUP_LEASE: chrono::Duration = chrono::Duration::minutes(2);
-/// Attempts at one backfill page before notes that still fail are skipped,
-/// so one bad note cannot hold back the rest of the history.
+/// Consecutive failures before giving up a listing or an individual note.
 pub(crate) const BACKFILL_PAGE_ATTEMPTS: i32 = 5;
-/// Spacing between backfilled notes. A note costs at least two requests (the
-/// note and its transcript), so this keeps backfill near four requests a
-/// second, under Granola's sustained five.
-const BACKFILL_NOTE_PACING: std::time::Duration = std::time::Duration::from_millis(500);
-/// Time a backfill page may take, well inside the worker's 300 s timeout, so
-/// a page always records its outcome and its attempt.
-pub(crate) const BACKFILL_PAGE_BUDGET: std::time::Duration = std::time::Duration::from_secs(120);
+/// Keep cursor history bounded even if the provider always returns new tokens.
+const BACKFILL_TRAVERSAL_LIMIT: usize = 4096;
+/// Each note normally makes at least two provider requests.
+const BACKFILL_NOTE_PACING: Duration = Duration::from_millis(500);
+const BACKFILL_NOTE_BUDGET: Duration = Duration::from_secs(20);
+const BACKFILL_LIST_BUDGET: Duration = Duration::from_secs(10);
+/// The worker provides additional time to record progress and finish the lease.
+pub(crate) const BACKFILL_PAGE_BUDGET: Duration = Duration::from_secs(120);
 
-fn listing_failure_step(job: &BackfillJob) -> BackfillStep {
+fn listing_failure_step(job: &BackfillJob, invalid_cursor: bool) -> BackfillStep {
     tracing::Span::current().record("otel.status_code", "ERROR");
-    if job.cursor.is_some() && job.attempts >= BACKFILL_PAGE_ATTEMPTS {
-        tracing::warn!("Granola's saved cursor kept failing; restarting the listing");
-        BackfillStep::RestartListing
+    if invalid_cursor {
+        if job.restarted {
+            BackfillStep::GaveUp(GiveUpReason::InvalidCursor)
+        } else {
+            BackfillStep::RestartListing
+        }
+    } else if job.listing_failures + 1 >= BACKFILL_PAGE_ATTEMPTS {
+        BackfillStep::GaveUp(GiveUpReason::ListingFailed)
     } else {
-        BackfillStep::Retry
+        BackfillStep::RetryListing
     }
 }
 
-fn rate_limited(error: &rootcause::Report) -> bool {
-    error.downcast_current_context::<RateLimited>().is_some()
-}
-
-/// How long a throttled page waits: Granola's `Retry-After` when it sent
-/// one, otherwise a minute, never under a second or over an hour.
-fn throttle_wait(error: &rootcause::Report) -> std::time::Duration {
+fn throttle_wait(error: &rootcause::Report) -> Option<Duration> {
     error
         .downcast_current_context::<RateLimited>()
-        .and_then(|limited| limited.retry_after)
-        .unwrap_or(std::time::Duration::from_secs(60))
-        .clamp(
-            std::time::Duration::from_secs(1),
-            std::time::Duration::from_secs(3600),
-        )
+        .map(|limited| {
+            // Allow long provider cooldowns. Cap only waits beyond a week to
+            // avoid turning an absurd header value into a permanent suspension.
+            limited
+                .retry_after
+                .unwrap_or(Duration::from_secs(60))
+                .min(Duration::from_secs(7 * 24 * 3600))
+        })
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -200,27 +201,19 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
         Ok(())
     }
 
-    /// Whether the job's connection still syncs; checked again before each
-    /// import, as webhook deliveries are after their fetch.
-    async fn still_current(&self, job: &BackfillJob) -> Result<bool> {
-        match self.repo.by_id(job.connection.id).await? {
-            Some(current) => self.is_current(&current).await,
-            None => Ok(false),
-        }
-    }
-
-    /// Import one listed page and decide where the backfill goes next.
-    /// Notes are fetched with the same adapter and mapper as webhook
-    /// deliveries, so both paths import a note identically. Each note is
-    /// imported as soon as it is fetched. Page retries skip handled notes.
-    /// If the listing restarts, the upsert on namespace and note ID keeps
-    /// previously imported notes from duplicating.
+    /// Process one listing page. Each note keeps its own failure count,
+    /// and notes beyond the page budget remain eligible for the next claim.
     async fn backfill_page(&self, job: &BackfillJob) -> Result<BackfillStep> {
-        match self.backfill_rollout.enabled(&job.connection.user_id).await {
+        match self
+            .backfill_rollout
+            .enabled(&job.connection.user_id)
+            .instrument(tracing::info_span!("granola.backfill_flag"))
+            .await
+        {
             Ok(true) => {}
             Ok(false) => return Ok(BackfillStep::Deferred),
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read the Granola backfill rollout; deferring");
+            Err(_) => {
+                tracing::warn!("could not read the Granola backfill rollout; deferring");
                 return Ok(BackfillStep::Deferred);
             }
         }
@@ -229,146 +222,181 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
         }
         let span = tracing::Span::current();
         let deadline = tokio::time::Instant::now() + BACKFILL_PAGE_BUDGET;
-        let listed = tokio::time::timeout_at(
-            deadline,
+        let listed = tokio::time::timeout(
+            BACKFILL_LIST_BUDGET,
             self.granola.notes(&job.connection, job.cursor.as_deref()),
         )
+        .instrument(tracing::info_span!("granola.backfill_list"))
         .await;
         let page = match listed {
-            Err(_) => {
-                span.record("out_of_time", true);
-                return Ok(listing_failure_step(job));
-            }
+            Err(_) => return Ok(listing_failure_step(job, false)),
             Ok(Ok(page)) => page,
-            Ok(Err(error)) if rate_limited(&error) => {
-                return Ok(BackfillStep::Throttled(throttle_wait(&error)));
-            }
             Ok(Err(error)) => {
+                if let Some(wait) = throttle_wait(&error) {
+                    return Ok(BackfillStep::Throttled(wait));
+                }
+                let invalid_cursor = matches!(
+                    error.downcast_current_context::<ProviderError>(),
+                    Some(ProviderError::InvalidCursor)
+                );
                 tracing::warn!(error = ?error, "Granola backfill could not list notes");
-                return Ok(listing_failure_step(job));
+                return Ok(listing_failure_step(job, invalid_cursor));
             }
         };
-        if page.next.is_some() && page.next == job.cursor {
-            if job.attempts >= BACKFILL_PAGE_ATTEMPTS {
+        if let Some(next) = &page.next {
+            let reason = if job.cursor.as_ref() == Some(next)
+                || job.seen_cursors.contains(&cursor_hash(next))
+            {
+                Some(GiveUpReason::RepeatedCursor)
+            } else if job.seen_cursors.len() >= BACKFILL_TRAVERSAL_LIMIT {
+                Some(GiveUpReason::TraversalLimit)
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
                 span.record("otel.status_code", "ERROR");
-                tracing::warn!("Granola kept repeating a listing cursor; giving up the backfill");
-                return Ok(BackfillStep::GaveUp(GiveUpReason::RepeatedCursor));
+                tracing::warn!(?reason, "Granola backfill traversal stopped");
+                return Ok(BackfillStep::GaveUp(reason));
             }
-            return Err(rootcause::report!("Granola repeated a listing cursor"));
         }
         span.record("listed", page.notes.len());
         span.record("has_more", page.next.is_some());
 
-        let (mut deleted, mut already, mut missing, mut imported) = (0_usize, 0_usize, 0, 0);
-        let mut failures: Vec<SkippedNote> = Vec::new();
+        let mut remaining = false;
+        let mut failures = job.note_failures.clone();
+        // A moving listing may replace items between attempts. Keep at most
+        // the IDs the current response can return.
+        failures.retain(|id, _| page.notes.iter().any(|note| note.id.as_ref() == id));
         let mut throttled = None;
-        for (index, note) in page.notes.iter().enumerate() {
+        let (mut deleted, mut already, mut missing, mut imported, mut failed) =
+            (0_usize, 0_usize, 0_usize, 0_usize, 0_usize);
+        for note in &page.notes {
             if note.deleted {
                 deleted += 1;
                 continue;
             }
-            if job.handled.contains(&note.id) {
+            let attempts = failures
+                .get(note.id.as_ref())
+                .map_or(0, |failure| failure.attempts);
+            if job.handled.contains(&note.id) || attempts >= BACKFILL_PAGE_ATTEMPTS {
                 already += 1;
                 continue;
             }
+            if tokio::time::Instant::now() + BACKFILL_NOTE_PACING + BACKFILL_NOTE_BUDGET > deadline
+            {
+                remaining = true;
+                span.record("out_of_time", true);
+                break;
+            }
             tokio::time::sleep(BACKFILL_NOTE_PACING).await;
+            let note_deadline = tokio::time::Instant::now() + BACKFILL_NOTE_BUDGET;
             let fetched = tokio::time::timeout_at(
-                deadline,
+                note_deadline,
                 self.granola.meeting(&job.connection, &note.id),
             )
             .instrument(
                 tracing::info_span!("granola.backfill_fetch_note", note_id = %note.id.as_ref()),
             )
             .await;
-            let Ok(fetched) = fetched else {
-                // Out of time: the notes not reached fail this attempt; the
-                // next one resumes after the notes already handled.
-                span.record("out_of_time", true);
-                failures.extend(
-                    page.notes[index..]
-                        .iter()
-                        .filter(|n| !n.deleted && !job.handled.contains(&n.id))
-                        .map(|n| SkippedNote {
-                            note_id: n.id.clone(),
-                            reason: SkipReason::OutOfTime,
-                        }),
-                );
-                break;
-            };
-            match fetched {
-                Ok(Some(meeting)) => {
-                    if !self.still_current(job).await? {
+            let reason = match fetched {
+                Err(_) => SkipReason::OutOfTime,
+                Ok(Err(error)) => {
+                    if let Some(wait) = throttle_wait(&error) {
+                        throttled = Some(wait);
+                        break;
+                    }
+                    if matches!(
+                        error.downcast_current_context::<ProviderError>(),
+                        Some(ProviderError::CredentialChanged)
+                    ) {
                         return Ok(BackfillStep::Retry);
                     }
-                    match self
-                        .calls
-                        .ingest(meeting)
-                        .instrument(tracing::info_span!("granola.backfill_ingest_note", note_id = %note.id.as_ref()))
-                        .await
-                    {
-                        Ok(_) => {
-                            imported += 1;
-                            self.repo.mark_backfilled(job, &note.id).await?;
-                        }
-                        Err(error) => {
-                            tracing::warn!(error = ?error, note_id = note.id.as_ref(), "could not import a backfilled Granola note");
-                            failures.push(SkippedNote {
-                                note_id: note.id.clone(),
-                                reason: SkipReason::ImportFailed,
-                            });
-                        }
-                    }
+                    SkipReason::FetchFailed
                 }
-                Ok(None) => {
+                Ok(Ok(None)) => {
                     missing += 1;
                     self.repo.mark_backfilled(job, &note.id).await?;
+                    continue;
                 }
-                // Stop here; the page is retried once the allowance recovers.
-                Err(error) if rate_limited(&error) => {
-                    throttled = Some(throttle_wait(&error));
-                    break;
+                Ok(Ok(Some(meeting))) => {
+                    let ingested = tokio::time::timeout_at(
+                        note_deadline,
+                        self.ingest_backfill(job, meeting)
+                            .instrument(tracing::info_span!(
+                                "granola.backfill_ingest_note", note_id = %note.id.as_ref(),
+                                call_id = tracing::field::Empty
+                            )),
+                    )
+                    .await;
+                    match ingested {
+                        Ok(Ok(())) => {
+                            imported += 1;
+                            self.repo.mark_backfilled(job, &note.id).await?;
+                            continue;
+                        }
+                        Ok(Err(error))
+                            if error
+                                .downcast_current_context::<LostBackfillLease>()
+                                .is_some() =>
+                        {
+                            return Err(error);
+                        }
+                        Ok(Err(_)) => SkipReason::ImportFailed,
+                        Err(_) => SkipReason::OutOfTime,
+                    }
                 }
-                Err(error) => {
-                    tracing::warn!(error = ?error, note_id = note.id.as_ref(), "could not fetch a Granola note for backfill");
-                    failures.push(SkippedNote {
-                        note_id: note.id.clone(),
-                        reason: SkipReason::FetchFailed,
-                    });
-                }
-            }
+            };
+            failed += 1;
+            let failure = NoteFailure {
+                attempts: attempts + 1,
+                reason,
+            };
+            remaining |= failure.attempts < BACKFILL_PAGE_ATTEMPTS;
+            failures.insert(note.id.0.clone(), failure);
+            self.repo.save_backfill_failures(job, &failures).await?;
         }
         span.record("deleted", deleted);
         span.record("already_handled", already);
         span.record("missing", missing);
         span.record("imported", imported);
-        span.record("failed", failures.len());
-        if !failures.is_empty() {
+        span.record("failed", failed);
+        if failed > 0 {
             span.record("otel.status_code", "ERROR");
         }
-
         if let Some(wait) = throttled {
             return Ok(BackfillStep::Throttled(wait));
         }
-        if !failures.is_empty() && job.attempts < BACKFILL_PAGE_ATTEMPTS {
+        if remaining {
             return Ok(BackfillStep::Retry);
         }
-        // The page moves on: what still failed after its last attempt is
-        // given up on, recorded by note ID.
-        span.record("skipped", failures.len());
-        if !failures.is_empty() {
-            let note_ids: Vec<&str> = failures.iter().map(|f| f.note_id.as_ref()).collect();
-            tracing::warn!(
-                ?note_ids,
-                "skipping Granola notes after the page's last backfill attempt"
-            );
-        }
+        let skipped: Vec<_> = failures
+            .into_iter()
+            .filter(|(_, failure)| failure.attempts >= BACKFILL_PAGE_ATTEMPTS)
+            .map(|(id, failure)| SkippedNote {
+                note_id: NoteId(id),
+                reason: failure.reason,
+            })
+            .collect();
+        span.record("skipped", skipped.len());
         Ok(match page.next {
-            Some(cursor) => BackfillStep::Next {
-                cursor,
-                skipped: failures,
-            },
-            None => BackfillStep::Done { skipped: failures },
+            Some(cursor) => BackfillStep::Next { cursor, skipped },
+            None => BackfillStep::Done { skipped },
         })
+    }
+
+    async fn ingest_backfill(
+        &self,
+        job: &BackfillJob,
+        meeting: call::domain::imports::ImportedCall,
+    ) -> Result<()> {
+        // The adapter verified the fetch credential. Recheck the generation
+        // and lease as the last await before the independently committed import.
+        if !self.repo.admits_backfill(job).await? {
+            return Err(rootcause::report!(LostBackfillLease).into());
+        }
+        let call_id = self.calls.ingest(meeting).await?;
+        tracing::Span::current().record("call_id", tracing::field::display(call_id));
+        Ok(())
     }
 
     async fn stop(&self, id: Uuid) -> Result<()> {
@@ -455,7 +483,8 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
         }
         .instrument(span)
         .await;
-        self.repo.finish(&job, result.is_ok()).await?;
+        let retry_after = result.as_ref().err().and_then(throttle_wait);
+        self.repo.finish(&job, result.is_ok(), retry_after).await?;
         if let Err(error) = result {
             tracing::warn!(error = ?error, event_id = %job.event.event_id, "Granola meeting sync will retry");
         }
@@ -509,14 +538,11 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
     }
 
     async fn backfill(&self) -> Result<bool> {
-        let Some(job) = self.repo.claim_backfill().await? else {
-            return Ok(false);
-        };
         let span = tracing::info_span!(
             "granola.backfill_page",
-            connection_id = %job.connection.id,
-            first_page = job.cursor.is_none(),
-            attempts = job.attempts,
+            connection_id = tracing::field::Empty,
+            first_page = tracing::field::Empty,
+            attempts = tracing::field::Empty,
             listed = tracing::field::Empty,
             deleted = tracing::field::Empty,
             missing = tracing::field::Empty,
@@ -529,32 +555,55 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
             step = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         );
-        let step = match self.backfill_page(&job).instrument(span.clone()).await {
-            Ok(step) => step,
-            Err(error) => {
-                span.record("otel.status_code", "ERROR");
-                tracing::warn!(parent: &span, error = ?error, "Granola backfill page will retry");
-                BackfillStep::Retry
-            }
-        };
-        let outcome = match &step {
-            BackfillStep::Next { .. } => "next",
-            BackfillStep::Done { .. } => "done",
-            BackfillStep::GaveUp(_) => "gave_up",
-            BackfillStep::RestartListing => "restart_listing",
-            BackfillStep::Retry => "retry",
-            BackfillStep::Throttled(_) => "throttled",
-            BackfillStep::Deferred => "deferred",
-        };
-        span.record("step", outcome);
-        self.repo
-            .finish_backfill(&job, step)
-            .instrument(span.clone())
-            .await
-            .inspect_err(|_| {
-                span.record("otel.status_code", "ERROR");
-            })?;
-        Ok(true)
+        async {
+            let Some(job) = self
+                .repo
+                .claim_backfill()
+                .instrument(tracing::info_span!("granola.backfill_claim"))
+                .await?
+            else {
+                return Ok(false);
+            };
+            span.record("connection_id", tracing::field::display(job.connection.id));
+            span.record("first_page", job.cursor.is_none());
+            span.record("attempts", job.attempts);
+            let step = match self.backfill_page(&job).await {
+                Ok(step) => step,
+                Err(error)
+                    if error
+                        .downcast_current_context::<LostBackfillLease>()
+                        .is_some() =>
+                {
+                    return Err(error);
+                }
+                Err(_) => {
+                    span.record("otel.status_code", "ERROR");
+                    tracing::warn!("Granola backfill page will retry");
+                    BackfillStep::Retry
+                }
+            };
+            let outcome = match &step {
+                BackfillStep::Next { .. } => "next",
+                BackfillStep::Done { .. } => "done",
+                BackfillStep::GaveUp(_) => "gave_up",
+                BackfillStep::RestartListing => "restart_listing",
+                BackfillStep::Retry => "retry",
+                BackfillStep::RetryListing => "retry_listing",
+                BackfillStep::Throttled(_) => "throttled",
+                BackfillStep::Deferred => "deferred",
+            };
+            span.record("step", outcome);
+            self.repo
+                .finish_backfill(&job, step)
+                .instrument(tracing::info_span!("granola.backfill_finish"))
+                .await?;
+            Ok(true)
+        }
+        .instrument(span.clone())
+        .await
+        .inspect_err(|_| {
+            span.record("otel.status_code", "ERROR");
+        })
     }
 }
 

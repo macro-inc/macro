@@ -30,15 +30,15 @@ adapter and mapper as a delivery, imports it at once, and saves the next
 cursor after the page. Each imported note is recorded on the page
 (`backfill_handled`), so a retried page skips it and makes progress. A page
 has a 120 s budget, inside the worker's 300 s timeout, so it always records
-its outcome; notes it did not reach fail that attempt. A failed page retries
-from its saved cursor with backoff; after `BACKFILL_PAGE_ATTEMPTS` the notes
-that still fail are skipped so history is not blocked, each logged and kept
-by ID and `SkipReason` in `backfill_skipped` (the newest 1000). A listing that keeps repeating
-its cursor ends the backfill (`backfill_gave_up`). A saved cursor whose listing
-keeps failing restarts from the first page after the last attempt. A 429
-(`RateLimited`) is not a failure: the page stops, waits for
-Granola's `Retry-After` (a minute without one) and keeps its attempt; a
-deferred page keeps it too. Restarting sync (a connect) starts the backfill over.
+its outcome. Each attempted note has a 20 s budget and a durable retry count.
+Notes outside the page budget remain eligible for another claim. After five
+individual failures, a note is skipped and its ID and `SkipReason` are kept in
+`backfill_skipped` (the newest 1000). Repeated cursors, a traversal of 4,096
+continuations, and five successive listing failures stop the backfill with a
+typed reason. A structured cursor validation error can restart one traversal.
+A 429 keeps the attempt and reschedules either kind of job using Granola's
+`Retry-After` (a minute when absent, capped at a week). Reconnecting starts a
+new backfill.
 
 ## Start here
 
@@ -75,8 +75,8 @@ deferred page keeps it too. Restarting sync (a connect) starts the backfill over
 - Granola lists only notes with a generated summary, newest first, at most 30
   per page, and allows 5 requests a second; backfill lists 10 and paces notes
   at 500 ms (two or more requests each).
-- History depth is unbounded: a workspace-scope key backfills every note the
-  workspace shares with it. Keep `enable-granola-backfill` targeted.
+- A workspace-scope key can backfill the workspace's shared notes within the
+  traversal limit. Keep `enable-granola-backfill` targeted.
 - When workspace admins disable API transcript access, imports still include the note summary.
 - An imported call starts at its first transcript segment, else its calendar
   event's scheduled start, else the note's creation time.

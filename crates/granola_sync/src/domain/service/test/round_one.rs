@@ -1,0 +1,146 @@
+use super::*;
+
+#[tokio::test]
+async fn a_cursor_cycle_across_three_claims_ends_the_traversal() {
+    let (_, _, service) = scripted(vec![
+        page(&[], Some("A")),
+        page(&[], Some("B")),
+        page(&[], Some("A")),
+    ]);
+    for _ in 0..3 {
+        assert!(service.backfill().await.unwrap());
+    }
+    assert_eq!(
+        service.repo.steps.lock().unwrap().last(),
+        Some(&BackfillStep::GaveUp(GiveUpReason::RepeatedCursor))
+    );
+}
+
+#[tokio::test]
+async fn repeated_server_errors_after_progress_do_not_replay_history() {
+    let (fake, _, service) = scripted(vec![
+        page(&[], Some("A")),
+        page(&[], Some("B")),
+        (500, json!({"code":"INTERNAL_ERROR"})),
+        (500, json!({"code":"INTERNAL_ERROR"})),
+        (500, json!({"code":"INTERNAL_ERROR"})),
+        (500, json!({"code":"INTERNAL_ERROR"})),
+        (500, json!({"code":"INTERNAL_ERROR"})),
+    ]);
+    for _ in 0..7 {
+        assert!(service.backfill().await.unwrap());
+    }
+    assert!(service.repo.backfill.lock().unwrap().done);
+    assert_eq!(fake.api_calls().len(), 7);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_note_leaves_the_next_note_eligible() {
+    let (_, calls, service) = scripted_with(
+        vec![
+            response(
+                200,
+                page(&["not_aaaaaaaaaaaaaa", "not_bbbbbbbbbbbbbb"], None).1,
+            ),
+            response(200, note("not_bbbbbbbbbbbbbb").1),
+            response(404, Value::Null),
+        ],
+        true,
+        |api| {
+            Slow(
+                api,
+                std::time::Duration::from_secs(180),
+                Some("not_aaaaaaaaaaaaaa"),
+            )
+        },
+    );
+    assert!(service.backfill().await.unwrap());
+    assert_eq!(imported_ids(&calls), ["not_bbbbbbbbbbbbbb"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_between_fetch_and_admission_prevents_the_call_import() {
+    let fetched = Arc::new(tokio::sync::Notify::new());
+    let resume = Arc::new(tokio::sync::Notify::new());
+    let (_, calls, service) = scripted_with(
+        vec![
+            response(200, page(&["not_aaaaaaaaaaaaaa"], None).1),
+            response(200, note("not_aaaaaaaaaaaaaa").1),
+            response(404, Value::Null),
+        ],
+        true,
+        |api| HeldFetch {
+            api,
+            fetched: fetched.clone(),
+            resume: resume.clone(),
+        },
+    );
+    let connection_id = service.repo.connections.lock().unwrap()[0].id;
+    let (backfill, ()) = tokio::join!(service.backfill(), async {
+        fetched.notified().await;
+        service.repo.stop(connection_id).await.unwrap();
+        resume.notify_one();
+    });
+
+    let error = backfill.unwrap_err();
+    assert!(
+        error
+            .downcast_current_context::<LostBackfillLease>()
+            .is_some()
+    );
+    assert!(imported_ids(&calls).is_empty());
+}
+
+struct HeldFetch<G> {
+    api: G,
+    fetched: Arc<tokio::sync::Notify>,
+    resume: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait]
+impl<G: Granola> Granola for HeldFetch<G> {
+    async fn register(
+        &self,
+        connection: &Connection,
+        url: &str,
+        scope: Scope,
+    ) -> Result<Registration> {
+        self.api.register(connection, url, scope).await
+    }
+    async fn unregister(&self, connection: &Connection) -> Result<()> {
+        self.api.unregister(connection).await
+    }
+    async fn meeting(
+        &self,
+        connection: &Connection,
+        note: &NoteId,
+    ) -> Result<Option<ImportedCall>> {
+        let result = self.api.meeting(connection, note).await;
+        self.fetched.notify_one();
+        self.resume.notified().await;
+        result
+    }
+    async fn notes(&self, connection: &Connection, cursor: Option<&str>) -> Result<NotesPage> {
+        self.api.notes(connection, cursor).await
+    }
+}
+
+#[tokio::test]
+async fn a_throttled_webhook_keeps_the_provider_delay() {
+    let mut throttled = response(429, Value::Null);
+    throttled
+        .headers
+        .insert(http::header::RETRY_AFTER, "7200".parse().unwrap());
+    let (_, _, service) = scripted_with(vec![throttled], true, |api| api);
+    service.repo.events.lock().unwrap().push(Event {
+        event_id: macro_uuid::generate_uuid_v7(),
+        event_type: EventType::Generated,
+        note_id: NoteId("not_aaaaaaaaaaaaaa".into()),
+        occurred_at: chrono::Utc::now(),
+    });
+    assert!(service.tick().await.unwrap());
+    assert_eq!(
+        *service.repo.webhook_outcomes.lock().unwrap(),
+        [(false, Some(std::time::Duration::from_secs(7200)))]
+    );
+}

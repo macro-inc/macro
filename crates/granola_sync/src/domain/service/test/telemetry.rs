@@ -10,6 +10,7 @@ async fn backfill_traces_each_note_phase_and_marks_page_errors() {
     struct BackfillTrace {
         children: Arc<Mutex<Vec<&'static str>>>,
         page_errors: Arc<Mutex<Vec<String>>>,
+        call_ids: Arc<Mutex<Vec<String>>>,
     }
 
     impl<S: tracing::Subscriber + for<'a> LookupSpan<'a>> tracing_subscriber::Layer<S>
@@ -22,12 +23,10 @@ async fn backfill_traces_each_note_phase_and_marks_page_errors() {
             ctx: tracing_subscriber::layer::Context<'_, S>,
         ) {
             let span = ctx.span(id).unwrap();
-            if matches!(
-                span.name(),
-                "granola.backfill_fetch_note" | "granola.backfill_ingest_note"
-            ) && span
-                .parent()
-                .is_some_and(|parent| parent.name() == "granola.backfill_page")
+            if span.name().starts_with("granola.backfill_")
+                && span
+                    .parent()
+                    .is_some_and(|parent| parent.name() == "granola.backfill_page")
             {
                 self.children.lock().unwrap().push(span.name());
             }
@@ -39,15 +38,21 @@ async fn backfill_traces_each_note_phase_and_marks_page_errors() {
             values: &tracing::span::Record<'_>,
             ctx: tracing_subscriber::layer::Context<'_, S>,
         ) {
-            if ctx.span(id).unwrap().name() == "granola.backfill_page" {
-                values.record(
-                    &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
-                        if field.name() == "otel.status_code" {
-                            self.page_errors.lock().unwrap().push(format!("{value:?}"));
-                        }
-                    },
-                );
-            }
+            let span = ctx.span(id).unwrap();
+            values.record(
+                &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| match (
+                    span.name(),
+                    field.name(),
+                ) {
+                    ("granola.backfill_page", "otel.status_code") => {
+                        self.page_errors.lock().unwrap().push(format!("{value:?}"))
+                    }
+                    ("granola.backfill_ingest_note", "call_id") => {
+                        self.call_ids.lock().unwrap().push(format!("{value:?}"))
+                    }
+                    _ => {}
+                },
+            );
         }
     }
 
@@ -71,10 +76,17 @@ async fn backfill_traces_each_note_phase_and_marks_page_errors() {
     assert_eq!(
         *trace.children.lock().unwrap(),
         [
+            "granola.backfill_claim",
+            "granola.backfill_flag",
+            "granola.backfill_list",
             "granola.backfill_fetch_note",
             "granola.backfill_ingest_note",
-            "granola.backfill_fetch_note"
+            "granola.backfill_fetch_note",
+            "granola.backfill_finish",
         ]
     );
     assert_eq!(*trace.page_errors.lock().unwrap(), ["\"ERROR\""]);
+    let call_ids = trace.call_ids.lock().unwrap();
+    assert_eq!(call_ids.len(), 1);
+    assert!(Uuid::parse_str(&call_ids[0]).is_ok());
 }

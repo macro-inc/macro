@@ -9752,6 +9752,7 @@ dependencies = [
  "feature_flags",
  "hmac 0.12.1",
  "http 1.4.0",
+ "httpdate",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",

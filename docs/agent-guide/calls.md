@@ -272,7 +272,8 @@ private calls about a minute after Granola finishes the summary, and appear in
 Soup lists without a refresh. For users the backend flag
 `enable-granola-backfill` opts in (off by default), earlier notes the key can
 see are imported too once the webhook is registered, newest first, 10 notes at
-a time; deleted notes are skipped, and a note already imported by a webhook
+a time, with up to 4,096 continuation pages per traversal. Deleted notes are
+skipped, and a note already imported by a webhook
 updates the same call rather than adding one. Connecting Granola again repeats
 that backfill without duplicating calls. A meeting without a transcript is
 dated by its calendar event, else by when its note was created. Imported calls appear

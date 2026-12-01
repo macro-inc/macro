@@ -62,7 +62,7 @@ async fn durable_deduplication_leases_and_stop(pool: PgPool) {
     repo.enqueue(connection.id, event.clone()).await.unwrap();
     let job = repo.claim().await.unwrap().unwrap();
     assert!(repo.claim().await.unwrap().is_none());
-    repo.finish(&job, false).await.unwrap();
+    repo.finish(&job, false, None).await.unwrap();
     assert!(repo.claim().await.unwrap().is_none());
     sqlx::query!(
         "UPDATE granola_sync_events SET available_at = now() WHERE connection_id = $1",
@@ -73,7 +73,7 @@ async fn durable_deduplication_leases_and_stop(pool: PgPool) {
     .unwrap();
     let retry = repo.claim().await.unwrap().unwrap();
     assert_ne!(job.lease_id, retry.lease_id);
-    repo.finish(&job, true).await.unwrap(); // expired worker cannot complete a newer lease
+    repo.finish(&job, true, None).await.unwrap(); // expired worker cannot complete a newer lease
     let state = sqlx::query!(
         "SELECT completed_at FROM granola_sync_events WHERE connection_id = $1",
         connection.id
@@ -82,7 +82,7 @@ async fn durable_deduplication_leases_and_stop(pool: PgPool) {
     .await
     .unwrap();
     assert!(state.completed_at.is_none());
-    repo.finish(&retry, true).await.unwrap();
+    repo.finish(&retry, true, None).await.unwrap();
     repo.enqueue(connection.id, event).await.unwrap();
     assert!(repo.claim().await.unwrap().is_none());
     repo.enqueue(connection.id, super::test::event())
@@ -219,7 +219,7 @@ async fn connecting_starts_sync_and_disconnecting_stops_it_without_leaking_deliv
     );
     let job = service.repo.claim().await.unwrap().unwrap();
     assert_eq!(job.event.event_id.to_string(), id); // accepted despite provider clock skew
-    service.repo.finish(&job, true).await.unwrap();
+    service.repo.finish(&job, true, None).await.unwrap();
     let invalid = Delivery {
         signature: "v1,invalid",
         ..delivery()
@@ -305,12 +305,19 @@ async fn backfill_pages_are_leased_resumed_and_restarted_on_connect(pool: PgPool
     .unwrap();
     let second = repo.claim_backfill().await.unwrap().unwrap();
     assert_eq!(second.cursor.as_deref(), Some("page-2"));
+    assert_eq!(second.seen_cursors, [cursor_hash("page-2")]);
     assert_eq!(second.attempts, 1);
 
     // An expired worker's lease cannot move the backfill.
-    repo.finish_backfill(&first, BackfillStep::Done { skipped: vec![] })
+    let error = repo
+        .finish_backfill(&first, BackfillStep::Done { skipped: vec![] })
         .await
-        .unwrap();
+        .unwrap_err();
+    assert!(
+        error
+            .downcast_current_context::<LostBackfillLease>()
+            .is_some()
+    );
     repo.finish_backfill(&second, BackfillStep::Retry)
         .await
         .unwrap();
@@ -354,6 +361,8 @@ async fn backfill_pages_are_leased_resumed_and_restarted_on_connect(pool: PgPool
         .unwrap();
     let from_start = repo.claim_backfill().await.unwrap().unwrap();
     assert_eq!(from_start.cursor, None);
+    assert!(from_start.restarted);
+    assert!(from_start.seen_cursors.is_empty());
     assert_eq!(from_start.attempts, 1);
     assert!(from_start.handled.is_empty());
 
@@ -473,9 +482,15 @@ async fn backfill_progress_losses_give_ups_and_deferrals_are_recorded(pool: PgPo
     repo.finish_backfill(&job, BackfillStep::Retry)
         .await
         .unwrap();
-    repo.mark_backfilled(&job, &NoteId("not_bbbbbbbbbbbbbb".into()))
+    let error = repo
+        .mark_backfilled(&job, &NoteId("not_bbbbbbbbbbbbbb".into()))
         .await
-        .unwrap();
+        .unwrap_err();
+    assert!(
+        error
+            .downcast_current_context::<LostBackfillLease>()
+            .is_some()
+    );
     available(pool.clone()).await;
     let job = repo.claim_backfill().await.unwrap().unwrap();
     assert_eq!(job.handled, vec![note]);
@@ -545,7 +560,7 @@ async fn the_skipped_note_record_keeps_only_the_newest_entries(pool: PgPool) {
         .await
         .unwrap()
     );
-    let skipped = |from: usize, count: usize| -> Vec<SkippedNote> {
+    let skipped = |from: i32, count: i32| -> Vec<SkippedNote> {
         (from..from + count)
             .map(|n| SkippedNote {
                 note_id: NoteId(format!("not_{n:014}")),
@@ -578,10 +593,10 @@ async fn the_skipped_note_record_keeps_only_the_newest_entries(pool: PgPool) {
     .await
     .unwrap();
     let record = record.as_array().unwrap();
-    assert_eq!(record.len(), BACKFILL_SKIPPED_KEPT);
+    assert_eq!(record.len(), 1000);
     assert_eq!(record[0]["note_id"], "not_00000000000005");
     assert_eq!(
-        record[BACKFILL_SKIPPED_KEPT - 1]["note_id"],
+        record[999]["note_id"],
         format!("not_{:014}", BACKFILL_SKIPPED_KEPT + 4)
     );
 }
@@ -601,4 +616,36 @@ async fn only_known_give_up_reasons_are_stored(pool: PgPool) {
     .execute(&pool)
     .await;
     assert!(stored.is_err());
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn stopping_after_a_claim_rejects_progress_and_page_completion(pool: PgPool) {
+    let repo = PgSyncRepository::new(pool, &[7; 32]);
+    let connection = connection();
+    assert!(repo.reserve(&connection).await.unwrap());
+    assert!(
+        repo.activate(
+            connection.id,
+            Webhook {
+                id: "whe_test".into(),
+                secret: SigningSecret("secret".into())
+            },
+            Scope::All,
+        )
+        .await
+        .unwrap()
+    );
+    let job = repo.claim_backfill().await.unwrap().unwrap();
+    repo.stop(connection.id).await.unwrap();
+    let progress = repo
+        .mark_backfilled(&job, &NoteId("not_aaaaaaaaaaaaaa".into()))
+        .await;
+    let finish = repo
+        .finish_backfill(&job, BackfillStep::Done { skipped: vec![] })
+        .await;
+    assert!(progress.is_err());
+    assert!(finish.is_err());
 }
