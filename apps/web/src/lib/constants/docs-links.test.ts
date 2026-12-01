@@ -4,13 +4,17 @@ import { describe, expect, it } from 'vitest';
 
 const WEB_SOURCE = path.resolve(import.meta.dirname, '../..');
 const DOCS = path.resolve(import.meta.dirname, '../../../../docs');
+const DOCS_SITE = 'https://macro.com/docs/';
 
-/** Every docs link the app's source writes: `${DOCS_BASE}/page#heading` or the
- * full `https://docs.macro.com/page#heading`. */
-function appDocsLinks(): { file: string; page: string; heading?: string }[] {
-  const links: { file: string; page: string; heading?: string }[] = [];
+type DocsLink = { file: string; page: string; heading?: string };
+
+/** Every docs link the app's source writes: `${DOCS_BASE}/page#heading`, or
+ * the full `https://docs.macro.com/page#heading` or
+ * `https://macro.com/docs/page#heading`. */
+function appDocsLinks(): DocsLink[] {
+  const links: DocsLink[] = [];
   const link =
-    /(?:\$\{DOCS_BASE\}|https:\/\/docs\.macro\.com)\/([\w/-]+)(?:#([\w-]+))?/g;
+    /(?:\$\{DOCS_BASE\}|https:\/\/docs\.macro\.com|https:\/\/macro\.com\/docs)\/([\w/-]+)(?:#([\w-]+))?/g;
   const visit = (directory: string) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const file = path.join(directory, entry.name);
@@ -29,19 +33,51 @@ function appDocsLinks(): { file: string; page: string; heading?: string }[] {
   return links;
 }
 
+/** Where the site sends a docs path that `docs.json` redirects: another docs
+ * page, or a URL off the docs. */
+function redirectsByPath(): Map<string, string> {
+  const config = JSON.parse(
+    readFileSync(path.join(DOCS, 'docs.json'), 'utf8')
+  ) as { redirects: { source: string; destination: string }[] };
+  return new Map(
+    config.redirects.map(({ source, destination }) => [source, destination])
+  );
+}
+
 /** The heading ids a docs page gets, as the site's build
- * (`apps/marketing/scripts/documentation.ts`) writes them. */
+ * (`apps/marketing/scripts/documentation.ts`) writes them: the body after its
+ * frontmatter, less an H1 that repeats the page title. */
 function headingIds(mdx: string): Set<string> {
+  const lines = mdx.split(/\r?\n/);
+  let start = 0;
+  let title: string | undefined;
+  if (lines[0] === '---') {
+    const end = lines.indexOf('---', 1);
+    for (const line of lines.slice(1, end))
+      title ??= /^title:\s*"?(.*?)"?\s*$/.exec(line)?.[1];
+    start = end + 1;
+  }
+
   const ids = new Set<string>();
   const counts = new Map<string, number>();
-  let fenced = false;
-  for (const line of mdx.split('\n')) {
-    if (line.startsWith('```')) fenced = !fenced;
-    const heading = fenced ? undefined : /^#{1,6}\s+(.*)$/.exec(line)?.[1];
-    if (heading === undefined) continue;
-    const text = heading
+  let fence: string | undefined;
+  for (const line of lines.slice(start)) {
+    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1].slice(0, 3);
+    if (marker && (!fence || marker === fence)) {
+      fence = fence ? undefined : marker;
+      continue;
+    }
+    if (fence) continue;
+
+    const heading = /^(?:>\s*)?\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(
+      line
+    );
+    if (!heading) continue;
+    const text = heading[2]
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[`*]/g, '');
+    if (heading[1] === '#' && text === title) continue;
+
     const base = text
       .toLowerCase()
       .replace(/[^\p{L}\p{N}_\s-]/gu, '')
@@ -51,6 +87,27 @@ function headingIds(mdx: string): Set<string> {
     ids.add(count ? `${base}-${count}` : base);
   }
   return ids;
+}
+
+/** Why the site can't open a link's page and heading, or nothing when it can. */
+function missingTarget(
+  { page, heading }: DocsLink,
+  redirects: Map<string, string>
+): string | undefined {
+  const destination = redirects.get(`/${page}`);
+  let served = page;
+  if (destination?.startsWith(DOCS_SITE))
+    served = destination.slice(DOCS_SITE.length);
+  else if (destination !== undefined)
+    return heading
+      ? `/${page} redirects to ${destination}, which has no #${heading}`
+      : undefined;
+
+  const source = path.join(DOCS, `${served}.mdx`);
+  if (!existsSync(source)) return `no apps/docs/${served}.mdx`;
+  if (heading && !headingIds(readFileSync(source, 'utf8')).has(heading))
+    return `apps/docs/${served}.mdx has no #${heading} heading`;
+  return undefined;
 }
 
 describe('docs links in the app', () => {
@@ -72,13 +129,10 @@ describe('docs links in the app', () => {
   });
 
   it('opens a page and a heading that exist in apps/docs', () => {
-    const missing = links.flatMap(({ file, page, heading }) => {
-      const source = path.join(DOCS, `${page}.mdx`);
-      if (!existsSync(source)) return [`${file}: no apps/docs/${page}.mdx`];
-      const mdx = readFileSync(source, 'utf8');
-      if (heading && !headingIds(mdx).has(heading))
-        return [`${file}: apps/docs/${page}.mdx has no #${heading} heading`];
-      return [];
+    const redirects = redirectsByPath();
+    const missing = links.flatMap((link) => {
+      const reason = missingTarget(link, redirects);
+      return reason ? [`${link.file}: ${reason}`] : [];
     });
     expect(missing, missing.join('\n')).toEqual([]);
   });
