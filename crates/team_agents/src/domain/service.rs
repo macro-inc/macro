@@ -525,6 +525,7 @@ where
             created_by: Some(created_by),
             computer_id: Some(computer_id),
             status: TeamAgentStatus::Provisioning,
+            activity: None,
             created_at: chrono::Utc::now(),
         }))
     }
@@ -565,6 +566,7 @@ where
             created_by: record.created_by,
             computer_id,
             status,
+            activity: record.activity,
             created_at: record.created_at,
         })
     }

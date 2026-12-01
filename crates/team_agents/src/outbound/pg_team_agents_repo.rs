@@ -6,6 +6,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use std::str::FromStr as _;
+
+use crate::domain::activity::{Activity, ActivityKind, ActivityLine};
 use crate::domain::admission::AgentAccountFacts;
 use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
 use crate::domain::ports::{AgentAccounts, TeamAgentRepository};
@@ -25,6 +28,9 @@ pub enum PgTeamAgentsError {
     /// A stored user id is malformed; the value is not repeated.
     #[error("a stored user id is malformed")]
     MalformedUserId,
+    /// A stored status line is malformed; the value is not repeated.
+    #[error("a stored status line is malformed")]
+    MalformedActivity,
     /// The invite with this purchase key was taken back while this one
     /// waited on it; a retry starts afresh.
     #[error("the invite with this purchase key was taken back")]
@@ -57,6 +63,9 @@ struct AgentRow {
     persona_seed: sqlx::types::Json<PersonaSeed>,
     created_at: DateTime<Utc>,
     first_online_at: Option<DateTime<Utc>>,
+    activity_line: Option<String>,
+    activity_kind: Option<String>,
+    activity_at: Option<DateTime<Utc>>,
 }
 
 impl TryFrom<AgentRow> for TeamAgentRecord {
@@ -70,6 +79,16 @@ impl TryFrom<AgentRow> for TeamAgentRecord {
             persona_seed: row.persona_seed.0,
             created_at: row.created_at,
             first_online_at: row.first_online_at,
+            activity: match (row.activity_line, row.activity_kind, row.activity_at) {
+                (Some(line), Some(kind), Some(at)) => Some(Activity {
+                    line: ActivityLine::try_new(&line)
+                        .map_err(|_| PgTeamAgentsError::MalformedActivity)?,
+                    kind: ActivityKind::from_str(&kind)
+                        .map_err(|_| PgTeamAgentsError::MalformedActivity)?,
+                    at,
+                }),
+                _ => None,
+            },
         })
     }
 }
@@ -124,11 +143,15 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
         let row = sqlx::query_as!(
             AgentRow,
             r#"
-            SELECT user_id, team_id, created_by,
-                   persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                   created_at, first_online_at
-            FROM team_agents
-            WHERE user_id = $1
+            SELECT agent.user_id, agent.team_id, agent.created_by,
+                   agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
+                   agent.created_at, agent.first_online_at,
+                   activity.line AS "activity_line?",
+                   activity.kind AS "activity_kind?",
+                   activity.updated_at AS "activity_at?"
+            FROM team_agents agent
+            LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
+            WHERE agent.user_id = $1
             "#,
             user_id.as_ref(),
         )
@@ -143,12 +166,16 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
         let rows = sqlx::query_as!(
             AgentRow,
             r#"
-            SELECT user_id, team_id, created_by,
-                   persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                   created_at, first_online_at
-            FROM team_agents
-            WHERE team_id = $1
-            ORDER BY created_at, user_id
+            SELECT agent.user_id, agent.team_id, agent.created_by,
+                   agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
+                   agent.created_at, agent.first_online_at,
+                   activity.line AS "activity_line?",
+                   activity.kind AS "activity_kind?",
+                   activity.updated_at AS "activity_at?"
+            FROM team_agents agent
+            LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
+            WHERE agent.team_id = $1
+            ORDER BY agent.created_at, agent.user_id
             "#,
             team_id,
         )
@@ -310,11 +337,15 @@ impl PgTeamAgentsRepo {
             let existing = sqlx::query_as!(
                 AgentRow,
                 r#"
-                SELECT user_id, team_id, created_by,
-                       persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                       created_at, first_online_at
-                FROM team_agents
-                WHERE team_id = $1 AND purchase_key = $2
+                SELECT agent.user_id, agent.team_id, agent.created_by,
+                       agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
+                       agent.created_at, agent.first_online_at,
+                       activity.line AS "activity_line?",
+                       activity.kind AS "activity_kind?",
+                       activity.updated_at AS "activity_at?"
+                FROM team_agents agent
+                LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
+                WHERE agent.team_id = $1 AND agent.purchase_key = $2
                 "#,
                 account.team_id,
                 account.purchase_key.as_str(),
