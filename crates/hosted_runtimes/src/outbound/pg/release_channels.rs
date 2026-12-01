@@ -515,7 +515,14 @@ impl ReleaseChannels for PgReleaseChannels {
         // pass has not settled 30 minutes past its deadline (it expires one
         // at the deadline).
         let rows = if is_default {
-            sqlx::query_as!(
+            // The fleet-wide read's cost estimate crosses the JIT threshold,
+            // and compiling it costs ten times the read itself.
+            let mut tx = self.pool.begin().await.map_err(storage)?;
+            sqlx::query!("SET LOCAL jit = off")
+                .execute(&mut *tx)
+                .await
+                .map_err(storage)?;
+            let rows = sqlx::query_as!(
                 ChannelComputerRow,
                 r#"
                 SELECT computer.id, computer.runtime_version,
@@ -537,8 +544,10 @@ impl ReleaseChannels for PgReleaseChannels {
                 "#,
                 name.as_str(),
             )
-            .fetch_all(&self.pool)
-            .await
+            .fetch_all(&mut *tx)
+            .await;
+            tx.commit().await.map_err(storage)?;
+            rows
         } else {
             sqlx::query_as!(
                 ChannelComputerRow,
