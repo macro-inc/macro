@@ -107,6 +107,7 @@ pub(crate) async fn replace_plan<R: ImportRepo + NotionPlanRepo, T: ImportedTarg
 /// `rows` are read, and deleted generations renewed. A caller that checks
 /// something as the last step before staging runs this, then its check, then
 /// the repository's `replace_plan`.
+#[tracing::instrument(skip(repo, reader, user, rows), fields(objects = rows.len()), err)]
 pub(crate) async fn prepare_replace<R: ImportRepo + NotionPlanRepo, T: ImportedTargetReader>(
     repo: &R,
     reader: &T,
