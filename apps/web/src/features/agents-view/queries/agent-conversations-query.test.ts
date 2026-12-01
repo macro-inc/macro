@@ -3,6 +3,7 @@ import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgentConversationEntity } from '../core/recent-conversations';
 import { agentConversationsQuery } from './agent-conversations-query';
 import {
   createFavoriteConversationsSource,
@@ -11,20 +12,31 @@ import {
 
 const hydration = vi.hoisted(() => ({
   queries: [] as Array<() => SoupAstItemsQueryArgs>,
+  entities: [] as AgentConversationEntity[],
+  fetchError: null as Error | null,
 }));
 vi.mock('@queries/soup/items', () => ({
   useSoupAstItemsQuery: (args: () => SoupAstItemsQueryArgs) => {
     hydration.queries.push(args);
     return {
       isPending: false,
-      data: { entities: [] },
+      get data() {
+        return { entities: hydration.entities };
+      },
       error: undefined,
-      refetch: vi.fn(async () => {}),
+      get fetchError() {
+        return hydration.fetchError;
+      },
+      refetch: vi.fn(async () => {
+        hydration.fetchError = null;
+      }),
     };
   },
 }));
 beforeEach(() => {
   hydration.queries = [];
+  hydration.entities = [];
+  hydration.fetchError = null;
 });
 
 const OWNER = 'macro|dana@example.com';
@@ -130,6 +142,29 @@ describe('favorite conversation hydration', () => {
     expect(empty.initial?.filters?.chatFilter).toEqual({
       literal: { chatId: '00000000-0000-0000-0000-000000000000' },
     });
+  });
+
+  it('keeps cached rows and reports failed replacement reads until retry succeeds', async () => {
+    hydration.entities = [
+      { type: 'chat', id: 'cached', name: 'Cached work', ownerId: OWNER },
+    ];
+    const { source, dispose } = createRoot((dispose) => ({
+      source: createFavoriteConversationsSource(
+        () => favorites,
+        () => OWNER
+      ),
+      dispose,
+    }));
+    try {
+      expect(source.entities()).toEqual(hydration.entities);
+      hydration.fetchError = new Error('Replacement read failed');
+      expect(source.error()).toBe(true);
+      expect(source.entities()).toEqual(hydration.entities);
+      await source.retry();
+      expect(source.error()).toBe(false);
+    } finally {
+      dispose();
+    }
   });
 
   it('batches saved identities, retains observers on reorder, and retires them on account changes', () => {

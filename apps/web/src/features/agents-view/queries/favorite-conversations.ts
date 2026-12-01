@@ -101,7 +101,8 @@ export function createFavoriteConversationsSource(
         query.isPending ? [] : (query.data?.entities ?? [])
       ),
     loading: () => queries().some((query) => query.isPending),
-    error: () => queries().some((query) => Boolean(query.error)),
+    error: () =>
+      queries().some((query) => Boolean(query.error || query.fetchError)),
     retry: () => Promise.all(queries().map((query) => query.refetch())),
   };
 }

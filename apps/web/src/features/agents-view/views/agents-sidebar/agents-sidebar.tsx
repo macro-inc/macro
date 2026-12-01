@@ -207,6 +207,8 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
         if (event.kind !== 'move' || event.direction !== 1 || !event.result)
           return;
         if (
+          conversationsOpen() &&
+          event.result.item.key.startsWith('conversation:') &&
           controller.items.count() - event.result.index - 1 <= 3 &&
           props.hasNextPage &&
           !props.loading &&

@@ -1287,7 +1287,7 @@ describe('desktop Agents favorites', () => {
     },
   ];
 
-  function setup() {
+  function setup(options: { hasNextPage?: boolean } = {}) {
     const [saved, setSaved] = createSignal<Favorite[]>([]);
     const [rows, setRows] = createSignal(conversations);
     const [filters, setFilters] = createSignal(EMPTY_CONVERSATION_FILTERS);
@@ -1300,6 +1300,7 @@ describe('desktop Agents favorites', () => {
     sidebarState.hydrating = hydrating;
     sidebarState.hydrationError = hydrationError;
     const open = vi.fn();
+    const loadMore = vi.fn();
     let detail!: HTMLDivElement;
     function Harness() {
       useHotKeyRoot();
@@ -1333,13 +1334,13 @@ describe('desktop Agents favorites', () => {
                 archived={[]}
                 loading={false}
                 error={false}
-                hasNextPage={false}
+                hasNextPage={options.hasNextPage ?? false}
                 loadingNextPage={false}
                 showOpenPullRequests={false}
                 onSearchChange={setSearch}
                 onOpenConversation={open}
                 onRetry={vi.fn()}
-                onLoadMore={vi.fn()}
+                onLoadMore={loadMore}
                 showUnlistedRuns={false}
                 onShowUnlistedRunsChange={vi.fn()}
                 actions={{
@@ -1362,6 +1363,7 @@ describe('desktop Agents favorites', () => {
       setFilters,
       setSearch,
       open,
+      loadMore,
       setHydrated,
       setHydrating,
       setHydrationError,
@@ -1375,6 +1377,39 @@ describe('desktop Agents favorites', () => {
   afterEach(() => {
     setActiveScope('global');
     splitPanel.splitHotkeyScope = 'test';
+  });
+
+  it('loads history only when navigating near the end of expanded Conversations', async () => {
+    const { setSaved, loadMore } = setup({ hasNextPage: true });
+    setSaved(favorites);
+    const favoriteRows = screen.getByRole('navigation', { name: 'Favorites' });
+    const pressDown = () => {
+      fireEvent.keyDown(document.activeElement ?? document, { key: 'j' });
+      fireEvent.keyUp(document.activeElement ?? document, { key: 'j' });
+    };
+    loadMore.mockClear();
+    within(favoriteRows).getByRole('button', { name: 'Plan launch' }).focus();
+    pressDown();
+    expect(loadMore).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('navigation', { name: 'Conversations' })
+      ).toBeNull()
+    );
+    loadMore.mockClear();
+    within(favoriteRows).getByRole('button', { name: 'Plan launch' }).focus();
+    pressDown();
+    expect(loadMore).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    const ordinary = await screen.findByRole('navigation', {
+      name: 'Conversations',
+    });
+    within(ordinary).getByRole('button', { name: 'Fix build' }).focus();
+    pressDown();
+    expect(loadMore).toHaveBeenCalledOnce();
   });
 
   it('loads off-page favorites without adding them to recent rows and discards removed identities', () => {
