@@ -8,11 +8,11 @@ import {
 } from '../ai-usage-limit';
 import { getCreateComputerScreenTicketUrl } from './generated/client';
 import type {
+  AgentDefaultsBody,
   AgentModeChoiceResponse,
   AgentRepositoriesResponse,
   AgentRepositoryBranchesResponse,
   AgentSessionChangesPatchResponse,
-  AgentDefaultsBody,
   AgentSessionChangesResponse,
   AgentSessionQueueResponse,
   AgentSessionResponse,
