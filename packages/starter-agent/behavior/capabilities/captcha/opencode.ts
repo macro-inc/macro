@@ -5,8 +5,11 @@
  * else of OpenCode's is on: no shell, files, web, subagents, skills or
  * plugins, and none of the computer's own OpenCode configuration.
  */
+
+import { fill } from '../../prompt/fill.ts';
 import { runHeader } from './brain.ts';
 import { mcpVariables } from './mcp.ts';
+import solverText from './solver.md' with { type: 'text' };
 
 /** The model, by Fireworks' id; the harness allows only this one. */
 export const solverModel = 'accounts/fireworks/models/kimi-k3';
@@ -23,10 +26,7 @@ const toolTimeoutMs = 150_000;
 /** Most tokens one model turn writes. */
 const mostOutput = 2048;
 
-const prompt = `You clear the human check (CAPTCHA) on the agent's current browser tab, using only your two tools.
-1. Call solve_captcha.
-2. If it answers unsolvable, timeout or stillChallenged, call solve_captcha once more. Otherwise stop.
-Never do anything else. Reply with one line: the last outcome.`;
+const prompt = fill(solverText);
 
 /** What the run is asked: the reason is for the log only, so a page's text never reaches the prompt. */
 export const task = 'Clear the human check on the current tab.';

@@ -7,26 +7,34 @@ import type { Agent } from '@macro-inc/muppet/core/agent';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Script as ScriptOf } from '@macro-inc/muppet/core/code';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
+import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import { callsContext } from './capabilities/calls/context.ts';
 import { callsCapabilities } from './capabilities/calls/index.ts';
 import { captchaContext } from './capabilities/captcha/context.ts';
 import { captchaCapabilities } from './capabilities/captcha/index.ts';
-import { chatContext } from './capabilities/chat/context.ts';
+import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
+import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import type { PeopleClaude } from './capabilities/people/ask.ts';
-import { peopleContext } from './capabilities/people/context.ts';
+import {
+  type PeopleContext,
+  peopleContext,
+} from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
-import { secretsCapabilities } from './capabilities/secrets/index.ts';
+import {
+  type Needs as SecretsNeeds,
+  secretsCapabilities,
+} from './capabilities/secrets/index.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
@@ -34,10 +42,11 @@ import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
-import { identityHandlers } from './events/handlers/identity.ts';
-import { laterHandlers } from './events/handlers/later.ts';
-import { peopleHandlers } from './events/handlers/people.ts';
-import { secretsHandlers } from './events/handlers/secrets.ts';
+import { showIdentity } from './events/handlers/identity.ts';
+import { laterHandlers, showTasks } from './events/handlers/later.ts';
+import { peopleHandlers, showPeople } from './events/handlers/people.ts';
+import { sectionsInOrder } from './events/handlers/prompt.ts';
+import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -51,7 +60,9 @@ export const assistant = (
   /** How areas other than the wake run Claude Code: as a wake does. */
   claude: PeopleClaude,
   /** Restarts the agent onto code that landed; none outside a supervisor. */
-  restart?: () => Promise<void>
+  restart?: () => Promise<void>,
+  /** Which wake ran for which event: the agent's process passes the one its agent reports to. */
+  wakes: Wakes = wakeRegistry()
 ) => {
   // Outgoing chat checks the agent's own function names, known once the
   // catalog below is built.
@@ -73,7 +84,12 @@ export const assistant = (
     restart,
   });
   // A task handed over from a reply or a call is a wake of its own, later.
-  const later = laterContext(base, scheduled.decorations.schedules);
+  const later = laterContext(
+    base,
+    scheduled.decorations.schedules,
+    chat.decorations.chat,
+    chat.decorations.receipts
+  );
   const people = peopleContext(base, chat.decorations, claude);
   const calls = callsContext(base, {
     chat: chat.decorations.chat,
@@ -88,7 +104,7 @@ export const assistant = (
   const mailbox = mailboxContext(base);
   const built = behavior()
     .decorate(base)
-    .decorate({ agent })
+    .decorate({ agent, wakes })
     .use(failureHandlers())
     .use(scheduled)
     .use(chat)
@@ -96,10 +112,9 @@ export const assistant = (
     .use(chatCapabilities)
     .use(chatHandlers(chatEvents))
     .use(identityCapabilities)
-    .use(identityHandlers())
     .use(later)
     .use(laterCapabilities)
-    .use(laterHandlers(chatEvents))
+    .use(laterHandlers(chatEvents, scheduled))
     .use(people)
     .use(peopleCapabilities)
     .use(peopleHandlers())
@@ -120,7 +135,13 @@ export const assistant = (
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
     .use(mailbox)
-    .use(mailboxCapabilities);
+    .use(mailboxCapabilities)
+    // What every wake's system prompt ends with, after the charter, always in this order.
+    .use(
+      sectionsInOrder<
+        Base & LaterContext & PeopleContext & ChatContext & SecretsNeeds
+      >([showIdentity, showTasks, showPeople, noteAccess])
+    );
   functionNames = Object.values(built.capabilities).flatMap((capability) =>
     capability.kind === 'module' ? Object.keys(capability.functions) : []
   );

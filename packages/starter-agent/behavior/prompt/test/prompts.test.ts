@@ -1,0 +1,256 @@
+import { expect, test } from 'bun:test';
+import standing from '../../../AGENT.md' with { type: 'text' };
+import { weighPrompt } from '../../capabilities/calls/asks.ts';
+import {
+  firstMessage,
+  systemAppend,
+  uninvitedNote,
+} from '../../capabilities/calls/brain.ts';
+import { judgePrompt } from '../../capabilities/calls/judge.ts';
+import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
+import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
+import { screen } from '../../capabilities/chat/screen.ts';
+import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
+import {
+  introduce,
+  known,
+  unknown,
+} from '../../capabilities/identity/prompt.ts';
+import { request } from '../../capabilities/later/index.ts';
+import {
+  appraisePrompt,
+  reflectPrompt,
+} from '../../capabilities/people/appraise.ts';
+import { section } from '../../capabilities/people/card.ts';
+import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import { charter } from '../charter.ts';
+import { fill } from '../fill.ts';
+
+// Every prompt the agent and its side models are given, whole, for fixed
+// inputs: a wording or order change shows up as a snapshot diff in review.
+
+const message = {
+  id: 'message-2',
+  root: 'message-1',
+  thread: 'message-1',
+  dm: false,
+  from: 'Owner',
+  sender_id: 'macro|owner@example.com',
+  at: '2026-11-30T12:00:00Z',
+  text: 'Can you look at the launch doc?',
+  channel_id: 'channel-1',
+  channel: 'launch',
+  mentioned: true,
+  p: { addressed_to_me: 0.9 },
+  traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+};
+
+const conversation = {
+  channelId: 'channel-1',
+  channel: 'launch',
+  messages: [message],
+};
+
+const history = [
+  {
+    id: 'message-1',
+    root: null,
+    thread: null,
+    dm: false,
+    from: 'Teammate',
+    sender_id: 'macro|teammate@example.com',
+    at: '2026-11-30T11:58:00Z',
+    text: 'The launch doc is up.',
+  },
+];
+
+const said = [
+  {
+    id: 'message-2',
+    sender_id: 'macro|owner@example.com',
+    from: 'Owner',
+    at: '2026-11-30T12:00:00Z',
+    text: 'Thanks for fixing the build yesterday.',
+  },
+];
+
+test('identity sections', () => {
+  expect(unknown(undefined)).toMatchSnapshot('unknown, no name');
+  expect(unknown('Ada')).toMatchSnapshot('unknown, named');
+  expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
+    'known'
+  );
+  expect(introduce).toMatchSnapshot('introduce');
+});
+
+test('wake requests', () => {
+  expect(replyPrompt(conversation, history)).toMatchSnapshot('chat reply');
+  expect(rescueTask(conversation, 'failed')).toMatchSnapshot('chat rescue');
+  expect(
+    tickRequest({ notes: 'state/memory/shared/notes.md' })
+  ).toMatchSnapshot('heartbeat tick');
+  expect(
+    request(
+      { task: 'Summarize the launch doc.', label: 'launch summary' },
+      'later-1'
+    )
+  ).toMatchSnapshot('task, no report');
+  expect(
+    request(
+      {
+        task: 'Summarize the launch doc.',
+        label: 'launch summary',
+        channelId: 'channel-1',
+        root: 'message-1',
+      },
+      'later-1'
+    )
+  ).toMatchSnapshot('task, report in thread');
+  const resolved = [
+    {
+      pending: {
+        teamId: 'team-1',
+        itemId: 'item-1',
+        name: 'Staging login',
+        revision: 1,
+      },
+      outcome: 'usable' as const,
+    },
+    {
+      pending: {
+        teamId: 'team-1',
+        itemId: 'item-2',
+        name: 'Billing key',
+        revision: 3,
+      },
+      outcome: 'denied' as const,
+    },
+  ];
+  expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
+  expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+});
+
+test('people card', () => {
+  expect(
+    section(
+      [{ id: 'macro|owner@example.com', name: 'Owner', scope: 'shared' }],
+      new Map(),
+      Temporal.Instant.from('2026-11-30T12:00:00Z'),
+      {
+        me: 'macro|agent@example.com',
+        owner: 'macro|owner@example.com',
+        name: 'Ada',
+      }
+    )
+  ).toMatchSnapshot('owner, no record');
+});
+
+test('call brain', () => {
+  const persona = { name: 'Ada', owner: 'macro|owner@example.com' };
+  expect(systemAppend(persona, undefined, undefined)).toMatchSnapshot(
+    'system, nothing known'
+  );
+  expect(
+    systemAppend(
+      persona,
+      '# Ada\n\nI keep the launch on track.',
+      '# Your charter\n\nCharter text.'
+    )
+  ).toMatchSnapshot('system, identity and charter');
+  expect(
+    firstMessage({
+      briefing: 'Briefing.',
+      callId: 'call-1',
+      channel: 'channel-1',
+    })
+  ).toMatchSnapshot('first message');
+  expect(
+    firstMessage({
+      briefing: 'Briefing.',
+      callId: 'call-1',
+      placed: { target: 'Owner', asker: 'Teammate', opening: 'Hi, it is Ada.' },
+      note: uninvitedNote('the call is about the launch'),
+    })
+  ).toMatchSnapshot('first message, placed');
+});
+
+test('side models', () => {
+  expect(
+    judgePrompt(
+      {
+        kind: 'channel',
+        title: 'Launch sync',
+        channel: 'launch',
+        createdBy: 'macro|owner@example.com',
+        attendees: ['macro|owner@example.com'],
+        messages: [
+          {
+            id: 'message-1',
+            from: 'Owner',
+            at: '2026-11-30T11:58:00Z',
+            text: 'Sync on the launch?',
+          },
+        ],
+      },
+      { about: 'I keep the launch on track.', work: 'None.' }
+    )
+  ).toMatchSnapshot('join a call');
+  expect(
+    weighPrompt({
+      name: 'Teammate',
+      words: 'Can you help me with the release notes?',
+      topic: 'Launch checklist.',
+      current: 'With Owner, who called you.',
+    })
+  ).toMatchSnapshot('switch calls');
+  expect(appraisePrompt(said, [], 'Ada')).toMatchSnapshot('appraise');
+  expect(
+    reflectPrompt(
+      {
+        id: 'macro|owner@example.com',
+        name: 'Owner',
+        events: [
+          {
+            at: '2026-11-29T12:00:00Z',
+            act: 'helped',
+            importance: 2,
+            note: 'Fixed my build.',
+            private: false,
+            source: 'message-2',
+          },
+        ],
+        details: [],
+      },
+      'Ada'
+    )
+  ).toMatchSnapshot('reflect');
+  expect(screen).toMatchSnapshot('relevance screen');
+  expect(
+    openCodeConfig({
+      relay: { url: 'http://127.0.0.1:1', token: 'token' },
+      browser: 'http://127.0.0.1:2',
+      runId: 'run-1',
+      server: 'mcp.ts',
+      record: 'record.jsonl',
+      screenDriver: 'driver',
+      bun: 'bun',
+      telemetry: { agentId: 'agent-1', environment: {} },
+    }).agent
+  ).toMatchSnapshot('captcha solver');
+});
+
+test('charter', () => {
+  expect(charter(standing)).toMatchSnapshot('new teammate');
+  expect(charter('')).toBe(charter('\n'));
+  expect(
+    charter('## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n')
+  ).toContain('{{this}}');
+});
+
+test('fill', () => {
+  expect(fill('Hi {{name}}, {{name}}.\n', { name: '{{other}}' })).toBe(
+    'Hi {{other}}, {{other}}.'
+  );
+  expect(() => fill('Hi {{name}}.')).toThrow('no value for {{name}}');
+  expect(() => fill('Hi.', { name: 'Ada' })).toThrow('no place for name');
+});

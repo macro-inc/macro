@@ -1,4 +1,6 @@
+import { fill } from '../../prompt/fill.ts';
 import type { Screen } from './listen.ts';
+import addressedToMe from './screen.md' with { type: 'text' };
 
 /**
  * The relevance screen for channel messages that neither DM nor @mention
@@ -11,7 +13,6 @@ import type { Screen } from './listen.ts';
 export const screen: Screen = {
   threshold: 0.6,
   questions: {
-    addressed_to_me:
-      'Is the new message addressed to the assistant described in `assistant`: by its name in any case or position, by @mention, or as a reply in a thread it is part of, AND does it want something from it (a question, a request, a point to answer, an ack)? Score low when it is addressed only to other people, for group acks not aimed at the assistant, and for a bare emoji or laugh in a group channel, even in reply to the assistant.',
+    addressed_to_me: fill(addressedToMe),
   },
 };

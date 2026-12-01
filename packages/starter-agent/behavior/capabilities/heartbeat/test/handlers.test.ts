@@ -376,26 +376,15 @@ const recordingTrace = () => {
   return { trace, spans };
 };
 
-test("a task's run is one span in the trace of its hand-over, with its id and how it ended", async () => {
-  const recording = recordingTrace();
-  const box = setup(recording.trace);
-  const handedOver = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`;
+test('a task, or a check on one, is left to the later area', async () => {
+  const box = setup();
   await box.schedules.set('later-1', { at: '2026-11-09T15:00:00Z' });
+  await box.schedules.set('quiet-later-1', { at: '2026-11-09T15:00:00Z' });
 
-  await box.fire('later-1', { wake: 'do the task', traceparent: handedOver });
+  await box.fire('later-1', { wake: 'do the task' });
+  await box.fire('quiet-later-1', undefined);
   await box.settle();
-  expect(box.wakes.map(({ request }) => request)).toEqual(['do the task']);
-  box.wakes[0]?.end({ kind: 'failed', error: 'timed out after 60000ms' });
-  await box.settle();
-
-  const [task] = recording.spans.filter(({ name }) => name === 'agent.task');
-  expect(task?.parent).toBe(handedOver);
-  expect(task?.attributes).toEqual({
-    'agent.task_id': 'later-1',
-    'agent.schedule.late_ms': 0,
-    'agent.schedule.outcome': 'failed',
-    'agent.schedule.error_category': 'timed_out',
-  });
+  expect(box.wakes).toEqual([]);
   await box.stop();
 });
 
@@ -419,7 +408,7 @@ test('a wake whose schedule names no trace, or a malformed one, still runs, in a
   await box.stop();
 });
 
-test('a failed task run marks its span failed with the category only', async () => {
+test('a failed scheduled wake marks its span failed with the category only', async () => {
   const failed: string[] = [];
   const recording = recordingTrace();
   const trace: Trace = (name, run, parent) =>
@@ -429,8 +418,8 @@ test('a failed task run marks its span failed with the category only', async () 
       parent
     );
   const box = setup(trace);
-  await box.schedules.set('later-2', { at: '2026-11-09T15:00:00Z' });
-  await box.fire('later-2', { wake: 'do it' });
+  await box.schedules.set('standing', { every: '10m' });
+  await box.fire('standing', { wake: 'do it' });
   await box.settle();
   box.wakes[0]?.end({ kind: 'failed', error: 'the secret text of an error' });
   await box.settle();

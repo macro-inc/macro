@@ -9,6 +9,7 @@ import { history } from './history.ts';
 import { Screen } from './listen.ts';
 import { sdkChat } from './macro.ts';
 import { observeOutgoing } from './outgoing.ts';
+import { receipts } from './receipts.ts';
 import { typing } from './typing.ts';
 
 /** The owner of chat's state directories. */
@@ -19,6 +20,9 @@ const screenModule = z.object({ screen: Screen });
 /** The screen's file, beside this one. */
 const screenFile = 'screen.ts';
 const queueDirectory = 'queue';
+const receiptsDirectory = 'receipts';
+/** Where a script's process finds the wake it runs in (index.ts sets it). */
+const wakeVariable = 'MUPPET_WAKE_ID';
 const reconnectSpan = 'chat.events.reconnect';
 
 /** The longest a `chat.events.reconnect` span stays open: one never ended is never exported. */
@@ -67,7 +71,7 @@ const StreamCursor = z.object({
 
 /** What chat adds to the agent's context: Macro, what it remembers of conversations, and who is waiting on it. */
 export const chatContext = (
-  { macro, config, state, join, disk, log, trace }: Base,
+  { macro, config, state, join, disk, log, trace, clock }: Base,
   /** The agent's function names, from its catalog once it is built. */
   toolNames: () => Iterable<string> = () => []
 ) => {
@@ -114,8 +118,15 @@ export const chatContext = (
     waiting: batches<Queued>(),
     /** Conversations a reply run failed to answer. The later area hands them to a run of their own. */
     unanswered,
-    /** When the agent last answered in each channel: a post, a reply or a reaction. */
-    answered: new Map<string, Temporal.Instant>(),
+    /** What this process's wake sent, on disk, for the process that woke it to read back. */
+    receipts: receipts({
+      disk,
+      join,
+      directory: join(state.run(owner), receiptsDirectory),
+      clock,
+      wakeId: process.env[wakeVariable],
+      id: () => crypto.randomUUID(),
+    }),
   });
 };
 

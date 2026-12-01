@@ -58,7 +58,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/sta
 | Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, 5 minutes per call | harness `fireworks_gateway` |
 | The harness holds every `/brain/*` call while the owner drives the agent's screen | agent screen (pending: lands with the screen take-over work) |
 
-The agent's charter (`AGENT.md`) says to use it only for what the owner asked: never to make
+The agent's charter (`packages/starter-agent/behavior/capabilities/captcha/guidance.md`) says to use it only for what the owner asked: never to make
 accounts in bulk, buy tickets automatically or collect non-public data, which CapSolver's own
 terms also forbid.
 
