@@ -167,6 +167,10 @@ export const PasswordsRouteView = lazyNamed(
   () => import('@app/features/passwords/route-views'),
   'PasswordsRouteView'
 );
+export const PrivateLinkRouteView = lazyNamed(
+  () => import('@app/features/private-links/route-views'),
+  'PrivateLinkRouteView'
+);
 export const NotFound = lazy(
   () => import('@core/component/AccessErrorViews/NotFound')
 );
@@ -219,4 +223,5 @@ export const OTHER_APP_VIEWS = [
   ExternalRouteView,
   ExternalChatRouteView,
   PasswordsRouteView,
+  PrivateLinkRouteView,
 ];
