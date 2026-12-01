@@ -2,9 +2,34 @@
  * @vitest-environment jsdom
  */
 
-import { render, screen } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import type { SearchOperatorValues } from '@app/features/next-soup/core/search-operator-completions';
+import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
+import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmptyState, shouldShowLoadError } from './empty-states';
+
+const LOOKUP: SearchOperatorLookup = {
+  userId: 'macro|me@example.com',
+  tags: () => [],
+  inboxes: () => [],
+  channels: (name) => (name.toLowerCase() === 'launchpad' ? ['c1'] : []),
+};
+const VALUES: SearchOperatorValues = {
+  people: [{ id: 'u1', email: 'pine.martin@example.com', name: 'Pine Martin' }],
+  tags: [],
+  inboxes: [],
+  channels: [{ id: 'c1', name: 'launchpad' }],
+};
+const view = vi.hoisted(() => ({
+  text: '',
+  awaiting: false,
+  people: undefined as SearchOperatorValues['people'] | undefined,
+  channelsLoading: false,
+
+  setSearchText: vi.fn(),
+  focusSearchField: vi.fn(),
+}));
 
 vi.mock('@app/features/command/Launcher', () => ({
   useCreateAction: () => vi.fn(),
@@ -29,8 +54,72 @@ vi.mock('@ui/components/Hotkey', () => ({
 }));
 vi.mock('./FolderDropZone', () => ({ FolderDropZone: () => null }));
 vi.mock('./soup-view-context', () => ({
-  useSoupView: () => ({ activeTab: () => undefined, searchText: () => '' }),
+  useSoupView: () => ({
+    activeTab: () => undefined,
+    searchText: () => view.text,
+    typedSearch: () => true,
+    searchAwaitingInput: () => view.awaiting,
+    searchBindings: () => [],
+    searchOperatorLookup: () =>
+      view.channelsLoading
+        ? { ...LOOKUP, pending: (kind: string) => kind === 'channel' }
+        : LOOKUP,
+    setSearchText: view.setSearchText,
+    focusSearchField: view.focusSearchField,
+  }),
 }));
+vi.mock('./filters-bar/search-operator-values', () => ({
+  createSearchOperatorValues: () => () => ({
+    ...VALUES,
+    people: view.people ?? VALUES.people,
+  }),
+}));
+vi.mock('@core/context/user', () => ({
+  useUserId: () => () => 'macro|me@example.com',
+}));
+// The contacts directory the people resolver reads: whom each name names, or
+// a failed read. A name it doesn't list names nobody.
+const directory = vi.hoisted(() => ({
+  people: {} as Record<string, string[] | 'fail'>,
+  asked: [] as string[],
+}));
+vi.mock('@service-storage/graphql-contacts', () => ({
+  fetchContactNamedPeople: async ({ search }: { search: string }) => {
+    directory.asked.push(search);
+    const people = directory.people[search];
+    if (people === 'fail') throw new Error('directory unavailable');
+    return {
+      user: {
+        contactsNamedBy: (people ?? []).map((userId) => ({ userId })),
+      },
+    };
+  },
+}));
+
+beforeEach(() => {
+  view.text = '';
+  view.awaiting = false;
+  view.people = undefined;
+  view.channelsLoading = false;
+  directory.people = {};
+  directory.asked = [];
+  view.setSearchText.mockReset();
+  view.focusSearchField.mockReset();
+});
+
+function renderSearch() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(() => (
+    <QueryClientProvider client={client}>
+      <EmptyState listView="search" search />
+    </QueryClientProvider>
+  ));
+}
+
+/** Waits out the resolver's debounce and its reads. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
 
 describe('shouldShowLoadError', () => {
   it('replaces stale rendered rows when the active query has no data', () => {
@@ -56,10 +145,140 @@ describe('shouldShowLoadError', () => {
 });
 
 describe('Search empty state', () => {
-  it('points to the command menu while Search waits for input', () => {
+  it('points to the command menu while the field is empty', () => {
+    view.awaiting = true;
     render(() => <EmptyState listView="search" />);
     expect(screen.getByRole('status').textContent).toContain(
       'Press ⌘K to jump to anything or run a command.'
     );
+  });
+});
+
+describe('Search with nothing found', () => {
+  it('says what was typed and why it waits for a word', () => {
+    view.text = '-budget';
+    view.awaiting = true;
+    renderSearch();
+    const state = screen.getByRole('status');
+    expect(state.textContent).toContain('No results for "-budget"');
+    expect(state.textContent).toContain(
+      'Words after a minus are left out. Add a word to search for.'
+    );
+    expect(state.textContent).not.toContain('Press ⌘K');
+  });
+
+  it('names the channel that matched nothing and searches the closest', () => {
+    view.text = 'budget in:#launch';
+    renderSearch();
+    expect(screen.getByRole('status').textContent).toContain(
+      'No channel named “launch”.'
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Did you mean #launchpad?' })
+    );
+    expect(view.setSearchText).toHaveBeenCalledWith('budget in:#launchpad');
+    expect(view.focusSearchField).toHaveBeenCalled();
+  });
+
+  it('names no channel while channels are still loading', () => {
+    view.text = 'budget in:#launch';
+    view.channelsLoading = true;
+    renderSearch();
+    const state = screen.getByRole('status');
+    expect(state.textContent).toContain('No results for "budget in:#launch"');
+    expect(state.textContent).toContain('Try a different query');
+    expect(state.textContent).not.toContain('No channel named');
+    expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
+  });
+
+  it('names the person no one goes by, with the closest person', async () => {
+    view.text = 'assignee:pine';
+    view.awaiting = true;
+    renderSearch();
+    expect(
+      await screen.findByText('No person named “pine”.', { exact: false })
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Did you mean Pine Martin?' })
+    );
+    expect(view.setSearchText).toHaveBeenCalledWith(
+      'assignee:pine.martin@example.com'
+    );
+  });
+
+  it('calls an address still being typed not an address', () => {
+    view.text = 'assignee:pine@';
+    view.awaiting = true;
+    renderSearch();
+    expect(screen.getByRole('status').textContent).toContain(
+      '“pine@” isn’t an address.'
+    );
+  });
+});
+
+it('says no person is named that when nobody matches', async () => {
+  view.text = 'budget assignee:pine';
+  view.people = [];
+  renderSearch();
+  expect(
+    await screen.findByText('No person named “pine”.', { exact: false })
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
+});
+
+describe('a person named in a search that found nothing', () => {
+  const state = () => screen.getByRole('status').textContent ?? '';
+
+  it('is not called missing while the name is being asked', async () => {
+    view.text = 'budget assignee:pine';
+    renderSearch();
+    expect(state()).toContain('Try a different query');
+    expect(state()).not.toContain('No person named');
+    expect(state()).not.toContain('isn’t an address');
+    await settle();
+    expect(state()).toContain('No person named “pine”.');
+  });
+
+  it('is not called missing when the name names someone', async () => {
+    view.text = 'budget assignee:pine';
+    directory.people = { pine: ['macro|pine.martin@example.com'] };
+    renderSearch();
+    await settle();
+    expect(directory.asked).toEqual(['pine']);
+    expect(state()).toContain('Try a different query');
+    expect(state()).not.toContain('No person named');
+  });
+
+  it('is not called missing when the directory read fails', async () => {
+    view.text = 'budget assignee:pine';
+    directory.people = { pine: 'fail' };
+    renderSearch();
+    await settle();
+    expect(directory.asked).toEqual(['pine']);
+    expect(state()).not.toContain('No person named');
+  });
+
+  it('past the five names a search resolves, is not asked or named', async () => {
+    view.text =
+      'assignee:ana assignee:bo assignee:cy assignee:di assignee:ed assignee:fay';
+    view.awaiting = true;
+    directory.people = Object.fromEntries(
+      ['ana', 'bo', 'cy', 'di', 'ed'].map((name) => [
+        name,
+        [`macro|${name}@example.com`],
+      ])
+    );
+    renderSearch();
+    await settle();
+    expect(directory.asked).not.toContain('fay');
+    expect(state()).not.toContain('No person named');
+  });
+
+  it('after a sender that also searches mail, is left to Mail', async () => {
+    view.text = 'invoice from:acme';
+    renderSearch();
+    await settle();
+    expect(directory.asked).toEqual([]);
+    expect(state()).not.toContain('No person named');
   });
 });
