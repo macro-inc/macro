@@ -374,6 +374,57 @@ fn reopening_an_older_cache_leaves_the_facts_to_the_batches_and_keeps_queued_wri
     });
 }
 
+/// On the browser's connection, whose COMMITs do not flush, the open flushes
+/// its rewrite of the queued writes' layers before it returns: a power loss
+/// right after it keeps the rewrite.
+#[test]
+fn the_open_flushes_the_queued_writes_batch_on_the_browser_s_connection() {
+    use super::durability::{PowerIo, connect_browser_like, counted_flush, open_browser_like};
+
+    let io = PowerIo::new("mail-attachments-power.db");
+    let (mut storage, _) = open_browser_like(&io, true);
+    store(
+        &storage,
+        &[Shape {
+            profile: DOCUMENT_PROFILES[1],
+            complete: true,
+            record: true,
+            attachments: vec![Some(Some("application/pdf"))],
+        }],
+        None,
+    );
+    forget_version(&storage);
+    // Queuing the write flushes it with what the older build left before it.
+    block_on(queue(
+        &mut storage,
+        vec![predicate_index::OptimisticProjectionMutation::Replace(
+            mail_document("queued", &[]),
+        )],
+    ));
+    drop(storage);
+
+    let (flush, flushes) = counted_flush(&io);
+    let connection = connect_browser_like(&io);
+    let initialized = initialize_deferred(connection.clone(), flush, "scope", false).unwrap();
+    assert_eq!(
+        initialized.attachment_facts,
+        Some(Position::Documents {
+            profile: 0,
+            after: 0
+        })
+    );
+    assert_eq!(flushes.load(Ordering::SeqCst), 1, "the batch flushed once");
+    drop(connection);
+
+    let io = io.after_power_loss();
+    let after = Db::uncached(connect_browser_like(&io));
+    assert_eq!(
+        queued_documents_in(&after),
+        vec![mail_document("queued", &[AttachmentKind::Pdf])],
+        "a power loss took back the open's rewrite"
+    );
+}
+
 #[test]
 fn a_new_cache_records_that_it_needs_no_attachment_facts() {
     let storage = TursoStorage::open_in_memory("mail-attachments-fresh").unwrap();
@@ -1373,8 +1424,13 @@ async fn shadow_state(
 
 /// The Mail documents the queued writes hold.
 fn queued_documents(storage: &TursoStorage) -> Vec<predicate_index::IndexDocument> {
+    queued_documents_in(&storage.connection())
+}
+
+/// The Mail documents the queued writes on `connection` hold.
+fn queued_documents_in(connection: &Db) -> Vec<predicate_index::IndexDocument> {
     driver::query(
-        &storage.connection(),
+        connection,
         "SELECT optimistic_data_json FROM optimistic_layers ORDER BY mutation_id",
         Vec::new(),
     )

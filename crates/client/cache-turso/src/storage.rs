@@ -255,17 +255,17 @@ impl TursoStorage {
         scope: &str,
     ) -> Result<(Self, TursoStorageOpenOutcome), TursoStorageOpenFailure> {
         let fresh = session.disposition() == OpenDisposition::Fresh;
-        let connection = Db::uncached(session.connection());
-        let result = initialize(&connection, scope, fresh, OlderStorage::Reset);
-        drop(connection);
+        let wal_flush: driver::WalFlush = {
+            let flusher = session.wal_flusher();
+            Arc::new(move || flusher.flush().map(|_| ()).map_err(|_| ()))
+        };
+        let result =
+            initialize_deferred(session.connection(), Arc::clone(&wal_flush), scope, fresh);
         match result {
             Ok(initialized) => Ok((
                 Self {
                     health: AtomicU8::new(0),
-                    connection: Db::cached(session.connection()).with_wal_flush({
-                        let flusher = session.wal_flusher();
-                        Arc::new(move || flusher.flush().map(|_| ()).map_err(|_| ()))
-                    }),
+                    connection: Db::cached(session.connection()).with_wal_flush(wal_flush),
                     attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
                     session,
                 },
@@ -4020,6 +4020,21 @@ fn meta_value(row: &[Value], key: &str) -> Result<String, TursoStorageError> {
         (Ok(found), Ok(value)) if found == key => Ok(value),
         _ => Err(TursoStorageError::reset(PhysicalResetReason::Compatibility)),
     }
+}
+
+/// Opens a database on a connection whose COMMITs do not flush (the
+/// browser's), resetting an older storage version. Its durable writes, such
+/// as the queued writes' Mail attachment fact batch, flush through
+/// `wal_flush` before it returns, as the storage's own do.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn initialize_deferred(
+    connection: Arc<turso_core::Connection>,
+    wal_flush: driver::WalFlush,
+    scope: &str,
+    fresh: bool,
+) -> Result<Initialized, TursoStorageError> {
+    let connection = Db::uncached(connection).with_wal_flush(wal_flush);
+    initialize(&connection, scope, fresh, OlderStorage::Reset)
 }
 
 /// What opening an existing or fresh database changed.

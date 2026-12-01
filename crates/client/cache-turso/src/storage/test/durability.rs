@@ -93,14 +93,14 @@ impl File for PowerFile {
 /// The files of one database, named `path`. Turso shares a database among
 /// the opens of one path in a process, so each test and each power loss
 /// takes a path of its own.
-struct PowerIo {
+pub(super) struct PowerIo {
     path: String,
     clock: MemoryIO,
     files: Mutex<HashMap<String, Arc<PowerFile>>>,
 }
 
 impl PowerIo {
-    fn new(path: &str) -> Arc<Self> {
+    pub(super) fn new(path: &str) -> Arc<Self> {
         Arc::new(Self {
             path: path.to_owned(),
             clock: MemoryIO::new(),
@@ -118,7 +118,7 @@ impl PowerIo {
 
     /// The files as the disk holds them after the power comes back, under a
     /// new path.
-    fn after_power_loss(&self) -> Arc<Self> {
+    pub(super) fn after_power_loss(&self) -> Arc<Self> {
         let path = format!("after-{}", self.path);
         let files = self
             .files
@@ -192,7 +192,10 @@ impl IO for PowerIo {
 
 /// The browser's connection on `io`: NORMAL COMMITs, checkpoints of its own,
 /// and a WAL flush that counts its calls.
-fn open_browser_like(io: &Arc<PowerIo>, fresh: bool) -> (TursoStorage, Arc<AtomicUsize>) {
+pub(super) fn open_browser_like(
+    io: &Arc<PowerIo>,
+    fresh: bool,
+) -> (TursoStorage, Arc<AtomicUsize>) {
     let dyn_io: Arc<dyn IO> = io.clone();
     let mut storage = open_native_database(dyn_io, &io.path, "scope", fresh)
         .unwrap()
@@ -201,15 +204,36 @@ fn open_browser_like(io: &Arc<PowerIo>, fresh: bool) -> (TursoStorage, Arc<Atomi
     storage
         .connection
         .set_sync_mode(turso_core::SyncMode::Normal);
+    let (flush, flushes) = counted_flush(io);
+    storage.set_wal_flush(flush);
+    (storage, flushes)
+}
+
+/// The browser's flush of the WAL on `io`, counting its calls.
+pub(super) fn counted_flush(io: &PowerIo) -> (driver::WalFlush, Arc<AtomicUsize>) {
     let flushes = Arc::new(AtomicUsize::new(0));
     let wal = io.wal();
     let counted = flushes.clone();
-    storage.set_wal_flush(Arc::new(move || {
+    let flush: driver::WalFlush = Arc::new(move || {
         counted.fetch_add(1, Ordering::SeqCst);
         wal.sync_now();
         Ok(())
-    }));
-    (storage, flushes)
+    });
+    (flush, flushes)
+}
+
+/// The browser's connection on `io` as the open finds it, before any storage
+/// owns it: NORMAL COMMITs and checkpoints of its own.
+pub(super) fn connect_browser_like(io: &Arc<PowerIo>) -> Arc<turso_core::Connection> {
+    let dyn_io: Arc<dyn IO> = io.clone();
+    let database =
+        Database::open(dyn_io, &io.path, OpenOptions::new(Arc::new(SqliteDialect))).unwrap();
+    let connection = database.connect().unwrap();
+    connection.set_temp_store(TempStore::Memory);
+    let db = Db::uncached(connection.clone());
+    db.disable_turso_checkpoints();
+    db.set_sync_mode(turso_core::SyncMode::Normal);
+    connection
 }
 
 fn cache_write(storage: &mut TursoStorage, name: &str, value: &str) {
