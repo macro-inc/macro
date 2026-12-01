@@ -536,9 +536,10 @@ test.describe('the agent status line', () => {
     });
   });
 
-  test('the real DM top bar: the running agent’s line as its chip, a dot when narrow', async ({
+  test('the real DM top bar: the running agent’s line as a fixed-width chip, a dot when narrow', async ({
     page,
   }) => {
+    test.setTimeout(240_000);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('**/__macro_dev/**', (route) => route.abort());
@@ -556,7 +557,34 @@ test.describe('the agent status line', () => {
     );
     await shot(page, 'status-dm-header-wide-light');
 
-    // Narrow: the chip gives way to its dot first, the line its tooltip.
+    // The chip is as wide for a short line as for a long one, cut with an
+    // ellipsis, so where the header drops it to its dot never depends on
+    // the line: scan the widths for both lines and compare.
+    const compactFrom: Record<string, number | undefined> = {};
+    for (const agent of ['working', 'long'] as const) {
+      await page.goto(`${dmHeader}?agent=${agent}&width=900`, {
+        waitUntil: 'networkidle',
+      });
+      await expect(chip).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      compactFrom[`${agent}-chip`] = (await chip.boundingBox())?.width;
+      for (let width = 900; width >= 400; width -= 20) {
+        await page.goto(`${dmHeader}?agent=${agent}&width=${width}`, {
+          waitUntil: 'networkidle',
+        });
+        await expect(chip).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        if ((await chip.getAttribute('data-compact')) !== null) {
+          compactFrom[agent] = width;
+          break;
+        }
+      }
+    }
+    expect(compactFrom.working, JSON.stringify(compactFrom)).toBeDefined();
+    expect(compactFrom.long).toBe(compactFrom.working);
+    expect(compactFrom['long-chip']).toBe(compactFrom['working-chip']);
+
+    // Narrow: the dot, with the line as its tooltip; the name stays whole.
     await page.goto(`${dmHeader}?agent=working&width=420`, {
       waitUntil: 'networkidle',
     });
@@ -565,7 +593,11 @@ test.describe('the agent status line', () => {
       'title',
       'Solving the CAPTCHA on the sign-in page…'
     );
-    await expect(page.getByText('Eve', { exact: true })).toBeVisible();
+    const title = page.getByText('Eve', { exact: true });
+    await expect(title).toBeVisible();
+    expect(
+      await title.evaluate((span) => span.scrollWidth > span.clientWidth)
+    ).toBe(false);
     await shot(page, 'status-dm-header-narrow-light');
 
     await page.goto(`${dmHeader}?agent=idle&width=900&theme=dark`, {
@@ -575,6 +607,52 @@ test.describe('the agent status line', () => {
     await expect(chip).toHaveAttribute('data-activity-kind', 'idle');
     await shot(page, 'status-dm-header-idle-dark');
     expect(errors).toEqual([]);
+  });
+
+  test.describe('DM top bar on a phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    test('the line reads under the agent’s name, cut to one line', async ({
+      page,
+    }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto(`${dmHeader}?agent=long&width=374`, {
+        waitUntil: 'networkidle',
+      });
+      const line = page.locator('[data-agent-dm-activity="working"]');
+      await expect(line).toHaveText(
+        'Comparing the quarterly vendor invoices against the purchase orders'
+      );
+      const title = page.getByText('Eve', { exact: true });
+      await expect(title).toBeVisible();
+      // Under the name, on one cut line, inside the pane.
+      const lineBox = (await line.boundingBox())!;
+      const titleBox = (await title.boundingBox())!;
+      expect(lineBox.y).toBeGreaterThanOrEqual(
+        titleBox.y + titleBox.height - 2
+      );
+      expect(lineBox.height).toBeLessThan(20);
+      const text = line.locator('.truncate');
+      expect(
+        await text.evaluate((span) => span.scrollWidth > span.clientWidth)
+      ).toBe(true);
+      expect(await line.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
+      await shot(page, 'status-dm-header-phone-light');
+
+      // Not running: no line; the composer banner says why.
+      await page.goto(`${dmHeader}?agent=offline&width=374`, {
+        waitUntil: 'networkidle',
+      });
+      await expect(title).toBeVisible();
+      await expect(page.locator('[data-agent-dm-activity]')).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
   });
 });
 

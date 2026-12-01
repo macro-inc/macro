@@ -77,8 +77,11 @@ the harness list.
   ("Idle", or what is next). On a phone it is the line under the picture.
   While someone drives the driving pill speaks instead. The same line shows
   as the chip in the agent's DM header while it runs (first from the team's
-  agents list, then from the gateway's `team_agent_activity` push), which
-  drops to its dot, with the line as its tooltip, in a narrow header.
+  agents list, then from the gateway's `team_agent_activity` push; a list
+  refetch never replaces a newer pushed line). The chip has a fixed width,
+  cut with an ellipsis, and drops to its dot, with the line as its tooltip,
+  in a narrow header. On touch, where the header has no chip, the line sits
+  under the agent's name in the title.
 - A hidden tab says so to the server (a heartbeat). After two minutes hidden
   the socket is closed ("Closed while this tab was hidden"), and it reconnects
   as soon as the tab is shown again.
