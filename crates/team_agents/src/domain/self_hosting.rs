@@ -565,8 +565,9 @@ pub struct TeammateHost {
     pub name: String,
     /// Whether its macrod is connected now.
     pub connected: bool,
-    /// macOS and Windows engines (Docker Desktop, Podman machine) are
-    /// allowed but untested.
+    /// A macOS or Windows machine: listed, but not eligible until the
+    /// image's egress policy is verified on Docker Desktop and Podman
+    /// machine.
     pub experimental: bool,
     /// Its latest hosting report.
     pub report: Option<HostReport>,

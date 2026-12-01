@@ -412,7 +412,8 @@ where
 
     /// Count and issue the next delivery of an install's credentials.
     /// Fresh credentials for an installed agent: a new key (revoking the
-    /// last), a repository token and the public addresses.
+    /// last), a repository token and the addresses (the same a Macro
+    /// computer's agent gets).
     async fn mint_installed(
         &self,
         agent: &MacroUserIdStr<'_>,

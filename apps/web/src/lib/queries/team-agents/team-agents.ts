@@ -130,7 +130,7 @@ async function createTeamAgent(vars: CreateTeamAgentArgs) {
 
 async function inviteTeamAgent(vars: CreateTeamAgentArgs, span: Span) {
   span.setAttr('team.id', vars.teamId);
-  span.setAttr('computer.size', vars.request.size);
+  if (vars.request.size) span.setAttr('computer.size', vars.request.size);
   if (vars.request.voice) span.setAttr('voice.model', vars.request.voice);
   let agent: TeamAgent;
   try {

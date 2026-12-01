@@ -57,6 +57,14 @@ describe('addRefusal', () => {
       kind: 'refused',
       reason: 'in_progress',
     });
+    expect(refused('HOST_NOT_ELIGIBLE')).toEqual({
+      kind: 'refused',
+      reason: 'host_not_eligible',
+    });
+    expect(refused('SELF_HOSTED_NOT_ENABLED')).toEqual({
+      kind: 'refused',
+      reason: 'self_hosted_not_enabled',
+    });
     expect(refused('SOMETHING_NEW')).toEqual({
       kind: 'refused',
       reason: 'unknown',

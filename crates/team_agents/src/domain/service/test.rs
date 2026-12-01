@@ -794,6 +794,24 @@ impl TeammateInstalls for FakeInstalls {
         }))
     }
 
+    async fn stale_checkpoints(
+        &self,
+        older_than: std::time::Duration,
+        limit: u32,
+    ) -> Result<Vec<Uuid>, TeamAgentError> {
+        let cutoff =
+            chrono::Utc::now() - chrono::Duration::from_std(older_than).expect("a short duration");
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|row| row.checkpoint.is_some_and(|(_, started)| started < cutoff))
+            .take(limit as usize)
+            .map(|row| row.install_id)
+            .collect())
+    }
+
     async fn revoke_pending(
         &self,
         limit: u32,

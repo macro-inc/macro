@@ -42,7 +42,7 @@ export function addedAgentProgress(
   return (
     match(agent.status)
       .returnType<AddedAgentProgress>()
-      .with('provisioning', () => 'waiting')
+      .with('provisioning', 'downloading', 'moving', () => 'waiting')
       .with('starting', () =>
         waitsFor === 'computer_up' ? 'online' : 'waiting'
       )
@@ -87,6 +87,8 @@ export type AddRefusal =
   | 'unavailable'
   | 'in_progress'
   | 'repository'
+  | 'host_not_eligible'
+  | 'self_hosted_not_enabled'
   | 'unknown';
 
 /** How a refused invite reads in the dialog. */
@@ -128,6 +130,14 @@ export function addRefusal(error: unknown): Refusal {
     .with('REPOSITORY_FAILED', () => ({
       kind: 'refused',
       reason: 'repository',
+    }))
+    .with('HOST_NOT_ELIGIBLE', () => ({
+      kind: 'refused',
+      reason: 'host_not_eligible',
+    }))
+    .with('SELF_HOSTED_NOT_ENABLED', () => ({
+      kind: 'refused',
+      reason: 'self_hosted_not_enabled',
     }))
     .otherwise(() => ({ kind: 'refused', reason: 'unknown' }));
 }

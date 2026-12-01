@@ -283,9 +283,10 @@ async fn flag_on<Flags: FeatureFlags>(
 
 /// Where an agent's brain runs, for its environment.
 enum Placement {
-    /// On this Macro computer, at computer-facing addresses.
+    /// On this Macro computer.
     Computer(ComputerId),
-    /// As this install on its owner's own machine, at public addresses.
+    /// As this install on its owner's own machine. The addresses are the
+    /// same: each environment's public service URLs.
     Install(Uuid),
 }
 
@@ -619,7 +620,10 @@ where
         let team_id = team_id(&receipt)?;
         // A buyer the computers rollout doesn't include, or a machine that
         // can't host the agent, is refused before an account, seat or
-        // repository exists to take back.
+        // repository exists to take back. (A retry of an own-machine invite
+        // whose answer was lost, made after the machine stopped being
+        // eligible, is refused too; the first attempt's agent is in the
+        // team's list.)
         match request.computer {
             InviteComputer::New { .. } => {
                 self.computers.require_purchase_rollout(&created_by).await?;
@@ -1081,14 +1085,35 @@ where
     #[tracing::instrument(
         name = "team_agents.offboard_hosts",
         skip(self),
-        fields(offboarded = tracing::field::Empty, revoked = tracing::field::Empty),
+        fields(
+            offboarded = tracing::field::Empty,
+            revoked = tracing::field::Empty,
+            stale_checkpoints = tracing::field::Empty
+        ),
         err
     )]
     async fn offboard_unentitled_hosts(&self) -> Result<usize, TeamAgentError> {
         let (offboarded, revoked) = self.offboard_unentitled().await?;
+        // Moves and removals the machine never answered, nor the timer on
+        // the replica that started them (it restarted): finished here, so
+        // the old machine's credentials are always revoked.
+        let stale = self
+            .installs
+            .stale_checkpoints(CHECKPOINT_TIMEOUT * 2, 100)
+            .await?;
+        let mut finished = 0usize;
+        for install_id in stale {
+            match self.finish_installed_checkpoint(install_id).await {
+                Ok(()) => finished += 1,
+                Err(error) => {
+                    tracing::warn!(error = ?error, %install_id, "could not finish a stale checkpoint; the next sweep tries again");
+                }
+            }
+        }
         let span = tracing::Span::current();
         span.record("offboarded", offboarded);
         span.record("revoked", revoked);
+        span.record("stale_checkpoints", finished);
         Ok(offboarded)
     }
 

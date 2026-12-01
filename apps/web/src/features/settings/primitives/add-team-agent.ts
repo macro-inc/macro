@@ -112,7 +112,7 @@ export function useAddTeamAgent(options: {
     setState({ kind: 'adding' });
     await Telemetry.span('team-agent.add', async (span) => {
       span.setAttr('team.id', teamId);
-      span.setAttr('computer.size', request.size);
+      if (request.size) span.setAttr('computer.size', request.size);
       span.setAttr('add.attempt', 1);
       let agent: TeamAgent;
       phase = 'request';

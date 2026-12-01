@@ -752,6 +752,30 @@ impl TeammateInstalls for PgTeammateInstalls {
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn stale_checkpoints(
+        &self,
+        older_than: std::time::Duration,
+        limit: u32,
+    ) -> Result<Vec<Uuid>, TeamAgentError> {
+        let older_than = f64::from(u32::try_from(older_than.as_secs()).unwrap_or(u32::MAX));
+        sqlx::query_scalar!(
+            r#"
+            SELECT install_id
+            FROM team_agent_installs
+            WHERE checkpoint IS NOT NULL
+              AND checkpoint_started_at < now() - make_interval(secs => $1)
+            ORDER BY checkpoint_started_at
+            LIMIT $2
+            "#,
+            older_than,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(TeamAgentError::internal)
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn of_team(&self, team_id: Uuid) -> Result<Vec<TeammateInstallRecord>, TeamAgentError> {
         let rows = sqlx::query_as!(
             InstallRow,
@@ -913,7 +937,7 @@ impl PgTeammateInstalls {
                 reported_delivery = $3,
                 updated_at = now()
             WHERE install_id = $1
-              AND (harness_id = $7 OR move_to_harness_id = $7)
+              AND harness_id = $7
               AND generation = $2
               AND delivery >= $3
               AND COALESCE(reported_delivery <= $3, TRUE)

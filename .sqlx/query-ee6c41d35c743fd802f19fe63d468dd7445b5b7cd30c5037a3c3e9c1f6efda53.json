@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team_agent_installs\n            SET run_state = $4,\n                failure = $5,\n                applied_generation = CASE\n                    WHEN $6 AND COALESCE((applied_generation, applied_delivery) < ($2::BIGINT, $3::BIGINT), TRUE)\n                    THEN $2 ELSE applied_generation END,\n                applied_delivery = CASE\n                    WHEN $6 AND COALESCE((applied_generation, applied_delivery) < ($2::BIGINT, $3::BIGINT), TRUE)\n                    THEN $3 ELSE applied_delivery END,\n                reported_delivery = $3,\n                updated_at = now()\n            WHERE install_id = $1\n              AND harness_id = $7\n              AND generation = $2\n              AND delivery >= $3\n              AND COALESCE(reported_delivery <= $3, TRUE)\n            RETURNING install_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "install_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ee6c41d35c743fd802f19fe63d468dd7445b5b7cd30c5037a3c3e9c1f6efda53"
+}

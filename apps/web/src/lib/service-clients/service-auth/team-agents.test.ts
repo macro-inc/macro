@@ -78,6 +78,21 @@ describe('teamAgentsClient', () => {
     });
   });
 
+  it("reads an own-machine invite's refusals by their code", async () => {
+    await expect(
+      createFailure(409, {
+        code: 'host_not_eligible',
+        message: 'the machine is offline',
+      })
+    ).resolves.toEqual({
+      code: 'HOST_NOT_ELIGIBLE',
+      message: 'the machine is offline',
+    });
+    await expect(
+      createFailure(403, { code: 'self_hosted_not_enabled', message: 'off' })
+    ).resolves.toMatchObject({ code: 'SELF_HOSTED_NOT_ENABLED' });
+  });
+
   it('removes an agent by its encoded user id', async () => {
     fetchWithToken.mockClear();
     await teamAgentsClient.remove('macro|ada@agents.macro.invalid');

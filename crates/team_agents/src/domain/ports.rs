@@ -394,6 +394,16 @@ pub trait TeammateInstalls: Send + Sync + 'static {
         limit: u32,
     ) -> impl Future<Output = Result<Vec<TeammateInstallRecord>, TeamAgentError>> + Send;
 
+    /// Installs whose move or removal checkpoint began more than
+    /// `older_than` ago, oldest first, at most `limit`: the in-memory wait
+    /// for the machine's stop didn't finish them (a replica restarted, or
+    /// the machine went away), so the sweep does.
+    fn stale_checkpoints(
+        &self,
+        older_than: std::time::Duration,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<Uuid>, TeamAgentError>> + Send;
+
     /// Every install of `team_id`'s agents.
     fn of_team(
         &self,

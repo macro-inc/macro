@@ -427,6 +427,33 @@ async fn removal_waits_for_the_machine_to_stop_the_agent_then_revokes_and_remove
 }
 
 #[tokio::test]
+async fn the_sweep_finishes_a_removal_the_machine_never_answered() {
+    let (service, journal, _) = self_hosted_service();
+    let agent = service.create(receipt(), own(LAPTOP)).await.unwrap();
+    service.delete(receipt(), &agent.user_id).await.unwrap();
+    let before = journal.entries().len();
+
+    // A fresh checkpoint is left to the machine and the wait.
+    service.offboard_unentitled_hosts().await.unwrap();
+    assert_eq!(journal.entries().len(), before);
+    assert_eq!(service.repository.records().len(), 1);
+
+    // One the replica that started it forgot (it restarted) is finished.
+    service.installs.update(
+        |_| true,
+        |row| {
+            if let Some((_, started)) = row.checkpoint.as_mut() {
+                *started -= chrono::Duration::hours(1);
+            }
+        },
+    );
+    service.offboard_unentitled_hosts().await.unwrap();
+
+    assert!(journal.entries()[before..].contains(&"api_key.revoke_all".to_owned()));
+    assert!(service.repository.records().is_empty());
+}
+
+#[tokio::test]
 async fn a_failed_or_rolled_back_install_says_why_and_a_running_one_says_nothing() {
     use crate::domain::models::InstallProblem;
     use crate::domain::self_hosting::InstallFailure;

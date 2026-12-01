@@ -52,6 +52,13 @@ export async function readPurchaseRefusal(
     .with(PurchaseRefusalCode.payment_declined, () => 'PAYMENT_DECLINED')
     .with(PurchaseRefusalCode.no_room, () => 'NO_ROOM')
     .with(PurchaseRefusalCode.invite_in_progress, () => 'INVITE_IN_PROGRESS')
+    // The invite's own refusals for an agent on its owner's machine: read
+    // by the team agents client, not as a purchase.
+    .with(
+      PurchaseRefusalCode.host_not_eligible,
+      PurchaseRefusalCode.self_hosted_not_enabled,
+      () => undefined
+    )
     // A code a newer server adds is left to the caller's own reading.
     .exhaustive(() => undefined);
   if (!code) return undefined;

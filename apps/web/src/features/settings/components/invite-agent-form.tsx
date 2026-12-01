@@ -27,6 +27,8 @@ function refusalText(reason: AddRefusal): string {
     .with('unavailable', () => t('teamAgents.computerUnavailable'))
     .with('in_progress', () => t('teamAgents.inviteInProgress'))
     .with('repository', () => t('teamAgents.repositoryFailed'))
+    .with('host_not_eligible', () => t('teamAgents.hostNotEligible'))
+    .with('self_hosted_not_enabled', () => t('teamAgents.selfHostedNotEnabled'))
     .with('unknown', () => t('teamAgents.failed'))
     .exhaustive();
 }

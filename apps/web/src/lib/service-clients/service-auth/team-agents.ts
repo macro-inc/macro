@@ -27,7 +27,9 @@ export type CreateTeamAgentErrorCode =
   | 'INVALID_AGENT'
   | 'AGENTS_NOT_ENABLED'
   | 'COMPUTER_UNAVAILABLE'
-  | 'REPOSITORY_FAILED';
+  | 'REPOSITORY_FAILED'
+  | 'HOST_NOT_ELIGIBLE'
+  | 'SELF_HOSTED_NOT_ENABLED';
 
 export type SetAgentVoiceErrorCode =
   | 'INVALID_VOICE'
@@ -50,6 +52,20 @@ async function serverMessage(response: Response): Promise<string> {
   return statusError(response.status).message;
 }
 
+/** The invite's refusal codes for an agent on its owner's own machine. */
+async function ownMachineRefusal(
+  response: Response
+): Promise<CreateTeamAgentErrorCode | undefined> {
+  const body: unknown = await response.json().catch(() => null);
+  if (typeof body !== 'object' || body === null || !('code' in body))
+    return undefined;
+  return match(body.code)
+    .returnType<CreateTeamAgentErrorCode | undefined>()
+    .with('host_not_eligible', () => 'HOST_NOT_ELIGIBLE')
+    .with('self_hosted_not_enabled', () => 'SELF_HOSTED_NOT_ENABLED')
+    .otherwise(() => undefined);
+}
+
 async function createError(
   response: Response
 ): Promise<
@@ -57,8 +73,11 @@ async function createError(
     BaseFetchErrorCode | CreateTeamAgentErrorCode | PurchaseRefusalErrorCode
   >
 > {
-  const refused = await readPurchaseRefusal(response);
+  const refused = await readPurchaseRefusal(response.clone());
   if (refused) return refused;
+  // An invite onto the owner's own machine refused with its own code.
+  const own = await ownMachineRefusal(response.clone());
+  if (own) return { code: own, message: await serverMessage(response) };
   const code = match(response.status)
     .returnType<CreateTeamAgentErrorCode | undefined>()
     .with(400, () => 'INVALID_AGENT')

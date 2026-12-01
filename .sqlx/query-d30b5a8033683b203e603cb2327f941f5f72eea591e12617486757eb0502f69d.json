@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT install_id\n            FROM team_agent_installs\n            WHERE checkpoint IS NOT NULL\n              AND checkpoint_started_at < now() - make_interval(secs => $1)\n            ORDER BY checkpoint_started_at\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "install_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d30b5a8033683b203e603cb2327f941f5f72eea591e12617486757eb0502f69d"
+}

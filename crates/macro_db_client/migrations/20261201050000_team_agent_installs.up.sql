@@ -13,7 +13,8 @@ CREATE TABLE team_agent_installs (
     install_id UUID NOT NULL UNIQUE,
     team_id UUID NOT NULL REFERENCES team (id) ON DELETE RESTRICT,
     harness_id UUID NOT NULL REFERENCES harnesses (id) ON DELETE RESTRICT,
-    generation BIGINT NOT NULL CHECK (generation > 0),
+    -- The wire carries generation and delivery as u32s: a row never counts past them.
+    generation BIGINT NOT NULL CHECK (generation > 0 AND generation <= 4294967295),
     -- Where the machine last said the install's container is, for the
     -- current generation; `pending` until it says anything. `rolled_back`:
     -- the new image failed and the previous one runs.
@@ -35,7 +36,7 @@ CREATE TABLE team_agent_installs (
     delivered_image_id TEXT,
     -- Mints of this generation's credentials so far. A delivery is
     -- (generation, delivery); the machine keeps the highest it has seen.
-    delivery BIGINT NOT NULL DEFAULT 0 CHECK (delivery >= 0),
+    delivery BIGINT NOT NULL DEFAULT 0 CHECK (delivery >= 0 AND delivery <= 4294967295),
     -- The delivery the machine confirmed by reporting it starting or running.
     applied_generation BIGINT,
     applied_delivery BIGINT,

@@ -53,6 +53,11 @@ export default {
   failed: "Couldn't invite the agent. Try again.",
   statusProvisioning: 'Setting up',
   statusStarting: 'Starting',
+  statusDownloading: 'Downloading',
+  statusMoving: 'Moving',
+  hostNotEligible: "That computer can't run an agent teammate right now.",
+  selfHostedNotEnabled:
+    "Running agent teammates on your own computer isn't available for this account yet.",
   statusRunning: 'Running',
   statusPaused: 'Paused',
   statusUnhealthy: 'Not responding',

@@ -87,13 +87,18 @@ agent runtime reports the same way.
 ### On the owner's own machine
 
 Behind `enable-self-hosted-teammates` (acting admin, fail closed) on top of
-`enable-agent-teammates`. `POST /team_agents` with
+`enable-agent-teammates`. Turning the flag off stops new invites and new
+deliveries; agents already running keep their current credentials until
+they are moved, removed or their machine is offboarded. A move or removal
+whose checkpoint the machine never answered is finished by the offboarding
+sweep after twice `CHECKPOINT_TIMEOUT`, so the old machine's key and token
+are always revoked. `POST /team_agents` with
 `computer: {kind: "own", harnessId}` (a request with only `size` still buys
 a computer; both is a 400) checks the machine (`self_hosting::HostEligibility`:
 the admin's own paired harness, never a Macro computer; connected; latest
-`TeammateHost` report has an engine, no problem, an image for its
-architecture and the hardware floor), then makes the account, seat and repo
-as above and a `team_agent_installs` row (generation 1) instead of a
+`TeammateHost` report has an engine, no problem, x86-64 Linux and the
+hardware floor) before anything is made, then makes the account, seat and
+repo as above and a `team_agent_installs` row (generation 1) instead of a
 purchase, and tells agent_harness_service (`TeammateRuntimes`, internal
 `POST /internal/teammates/{harness}/changed`). `GET /team_agents/hosts` lists
 the admin's machines with eligibility and each installed engine (`engines`,
