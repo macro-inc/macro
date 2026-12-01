@@ -702,6 +702,11 @@ pub enum ConnectorsError {
     /// An agent tried to add a server that is not public `https`.
     #[error("`{0}` is not a public https URL")]
     NonPublicServer(ServerUrl),
+    /// A server added by URL must be `https`: Macro never sends its
+    /// credentials in cleartext, so a plain `http` server could never be
+    /// called.
+    #[error("`{0}` is not an https URL; MCP servers are reached over https only")]
+    NotHttps(ServerUrl),
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,

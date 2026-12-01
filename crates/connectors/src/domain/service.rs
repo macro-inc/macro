@@ -794,6 +794,12 @@ impl ConnectionManagementService for Connectors {
         if name.trim().is_empty() {
             return Err(ConnectorsError::EmptyName);
         }
+        // Every call to a server goes out with a credential, which is never
+        // sent in cleartext: an `http` server would show as connected and
+        // fail every call, so it is refused here instead.
+        if !url.as_str().starts_with("https://") {
+            return Err(ConnectorsError::NotHttps(url));
+        }
         let servers = self
             .inner
             .servers

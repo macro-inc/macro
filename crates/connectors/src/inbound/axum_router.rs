@@ -182,9 +182,9 @@ impl IntoResponse for ConnectorsHttpError {
                     StatusCode::NOT_FOUND
                 }
                 ConnectorsError::NeedsReauth(_) => StatusCode::CONFLICT,
-                ConnectorsError::NonPublicServer(_) | ConnectorsError::EmptyName => {
-                    StatusCode::BAD_REQUEST
-                }
+                ConnectorsError::NonPublicServer(_)
+                | ConnectorsError::NotHttps(_)
+                | ConnectorsError::EmptyName => StatusCode::BAD_REQUEST,
                 ConnectorsError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
             },
         };

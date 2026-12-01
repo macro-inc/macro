@@ -851,19 +851,28 @@ async fn completing_through_connect_replaces_the_pipedream_row() {
 }
 
 #[tokio::test]
+async fn nobody_may_add_a_server_that_is_not_https() {
+    let world = World::new();
+    let connectors = world.connectors();
+
+    for added_by in [AddedBy::User, AddedBy::Agent] {
+        let refused = connectors
+            .add_server(
+                &user(),
+                ServerUrl::parse("http://tools.example.com/mcp").unwrap(),
+                "Tools",
+                added_by,
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(refused, ConnectorsError::NotHttps(_)));
+    }
+    assert!(world.rows().is_empty());
+}
+
+#[tokio::test]
 async fn an_agent_may_add_only_public_https_servers() {
     let connectors = World::new().connectors();
-
-    let refused = connectors
-        .add_server(
-            &user(),
-            ServerUrl::parse("http://tools.example.com/mcp").unwrap(),
-            "Tools",
-            AddedBy::Agent,
-        )
-        .await
-        .unwrap_err();
-    assert!(matches!(refused, ConnectorsError::NonPublicServer(_)));
 
     let added = connectors
         .add_server(
