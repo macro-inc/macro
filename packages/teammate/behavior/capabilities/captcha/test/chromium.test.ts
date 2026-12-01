@@ -358,3 +358,27 @@ test.skipIf(!available)(
     expect(answers).toEqual([token, 'page-own']);
   }
 );
+
+test.skipIf(!available)(
+  "a page that rewrites its own built-ins so its widget looks gone after the token is still the token's page: injected, never solved",
+  async () => {
+    await open('/recaptcha-fakes-gone');
+    const outcome = await solveOnPage(needs, {
+      solveId: 'solve-fakes-gone',
+      runId: 'run-1',
+    });
+    expect(outcome).toEqual({ outcome: 'injected' });
+  }
+);
+
+test.skipIf(!available)(
+  'a widget its own callback really removes is gone: solved',
+  async () => {
+    await open('/recaptcha-removed-by-callback');
+    const outcome = await solveOnPage(needs, {
+      solveId: 'solve-removed',
+      runId: 'run-1',
+    });
+    expect(outcome).toEqual({ outcome: 'solved', evidence: 'challengeGone' });
+  }
+);
