@@ -964,6 +964,20 @@ export const thread = {
       note: 'tested: "Marked as not done" with Undo and "Failed to undo"; the same toast is raised from the header and title menu of an open thread (was STL-612, STL-613). "Marked as done" from an open thread is not asserted here',
     },
     {
+      id: 'STL-998',
+      surface: 'SL-28',
+      state:
+        'toast "This thread already has a draft"; "Failed to draft a reply" with Try again',
+      trigger:
+        'Draft reply on a thread whose latest message has a reply draft, or one being written; the request fails',
+      source: ['src/features/email-thread/draft-reply-adapter.tsx'],
+      toasts: [
+        'src/features/email-thread/draft-reply-adapter.tsx#emailThread.draftReplyExists',
+        'src/features/email-thread/draft-reply-adapter.tsx#emailThread.draftReplyFailed',
+      ],
+      flag: 'enable-email-draft-reply',
+    },
+    {
       id: 'STL-075',
       surface: 'SL-28',
       fn: ['F-071', 'F-072'],

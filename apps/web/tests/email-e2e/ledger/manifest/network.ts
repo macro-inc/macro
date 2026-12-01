@@ -25,6 +25,13 @@ export const REST: readonly Operation[] = [
   { id: 'POST /email/email/contacts/block', kind: 'rest', scope: 'email' },
   { id: 'POST /email/email/contacts/unblock', kind: 'rest', scope: 'email' },
   {
+    id: 'POST /email/email/draft-reply/drafts/{}/opened',
+    kind: 'rest',
+    scope: 'email',
+  },
+  { id: 'GET /email/email/draft-reply/settings', kind: 'rest', scope: 'email' },
+  { id: 'PUT /email/email/draft-reply/settings', kind: 'rest', scope: 'email' },
+  {
     id: 'POST /email/email/draft-transfers/{}/recover',
     kind: 'rest',
     scope: 'email',
@@ -93,6 +100,16 @@ export const REST: readonly Operation[] = [
   { id: 'GET /email/email/threads/{}', kind: 'rest', scope: 'email' },
   {
     id: 'GET /email/email/threads/{}/calendar-invitations',
+    kind: 'rest',
+    scope: 'email',
+  },
+  {
+    id: 'POST /email/email/threads/{}/draft-reply',
+    kind: 'rest',
+    scope: 'email',
+  },
+  {
+    id: 'GET /email/email/threads/{}/draft-reply/origins',
     kind: 'rest',
     scope: 'email',
   },
