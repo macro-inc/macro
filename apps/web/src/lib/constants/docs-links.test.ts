@@ -14,7 +14,7 @@ type DocsLink = { file: string; page: string; heading?: string };
 function appDocsLinks(): DocsLink[] {
   const links: DocsLink[] = [];
   const link =
-    /(?:\$\{DOCS_BASE\}|https:\/\/docs\.macro\.com|https:\/\/macro\.com\/docs)\/([\w/-]+)(?:#([\w-]+))?/g;
+    /(?:\$\{DOCS_BASE\}|https:\/\/docs\.macro\.com|https:\/\/macro\.com\/docs)\/([\w/-]+)(?:#([\p{L}\p{N}_-]+))?/gu;
   const visit = (directory: string) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const file = path.join(directory, entry.name);
@@ -60,14 +60,23 @@ function headingIds(mdx: string): Set<string> {
 
   const ids = new Set<string>();
   const counts = new Map<string, number>();
+  // A fence closes on a run of its own character at least as long as the one
+  // that opened it, with nothing after it.
   let fence: string | undefined;
   for (const line of lines.slice(start)) {
-    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1].slice(0, 3);
-    if (marker && (!fence || marker === fence)) {
-      fence = fence ? undefined : marker;
+    const marker = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!fence && marker) {
+      fence = marker[1];
       continue;
     }
-    if (fence) continue;
+    if (fence) {
+      const closes =
+        marker?.[1][0] === fence[0] &&
+        marker[1].length >= fence.length &&
+        !marker[2].trim();
+      if (closes) fence = undefined;
+      continue;
+    }
 
     const heading = /^(?:>\s*)?\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(
       line
@@ -109,6 +118,28 @@ function missingTarget(
     return `apps/docs/${served}.mdx has no #${heading} heading`;
   return undefined;
 }
+
+describe('docs heading ids', () => {
+  it('reads headings outside code fences, as the site builds them', () => {
+    const mdx = [
+      '---',
+      'title: "Search"',
+      '---',
+      '# Search',
+      '````md',
+      '```',
+      '## Inside the fence',
+      '```js trailing text',
+      '````',
+      '> ### Café notes',
+      '## Search operators ##',
+      '~~~',
+      '# Also inside',
+      '~~~',
+    ].join('\r\n');
+    expect([...headingIds(mdx)]).toEqual(['café-notes', 'search-operators']);
+  });
+});
 
 describe('docs links in the app', () => {
   const links = appDocsLinks();
