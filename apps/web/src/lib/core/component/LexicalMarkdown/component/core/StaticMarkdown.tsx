@@ -886,7 +886,7 @@ const PromptBlocksContext = createContext(true);
 function StaticPromptBlock(props: { text: string }) {
   return (
     <Card
-      variant="filled"
+      variant="raised"
       depth={2}
       class="my-2 overflow-hidden font-sans"
       data-prompt-block

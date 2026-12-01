@@ -5,6 +5,7 @@
 import { t } from '@app/lib/i18n';
 import { isInBlock, useIsNestedBlock } from '@core/block';
 import { ENABLE_SVG_PREVIEW } from '@core/constant/featureFlags';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { onElementConnect } from '@core/util/onElementConnect';
 import Braces from '@icon/system/regular/brackets-curly.svg';
 import Copy from '@icon/system/regular/copy.svg';
@@ -52,6 +53,8 @@ import { deleteCodeNode } from '../../plugins/code/deleteCodeNode';
 import { hasPromptBlocks } from '../../plugins/code/prompt-blocks';
 import { autoRegister } from '../../plugins/shared/utils';
 import { PromptBlockLabel, PromptBlockRun } from './PromptBlockHeader';
+
+const RAISED_DESKTOP_CLASSES = ['glass-input', 'light-mode:composer-shadow'];
 
 const LanguageIcons: Record<
   SupportedLanguage,
@@ -262,6 +265,11 @@ export function CodeBoxAccessory(props: {
     if (isNested) return;
     props.floatRef.classList.add('__accessory-code-box');
     props.floatRef.classList.toggle('md-prompt-box', isPrompt());
+    // The desktop half of `Card variant="raised"`; touch keeps the border.
+    if (!isTouchDevice()) {
+      for (const name of RAISED_DESKTOP_CLASSES)
+        props.floatRef.classList.toggle(name, isPrompt());
+    }
   });
 
   return (
