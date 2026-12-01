@@ -1,10 +1,12 @@
-import { createTaskWithProperties } from '@app/features/block-md/util/taskComposerProperties';
+import {
+  createdTaskReferences,
+  createTaskWithProperties,
+} from '@app/features/block-md/util/taskComposerProperties';
 import { TagEditorDialog } from '@app/features/property/tags/TagEditorDialog';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
-import { fetchEntityProperties } from '@queries/properties/entity';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Dialog } from '@ui';
@@ -47,29 +49,19 @@ export function TasksCreateAction(props: {
         history,
         options
       );
-      if (created) {
-        const properties = await fetchEntityProperties(
-          'TASK',
-          created.documentId
-        ).catch(() => undefined);
-        const parent = properties?.find(
-          (property) =>
-            property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.PARENT_TASK
+      // Creation keeps the task when a property is rejected, so say when the
+      // parent the person chose did not take.
+      if (
+        created &&
+        !createdTaskReferences(
+          created.task,
+          SYSTEM_PROPERTY_IDS.PARENT_TASK,
+          parentId
+        )
+      ) {
+        toast.failure(
+          'Task created, but its parent could not be set. Open the task to set its parent; do not create it again.'
         );
-        if (
-          !(
-            parent?.valueType === 'ENTITY' &&
-            parent.value?.some(
-              (ref) =>
-                ref.entity_id === parentId &&
-                ref.entity_type === EntityType.TASK
-            )
-          )
-        ) {
-          toast.failure(
-            'Task created, but its parent could not be confirmed. Open the task to set its parent; do not create it again.'
-          );
-        }
       }
       return created;
     };

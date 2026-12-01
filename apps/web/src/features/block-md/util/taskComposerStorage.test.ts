@@ -37,6 +37,7 @@ import { QueryClient } from '@tanstack/solid-query';
 import { createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CreatedTask } from './taskComposerProperties';
 import {
   clearTaskComposerDraft,
   createTaskComposerSharing,
@@ -1299,7 +1300,10 @@ describe('repeated task sharing', () => {
           options?.onMutate?.();
           const created = {
             documentId: crypto.randomUUID(),
-            initialSnapshot: new Uint8Array(),
+            task: {
+              id: 'task',
+              properties: [],
+            } as unknown as CreatedTask['task'],
           };
           options?.onCreated?.(created);
           return created;

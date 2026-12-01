@@ -1,6 +1,7 @@
 import { DEFAULT_TASK_COMPOSER_PROPERTY_IDS } from '@app/features/task-composer/property-defaults';
+import { analytics } from '@app/lib/analytics';
 import { toast } from '@core/component/Toast/Toast';
-import { createTaskWithInitialSnapshot } from '@core/util/create';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { filterMap } from '@core/util/list';
 import {
   propertyApiValuesToNormalized,
@@ -15,12 +16,20 @@ import type {
   PropertyOption,
 } from '@property/types';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
+import { invalidateUserQuota } from '@queries/auth';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
-import { fetchEntityProperties } from '@queries/properties/entity';
+import { toGraphqlSetPropertyValue } from '@queries/properties/graphql/entity';
 import { useTagsQuery } from '@queries/properties/tags';
+import {
+  createTask,
+  type NewTaskProperty,
+  type TaskPropertyDefinition,
+  taskCreateId,
+} from '@queries/task-create';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyDefinitionDetailResponse } from '@service-properties/generated/schemas/propertyDefinitionDetailResponse';
 import type { PropertyDefinitionWithOptions } from '@service-properties/generated/schemas/propertyDefinitionWithOptions';
+import type { SoupItemFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import type { Accessor } from 'solid-js';
 import { createSignal } from 'solid-js';
 import { createStore, reconcile, type Store, unwrap } from 'solid-js/store';
@@ -93,89 +102,143 @@ export function defaultTaskPropertyValues(
   };
 }
 
-/**
- * Make a task and append props using the create_task endpoint.
- * @param taskTitle Title string
- * @param taskContent content markdown string
- * @param properties Stored prop value map
- * @param definitions The definitions map for extra meta data
- * @param upsertToHistory Callback that upserts the created task to history
- * @returns
- */
-export async function createTaskWithProperties(
-  taskTitle: string,
-  taskContent: string,
+/** A task the composer created, keyed by the id it was created under. */
+export type CreatedTask = {
+  documentId: string;
+  /** The task as the server made it, with the properties that took. */
+  task: SoupItemFieldsFragment;
+};
+
+type TaskDefinition = PropertyDefinition | PropertyDefinitionDetailResponse;
+
+/** What the optimistic task shows about a property's definition. */
+function taskPropertyDefinition(
+  definition: TaskDefinition | undefined
+): TaskPropertyDefinition | undefined {
+  if (!definition) return undefined;
+  if ('display_name' in definition)
+    return {
+      displayName: definition.display_name,
+      dataType: definition.data_type,
+      isMultiSelect: definition.is_multi_select,
+      specificEntityType: definition.specific_entity_type ?? null,
+      isSystem: definition.is_system,
+      isMetadata: definition.is_metadata,
+    };
+  return {
+    displayName: definition.displayName,
+    dataType: definition.dataType,
+    isMultiSelect: definition.isMultiSelect,
+    specificEntityType: definition.specificEntityType ?? null,
+    isSystem: definition.isSystem,
+    isMetadata: definition.isMetadata,
+  };
+}
+
+/** The composer's values as the create sends them, leaving out empty ones. */
+function newTaskProperties(
   properties: Array<[string, PropertyApiValues]>,
-  definitions: Map<
-    string,
-    PropertyDefinition | PropertyDefinitionDetailResponse
-  >,
-  upsertToHistory: (params: { itemId: string; itemType: 'document' }) => void,
-  options?: {
-    pinnedPropertyDefinitionIds?: string[];
-    revalidateSoup?: boolean;
-    shareWithTeam?: boolean;
-    /** Disable when the caller provides its own recovery notification. */
-    showFailureToast?: boolean;
-    onMutate?: () => void;
-    /** The create response arrived, before history/project follow-up work. */
-    onCreated?: (
-      task: NonNullable<
-        Awaited<ReturnType<typeof createTaskWithInitialSnapshot>>
-      >
-    ) => void;
-  }
-) {
-  options?.onMutate?.();
-  // Convert properties to API format (filter out null values)
-  const propertyValues = properties.flatMap(([id, value]) => {
+  definitions: Map<string, TaskDefinition>
+): NewTaskProperty[] {
+  return properties.flatMap(([id, value]) => {
     const definition = definitions.get(id);
     const isMultiSelect = definition
       ? 'is_multi_select' in definition
         ? definition.is_multi_select
         : definition.isMultiSelect
       : value.valueType === 'SELECT_STRING' && !COMPOSER_PROPERTY_SET.has(id);
-    const apiValue = propertyValueToApi(value, isMultiSelect);
-    if (apiValue === null) return [];
-    return [{ propertyId: id, value: apiValue }];
+    const input = toGraphqlSetPropertyValue(
+      propertyValueToApi(value, isMultiSelect)
+    );
+    if (input === null) return [];
+    return [
+      {
+        definitionId: id,
+        value,
+        input,
+        definition: taskPropertyDefinition(definition),
+      },
+    ];
   });
+}
 
-  const createdTask = await createTaskWithInitialSnapshot({
-    revalidateSoup: options?.revalidateSoup,
-    shareWithTeam: options?.shareWithTeam,
+/**
+ * Create a task with the composer's title, body and properties. It shows in
+ * the mounted lists at once under `options.id` (a UUIDv7; a new one when
+ * omitted), and sending the same id again returns the same task, so a
+ * recovered draft can be sent again without making a second task.
+ *
+ * Resolves with the task once the server has made it, or null when the
+ * server refused it (the lists drop it again) or the offline queue holds it.
+ */
+export async function createTaskWithProperties(
+  taskTitle: string,
+  taskContent: string,
+  properties: Array<[string, PropertyApiValues]>,
+  definitions: Map<string, TaskDefinition>,
+  upsertToHistory: (params: { itemId: string; itemType: 'document' }) => void,
+  options?: {
+    /** The task's UUIDv7, chosen by the caller so a resend reuses it. */
+    id?: string;
+    pinnedPropertyDefinitionIds?: string[];
+    shareWithTeam?: boolean;
+    /** Disable when the caller provides its own recovery notification. */
+    showFailureToast?: boolean;
+    onMutate?: () => void;
+    /** The server made the task, before history and project follow-up work. */
+    onCreated?: (task: CreatedTask) => void;
+  }
+): Promise<CreatedTask | null> {
+  options?.onMutate?.();
+  const id = taskCreateId(options?.id);
+  const result = await createTask({
+    id,
     title: taskTitle,
     content: taskContent,
-    propertyValues: propertyValues.length > 0 ? propertyValues : undefined,
+    properties: newTaskProperties(properties, definitions),
     pinnedPropertyDefinitionIds: options?.pinnedPropertyDefinitionIds,
+    shareWithTeam: options?.shareWithTeam,
   });
+  fireAndForget(invalidateUserQuota(), 'create-entity');
 
-  if (!createdTask) {
+  if (result.isErr() || result.value.kind === 'queued') {
     if (options?.showFailureToast !== false)
       toast.failure('Failed to create Task');
     return null;
   }
 
-  options?.onCreated?.(createdTask);
-
-  // createTaskWithInitialSnapshot already revalidates Soup; just update history.
-  upsertToHistory({
-    itemId: createdTask.documentId,
-    itemType: 'document',
-  });
+  const { task } = result.value;
+  const created = { documentId: task.id, task };
+  options?.onCreated?.(created);
+  trackTaskCreated(created.documentId, properties);
+  upsertToHistory({ itemId: created.documentId, itemType: 'document' });
 
   // Creation keeps the task when a property is rejected, so confirm a chosen
   // project took and say when it didn't.
   const projectId = chosenProjectId(properties);
-  if (
-    projectId &&
-    (await taskIsInProject(createdTask.documentId, projectId)) === false
-  ) {
+  if (projectId && !taskIsInProject(task, projectId)) {
     toast.failure(
       'Task created, but could not be added to the project. Use Add to project from the task menu to try again.'
     );
   }
 
-  return createdTask;
+  return created;
+}
+
+function trackTaskCreated(
+  documentId: string,
+  properties: Array<[string, PropertyApiValues]>
+) {
+  const has = (id: string) => properties.some(([key]) => key === id);
+  analytics.track('create_entity', {
+    entityType: 'task',
+    entityId: documentId,
+    projectId: chosenProjectId(properties),
+    hasAssignee: has(SYSTEM_PROPERTY_IDS.ASSIGNEES),
+    hasDueDate: has(SYSTEM_PROPERTY_IDS.DUE_DATE),
+    hasPriority: has(SYSTEM_PROPERTY_IDS.PRIORITY),
+    isSubtask: has(SYSTEM_PROPERTY_IDS.PARENT_TASK),
+  });
 }
 
 /** The project the composer's Project value names, if any. */
@@ -191,29 +254,25 @@ function chosenProjectId(
   )?.entity_id;
 }
 
-/**
- * Whether the server has `taskId` in `projectId`, from its Project property;
- * undefined when the properties can't be read.
- */
-async function taskIsInProject(
-  taskId: string,
-  projectId: string
-): Promise<boolean | undefined> {
-  const properties = await fetchEntityProperties('TASK', taskId).catch(
-    () => undefined
-  );
-  if (!properties) return undefined;
-  const project = properties.find(
-    (property) => property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.PROJECT
-  );
-  if (project?.valueType !== 'ENTITY') return false;
+/** Whether `definitionId` on the task the server made references `entityId`. */
+export function createdTaskReferences(
+  task: SoupItemFieldsFragment,
+  definitionId: string,
+  entityId: string
+): boolean {
+  if (!('properties' in task)) return false;
+  const value = task.properties.find(
+    (property) => property.propertyDefinitionId === definitionId
+  )?.value;
   return (
-    project.value?.some(
-      (reference) =>
-        reference.entity_type === 'INITIATIVE' &&
-        reference.entity_id === projectId
-    ) ?? false
+    value?.__typename === 'GraphqlEntityReferencePropertyValue' &&
+    value.references.some((reference) => reference.entityId === entityId)
   );
+}
+
+/** Whether the server put the task it made in `projectId`. */
+function taskIsInProject(task: SoupItemFieldsFragment, projectId: string) {
+  return createdTaskReferences(task, SYSTEM_PROPERTY_IDS.PROJECT, projectId);
 }
 
 /**

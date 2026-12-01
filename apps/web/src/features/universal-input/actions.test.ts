@@ -8,6 +8,7 @@ import {
   $getRoot,
   createEditor,
 } from 'lexical';
+import { ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeBase64Utf8 } from '../email-compose/core/decode-base64';
@@ -179,8 +180,9 @@ vi.mock('./queries/task-field-source', () => ({
     values: () => ({ values: mocks.taskValues, unresolved: [] }),
   }),
 }));
-vi.mock('@core/util/create', () => ({
-  createTaskWithInitialSnapshot: mocks.taskSnapshot,
+vi.mock('@queries/task-create', () => ({
+  taskCreateId: (id?: string) => id ?? 'task',
+  createTask: mocks.taskSnapshot,
 }));
 vi.mock('@app/features/email-compose/compose-adapter', () => ({
   createEmailComposeContext: () => ({
@@ -285,7 +287,9 @@ beforeEach(() => {
   mocks.attachments = [];
   mocks.note.mockResolvedValue({ documentId: 'note' });
   mocks.task.mockResolvedValue({ documentId: 'task' });
-  mocks.taskSnapshot.mockResolvedValue({ documentId: 'task' });
+  mocks.taskSnapshot.mockResolvedValue(
+    ok({ kind: 'committed', task: { id: 'task', properties: [] } })
+  );
   mocks.taskValues = {};
   mocks.taskDefinitions = new Map();
   mocks.definitionsWait.mockResolvedValue(undefined);
@@ -505,16 +509,17 @@ describe('destination adapters', () => {
       >('@app/features/block-md/util/taskComposerProperties');
       mocks.task.mockImplementationOnce(real.createTaskWithProperties);
       await execute(input('task'));
-      expect(mocks.taskSnapshot).toHaveBeenCalledWith(
+      const [task] = mocks.taskSnapshot.mock.calls[0] ?? [];
+      expect(task.properties).toEqual([
         expect.objectContaining({
-          propertyValues: [
-            {
-              propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-              value: { type: 'multi_entity_reference', references: refs },
-            },
-          ],
-        })
-      );
+          definitionId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+          input: {
+            multiEntityReference: ids.map((entityId) =>
+              expect.objectContaining({ entityId })
+            ),
+          },
+        }),
+      ]);
     }
   );
   it('saves then sends email through the shared delivery lifecycle', async () => {

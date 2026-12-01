@@ -30,7 +30,7 @@ afterEach(() => {
 it('announces the task while the clipboard write is still pending', () => {
   writeText.mockReturnValue(new Promise<void>(() => {}));
 
-  showTaskCreatedToast('task-1', undefined, openTask);
+  showTaskCreatedToast('task-1', openTask);
 
   expect(toast.success).toHaveBeenCalledTimes(1);
 });
@@ -39,7 +39,7 @@ it('opens the created task from the toast and copies its link', () => {
   writeText.mockResolvedValue(undefined);
   vi.mocked(toast.success).mockReturnValue(7);
 
-  showTaskCreatedToast('task-1', undefined, openTask);
+  showTaskCreatedToast('task-1', openTask);
 
   expect(writeText).toHaveBeenCalledWith(
     expect.stringMatching(/\/task\/task-1$/)
@@ -47,7 +47,7 @@ it('opens the created task from the toast and copies its link', () => {
   const [, options] = vi.mocked(toast.success).mock.calls[0];
   options?.actions?.find((action) => action.label === 'Open')?.onClick();
   expect(openTask).toHaveBeenCalledWith(
-    { id: 'task-1', optimisticSnapshot: undefined },
+    { id: 'task-1' },
     { newSplit: false, referredFrom: null }
   );
   expect(toast.dismiss).toHaveBeenCalledWith(7);
@@ -61,7 +61,7 @@ it('offers a new split on desktop and dismisses the toast before opening it', ()
   vi.mocked(isTouchDevice).mockReturnValue(false);
   vi.mocked(toast.success).mockReturnValue(7);
 
-  showTaskCreatedToast('task-1', undefined, openTask);
+  showTaskCreatedToast('task-1', openTask);
 
   const [, options] = vi.mocked(toast.success).mock.calls[0];
   expect(options?.actions?.map((action) => action.label)).toEqual([
@@ -71,7 +71,7 @@ it('offers a new split on desktop and dismisses the toast before opening it', ()
   options?.actions?.find((action) => action.label === 'Open split')?.onClick();
   expect(toast.dismiss).toHaveBeenCalledWith(7);
   expect(openTask).toHaveBeenCalledWith(
-    { id: 'task-1', optimisticSnapshot: undefined },
+    { id: 'task-1' },
     { newSplit: true, referredFrom: null }
   );
   expect(vi.mocked(toast.dismiss).mock.invocationCallOrder[0]).toBeLessThan(
@@ -83,7 +83,7 @@ it('leaves out the new split action on touch devices', () => {
   writeText.mockResolvedValue(undefined);
   vi.mocked(isTouchDevice).mockReturnValue(true);
 
-  showTaskCreatedToast('task-1', undefined, openTask);
+  showTaskCreatedToast('task-1', openTask);
 
   const [, options] = vi.mocked(toast.success).mock.calls[0];
   expect(options?.actions?.map((action) => action.label)).toEqual(['Open']);
@@ -94,7 +94,7 @@ it('keeps the task toast when the clipboard denies the write', async () => {
   const deniedWrite = Promise.reject(denial);
   writeText.mockReturnValue(deniedWrite);
 
-  showTaskCreatedToast('task-1', undefined, openTask);
+  showTaskCreatedToast('task-1', openTask);
   // The helper awaited this promise first, so its rejection handling has run.
   await expect(deniedWrite).rejects.toBe(denial);
 

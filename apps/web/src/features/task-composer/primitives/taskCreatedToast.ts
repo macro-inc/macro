@@ -9,10 +9,9 @@ import type { TaskComposerHost } from './task-composer';
 
 export function showTaskCreatedToast(
   documentId: string,
-  optimisticSnapshot: Uint8Array | undefined,
   openTask: TaskComposerHost['openTask']
 ) {
-  const task = { id: documentId, optimisticSnapshot };
+  const task = { id: documentId };
   const open = (newSplit: boolean) => {
     if (toastId !== undefined) toast.dismiss(toastId);
     openTask(task, { newSplit, referredFrom: null });

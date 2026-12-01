@@ -47,6 +47,7 @@ import type {
 } from '@property/types';
 import { queryReadyGate } from '@queries/gate';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
+import { taskCreateId } from '@queries/task-create';
 import { useUserTeamsQuery } from '@queries/team/teams';
 import { debounce } from '@solid-primitives/scheduled';
 import { useQueryClient } from '@tanstack/solid-query';
@@ -554,7 +555,11 @@ export function createTaskComposer(
       setErrorMessage('Please give this task a title');
       return;
     }
-    const id = recovered?.id ?? crypto.randomUUID();
+    // The create sends this id, so sending a recovered draft again returns the
+    // task its first send made. A draft saved before ids were UUIDv7 keeps its
+    // id for storage and is created under a new one.
+    const id = recovered?.id ?? taskCreateId();
+    const createId = taskCreateId(id);
     if (
       queryClient.isMutating({ mutationKey: taskSubmissionKey(draftOwner, id) })
     )
@@ -602,6 +607,7 @@ export function createTaskComposer(
                 upsertToHistoryMutation.mutate(params);
             },
             {
+              id: createId,
               shareWithTeam: sharing,
               pinnedPropertyDefinitionIds,
               showFailureToast: false,
@@ -643,20 +649,20 @@ export function createTaskComposer(
       pendingSplit?.cancel();
       toast.failure('Task creation was not confirmed', {
         subtext:
-          'Your draft is saved on this device. Check Tasks before retrying.',
+          'Your draft is saved on this device. Sending it again will not make a second task.',
         actions: [{ label: 'Recover draft', onClick: () => recoverDraft(id) }],
       });
       return;
     }
-    const { documentId, initialSnapshot } = createdTask;
+    const { documentId } = createdTask;
     if (inSplit) {
-      const task = { id: documentId, optimisticSnapshot: initialSnapshot };
+      const task = { id: documentId };
       if (pendingSplit) pendingSplit.show(task);
       else host.openTask(task, { newSplit: true, referredFrom: 'launcher' });
     } else if (props.onSuccess) {
       props.onSuccess({ documentId, title: taskTitle, content: taskContent });
     } else {
-      showTaskCreatedToast(documentId, initialSnapshot, host.openTask);
+      showTaskCreatedToast(documentId, host.openTask);
     }
     linkCreatedTask({ documentId, title: taskTitle, content: taskContent });
     props.onCreateTask?.(taskTitle, taskContent);

@@ -18,7 +18,6 @@ import { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { PropertyInput } from '@service-storage/generated/schemas/propertyInput';
 import { uploadToPresignedUrl } from '@service-storage/util/uploadToPresignedUrl';
 import { err, ok } from 'neverthrow';
-import { decodeBase64Bytes } from './base64';
 import { contentHash } from './hash';
 import {
   getExtensionForLanguage,
@@ -122,25 +121,6 @@ export async function createTaskForAccount(
 ): Promise<string | undefined> {
   assertQueryAccount(account);
   return (await createTaskResponse(args, account))?.documentId;
-}
-
-/**
- * Creates a task and returns the canonical snapshot used to initialize it.
- */
-export async function createTaskWithInitialSnapshot(args?: CreateTaskArgs) {
-  const createdTask = await createTaskResponse(args);
-  if (!createdTask) return;
-
-  let initialSnapshot: Uint8Array | undefined;
-  if (typeof createdTask.initialSnapshot === 'string') {
-    try {
-      initialSnapshot = decodeBase64Bytes(createdTask.initialSnapshot);
-    } catch (error) {
-      console.error('Failed to decode initial task snapshot', error);
-    }
-  }
-
-  return { documentId: createdTask.documentId, initialSnapshot };
 }
 
 async function createTaskResponse(
