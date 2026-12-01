@@ -1,8 +1,9 @@
 # How the agent is built
 
 The agent is Claude, woken by events, built on the muppet library
-(`@macro-inc/muppet`, in `node_modules`). `AGENT.md` is its
-charter; this file is how the code is laid out and the rules it keeps.
+(`@macro-inc/muppet`, in `node_modules`). Its charter is
+`behavior/prompt/charter.ts` around the owner's `AGENT.md`; this file is how
+the code is laid out and the rules it keeps.
 
 Never modify muppet. Read it; write only here.
 
@@ -15,7 +16,7 @@ TypeScript, state is data, and the two never mix.
 index.ts                       builds the real context, the agent and the behavior
 cli.ts, bin/agent              run the agent, or call any function from a shell
 agent.json                     who it is in Macro, who owns it, the name it commits under
-AGENT.md                       the charter: every run's system prompt
+AGENT.md                       the owner's standing instructions, part of the charter
 secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
 behavior/
   index.ts                     the whole behavior, composed from the areas
@@ -23,7 +24,8 @@ behavior/
   agent/                       the agent as Claude Code (Agent SDK), its limits per event, its guards
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
-  capabilities/<area>/     what the agent can do, and all of the area's logic
+  prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
+  capabilities/<area>/     what the agent can do, its prompts (`*.md`), and all of the area's logic
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots
@@ -90,8 +92,11 @@ a function the way the command line does with `invoke` from `test/invoke.ts`.
 Areas talk through events and the context, not imports of each other's
 internals:
 
-- **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt (people
-  cards, who the agent is, the tasks it has handed itself); `postReply` and `failed` (one hook, told apart by `kind`) react
+- **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt: an
+  area exports a `Section` (who the agent is, the tasks it has handed
+  itself, people cards, secrets decided), and `behavior/index.ts` lists them
+  once in `sectionsInOrder` (`events/handlers/prompt.ts`), so they always
+  come in that order; `postReply` and `failed` (one hook, told apart by `kind`) react
   after. A hook handler reads `wake.event.name` and parses
   `wake.event.payload` with the owning area's zod schema to decide if the
   wake concerns it.

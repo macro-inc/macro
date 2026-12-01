@@ -204,7 +204,9 @@ read request completes. Home, Mail, Drive and Tasks share this behavior for
 Markdown/tasks, legacy AI chats, email, calendar events, agent sessions, CRM
 records and pull requests. Loaded call/project notifications use the same policy.
 Email clears both the mailbox unread state and reminder notifications, using the
-thread's owning inbox. A failed notification write restores its dot; failed REST
+thread's owning inbox; with **Mark as read when opened** off (Settings → Email →
+Behavior) it clears only the notifications, and the thread and its row stay
+unread. A failed notification write restores its dot; failed REST
 mailbox writes refresh the affected thread. Direct document/chat/PR/email links
 mark read when their content mounts, without an extra timer.
 

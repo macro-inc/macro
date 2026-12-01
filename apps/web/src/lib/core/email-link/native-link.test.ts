@@ -222,7 +222,8 @@ describe('desktop account linking', () => {
         expect(mocks.paywall).toHaveBeenCalledWith('multi-inbox');
       } else {
         expect(mocks.failure).toHaveBeenCalledWith(
-          'Too many inbox connections in progress.'
+          'Too many inbox connections in progress',
+          { subtext: undefined }
         );
       }
     }

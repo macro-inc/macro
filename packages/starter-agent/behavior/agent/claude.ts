@@ -105,6 +105,7 @@ export const agentClaude = ({
   wakeId,
   trace = passthrough,
   screenDriver = async () => 'agent',
+  started,
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -138,6 +139,8 @@ export const agentClaude = ({
   readonly trace?: Trace;
   /** Who drives the computer's screen, recorded on each desktop action's span. */
   readonly screenDriver?: () => Promise<ScreenDriver>;
+  /** Told each wake's id as it starts, with its event (`wakes.ts`). */
+  readonly started?: (event: EventContext, id: string) => void;
 }): Agent => {
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
@@ -332,6 +335,7 @@ export const agentClaude = ({
     wake: (wake) =>
       trace(wakeSpan, async (span) => {
         const id = wakeId();
+        started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
         const woke = await wakeOnce(wake, id, span);

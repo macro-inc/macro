@@ -21,7 +21,7 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { InlineTagsPill } from '@property/tags';
 import type { Property as PropertyType } from '@property/types';
 import { isDateProperty } from '@property/utils';
-import { formatStartDue, startDueOf } from '@property/utils/start-due';
+import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { Key } from '@solid-primitives/keyed';
 import { Button, EntityComposer, Scroll, ToggleSwitch, Tooltip } from '@ui';
 import {
@@ -71,7 +71,7 @@ function Root(props: {
   tagsPill?: typeof InlineTagsPill;
   /** The editor property pills open; `Property.SheetEditor` inside a touch sheet. */
   propertyEditor?: typeof Property.PopoverEditor;
-  /** The start and due dates picker; `StartDueSheetEditor` inside a touch sheet. */
+  /** The Start Date and Due Date picker; `StartDueSheetEditor` inside a touch sheet. */
   datesEditor?: Component<StartDueEditorProps>;
   children: JSX.Element;
 }) {
@@ -304,36 +304,54 @@ function Attach() {
 function Properties(props: { class?: string }) {
   const composer = useTaskComposer();
   const pickers = useContext(TaskComposerPickersContext);
-  // The due date pill reads as the range and sets the start too.
+  // With start dates, a Start Date pill sits right before the Due Date pill,
+  // as in the task's header, and each opens its own date's picker.
   const startDateEnabled = composer.startDatesEnabled;
   const draftDate = (definitionId: string) => {
     const property = composer.draftProperty(definitionId);
     return property && isDateProperty(property) ? property : undefined;
   };
-  const dueDatesText = (property: PropertyType) => {
-    if (
-      !startDateEnabled() ||
-      property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
-    ) {
-      return undefined;
-    }
-    return formatStartDue(
-      startDueOf(draftDate(SYSTEM_PROPERTY_IDS.START_DATE), property)
+  const pills = () => {
+    const shown = composer.properties();
+    const start = draftDate(SYSTEM_PROPERTY_IDS.START_DATE);
+    if (!startDateEnabled() || !start) return shown;
+    const due = shown.findIndex(
+      (property) =>
+        property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
     );
+    if (due < 0) return shown;
+    return [...shown.slice(0, due), start, ...shown.slice(due)];
   };
-  const dueDatesEditor = startDueEditorFor({
-    field: 'due',
-    enabled: startDateEnabled,
-    other: () => draftDate(SYSTEM_PROPERTY_IDS.START_DATE),
-    saveOther: (property, value) =>
-      composer.saveHandler.saveProperty(property, value),
-    get editor() {
-      return pickers.datesEditor;
-    },
-    get fallback() {
-      return pickers.propertyEditor;
-    },
-  });
+  const datesEditor = (field: DateField) =>
+    startDueEditorFor({
+      field,
+      enabled: startDateEnabled,
+      other: () =>
+        draftDate(
+          field === 'start'
+            ? SYSTEM_PROPERTY_IDS.DUE_DATE
+            : SYSTEM_PROPERTY_IDS.START_DATE
+        ),
+      saveOther: (property, value) =>
+        composer.saveHandler.saveProperty(property, value),
+      get editor() {
+        return pickers.datesEditor;
+      },
+      get fallback() {
+        return pickers.propertyEditor;
+      },
+    });
+  const editors = { start: datesEditor('start'), due: datesEditor('due') };
+  const editorFor = (property: PropertyType) => {
+    const field = dateFieldOf(property.propertyDefinitionId);
+    return field ? editors[field] : pickers.propertyEditor;
+  };
+  const datePrefix = (property: PropertyType) => {
+    if (!startDateEnabled()) return undefined;
+    const field = dateFieldOf(property.propertyDefinitionId);
+    if (!field) return undefined;
+    return field === 'start' ? t('taskDates.start') : t('taskDates.due');
+  };
   return (
     <Suspense fallback={<div class="h-7" />}>
       <PropertiesProvider
@@ -362,18 +380,14 @@ function Properties(props: { class?: string }) {
           }}
         >
           {/* Keyed by definition: a pill whose value changes keeps its open editor. */}
-          <Key each={composer.properties()} by="propertyDefinitionId">
+          <Key each={pills()} by="propertyDefinitionId">
             {(property) => (
               <InlinePropertyValue
                 property={property()}
                 emptyLabel={property().displayName}
-                editor={
-                  property().propertyDefinitionId ===
-                  SYSTEM_PROPERTY_IDS.DUE_DATE
-                    ? dueDatesEditor
-                    : pickers.propertyEditor
-                }
-                valueText={dueDatesText(property())}
+                showLabel={datePrefix(property()) ? false : undefined}
+                editor={editorFor(property())}
+                prefix={datePrefix(property())}
               />
             )}
           </Key>
