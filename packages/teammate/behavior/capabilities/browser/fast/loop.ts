@@ -41,8 +41,6 @@ export type LoopPorts = {
   readonly decide: (request: {
     readonly input: DecisionInput;
     readonly questions: Readonly<Record<string, string>>;
-    /** The cycle's span, so the decision's spans join the subgoal's trace. */
-    readonly traceparent?: string;
   }) => Promise<Answers>;
   /** The small text model's raw structured answer for TYPE_TEXT. */
   readonly write: (context: TextContext) => Promise<unknown>;
@@ -221,12 +219,8 @@ export const runSubgoal = (
             recent: recent.slice(-recentShown),
           };
           const asked = ports.now();
-          const traceparent = span.traceparent();
-          const answers = await ports.decide({
-            input,
-            questions,
-            ...(traceparent === undefined ? {} : { traceparent }),
-          });
+          // The SDK call carries the active span's trace: this step's.
+          const answers = await ports.decide({ input, questions });
           const decideMs = ports.now() - asked;
           decisions++;
           questionsAsked += count;

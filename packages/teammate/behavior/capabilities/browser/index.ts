@@ -17,7 +17,7 @@ import {
   statusGoal,
 } from './fast/loop.ts';
 import { beginMail } from './fast/mailbox.ts';
-import { decideThroughRelay, writeThroughMacro } from './fast/platform.ts';
+import { decideThroughMacro, writeThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
@@ -36,7 +36,7 @@ type StatusNeeds = {
 type MailNeeds = { readonly mailbox?: Mailbox };
 
 type FastNeeds = Needs &
-  Pick<BrowserContext, 'relay' | 'macro'> &
+  Pick<BrowserContext, 'macro'> &
   StatusNeeds &
   MailNeeds;
 
@@ -61,10 +61,7 @@ export const runSubgoal = (
   return runFast(
     {
       step: needs.browser.step,
-      decide: decideThroughRelay({
-        relay: needs.relay,
-        send: (request) => fetch(request),
-      }),
+      decide: decideThroughMacro(needs.macro),
       write: writeThroughMacro(needs.macro),
       ...(mailbox === undefined
         ? {}

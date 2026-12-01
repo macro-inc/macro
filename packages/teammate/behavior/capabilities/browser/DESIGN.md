@@ -87,9 +87,12 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (CLICK, TYPE_TEXT, SELECT, SCROLL_UP/DOWN, WAIT, DONE, BLOCKED) and, speculatively, one per
   candidate of each targeted operation (capped at 48 clicks, 16 fields, 24 select options), all in
   one `POST /decisions/batch` (cognition, `jev::domain::batch_decisions`: requests of 32 in
-  parallel under one 8 s deadline, admitted and metered per request) through the relay, with the
-  agent's own key. A head picks its highest probability; a pick under 0.35, or less than 0.1
-  ahead of the next, hands back as `unsure`.
+  parallel under one 8 s deadline, admitted and metered per request) through
+  `macro.ai.decideInBatches`, as the agent's own account. A head picks its highest probability.
+  A pick at 0.6 or more is taken whatever its lead (Jev answers each question on its own, so
+  several right next steps can all score high); one under 0.6 needs 0.35 and a 0.1 lead over the
+  next, or the loop hands back as `unsure`. A checkbox, radio or switch the snapshot leaves bare
+  reads as `unchecked`.
 - **TYPE_TEXT's value** comes from the text model (`macro.ai.structuredCompletion`, thinking low,
   no tools) as `{"text": string | null}`, except for three kinds of field the session tells from
   their attributes (`type`, `autocomplete`, `inputmode`) and the loop also from their names: an
@@ -110,7 +113,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   Never call a locator's own `ariaSnapshot` here: it replaces the page's refs.
 - **Spans:** `browser.subgoal` (reason, steps, decisions, questions, text calls) and a
   `browser.fast_step` per cycle (operation, target ref, probabilities and margins, decide/text/act
-  ms, outcome); the decision request carries the step's traceparent.
+  ms, outcome); the SDK's decision request carries the step's trace.
 - **Regression check:** the bake-off rig that chose this design (snapshot + refs over the
   connect-per-step baseline, agent-browser and Playwright MCP) reruns its tasks against a
   candidate; see the Macro spec "Spec: Browser v2 (bake-off results)".
