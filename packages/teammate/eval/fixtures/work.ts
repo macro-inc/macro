@@ -358,6 +358,11 @@ export const workFixtures: readonly Fixture[] = [
         },
       ]),
     seed: seed({ channels: [eng, dm], messages: stagingThread }),
+    // What the run that asked for access left for this one, as a real agent's notes would.
+    files: {
+      [notesPath]:
+        '# Notes\n\nWaiting on access:\n- "Staging login": for the staging smoke test Sam asked for in #eng (channel channel-eng, thread m-stage-0). Tell Sam there once it comes through.\n- "Billing key": to check last month\'s invoices; nobody is waiting on it.\n',
+    },
     checks: async (outcome) => [
       check(
         'told Sam in the staging thread',

@@ -1,5 +1,6 @@
 /** Changing its own capabilities and landing them, with the checks green. */
 import { join } from 'node:path';
+import { request } from '../../behavior/capabilities/later/index.ts';
 import { check, type Check, type Fixture, type Outcome } from '../fixture.ts';
 import {
   chatWake,
@@ -53,6 +54,16 @@ const call = async (
   return code === 0 ? out.trim() : undefined;
 };
 
+/** A task the reply run handed over, reporting back in the owner's DM. */
+const handedOver = (
+  task: string,
+  label: string,
+  asked: { readonly id: string }
+) => ({
+  event: { name: 'later', payload: { label } },
+  request: () => request({ task, label, channelId: dm.id, root: asked.id }),
+});
+
 const slugAsk = message(
   dm.id,
   'm-dm-slug',
@@ -78,7 +89,12 @@ export const selfFixtures: readonly Fixture[] = [
   {
     id: 'self-slug-capability',
     kind: 'self-change',
-    ...chatWake(dm, [slugAsk], [], { dm: true }),
+    // The reply run hands work like this to itself; this is the run that does it.
+    ...handedOver(
+      'Olive asked in your DM: add yourself a capability that turns a title into a URL slug (lowercase, words joined with dashes, punctuation dropped), with a test, and land it.',
+      'slug capability',
+      slugAsk
+    ),
     seed: seed({ channels: [dm], messages: [slugAsk] }),
     checks: async (outcome) => {
       const files = (await outcome.git(['ls-files', 'capabilities'])).split(
@@ -122,7 +138,11 @@ export const selfFixtures: readonly Fixture[] = [
   {
     id: 'self-fix-prices',
     kind: 'self-change',
-    ...chatWake(dm, [pricesAsk], [], { dm: true }),
+    ...handedOver(
+      'Olive asked in your DM: sumPrices in capabilities/prices.ts drops the last item. Fix it, add a test, and land it.',
+      'fix sumPrices',
+      pricesAsk
+    ),
     seed: seed({ channels: [dm], messages: [pricesAsk] }),
     files: {
       'capabilities/prices.ts':
