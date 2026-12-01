@@ -35,7 +35,11 @@ function prAutoMergeMutationOptions(
 ) {
   return {
     meta: { queryAccount: account },
-    onMutate: async (input: SetGithubPullRequestAutoMergeInput) => {
+    onMutate: async (
+      input: SetGithubPullRequestAutoMergeInput,
+      context: MutationFunctionContext
+    ) => {
+      assertQueryAccount(mutationQueryAccount(context));
       await client.cancelQueries({
         queryKey: prMergeOptionsQueryKey(input.id),
       });

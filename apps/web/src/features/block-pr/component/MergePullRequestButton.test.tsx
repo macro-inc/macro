@@ -423,6 +423,7 @@ describe('MergePullRequestButton', () => {
         expect(
           authServiceClient.setGithubPullRequestAutoMerge
         ).toHaveBeenCalledTimes(phase === 'dispatch' ? 0 : 1);
+        if (phase === 'dispatch') expect(cancel).not.toHaveBeenCalled();
         expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
       } finally {
         release();
