@@ -1,4 +1,5 @@
 import type {
+  ArtifactDatabaseDeclaration,
   ArtifactFileContentResponse,
   ArtifactPropDeclaration,
   ArtifactScene,
@@ -8,6 +9,7 @@ import type {
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
+import { Database } from '../databases/database';
 import { Document } from '../documents/document';
 import type { Project } from '../projects/project';
 import { User } from '../users/user';
@@ -73,6 +75,13 @@ export interface ArtifactPageOptions {
   scenes?: ArtifactScene[];
   /** Typed inputs whoever embeds the artifact sets. */
   props?: Record<string, ArtifactPropDeclaration>;
+  /**
+   * The database the page keeps its own data in: `true` for one of its own,
+   * created owned by the artifact's owner at the first save that asks, or a
+   * database the owner owns. Once the artifact has one it keeps it; later
+   * versions may leave this out.
+   */
+  database?: true | Database;
   /** What changed, shown in the version history. */
   message?: string;
 }
@@ -117,15 +126,31 @@ function pageBody(method: string, opts: ArtifactPageOptions) {
       ),
     })),
     scenes: opts.scenes ?? [],
-    declares: { props: opts.props ?? {} },
+    declares: {
+      props: opts.props ?? {},
+      database: declaredDatabase(method, opts.database),
+    },
     message: opts.message ?? null,
   };
+}
+
+function declaredDatabase(
+  method: string,
+  database: ArtifactPageOptions['database'],
+): ArtifactDatabaseDeclaration | null {
+  if (database === undefined) return null;
+  if (database === true) return true;
+  if (database instanceof Database) return database.id;
+  throw new MacroError(
+    `${method}: \`database\` is \`true\` for a database of the artifact's own, or a Database its owner owns.`,
+  );
 }
 
 const PAGE_OPTIONS = {
   files: true,
   scenes: true,
   props: true,
+  database: true,
   message: true,
 } as const;
 
@@ -302,6 +327,25 @@ export class Artifact extends Document {
         }),
       ),
     );
+  }
+
+  /**
+   * The database the artifact keeps its own data in, or `undefined` when it
+   * keeps none. Its owner owns it and opens it like any other database, so a
+   * routine they own writes it: that is how data from a connected app
+   * reaches the page.
+   *
+   * @readonly
+   */
+  async database(): Promise<Database | undefined> {
+    const artifact = unwrap(
+      await this.client.storage.getArtifact({
+        path: { document_id: this.id },
+      }),
+    );
+    return artifact.databaseId
+      ? Database.byId(this.client, artifact.databaseId)
+      : undefined;
   }
 
   /**

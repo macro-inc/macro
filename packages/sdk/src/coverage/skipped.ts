@@ -342,6 +342,19 @@ export const storageExcluded = [
   // The web frame's content token: a page URL for one viewer, renewed every
   // few minutes. Programs read an artifact's files with `files()` instead.
   'viewArtifact',
+  // The frame sends a page's own-database writes here for a viewer who can
+  // use the artifact; programs write the database itself.
+  'applyArtifactDatabaseOps',
+  // An artifact's public link, its report button and "View as visitor" are
+  // the public page's and the share dialog's; the team switch and the report
+  // queue are team settings in the web app.
+  'viewPublicArtifact',
+  'previewArtifactAsVisitor',
+  'reportArtifact',
+  'getArtifactTeamSettings',
+  'putArtifactTeamSettings',
+  'listArtifactReports',
+  'reviewArtifactReports',
   // Superseded in the SDK by createCrmPipelineWithFields, which also takes
   // stages and fields.
   'createCrmPipeline',
