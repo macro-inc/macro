@@ -9,7 +9,6 @@ import type { ResultError } from '@core/util/result';
 import { ResultAsync } from 'neverthrow';
 import {
   getCreateDatabaseSyncUrl,
-  getCreateSyncedDatabaseUrl,
   getDeleteDatabaseSyncUrl,
   getListDatabaseSyncSourcesUrl,
   getListDatabaseSyncsUrl,
@@ -52,14 +51,6 @@ export const databaseSyncsClient = {
   /** Add a synced table to a database; retrying with the same `id` answers the same sync. */
   create(databaseId: string, request: CreateDatabaseSyncRequest) {
     return syncFetch<DatabaseSync>(getCreateDatabaseSyncUrl(databaseId), {
-      method: 'POST',
-      body: JSON.stringify(request),
-    });
-  },
-
-  /** Create a database named after the source, whose one table is synced. */
-  createDatabase(request: CreateDatabaseSyncRequest) {
-    return syncFetch<DatabaseSync>(getCreateSyncedDatabaseUrl(), {
       method: 'POST',
       body: JSON.stringify(request),
     });

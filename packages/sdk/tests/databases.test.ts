@@ -1305,9 +1305,31 @@ describe('Database syncs', () => {
             dataSources: [{ id: 'notion-roadmap', title: 'Roadmap' }],
           },
         });
-      if (request.url === `${cognition}/databases/syncs`)
-        return Response.json(notionSync, { status: 201 });
-      return Response.json(granolaSync, { status: 201 });
+      if (request.url === `${host}/databases`)
+        return Response.json(support.database, { status: 201 });
+      if (request.url === `${host}/databases/${databaseId}`)
+        return Response.json({
+          ...support,
+          tables: [
+            ...support.tables,
+            {
+              ...support.tables[0],
+              table: { ...ticketsTable, id: syncedTableId, name: 'Roadmap' },
+            },
+          ],
+        });
+      if (request.url === `${host}/databases/${databaseId}/ops`)
+        return Response.json({
+          results: [
+            { kind: 'table', table: tableId, change: { kind: 'deleted' } },
+          ],
+        });
+      const syncsMade = requests.filter(
+        ({ url }) => url === `${cognition}/databases/${databaseId}/syncs`,
+      ).length;
+      return Response.json(syncsMade === 1 ? notionSync : granolaSync, {
+        status: 201,
+      });
     });
     const macro = new Macro({
       token: 'user-token',
@@ -1355,15 +1377,30 @@ describe('Database syncs', () => {
         url: `${cognition}/databases/syncs/sources`,
         body: undefined,
       },
+      // The client makes the database, adds the sync, then drops the first
+      // table the synced one stands in for.
+      { method: 'POST', url: `${host}/databases`, body: { name: 'Roadmap' } },
       {
         method: 'POST',
-        url: `${cognition}/databases/syncs`,
+        url: `${cognition}/databases/${databaseId}/syncs`,
         body: {
           id: expect.any(String),
           source: {
             kind: 'notion_data_source',
             dataSourceId: 'notion-roadmap',
           },
+        },
+      },
+      {
+        method: 'GET',
+        url: `${host}/databases/${databaseId}`,
+        body: undefined,
+      },
+      {
+        method: 'POST',
+        url: `${host}/databases/${databaseId}/ops`,
+        body: {
+          ops: [{ kind: 'table', table: tableId, change: { kind: 'delete' } }],
         },
       },
       {

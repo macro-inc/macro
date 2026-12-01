@@ -1,6 +1,27 @@
-import { formatLocale } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import type { DatabaseSyncSource } from '@service-cognition/generated/schemas/databaseSyncSource';
+import type { DatabaseSyncSources } from '@service-cognition/generated/schemas/databaseSyncSources';
 import { match } from 'ts-pattern';
+
+/**
+ * What a database synced with `source` is called: Granola's meetings, or the
+ * Notion data source's title as `sources` lists it.
+ */
+export function syncSourceName(
+  source: DatabaseSyncSource,
+  sources: DatabaseSyncSources | undefined
+): string {
+  return match(source)
+    .with({ kind: 'granola_meetings' }, () => t('databaseSyncs.granolaMeetings'))
+    .with(
+      { kind: 'notion_data_source' },
+      ({ dataSourceId }) =>
+        sources?.notion.dataSources
+          .find((dataSource) => dataSource.id === dataSourceId)
+          ?.title.trim() || t('databaseSyncs.untitledSource')
+    )
+    .exhaustive();
+}
 
 /** One string per source, so a database's syncs can tell which sources it already mirrors. */
 export function syncSourceKey(source: DatabaseSyncSource): string {

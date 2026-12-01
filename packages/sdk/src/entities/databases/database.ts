@@ -40,7 +40,12 @@ import {
 } from './query';
 import type { DatabaseRow } from './row';
 import { SavedQuery, type SaveQueryOptions } from './saved-query';
-import { DatabaseSync, type DatabaseSyncSource, sourceRecord } from './sync';
+import {
+  DatabaseSync,
+  type DatabaseSyncSource,
+  sourceRecord,
+  syncSourceName,
+} from './sync';
 import { DatabaseTable } from './table';
 import type { DatabaseView } from './view';
 import { DatabaseWebhook } from './webhook';
@@ -734,16 +739,19 @@ export class Database extends MacroEntity<DatabaseDetail> {
     client: MacroClient,
     source: DatabaseSyncSource,
   ): Promise<DatabaseSync> {
-    const record = unwrap(
-      await client.cognition.createSyncedDatabase({
-        body: { id: uuidv7(), source: sourceRecord(source) },
-      }),
-    );
-    return DatabaseSync.fromRecord(
-      client,
-      new Database(client, record.databaseId),
-      record,
-    );
+    const database = await Database.create(client, {
+      name: syncSourceName(source),
+    });
+    const sync = await database.addSync(source);
+    // The synced table stands in for the new database's first table, which
+    // nothing has written to.
+    const { tables } = await database.schema();
+    for (const { table } of tables) {
+      if (table.id !== sync.table.id) {
+        await database.deleteTable(DatabaseTable.byId(database, table.id));
+      }
+    }
+    return sync;
   }
 
   /**

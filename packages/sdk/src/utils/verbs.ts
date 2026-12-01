@@ -153,8 +153,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     searched: 'searchWeb',
     queried: 'decisions structuredCompletion',
-    created:
-      'createConfirmedCalendarEvent createChat createSyncedDatabase createDatabaseSync',
+    created: 'createConfirmedCalendarEvent createChat createDatabaseSync',
     deleted: 'deleteChat permanentlyDeleteChat deleteDatabaseSync',
     edited: `
       patchChat

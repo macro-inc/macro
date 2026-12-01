@@ -6,6 +6,8 @@ import { queryClient } from '@queries/client';
 import { invalidateDatabase } from '@queries/storage/databases';
 import { databasesKeys } from '@queries/storage/keys';
 import { databaseSyncsClient } from '@service-cognition/database-syncs';
+import { databasesClient } from '@service-storage/databases';
+import { okAsync, type ResultAsync } from 'neverthrow';
 import type { DatabaseSync } from '@service-cognition/generated/schemas/databaseSync';
 import type { DatabaseSyncSource } from '@service-cognition/generated/schemas/databaseSyncSource';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
@@ -113,21 +115,69 @@ export function createTableSync(
     });
 }
 
-/** Create a database whose one table is synced with `source`. */
+/**
+ * A synced database being made: its sync's id, and the database once made,
+ * so a retry adds the sync to that database rather than making another.
+ */
+export type SyncedDatabaseAttempt = { syncId: string; databaseId?: string };
+
+/**
+ * Create a database named `name` whose table is synced with `source`: make
+ * the database, add the sync, then drop the first table the new database
+ * came with, which the synced table stands in for.
+ */
 export function createSyncedDatabase(
-  id: string,
+  attempt: SyncedDatabaseAttempt,
   source: DatabaseSyncSource,
+  name: string,
   createdFrom: string
-) {
-  return databaseSyncsClient.createDatabase({ id, source }).map((sync) => {
-    analytics.track('create_entity', {
-      entityType: 'database',
-      entityId: sync.databaseId,
-      source: createdFrom,
-    });
-    queryClient.invalidateQueries({ queryKey: databasesKeys.list.queryKey });
-    return sync;
-  });
+): ResultAsync<DatabaseSync, 'failed'> {
+  const database: ResultAsync<string, 'failed'> = attempt.databaseId
+    ? okAsync(attempt.databaseId)
+    : databasesClient
+        .create({ name })
+        .map(({ id }) => {
+          attempt.databaseId = id;
+          analytics.track('create_entity', {
+            entityType: 'database',
+            entityId: id,
+            source: createdFrom,
+          });
+          return id;
+        })
+        .mapErr(() => 'failed' as const);
+  return database
+    .andThen((databaseId) =>
+      databaseSyncsClient
+        .create(databaseId, { id: attempt.syncId, source })
+        .mapErr(() => 'failed' as const)
+    )
+    .andThen((sync) =>
+      databasesClient
+        .get({ id: sync.databaseId })
+        .andThen((detail) => {
+          const ops = detail.tables
+            .filter(({ table }) => table.id !== sync.tableId)
+            .map(({ table }) => ({
+              kind: 'table' as const,
+              table: table.id,
+              change: { kind: 'delete' as const },
+            }));
+          return ops.length === 0
+            ? okAsync(undefined)
+            : databasesClient
+                .applyOps({ id: sync.databaseId, request: { ops } })
+                .map(() => undefined);
+        })
+        // The first table staying is no failure: the sync is made.
+        .orElse(() => okAsync(undefined))
+        .map(() => {
+          queryClient.invalidateQueries({
+            queryKey: databasesKeys.list.queryKey,
+          });
+          return sync;
+        })
+    );
 }
 
 /** Ask for a run now; the list reads again until it shows the run's outcome. */

@@ -11,6 +11,7 @@ export default {
   // A sync's row.
   granolaMeetings: 'Granola meetings',
   notionDatabase: 'Notion database',
+  untitledSource: 'Untitled',
   syncsInto: 'Syncs into “{{table}}”',
   tableRemoved: 'Its table was deleted',
   statusPending: 'Waiting for the first sync',

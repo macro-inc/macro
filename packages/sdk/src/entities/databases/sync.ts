@@ -59,6 +59,17 @@ export type DatabaseSyncSource =
   | { kind: 'granola_meetings' }
   | { kind: 'notion_data_source'; dataSource: NotionDataSource };
 
+/** What a database or table synced with `source` is called. */
+export function syncSourceName(source: DatabaseSyncSource): string {
+  return match(source)
+    .with({ kind: 'granola_meetings' }, () => 'Granola meetings')
+    .with(
+      { kind: 'notion_data_source' },
+      ({ dataSource }) => dataSource.title?.trim() || 'Untitled',
+    )
+    .exhaustive();
+}
+
 /** A {@link DatabaseSync} as plain JSON. */
 export type DatabaseSyncJSON = {
   id: string;

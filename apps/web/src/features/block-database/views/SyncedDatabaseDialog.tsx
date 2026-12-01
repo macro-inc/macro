@@ -11,9 +11,10 @@ import { Panel } from '@ui/components/Panel';
 import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 import { v7 as uuidv7 } from 'uuid';
 import { SyncSourceOptions } from '../component/SyncSourceOptions';
-import { syncSourceKey } from '../core/database-syncs';
+import { syncSourceKey, syncSourceName } from '../core/database-syncs';
 import {
   createSyncedDatabase,
+  type SyncedDatabaseAttempt,
   useDatabaseSyncSources,
 } from '../queries/database-syncs';
 
@@ -29,8 +30,8 @@ export function SyncedDatabaseDialog(
   const { openSettings } = useSettingsState();
   const [pendingKey, setPendingKey] = createSignal<string>();
   const [failed, setFailed] = createSignal(false);
-  /** One id per source until its create succeeds, so a retry answers the first attempt. */
-  const attemptIds: Record<string, string> = {};
+  /** One attempt per source until its create succeeds, so a retry finishes the first one. */
+  const attempts: Record<string, SyncedDatabaseAttempt> = {};
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -46,8 +47,9 @@ export function SyncedDatabaseDialog(
   async function create(source: DatabaseSyncSource) {
     if (pendingKey()) return;
     const key = syncSourceKey(source);
-    attemptIds[key] ??= uuidv7();
-    const id = attemptIds[key];
+    attempts[key] ??= { syncId: uuidv7() };
+    const attempt = attempts[key];
+    const id = attempt.syncId;
     setPendingKey(key);
     setFailed(false);
     const result = await Telemetry.span(
@@ -56,8 +58,9 @@ export function SyncedDatabaseDialog(
         span.setAttr('database_sync.id', id);
         span.setAttr('database_sync.source', source.kind);
         const created = await createSyncedDatabase(
-          id,
+          attempt,
           source,
+          syncSourceName(source, loadedSources()),
           props.createdFrom
         );
         if (created.isErr()) span.error('Could not create a synced database');
