@@ -417,6 +417,24 @@ describe('consent that ended without a grant', () => {
     });
   });
 
+  it('says which Microsoft account holds an address connected through another one', async () => {
+    mocks.searchParams = {
+      link_id: 'oauth-link',
+      email_link_error: 'identity_conflict',
+      provider: 'outlook',
+    };
+    render(() => <EmailLinkCallback />);
+    await waitFor(() =>
+      expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
+        'This address is connected through a different Microsoft account'
+      )
+    );
+    expect(mocks.navigate).toHaveBeenCalledWith('/calendar/week', {
+      replace: true,
+    });
+    expect(mocks.init).not.toHaveBeenCalled();
+  });
+
   it('invites an administrator who just approved the tenant to connect again', async () => {
     mocks.searchParams = {
       email_link_notice: 'admin_consent_granted',

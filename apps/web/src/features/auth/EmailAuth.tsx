@@ -157,8 +157,8 @@ const ADMIN_CONSENT_GRANTED_NOTICE = 'admin_consent_granted';
 
 /**
  * The `email_link_error` values the auth service redirects back with when a
- * consent screen ends without a usable grant. Anything else is a generic
- * failure.
+ * consent screen ends without a usable grant, or the link fails after it.
+ * Anything else is a generic failure.
  */
 const ADMIN_CONSENT_REQUIRED_ERROR = 'admin_consent_required';
 const CONSENT_CANCELLED_ERROR = 'cancelled';
@@ -169,12 +169,18 @@ const GMAIL_NOT_GRANTED_ERROR = 'gmail_not_granted';
  * connect replaced it. Nothing was connected.
  */
 const LINK_EXPIRED_ERROR = 'expired';
+/**
+ * The address is already connected to this account through a different
+ * Microsoft account. Nothing was connected.
+ */
+const IDENTITY_CONFLICT_ERROR = 'identity_conflict';
 
 const KNOWN_LINK_ERRORS = [
   ADMIN_CONSENT_REQUIRED_ERROR,
   CONSENT_CANCELLED_ERROR,
   GMAIL_NOT_GRANTED_ERROR,
   LINK_EXPIRED_ERROR,
+  IDENTITY_CONFLICT_ERROR,
 ];
 
 const stringParam = (value: string | string[] | undefined) =>
@@ -509,6 +515,12 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       // The retry asks for what this flow asked for: a calendar entry point
       // wants email and calendar together, not email alone.
       promptForEmailAccess(stashed?.scopes);
+      navigateAfterLink();
+      return;
+    }
+    if (error === IDENTITY_CONFLICT_ERROR) {
+      trackOutcome('identity_conflict');
+      toast.failure(INBOX_IDENTITY_CONFLICT_MESSAGE);
       navigateAfterLink();
       return;
     }

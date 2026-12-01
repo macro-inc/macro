@@ -135,8 +135,14 @@ revoke the partial grant at Google unless an inbox for that address still
 works on it) shows a persistent `Email access required`
 prompt whose `Try again` reopens `Connect email`, `expired` (the browser
 finished a consent whose attempt had expired, or that a newer connect had
-replaced) shows `Account not connected` with `Connect again`, and anything else
-shows a failure toast.
+replaced, also while the callback was exchanging its code) shows `Account not
+connected` with `Connect again`, `identity_conflict` (the address is already
+connected to this account through a different Microsoft account) shows that
+in a failure toast, and anything else shows a failure toast. A link that fails
+after the consent comes back the same way, never as an error page: Outlook
+without the mailbox permissions it needs (an organization's policy) as
+`admin_consent_required`, and any other failure of either provider as
+`failed`.
 
 Starting a Gmail or Outlook connect replaces that provider's earlier attempts
 that never came back from the provider, so closing a consent page never blocks

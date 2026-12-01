@@ -90,6 +90,31 @@ async fn count_excludes_expired_links(pool: Pool<Postgres>) -> anyhow::Result<()
 }
 
 #[sqlx::test]
+async fn recording_a_grant_on_a_released_attempt_reports_the_row_missing(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let macro_user_id = macro_uuid::generate_uuid_v7();
+    insert_macro_user(&pool, macro_user_id).await?;
+    let requested = vec!["gmail".to_string()];
+    let link_id = begin_google_link(&pool, macro_user_id, &requested).await?;
+    delete_in_progress_user_link(&pool, &link_id).await?;
+
+    let error = set_linked_google_grant(&pool, &link_id, "linked@example.com", &requested, true)
+        .await
+        .expect_err("the attempt was released");
+
+    assert!(
+        matches!(
+            error.downcast_ref::<sqlx::Error>(),
+            Some(sqlx::Error::RowNotFound)
+        ),
+        "{error:?}"
+    );
+
+    Ok(())
+}
+
+#[sqlx::test]
 async fn delete_clears_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_user_id = macro_uuid::generate_uuid_v7();
     insert_macro_user(&pool, macro_user_id).await?;
