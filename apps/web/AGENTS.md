@@ -1525,7 +1525,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Macro browser login, like `pipedream-connect.html`), which says how the
   connect ended, opens `macro:///inbox-link-callback` with the callback's
   query itself and keeps **Return to Macro** as the fallback link; a direct
-  `macro://` redirect leaves the provider's last page on screen. Webview origins are not desktop
+  `macro://` redirect leaves the provider's last page on screen. The callback
+  records each `link_id` it handles, and the bridge drops a repeat
+  (`isRepeatedInboxLinkCallback`), so a later click on that link only brings
+  the app forward. Webview origins are not desktop
   callbacks. Settings → Integrations refetches connection status on window
   `focus`, because returning from the browser does not change page visibility.
   A route the split router takes a navigation over for (a deep link, or any

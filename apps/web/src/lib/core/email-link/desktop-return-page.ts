@@ -28,6 +28,11 @@ const ERROR_TEXT: Record<string, string> = {
 const FAILED_TEXT =
   'The account was not connected. Return to Macro to try again.';
 
+/** Only the table's own codes; the query is anyone's to write. */
+function errorText(error: string): string {
+  return Object.hasOwn(ERROR_TEXT, error) ? ERROR_TEXT[error] : FAILED_TEXT;
+}
+
 /**
  * Standalone browser page for a desktop inbox connect; no Macro browser login
  * is needed. The provider's consent ends here instead of on a `macro://`
@@ -51,9 +56,7 @@ export function mountDesktopInboxLinkReturn(
     const value = params.get(key);
     if (value !== null) callback.searchParams.set(key, value);
   }
-  root.textContent = error
-    ? (ERROR_TEXT[error] ?? FAILED_TEXT)
-    : CONNECTED_TEXT;
+  root.textContent = error ? errorText(error) : CONNECTED_TEXT;
   const link = document.createElement('a');
   link.href = callback.href;
   link.textContent = 'Return to Macro';

@@ -102,7 +102,8 @@ admin approval, email permissions not granted, or failed), opens
 for a browser that blocked or dismissed it. The deep link provisions the inbox
 using the existing app session and restores the saved layout, including its
 query and hash. Check that the browser ends on that page, not on the
-provider's last page, and that its link names the same `link_id`.
+provider's last page, and that its link names the same `link_id`; clicking the
+link again after the app connected only brings the app forward.
 Verify each enabled provider, including reconnects with email-only and calendar
 permissions. Check that opening consent alone does not report an account
 connected, that returning from consent shows the second account, and that

@@ -66,6 +66,17 @@ describe('desktop inbox connect return page', () => {
     expect(returnToApp).toHaveBeenCalledExactlyOnceWith(callback.href);
   });
 
+  it.each(['toString', 'constructor', '__proto__'])(
+    'treats an unknown %s outcome as not connected',
+    (error) => {
+      const { root } = mountAt(`?link_id=${LINK_ID}&email_link_error=${error}`);
+
+      expect(root.textContent).toContain(
+        'The account was not connected. Return to Macro to try again.'
+      );
+    }
+  );
+
   it('passes on only the callback keys', () => {
     const { root } = mountAt(
       `?link_id=${LINK_ID}&token=${LINK_ID}&next=https%3A%2F%2Fexample.com`

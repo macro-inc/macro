@@ -23,6 +23,7 @@ import {
 } from '@core/email-link/link-outcome';
 import {
   consumeInboxLinkReturn,
+  markInboxLinkHandled,
   readInboxLinkReturn,
 } from '@core/email-link/return-layout';
 import { isMobile } from '@core/mobile/isMobile';
@@ -544,7 +545,10 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       'email.link.callback.has_token',
       stringParam(searchParams.token) !== null
     );
-    if (linkId) span.setAttr('email.link.id', linkId);
+    if (linkId) {
+      span.setAttr('email.link.id', linkId);
+      markInboxLinkHandled(linkId);
+    }
     if (linkError) {
       const code = telemetryCode(linkError, KNOWN_LINK_ERRORS);
       span.setAttr('email.link.callback.error', code);
