@@ -108,7 +108,7 @@ pub(crate) fn streamed<Notices: ScreenNotices>(
                     }
                     let drain = async {
                         while let Some(chunk) = upstream.next().await {
-                            observe(&mut meter, &pump_span, chunk);
+                            let _ = observe(&mut meter, &pump_span, chunk);
                         }
                     };
                     if tokio::time::timeout(DRAIN_TIMEOUT, drain).await.is_err() {

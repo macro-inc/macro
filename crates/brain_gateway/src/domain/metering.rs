@@ -82,7 +82,13 @@ impl Drop for UsageMeter {
         if let Some(id) = self.usage.request_id() {
             self.span.record("gen_ai.response.id", id.as_str());
         }
-        if let Some(reason) = self.usage.stop_reason() {
+        // A provider's own word for why it stopped; anything else it sent
+        // there stays off the span.
+        if let Some(reason) = self
+            .usage
+            .stop_reason()
+            .filter(|reason| lazy_regex::regex_is_match!(r"^[A-Za-z_]{1,32}$", reason))
+        {
             self.span.record("gen_ai.response.finish_reasons", reason);
         }
         match evidence {

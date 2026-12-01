@@ -3824,6 +3824,7 @@ dependencies = [
  "bytes",
  "chrono",
  "futures",
+ "lazy-regex",
  "macro_tower_layers",
  "macro_user_id",
  "reqwest 0.13.4",

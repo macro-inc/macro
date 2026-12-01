@@ -489,9 +489,10 @@ async fn a_caller_that_hangs_up_mid_stream_still_pays_for_the_whole_answer() {
     assert!(!first.is_empty());
     drop(body);
 
-    // The hang-up gives the notices back before the rest is drained.
-    assert_eq!(rig.settled.recv().await.unwrap(), (false, vec![7]));
+    // The pump hears of the hang-up with the next chunk: the notices go
+    // back, and the rest is drained for its usage.
     release.notify_one();
+    assert_eq!(rig.settled.recv().await.unwrap(), (false, vec![7]));
     let event = rig.usage.recv().await.unwrap();
     assert_eq!(event.model, "gpt-6.2-sol");
     let observed = rig.finals.recv().await.unwrap();
