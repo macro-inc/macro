@@ -298,7 +298,9 @@ pkgs.testers.runNixOSTest {
           # Its role is the image's, as on a Docker computer: no restore
           # decides it.
           agent.succeed("stat -c '%U %G %a' /run/macro-agent-inbox | grep -x 'macro macro 700'")
-          agent.succeed("systemctl is-active --quiet macro-agent.target macro-agent-apply.path")
+          # One unit per call: with several, is-active succeeds when any is active.
+          agent.succeed("systemctl is-active --quiet macro-agent.target")
+          agent.succeed("systemctl is-active --quiet macro-agent-apply.path")
 
       with subtest("the agent does not run without an agent environment"):
           agent.succeed("systemctl is-active --quiet macro-agent.path")
