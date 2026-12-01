@@ -26,6 +26,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`microsoft_oauth_grant_db_utils`](microsoft_oauth_grant_db_utils/AGENTS.md) | Compatibility helpers for encrypted Microsoft OAuth envelopes in the legacy `microsoft_oauth_grants` table, keyed by owner and normalized email address. |
 | `mobile_welcome_email_db_client` |  |
 | [`native_app_service`](native_app_service/AGENTS.md) | Part of the native apps (Tauri desktop and iOS). |
+| [`native_app_service/core`](native_app_service/core/AGENTS.md) (package `native_app_service_core`) | Part of `native_app_service`: the domain: models, ports and services. No I/O. |
+| [`native_app_service/inbound`](native_app_service/inbound/AGENTS.md) (package `native_app_service_inbound`) | Part of `native_app_service`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`native_app_service/outbound`](native_app_service/outbound/AGENTS.md) (package `native_app_service_outbound`) | Part of `native_app_service`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`onboarding`](onboarding/AGENTS.md) | Part of the onboarding feature (`/setup`). |
 | [`password_events`](password_events/AGENTS.md) | Kafka event models for the `macro.passwords` topic: committed vault facts addressed to one account, such as the resolution of an agent's access request. |
 | [`password_import`](password_import/AGENTS.md) | Passwords import: parses 1Password and Bitwarden exports into items the team vault (`crates/accounts/passwords`) accepts. |

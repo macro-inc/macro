@@ -118,7 +118,7 @@ There is also a concrete configuration mismatch to resolve: [lib.rs](../../apps/
 
 ### 12. Make OTA updates safe across two mobile platforms — P1, medium
 
-**Existing foundation:** Android native version retrieval, bundle checksums, compatibility/revocation policies, and update state UI. **Confirmed design constraint:** [native_app_service](../../crates/accounts/native_app_service/src/domain/service.rs) fetches one bundle manifest with one `min_native_build`; target-specific policy rules exist, but the minimum is shared. Android and iOS native build numbering/capabilities must not be assumed equivalent.
+**Existing foundation:** Android native version retrieval, bundle checksums, compatibility/revocation policies, and update state UI. **Confirmed design constraint:** [native_app_service](../../crates/accounts/native_app_service/core/src/service.rs) fetches one bundle manifest with one `min_native_build`; target-specific policy rules exist, but the minimum is shared. Android and iOS native build numbering/capabilities must not be assumed equivalent.
 
 **Do:** use aligned compatibility numbering or platform-specific minimum/capability metadata; prevent a shared JS update from invoking unavailable Android plugins. Test native build-number detection, interrupted download/extraction, cache eviction, incompatible updates, revocation, embedded-bundle fallback, and resume/apply behavior. Give Android users a working Play Store update destination. Check release update controls, not only development mode.
 

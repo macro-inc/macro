@@ -521,6 +521,10 @@ members = [
   "crates/accounts/last_online_tracker/core",
   "crates/accounts/last_online_tracker/inbound",
   "crates/accounts/last_online_tracker/outbound",
+  "crates/accounts/native_app_service",
+  "crates/accounts/native_app_service/core",
+  "crates/accounts/native_app_service/inbound",
+  "crates/accounts/native_app_service/outbound",
 ]
 
 [workspace.dependencies]
@@ -1278,6 +1282,9 @@ model_owner = { path = "crates/types/model_owner" }
 model_user = { path = "crates/types/model_user" }
 name_search = { path = "crates/search/name_search" }
 native_app_service = { path = "crates/accounts/native_app_service" }
+native_app_service_core = { path = "crates/accounts/native_app_service/core", default-features = false }
+native_app_service_inbound = { path = "crates/accounts/native_app_service/inbound", default-features = false }
+native_app_service_outbound = { path = "crates/accounts/native_app_service/outbound", default-features = false }
 non_empty = { path = "crates/types/non_empty" }
 notification = { path = "crates/notifications/notification", default-features = false }
 notification_core = { path = "crates/notifications/notification/core", default-features = false }

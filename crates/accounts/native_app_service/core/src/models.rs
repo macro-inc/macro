@@ -7,7 +7,7 @@ use url::Url;
 /// See https://v2.tauri.app/plugin/updater/#dynamic-update-server
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-#[cfg_attr(test, derive(strum::EnumIter))]
+#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
 pub enum DesktopTarget {
     /// the requesting client is on linux
     Linux,
@@ -20,7 +20,7 @@ pub enum DesktopTarget {
 /// The possible input mobile operating systems
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-#[cfg_attr(test, derive(strum::EnumIter))]
+#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
 pub enum MobileTarget {
     /// the requesting client is on android
     Android,
@@ -41,7 +41,7 @@ pub enum AllTargets {
 /// The possible input architechtures
 /// See https://v2.tauri.app/plugin/updater/#dynamic-update-server
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(test, derive(strum::EnumIter))]
+#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
 #[serde(rename_all = "lowercase")]
 pub enum Arch {
     /// the x86 architecture
@@ -151,22 +151,22 @@ pub enum BundleAction {
 #[serde(rename_all = "camelCase")]
 pub struct BundleUpdate {
     /// the bundle build that we are going to update to
-    pub(crate) bundle_build: u64,
+    pub bundle_build: u64,
     /// the minimum native build that can run this bundle
-    pub(crate) min_native_build: u64,
+    pub min_native_build: u64,
     /// some optional notes about the update
-    pub(crate) notes: Option<String>,
+    pub notes: Option<String>,
     /// the fully qualified Url where the update bundle exists
-    pub(crate) url: Url,
+    pub url: Url,
     /// the expected SHA-256 hex digest of the bundle archive
-    pub(crate) checksum: String,
+    pub checksum: String,
 }
 
 /// A response instructing the client to clear the active OTA bundle.
 #[derive(Debug, Serialize)]
 pub struct BundleClear {
     /// Machine-readable clear reason.
-    pub(crate) reason: String,
+    pub reason: String,
 }
 
 /// A response telling the client a native app update is required before this bundle can run.
@@ -174,9 +174,9 @@ pub struct BundleClear {
 #[serde(rename_all = "camelCase")]
 pub struct BundleNativeUpdateRequired {
     /// The newer bundle build that could not be offered.
-    pub(crate) bundle_build: u64,
+    pub bundle_build: u64,
     /// The minimum native build required by that bundle.
-    pub(crate) min_native_build: u64,
+    pub min_native_build: u64,
 }
 
 /// The payload to check if there is a native app js bundle update available

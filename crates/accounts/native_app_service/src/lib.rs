@@ -1,14 +1,16 @@
 #![deny(missing_docs)]
-//! This crate provides the serverside handlers required to dynamically update the tauri application
-//! Consumers of this crate should integrate the router
-//! by calling [axum::Router::with_state]
+//! Facade over the split `native_app_service` crates, kept so imports such as
+//! `native_app_service::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `native_app_service_core`: the domain: models, ports and services. No I/O.
+//! - `native_app_service_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `native_app_service_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 /// contains domain level business logic
-pub mod domain;
-/// the outbound implementations of ports
-pub mod inbound;
-/// adapter for incoming data into the service
-pub mod outbound;
+pub use native_app_service_core as domain;
 
-#[cfg(test)]
-mod tests;
+/// the outbound implementations of ports
+pub use native_app_service_inbound as inbound;
+
+/// adapter for incoming data into the service
+pub use native_app_service_outbound as outbound;

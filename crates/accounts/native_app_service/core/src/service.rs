@@ -1,4 +1,4 @@
-use crate::domain::{
+use crate::{
     models::{
         AllTargets, BundleAction, BundleClear, BundleNativeUpdateRequired, BundlePolicyAction,
         BundleUpdate, BundleUpdatePolicy, BundleUpdateRequest, PlatformData, PlatformVerifier,

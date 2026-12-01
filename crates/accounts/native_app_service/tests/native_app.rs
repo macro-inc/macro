@@ -1,4 +1,9 @@
-use crate::{
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
+use cool_asserts::assert_matches;
+use native_app_service::{
     domain::{
         self,
         models::{
@@ -11,11 +16,6 @@ use crate::{
     inbound::{RouterState, native_app_router},
     outbound::DefaultBundleFetcher,
 };
-use axum::{
-    body::Body,
-    http::{Request, StatusCode},
-};
-use cool_asserts::assert_matches;
 use reqwest::Url;
 use rootcause::Report;
 use std::{
@@ -372,7 +372,7 @@ async fn route_returns_native_update_required_for_incompatible_newer_bundle() {
 #[test]
 fn missing_policy_env_falls_back_to_default_policy() {
     with_policy_env(None, None, || {
-        let policy = BundleUpdatePolicy::from_env().unwrap();
+        let policy = native_app_service::outbound::bundle_update_policy_from_env().unwrap();
         assert!(policy.rules.is_empty());
     });
 }
@@ -380,7 +380,7 @@ fn missing_policy_env_falls_back_to_default_policy() {
 #[test]
 fn malformed_policy_json_fails_to_load() {
     with_policy_env(Some("{not json"), None, || {
-        assert!(BundleUpdatePolicy::from_env().is_err());
+        assert!(native_app_service::outbound::bundle_update_policy_from_env().is_err());
     });
 }
 
@@ -394,7 +394,7 @@ fn missing_policy_file_fails_to_load() {
             .as_nanos()
     );
     with_policy_env(None, Some(&missing_path), || {
-        assert!(BundleUpdatePolicy::from_env().is_err());
+        assert!(native_app_service::outbound::bundle_update_policy_from_env().is_err());
     });
 }
 

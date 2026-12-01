@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `native_app_service`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+
 use std::sync::Arc;
 
 use axum::Json;
@@ -9,10 +12,10 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::domain::models::{
+use native_app_service_core::models::{
     AllTargets, Arch, BundleAction, BundleUpdateRequest, DesktopTarget, DesktopUpdate, IOSVerifier,
 };
-use crate::domain::ports::NativeAppService;
+use native_app_service_core::ports::NativeAppService;
 
 /// the type of router state for this axum router
 pub struct RouterState<S> {

@@ -5,23 +5,18 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-axum = { workspace = true, features = ["macros"] }
-reqwest = { workspace = true, features = ["stream"] }
-futures = { workspace = true }
-rootcause = { workspace = true }
-semver = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
-serde_json = { workspace = true }
-sha2 = { workspace = true }
-thiserror = { workspace = true }
-tokio = { workspace = true }
-tracing = { workspace = true }
-url = { workspace = true, features = ["serde"] }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-macro_env_var = { workspace = true }
+native_app_service_core = { workspace = true, default-features = false }
+native_app_service_inbound = { workspace = true, default-features = false }
+native_app_service_outbound = { workspace = true, default-features = false }
 
 [dev-dependencies]
+native_app_service_core = { workspace = true, features = ["test-utils"] }
+axum = { workspace = true, features = ["macros"] }
 cool_asserts = "2"
+reqwest = { workspace = true, features = ["stream"] }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
 strum = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
 tower = { workspace = true, features = ["util"] }

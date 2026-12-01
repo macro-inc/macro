@@ -1,4 +1,4 @@
-use crate::domain::models::{
+use crate::models::{
     BundleAction, BundleManifest, BundleUpdateRequest, PlatformVerifier, UpdateErr,
 };
 use rootcause::Report;
