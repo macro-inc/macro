@@ -1,5 +1,5 @@
 //! An Attio workspace as the shared CRM inventory: ledger keys
-//! `{workspace_id}:{object}:{record_id}`, record URLs, one "Attio deals"
+//! `{workspace_id}:{object}:{record_id}`, record links (Attio's `web_url`), one "Attio deals"
 //! pipeline from the deal stages, and what only Attio records can lose.
 
 use std::collections::HashSet;
@@ -22,8 +22,6 @@ const WON_STAGES: [&[&str]; 2] = [&["won"], &["closed", "won"]];
 /// The stage titles, as lowercase words, that end a deal lost: Attio's
 /// default "Lost", and the "Closed lost" many CRMs name it.
 const LOST_STAGES: [&[&str]; 2] = [&["lost"], &["closed", "lost"]];
-/// Attio's app host, which record pages are served from.
-const APP: &str = "https://app.attio.com";
 
 /// The ledger key of an Attio object, unique across workspaces.
 pub(in crate::domain::service) fn key(workspace: uuid::Uuid, object: &str, id: &str) -> String {
@@ -36,17 +34,6 @@ fn record_key(inventory: &Inventory, object: Object, id: &RecordId) -> String {
 
 fn pipeline_key(inventory: &Inventory) -> String {
     key(inventory.workspace.id, "pipeline", Object::Deals.slug())
-}
-
-/// The record's page in Attio, when the workspace's slug is known.
-fn record_url(inventory: &Inventory, object: Object, id: &RecordId) -> Option<String> {
-    let slug = Some(inventory.workspace.slug.as_str()).filter(|slug| {
-        !slug.is_empty()
-            && slug
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    })?;
-    Some(format!("{APP}/{slug}/{}/{id}", object.singular()))
 }
 
 /// A stage's outcome from its title alone. Attio's confetti is a display
@@ -151,7 +138,7 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
             .map(|company| CrmCompany {
                 key: record_key(inventory, Object::Companies, &company.id),
                 fallback: format!("Company {}", company.id),
-                url: record_url(inventory, Object::Companies, &company.id),
+                url: company.url.clone(),
                 name: company.name.clone(),
                 domain: company.domains.first().cloned(),
                 owner: None,
@@ -168,7 +155,7 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
             .map(|person| CrmContact {
                 key: record_key(inventory, Object::People, &person.id),
                 fallback: format!("Person {}", person.id),
-                url: record_url(inventory, Object::People, &person.id),
+                url: person.url.clone(),
                 name: person
                     .full_name
                     .as_deref()
@@ -211,7 +198,7 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
                 CrmDeal {
                     key: record_key(inventory, Object::Deals, &deal.id),
                     fallback: format!("Deal {}", deal.id),
-                    url: record_url(inventory, Object::Deals, &deal.id),
+                    url: deal.url.clone(),
                     name: deal.name.clone(),
                     pipeline: Some(pipeline_key(inventory)),
                     stage: deal

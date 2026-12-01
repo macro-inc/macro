@@ -90,6 +90,14 @@ fn record(n: u128) -> RecordId {
     RecordId(Uuid::from_u128(n))
 }
 
+/// Attio's page for a record of the synthetic workspace.
+fn link(kind: &str, n: u128) -> String {
+    format!(
+        "https://app.attio.com/synthetic-co/{kind}/{}",
+        Uuid::from_u128(n)
+    )
+}
+
 fn stage(n: u128) -> StageId {
     StageId(Uuid::from_u128(n))
 }
@@ -168,11 +176,13 @@ fn inventory() -> Inventory {
         companies: vec![
             Company {
                 id: record(100),
+                url: Some(link("company", 100)),
                 name: Some("Globex".into()),
                 domains: vec!["Globex.example".into(), "globex.test".into()],
             },
             Company {
                 id: record(101),
+                url: Some(link("company", 101)),
                 name: None,
                 domains: vec![],
             },
@@ -180,6 +190,7 @@ fn inventory() -> Inventory {
         people: vec![
             Person {
                 id: record(200),
+                url: Some(link("person", 200)),
                 full_name: None,
                 first_name: Some("Ada".into()),
                 last_name: Some("Synthetic".into()),
@@ -188,6 +199,7 @@ fn inventory() -> Inventory {
             },
             Person {
                 id: record(201),
+                url: Some(link("person", 201)),
                 full_name: Some("Grace Synthetic".into()),
                 first_name: Some("ignored".into()),
                 last_name: None,
@@ -198,6 +210,7 @@ fn inventory() -> Inventory {
         deals: vec![
             Deal {
                 id: record(300),
+                url: Some(link("deal", 300)),
                 name: Some("Renewal".into()),
                 stage: Some(stage(12)),
                 value: Some(Money {
@@ -210,6 +223,7 @@ fn inventory() -> Inventory {
             },
             Deal {
                 id: record(301),
+                url: Some(link("deal", 301)),
                 name: None,
                 stage: Some(stage(14)),
                 value: Some(Money {
@@ -222,6 +236,7 @@ fn inventory() -> Inventory {
             },
             Deal {
                 id: record(302),
+                url: Some(link("deal", 302)),
                 name: Some("Orphan".into()),
                 stage: Some(stage(13)),
                 value: None,
@@ -477,13 +492,19 @@ fn without_deals_there_is_no_pipeline() {
 }
 
 #[test]
-fn a_workspace_slug_that_is_not_url_safe_gives_no_record_links() {
+fn a_record_links_to_attios_own_page_for_it() {
     let mut inventory = inventory();
-    inventory.workspace.slug = "../elsewhere?".into();
+    inventory.companies[1].url = None;
 
     let rows = rows(&inventory);
+    let url = |id: RecordId| {
+        rows.iter()
+            .find(|row| row.foreign_id.ends_with(&id.to_string()))
+            .and_then(|row| meta(row).url)
+    };
 
-    assert!(rows.iter().all(|row| meta(row).url.is_none()));
+    assert_eq!(url(record(100)), Some(link("company", 100)));
+    assert_eq!(url(record(101)), None);
 }
 
 #[test]
@@ -548,6 +569,7 @@ fn a_lost_stage_is_found_whatever_its_case_or_closed_prefix() {
     inventory.deals = (0..titles.len())
         .map(|n| Deal {
             id: record(400 + n as u128),
+            url: Some(link("deal", 400 + n as u128)),
             name: Some(format!("Deal {n}")),
             stage: Some(stage(50 + n as u128)),
             value: None,

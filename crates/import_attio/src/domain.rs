@@ -73,7 +73,7 @@ impl Object {
 pub struct Workspace {
     /// Attio's workspace id; part of every ledger key, so two workspaces never collide.
     pub id: Uuid,
-    /// The workspace's URL slug (`app.attio.com/<slug>`), for record links.
+    /// The workspace's URL slug (`app.attio.com/<slug>`).
     pub slug: String,
 }
 
@@ -106,6 +106,9 @@ pub struct Stage {
 pub struct Company {
     /// Record id.
     pub id: RecordId,
+    /// Attio's page for the record (its `web_url`), when that is an `https`
+    /// link on `app.attio.com`.
+    pub url: Option<String>,
     /// Company name.
     pub name: Option<String>,
     /// Domains, primary first.
@@ -117,6 +120,9 @@ pub struct Company {
 pub struct Person {
     /// Record id.
     pub id: RecordId,
+    /// Attio's page for the record (its `web_url`), when that is an `https`
+    /// link on `app.attio.com`.
+    pub url: Option<String>,
     /// Full name as Attio writes it.
     pub full_name: Option<String>,
     /// First name.
@@ -143,6 +149,9 @@ pub struct Money {
 pub struct Deal {
     /// Record id.
     pub id: RecordId,
+    /// Attio's page for the record (its `web_url`), when that is an `https`
+    /// link on `app.attio.com`.
+    pub url: Option<String>,
     /// Deal name.
     pub name: Option<String>,
     /// Its stage.

@@ -239,12 +239,20 @@ async fn reads_a_whole_workspace() {
         vec![
             Company {
                 id: attio,
+                url: Some(
+                    "https://app.attio.com/salarya/company/891dcbfc-9141-415d-9b2a-2238a6cc0101"
+                        .into(),
+                ),
                 name: Some("Attio".into()),
                 domains: vec!["app.attio.com".into(), "attio.com".into()],
             },
             // A value with `active_until` set is history, not the name.
             Company {
                 id: record("891dcbfc-9141-415d-9b2a-2238a6cc0102"),
+                url: Some(
+                    "https://app.attio.com/salarya/company/891dcbfc-9141-415d-9b2a-2238a6cc0102"
+                        .into(),
+                ),
                 name: Some("Apple".into()),
                 domains: vec![],
             },
@@ -255,6 +263,10 @@ async fn reads_a_whole_workspace() {
         vec![
             Person {
                 id: record("891dcbfc-9141-415d-9b2a-2238a6cc012d"),
+                url: Some(
+                    "https://app.attio.com/salarya/person/891dcbfc-9141-415d-9b2a-2238a6cc012d"
+                        .into(),
+                ),
                 full_name: Some("Ada Lovelace".into()),
                 first_name: Some("Ada".into()),
                 last_name: Some("Lovelace".into()),
@@ -263,6 +275,10 @@ async fn reads_a_whole_workspace() {
             },
             Person {
                 id: record("891dcbfc-9141-415d-9b2a-2238a6cc0202"),
+                url: Some(
+                    "https://app.attio.com/salarya/person/891dcbfc-9141-415d-9b2a-2238a6cc0202"
+                        .into(),
+                ),
                 full_name: None,
                 first_name: Some("Grace".into()),
                 last_name: None,
@@ -276,6 +292,10 @@ async fn reads_a_whole_workspace() {
         vec![
             Deal {
                 id: record("891dcbfc-9141-415d-9b2a-2238a6cc0301"),
+                url: Some(
+                    "https://app.attio.com/salarya/deal/891dcbfc-9141-415d-9b2a-2238a6cc0301"
+                        .into(),
+                ),
                 name: Some("Enterprise plan".into()),
                 stage: Some(StageId(uuid("11f07f01-c10f-4e05-a522-33e050bc5203"))),
                 value: Some(Money {
@@ -291,6 +311,10 @@ async fn reads_a_whole_workspace() {
             // An API token owns it: no member to match, which the plan reports.
             Deal {
                 id: record("891dcbfc-9141-415d-9b2a-2238a6cc0302"),
+                url: Some(
+                    "https://app.attio.com/salarya/deal/891dcbfc-9141-415d-9b2a-2238a6cc0302"
+                        .into(),
+                ),
                 name: Some("Pilot".into()),
                 stage: Some(StageId(uuid("11f07f01-c10f-4e05-a522-33e050bc5205"))),
                 value: None,
@@ -1130,4 +1154,17 @@ async fn an_unchanged_connection_keeps_its_inventory() {
     let inventory = read_while_connection_changes(|_| {}).await.unwrap();
 
     assert_eq!(inventory.companies.len(), 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_record_link_that_is_not_an_https_attio_page_is_not_carried() {
+    let inventory = read_companies(|companies| {
+        companies["data"][0]["web_url"] = "http://app.attio.com/salarya/company/x".into();
+        companies["data"][1]["web_url"] = "https://elsewhere.example/company/x".into();
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(inventory.companies[0].url, None);
+    assert_eq!(inventory.companies[1].url, None);
 }

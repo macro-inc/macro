@@ -168,6 +168,7 @@ impl From<WireStatus> for Stage {
 pub(super) struct WireRecord {
     id: WireRecordId,
     created_at: DateTime<Utc>,
+    web_url: String,
     values: HashMap<String, Vec<serde_json::Value>>,
 }
 
@@ -187,6 +188,13 @@ impl WireRecord {
 
     pub fn id(&self) -> RecordId {
         RecordId(self.id.record_id)
+    }
+
+    /// Attio's page for the record, when it is an `https` link on Attio's
+    /// app host; any other link is not carried into Macro.
+    fn web_url(&self) -> Option<String> {
+        let url = url::Url::parse(&self.web_url).ok()?;
+        (url.scheme() == "https" && url.host_str() == Some(APP_HOST)).then(|| url.into())
     }
 
     /// When the record was created; reads page by it.
@@ -221,6 +229,9 @@ enum Activity {
     /// History: the value stopped being active.
     Ended,
 }
+
+/// Attio's app host, which records' `web_url` links point at.
+const APP_HOST: &str = "app.attio.com";
 
 /// Attribute types, as values name them
 /// (<https://docs.attio.com/rest-api/attribute-types/attribute-types>).
@@ -308,6 +319,7 @@ enum ActorType {
 struct Values<'a> {
     object: Object,
     id: RecordId,
+    url: Option<String>,
     values: HashMap<String, Vec<serde_json::Value>>,
     warnings: &'a mut Vec<String>,
 }
@@ -317,6 +329,7 @@ impl<'a> Values<'a> {
         Self {
             object,
             id: record.id(),
+            url: record.web_url(),
             values: record.values,
             warnings,
         }
@@ -382,6 +395,7 @@ pub(super) fn company(record: WireRecord, warnings: &mut Vec<String>) -> Company
             .into_iter()
             .filter_map(|domain| text(Some(domain.domain)))
             .collect(),
+        url: values.url.take(),
         id: values.id,
     }
 }
@@ -408,6 +422,7 @@ pub(super) fn person(record: WireRecord, warnings: &mut Vec<String>) -> Person {
             .filter_map(|email| text(Some(email.email_address)))
             .collect(),
         company: company_reference(values.all("company", RECORD_REFERENCE)),
+        url: values.url.take(),
         id: values.id,
     }
 }
@@ -451,6 +466,7 @@ pub(super) fn deal(record: WireRecord, warnings: &mut Vec<String>) -> Deal {
             .filter(|reference| reference.target_object == Object::People.slug())
             .map(|reference| RecordId(reference.target_record_id))
             .collect(),
+        url: values.url.take(),
         id: values.id,
     }
 }
