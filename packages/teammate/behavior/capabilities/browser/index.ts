@@ -8,6 +8,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Page } from 'playwright-core';
 import { fill as fillPrompt } from '../../prompt/fill.ts';
+import { solveCaptcha } from '../captcha/index.ts';
 import type { Mailbox } from '../mailbox/macro.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
 import type { BrowserContext } from './context.ts';
@@ -34,6 +35,19 @@ type StatusNeeds = {
 
 /** The agent's own mailbox, when the context has it: its address and codes go into sign-up forms. */
 type MailNeeds = { readonly mailbox?: Mailbox };
+
+/** What `solveCaptcha` needs from the context. */
+type SolverNeeds = Parameters<typeof solveCaptcha>[0];
+
+/** Whether the context has the CAPTCHA area: the agent's own does; a test's or a script's of its own may not. */
+const hasSolver = <Context extends object>(
+  needs: Context
+): needs is Context & SolverNeeds =>
+  'captcha' in needs &&
+  'jobs' in needs &&
+  'post' in needs &&
+  'agentBoot' in needs &&
+  'config' in needs;
 
 type FastNeeds = Needs &
   Pick<BrowserContext, 'macro'> &
@@ -74,6 +88,11 @@ export const runSubgoal = (
                 now: () => needs.clock.now().epochMilliseconds,
               }),
           }),
+      ...(hasSolver(needs)
+        ? {
+            solve: (reason: string) => solveCaptcha(needs, { reason }),
+          }
+        : {}),
       trace: needs.trace,
       now: () => needs.clock.now().epochMilliseconds,
     },

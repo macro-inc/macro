@@ -103,7 +103,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   hands back (`secret_field`) for `pasteInto`. A code is never repeated in `steps` or to Jev.
   Without a mailbox in the context, a code field hands back too.
 - **It hands back** on DONE (Claude checks the page), BLOCKED, unsure, 3 actions in a row that
-  changed nothing, a human check in the snapshot (`solveCaptcha`), a value the goal doesn't give, no code in the mailbox (`no_code`),
+  changed nothing, a human check the solver couldn't clear (the loop calls `solveCaptcha` itself, once per subgoal: on `solved`, `injected` or `noChallenge` it observes again and carries on, so the page's own Continue is Jev's next pick; it never steps while the solver holds the browser), a value the goal doesn't give, no code in the mailbox (`no_code`),
   a dialog, 2 refused actions in a row, or the step limit (25). Model output only picks among
   observed operations and refs, or becomes a field's value: never a selector, coordinate or code.
 - **Freshness.** An `act` refuses with `stale:` when the tab's URL changed or the ref is no longer

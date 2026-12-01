@@ -500,3 +500,50 @@ test('fields named for an email or a verification code count as such', () => {
   expect(seen.emails).toEqual(['e1']);
   expect(seen.codes).toEqual(['e2']);
 });
+
+test('a human check is solved in the loop, and the loop presses on to the page’s own Continue', async () => {
+  const checked = page(`- iframe "reCAPTCHA" [ref=e1] [box=0,0,300,60]
+- button "Continue" [ref=e2] [box=0,80,100,20]`);
+  const signedUp = page('- text: Check your email');
+  const solved: string[] = [];
+  const { ports, steps } = scripted({
+    pages: [checked, checked, signedUp],
+    answers: [{ 'op:CLICK': 0.9, 'CLICK:e2': 0.9 }, { 'op:DONE': 0.9 }],
+  });
+  const outcome = await runSubgoal(
+    {
+      ...ports,
+      solve: async (reason) => {
+        solved.push(reason);
+        return { outcome: 'injected' };
+      },
+    },
+    { goal: 'Sign up for Slack' }
+  );
+  expect(solved).toHaveLength(1);
+  expect(outcome.reason).toBe('done');
+  expect(outcome.steps.map((each) => each.operation)).toEqual([
+    'SOLVE_CAPTCHA',
+    'CLICK',
+  ]);
+  expect(steps.filter((each) => each.kind === 'act')).toHaveLength(1);
+});
+
+test('a human check the solver can’t clear hands back once', async () => {
+  const checked = page(`- iframe "reCAPTCHA" [ref=e1] [box=0,0,300,60]`);
+  let calls = 0;
+  const { ports } = scripted({ pages: [checked], answers: [] });
+  const outcome = await runSubgoal(
+    {
+      ...ports,
+      solve: async () => {
+        calls++;
+        return { outcome: 'unsolvable' };
+      },
+    },
+    { goal: 'Sign up for Slack' }
+  );
+  expect(calls).toBe(1);
+  expect(outcome.reason).toBe('captcha');
+  expect(outcome.detail).toContain('unsolvable');
+});

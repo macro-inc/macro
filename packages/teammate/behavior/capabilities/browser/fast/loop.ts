@@ -51,6 +51,11 @@ export type LoopPorts = {
    * goes into email fields, and a code field waits for the code's email.
    */
   readonly mail?: () => Promise<SubgoalMail>;
+  /**
+   * The CAPTCHA solver (`solveCaptcha`), when the context has it: the loop
+   * calls it once when a human check shows, rather than hand back for it.
+   */
+  readonly solve?: (reason: string) => Promise<{ readonly outcome: string }>;
   readonly trace: Trace;
   /** Milliseconds, for latencies. */
   readonly now: () => number;
@@ -81,7 +86,9 @@ export type Reason =
 
 /** One step the loop took, for Claude and the bake-off. */
 export type Taken = {
-  readonly operation: Operation;
+  readonly operation: Operation | 'SOLVE_CAPTCHA';
+  /** For SOLVE_CAPTCHA: what the solver came to. */
+  readonly solved?: string;
   readonly target?: string;
   readonly text?: string;
   readonly probability: number;
@@ -164,6 +171,9 @@ export const statusGoal = (goal: string): string =>
 /** An email address written in the goal: then the goal, not the agent's own address, says what to type. */
 const namesAnAddress = /[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/;
 
+/** What the solver can come to that lets the loop carry on. */
+const carriesOn = new Set(['solved', 'injected', 'noChallenge']);
+
 /** Whether a step's error says the page changed since its decision. */
 export const isStale = (error: unknown): boolean =>
   error instanceof Error && error.message.startsWith(staleMark);
@@ -190,6 +200,7 @@ export const runSubgoal = (
     let unchanged = 0;
     let failures = 0;
     let unansweredInRow = 0;
+    let solveTried = false;
     const mail = ports.mail === undefined ? undefined : await ports.mail();
     let observed = observedOf(await ports.step({ kind: 'observe' }));
 
@@ -216,11 +227,36 @@ export const runSubgoal = (
     for (let cycle = 0; ; cycle++) {
       if (steps.length >= maxSteps)
         return finish('step_limit', `took ${maxSteps} steps without finishing`);
-      if (observed.challenge)
-        return finish(
-          'captcha',
-          'a human check shows: call solveCaptcha, then run the subgoal again'
+      if (observed.challenge && !solveTried) {
+        if (ports.solve === undefined)
+          return finish(
+            'captcha',
+            'a human check shows: call solveCaptcha, then run the subgoal again'
+          );
+        solveTried = true;
+        const solving = ports.now();
+        const { outcome } = await ports.solve(
+          `A human check stopped this subgoal: ${statusGoal(goal)}`
         );
+        steps.push({
+          operation: 'SOLVE_CAPTCHA',
+          probability: 1,
+          decideMs: 0,
+          actMs: ports.now() - solving,
+          solved: outcome,
+        });
+        recent.push(`SOLVE_CAPTCHA -> ${outcome}`);
+        subgoal.set('browser.subgoal.captcha', outcome);
+        // Solved, or the token is in and its callback ran (`injected`): the page's own
+        // Continue or Submit is Jev's next pick. `noChallenge`: nothing to solve after all.
+        if (!carriesOn.has(outcome))
+          return finish(
+            'captcha',
+            `the human check wasn't cleared (solveCaptcha: ${outcome}); ask your owner to take over the screen for it`
+          );
+        observed = observedOf(await ports.step({ kind: 'observe' }));
+        continue;
+      }
       const next = await ports.trace(
         'browser.fast_step',
         async (
