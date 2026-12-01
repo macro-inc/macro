@@ -204,7 +204,7 @@ pkgs.testers.runNixOSTest {
         # opens no systemd session): macrod's, capped below the agent.
         cgroup = machine.succeed("systemd-run --quiet --wait --pipe --unit=coder-probe -p User=macro macro-coder-session cat /proc/self/cgroup").strip()
         assert cgroup == "0::/system.slice/coder-probe.service", cgroup
-        assert machine.succeed("systemctl show --property=CPUWeight --value macrod.service").strip() == "50"
+        assert machine.succeed("systemctl show --property=TasksMax --value macrod.service").strip() == "4096"
         machine.succeed("test $(systemctl show --property=MemoryMax --value macrod.service) != infinity")
         # macrod (as macro) reads what sessions leave in coder's workspace.
         machine.succeed("runuser -u coder -- sh -c 'echo made > /home/coder/work/made'")

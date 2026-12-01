@@ -94,11 +94,12 @@ in
       readOnly = true;
       # sudo opens no systemd session, so coder's sessions stay in
       # macrod.service's cgroup: on an agent's computer macro-restore caps
-      # it, below the agent (MemoryMax 75%) when they compete.
+      # it, below the agent (MemoryMax 75%). Hard caps only: throttling
+      # (MemoryHigh, a lower CPUWeight) stalls macrod itself, which then
+      # misses its runtime socket's pings and drops the connection that
+      # also carries the agent's environment.
       default = {
-        MemoryHigh = "40%";
         MemoryMax = "50%";
-        CPUWeight = "50";
         TasksMax = "4096";
       };
       description = "systemd resource limits macro-restore sets on macrod.service on an agent's computer.";
