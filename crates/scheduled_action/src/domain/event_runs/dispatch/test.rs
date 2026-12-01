@@ -373,6 +373,13 @@ fn probability(value: f32) -> jev::domain::Probability {
     jev::domain::Probability::new(value).unwrap()
 }
 
+fn unmet(item: Option<crate::domain::models::RunItem>) -> ConditionVerdict {
+    ConditionVerdict::NotMet {
+        probability: probability(0.25),
+        item,
+    }
+}
+
 fn skipped_condition(repo: &Repo) -> serde_json::Value {
     let state = repo.0.lock().unwrap();
     assert_eq!(state.history.len(), 1);
@@ -387,11 +394,13 @@ async fn unmet_condition_skips_with_history_and_never_executes() {
         json!([{"events":["document.updated"], "condition":"Is this urgent?"}]),
     );
     let conditions = Arc::new(Conditions::default());
-    conditions
-        .verdicts
-        .lock()
-        .unwrap()
-        .push_back(Ok(ConditionVerdict::NotMet(probability(0.25))));
+    conditions.verdicts.lock().unwrap().push_back(Ok(unmet(Some(
+        crate::domain::models::RunItem {
+            kind: "document".into(),
+            title: "Roadmap".into(),
+            from: None,
+        },
+    ))));
     let service = EventDispatchService::new(repo.clone(), access, executor.clone(), ROLLED_OUT)
         .with_conditions(conditions.clone());
 
@@ -416,6 +425,18 @@ async fn unmet_condition_skips_with_history_and_never_executes() {
     assert!(state.history[0].is_success);
     assert_eq!(state.history[0].action_id, pending.action_id);
     assert_eq!(state.history[0].resource_id, None);
+    let run = &state.history[0].result["run"];
+    assert_eq!(run["at"], json!(pending.event.event_id().published_at()));
+    assert_eq!(
+        run["started_by"],
+        json!({
+            "kind": "event",
+            "event": pending.event.event_name().as_str(),
+            "entity_id": pending.event.entity_id().map(|id| id.to_string()),
+            "item": {"kind": "document", "title": "Roadmap"},
+        })
+    );
+    assert!(run.get("previous_at").is_none());
 }
 
 #[tokio::test]
@@ -523,7 +544,11 @@ async fn unavailable_condition_retries_within_the_window_then_skips() {
     );
     assert!(executor.calls.lock().unwrap().is_empty());
     assert_eq!(skipped_condition(&repo), json!({"status": "unavailable"}));
-    assert!(!repo.0.lock().unwrap().history[0].is_success);
+    let state = repo.0.lock().unwrap();
+    assert!(!state.history[0].is_success);
+    let started_by = &state.history[0].result["run"]["started_by"];
+    assert_eq!(started_by["kind"], "event");
+    assert!(started_by.get("item").is_none());
 }
 
 #[tokio::test]
@@ -630,7 +655,7 @@ async fn without_their_rollout_label_filters_leave_a_receipt_condition_in_place(
             .verdicts
             .lock()
             .unwrap()
-            .push_back(Ok(ConditionVerdict::NotMet(probability(0.25))));
+            .push_back(Ok(unmet(None)));
         let result = if labels_on {
             let service = EventDispatchService::new(repo, access, executor, ROLLED_OUT)
                 .with_conditions(conditions.clone());
@@ -688,7 +713,7 @@ async fn without_their_rollout_label_runs_keep_their_inbox_for_receipt_filters()
         .verdicts
         .lock()
         .unwrap()
-        .push_back(Ok(ConditionVerdict::NotMet(probability(0.25))));
+        .push_back(Ok(unmet(None)));
     let service = EventDispatchService::new(repo, access, executor, EmailLabelsOff)
         .with_conditions(conditions.clone());
     assert_eq!(

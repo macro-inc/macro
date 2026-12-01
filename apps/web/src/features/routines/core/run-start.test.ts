@@ -68,6 +68,20 @@ describe('what started a run', () => {
     ).toBe('Every day at 9:00 AM (UTC) · due 09:00 · first run');
   });
 
+  it('counts no run before a skipped one', () => {
+    const skipped: HistoryRun = {
+      at: '2026-11-01T09:00:00Z',
+      start: {
+        kind: 'event',
+        event: 'email.message_received',
+        item: { kind: 'email', title: 'Lunch?', from: 'Example Sender' },
+      },
+    };
+    expect(
+      runStartLine(skipped, '2026-11-01T09:00:01Z', person, time, true)
+    ).toBe('New email received from Example Sender');
+  });
+
   it('names the item an event run was about, when it has a name', () => {
     const event = { kind: 'event', event: 'email.message_received' } as const;
     expect(

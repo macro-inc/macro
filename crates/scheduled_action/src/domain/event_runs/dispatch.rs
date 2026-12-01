@@ -8,7 +8,7 @@ use super::condition::{ConditionError, ConditionVerdict, EventConditionCheck, No
 use super::*;
 use crate::domain::event_rollout::EventRoutineRollout;
 use crate::domain::event_trigger::{ConditionRequirement, EventName};
-use crate::domain::models::{ConditionResult, MAX_ACTION_TIME};
+use crate::domain::models::{ConditionResult, MAX_ACTION_TIME, RunInfo, RunItem, RunStart};
 
 /// How long after admission a condition that cannot be checked is retried
 /// before the run is skipped as unavailable.
@@ -87,16 +87,31 @@ impl<R: EventRunRepository, A, E, O, C> EventDispatchService<R, A, E, O, C> {
         Ok(DispatchResult::Cancelled(reason))
     }
 
+    /// Records the skip with the event that started it, named by `item` when
+    /// the condition check read one.
     async fn skip(
         &self,
         pending: &PendingEventRun,
         condition: ConditionResult,
+        item: Option<RunItem>,
     ) -> Result<DispatchResult, Report> {
         let reason = match condition {
             ConditionResult::NotMet { .. } => CancellationReason::ConditionNotMet,
             ConditionResult::Unavailable => CancellationReason::ConditionUnavailable,
         };
-        let record = ActionExecutionRecord::skipped(pending.action_id, Utc::now(), condition);
+        let event = &pending.event;
+        let run = RunInfo {
+            at: event.event_id().published_at(),
+            timezone: None,
+            started_by: RunStart::Event {
+                event: event.event_name().as_str().to_owned(),
+                entity_id: event.entity_id().map(|id| id.to_string()),
+                item,
+            },
+            previous_at: None,
+            code_acts_as: None,
+        };
+        let record = ActionExecutionRecord::skipped(pending.action_id, Utc::now(), condition, run);
         self.repository
             .skip_pending(pending.key(), pending.revision, reason, record)
             .await?;
@@ -197,10 +212,10 @@ impl<
         {
             match self.conditions.check(owner, &authorized, &conditions).await {
                 Ok(ConditionVerdict::Met(_)) => {}
-                Ok(ConditionVerdict::NotMet(probability)) => {
+                Ok(ConditionVerdict::NotMet { probability, item }) => {
                     let probability = probability.get();
                     return self
-                        .skip(&pending, ConditionResult::NotMet { probability })
+                        .skip(&pending, ConditionResult::NotMet { probability }, item)
                         .await;
                 }
                 // Unavailability leaves the run pending for a later attempt
@@ -217,7 +232,9 @@ impl<
                         outcome = "condition_unavailable",
                         "skipping event run whose condition could not be checked"
                     );
-                    return self.skip(&pending, ConditionResult::Unavailable).await;
+                    return self
+                        .skip(&pending, ConditionResult::Unavailable, None)
+                        .await;
                 }
             }
         }

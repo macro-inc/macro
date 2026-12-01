@@ -462,56 +462,7 @@ where
 
 /// Project only the title and sender from the same snapshot code gets.
 fn run_item(trigger: &RoutineEventContent) -> Option<RunItem> {
-    let item = &trigger.item;
-    let (kind, title, from) = if let Some(email) = item.get("email") {
-        (
-            "email",
-            email["subject"].as_str(),
-            email["from"]["name"].as_str(),
-        )
-    } else if let Some(message) = item.get("message") {
-        (
-            "message",
-            message["text"].as_str(),
-            trigger.message_sender.as_deref(),
-        )
-    } else if let Some(document) = item.get("item") {
-        (document["kind"].as_str()?, document["name"].as_str(), None)
-    } else if let Some(channel) = item.get("channel") {
-        ("channel", channel["name"].as_str(), None)
-    } else if let Some(call) = item.get("call") {
-        (
-            "call",
-            call["title"].as_str().or(call["channel"].as_str()),
-            None,
-        )
-    } else if let Some(github) = item.get("github") {
-        ("github", github["repository"].as_str(), None)
-    } else {
-        return None;
-    };
-    let title: String = title?
-        .trim()
-        .chars()
-        .filter(|&c| c != '\0')
-        .take(120)
-        .collect();
-    if title.is_empty() {
-        return None;
-    }
-    Some(RunItem {
-        kind: kind.to_owned(),
-        title,
-        from: from
-            .map(str::trim)
-            .map(|name| {
-                name.chars()
-                    .filter(|&c| c != '\0')
-                    .take(80)
-                    .collect::<String>()
-            })
-            .filter(|name| !name.is_empty()),
-    })
+    RunItem::from_event_item(&trigger.item, trigger.message_sender.as_deref())
 }
 
 /// The routine's first schedule, as its cron expression and IANA zone.

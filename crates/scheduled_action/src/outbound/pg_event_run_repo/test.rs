@@ -1001,6 +1001,15 @@ fn skipped_record(action_id: Uuid) -> ActionExecutionRecord {
         action_id,
         Utc::now(),
         crate::domain::models::ConditionResult::NotMet { probability: 0.25 },
+        crate::domain::models::RunInfo {
+            at: Utc::now(),
+            timezone: None,
+            started_by: crate::domain::models::RunStart::Manual {
+                by: "macro|owner@example.com".into(),
+            },
+            previous_at: None,
+            code_acts_as: None,
+        },
     )
 }
 

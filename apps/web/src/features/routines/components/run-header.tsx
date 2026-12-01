@@ -45,7 +45,8 @@ export function RunHeader(props: {
       : outcomeText(outcome());
   };
   const meta = () => {
-    const took = runDuration(props.record);
+    // A skipped run never started, so it took no time worth showing.
+    const took = props.record.skipped ? undefined : runDuration(props.record);
     return [
       runDateTime(props.record),
       took === undefined

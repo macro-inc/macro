@@ -535,6 +535,30 @@ describe('run details', () => {
         'The trigger’s condition wasn’t met (12% likely yes), so no step ran. Nothing was changed.'
       )
     ).toBeTruthy();
+    expect(details().queryByText(/took/)).toBeNull();
+  });
+
+  it('names a skipped run by the item its condition read', () => {
+    renderHistory(
+      [
+        {
+          ...(SKIPS[0] as HistoryRecord),
+          run: {
+            at: today(7, 50),
+            start: {
+              kind: 'event',
+              event: 'email.message_received',
+              item: { kind: 'email', title: 'Lunch on Friday?' },
+            },
+          },
+        },
+      ],
+      { describeTrigger: () => 'New email received' }
+    );
+    expect(rowNames()).toEqual(['Lunch on Friday?']);
+    expect(
+      details().getByRole('heading', { name: 'Lunch on Friday?' })
+    ).toBeTruthy();
   });
 
   it('opens a run that only asked AI in the same pane, with its conversation a click away', () => {
