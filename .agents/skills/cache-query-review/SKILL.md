@@ -30,7 +30,7 @@ base=$(git merge-base HEAD "$base_ref")
 git diff --name-only "$base" HEAD -- crates/client apps/web/src/lib/graphql-cache apps/web/src/lib/queries \
   'apps/web/src/features/*/queries.ts' 'apps/web/src/features/**/queries/**' 'apps/web/src/**/*.graphql'
 git diff "$base" HEAD -- 'apps/web/src/**/*.ts' 'apps/web/src/**/*.tsx' 'apps/web/src/**/*.graphql' \
-  | grep -nE '^[+-].*(createLiveQuery|createPredicateQuery|createKeyedProjection|useCachedChannelsByIds|entityFilter|readRecordsByKeys|useSoupAstItemsQuery|liveQuery|filters?:|limit:|sort(Method|By)?:|channelIds|entityIds)'
+  | grep -nE '^[+-].*(createLiveQuery|createPredicateQuery|createKeyedProjection|useChannelsByIdsQuery|useChannelWindow|channelIdWindow|entityFilter|readRecordsByKeys|useSoupAstItemsQuery|liveQuery|filters?:|limit:|sort(Method|By)?:|channelIds|entityIds)'
 ```
 
 A cache query changed when any of these did:
@@ -149,8 +149,11 @@ A finding is closed by a code change or a number, never by rewording.
 
 ## 5. Check for these by name
 
-- `useCachedChannelsByIds` (`lib/queries/channel/by-ids.ts`) fed from a
-  `flatMap` over labels or sections: an ID set over the whole account.
+- `useChannelsByIdsQuery` (`lib/queries/channel/by-ids.ts`) fed from a
+  `flatMap` over labels or sections instead of through `useChannelWindow`
+  (`lib/queries/channel/window.ts`): an ID set over the whole account. A
+  window slice without a `range` resolves its list from the start, up to
+  the window's cap.
 - `createKeyedProjection` (`lib/queries/soup/create-keyed-projection.ts`)
   whose mapper walks the tracked record instead of a `readRowSnapshot`
   snapshot.
