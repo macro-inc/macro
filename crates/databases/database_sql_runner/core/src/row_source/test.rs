@@ -18,9 +18,9 @@ use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::shared::{DataType, EntityReference, PropertyOwner};
 use serde::Deserialize;
-use soup::domain::models::grouping::ItemGroupingInfo;
-use soup::domain::models::{EnrichedSoupItem, IntoSoupReqAst, SoupErr};
-use soup::domain::ports::SoupOutput;
+use soup_core::models::grouping::ItemGroupingInfo;
+use soup_core::models::{EnrichedSoupItem, IntoSoupReqAst, SoupErr};
+use soup_core::ports::SoupOutput;
 use soup_types::database_row::SoupDatabaseRow;
 use soup_types::properties::SoupProperty;
 
@@ -47,7 +47,7 @@ struct Exchange {
 
 fn transcript(name: &str) -> Transcript {
     let path = format!(
-        "{}/../database_sql_engine/fixtures/transcripts/{name}.json",
+        "{}/../../database_sql_engine/fixtures/transcripts/{name}.json",
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
@@ -154,8 +154,8 @@ impl SoupService for ReplaySoup {
         &self,
         request: SoupRequest<T>,
         _team_receipt: Option<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::MemberTeamRole,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::MemberTeamRole,
             >,
         >,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
@@ -235,8 +235,8 @@ impl SoupService for ReplaySoup {
         &self,
         _: SoupRequest<T>,
         _: Option<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::MemberTeamRole,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::MemberTeamRole,
             >,
         >,
     ) -> Result<SoupOutput<T>, SoupErr>
@@ -250,8 +250,8 @@ impl SoupService for ReplaySoup {
         &self,
         _: SoupRequest<T>,
         _: Option<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::MemberTeamRole,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::MemberTeamRole,
             >,
         >,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
@@ -265,8 +265,8 @@ impl SoupService for ReplaySoup {
         &self,
         _: SoupRequest<T>,
         _: Option<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::MemberTeamRole,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::MemberTeamRole,
             >,
         >,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
@@ -279,9 +279,9 @@ impl SoupService for ReplaySoup {
     async fn group_labels<'a>(
         &'a self,
         _user_id: MacroUserIdStr<'a>,
-        _group_by: &'a soup::domain::models::grouping::GroupByField,
+        _group_by: &'a soup_core::models::grouping::GroupByField,
         _keys: &'a [String],
-    ) -> Result<soup::domain::models::grouping::GroupLabels, SoupErr> {
+    ) -> Result<soup_core::models::grouping::GroupLabels, SoupErr> {
         Ok(Default::default())
     }
 

@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use database_sql_engine::{catalog::Table, resolve::SelectQuery};
-use databases::domain::{models::Viewer, receipt::database_receipt};
+use databases_core::{models::Viewer, receipt::database_receipt};
 use databases_types::DatabaseId;
 use uuid::Uuid;
 
@@ -58,7 +58,7 @@ fn request(table_id: TableId, cursor: Option<String>) -> ViewRowsRequest {
 
 #[tokio::test]
 async fn pages_continue_after_the_last_returned_row_and_stop_at_the_end() {
-    let world = crate::service::test::world();
+    let world = crate::test_support::world::world();
     let detail = world.lock().unwrap().databases[0].clone();
     let rows = Rows::default();
     let service = DatabaseViewRows::new(Arc::new(FakeDatabases(world.clone())), rows.clone());
@@ -86,7 +86,7 @@ async fn pages_continue_after_the_last_returned_row_and_stop_at_the_end() {
 
 #[tokio::test]
 async fn a_database_receipt_cannot_read_a_table_in_another_database() {
-    let world = crate::service::test::world();
+    let world = crate::test_support::world::world();
     let details = world.lock().unwrap().databases.clone();
     let rows = Rows::default();
     let service = DatabaseViewRows::new(Arc::new(FakeDatabases(world.clone())), rows.clone());
@@ -105,7 +105,7 @@ async fn a_database_receipt_cannot_read_a_table_in_another_database() {
 
 #[tokio::test]
 async fn a_cursor_rejects_a_changed_query_or_table_version() {
-    let world = crate::service::test::world();
+    let world = crate::test_support::world::world();
     let detail = world.lock().unwrap().databases[0].clone();
     let table_id = detail.tables[0].table.id;
     let rows = Rows::default();
@@ -144,7 +144,7 @@ async fn a_cursor_rejects_a_changed_query_or_table_version() {
 
 #[tokio::test]
 async fn cursor_restarts_when_shared_column_metadata_changes_without_a_version_bump() {
-    let world = crate::service::test::world();
+    let world = crate::test_support::world::world();
     let detail = world.lock().unwrap().databases[0].clone();
     let rows = Rows::default();
     let service = DatabaseViewRows::new(Arc::new(FakeDatabases(world.clone())), rows.clone());

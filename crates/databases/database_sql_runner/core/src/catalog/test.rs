@@ -3,12 +3,12 @@ use database_sql_engine::catalog::{
     ColumnSchema, DataType as SchemaDataType, DatabaseSchema, EntityKind, OptionSchema,
     OptionValue, PlatformTable, PropertyType, Schema, TableSchema,
 };
-use databases::domain::models::{
+use databases_core::models::{
     Column, ColumnConfig, ColumnDetail, Database, DatabaseDetail, Table, TableDetail, TableVersion,
 };
 use databases_types::position::Position;
 use databases_types::{ColumnId, DatabaseId, OptionId, TableId};
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::service::property_option::PropertyOption;

@@ -5,7 +5,7 @@ use database_sql_engine::parse::schema::{
     ColumnDefinition, SchemaChange, SchemaColumnKind, SchemaStatement,
 };
 use database_sql_engine::parse::{Identifier, TableName};
-use databases::domain::models::{CreateDatabase, OpBatch};
+use databases_core::models::{CreateDatabase, OpBatch};
 use databases_types::{
     ColumnChange, ColumnId, ColumnKind, DatabaseOp, NewColumn, NewOption, OptionId, TableChange,
 };
@@ -20,7 +20,7 @@ fn database<'a>(
     catalog: &'a ViewerCatalog,
     name: Option<&Identifier>,
     scope: Option<DatabaseId>,
-) -> Result<&'a databases::domain::models::DatabaseDetail, SqlError> {
+) -> Result<&'a databases_core::models::DatabaseDetail, SqlError> {
     let matches: Vec<_> = catalog
         .databases
         .iter()

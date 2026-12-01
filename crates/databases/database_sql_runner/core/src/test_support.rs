@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Fakes of the services the adapter runs on, sharing one [`World`]: the
 //! databases service answers details and records ops, entity access mints
 //! receipts from the world's grants, Soup answers table rows with Soup's
@@ -10,19 +11,19 @@ use bot_id::BotId;
 use chrono::{DateTime, Utc};
 use contacts_core::models::messages::ContactsNodes;
 use contacts_core::ports::ContactsService;
-use databases::domain::models::{
+use databases_core::models::{
     Awareness, ColumnCast, ColumnConversion, ColumnId, CreateDatabase, Database, DatabaseDetail,
     DatabaseError, DatabaseId, InferColumnType, InferColumnTypeOutcome, ListedDatabase, OpBatch,
     QueryDefinition, QueryId, SavedQuery, SavedQueryError, TableId, Viewer,
 };
-use databases::domain::ports::DatabasesService;
+use databases_core::ports::DatabasesService;
 use databases_types::{DatabaseOp, OpResult};
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessError, AccessLevel, BotAccessScope, CallChannelInfo, EditAccessLevel, Entity,
     EntityAccessReceipt, EntityPermission, EntityType, OwnerAccessLevel, RequiredPermission,
     TeamRole, UserTeamInfo, ViewAccessLevel,
 };
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use filter_ast::Expr;
 use grouping_types::GroupByField;
 use item_filters::ast::EntityFilterAst;
@@ -36,11 +37,11 @@ use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::service::property_value::PropertyValue;
 use properties_types::shared::{DataType, PropertyOwner};
-use soup::domain::models::grouping::ItemGroupingInfo;
-use soup::domain::models::{
+use soup_core::models::grouping::ItemGroupingInfo;
+use soup_core::models::{
     EnrichedSoupItem, GroupedSortRequest, IntoSoupReqAst, SoupErr, SoupPropertiesField, SoupRequest,
 };
-use soup::domain::ports::{SoupOutput, SoupService};
+use soup_core::ports::{SoupOutput, SoupService};
 use soup_types::database_row::SoupDatabaseRow;
 use soup_types::item::SoupItem;
 use soup_types::properties::SoupProperty;
@@ -48,16 +49,16 @@ use uuid::Uuid;
 
 use crate::service::DatabasesSql;
 
-pub(crate) const OWNER: &str = "macro|owner@macro.com";
-pub(crate) const VIEWER: &str = "macro|viewer@macro.com";
-pub(crate) const STRANGER: &str = "macro|stranger@macro.com";
+pub const OWNER: &str = "macro|owner@macro.com";
+pub const VIEWER: &str = "macro|viewer@macro.com";
+pub const STRANGER: &str = "macro|stranger@macro.com";
 
-pub(crate) fn user(id: &'static str) -> MacroUserIdStr<'static> {
+pub fn user(id: &'static str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).expect("valid user id")
 }
 
 /// `id` acting through the Macro AI bot, as the agent tools act.
-pub(crate) fn agent_for(id: &'static str) -> Viewer {
+pub fn agent_for(id: &'static str) -> Viewer {
     Viewer {
         user_id: user(id),
         acting_bot: Some(bot_id::MACRO_AI_BOT_ID),
@@ -66,62 +67,59 @@ pub(crate) fn agent_for(id: &'static str) -> Viewer {
 
 /// Everything the fakes know.
 #[derive(Default)]
-pub(crate) struct World {
+pub struct World {
     /// Every database, in creation order. Their `grant` is replaced by the
     /// viewer's when they are answered.
-    pub(crate) databases: Vec<DatabaseDetail>,
+    pub databases: Vec<DatabaseDetail>,
     /// `(user, database, level)`.
-    pub(crate) grants: Vec<(&'static str, DatabaseId, AccessLevel)>,
+    pub grants: Vec<(&'static str, DatabaseId, AccessLevel)>,
     /// Every row of every table, oldest first.
-    pub(crate) rows: Vec<StoredRow>,
+    pub rows: Vec<StoredRow>,
     /// The people every viewer knows.
-    pub(crate) contacts: Vec<&'static str>,
+    pub contacts: Vec<&'static str>,
     /// Every batch of ops the databases service applied.
-    pub(crate) applied: Vec<AppliedOps>,
+    pub applied: Vec<AppliedOps>,
     /// What the databases service answers each batch of ops with, in order.
-    pub(crate) op_answers: VecDeque<Result<Vec<OpResult>, DatabaseError>>,
+    pub op_answers: VecDeque<Result<Vec<OpResult>, DatabaseError>>,
     /// Every question the databases service stored.
-    pub(crate) saved: Vec<(Option<DatabaseId>, QueryDefinition)>,
-    pub(crate) created: Vec<CreateDatabase>,
+    pub saved: Vec<(Option<DatabaseId>, QueryDefinition)>,
+    pub created: Vec<CreateDatabase>,
     /// Versions observed atomically at apply time, which can advance after catalog reads.
-    pub(crate) current_write_versions:
-        std::collections::HashMap<TableId, databases::domain::models::TableVersion>,
-    pub(crate) guarded:
-        Vec<std::collections::HashMap<TableId, databases::domain::models::TableVersion>>,
+    pub current_write_versions:
+        std::collections::HashMap<TableId, databases_core::models::TableVersion>,
+    pub guarded: Vec<std::collections::HashMap<TableId, databases_core::models::TableVersion>>,
     /// The filter of every Soup read, in order.
-    pub(crate) soup_reads: Vec<EntityFilterAst>,
+    pub soup_reads: Vec<EntityFilterAst>,
     /// Companies merged away, and the companies they were merged into.
-    pub(crate) merged_companies: std::collections::HashMap<Uuid, Uuid>,
+    pub merged_companies: std::collections::HashMap<Uuid, Uuid>,
     /// Contacts merged away, and the contacts they were merged into.
-    pub(crate) merged_contacts: std::collections::HashMap<Uuid, Uuid>,
+    pub merged_contacts: std::collections::HashMap<Uuid, Uuid>,
 }
 
 /// One table row, its cells keyed by property definition.
 #[derive(Clone)]
-pub(crate) struct StoredRow {
-    pub(crate) id: Uuid,
-    pub(crate) table_id: TableId,
-    pub(crate) database_id: DatabaseId,
-    pub(crate) position: String,
-    pub(crate) created_at: DateTime<Utc>,
-    pub(crate) cells: Vec<(Uuid, PropertyValue)>,
+pub struct StoredRow {
+    pub id: Uuid,
+    pub table_id: TableId,
+    pub database_id: DatabaseId,
+    pub position: String,
+    pub created_at: DateTime<Utc>,
+    pub cells: Vec<(Uuid, PropertyValue)>,
 }
 
 /// A batch of ops, with the receipt it was applied under.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct AppliedOps {
-    pub(crate) database: DatabaseId,
-    pub(crate) level: AccessLevel,
-    pub(crate) acting_bot: Option<BotId>,
-    pub(crate) ops: Vec<DatabaseOp>,
+pub struct AppliedOps {
+    pub database: DatabaseId,
+    pub level: AccessLevel,
+    pub acting_bot: Option<BotId>,
+    pub ops: Vec<DatabaseOp>,
 }
 
-pub(crate) type Shared = Arc<Mutex<World>>;
+pub type Shared = Arc<Mutex<World>>;
 
 /// The adapter over fakes sharing `world`.
-pub(crate) fn sql(
-    world: &Shared,
-) -> DatabasesSql<FakeDatabases, FakeAccess, FakeSoup, FakeContacts> {
+pub fn sql(world: &Shared) -> DatabasesSql<FakeDatabases, FakeAccess, FakeSoup, FakeContacts> {
     DatabasesSql::new(
         Arc::new(FakeDatabases(world.clone())),
         Arc::new(FakeAccess(world.clone())),
@@ -131,7 +129,7 @@ pub(crate) fn sql(
 }
 
 #[derive(Clone)]
-pub(crate) struct FakeDatabases(pub(crate) Shared);
+pub struct FakeDatabases(pub Shared);
 
 impl DatabasesService for FakeDatabases {
     async fn set_appearance(
@@ -144,44 +142,44 @@ impl DatabasesService for FakeDatabases {
     async fn apply_ops_with_changes(
         &self,
         _receipt: EntityAccessReceipt<EditAccessLevel>,
-        _viewer: databases::domain::models::Viewer,
-        _batch: databases::domain::models::OpBatch,
-    ) -> Result<databases::domain::models::AppliedOps, DatabaseError> {
+        _viewer: databases_core::models::Viewer,
+        _batch: databases_core::models::OpBatch,
+    ) -> Result<databases_core::models::AppliedOps, DatabaseError> {
         unimplemented!("the SQL adapter does not undo")
     }
 
     async fn undo_change(
         &self,
         _receipt: EntityAccessReceipt<EditAccessLevel>,
-        _viewer: databases::domain::models::Viewer,
-        _change: databases::domain::models::ChangeId,
-    ) -> Result<databases::domain::journal::UndoOutcome, DatabaseError> {
+        _viewer: databases_core::models::Viewer,
+        _change: databases_core::models::ChangeId,
+    ) -> Result<databases_core::journal::UndoOutcome, DatabaseError> {
         unimplemented!("the SQL adapter does not undo")
     }
 
     async fn table_changes(
         &self,
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
-        _table_id: databases::domain::models::TableId,
-        _since: databases::domain::models::TableVersion,
-    ) -> Result<databases::domain::journal::TableChanges, DatabaseError> {
+        _table_id: databases_core::models::TableId,
+        _since: databases_core::models::TableVersion,
+    ) -> Result<databases_core::journal::TableChanges, DatabaseError> {
         unimplemented!("the SQL adapter reads no table changes")
     }
 
     async fn row_history(
         &self,
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
-        _table_id: databases::domain::models::TableId,
-        _row_id: databases::domain::models::RowId,
-    ) -> Result<Vec<databases::domain::journal::RowHistoryEntry>, DatabaseError> {
+        _table_id: databases_core::models::TableId,
+        _row_id: databases_core::models::RowId,
+    ) -> Result<Vec<databases_core::journal::RowHistoryEntry>, DatabaseError> {
         unimplemented!("the SQL adapter reads no history")
     }
 
     async fn view_positions(
         &self,
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
-        _view_id: databases::domain::models::ViewId,
-    ) -> Result<Vec<databases::domain::models::CardPosition>, DatabaseError> {
+        _view_id: databases_core::models::ViewId,
+    ) -> Result<Vec<databases_core::models::CardPosition>, DatabaseError> {
         unimplemented!("the SQL adapter reads no card places")
     }
 
@@ -356,7 +354,7 @@ impl DatabasesService for FakeDatabases {
 
 /// Mints receipts from the world's grants.
 #[derive(Clone)]
-pub(crate) struct FakeAccess(pub(crate) Shared);
+pub struct FakeAccess(pub Shared);
 
 impl FakeAccess {
     fn level(&self, user: &str, entity_id: &str) -> Option<AccessLevel> {
@@ -506,7 +504,7 @@ impl EntityAccessService for FakeAccess {
 /// Answers the world's rows, newest first, in one page, filtered the way
 /// Soup filters: a property literal is membership, `NOT` its complement.
 #[derive(Clone)]
-pub(crate) struct FakeSoup(pub(crate) Shared);
+pub struct FakeSoup(pub Shared);
 
 impl FakeSoup {
     fn matching(&self, filter: &EntityFilterAst) -> Vec<StoredRow> {
@@ -568,7 +566,7 @@ fn properties_match(expr: &Expr<PropertiesLiteral>, row: &StoredRow) -> bool {
 }
 
 /// A row as Soup returns it.
-pub(crate) fn soup_item(row: &StoredRow) -> SoupItem<SoupPropertiesField> {
+pub fn soup_item(row: &StoredRow) -> SoupItem<SoupPropertiesField> {
     SoupItem::DatabaseRow(SoupDatabaseRow {
         id: row.id,
         table_id: row.table_id.into_uuid(),
@@ -606,7 +604,7 @@ impl SoupService for FakeSoup {
     async fn get_user_soup_with_properties<T>(
         &self,
         request: SoupRequest<T>,
-        _team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        _team_receipt: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
     where
         SoupRequest<T>: IntoSoupReqAst,
@@ -689,7 +687,7 @@ impl SoupService for FakeSoup {
     async fn get_user_soup<T>(
         &self,
         _: SoupRequest<T>,
-        _: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        _: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<SoupOutput<T>, SoupErr>
     where
         SoupRequest<T>: IntoSoupReqAst,
@@ -700,7 +698,7 @@ impl SoupService for FakeSoup {
     async fn get_user_soup_with_frecency<T>(
         &self,
         _: SoupRequest<T>,
-        _: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        _: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
     where
         SoupRequest<T>: IntoSoupReqAst,
@@ -711,7 +709,7 @@ impl SoupService for FakeSoup {
     async fn get_user_soup_with_properties_and_frecency<T>(
         &self,
         _: SoupRequest<T>,
-        _: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        _: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
     where
         SoupRequest<T>: IntoSoupReqAst,
@@ -722,9 +720,9 @@ impl SoupService for FakeSoup {
     async fn group_labels<'a>(
         &'a self,
         _user_id: MacroUserIdStr<'a>,
-        _group_by: &'a soup::domain::models::grouping::GroupByField,
+        _group_by: &'a soup_core::models::grouping::GroupByField,
         _keys: &'a [String],
-    ) -> Result<soup::domain::models::grouping::GroupLabels, SoupErr> {
+    ) -> Result<soup_core::models::grouping::GroupLabels, SoupErr> {
         Ok(Default::default())
     }
 
@@ -737,7 +735,7 @@ impl SoupService for FakeSoup {
 }
 
 #[derive(Clone)]
-pub(crate) struct FakeContacts(pub(crate) Shared);
+pub struct FakeContacts(pub Shared);
 
 impl ContactsService for FakeContacts {
     async fn query_contacts(
@@ -768,7 +766,7 @@ impl ContactsService for FakeContacts {
 }
 
 /// The literals a read's row filter names, in order.
-pub(crate) fn row_literals(filter: &EntityFilterAst) -> Vec<DatabaseRowLiteral> {
+pub fn row_literals(filter: &EntityFilterAst) -> Vec<DatabaseRowLiteral> {
     fn walk(expr: &Expr<DatabaseRowLiteral>, out: &mut Vec<DatabaseRowLiteral>) {
         match expr {
             Expr::And(left, right) | Expr::Or(left, right) => {
@@ -785,3 +783,5 @@ pub(crate) fn row_literals(filter: &EntityFilterAst) -> Vec<DatabaseRowLiteral> 
     }
     out
 }
+
+pub mod world;

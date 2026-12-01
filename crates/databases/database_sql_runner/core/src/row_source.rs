@@ -36,11 +36,11 @@ use pagination_types::{
     Base64SerdeErr, Base64Str, CursorWithValAndFilter, Query, SimpleSortMethod, TypeEraseCursor,
 };
 use properties_types::service::property_value::PropertyValue;
-use soup::domain::models::{
+use soup_core::models::{
     GroupedSortRequest, SoupErr, SoupPropertiesField, SoupQuery, SoupRequest, SoupSortDirection,
     SoupType,
 };
-use soup::domain::ports::SoupService;
+use soup_core::ports::SoupService;
 use soup_types::item::SoupItem;
 use uuid::Uuid;
 

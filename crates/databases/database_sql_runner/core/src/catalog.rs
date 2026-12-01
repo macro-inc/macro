@@ -8,8 +8,8 @@ use database_sql_engine::catalog::{
     Catalog, Column, ColumnSchema, DatabaseSchema, EntityKind, OptionSchema, PlatformTable,
     PropertyType, Schema, TableSchema,
 };
-use databases::domain::catalog;
-use databases::domain::models::{
+use databases_core::catalog;
+use databases_core::models::{
     ColumnConfig, ColumnDetail, DatabaseDetail, DatabaseId, TableDetail, TableId,
 };
 use databases_types::OptionId;

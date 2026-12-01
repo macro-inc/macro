@@ -1,11 +1,11 @@
 use std::sync::{Arc, Mutex};
 
 use databases_types::DatabaseId;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessError, AccessLevel, BotAccessScope, EditAccessLevel, EntityPermission, EntityType,
     ViewAccessLevel,
 };
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use uuid::Uuid;
 
 use super::ViewOnlyAccess;

@@ -7,7 +7,7 @@ use database_sql_engine::catalog::{ColumnKind, EntityKind, SelectOption};
 use database_sql_engine::fold::Cell;
 use database_sql_engine::resolve::{Query, SelectItem};
 use database_sql_engine::run::{Outcome, OutcomeKind};
-use databases::domain::models::{ColumnId, RowId, TableId, TableVersion};
+use databases_core::models::{ColumnId, RowId, TableId, TableVersion};
 use serde::Serialize;
 
 use crate::catalog::ViewerCatalog;

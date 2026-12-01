@@ -5,20 +5,15 @@
 //! - `database_sql_runner_core`: the domain: models, ports and services. No I/O.
 //! - `database_sql_runner_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 
-use database_sql_runner_core::outcome;
-use database_sql_runner_core::service;
 /// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`database_sql_runner_inbound`).
 #[cfg(feature = "inbound")]
 pub use database_sql_runner_inbound as inbound;
-#[cfg(all(feature = "ai_tools", any(feature = "inbound")))]
+#[cfg(feature = "ai_tools")]
 pub use database_sql_runner_inbound::toolset;
-
-use database_sql_runner_core::view_only;
 
 pub use database_sql_runner_core::view_rows;
 
-pub use outcome::{ResultColumn, ResultSet, SqlOutcome, SqlStatement};
-
-pub use service::{ChartColumns, DatabasesSql, SqlError, SqlRequest};
-
-pub use view_only::ViewOnlyAccess;
+pub use database_sql_runner_core::{
+    ChartColumns, DatabasesSql, ResultColumn, ResultSet, SqlError, SqlOutcome, SqlRequest,
+    SqlStatement, ViewOnlyAccess,
+};

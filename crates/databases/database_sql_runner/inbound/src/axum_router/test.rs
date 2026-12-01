@@ -1,10 +1,16 @@
-use super::*;
+use std::sync::Arc;
+
+use database_sql_runner_core::test_support::world::{GUESTS, OFFSITE, SECRET, world};
+use database_sql_runner_core::test_support::{OWNER, Shared, VIEWER, sql};
+use databases::domain::models::TableVersion;
+use databases_types::{OpResult, RowsResult};
+
+use super::{SqlRouterState, sql_router};
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use database_sql_runner_inbound::axum_router::{SqlRouterState, sql_router};
 use macro_authorization::{
     InternalAuthConfig, JwtValidator, MacroAuthorizationError, MacroAuthorizationServiceImpl,
     MacroAuthorizationState, NoBotAuthorizer, NoUserApiKeyAuthorizer, ValidatedIdentity,
@@ -153,9 +159,10 @@ async fn sql_http_applies_an_authorized_write_once() {
 #[test]
 fn sql_openapi_statement_fields_match_the_actual_camel_case_response() {
     // A schema mismatch here generates clients that read undefined write targets.
-    let schema =
-        serde_json::to_value(<crate::outcome::SqlStatement as utoipa::PartialSchema>::schema())
-            .unwrap();
+    let schema = serde_json::to_value(
+        <database_sql_runner_core::SqlStatement as utoipa::PartialSchema>::schema(),
+    )
+    .unwrap();
     let schema = schema.to_string();
     for field in [
         "databaseId",

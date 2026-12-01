@@ -21,11 +21,11 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use soup::domain::ports::SoupService;
 
-use database_sql_runner_core::outcome::SqlOutcome;
-use database_sql_runner_core::service::ChartColumns;
-use database_sql_runner_core::service::DatabasesSql;
-use database_sql_runner_core::service::SqlError;
-use database_sql_runner_core::service::SqlRequest;
+use database_sql_runner_core::ChartColumns;
+use database_sql_runner_core::DatabasesSql;
+use database_sql_runner_core::SqlError;
+use database_sql_runner_core::SqlOutcome;
+use database_sql_runner_core::SqlRequest;
 
 /// SQL service and the same principal authentication used by database routes.
 pub struct SqlRouterState<Databases, Access, Soup, Contacts, Authorization> {
@@ -269,3 +269,6 @@ where
         .route("/queries", post(save_query_handler::<D, A, S, C, Auth>))
         .with_state(state)
 }
+
+#[cfg(test)]
+mod test;

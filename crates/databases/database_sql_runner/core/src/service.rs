@@ -11,16 +11,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use contacts_core::ports::ContactsService;
 use database_sql_engine::resolve::{CompileError, Query};
 use database_sql_engine::run::{OutcomeKind, RunError, RunFailure};
-use databases::domain::models::{
+use databases_core::models::{
     DatabaseError, DatabaseId, QueryDefinition, SavedQuery, SavedQueryError, TableId, TableVersion,
     Viewer,
 };
-use databases::domain::ports::DatabasesService;
-use databases::domain::receipt::database_receipt;
+use databases_core::ports::DatabasesService;
+use databases_core::receipt::database_receipt;
 use databases_types::MAX_STATEMENT_LENGTH;
-use entity_access::domain::models::{AccessError, EditAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
-use soup::domain::ports::SoupService;
+use entity_access_core::models::{AccessError, EditAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use soup_core::ports::SoupService;
 
 use crate::catalog::ViewerCatalog;
 use crate::ops_sink::{ReceiptOpsSink, ReceiptWriteError};

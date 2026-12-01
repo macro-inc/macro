@@ -7,13 +7,13 @@ mod test;
 use std::{future::Future, sync::Arc};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use databases::domain::{
+use databases_core::{
     models::{DatabaseError, RowId, TableId, TableVersion},
     ports::DatabasesService,
     view_rows::{ViewRowsError, ViewRowsRepository},
 };
 use databases_types::views::{ViewProblem, ViewQuery};
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

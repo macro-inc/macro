@@ -21,8 +21,8 @@ use soup::domain::ports::SoupService;
 
 use database_sql_engine::run::RunError;
 
-use database_sql_runner_core::service::{DatabasesSql, SqlError};
-use database_sql_runner_core::view_only::ViewOnlyAccess;
+use database_sql_runner_core::ViewOnlyAccess;
+use database_sql_runner_core::{DatabasesSql, SqlError};
 
 pub use query_database::{
     QueryDatabase, QueryDatabaseDisplay, QueryDatabaseResponse, ToolTableVersion,
