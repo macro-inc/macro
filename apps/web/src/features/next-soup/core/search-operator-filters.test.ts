@@ -1,4 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import type * as FeatureFlags from '@core/constant/featureFlags';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const flags = vi.hoisted(() => ({ calendarSearch: true }));
+
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<typeof FeatureFlags>()),
+  isCalendarSearchUiEnabled: () => flags.calendarSearch,
+}));
+
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
@@ -6,8 +15,10 @@ import {
   compileGraphqlFilterTrees,
   graphqlFiltersFromTrees,
   NIL_UUID,
+  type Query,
   queryStateFrom,
 } from '../filters/filter-store';
+import { getViewPreset } from '../sidebar/soup-filter-presets';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -22,6 +33,7 @@ import {
 } from './search-operator-filters';
 import {
   readSearchOperators,
+  SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   searchQueryParts,
   splitSearchTerms,
@@ -67,7 +79,92 @@ const compile = (query: string, bindings: SearchOperatorBinding[] = []) =>
     LOOKUP
   );
 
+/** The feed request a query's filters compile to. */
+const feedOf = (query: Query) =>
+  compileGraphqlFilterTrees(queryStateFrom(query));
+
+/** The Search view's own filters, as its preset sets them. */
+const searchPreset = () =>
+  queryStateFrom(getViewPreset('search')?.filters ?? {});
+
+/** Whether a target's tree holds the NIL id outside a `not`, which shuts it;
+ * an excluded NIL id leaves the target open. */
+const pinned = (tree: unknown, negated = false): boolean => {
+  if (!tree || typeof tree !== 'object') return false;
+  const node = tree as { op?: string; operand?: unknown; expr?: unknown };
+  if (node.op === 'not') return pinned(node.operand, !negated);
+  if (node.op === 'leaf')
+    return !negated && JSON.stringify(node.expr).includes(NIL_UUID);
+  return Object.values(node).some((child) => pinned(child, negated));
+};
+
 describe('searchOperatorQuery', () => {
+  afterEach(() => {
+    flags.calendarSearch = true;
+  });
+
+  it('lists calendar events for type:calendar alone, and only them', () => {
+    const feed = feedOf(searchOperatorQuery(compile('type:calendar')));
+    expect(pinned(feed.calf)).toBe(false);
+    for (const target of ['df', 'ef', 'cf', 'pf', 'chanf', 'callf'] as const)
+      expect(pinned(feed[target])).toBe(true);
+
+    // Beside another type, both stay open and the rest stay shut.
+    const both = feedOf(
+      searchOperatorQuery(compile('type:calendar OR type:task'))
+    );
+    expect(pinned(both.calf)).toBe(false);
+    expect(pinned(both.df)).toBe(false);
+    expect(pinned(both.chanf)).toBe(true);
+
+    // Naming every type names calendar too.
+    const every = feedOf(
+      searchOperatorQuery(
+        compile(
+          SEARCH_OPERATOR_TYPES.map((type) => `type:${type}`).join(' OR ')
+        )
+      )
+    );
+    expect(pinned(every.calf)).toBe(false);
+
+    // The Search view's own filters give way.
+    const view = compileGraphqlFilterTrees(
+      withSearchOperatorQuery(
+        searchPreset(),
+        searchOperatorQuery(compile('type:calendar'))
+      )
+    );
+    expect(pinned(view.calf)).toBe(false);
+  });
+
+  it('keeps calendar events out unless type: names them, and beside a tag', () => {
+    for (const query of [
+      'type:task',
+      'tag:finance',
+      'type:task OR type:doc',
+      'type:calendar tag:finance',
+      'type:calendar OR type:task tag:finance',
+    ])
+      expect(pinned(feedOf(searchOperatorQuery(compile(query))).calf)).toBe(
+        true
+      );
+  });
+
+  it('leaves calendar events out while calendar search is off', () => {
+    flags.calendarSearch = false;
+    for (const query of ['type:calendar', 'type:calendar OR type:task']) {
+      const operators = searchOperatorQuery(compile(query));
+      expect(pinned(feedOf(operators).calf)).toBe(true);
+      expect(
+        pinned(
+          compileGraphqlFilterTrees(
+            withSearchOperatorQuery(searchPreset(), operators)
+          ).calf
+        )
+      ).toBe(true);
+    }
+  });
+
   it('keeps the feed to the types the operators leave, as one type does', () => {
     // `in:#` alone reads channels and calls: the feed is asked for those
     // only, so the channel lists rather than a page of other kinds.
