@@ -53,7 +53,9 @@ const variablesKey = (variables: unknown) => JSON.stringify(variables ?? {});
  * (`client.query`) answer from `mutationData` keyed by operation name; a
  * function there is called with the variables. Its `host` stands in for the
  * normalized cache: reads answer with each page's latest data, and a write
- * re-emits the page to its query the way a cache reread does.
+ * re-emits the page to its query the way a cache reread does. `lagRereads`
+ * holds those re-emits back, as a busy cache does, until `deliverReread`
+ * hands the oldest one to its query.
  */
 export function createFakeAttentionFeedClient(
   mutationData: Record<string, unknown> = {}
@@ -64,6 +66,7 @@ export function createFakeAttentionFeedClient(
   const reads: FakeMutation[] = [];
   const writes: FakeCacheWrite[] = [];
   const cached = new Map<string, unknown>();
+  let lagging: (() => void)[] | undefined;
 
   const executeQuery = <D, V extends AnyVariables>(
     request: GraphQLRequest<D, V>,
@@ -145,13 +148,24 @@ export function createFakeAttentionFeedClient(
       const variables = args.variables ?? {};
       writes.push({ variables, data: args.data, generation: args.generation });
       const key = variablesKey(variables);
-      queries
-        .filter((query) => variablesKey(query.variables) === key)
-        .at(-1)
-        ?.resolve(args.data);
+      cached.set(key, args.data);
+      const reread = () =>
+        queries
+          .filter((query) => variablesKey(query.variables) === key)
+          .at(-1)
+          ?.resolve(args.data);
+      if (lagging) lagging.push(reread);
+      else reread();
       return {};
     },
   } as unknown as Pick<CacheHost, 'readQuery' | 'writeQuery'>;
+
+  const lagRereads = () => {
+    lagging ??= [];
+  };
+  const deliverReread = () => {
+    lagging?.shift()?.();
+  };
 
   const client = {
     executeQuery,
@@ -159,5 +173,15 @@ export function createFakeAttentionFeedClient(
     mutation,
     query,
   } as unknown as Client;
-  return { client, host, queries, subscriptions, mutations, reads, writes };
+  return {
+    client,
+    host,
+    queries,
+    subscriptions,
+    mutations,
+    reads,
+    writes,
+    lagRereads,
+    deliverReread,
+  };
 }

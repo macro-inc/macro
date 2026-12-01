@@ -53,6 +53,8 @@ export function createWorkFeedQuery(options: {
   scope: Accessor<WorkFeedScope>;
   state: Accessor<WorkFeedPageState | undefined>;
   enabled: Accessor<boolean>;
+  /** Runs after each page result lands in the query's data. */
+  onResult?: () => void;
 }) {
   return createUrqlInfiniteQuery<
     WorkFeedQuery,
@@ -72,6 +74,7 @@ export function createWorkFeedQuery(options: {
       enabled: options.enabled(),
       requestPolicy: 'cache-and-network',
       keepPreviousData: true,
+      onResult: () => options.onResult?.(),
       select: ({ pages, pageParams }) => ({
         entries: pages
           .flatMap((page) => page.user.workFeed.entries)

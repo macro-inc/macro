@@ -3,11 +3,20 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { UnifiedNotification } from '@notifications/types';
+import {
+  type AttentionFeedRestores,
+  heldRestoreKeys,
+  holdRestored,
+  landRestored,
+  releaseRestored,
+  sameRestoreKeys,
+} from '@queries/attention-feed/attention-feed-restores';
 import { createLiveAttentionFeed } from '@queries/attention-feed/live-attention-feed';
 import {
   NotificationInboxDocument,
   type NotificationInboxQuery,
   type NotificationInboxQueryVariables,
+  type NotificationInboxPatchFieldsFragment,
   type NotificationInboxScopeInput,
   NotificationInboxUpdatesDocument,
 } from '@service-storage/graphql/generated/graphql';
@@ -19,7 +28,7 @@ import {
   createSignal,
   on,
 } from 'solid-js';
-import { createStore, reconcile } from 'solid-js/store';
+import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { v7 as uuid7 } from 'uuid';
 import type {
   InboxFeedSource,
@@ -36,6 +45,7 @@ import {
   unmarkRows,
   withoutDoneNotifications,
   withoutDoneRows,
+  withRestoredInboxRows,
   withSeenRows,
 } from '../core/inbox-row';
 import { encodeClearScope, encodeInboxScope, toInboxGroup } from './decode';
@@ -54,6 +64,29 @@ import {
   undoInboxRowsDone,
 } from './notification-inbox-mutations';
 import { notificationInboxShape } from './notification-inbox-shape';
+
+/** A row, or one notification of a stack, that an Undo brought back. */
+type RestoredInboxRow = {
+  row: NotificationInboxRow;
+  notificationId?: string;
+};
+
+/** Rows are store objects reconciled in place, so an Undo keeps a copy. */
+const copyRow = (row: NotificationInboxRow): NotificationInboxRow =>
+  structuredClone(unwrap(row));
+
+/** The rows a batch places, by id. */
+function placedRowIds(
+  patches: readonly NotificationInboxPatchFieldsFragment[]
+): Set<string> {
+  return new Set(
+    patches.flatMap((patch) =>
+      patch.__typename === 'NotificationInboxEntryUpserted'
+        ? patch.entry.rows.map((row) => row.id)
+        : []
+    )
+  );
+}
 
 /** Entries fetched per inbox page. */
 export const INBOX_PAGE_LIMIT = 50;
@@ -113,6 +146,8 @@ export function createNotificationInboxSource(
   const enabled = () =>
     options.enabled() && options.scope().rowTypes.length > 0;
 
+  // Page results so far: a held row waits for one after its reversal landed.
+  const [reads, setReads] = createSignal(0);
   const query = createUrqlInfiniteQuery<
     NotificationInboxQuery,
     NotificationInboxQueryVariables,
@@ -130,6 +165,7 @@ export function createNotificationInboxSource(
       enabled: enabled(),
       requestPolicy: 'cache-and-network',
       keepPreviousData: true,
+      onResult: () => setReads((count) => count + 1),
       select: ({ pages, pageParams }) => ({
         groups: pages
           .flatMap((page) => page.user.notificationInbox.entries)
@@ -147,6 +183,9 @@ export function createNotificationInboxSource(
   const [doneNotifications, setDoneNotifications] = createSignal<
     readonly string[]
   >([]);
+  const [restored, setRestored] = createSignal<
+    AttentionFeedRestores<RestoredInboxRow>
+  >(new Map());
   const hideNotification = (id: string, hidden: boolean) =>
     setDoneNotifications((current) =>
       hidden
@@ -206,6 +245,7 @@ export function createNotificationInboxSource(
     onRefetched: () => {
       setDone((current) => settleRowMarks(current, ordered));
       setSeen((current) => settleRowMarks(current, ordered));
+      setRestored((current) => releaseRestored(current));
     },
     surface: 'notifications-inbox',
   });
@@ -243,13 +283,41 @@ export function createNotificationInboxSource(
     },
   });
 
+  const heldScope = () => JSON.stringify(scopeInput());
+  const held = createMemo<string[]>(
+    (previous) => {
+      const restores = restored();
+      const rowsById = new Map(listed().map((row) => [row.id, row]));
+      return heldRestoreKeys(previous, restores, heldScope(), reads(), (key) => {
+        const copy = restores.get(key)?.copy;
+        const row = copy && rowsById.get(copy.row.id);
+        if (!row) return false;
+        return (
+          copy.notificationId === undefined ||
+          row.content.notifications.some(
+            ({ id }) => id === copy.notificationId
+          )
+        );
+      });
+    },
+    [],
+    { equals: sameRestoreKeys }
+  );
+
   const rows = createMemo(() => {
     if (query.data === undefined) return undefined;
     const running = clears.running();
+    const restores = restored();
     const shown = withSeenRows(
-      withoutDoneNotifications(
-        withoutDoneRows(listed(), done()),
-        doneNotifications()
+      withRestoredInboxRows(
+        withoutDoneNotifications(
+          withoutDoneRows(listed(), done()),
+          doneNotifications()
+        ),
+        held().flatMap((key) => {
+          const copy = restores.get(key)?.copy;
+          return copy ? [copy] : [];
+        })
       ),
       seen()
     ).filter((row) => options.includeRow?.(row) ?? true);
@@ -258,18 +326,78 @@ export function createNotificationInboxSource(
       : shown.filter((row) => !running.some((clear) => clearHides(clear, row)));
   });
 
-  /** Patches for a filter that has since changed would add rows it hides. */
-  const applyIfCurrent = (
+  /**
+   * Patches for a filter that has since changed would add rows it hides.
+   * Resolves once they are in the inbox's pages, false when dropped.
+   */
+  const applyIfCurrent = async (
     scope: NotificationInboxScopeInput,
     patches: Parameters<typeof live.applyPatches>[0],
     generation: string
   ) => {
-    if (scopeInput() === scope) live.applyPatches(patches, generation);
+    if (scopeInput() !== scope) return false;
+    await live.applyPatches(patches, generation);
+    return true;
+  };
+
+  /**
+   * Show what an Undo brought back from its copies until its reversal is in
+   * the inbox's pages and a read lists it again: shown earlier from the
+   * pages alone, it would drop out while the done's change reaches the list.
+   * Copies from another filter are not held.
+   */
+  const restoreUntilPlaced = async (restore: {
+    copies: readonly (readonly [string, RestoredInboxRow])[];
+    /** The filter the done was made under. */
+    doneScope: NotificationInboxScopeInput;
+    /** Lifts the done's own hide. */
+    reveal: () => void;
+    /** The undo's filter, reply and generation. */
+    scope: NotificationInboxScopeInput;
+    patches: NotificationInboxPatchFieldsFragment[];
+    generation: string;
+  }) => {
+    const { copies, patches } = restore;
+    const keys = copies.map(([key]) => key);
+    if (restore.scope === restore.doneScope) {
+      setRestored((current) =>
+        holdRestored(current, copies, JSON.stringify(restore.scope))
+      );
+    }
+    restore.reveal();
+    // The restored places land now rather than with the stream.
+    const applied = await applyIfCurrent(
+      restore.scope,
+      patches,
+      restore.generation
+    );
+    const placed = placedRowIds(patches);
+    const landedAt = reads();
+    setRestored((current) =>
+      applied
+        ? releaseRestored(
+            landRestored(current, keys, landedAt),
+            copies.flatMap(([key, copy]) =>
+              placed.has(copy.row.id) ? [] : [key]
+            )
+          )
+        : releaseRestored(current, keys)
+    );
   };
 
   const markDone = async (targets: readonly NotificationInboxRow[]) => {
     const client = options.client();
     const ids = targets.map((row) => row.id);
+    const doneScope = scopeInput();
+    const copies = targets.map(
+      (row) => [`row:${row.id}`, { row: copyRow(row) }] as const
+    );
+    setRestored((current) =>
+      releaseRestored(
+        current,
+        copies.map(([key]) => key)
+      )
+    );
     setDone((current) => markRows(current, targets));
     const restoreNotifications = options.overrideNotificationsDone?.(
       targets.flatMap((row) =>
@@ -292,10 +420,15 @@ export function createNotificationInboxSource(
         const generation = cacheSessionGeneration.capture();
         const patches = await undoInboxRowsDone(client, undoToken, scope);
         restoreNotifications?.();
-        setDone((current) => unmarkRows(current, ids));
         revalidate(client);
-        // The restored places land now rather than with the stream.
-        applyIfCurrent(scope, patches, generation);
+        await restoreUntilPlaced({
+          copies,
+          doneScope,
+          reveal: () => setDone((current) => unmarkRows(current, ids)),
+          scope,
+          patches,
+          generation,
+        });
       },
     };
   };
@@ -307,6 +440,9 @@ export function createNotificationInboxSource(
     const client = options.client();
     const scope = scopeInput();
     const generation = cacheSessionGeneration.capture();
+    const key = `notification:${notification.id}`;
+    const copy = { row: copyRow(row), notificationId: notification.id };
+    setRestored((current) => releaseRestored(current, [key]));
     hideNotification(notification.id, true);
     const restoreNotifications = options.overrideNotificationsDone?.([
       notification.id,
@@ -325,7 +461,10 @@ export function createNotificationInboxSource(
       throw error;
     }
     revalidate(client);
-    applyIfCurrent(scope, done.patches, generation);
+    fireAndForget(
+      applyIfCurrent(scope, done.patches, generation),
+      'notifications-inbox'
+    );
     return {
       undo: async () => {
         // The filter may have changed since the done; restore into this one.
@@ -337,9 +476,15 @@ export function createNotificationInboxSource(
           undoScope
         );
         restoreNotifications?.();
-        hideNotification(notification.id, false);
         revalidate(client);
-        applyIfCurrent(undoScope, patches, undoGeneration);
+        await restoreUntilPlaced({
+          copies: [[key, copy]],
+          doneScope: scope,
+          reveal: () => hideNotification(notification.id, false),
+          scope: undoScope,
+          patches,
+          generation: undoGeneration,
+        });
       },
     };
   };
@@ -440,7 +585,10 @@ export function createNotificationInboxSource(
       const scope = scopeInput();
       const generation = cacheSessionGeneration.capture();
       const patches = await markInboxRowsSeen(client, ids, scope);
-      applyIfCurrent(scope, patches, generation);
+      fireAndForget(
+        applyIfCurrent(scope, patches, generation),
+        'notifications-inbox'
+      );
     } catch (error) {
       if (showSeen) {
         setSeen((current) => unmarkRows(current, ids));

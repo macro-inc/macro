@@ -113,6 +113,32 @@ export function settleWorkFeedDone(
   return next;
 }
 
+/** The feed's place for an entry: newest first, then entity id descending. */
+function compareWorkFeedPlaces(a: WorkFeedEntry, b: WorkFeedEntry): number {
+  if (a.sortAt !== b.sortAt) return b.sortAt - a.sortAt;
+  const idA = a.itemId.slice(a.itemId.indexOf(':') + 1);
+  const idB = b.itemId.slice(b.itemId.indexOf(':') + 1);
+  return idA < idB ? 1 : idA > idB ? -1 : 0;
+}
+
+/** `entries` with the held entries they lack, each at its place in the feed. */
+export function withRestoredWorkFeedEntries(
+  entries: WorkFeedEntry[],
+  held: readonly WorkFeedEntry[]
+): WorkFeedEntry[] {
+  const listed = new Set(entries.map((entry) => entry.itemId));
+  const missing = held.filter((entry) => !listed.has(entry.itemId));
+  if (missing.length === 0) return entries;
+  const placed = [...entries];
+  for (const entry of missing) {
+    const before = placed.findIndex(
+      (other) => compareWorkFeedPlaces(entry, other) < 0
+    );
+    placed.splice(before < 0 ? placed.length : before, 0, entry);
+  }
+  return placed;
+}
+
 /** The key Home rows and actions use to find an entity's work feed item. */
 export const workFeedEntityKey = (entity: Pick<EntityData, 'type' | 'id'>) =>
   `${entity.type}:${entity.id}`;
