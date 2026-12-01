@@ -41,6 +41,19 @@ pub enum ArtifactError {
     /// The content token is missing, expired, or for something else.
     #[error("the content link expired or is not valid")]
     InvalidToken,
+    /// A program asked for what only a person in Macro decides or uses: a
+    /// page's credential, consent to a page, or a rail pin.
+    #[error("only a person in Macro can do this, not an agent's program or an artifact's page")]
+    PersonOnly,
+    /// Too many credentials for one artifact and viewer in a short time.
+    #[error("too many requests; try again in {retry_after_seconds} seconds")]
+    RateLimited {
+        /// How long until the next one is allowed.
+        retry_after_seconds: u64,
+    },
+    /// The person's rail is full.
+    #[error("the rail holds at most {0} artifacts; unpin one first")]
+    TooManyPins(usize),
     /// A dependency failed.
     #[error(transparent)]
     Internal(#[from] anyhow::Error),

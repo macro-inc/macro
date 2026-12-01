@@ -18,7 +18,7 @@ inbound = [
   "entity_access/inbound",
 ]
 # Postgres versions, S3 files and the per-user rollout flag.
-outbound = ["dep:aws-sdk-s3", "dep:feature_flags", "dep:sqlx"]
+outbound = ["dep:aws-sdk-s3", "dep:feature_flags", "dep:rate_limit", "dep:sqlx"]
 
 [dependencies]
 anyhow = { workspace = true }
@@ -28,6 +28,7 @@ base64 = { workspace = true }
 bot_id = { path = "../bot_id" }
 bytes = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
+code_mode_assets = { path = "../code_mode_assets" }
 entity_access = { path = "../entity_access", default-features = false, features = ["ports"] }
 entity_registry = { path = "../entity_registry/entity_registry", optional = true }
 feature_flags = { path = "../feature_flags", optional = true }
@@ -41,6 +42,7 @@ model = { path = "../model", optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
 model_owner = { path = "../model_owner" }
 models_permissions = { path = "../models_permissions" }
+rate_limit = { path = "../rate_limit", optional = true }
 serde = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true, optional = true }

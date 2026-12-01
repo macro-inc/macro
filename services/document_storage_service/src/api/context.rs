@@ -816,6 +816,27 @@ pub(crate) type DssArtifactsState = artifacts::inbound::axum_router::ArtifactsRo
     AuthorizationService,
 >;
 
+/// The artifact runtime: page credentials from the authentication service,
+/// limited per artifact and viewer in Redis; consents and rail pins in
+/// Postgres.
+pub(crate) type ArtifactRuntimeServiceType = artifacts::domain::runtime_service::ArtifactRuntimeService<
+    crate::outbound::artifacts::AuthServiceCredentialIssuer,
+    artifacts::outbound::credential_limiter::TokenBucketCredentialLimiter<
+        rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>,
+    >,
+    artifacts::outbound::pg_runtime::PgViewerConsents,
+    artifacts::outbound::pg_runtime::PgRailPins,
+    crate::outbound::artifacts::DssArtifactAccess,
+>;
+
+/// The artifact runtime routes' state.
+pub(crate) type DssArtifactRuntimeState = artifacts::inbound::runtime_router::RuntimeRouterState<
+    ArtifactRuntimeServiceType,
+    crate::outbound::artifacts::DssArtifactDocuments,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 /// Forms use the same authentication and entity-access services as databases.
 pub(crate) type DssFormsState = forms::inbound::axum_router::FormsRouterState<
     FormsServiceType,
@@ -1125,6 +1146,7 @@ pub(crate) struct ApiContext {
     pub database_webhooks_state: DssDatabaseWebhooksState,
     pub forms_state: DssFormsState,
     pub artifacts_state: DssArtifactsState,
+    pub artifact_runtime_state: DssArtifactRuntimeState,
     pub database_starter_state: DssDatabaseStarterState,
     pub collab_surface_state: DssCollabSurfaceState,
     pub foreign_entity_state: DssForeignEntityState,

@@ -406,8 +406,9 @@ impl IntoResponse for ArtifactError {
             Self::InvalidPage(_) | Self::UnknownContent(_) | Self::NotYetSupported(_) => {
                 StatusCode::BAD_REQUEST
             }
-            Self::StaleBase { .. } => StatusCode::CONFLICT,
-            Self::NoActingUser | Self::NotEnabled => StatusCode::FORBIDDEN,
+            Self::StaleBase { .. } | Self::TooManyPins(_) => StatusCode::CONFLICT,
+            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::NoActingUser | Self::NotEnabled | Self::PersonOnly => StatusCode::FORBIDDEN,
             Self::InvalidToken => StatusCode::UNAUTHORIZED,
             Self::Internal(error) => {
                 tracing::error!(error = ?error, "artifact request failed");
@@ -418,13 +419,23 @@ impl IntoResponse for ArtifactError {
             Self::Internal(_) => "internal error".to_owned(),
             other => other.to_string(),
         };
-        (
+        let mut response = (
             status,
             Json(ErrorResponse {
                 message: message.into(),
             }),
         )
-            .into_response()
+            .into_response();
+        if let Self::RateLimited {
+            retry_after_seconds,
+        } = &self
+            && let Ok(value) = axum::http::HeaderValue::from_str(&retry_after_seconds.to_string())
+        {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, value);
+        }
+        response
     }
 }
 
@@ -437,22 +448,19 @@ struct VersionPath {
 
 /// Load the artifact document the path names for the access extractor;
 /// anything that is not an artifact is not found here.
-async fn load_artifact_document<T, D, Svc, Auth>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
+pub(crate) async fn load_artifact_document<D>(
+    State(documents): State<Arc<D>>,
     Path(params): Path<BTreeMap<String, String>>,
     mut request: Request,
     next: Next,
 ) -> Response
 where
-    T: ArtifactsApi,
     D: ArtifactDocumentContext,
-    Svc: Send + Sync + 'static,
-    Auth: Send + Sync + 'static,
 {
     let Some(document_id) = params.get("document_id") else {
         return ArtifactError::NotFound.into_response();
     };
-    match state.documents.load(document_id).await {
+    match documents.load(document_id).await {
         Ok(Some(document)) if document.file_type.as_deref() == Some("artifact") => {
             request.extensions_mut().insert(document);
             next.run(request).await
@@ -834,8 +842,8 @@ where
         )
         .route("/{document_id}/view", post(view_handler::<T, D, Svc, Auth>))
         .route_layer(middleware::from_fn_with_state(
-            state.clone(),
-            load_artifact_document::<T, D, Svc, Auth>,
+            Arc::clone(&state.documents),
+            load_artifact_document::<D>,
         ));
 
     Router::new()

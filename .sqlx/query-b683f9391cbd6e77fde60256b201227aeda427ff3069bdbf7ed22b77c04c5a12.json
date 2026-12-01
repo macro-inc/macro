@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"Document\" (id, name, owner, \"fileType\") VALUES ($1, $2, 'macro|ava@example.com', $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b683f9391cbd6e77fde60256b201227aeda427ff3069bdbf7ed22b77c04c5a12"
+}
