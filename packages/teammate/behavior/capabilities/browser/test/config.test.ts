@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { browserConfig } from '../config.ts';
 
-test('the browser answers where startup says, screenshots go to its private state, and the driver files are the harness’s and its own', () => {
+test('the browser answers where startup says, screenshots go to its private state, downloads and long snapshots to its run state, and the driver files are the harness’s and its own', () => {
   expect(
     browserConfig({
       browserEndpoint: 'http://127.0.0.1:9333',
@@ -15,6 +15,8 @@ test('the browser answers where startup says, screenshots go to its private stat
   ).toEqual({
     endpoint: 'http://127.0.0.1:9333',
     screenshots: '/state/private/browser/screenshots',
+    downloads: '/state/run/browser/downloads',
+    snapshots: '/state/run/browser/snapshots',
     screenDriver: '/home/macro/agent/state/screen-driver',
     solverLease: '/state/run/browser/solver-lease.json',
   });

@@ -9,7 +9,7 @@ import {
   agentTelemetryId,
   telemetryEnvironment,
 } from '../../context/telemetry.ts';
-import { endRun, startRun } from './brain.ts';
+import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
 import type { Recorded } from './mcp.ts';
 import { openCodeArgv, openCodeEnvironment } from './opencode.ts';
@@ -20,16 +20,26 @@ type Needs = Pick<
   'captcha' | 'shell' | 'sandbox' | 'join' | 'relay' | 'macro' | 'trace'
 > & { readonly config: Pick<CaptchaContext['config'], 'me'> };
 
-export type SolveCaptchaResult =
+/** What one solver run came to: its best attempt, or why there was none. */
+type RunOutcome =
   | Outcome
   /** Your owner is driving your screen; it's theirs until they hand it back. */
   | { readonly outcome: 'ownerDriving' }
+  /** The solver ran but never solved (it stopped, or ran out of time). */
+  | { readonly outcome: 'solverFailed'; readonly exitCode: number };
+
+export type SolveCaptchaResult =
+  | RunOutcome
   /** Another solve holds your browser. */
   | { readonly outcome: 'busy' }
-  /** The solver ran but never solved (it stopped, or ran out of time). */
-  | { readonly outcome: 'solverFailed'; readonly exitCode: number }
   /** Your browser has no window or tab to look at. */
   | { readonly outcome: 'browserUnavailable' };
+
+/** What the harness keeps of a run's outcome: its kind, and how a solved page showed it. */
+const observedOf = (result: RunOutcome): Observed =>
+  result.outcome === 'solved'
+    ? { outcome: 'solved', evidence: result.evidence }
+    : { outcome: result.outcome };
 
 /** What to do next, for each outcome, with your owner's screen link when it's theirs to do. */
 export type Answer = SolveCaptchaResult & {
@@ -111,7 +121,7 @@ export const bestOutcome = (
   attempts.at(-1)?.outcome;
 
 /** One OpenCode run under the harness's solver run, its files in a directory of its own that is removed after. */
-const runSolver = (needs: Needs, runId: string): Promise<SolveCaptchaResult> =>
+const runSolver = (needs: Needs, runId: string): Promise<RunOutcome> =>
   needs.trace('captcha.opencode_run', async (span) => {
     span.set('captcha.run_id', runId);
     const { config } = needs.captcha;
@@ -210,14 +220,19 @@ export const solveCaptcha = (
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
       );
       if (run.outcome !== 'started') return await answer(run);
+      // A solver run that throws ends as a solver failure.
+      let observed: Observed = { outcome: 'solverFailed' };
       try {
-        return await answer(await runSolver(needs, run.runId));
+        const result = await runSolver(needs, run.runId);
+        observed = observedOf(result);
+        return await answer(result);
       } finally {
         // A failure to end it only delays the next run until the run expires.
         await needs.trace('captcha.end_run', async () =>
           endRun(
             { relay: await needs.relay(), fetch: needs.captcha.fetch },
-            run.runId
+            run.runId,
+            observed
           )
         );
       }

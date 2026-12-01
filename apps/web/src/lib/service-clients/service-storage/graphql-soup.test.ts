@@ -669,7 +669,8 @@ vi.mock('graphql-ws', () => ({
 vi.mock('../../queries/optimistic-resolvers', () => ({
   soupOptimisticResolvers: [],
 }));
-vi.mock('./graphql/generated/graphql', () => ({
+vi.mock('./graphql/generated/graphql', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./graphql/generated/graphql')>()),
   GroupSoupDocument: {},
   SoupDocument: {},
 }));
@@ -699,7 +700,8 @@ vi.mock('./graphql-soup-websocket', () => ({
     dispose: vi.fn(() => mocks.recordSubscriptionDisposal()),
   }),
 }));
-vi.mock('@urql/core', () => ({
+vi.mock('@urql/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@urql/core')>()),
   fetchExchange: { kind: 'fetch' },
   subscriptionExchange: () => ({ kind: 'subscription' }),
   createClient: (options: {

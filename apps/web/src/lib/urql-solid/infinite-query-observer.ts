@@ -6,15 +6,16 @@ import {
   type OperationContext,
   type OperationResult,
 } from '@urql/core';
+import { ResultAsync } from 'neverthrow';
+import { InfinitePageReads } from './infinite-page-reads';
+import { InfiniteSelection } from './infinite-selection';
 import type { UrqlObserver } from './observer';
 import { QueryObserver } from './query-observer';
-import {
-  createReactiveSelection,
-  type ReactiveSelection,
-} from './reactive-selection';
+import { lastSendOrder as latestSendOnPage } from './send-order';
 import type {
   UrqlInfiniteData,
   UrqlInfiniteQueryOptions,
+  UrqlInfiniteQueryRefetchOptions,
   UrqlInfiniteQueryResult,
   UrqlQueryOptions,
   UrqlQueryRefetchOptions,
@@ -65,24 +66,18 @@ type NextPageParamResult<PageParam> = {
   error: CombinedError | null;
 };
 
-type SelectionCache<PageData, PageParam, SelectedData> = {
-  pages: readonly PageData[];
-  pageParams: readonly PageParam[];
-  select: InfiniteOptions<
-    PageData,
-    AnyVariables,
-    PageParam,
-    SelectedData
-  >['select'];
-  previousData: SelectedData | undefined;
-  selection: ReactiveSelection<SelectedData>;
-};
+/** Waits for a promise to settle, whatever its outcome. */
+async function settled(promise: Promise<unknown>): Promise<void> {
+  await ResultAsync.fromPromise(promise, () => undefined);
+}
 
-function sameReferences<T>(left: readonly T[], right: readonly T[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((value, index) => Object.is(value, right[index]))
-  );
+/** Runs `next` once `pending` settles; `pending`'s failure stays its own. */
+async function afterSettled<T>(
+  pending: Promise<unknown>,
+  next: () => Promise<T>
+): Promise<T> {
+  await settled(pending);
+  return next();
 }
 
 function shallowEqualContext(
@@ -147,11 +142,19 @@ export class InfiniteQueryObserver<
     SelectedData
   >;
   private readonly result = new ObserverResult(() => this.getCurrentResult());
-  // Keep selector scopes across status-only emissions. Live field dependencies
-  // invalidate the selection even when its page references remain unchanged.
-  private selectionCache:
-    | SelectionCache<PageData, PageParam, SelectedData>
-    | undefined;
+  private readonly selection = new InfiniteSelection<
+    PageData,
+    PageParam,
+    SelectedData
+  >(
+    {
+      select: () => this.options.select,
+      previousData: () => this.state.previousData,
+    },
+    () => {
+      if (!this.destroyed) this.emit();
+    }
+  );
   private emissionBatchDepth = 0;
   private pendingEmission = false;
   private actionController = new AbortController();
@@ -162,6 +165,22 @@ export class InfiniteQueryObserver<
   private refetchPromise:
     | Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>>
     | undefined;
+  /** Whether the refetch in `refetchPromise` throws its failures. */
+  private refetchThrows = false;
+  /** The latest send of any page, one since removed included. */
+  private lastSendOrder = 0;
+  /** The page's latest send when the latest refetch started. */
+  private refetchFrom = 0;
+  /** Each pending `readSince`, judged again on every emission. */
+  private readonly pageReads = new InfinitePageReads(
+    this.pages,
+    () => this.state.refetching || this.state.fetchingNextPage,
+    () => this.destroyed
+  );
+  /** Pages fetched apart before they replace one; they send too. */
+  private readonly detachedPages = new Set<
+    Page<PageData, Variables, PageParam>
+  >();
 
   constructor(
     client: Client,
@@ -189,13 +208,14 @@ export class InfiniteQueryObserver<
     SelectedData
   > {
     const infiniteData = this.successfulPages();
-    const selection = this.deriveSelectedData(infiniteData);
+    const selection = this.selection.derive(infiniteData);
     const data = selection.data;
     let derivationError = selection.error;
 
     const pageResults = this.pages.map((page) =>
       page.observer.getCurrentResult()
     );
+    this.noteLatestSend();
     const pageError = pageResults.find((page) => page.error)?.error ?? null;
     const fetching = pageResults.some((page) => page.fetching);
     const stale = pageResults.some((page) => page.stale);
@@ -249,63 +269,12 @@ export class InfiniteQueryObserver<
       isFetchNextPageError:
         this.state.paginationError !== undefined ||
         this.failedNextPage !== undefined,
+      lastSendOrder: this.lastSendOrder,
+      refetchFrom: this.refetchFrom,
+      readSince: this.readSince,
       resetToInitialPage: this.resetToInitialPage,
       fetchNextPage: this.fetchNextPage,
       refetch: this.refetch,
-    };
-  }
-
-  private deriveSelectedData(
-    infiniteData: UrqlInfiniteData<PageData, PageParam>
-  ): { data: SelectedData | undefined; error: CombinedError | null } {
-    if (infiniteData.pages.length === 0) {
-      this.selectionCache?.selection.dispose();
-      this.selectionCache = undefined;
-      return { data: this.state.previousData, error: null };
-    }
-
-    const select = this.options.select;
-    const cached = this.selectionCache;
-    if (
-      cached !== undefined &&
-      cached.select === select &&
-      Object.is(cached.previousData, this.state.previousData) &&
-      sameReferences(cached.pages, infiniteData.pages) &&
-      sameReferences(cached.pageParams, infiniteData.pageParams)
-    ) {
-      const selected = cached.selection.current();
-      return {
-        ...selected,
-        data:
-          selected.error && selected.data === undefined
-            ? this.state.previousData
-            : selected.data,
-      };
-    }
-
-    cached?.selection.dispose();
-    const selection = createReactiveSelection(
-      () => (select ? select(infiniteData) : (infiniteData as SelectedData)),
-      () => {
-        if (!this.destroyed) this.emit();
-      }
-    );
-
-    this.selectionCache = {
-      pages: infiniteData.pages,
-      pageParams: infiniteData.pageParams,
-      select,
-      previousData: this.state.previousData,
-      selection,
-    };
-
-    const selected = selection.current();
-    return {
-      ...selected,
-      data:
-        selected.error && selected.data === undefined
-          ? this.state.previousData
-          : selected.data,
     };
   }
 
@@ -334,10 +303,11 @@ export class InfiniteQueryObserver<
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.selectionCache?.selection.dispose();
+    this.selection.dispose();
     this.cancelActions();
     this.destroyPages();
     this.result.clear();
+    this.pageReads.judgeAll();
   }
 
   readonly resetToInitialPage = (): void => {
@@ -349,6 +319,11 @@ export class InfiniteQueryObserver<
     this.emit();
   };
 
+  readonly readSince = (
+    order: number,
+    signal?: AbortSignal
+  ): Promise<'read' | 'unread'> => this.pageReads.readSince(order, signal);
+
   readonly fetchNextPage = (
     refetchOptions: UrqlQueryRefetchOptions = {}
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> => {
@@ -356,8 +331,11 @@ export class InfiniteQueryObserver<
 
     const signal = this.actionController.signal;
     const pendingRefetch = this.refetchPromise;
+    // A failed refetch belongs to whoever started it; this page still loads.
     const action = pendingRefetch
-      ? pendingRefetch.then(() => this.runFetchNextPage(refetchOptions, signal))
+      ? afterSettled(pendingRefetch, () =>
+          this.runFetchNextPage(refetchOptions, signal)
+        )
       : this.runFetchNextPage(refetchOptions, signal);
     const trackedAction = action.finally(() => {
       if (this.fetchNextPromise === trackedAction) {
@@ -370,15 +348,37 @@ export class InfiniteQueryObserver<
     return trackedAction;
   };
 
-  readonly refetch = (
-    refetchOptions: UrqlQueryRefetchOptions = {}
-  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> => {
-    if (this.refetchPromise) return this.refetchPromise;
+  readonly refetch = ({
+    fresh = false,
+    signal: caller,
+    ...refetchOptions
+  }: UrqlInfiniteQueryRefetchOptions = {}): Promise<
+    InfiniteResult<PageData, Variables, PageParam, SelectedData>
+  > => {
+    if (caller?.aborted) return Promise.resolve(this.actionResult());
+    const pending = this.refetchPromise;
+    // A caller that needs failures thrown never joins a refetch that keeps them.
+    const stricter =
+      refetchOptions.throwOnError === true && !this.refetchThrows;
+    if (pending && (fresh || stricter))
+      return this.refetchAfter(pending, refetchOptions, caller);
+    // One that keeps failures never inherits a strict refetch's rejection.
+    if (pending)
+      return this.refetchThrows && refetchOptions.throwOnError !== true
+        ? afterSettled(pending, async () => this.actionResult())
+        : pending;
 
-    const signal = this.actionController.signal;
     const pendingFetchNext = this.fetchNextPromise;
+    // A refetch other callers join must start whatever this caller stops
+    // waiting for, so one that can stop waits for Load More on its own.
+    if (pendingFetchNext && caller) {
+      return this.refetchAfter(pendingFetchNext, refetchOptions, caller);
+    }
+    const signal = this.actionController.signal;
     const action = pendingFetchNext
-      ? pendingFetchNext.then(() => this.runRefetch(refetchOptions, signal))
+      ? afterSettled(pendingFetchNext, () =>
+          this.runRefetch(refetchOptions, signal)
+        )
       : this.runRefetch(refetchOptions, signal);
     const trackedAction = action.finally(() => {
       if (this.refetchPromise === trackedAction) {
@@ -387,9 +387,43 @@ export class InfiniteQueryObserver<
     });
 
     this.refetchPromise = trackedAction;
+    this.refetchThrows = refetchOptions.throwOnError === true;
 
     return trackedAction;
   };
+
+  /** Keeps the latest send of the pages there are now, detached ones too. */
+  private noteLatestSend(): void {
+    for (const page of this.pages) this.noteSendOf(page);
+    for (const page of this.detachedPages) this.noteSendOf(page);
+  }
+
+  private noteSendOf(page: Page<PageData, Variables, PageParam>): void {
+    this.lastSendOrder = Math.max(
+      this.lastSendOrder,
+      page.observer.lastSendOrder() ?? 0
+    );
+  }
+
+  /**
+   * A refetch that starts after `pending` (a refetch, which may have read too
+   * early, or a Load More). Whatever cancels `pending` while it waits (a
+   * stop, a pagination reset) cancels it too: it then sends nothing, leaving
+   * the floor to the read a reader that resumes at once sends. So does
+   * `caller` aborting.
+   */
+  private async refetchAfter(
+    pending: Promise<unknown>,
+    refetchOptions: UrqlQueryRefetchOptions,
+    caller: AbortSignal | undefined
+  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
+    const signal = this.actionController.signal;
+    // Its outcome belongs to whoever started it.
+    await settled(pending);
+    if (signal.aborted) return this.actionResult();
+    // One started after `pending` settled is late enough to join.
+    return this.refetch({ ...refetchOptions, signal: caller });
+  }
 
   private applyOptions(
     options: InfiniteOptions<PageData, Variables, PageParam, SelectedData>,
@@ -401,7 +435,7 @@ export class InfiniteQueryObserver<
       this.options = options;
       this.client = client;
 
-      if (options.enabled === false) {
+      if (options.enabled === false || options.variables === undefined) {
         this.cancelActions();
         this.setState({ enabled: false });
 
@@ -473,10 +507,22 @@ export class InfiniteQueryObserver<
     };
   }
 
+  /**
+   * Pages are created only while enabled, and an enabled query always has
+   * variables; a disabled one has none to build.
+   */
+  private pageVariables(pageParam: PageParam, pageIndex: number): Variables {
+    const { variables } = this.options;
+    if (!variables) {
+      throw new Error('infinite query built a page while it had no variables');
+    }
+    return variables(pageParam, pageIndex);
+  }
+
   private createPage(
     pageParam: PageParam,
     pageIndex: number,
-    variables = this.options.variables(pageParam, pageIndex),
+    variables = this.pageVariables(pageParam, pageIndex),
     executeImmediately = true
   ): Page<PageData, Variables, PageParam> {
     const descriptor = { pageIndex, pageParam, variables };
@@ -498,7 +544,7 @@ export class InfiniteQueryObserver<
   private appendPage(
     pageParam: PageParam,
     pageIndex: number,
-    variables = this.options.variables(pageParam, pageIndex),
+    variables = this.pageVariables(pageParam, pageIndex),
     executeImmediately = true
   ): Page<PageData, Variables, PageParam> {
     const page = this.createPage(
@@ -515,6 +561,9 @@ export class InfiniteQueryObserver<
   }
 
   private destroyPage(page: Page<PageData, Variables, PageParam>): void {
+    // A page discarded before the next result keeps its send counted.
+    this.noteSendOf(page);
+    this.detachedPages.delete(page);
     page.unsubscribe();
     page.observer.destroy();
   }
@@ -643,11 +692,11 @@ export class InfiniteQueryObserver<
     this.setState({ fetchingNextPage: true });
     this.emit();
 
-    const page =
-      existing ??
-      this.appendPage(pageParam, this.pages.length, undefined, false);
-
+    // Building the page runs the caller's variables, which can throw; the
+    // finally below must still end fetchingNextPage.
+    let page = existing;
     try {
+      page ??= this.appendPage(pageParam, this.pages.length, undefined, false);
       await page.observer.refetch(refetchOptions);
 
       if (signal.aborted) return this.actionResult();
@@ -677,10 +726,11 @@ export class InfiniteQueryObserver<
     refetchOptions: UrqlQueryRefetchOptions,
     signal: AbortSignal
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
+    // A run cancelled before it starts sends nothing: it leaves the floor
+    // to the refetch that did start, perhaps one already out after it.
     if (signal.aborted || this.destroyed || !this.state.enabled) {
       return this.actionResult();
     }
-
     const targetPageCount = Math.max(1, this.pages.length);
 
     this.failedNextPage = undefined;
@@ -692,6 +742,14 @@ export class InfiniteQueryObserver<
     this.emit();
 
     try {
+      // A consumer can dispose or disable the query as it hears the
+      // refetch start: it then sends nothing.
+      if (signal.aborted || this.destroyed || !this.state.enabled) {
+        return this.actionResult();
+      }
+      // Every send of this run, the pages it reads again and their
+      // replacements, comes after this one.
+      this.refetchFrom = latestSendOnPage();
       if (this.pages.length === 0) {
         const firstPage = this.appendPage(
           this.options.initialPageParam,
@@ -775,13 +833,22 @@ export class InfiniteQueryObserver<
     signal: AbortSignal
   ): Promise<boolean> {
     const replacement = this.createPage(pageParam, pageIndex, undefined, false);
+    this.detachedPages.add(replacement);
     // A cancelled action releases the detached page at once, not when its
     // network result eventually lands.
     const abort = () => this.destroyPage(replacement);
     signal.addEventListener('abort', abort, { once: true });
     let replaced = false;
     try {
-      await replacement.observer.refetch(refetchOptions);
+      try {
+        await replacement.observer.refetch(refetchOptions);
+      } catch (cause) {
+        // A strict refetch throws before the result below is read; the
+        // detached page is destroyed, so the list keeps its error here.
+        if (!signal.aborted && !this.destroyed)
+          this.setState({ refetchError: toCombinedError(cause) });
+        throw cause;
+      }
       if (signal.aborted || this.destroyed) return false;
       const result = replacement.observer.getCurrentResult();
       if (result.data === undefined) {
@@ -789,6 +856,7 @@ export class InfiniteQueryObserver<
         return false;
       }
       const stale = this.pages[pageIndex];
+      this.detachedPages.delete(replacement);
       this.pages.splice(pageIndex, 1, replacement);
       if (stale) this.destroyPage(stale);
       replaced = true;
@@ -839,6 +907,7 @@ export class InfiniteQueryObserver<
   private emitNow(): void {
     this.currentResult = this.buildResult();
     this.result.notify();
+    this.pageReads.judgeAll();
   }
 }
 

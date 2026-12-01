@@ -52,6 +52,7 @@ import { useUniversalInputEnabled } from '../../universal-input/use-universal-in
 import { ItemDisplay } from '../CommandItem';
 import { searchIndexCategory } from '../category-search-filters';
 import { commandSearchResultKey } from '../contact-items';
+import { channelNameQuery } from '../core/channel-name-query';
 import {
   type EntitySearchCategory,
   useEntitySearch,
@@ -95,7 +96,19 @@ export function nameSearch(
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
   const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
-  return { query, category };
+  return channelNameSearch({ query, category });
+}
+
+/** `#name` searches Channels for the name from All or Channels, as Command-K
+ * does. */
+export function channelNameSearch(search: {
+  query: string;
+  category: EntitySearchCategory;
+}): { query: string; category: EntitySearchCategory } {
+  if (search.category !== 'all' && search.category !== 'channels')
+    return search;
+  const name = channelNameQuery(search.query);
+  return name === undefined ? search : { query: name, category: 'channels' };
 }
 
 function MobileNameResults(props: {
@@ -487,7 +500,10 @@ export function MobileSearchResults() {
   const names = createMemo(() =>
     typedSearch()
       ? nameSearch(parts())
-      : { query: session.query(), category: session.category() }
+      : channelNameSearch({
+          query: session.query(),
+          category: session.category(),
+        })
   );
   const operatorLookup = createSearchOperatorLookup(createTagOptions());
   const suggestions = createMobileSearchSuggestions(

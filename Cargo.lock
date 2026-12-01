@@ -741,6 +741,7 @@ dependencies = [
  "http-body-util",
  "image_generation",
  "import",
+ "import_clickup",
  "import_hubspot",
  "import_jira",
  "import_linear",
@@ -883,6 +884,7 @@ dependencies = [
  "http 1.4.0",
  "http-body-util",
  "jev",
+ "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
  "mcp_toolset",
@@ -901,9 +903,11 @@ dependencies = [
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "skills",
  "sqlx",
  "sse-stream",
+ "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -1354,6 +1358,7 @@ dependencies = [
  "hosted_runtimes",
  "image_generation",
  "import",
+ "import_clickup",
  "import_hubspot",
  "import_jira",
  "import_linear",
@@ -5485,8 +5490,10 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -9968,8 +9975,11 @@ dependencies = [
  "databases",
  "entity_access",
  "graphql_common",
+ "graphql_entity_mutation",
  "graphql_properties",
+ "graphql_soup",
  "macro_user_id",
+ "model-entity",
  "models_databases",
  "models_properties",
  "serde_json",
@@ -10032,6 +10042,7 @@ dependencies = [
  "macro_user_id",
  "model-entity",
  "models_permissions",
+ "rootcause",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -11637,6 +11648,7 @@ dependencies = [
  "connection_gateway_client",
  "connectors",
  "dateparser",
+ "feature_flags",
  "futures",
  "import_hubspot",
  "import_notion",
@@ -11665,6 +11677,24 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_clickup"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "lazy-regex",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
  "workspace-hack",
 ]
 
@@ -11755,7 +11785,9 @@ name = "import_tracker"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "connectors",
+ "futures",
  "http 1.4.0",
  "macro_user_id",
  "rootcause",
