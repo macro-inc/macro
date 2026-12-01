@@ -595,10 +595,10 @@ def main():
         if has_dir:
             if os.path.exists(os.path.join(ROOT, src, layer, "lib.rs")) and not root_file.endswith("mod.rs"):
                 raise SystemExit(f"{src}/{layer}/lib.rs exists; rename that module first")
-            # The layer's root file becomes its crate's lib.rs; moving it
-            # into the directory first moves both in one pair.
-            run("git", "mv", root_file, f"{src}/{layer}/lib.rs")
+            # The layer's root file becomes its crate's lib.rs in its own
+            # pair, so its relative paths are rewritten from where it was.
             pairs.append((f"{src}/{layer}", f"{D}/{part}/src"))
+            pairs.append((root_file, f"{D}/{part}/src/lib.rs"))
         else:
             pairs.append((root_file, f"{D}/{part}/src/lib.rs"))
     for it in extra_mods:
