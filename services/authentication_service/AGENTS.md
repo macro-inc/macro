@@ -357,6 +357,14 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   refuses any sign-in whose verified id_token lacks `xms_edov: true` (the
   email's domain verified by Microsoft), so FusionAuth creates or links no
   user on an unverified address.
+- `POST /logout` revokes the request's refresh token and ends every
+  FusionAuth SSO session the user has (`end_sso_sessions`), never their
+  other refresh tokens, so other devices stay signed in. The iOS sign-in
+  sheet shares Safari's cookies (`ephemeralSession: false` in
+  `native-auth.ts`), and the app cannot clear `fusionauth.sso` there; without
+  this the next sign-in reuses the old account. FusionAuth's
+  `/oauth2/logout` called from the server ends nothing: it needs the
+  browser's cookie.
 - A session code (`/session/login/{session_code}`, the native and dev-proxy
   SSO handoff) redeems once: `take_mobile_login_session` reads and deletes it
   in one Redis script, so concurrent redemptions yield one success. A failed

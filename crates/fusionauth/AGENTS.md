@@ -64,6 +64,10 @@ passwordless/password flows against the FusionAuth HTTP API.
   `auth_code_not_found`.
 - `DELETE /api/jwt/refresh` takes its token as a JSON body; a form body is
   refused with `[InvalidContentType]`.
+- An SSO session (the `fusionauth.sso` cookie) is a refresh token with no
+  `applicationId`. Revoking it by id (`end_sso_sessions`) makes the next
+  `/oauth2/authorize` ask for sign-in again, `idp_hint` included, and leaves
+  application refresh tokens working (checked against 1.69.4).
 - Calls to Google or Microsoft name the provider:
   `FusionAuthClientError::provider_transport("Google", e)`.
 - Link lookup and unlink map HTTP 400 `userId` / `[invalid]userId` errors to
