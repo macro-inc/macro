@@ -258,6 +258,8 @@ function computerPurchaseOffersQueryOptions(enabled: boolean) {
   return queryOptions({
     queryKey: computerKeys.purchaseOffers.queryKey,
     enabled,
+    // The card can change in Billing between two openings of Confirm.
+    staleTime: 0,
     queryFn: () => throwOnErr(computersClient.purchaseOffers),
     retry: retryComputerOffers,
   });

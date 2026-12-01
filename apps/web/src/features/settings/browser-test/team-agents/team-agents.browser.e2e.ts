@@ -922,71 +922,33 @@ test("an agent's row draws one letter however many words its name has", async ({
   await expect(row.locator('[data-slot="avatar"]').first()).toHaveText('A');
 });
 
-test('the inviter hears when the agent is ready: Message Ada, and Connect Claude plan, closable', async ({
+test("an agent's setup notification shows no toast: its DM says it", async ({
   page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
+}) => {
+  await scriptAuthService(page, 0, {
     agents: [ada('running')],
     computerConnected: true,
   });
-  await page
-    .context()
-    .route('https://claude.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' })
-    );
   await page.goto('/');
   await expect(page.locator('[data-member-kind="agent"]')).toContainText('Ada');
 
   await notify(page, 'ready');
-  await expect(page.getByText('Ada is ready')).toBeVisible();
-  await expect(page.getByText('Message Ada to get started.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Message Ada' })).toBeVisible();
-  await expect(
-    page
-      .getByLabel('Ada is ready')
-      .getByRole('button', { name: 'Connect Claude plan' })
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Try it' })).toHaveCount(0);
-  await screenshot(page, testInfo, 'ready-notification-admin');
-
-  // Connect Claude plan opens the sign-in on Ada's row, never blocking; the
-  // agent stays on Macro credits when it closes.
-  await page
-    .getByLabel('Ada is ready')
-    .getByRole('button', { name: 'Connect Claude plan' })
-    .click();
-  const signIn = page.getByRole('dialog');
-  await expect(
-    signIn.getByRole('heading', { name: 'Connect Ada to your Claude plan' })
-  ).toBeVisible();
-  await expect(
-    signIn.getByRole('link', { name: 'Open claude.ai' })
-  ).toHaveAttribute('href', /claude\.com/);
-  await screenshot(page, testInfo, 'connect-claude-from-notification');
-  expect(backend.claudeCalls).toContain('harness-ada claude-sign-in');
-  await signIn
-    .getByRole('button', { name: 'Keep using Macro credits' })
-    .click();
-  await expect(signIn).toBeHidden();
-  expect(backend.claudeCalls).not.toContain('harness-ada claude-sign-out');
-
-  // Message Ada opens the DM with the agent.
-  await notify(page, 'ready');
-  await page.getByRole('button', { name: 'Message Ada' }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.teamAgentsFixture.opened.map((content) => content.type)
-      )
-    )
-    .toContain('channel');
-  expect(
-    await page.evaluate(() =>
-      window.teamAgentsFixture.opened.find(
-        (content) => content.type === 'channel'
-      )
-    )
-  ).toEqual({ type: 'channel', id: `dm-${ADA}` });
+  await notify(page, 'failed');
+  // A plain computer's notice, sent after Ada's, still shows: once it is up,
+  // Ada's have been handled.
+  await page.evaluate(() =>
+    window.teamAgentsFixture.notify({
+      computerId: 'computer-workbench',
+      harnessId: null,
+      computerName: 'Workbench',
+      agent: null,
+      outcome: { kind: 'failed', failureReason: 'The host is full.' },
+    })
+  );
+  await expect(page.getByText('Workbench could not be set up')).toBeVisible();
+  await expect(page.locator('[data-macro-toast]')).toHaveCount(1);
+  await expect(page.getByText('Ada is ready')).toHaveCount(0);
+  await expect(page.getByText("Ada couldn't be set up")).toHaveCount(0);
 });
 
 test("an admin signs the agent's computer in to Claude from its row", async ({
@@ -1280,36 +1242,7 @@ test('an unreachable computer says so, and Try again starts the sign-in', async 
   ).toHaveLength(1);
 });
 
-test('a member hears the agent is ready, without Connect Claude plan', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-    viewerOwnsRuntimes: false,
-  });
-  await page.goto(`/?viewer=${encodeURIComponent(MEMBER)}`);
-  await expect(page.locator('[data-member-kind="agent"]')).toContainText('Ada');
-  // Members invite people; only admins and owners add agents.
-  await expect(
-    page.getByRole('button', { name: 'Invite Human' })
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Invite Agent' })).toHaveCount(
-    0
-  );
-
-  await notify(page, 'ready');
-  await expect(page.getByText('Ada is ready')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Message Ada' })).toBeVisible();
-  await expect(
-    page
-      .getByLabel('Ada is ready')
-      .getByRole('button', { name: 'Connect Claude plan' })
-  ).toHaveCount(0);
-  await screenshot(page, testInfo, 'ready-notification-member');
-});
-
-test('a failed setup notifies with Retry, which sets the same computer up again', async ({
+test("a failed setup's row offers Retry, which sets the same computer up again", async ({
   page,
 }, testInfo) => {
   const backend = await scriptAuthService(page, 50, {
@@ -1321,13 +1254,7 @@ test('a failed setup notifies with Retry, which sets the same computer up again'
   await expect(agentRow.getByRole('button', { name: 'Retry' })).toBeVisible();
   await screenshot(page, testInfo, 'members-failed-retry');
 
-  await notify(page, 'failed');
-  await expect(page.getByText("Ada couldn't be set up")).toBeVisible();
-  await screenshot(page, testInfo, 'failed-notification');
-  await page
-    .locator('[data-macro-toast]')
-    .getByRole('button', { name: 'Retry' })
-    .click();
+  await agentRow.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => backend.retries).toEqual(['computer-ada']);
   await expect(agentRow.getByRole('status')).toHaveText('Setting up', {
     timeout: 15_000,

@@ -1349,7 +1349,9 @@ export function Channel(props: ChannelProps) {
                           <TeamAgentDmBanner
                             channelId={props.channelId}
                             setupShown={
-                              messagesQuery.isSuccess && rowKeys().length === 0
+                              messagesQuery.isSuccess &&
+                              channelType() === ChannelTypeEnum.DirectMessage &&
+                              rowKeys().length === 0
                             }
                           />
                         </DebugSuspense>

@@ -8,6 +8,7 @@ const attributes = new Map<string, unknown>();
 vi.mock('@macro-inc/observability', () => {
   const span = {
     setAttr: (key: string, value: unknown) => attributes.set(key, value),
+    error: () => attributes.set('error', true),
   };
   return {
     Telemetry: {
@@ -41,14 +42,18 @@ function setUp(overrides: Partial<AgentCreatorCapabilities> = {}) {
     computer: (): ComputerSize | undefined => 'standard',
     computerKnown: () => true,
     create: vi.fn(async (_request: CreateTeamAgent) => ADA),
-    openAgent: vi.fn(async () => {}),
+    openAgent: vi.fn(async (_agent: TeamAgent) => true),
     openBilling: vi.fn(),
     saveDraft: vi.fn(),
     forgetDraft: vi.fn(),
     ...overrides,
   };
-  const creator = createRoot(() => createAgentCreator(capabilities));
-  return { creator, capabilities };
+  let dispose = () => {};
+  const creator = createRoot((disposeRoot) => {
+    dispose = disposeRoot;
+    return createAgentCreator(capabilities);
+  });
+  return { creator, capabilities, dispose };
 }
 
 beforeEach(() => attributes.clear());
@@ -154,5 +159,34 @@ describe('createAgentCreator', () => {
     const { creator } = setUp({ initial: { name: 'Ada', step: 'confirm' } });
     expect(creator.state.name).toBe('Ada');
     expect(creator.state.step).toBe('confirm');
+  });
+
+  it('offers to open the DM again when it did not open, without adding twice', async () => {
+    const openAgent = vi
+      .fn<(agent: TeamAgent) => Promise<boolean>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
+    const { creator } = setUp({ create, openAgent });
+    creator.setName('Ada');
+    creator.next();
+
+    await creator.add();
+    expect(creator.state.add).toEqual({ kind: 'added', agent: ADA });
+
+    await creator.add();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(openAgent).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets the draft when left, unless it left for Billing', () => {
+    const left = setUp();
+    left.dispose();
+    expect(left.capabilities.forgetDraft).toHaveBeenCalled();
+
+    const billing = setUp();
+    billing.creator.updateCard();
+    billing.dispose();
+    expect(billing.capabilities.forgetDraft).not.toHaveBeenCalled();
   });
 });

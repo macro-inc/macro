@@ -17,8 +17,8 @@ export type AgentCreatorCapabilities = {
   computerKnown: () => boolean;
   /** Adds the agent; rejects with the server's refusal. */
   create: (request: CreateTeamAgent, span: Span) => Promise<TeamAgent>;
-  /** Opens the new agent's DM in place of the creator. */
-  openAgent: (agent: TeamAgent) => Promise<void>;
+  /** Opens the new agent's DM in place of the creator; whether it opened. */
+  openAgent: (agent: TeamAgent) => Promise<boolean>;
   /** Opens Billing to update the card. */
   openBilling: () => void;
   /** Where to start: a draft put aside for Update card. */
@@ -52,8 +52,12 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
   });
   const [purchaseKey, setPurchaseKey] = createSignal(crypto.randomUUID());
   let disposed = false;
+  // Update card puts the draft aside for the next creator; any other way out
+  // forgets it.
+  let leftForBilling = false;
   onCleanup(() => {
     disposed = true;
+    if (!leftForBilling) capabilities.forgetDraft();
   });
 
   const draft = () => ({
@@ -93,15 +97,31 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
   const refuse = (span: Span, error: unknown) => {
     const refusal = addRefusal(error);
     span.setAttr('add.outcome', refusal.kind);
-    if (refusal.kind === 'refused') span.setAttr('add.refusal', refusal.reason);
+    if (refusal.kind === 'refused') {
+      span.setAttr('add.refusal', refusal.reason);
+      span.error(error);
+    }
     span.setAttr('add.observed', !disposed);
     if (disposed) return;
     if (refusal.kind === 'declined') setPurchaseKey(crypto.randomUUID());
     setState('add', refusal);
   };
 
+  /** Opens the agent's DM; on failure Add agent offers it again. */
+  const openAdded = async (agent: TeamAgent) => {
+    setState('add', { kind: 'adding' });
+    const opened = await capabilities.openAgent(agent);
+    if (!opened && !disposed) setState('add', { kind: 'added', agent });
+    return opened;
+  };
+
   const add = async () => {
-    if (state.add.kind === 'adding') return;
+    const current = state.add;
+    if (current.kind === 'adding') return;
+    if (current.kind === 'added') {
+      await openAdded(current.agent);
+      return;
+    }
     if (nameProblem()) {
       setState({ step: 'name', nameAsked: true });
       return;
@@ -128,17 +148,16 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
       span.setAttr('add.observed', !disposed);
       capabilities.forgetDraft();
       // The DM shows the agent being set up, and its hello once it is up.
-      if (!disposed) await capabilities.openAgent(agent);
+      if (disposed) return;
+      span.setAttr('add.dm_opened', await openAdded(agent));
     });
   };
 
   const updateCard = () => {
+    leftForBilling = true;
     capabilities.saveDraft({ name: state.name, step: state.step });
     capabilities.openBilling();
   };
-
-  /** Leaving the creator forgets what was typed. */
-  const discard = () => capabilities.forgetDraft();
 
   const busy = () => state.add.kind === 'adding';
 
@@ -151,7 +170,6 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     back,
     add,
     updateCard,
-    discard,
   };
 }
 

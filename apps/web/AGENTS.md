@@ -533,8 +533,7 @@ required name and initial, Confirm with one computer, prices and the card on
 file, Back and Update card keeping the name, a declined card and no room in
 place, then the new agent's DM with its setup panel and chip until it runs,
 a card declined after Add with Update card and Try again, and a failed setup
-with Retry; its row's ⋯ and removal, the ready and failed notifications (Message, Connect Claude plan for
-admins only, Retry), Connect Claude plan's one-screen sign-in with its
+with Retry; its row's ⋯ and removal, no toast for its setup notifications, Connect Claude plan's one-screen sign-in with its
 expired, rejected and unreachable states, its row's Claude sign-in and switch
 back to credits, and the DM status banner have a backend-free
 browser regression at desktop 1440 and phone 390 over a scripted auth

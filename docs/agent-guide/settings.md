@@ -343,21 +343,22 @@ agent's repository and applies from its next call; a failed save keeps the
 pick for retry.
 
 When the agent itself first reports online (not when its computer connects),
-its inviter (the team agent's `created_by`) gets the `computer_setup` notification with the agent's
-`agent { userId, name }`: "<name> is ready", in-app as a one-minute notice
-with **Message <name>** and, for owners and admins (who own the computer's runtime), **Connect
-Claude plan**. A failed first setup notifies "<name> couldn't be set up" with the
-reason and **Retry**. Clicking the notification opens the DM (ready) or
-**Team → Members** (failed). **Message <name>**, the notification, and the end
-of adding an agent all open the agent's real DM, created if it doesn't exist
-yet (`openTeamAgentDirectMessage`, `POST /channels/get_or_create_dm`), because
+its inviter (the team agent's `created_by`) gets the `computer_setup`
+notification with the agent's `agent { userId, name }`, and a failed first
+setup the same with the reason. Neither shows an in-app toast: the agent's DM
+already shows its setup, its hello and a failure's **Retry**. The
+notification still lists in the inbox; clicking it opens the DM (ready) or
+**Team → Members** (failed). The notification and the end of adding an agent
+open the agent's real DM, created if it doesn't exist yet
+(`openTeamAgentDirectMessage`, `POST /channels/get_or_create_dm`), because
 the agent says hi first; a person's DM would wait for the viewer's first
 message (see [Empty direct messages](channels.md#empty-direct-messages)). If it
-can't be opened, a "Couldn't open the conversation. Try again." toast says so.
+can't be opened, a "Couldn't open the conversation. Try again." toast says so,
+and the creator offers **Add agent** again to open it, without adding twice.
 The agent flow has no **Chat with <agent>**; that stays in
 the computer purchase flow. With `enable-macro-computers` on, **Connect
 <name> to your Claude plan** is the Claude sign-in for the agent's computer,
-opened from the notification or the row, never as a step of the invite. One
+opened from the agent's Members row, never as a step of the invite. One
 screen, two steps: **Open claude.ai** (a button with "Preparing the sign-in
 link…" until the computer has made the link, then the link; **Open again**
 once used), then the code field with **Complete sign-in**, which is primary
@@ -381,7 +382,7 @@ Connect Claude plan** (offered only while the computer is connected),
 **Claude: your plan · Switch to Macro credits** (a confirmation, then
 sign-out), or
 **Claude sign-in expired · Reconnect Claude plan**. The sign-in spans carry
-`claude.sign_in.entry` (`team_agent_row`, `notification`).
+`claude.sign_in.entry` (`team_agent_row`).
 
 A DM with an agent teammate that isn't running says so in its header (a
 short chip) and above the composer; messages still send. **Setting up** (also
@@ -412,10 +413,11 @@ computer's runtime (`team_agent_user_id` on `/harnesses`) never appears in
 Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). Connect Claude plan and the DM banner still read it
-from the full `/harnesses` list. On phones the dialog and
-confirmation are sheets and rows stay touch rows. Backend-free check (invite,
-Members row, notifications, Connect Claude plan and its failure states, and
-the DM banner):
+from the full `/harnesses` list. On phones the creator is a page under the
+header, the confirmations are sheets and rows stay touch rows. Backend-free
+check (the creator, the new agent's DM setup panel, Members row,
+notifications, Connect Claude plan and its failure states, and the DM
+banner):
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
 from `apps/web` (desktop 1440 and phone 390).
 

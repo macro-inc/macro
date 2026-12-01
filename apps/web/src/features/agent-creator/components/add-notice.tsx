@@ -48,6 +48,13 @@ export function AddNotice(props: {
         <Match when={props.state.kind === 'no_room'}>
           <FailureNotice>{t('agentCreator.noRoom')}</FailureNotice>
         </Match>
+        <Match when={props.state.kind === 'added' ? props.state : undefined}>
+          {(added) => (
+            <FailureNotice>
+              {t('agentCreator.addedNotOpened', { name: added().agent.name })}
+            </FailureNotice>
+          )}
+        </Match>
         <Match when={props.state.kind === 'no_computer'}>
           <FailureNotice>{t('agentCreator.noComputer')}</FailureNotice>
         </Match>

@@ -41,7 +41,7 @@ export function AgentCreatorView() {
         <Match when={canInvite() && teamId()} keyed>
           {(id) => <ProductionAgentCreator teamId={id} />}
         </Match>
-        <Match when={queryReadyGate(team) && !canInvite()}>
+        <Match when={queryReadyGate(team) && !isAdmin()}>
           <p class="mx-auto max-w-md px-5 py-10 text-sm text-ink-muted">
             {t('agentCreator.notAllowed')}
           </p>

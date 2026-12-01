@@ -1,3 +1,4 @@
+import type { TeamAgent } from '@service-auth/team-agents';
 import type { AddRefusal } from '../../settings/core/team-agent-add';
 
 /**
@@ -9,6 +10,8 @@ import type { AddRefusal } from '../../settings/core/team-agent-add';
  * - `no_room`: no computer can be set up right now; nothing was charged.
  * - `refused`: any other refusal, by reason.
  * - `no_computer`: no computer is on sale, so Add has nothing to buy.
+ * - `added`: the agent was added but its DM didn't open; Add agent opens it
+ *   again, never adding a second agent.
  */
 export type AddState =
   | { kind: 'editing' }
@@ -16,4 +19,5 @@ export type AddState =
   | { kind: 'declined' }
   | { kind: 'no_room' }
   | { kind: 'no_computer' }
+  | { kind: 'added'; agent: TeamAgent }
   | { kind: 'refused'; reason: AddRefusal };
