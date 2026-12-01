@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM entity_access\n                WHERE entity_id = $1\n                  AND entity_type = $2\n                  AND source_id = ANY($3)\n            ) AS \"has_grant!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "has_grant!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2a3ba12947c536819b1703b87eb593cf6ecc6f9d86fcebf31c5b3533fb675e71"
+}
