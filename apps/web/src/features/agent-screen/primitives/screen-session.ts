@@ -70,6 +70,12 @@ export type ScreenSessionOptions = {
    */
   accessKnown: Accessor<boolean>;
   /**
+   * The harness list, loaded, no longer has this computer: it was deleted.
+   * The session ends as `deleted` without minting a ticket, and drops a
+   * connection it has.
+   */
+  deleted?: Accessor<boolean>;
+  /**
    * This view takes over from another view of the same viewer that was
    * driving (a pop-out): once live, take the lease it left behind.
    */
@@ -373,6 +379,10 @@ export function createScreenSession(options: ScreenSessionOptions) {
 
   async function connect(attempt: number) {
     if (disposed || !element) return;
+    if (options.deleted?.()) {
+      showDeleted();
+      return;
+    }
     const current = ++generation;
     const target = element;
     forgetServer();
@@ -652,6 +662,26 @@ export function createScreenSession(options: ScreenSessionOptions) {
   };
   window.addEventListener('pagehide', handBackOnPageHide);
 
+  /**
+   * The computer is gone: nothing to connect to again. Ends what is open
+   * (the connection's outcome says why) and drops a connect in flight. When
+   * it never connected, the view's load flow carries the outcome instead.
+   */
+  function showDeleted() {
+    if (disposed) return;
+    if (store.status.kind === 'ended' && store.status.reason === 'deleted')
+      return;
+    generation += 1;
+    teardown();
+    if (!connectionSpan && firstConnect)
+      options.parentSpan?.().setAttr('computer.screen.outcome', 'deleted');
+    batch(() => {
+      setStore('server', undefined);
+      apply({ kind: 'show', status: { kind: 'ended', reason: 'deleted' } }, 0);
+    });
+    endConnectionSpan('deleted');
+  }
+
   function retry() {
     clearTimeout(retryTimer);
     pendingHandBack = undefined;
@@ -678,6 +708,15 @@ export function createScreenSession(options: ScreenSessionOptions) {
       (ready, wasReady) => {
         if (ready && !wasReady)
           fireAndForget(connect(0), 'agent-screen.connect');
+      }
+    )
+  );
+
+  createEffect(
+    on(
+      () => options.deleted?.() ?? false,
+      (deleted) => {
+        if (deleted) showDeleted();
       }
     )
   );

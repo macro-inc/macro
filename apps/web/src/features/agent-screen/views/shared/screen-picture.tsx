@@ -82,6 +82,7 @@ export function ScreenPicture(props: {
         agentName={props.model.agentName()}
         onTurnOn={props.model.turnOn()}
         onRetry={() => props.model.retry()}
+        onClose={props.model.close}
       />
       {props.children}
     </ScreenStage>

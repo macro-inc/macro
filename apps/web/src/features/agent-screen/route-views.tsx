@@ -2,7 +2,10 @@ import { t } from '@app/lib/i18n';
 import { useRouteParams } from '@app/lib/split-router';
 import { TraceFlow, useFlow, usePending } from '@app/observability/flow';
 import { agentScreenRoute } from '@app/routes/routes';
-import { useSplitDisplayName } from '@components/app/split-layout/layoutUtils';
+import {
+  useSplitDisplayName,
+  useSplitPanel,
+} from '@components/app/split-layout/layoutUtils';
 import { withAuth } from '@components/app/split-layout/split-router/app-route-shell';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
@@ -26,6 +29,7 @@ import {
   ScreenCapabilitiesProvider,
   useScreenCapabilities,
 } from './context/screen-context';
+import { harnessListing } from './core/harness-listing';
 import { createScreenInput } from './primitives/screen-input';
 import { createScreenSession } from './primitives/screen-session';
 import { cachedRecord } from './queries/cached-record';
@@ -49,6 +53,7 @@ function AgentScreenModelProvider(props: {
 }) {
   const capabilities = useScreenCapabilities();
   const currentUserId = useUserId();
+  const panel = useSplitPanel();
   const harnesses = useHarnessesQuery();
   const computers = useComputersQuery(() => true);
   const setPower = useSetComputerPowerMutation();
@@ -63,8 +68,20 @@ function AgentScreenModelProvider(props: {
   // list reports Manage as `owner` access for the team's owner and its admins
   // alike (crates/harnesses `ensure_may_manage`).
   const canDrive = () => harness()?.access === 'owner';
+
+  // A list cached before this view opened may predate a new computer: one
+  // that lacks it is asked again, and neither it nor a loading list shows the
+  // computer as deleted.
+  const openedAt = Date.now();
+  const listing = () => harnessListing(harnesses, props.harnessId, openedAt);
+  if (listing() === 'unknown' && !harnesses.isPending && !harnesses.isFetching)
+    fireAndForget(harnesses.refetch(), 'agent-screen.harnesses');
+
   // Until the list has loaded, nobody is known to manage: don't connect yet.
-  const accessKnown = () => !harnesses.isPending;
+  // Nor while it is asked again; if that fails, the ticket decides.
+  const accessKnown = () => listing() !== 'unknown';
+  const deleted = () => listing() === 'deleted';
+
   const agentName = () => agentScreenName(harness());
   useSplitDisplayName(agentName);
 
@@ -73,6 +90,7 @@ function AgentScreenModelProvider(props: {
     harnessId: props.harnessId,
     canDrive,
     accessKnown,
+    deleted,
     continueDriving: props.continueDriving,
     parentSpan: () => flow.span,
     transport: () => 'vnc',
@@ -152,6 +170,7 @@ function AgentScreenModelProvider(props: {
       }
       fireAndForget(viewAgain(), 'agent-screen.view-again');
     },
+    close: panel ? () => panel.handle.close() : undefined,
     turnOn: () =>
       canDrive() && computer()
         ? () => fireAndForget(turnOn(), 'agent-screen.turn-on')

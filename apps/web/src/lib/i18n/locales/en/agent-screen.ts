@@ -75,7 +75,7 @@ export default {
   endedStoppedTitle: 'You stopped watching',
   endedIdleTitle: 'Closed while this tab was hidden',
   endedRevokedTitle: 'You no longer have access to this screen',
-  endedNotFoundTitle: 'This computer no longer exists',
+  endedDeletedTitle: 'This computer was deleted',
   endedFailedTitle: 'Couldn’t connect to the screen',
   endedTooManyScreensTitle: 'Too many screens are open for this computer',
   endedTooManyScreensHint: 'Close one of them, then try again.',

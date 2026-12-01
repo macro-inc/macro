@@ -52,6 +52,15 @@ the harness list.
   socket, or a 429 ticket with `too_many_screens`) ends the view with "Too
   many screens are open for this computer" and **Try again**; it is not
   retried on its own.
+- A deleted computer (one a restored pane or `screen/<harnessId>` URL still
+  names) ends the view with "This computer was deleted" and **Close**, which
+  closes the pane. It shows when the harness list, fetched since the view
+  opened, no longer has the computer (no ticket is minted; a list still
+  loading, or cached from before, shows Connecting until it is fetched
+  again), when the list drops it while watching, and when a ticket comes back
+  404. It is not retried. Its trace carries `computer.screen.outcome`
+  `deleted` (on `view.agent_screen`, or on the connection it ended); a 404
+  ticket records `ticket_notFound` as before.
 - The ticket rate limit (a 429 with `too_many_tickets`, or with no code)
   shows "Reconnecting is paused for a minute", retries once after the
   minute, and if still limited ends with **Try again**.
