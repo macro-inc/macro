@@ -34,6 +34,13 @@
 //   while the channel stays paused. A rollout that stalls without pausing
 //   (updates in flight or waiting, none started, for hours) has no monitor
 //   yet: the channel span's counts are not span metrics today.
+// - `new computers have no image to be created from`, from
+//   agent-harness-service at startup, with
+//   `computers.default_channel_image_missing = true`: no release channel is
+//   the default, or the default has no image target, so every new computer
+//   not pinned to a channel with one is refused (each refusal also logs
+//   `computer needs an operator`). Fields: `reason`. Logged once per start,
+//   so the alert looks back a day.
 import * as datadog from '@pulumi/datadog';
 import { goalertWebhooks } from '../goalert';
 import { notify, RENOTIFY_MINUTES } from '../notify';
@@ -50,6 +57,28 @@ for (const environment of ['dev', 'prod'] as const) {
       message: `Release channel {{channel.name}} paused, so no teammate on it gets the release until it is unpaused. The log's reason names the computer that rolled back or is held, the batch over its downtime limit, or the release missing from the catalog.
 
 Fix the cause (for a held computer, its recovery hold), then run \`release-channel unpause {{channel.name}} --yes\`. See the teammate rollout section of docs/runbooks/firecracker-computers-rollout.md.
+
+${notify({ pages: environment === 'prod', environment })}`,
+      monitorThresholds: { critical: '0' },
+      tags: [env, 'service:agent-harness-service'],
+      priority: environment === 'prod' ? '2' : '3',
+      includeTags: true,
+      requireFullWindow: false,
+      renotifyInterval: RENOTIFY_MINUTES,
+      onMissingData: 'resolve',
+    },
+    { dependsOn: goalertWebhooks }
+  );
+
+  new datadog.Monitor(
+    `computers-default-channel-image-missing-${environment}`,
+    {
+      name: `[${environment.toUpperCase()}] Computers: new computers have no image to be created from`,
+      type: 'log alert',
+      query: `logs("service:agent-harness-service status:error @computers.default_channel_image_missing:true ${env}").index("*").rollup("count").last("1d") > 0`,
+      message: `The default release channel has no image target (or there is no default channel), so every new computer that is not pinned to a channel with one is refused and its team is told setup failed. The log's reason says which.
+
+Set one: \`release-channel set-image <channel> <x.y.z> --actor <you> --catalog-bucket <bucket> --yes\` for a released image (or \`create <channel> --major <n> --default\` first). See "Bootstrap and break-glass" in docs/runbooks/firecracker-computers-rollout.md.
 
 ${notify({ pages: environment === 'prod', environment })}`,
       monitorThresholds: { critical: '0' },
