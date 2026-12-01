@@ -104,6 +104,14 @@ check_contract() {
   [[ $(jq -r .templateContract "$work/contract.json") == "$template_contract" ]] || contract_changed
 }
 
+# The contract object exists (its create got 412): it must be readable and
+# match. Unlike the first check, an unreadable object is never "no contract".
+require_contract() {
+  read_object "$contract_key" "$work/contract.json" ||
+    { aws_error; fail "$contract_key exists but can't be read"; }
+  [[ $(jq -r .templateContract "$work/contract.json") == "$template_contract" ]] || contract_changed
+}
+
 # This runtime is already the newest release, $1: say why and stop.
 released_as() {
   echo "Teammate runtime $SOURCE_SHA is already the newest release of $major.$minor, $1 ($2); nothing to publish"
@@ -201,7 +209,7 @@ for ((claim = 0; claim < max_claims; claim++)); do
   make_record "$version"
   # The first release of a major pins its template contract, just before
   # the release itself, so a failed run pins nothing.
-  create_object "$contract_key" "$work/new-contract.json" || check_contract
+  create_object "$contract_key" "$work/new-contract.json" || require_contract
   if create_object "$(release_key "$version")" "$ARTIFACT_DIR/release.json"; then
     echo "Released teammate runtime $version from $SOURCE_SHA (SHA-256 $digest)"
     exit 0

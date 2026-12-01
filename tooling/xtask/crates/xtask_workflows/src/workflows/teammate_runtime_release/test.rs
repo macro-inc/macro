@@ -6,7 +6,7 @@
 //! would compress the same archive to other bytes), and `aws` keeps the
 //! bucket in a directory, answering 403 for a missing key (the deploy key
 //! can't list the bucket) and 412 to a conditional create of a key that
-//! exists. `STUB_RACE_FILE` makes the first create of a release key find
+//! exists (`STUB_GET_DENIED` refuses reads under a key prefix). `STUB_RACE_FILE` makes the first create of a release key find
 //! that record there, as if another run had just written it.
 
 use std::os::unix::fs::PermissionsExt;
@@ -146,6 +146,11 @@ done
 target="$STUB_BUCKET/$key"
 case "$operation" in
   get-object)
+    # STUB_GET_DENIED: a key prefix whose reads are refused, as for a key
+    # that exists but the deploy key may not read.
+    if [ -n "${STUB_GET_DENIED:-}" ] && [[ $key == "$STUB_GET_DENIED"* ]]; then
+      echo 'An error occurred (AccessDenied) when calling the GetObject operation: Forbidden' >&2; exit 254
+    fi
     [ -f "$target" ] || { echo 'An error occurred (AccessDenied) when calling the GetObject operation: Forbidden' >&2; exit 254; }
     cp "$target" "$out" ;;
   put-object)
@@ -751,6 +756,36 @@ fn a_commit_off_main_is_refused() {
     );
     assert_eq!(nix_calls(&fixture, "eval"), 0);
     assert!(releases(&fixture).is_empty());
+}
+
+#[test]
+fn an_unreadable_pinned_contract_is_never_taken_as_no_contract() {
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
+
+    // Another contract under major 0, while the pinned contract can't be
+    // read: the first check sees no contract, but its create finds one.
+    set_package_version(&fixture, "0.3.0");
+    set_template_dependencies(
+        &fixture,
+        r#"{"@macro-inc/teammate":"workspace:*","zod":"4"}"#,
+    );
+    let output = release_run(
+        &fixture,
+        LATER_SHA,
+        &[
+            ("STUB_DRV", LATER_DRV),
+            ("STUB_RUNTIME", "runtime-2"),
+            ("STUB_GET_DENIED", "agent-runtime-bundles/contracts/"),
+        ],
+    );
+    let printed = stdout(&output);
+    assert!(!output.status.success(), "{printed}");
+    assert!(
+        printed.contains("agent-runtime-bundles/contracts/0.json exists but can't be read"),
+        "{printed}"
+    );
+    assert_eq!(releases(&fixture), ["0.2.0.json"]);
 }
 
 #[test]
