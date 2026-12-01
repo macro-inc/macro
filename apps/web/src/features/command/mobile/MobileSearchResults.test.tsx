@@ -1,3 +1,4 @@
+import { searchQueryParts } from '@app/features/next-soup/core/search-operators';
 import type { EntryState } from '@components/app/split-layout/layoutManager';
 import type {
   EntityItem,
@@ -19,7 +20,7 @@ import { type Accessor, createSignal, onMount, Show } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mergeCommandPeople } from '../contact-items';
 import { MobileSearchInput } from './MobileSearchInput';
-import { MobileSearchResults } from './MobileSearchResults';
+import { MobileSearchResults, nameSearch } from './MobileSearchResults';
 import { SearchState } from './mobileSearchState';
 
 const mocks = vi.hoisted(() => ({
@@ -1081,6 +1082,16 @@ it('picks a category with its pills and searches the words as typed without type
   expect(mocks.fullText).not.toHaveBeenCalled();
 });
 
+it('searches Channels for #name from the All pill without typed search', () => {
+  mocks.typedSearch = false;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('#battle');
+  expect(mocks.entitySearch.at(-1)).toEqual({
+    query: 'battle',
+    category: 'channels',
+  });
+});
+
 it('searches full text the new way when typed search turns on', () => {
   const [typed, setTyped] = createSignal(false);
   mocks.typedSearchFlag = typed;
@@ -1410,4 +1421,15 @@ it('restores its own session over what the opener picked', () => {
   ));
   expect(SearchState.query()).toBe('teo');
   expect(SearchState.session().bindings()).toEqual([]);
+});
+
+it('searches Channels for a name written as #name', () => {
+  expect(nameSearch(searchQueryParts('#battle', []))).toEqual({
+    query: 'battle',
+    category: 'channels',
+  });
+  expect(nameSearch(searchQueryParts('battle', []))).toEqual({
+    query: 'battle',
+    category: 'all',
+  });
 });

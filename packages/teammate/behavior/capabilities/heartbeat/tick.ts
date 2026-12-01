@@ -137,8 +137,8 @@ export type Beat = {
   readonly prune: () => Promise<unknown>;
   /** Cards for the people the snapshot names, or empty. */
   readonly people: (snapshot: string) => Promise<string>;
-  /** The tick's standing request. */
-  readonly request: string;
+  /** The tick's standing request, for this snapshot. */
+  readonly request: (snapshot: string) => string;
   readonly wake: (prompt: string) => Promise<Woke>;
   readonly log: (entry: object) => Promise<void>;
 };
@@ -189,7 +189,7 @@ export const beat = async (deps: Beat): Promise<Beaten> => {
   const previous = (await deps.last.read())?.trimEnd() ?? '';
   await deps.last.write(`${snapshot}\n`);
   const prompt = tickPrompt({
-    request: deps.request,
+    request: deps.request(snapshot),
     people: await deps.people(snapshot).catch(() => ''),
     reason,
     snapshot,

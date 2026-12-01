@@ -1,31 +1,39 @@
-import { useCanUseCrm } from '@app/features/crm/can-use-crm';
+import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
 import {
   buildStartDateDefaultProperty,
-  buildTaskCrmDefaultProperties,
   buildTaskProjectDefaultProperty,
 } from '@entity/extractors-property';
-import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import type { Accessor } from 'solid-js';
 
-/** Companies and Contacts lead a task's list rows, so setting one doesn't move its row. */
-export const TASK_CRM_PROPERTY_ORDER: readonly string[] = [
-  SYSTEM_PROPERTY_IDS.COMPANIES,
-  SYSTEM_PROPERTY_IDS.CONTACTS,
-];
+export type TaskPanelRows = {
+  /**
+   * The rows a task's Properties panel shows before they hold a value: Project,
+   * Start Date when start dates are on, and Companies and Contacts for people
+   * who can use CRM, the audience of the composer's Customer / Contact pill.
+   */
+  defaults: Accessor<Property[]>;
+  /** Companies and Contacts, set or not, for people who can't use CRM. */
+  hiddenDefinitionIds: Accessor<readonly string[]>;
+  /** Add property offers neither the rows above nor the ones left out. */
+  addPropertyHiddenDefinitionIds: Accessor<string[]>;
+};
 
-/**
- * The rows a task's Properties panel shows before they hold a value: Project,
- * Start Date when start dates are on, and Companies and Contacts for people
- * who can use CRM, the audience of the composer's Customer / Contact pill.
- */
-export function useTaskDefaultProperties(
+export function useTaskPanelRows(
   withStartDate: Accessor<boolean>
-): Accessor<Property[]> {
-  const canUseCrm = useCanUseCrm();
-  return () => [
+): TaskPanelRows {
+  const crmRecordRows = useCrmRecordRows();
+  const defaults = () => [
     buildTaskProjectDefaultProperty(),
     ...(withStartDate() ? [buildStartDateDefaultProperty()] : []),
-    ...(canUseCrm() ? buildTaskCrmDefaultProperties() : []),
+    ...crmRecordRows.defaults(),
   ];
+  return {
+    defaults,
+    hiddenDefinitionIds: crmRecordRows.hiddenDefinitionIds,
+    addPropertyHiddenDefinitionIds: () => [
+      ...defaults().map((property) => property.propertyDefinitionId),
+      ...crmRecordRows.hiddenDefinitionIds(),
+    ],
+  };
 }

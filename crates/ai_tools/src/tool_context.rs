@@ -2125,9 +2125,10 @@ impl ToolEntityCreator {
 fn imported_entity_type(source: import::domain::models::ImportSource) -> model_entity::EntityType {
     use import::domain::models::ImportSource;
     match source {
-        ImportSource::Linear | ImportSource::Jira | ImportSource::Notion => {
-            model_entity::EntityType::Document
-        }
+        ImportSource::Linear
+        | ImportSource::Jira
+        | ImportSource::Clickup
+        | ImportSource::Notion => model_entity::EntityType::Document,
         ImportSource::Slack => model_entity::EntityType::Channel,
         ImportSource::Hubspot => model_entity::EntityType::CrmCompany,
     }

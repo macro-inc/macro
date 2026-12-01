@@ -92,6 +92,14 @@ fn start_error(
                 refusal.describe(source)
             ))
         }
+        // Refused before anything about the plan changed: the import is not
+        // rolled out to this user. The item goes back to pending.
+        import::domain::ports::ImportError::NotRolledOut(source) => {
+            CodeModeError::NotApprovable(format!(
+                "The import was not started: the {label} import is in early access and not turned on for this account yet. Nothing was imported; tell the user plainly and do not retry.",
+                label = source.label()
+            ))
+        }
         // Failed before anything about the plan changed: approving again is
         // safe. Said from the failure's kind; the detail stays in the trace.
         import::domain::ports::ImportError::NotStarted(error) => {

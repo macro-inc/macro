@@ -116,11 +116,14 @@ function matchesTab(
     .exhaustive(() => false);
 }
 
-// Cached query meta outlives the view; build the gate at module scope over the
-// plain tab value so it cannot retain this hook's scope.
-function homeTabInsertFilter(tab: HomeTab): SoupApiItemFilter {
-  return (item) => soupItemMatchesHomeTab(item, tab);
-}
+// Cached query meta outlives the view; build the gates at module scope over
+// the plain tab value so they cannot retain this hook's scope. One per tab:
+// the query's options rerun on every change, and a new gate each time makes
+// the list check its inserted rows again.
+const HOME_TAB_INSERT_FILTERS: Record<HomeTab, SoupApiItemFilter> = {
+  signal: (item) => soupItemMatchesHomeTab(item, 'signal'),
+  noise: (item) => soupItemMatchesHomeTab(item, 'noise'),
+};
 
 /** Shared feed membership for the Home list and its sidebar unread indicator. */
 export function useHomeEntitiesQuery(
@@ -166,7 +169,7 @@ export function useHomeEntitiesQuery(
       enabled: requested() && Boolean(userId()),
       showSupportedForeignEntities: foreignEntities().enabled,
       meta: {
-        insertFilter: homeTabInsertFilter(tab),
+        insertFilter: HOME_TAB_INSERT_FILTERS[tab],
       },
     };
   });

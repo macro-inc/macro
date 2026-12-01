@@ -210,6 +210,7 @@ fn upgrade_reports_the_previous_version_once() {
         Initialized {
             format_migrated: false,
             storage_upgraded_from: Some(11),
+            attachment_facts: None,
         }
     );
     assert_eq!(open(), Initialized::default(), "nothing is left to upgrade");
@@ -275,7 +276,7 @@ fn versions_without_a_chain_and_failing_steps_still_reset() {
             let database = TursoMemoryDatabase::new(format!("no-chain-{name}.db"));
             let mut storage = database.open("scope").unwrap();
             populate(&mut storage).await;
-            raw_execute(&storage, sql, Vec::new());
+            raw_execute(&storage, &sql.to_owned(), Vec::new());
             let before = table_rows(&storage.connection());
             storage.try_close().unwrap();
             expect_reset_reason(database.open("scope"), PhysicalResetReason::Compatibility);

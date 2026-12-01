@@ -778,8 +778,9 @@ behind them share nothing. The bot never asks whether to share; it calls `ShareW
 share an existing item. Private and confidential calendar events stay unshared, and a
 calendar event can only be shared by someone who holds it on their own calendar.
 The bot's prompt carries the current date and time in the mentioning user's
-own time zone (their primary calendar's), so it resolves relative times ("tomorrow at 4",
-"EOD") without asking; when no calendar is connected the prompt falls back to UTC and the
+own time zone (the default time zone they set, else their primary
+calendar's; see `calendar_events`' `CalendarOccurrenceService::time_zone`), so it resolves relative times ("tomorrow at 4",
+"EOD") without asking; when neither names a zone the prompt falls back to UTC and the
 bot asks before scheduling a specific clock time. Within the rollout, `@Macro` — plus
 `@cursor` / `@codex` when available — opens
 an agent session; follow-up
@@ -988,11 +989,15 @@ thread past the chat's right edge.
 ## Find in a channel
 
 `Cmd+F` in a channel (its message list or composer) opens the find bar at the
-top right of the messages. Its field is the Search field's editor
+top right of the messages. **Find in channel** in the channel's menu opens it
+too: the title menu's `...` dropdown on desktop, the title sheet on touch
+(tap the name), and the channel block's file menu. From another tab it
+switches to Messages first (`useChannelFind`, `ChannelSurface`). On touch the
+menu is the only way in: touch attaches no hotkeys (`useHotKeyRoot`), even
+with a hardware keyboard. Its field is the Search field's editor
 (`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
-channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do beside
-`type:channel` in the Search view, so `from:me` and `from:<address>` are drawn
-as operators, and the only rows offered are `from:`, `me` and people, and
+channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do in the
+Search view, so `from:me` and `from:<address>` are drawn as operators, and the only rows offered are `from:`, `me` and people, and
 `From <person>` for a word of three letters or more that starts someone's
 name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
@@ -1479,11 +1484,19 @@ compensate for that movement and retain pointer capture until release or cancell
 Section membership comes from the server's complete visible channel-ID lists.
 The sidebar shows available channel rows immediately. One shared by-ID query
 per batch supplies cached channel data and fetches only missing records using
-Soup's generic explicit-entity hydration. Channel batching and unread refreshes
-stay in the channel query layer; the sidebar does not coordinate separate cache
-and network queries. Reading a channel notification retains already-resolved
-section members while their unread state refreshes. Only unresolved members show
-loading feedback, and changing membership or accounts starts a fresh lookup.
+Soup's generic explicit-entity hydration. When the cache has not answered after
+one second of visible time (an owner handoff, a slow start), the batch reads
+all of its records from the server instead. Those rows show, also through owner
+handoffs, until the cache answers; the cache's answer then replaces them whole,
+so the batch never shows a mix of the two. A channel that answer has no row for
+leaves the batch until the cache has read it from the server, and a row the
+server had newer shows the cache's copy until the cache hears of the change. A
+cache that fails or cannot be reached keeps the server's rows. Channel batching
+and unread refreshes stay in the channel query layer; the sidebar does not
+coordinate separate cache and network queries. Reading a channel notification
+retains already-resolved section members while their unread state refreshes.
+Only unresolved members show loading feedback, and changing membership or
+accounts starts a fresh lookup.
 Each expanded section appends skeleton rows while its remaining channels load,
 using the same row indentation and icon/text columns as loaded channels.
 A failed fetch keeps available rows and replaces that section's loading feedback

@@ -23,6 +23,7 @@ import type { Shell } from '../../context/shell.ts';
 import type { State } from '../../context/state.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import { givenName, known, unknown } from '../identity/prompt.ts';
 import placedText from './placed.md' with { type: 'text' };
 import placedAsker from './placed-asker.md' with { type: 'text' };
 import rulesText from './rules.md' with { type: 'text' };
@@ -135,12 +136,12 @@ export const systemAppend = (
 ): string =>
   [
     rules(persona),
-    ...(identity === undefined || identity === ''
-      ? []
-      : [`# Who you are\n\n${identity}`]),
-    ...(charter === undefined || charter === ''
-      ? []
-      : [`# Your charter (AGENT.md)\n\n${charter}`]),
+    // An agent that hasn't learned who it is hears so on a call too.
+    identity === undefined || identity === ''
+      ? unknown(givenName(persona.name))
+      : known(identity),
+    // The composed charter carries its own heading.
+    ...(charter === undefined || charter === '' ? [] : [charter]),
   ].join('\n\n');
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -682,9 +683,10 @@ export const claudeBrain = (
           permissionMode: 'bypassPermissions',
           allowDangerouslySkipPermissions: true,
           includePartialMessages: true,
-          // Project only: user settings load MCP servers and plugins a call
-          // doesn't need, and they make the warm-up seconds slower.
-          settingSources: ['project'],
+          // None, as a wake: user settings load MCP servers and plugins a
+          // call doesn't need, and the project's CLAUDE.md is a guide for
+          // people working on the agent, not for the agent on a call.
+          settingSources: [],
           // Identical for every call (no call id), so its prompt cache carries
           // across calls; this call's briefing goes in the first message instead.
           systemPrompt: {

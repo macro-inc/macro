@@ -10,7 +10,9 @@ use models_grouping::{GroupByField, GroupingConfig};
 /// Caller-defined property date-range inputs.
 mod date_ranges;
 use date_ranges::GraphqlPropertyBucketing;
-use models_pagination::{Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod};
+use models_pagination::{
+    Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod, TouchedByMe,
+};
 use soup::domain::models::{
     DynamicSort, GroupedSortRequest, SoupQuery, SoupRequest, SoupSortDirection, SoupType,
 };
@@ -392,6 +394,9 @@ impl SoupContinuationInput {
             SoupContinuationCursor::Notified(cursor) => {
                 (cursor.limit, SoupQuery::new_cursor_notified(cursor))
             }
+            SoupContinuationCursor::Touched(cursor) => {
+                (cursor.limit, SoupQuery::new_cursor_touched(cursor))
+            }
         };
         let limit = u16::try_from(limit).unwrap_or(500).min(500);
 
@@ -418,7 +423,10 @@ pub(crate) fn decode_simple_cursor(
     .map_err(|err| async_graphql::Error::new(format!("invalid cursor: {err}")))
 }
 
-/// Decode ordinary timestamp, notification, and property position cursors.
+/// Decode ordinary timestamp, notification, touched, and property position cursors.
+/// Simple must stay before Property: a timestamp property position would also
+/// decode as a simple cursor. Notified (`"notified_at"`) and touched (`null`)
+/// sort markers decode only as their own kind.
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum SoupContinuationCursor {
@@ -426,13 +434,16 @@ enum SoupContinuationCursor {
     Simple(CursorWithValAndFilter<Uuid, SimpleSortMethod, EntityFilterAst>),
     /// A notification continuation, including channel-thread string identifiers.
     Notified(CursorWithValAndFilter<String, NotifiedAt, EntityFilterAst>),
+    /// A touched-by-me continuation; entity ids stay raw strings, as the keyset
+    /// compares them byte-for-byte.
+    Touched(CursorWithValAndFilter<String, TouchedByMe, EntityFilterAst>),
     /// Selected-property position through the ordinary query.
     Property(CursorWithValAndFilter<Uuid, DynamicSort, EntityFilterAst>),
 }
 
 /// Convert the optional GraphQL sort direction into the domain representation.
-/// Notified pages are keyset-ordered newest first, so ascending is rejected
-/// rather than silently ignored.
+/// Notified and touched pages are keyset-ordered newest first, so ascending is
+/// rejected rather than silently ignored.
 fn sort_direction(
     cursor: &SoupQuery<EntityFilterAst>,
     direction: Option<GraphqlSortDirection>,
@@ -440,10 +451,20 @@ fn sort_direction(
     let direction = direction
         .map(GraphqlSortDirection::into_model)
         .unwrap_or_default();
-    if direction == SoupSortDirection::Asc && matches!(cursor, SoupQuery::Notified(_)) {
-        return Err(async_graphql::Error::new(
-            "sortDirection ASC is not supported with NOTIFIED_AT",
-        ));
+    if direction == SoupSortDirection::Asc {
+        match cursor {
+            SoupQuery::Notified(_) => {
+                return Err(async_graphql::Error::new(
+                    "sortDirection ASC is not supported with NOTIFIED_AT",
+                ));
+            }
+            SoupQuery::Touched(_) => {
+                return Err(async_graphql::Error::new(
+                    "sortDirection ASC is not supported with TOUCHED_BY_ME",
+                ));
+            }
+            SoupQuery::Simple(_) | SoupQuery::Frecency(_) | SoupQuery::Property(_) => {}
+        }
     }
     Ok(direction)
 }
@@ -466,6 +487,8 @@ fn preview_view_str(view: GraphqlEmailView) -> &'static str {
         GraphqlEmailView::Starred => "starred",
         GraphqlEmailView::Important => "important",
         GraphqlEmailView::Other => "other",
+        GraphqlEmailView::Spam => "spam",
+        GraphqlEmailView::Trash => "trash",
     }
 }
 
@@ -505,16 +528,23 @@ pub(crate) fn simple_sort_model(
                 "NOTIFIED_AT is only supported by soup",
             ));
         }
+        GraphqlSimpleSortMethod::TouchedByMe => {
+            return Err(async_graphql::Error::new(
+                "TOUCHED_BY_ME is only supported by soup",
+            ));
+        }
     })
 }
 
-/// Build an ordinary timestamp or notification query.
+/// Build an ordinary timestamp, notification, or touched query.
 fn sort_query<T>(
     method: GraphqlSimpleSortMethod,
     filters: T,
 ) -> async_graphql::Result<SoupQuery<T>> {
-    if matches!(method, GraphqlSimpleSortMethod::NotifiedAt) {
-        return Ok(SoupQuery::new_sort_notified(filters));
+    match method {
+        GraphqlSimpleSortMethod::NotifiedAt => return Ok(SoupQuery::new_sort_notified(filters)),
+        GraphqlSimpleSortMethod::TouchedByMe => return Ok(SoupQuery::new_sort_touched(filters)),
+        _ => {}
     }
     Ok(SoupQuery::new_sort_simple(
         simple_sort_model(method)?,

@@ -10,9 +10,9 @@ use std::{
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-        ChannelRoleResult, CrmEntityAccess, Entity, EntityAccessAuth, EntityAccessReceipt,
-        EntityAudience, EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
-        ViewAccessLevel,
+        ChannelRoleResult, CheckFailure, CrmEntityAccess, Entity, EntityAccessAuth,
+        EntityAccessReceipt, EntityAudience, EntityPermission, EntityType, RequiredPermission,
+        TeamRole, UserTeamInfo, ViewAccessLevel,
     },
     ports::{
         AccessRepository, AccessibleDatabases, AccessibleForms, AccessiblePipelines,
@@ -26,7 +26,6 @@ use macro_user_id::{
 use tracing::Level;
 use uuid::Uuid;
 
-const MAX_CONCURRENT_BATCH_ACCESS_CHECKS: usize = 8;
 /// Entities a batch looks up one at a time at once, as the GraphQL permission
 /// loader did before batches settled documents and owned threads.
 const MAX_CONCURRENT_PERMISSION_LOOKUPS: usize = 16;
@@ -613,7 +612,7 @@ where
     async fn generate_email_thread_view_access_receipts(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
-        user_org_id: Option<i64>,
+        _user_org_id: Option<i64>,
         thread_ids: &[String],
     ) -> HashMap<String, Result<EntityAccessReceipt<ViewAccessLevel>, AccessError>> {
         let mut receipts = HashMap::with_capacity(thread_ids.len());
@@ -631,68 +630,64 @@ where
             }
         }
 
-        let owned_ids = match self
-            .repo
-            .get_owned_email_thread_ids(
-                &valid_ids.iter().map(|(_, id)| *id).collect::<Vec<_>>(),
-                user_id,
-            )
-            .await
-        {
-            Ok(ids) => ids.into_iter().collect::<std::collections::HashSet<_>>(),
+        let ids = valid_ids.iter().map(|(_, id)| *id).collect::<Vec<_>>();
+        let access = match self.repo.get_threads_access(&ids, user_id).await {
+            Ok(access) => access,
             Err(error) => {
-                tracing::error!(?error, "bulk email thread ownership check failed");
+                tracing::error!(
+                    failed_count = valid_ids.len(),
+                    ?error,
+                    "bulk email thread access check failed"
+                );
+                // An outage stays retryable for every thread, as it is for one.
+                let failure = match error {
+                    AccessError::Unavailable(_) => CheckFailure::Unavailable,
+                    _ => CheckFailure::Internal,
+                };
                 for (thread_id, _) in valid_ids {
                     receipts.insert(
                         thread_id,
-                        Err(AccessError::internal(
-                            "bulk email thread ownership check failed",
-                        )),
+                        Err(failure.into_error("bulk email thread access check failed")),
                     );
                 }
                 return receipts;
             }
         };
-
-        let mut remaining = Vec::new();
-        for (thread_id, id) in valid_ids {
-            if owned_ids.contains(&id) {
-                receipts.insert(
-                    thread_id.clone(),
-                    Ok(EntityAccessReceipt {
-                        auth: EntityAccessAuth::Authenticated(MacroUserIdStr(
-                            user_id.clone().into_owned(),
-                        )),
-                        entity: Entity {
-                            entity_id: thread_id,
-                            entity_type: EntityType::EmailThread,
-                        },
-                        entity_permission: EntityPermission::AccessLevel {
-                            access_level: AccessLevel::Owner,
-                        },
-                        _marker: PhantomData,
-                    }),
-                );
-            } else {
-                remaining.push(thread_id);
-            }
+        if !access.failed.is_empty() {
+            tracing::error!(
+                failed_count = access.failed.len(),
+                "email thread access check failed for part of the batch"
+            );
         }
 
-        let fallback = stream::iter(remaining.into_iter().map(|thread_id| async move {
-            let result = self
-                .generate_entity_access_receipt::<ViewAccessLevel>(
-                    user_id,
-                    user_org_id,
-                    &thread_id,
-                    EntityType::EmailThread,
-                )
-                .await;
-            (thread_id, result)
-        }))
-        .buffer_unordered(MAX_CONCURRENT_BATCH_ACCESS_CHECKS)
-        .collect::<Vec<_>>()
-        .await;
-        receipts.extend(fallback);
+        // The permission check the single-thread path makes: no level, or one
+        // below View, is a refusal. A thread whose check failed is refused too.
+        for (thread_id, id) in valid_ids {
+            if let Some(failure) = access.failed.get(&id) {
+                receipts.insert(
+                    thread_id,
+                    Err(failure.into_error("email thread access check failed")),
+                );
+                continue;
+            }
+            let receipt = access
+                .levels
+                .get(&id)
+                .ok_or(AccessError::Unauthorized)
+                .and_then(|level| {
+                    EntityAccessReceipt::try_new_authenticated_user(
+                        MacroUserIdStr(user_id.clone().into_owned()),
+                        Entity {
+                            entity_id: thread_id.clone(),
+                            entity_type: EntityType::EmailThread,
+                        },
+                        EntityPermission::AccessLevel {
+                            access_level: *level,
+                        },
+                    )
+                });
+            receipts.insert(thread_id, receipt);
+        }
         receipts
     }
 
@@ -1082,6 +1077,31 @@ where
     }
 
     #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
+    async fn get_call_list_viewers(
+        &self,
+        call_id: &Uuid,
+        channel_id: Option<Uuid>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        if channel_id.is_none() {
+            return self
+                .repo
+                .get_direct_entity_users(call_id, EntityType::Call)
+                .await;
+        }
+
+        // A share edit or deletion needs current grants, including team and
+        // direct viewers who need not belong to the call's channel.
+        let audiences = self
+            .repo
+            .get_entity_grant_audiences(std::slice::from_ref(call_id), EntityType::Call)
+            .await?;
+        Ok(audiences
+            .into_iter()
+            .flat_map(|audience| audience.users)
+            .collect())
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
     async fn get_call_channel(
         &self,
         call_id: &Uuid,
@@ -1184,6 +1204,25 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
         entity_type: EntityType,
         entity_ids: &[&str],
     ) -> Result<Vec<EntityAudience>, AccessError> {
+        if entity_type == EntityType::Call {
+            let mut audiences = Vec::with_capacity(entity_ids.len());
+            for entity_id in entity_ids {
+                let Ok(call_id) = Uuid::parse_str(entity_id) else {
+                    continue;
+                };
+                let Some(call) = self.repo.get_call_channel(&call_id).await? else {
+                    continue;
+                };
+                let users = self
+                    .get_call_list_viewers(&call_id, call.channel_id)
+                    .await?;
+                audiences.push(EntityAudience {
+                    entity_ids: vec![entity_id.to_string()],
+                    users,
+                });
+            }
+            return Ok(audiences);
+        }
         if !GRANT_AUDIENCE_KINDS.contains(&entity_type) {
             let mut audiences = Vec::with_capacity(entity_ids.len());
             for entity_id in entity_ids {

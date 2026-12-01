@@ -10,6 +10,8 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
+  searchServiceText,
   searchTagOperator,
   withSearchOperatorQuery,
 } from '@app/features/next-soup/core/search-operator-filters';
@@ -893,16 +895,20 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       ? searchQueryParts(searchText(), searchBindings())
       : undefined
   );
+  const [operatorLookup, setOperatorLookup] = createSignal<
+    Accessor<SearchOperatorLookup> | undefined
+  >();
+  const operatorNames = () => {
+    const lookup = operatorLookup();
+    return lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES;
+  };
   // Words a minus leaves out need a word beside them, so until one is typed
   // nothing goes to the service.
   const serviceText = () => {
     const parts = searchParts();
     if (!parts) return searchText();
-    return parts.waitsForWord ? '' : parts.serviceText;
+    return parts.waitsForWord ? '' : searchServiceText(parts, operatorNames());
   };
-  const [operatorLookup, setOperatorLookup] = createSignal<
-    Accessor<SearchOperatorLookup> | undefined
-  >();
   const provideOperatorLookup = (
     lookup: Accessor<SearchOperatorLookup> | undefined
   ) => setOperatorLookup(() => lookup);
@@ -915,10 +921,15 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // The feed can't check channel senders or call speakers, the only senders
   // `from:` names here, so a sender alone waits for a word rather than
   // listing every channel.
-  const listsOperators = () =>
-    searchParts()?.serviceText === '' &&
-    operatorFilters() !== undefined &&
-    !searchParts()?.read.groups.some((group) => group.name === 'from');
+  const listsOperators = () => {
+    const parts = searchParts();
+    return (
+      parts !== undefined &&
+      searchServiceText(parts, operatorNames()) === '' &&
+      operatorFilters() !== undefined &&
+      !parts.read.groups.some((group) => group.name === 'from')
+    );
+  };
   // Bound tokens are left out of the service's text and go with the request
   // as filters by id, which it joins with the operators it reads.
   const boundFilters = createMemo(() => {
@@ -1311,9 +1322,17 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ? admittedByStatusFilter().ids
         : new Set<string>();
 
+    // The service resolved every name in the operators for its results; the
+    // lookup's names narrow only what the view lists itself.
     const operators = operatorFilters();
-    if (operators?.matchesNothing) return [];
-    const operatorPredicates = (operators?.indexes ?? []).flatMap((id) =>
+    const parts = searchParts();
+    const fromService = search.isSearching();
+    const operatorIndexes = fromService
+      ? parts && searchResultIndexes(parts.read)
+      : operators?.indexes;
+    if (fromService ? operatorIndexes?.length === 0 : operators?.matchesNothing)
+      return [];
+    const operatorPredicates = (operatorIndexes ?? []).flatMap((id) =>
       soup.predicates.available.filter((candidate) => candidate.id === id)
     );
 

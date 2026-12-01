@@ -115,6 +115,7 @@ import type {
   CacheReadArgs,
   CacheWriteArgs,
   EnqueueOptimisticMutationArgs,
+  EntityFilterOptions,
   InitialMutationClaimArgs,
   InspectQueryArgs,
   InspectQueryVariantsArgs,
@@ -738,6 +739,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     }
     removeEventListener('pagehide', onPagehide);
     removeEventListener('pageshow', onPageshow);
+    removeEventListener('freeze', onFreeze, { capture: true });
+    removeEventListener('resume', onResume, { capture: true });
     pagehideRegistered = false;
   }
 
@@ -746,6 +749,9 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     pagehideRegistered = true;
     addEventListener('pagehide', onPagehide);
     addEventListener('pageshow', onPageshow);
+    // Chromium's page lifecycle events reach the document; capture sees them.
+    addEventListener('freeze', onFreeze, { capture: true });
+    addEventListener('resume', onResume, { capture: true });
   }
 
   function getAdapter(): CacheCoordinatorPageAdapter {
@@ -1389,6 +1395,27 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     fireAndForget(resumeTransport(), 'graphql-cache-host');
   }
 
+  /** A frozen page that runs the engine keeps the database's lock from every
+   * other tab, so it lets go first, as for the back-forward cache; the
+   * database is kept. Other pages hold nothing and just pause. A graceful
+   * retirement, which waits on its writes without a limit, leaves at once as
+   * for `pagehide`. */
+  function onFreeze(): void {
+    if (!adapter?.hostsEngine) return;
+    if (state === 'disposing') {
+      disposeForNavigation();
+      return;
+    }
+    if (state === 'failed' || state === 'disposed' || state === 'suspended')
+      return;
+    suspendTransport(new CacheNavigationError());
+  }
+
+  function onResume(): void {
+    if (state !== 'suspended') return;
+    fireAndForget(resumeTransport(), 'graphql-cache-host');
+  }
+
   function navigationError(): CacheNavigationError | undefined {
     if (state === 'suspended' || disposalMode === 'navigation') {
       return new CacheNavigationError();
@@ -1985,12 +2012,20 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     },
 
     async entityFilter(
-      args: EntityFilterCacheArgs
+      args: EntityFilterCacheArgs,
+      options?: EntityFilterOptions
     ): Promise<EntityFilterCacheResult> {
-      return (await initializedRequest({
-        kind: 'entity-filter',
-        request: args,
-      })) as EntityFilterCacheResult;
+      return (await initializedRequest(
+        {
+          kind: 'entity-filter',
+          request: args,
+          ...(options?.priority && !args.liveQuery
+            ? { priority: options.priority }
+            : {}),
+        },
+        undefined,
+        options?.signal
+      )) as EntityFilterCacheResult;
     },
 
     async calendarRange(

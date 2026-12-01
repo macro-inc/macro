@@ -85,8 +85,11 @@ test('wake requests', () => {
   expect(replyPrompt(conversation, history)).toMatchSnapshot('chat reply');
   expect(rescueTask(conversation, 'failed')).toMatchSnapshot('chat rescue');
   expect(
-    tickRequest({ notes: 'state/memory/shared/notes.md' })
+    tickRequest({ notes: 'state/memory/shared/notes.md', repository: true })
   ).toMatchSnapshot('heartbeat tick');
+  expect(
+    tickRequest({ notes: 'state/memory/shared/notes.md', repository: false })
+  ).toMatchSnapshot('heartbeat tick, repository fine');
   expect(
     request(
       { task: 'Summarize the launch doc.', label: 'launch summary' },

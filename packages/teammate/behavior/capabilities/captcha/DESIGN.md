@@ -15,7 +15,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
 | File          | What it holds                                                                                |
 | ------------- | -------------------------------------------------------------------------------------------- |
 | `detect.ts`   | Which check a page shows, from facts read off it. Pure.                                      |
-| `page.ts`     | The page side over CDP: read the facts, inject the token, run the widget's callback, settle. |
+| `page.ts`     | The page side over CDP: read the facts, inject the token, run the widget's callback (`data-callback`, or reCAPTCHA's own `___grecaptcha_cfg` for a widget rendered from script), settle. |
 | `brain.ts`    | The harness's solve route, through the relay; its answers are parsed, refusals are values.   |
 | `solve.ts`    | One solve start to finish, and the observed outcome.                                         |
 | `mcp.ts`      | The solver's stdio MCP server; it appends each attempt's outcome to the run's record file.   |
@@ -31,7 +31,8 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
   since right before the token went in, or the challenge is gone. The widget's callback running is
   not evidence (the solver runs it). `injected` means the token is in the form and the challenge is
   still shown. What `solveCaptcha` returns is the best attempt in the MCP server's record file,
-  never the model's text.
+  never the model's text. Ending the run tells the harness that outcome's kind (and a `solved`
+  one's evidence, nothing else of it), which it keeps on the run; a failed end doesn't fail the call.
 - **Bounded.** One OpenCode run per call, at most 8 model steps and 2 solves, and 5 minutes,
   enforced by `timeout` inside the sandbox so OpenCode and its MCP server stop too. No
   subagents, shell, files or web. The harness enforces each agent's solve budgets.
