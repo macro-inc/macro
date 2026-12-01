@@ -4,6 +4,7 @@ import { debouncedDependent } from '@core/util/debounce';
 import { useMacroAccountQuery } from '@queries/auth/macro-account';
 import * as EmailValidator from 'email-validator';
 import { type Accessor, createMemo } from 'solid-js';
+import { type CombinedEntity, userToEntity } from './entityUtils';
 
 /** Who a complete typed address that nobody listed names. */
 export type TypedAddress =
@@ -19,6 +20,21 @@ const LOOKUP_DEBOUNCE_MS = 250;
 export function completeAddress(text: string): string | undefined {
   const address = text.trim();
   return EmailValidator.validate(address) ? address.toLowerCase() : undefined;
+}
+
+/** The people a whole address names: those listed with it, then the
+ * account the lookup found for it. */
+export function addressedPeople(
+  listed: readonly CombinedEntity[],
+  address: string,
+  typed: TypedAddress | undefined
+): CombinedEntity[] {
+  const matches = listed.filter(
+    (entity) =>
+      entity.kind === 'user' && entity.data.email.toLowerCase() === address
+  );
+  if (typed?.t !== 'account') return matches;
+  return [...matches, userToEntity(typed.user)];
 }
 
 /**

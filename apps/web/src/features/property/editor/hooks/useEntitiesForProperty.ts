@@ -17,6 +17,7 @@ import {
   createSignal,
 } from 'solid-js';
 import {
+  addressedPeople,
   completeAddress,
   createAddressLookup,
 } from '../../editors/selectors/address-lookup';
@@ -202,16 +203,7 @@ export function useEntitiesForProperty(
     const address = lookupAddress()
       ? completeAddress(searchQuery())
       : undefined;
-    if (address) {
-      const matches = available.filter(
-        (entity) =>
-          entity.kind === 'user' && entity.data.email.toLowerCase() === address
-      );
-      const typed = typedAddress();
-      return typed?.t === 'account'
-        ? [...matches, userToEntity(typed.user)]
-        : matches;
-    }
+    if (address) return addressedPeople(available, address, typedAddress());
 
     // When no search query, sort self to top BEFORE slicing
     if (!query) {

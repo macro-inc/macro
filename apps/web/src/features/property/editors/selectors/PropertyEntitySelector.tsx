@@ -45,6 +45,7 @@ import {
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import {
+  addressedPeople,
   completeAddress,
   createAddressLookup,
   type TypedAddress,
@@ -517,17 +518,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       // never redirect a calendar invitation to another person's mailbox, nor
       // assign someone else. Someone the picker doesn't list joins it once
       // their account is found.
-      const matches = allEntities
-        .filter(excludeFilter)
-        .filter(
-          (entity) =>
-            entity.kind === 'user' &&
-            entity.data.email.toLowerCase() === address
-        );
-      const typed = typedAddress();
-      return typed?.t === 'account'
-        ? [...matches, userToEntity(typed.user)]
-        : matches;
+      return addressedPeople(
+        allEntities.filter(excludeFilter),
+        address,
+        typedAddress()
+      );
     }
 
     if (props.config.specificEntityType === 'USER' && !props.config.users) {
