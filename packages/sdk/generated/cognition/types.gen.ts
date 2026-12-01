@@ -4096,7 +4096,7 @@ export type CreateDatabaseSyncErrors = {
      */
     404: ErrorResponse;
     /**
-     * The source is not connected, or the id names another sync
+     * The source is not connected, the id names another sync, or the database changed while the table was made
      */
     409: ErrorResponse;
     /**
