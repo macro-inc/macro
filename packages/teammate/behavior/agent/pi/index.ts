@@ -253,24 +253,10 @@ export const agentPi = ({
         stopped: processStopped,
         parent: span.traceparent(),
       });
-      const host = toolHost(env);
-      const extra = await extraTools();
-      span.set(desktopStatusAttribute, desktopStatus(extra.servers));
       const [runScript, describe] = capabilityTools(state, id);
-      const tools: readonly ToolDefinition[] = [
-        piTool(runScript),
-        piTool(describe),
-        defineTool(
-          createBashToolDefinition(cwd, {
-            operations: host.bash,
-            exposeSessionEnvironment: false,
-          })
-        ),
-        defineTool(createReadToolDefinition(cwd, { operations: host.read })),
-        defineTool(createWriteToolDefinition(cwd, { operations: host.write })),
-        defineTool(createEditToolDefinition(cwd, { operations: host.edit })),
-        ...extra.tools,
-      ];
+      let host: ToolHost | undefined;
+      let extra: ExtraTools | undefined;
+      let sessionManager: SessionManager | undefined;
 
       let costUsd = 0;
       let turns = 0;
@@ -378,9 +364,28 @@ export const agentPi = ({
         });
       };
 
-      const sessionManager = sessions.open('wake', id);
       const cancel = after(timeoutMs, () => stop('timeout'));
       try {
+        sessionManager = sessions.open('wake', id);
+        host = toolHost(env);
+        extra = await extraTools();
+        span.set(desktopStatusAttribute, desktopStatus(extra.servers));
+        const tools: readonly ToolDefinition[] = [
+          piTool(runScript),
+          piTool(describe),
+          defineTool(
+            createBashToolDefinition(cwd, {
+              operations: host.bash,
+              exposeSessionEnvironment: false,
+            })
+          ),
+          defineTool(createReadToolDefinition(cwd, { operations: host.read })),
+          defineTool(
+            createWriteToolDefinition(cwd, { operations: host.write })
+          ),
+          defineTool(createEditToolDefinition(cwd, { operations: host.edit })),
+          ...extra.tools,
+        ];
         session = await openSession({
           cwd,
           systemPrompt,
@@ -390,7 +395,9 @@ export const agentPi = ({
           hooks,
         });
         await record(startedEntry(event, id));
-        await session.prompt(wakePrompt(request, event, shownInRequest));
+        // A limit reached while the session opened ends the wake before its prompt.
+        if (stopped === undefined)
+          await session.prompt(wakePrompt(request, event, shownInRequest));
         const last = lastAssistant(session);
         const outcome: Outcome =
           stopped !== undefined
@@ -442,16 +449,39 @@ export const agentPi = ({
             error: 'session ended without a reply',
           }))
           .exhaustive();
+      } catch (error) {
+        // What it spent before it failed still counts toward the day.
+        await record(
+          endedEntry(event, {
+            sessionId: id,
+            result: 'error',
+            costUsd,
+            turns,
+            ms: clock.now().since(started).total('milliseconds'),
+          })
+        );
+        throw error;
       } finally {
         cancel();
-        session?.dispose();
-        sessions.release('wake', id);
-        await Promise.all([host.close(), extra.close()]);
+        // Cleaning up never turns a finished wake into a failed one: each
+        // step's failure is marked on the span and the rest still run.
+        const quietly = async (step: string, work: () => unknown) => {
+          try {
+            await work();
+          } catch {
+            span.set(`agent.cleanup.${step}`, 'failed');
+          }
+        };
+        await quietly('session', () => session?.dispose());
+        if (sessionManager !== undefined)
+          await quietly('release', () => sessions.release('wake', id));
+        await quietly('tool_host', () => host?.close());
+        await quietly('extra_tools', () => extra?.close());
         for (const turn of turnSpans.values())
           void turn.end((left) => left.set('agent.turn.outcome', 'abandoned'));
         for (const tool of toolSpans.values())
           void tool.end((left) => left.set('agent.tool.outcome', 'abandoned'));
-        await gate.settle();
+        await quietly('desktop_spans', () => gate.settle());
       }
     },
   });

@@ -30,6 +30,14 @@ export type ToolHost = {
   readonly close: () => Promise<void>;
 };
 
+const lineJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
 type Waiting = {
   readonly data?: (bytes: Buffer) => void;
   readonly settle: (reply: HostReply) => void;
@@ -73,9 +81,11 @@ export const startToolHost = ({
   };
   child.once('exit', () => failAll('the tool host exited'));
   child.once('error', (error) => failAll(error.message));
+  // A host that died mid-write is reported by its exit, not thrown here.
+  child.stdin?.on('error', () => undefined);
   if (child.stdout !== null)
     createInterface({ input: child.stdout }).on('line', (text) => {
-      const parsed = HostReply.safeParse(JSON.parse(text));
+      const parsed = HostReply.safeParse(lineJson(text));
       if (!parsed.success) return;
       const reply = parsed.data;
       const wait = waiting.get(reply.id);
@@ -124,6 +134,16 @@ export const startToolHost = ({
   return {
     bash: {
       exec: async (command, cwd, { onData, signal, timeout }) => {
+        // As Pi's own runner: no timeout means none, and a bad one is refused.
+        if (
+          timeout !== undefined &&
+          (!Number.isFinite(timeout) || timeout <= 0)
+        )
+          throw new Error(
+            'Invalid timeout: must be a finite number of seconds'
+          );
+        const aborted = (): boolean => signal?.aborted === true;
+        if (aborted()) throw new Error('aborted');
         const asked = ask(
           (id) => ({
             id,
@@ -141,6 +161,10 @@ export const startToolHost = ({
         try {
           const reply = await asked.reply;
           if (reply.kind === 'error') throw new Error(reply.message);
+          // The messages Pi's bash tool reads as an abort or a timeout.
+          if (aborted()) throw new Error('aborted');
+          if (reply.kind === 'exit' && reply.timedOut)
+            throw new Error(`timeout:${timeout}`);
           return { exitCode: reply.kind === 'exit' ? reply.code : null };
         } finally {
           signal?.removeEventListener('abort', cancel);
