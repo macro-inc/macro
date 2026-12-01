@@ -76,6 +76,9 @@ impl LinearRead {
     }
 }
 
+/// A Linear response that did not have the documented shape.
+const SHAPE: &str = "a Linear response with an unexpected shape";
+
 /// Linear's catalog app.
 const LINEAR_APP: &str = "linear";
 
@@ -173,7 +176,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                     .comments
                     .page_info
                     .end_cursor
-                    .ok_or_else(|| TrackerError::Decode("missing comment cursor".into()))?;
+                    .ok_or_else(|| TrackerError::Decode("missing comment cursor"))?;
                 comments.extend(
                     client
                         .all_after::<WireComment>(
@@ -190,7 +193,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                     .labels
                     .page_info
                     .end_cursor
-                    .ok_or_else(|| TrackerError::Decode("missing label cursor".into()))?;
+                    .ok_or_else(|| TrackerError::Decode("missing label cursor"))?;
                 labels.extend(
                     client
                         .all_after::<WireLabel>(LinearRead::Labels, Some(&issue.id), Some(cursor))
@@ -313,7 +316,7 @@ impl<S: ApiConnectionsService> Client<S> {
             let data = &value["data"];
             let data = if id.is_some() { &data["issue"] } else { data };
             let page: Page<Value> = serde_json::from_value(data[read.field()].clone())
-                .map_err(|error| TrackerError::Decode(error.to_string()))?;
+                .map_err(|_| TrackerError::Decode(SHAPE))?;
             for node in page.nodes {
                 match serde_json::from_value::<T>(node) {
                     Ok(node) => result.push(node),
@@ -339,9 +342,9 @@ impl<S: ApiConnectionsService> Client<S> {
                 .page_info
                 .end_cursor
                 .filter(|cursor| !cursor.is_empty())
-                .ok_or_else(|| TrackerError::Decode("missing Linear endCursor".into()))?;
+                .ok_or_else(|| TrackerError::Decode("missing Linear endCursor"))?;
             if !seen.insert(next.clone()) {
-                return Err(TrackerError::Decode("Linear cursor repeated".into()));
+                return Err(TrackerError::Decode("Linear cursor repeated"));
             }
             after = Some(next);
         }

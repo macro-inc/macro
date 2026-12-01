@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::model::ForbiddenReason;
+use connectors::ApiResponse;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use serde_json::json;
 #[path = "../../../test_support.rs"]
@@ -235,4 +236,96 @@ async fn linear_pacing_ignores_a_unix_seconds_reset() {
             .unwrap();
     }
     assert_eq!(Instant::now() - started, Duration::ZERO);
+}
+
+/// A request already waiting for its slot when another request's answer
+/// installs a rate-limit hold waits out that hold too.
+#[tokio::test(start_paused = true)]
+async fn a_queued_waiter_honours_a_hold_installed_while_it_slept() {
+    let pacer = Arc::new(RequestPacer::new(Duration::from_secs(1)));
+    let started = Instant::now();
+    pacer.wait().await;
+    let queued = tokio::spawn({
+        let pacer = pacer.clone();
+        async move {
+            pacer.wait().await;
+            Instant::now()
+        }
+    });
+    // Advancing the clock runs the queued waiter until it sleeps on the
+    // next slot; the hold lands while it sleeps.
+    tokio::time::advance(Duration::from_millis(500)).await;
+    pacer.hold(Duration::from_secs(10)).await;
+
+    let admitted = queued.await.unwrap();
+    assert!(
+        admitted - started >= Duration::from_millis(10_500),
+        "{:?}",
+        admitted - started
+    );
+}
+
+/// The last 429 of a read that gave up still holds the account, so the next
+/// read waits for the window.
+#[tokio::test(start_paused = true)]
+async fn a_final_rate_limit_still_holds_the_account() {
+    let limited = || {
+        let mut answer = support::answer(StatusCode::TOO_MANY_REQUESTS, json!({}));
+        answer
+            .headers
+            .insert(http::header::RETRY_AFTER, "30".parse().unwrap());
+        answer
+    };
+    let (_, service) = support::connected(
+        "clickup",
+        vec![
+            limited(),
+            limited(),
+            limited(),
+            limited(),
+            limited(),
+            support::ok(json!({"ok":true})),
+        ],
+    );
+    let connections = Connections::new(service, "clickup", Duration::ZERO)
+        .with_rate_limit_headers(RateLimitHeaders::UnixSeconds);
+    let session = connections.open(&support::user()).await.unwrap();
+    let url = "https://api.clickup.com/api/v2/team";
+    assert!(matches!(
+        session.read(Method::GET, url, None).await,
+        Err(TrackerError::Upstream { status: 429, .. })
+    ));
+    let gave_up = Instant::now();
+    session.read(Method::GET, url, None).await.unwrap();
+    assert_eq!(Instant::now() - gave_up, Duration::from_secs(30));
+}
+
+/// A refused or malformed answer leaves no provider text in the error's
+/// display or debug form, which spans and logs record.
+#[tokio::test(start_paused = true)]
+async fn errors_carry_no_provider_text() {
+    let (_, service) = support::connected(
+        "clickup",
+        vec![
+            support::answer(
+                StatusCode::BAD_REQUEST,
+                json!({"err": "sensitive task title", "ECODE": "ITEM_015"}),
+            ),
+            ApiResponse {
+                status: StatusCode::OK,
+                headers: HeaderMap::new(),
+                body: "sensitive task title, not JSON".into(),
+            },
+        ],
+    );
+    let connections = Connections::new(service, "clickup", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let url = "https://api.clickup.com/api/v2/team";
+    for _ in 0..2 {
+        let error = session.read(Method::GET, url, None).await.unwrap_err();
+        assert!(
+            !format!("{error} {error:?}").contains("sensitive"),
+            "{error:?}"
+        );
+    }
 }

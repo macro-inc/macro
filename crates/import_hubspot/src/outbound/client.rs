@@ -168,7 +168,7 @@ fn map_error(read: HubspotRead, error: TrackerError) -> HubspotError {
             status,
             message: message.chars().take(MESSAGE_CHARS).collect(),
         },
-        TrackerError::Decode(message) => HubspotError::Decode(message),
+        TrackerError::Decode(what) => HubspotError::Decode(what.to_owned()),
         TrackerError::Transport(report) => HubspotError::Transport(report),
     }
 }

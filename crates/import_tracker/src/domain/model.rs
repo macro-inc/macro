@@ -19,7 +19,7 @@ impl ObjectId {
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || b"-_:".contains(&c))
         {
-            return Err(TrackerError::Decode("invalid source identifier".into()));
+            return Err(TrackerError::Decode("invalid source identifier"));
         }
         Ok(Self(value))
     }
@@ -182,8 +182,10 @@ pub struct Inventory {
     pub warnings: Vec<String>,
 }
 
-/// Source API and transport errors.
-#[derive(Debug, thiserror::Error)]
+/// Source API and transport errors. Neither `Display` nor `Debug` carries
+/// the provider's text or a decoder's diagnostics: errors are recorded on
+/// spans and in logs, and both can quote people, projects or task content.
+#[derive(thiserror::Error)]
 pub enum TrackerError {
     /// The connection is disabled or missing.
     #[error("The issue tracker is not connected")]
@@ -197,20 +199,41 @@ pub enum TrackerError {
         /// never kept: it can name people or projects.
         reason: ForbiddenReason,
     },
-    /// A malformed response or stalled cursor.
+    /// A malformed response or stalled cursor, named by a fixed description
+    /// of what failed (never a decoder's message, which quotes values).
     #[error("Invalid issue tracker response: {0}")]
-    Decode(String),
+    Decode(&'static str),
     /// The source rejected the fixed read request.
-    #[error("Issue tracker request failed ({status}): {message}")]
+    #[error("Issue tracker request failed ({status})")]
     Upstream {
         /// HTTP status, or 200 for GraphQL errors.
         status: u16,
-        /// Bounded provider explanation.
+        /// Bounded provider explanation, for classifying the failure only;
+        /// never displayed, debug-printed or recorded.
         message: String,
     },
     /// The connection lookup or the call through it failed.
     #[error("Issue tracker transport failed: {0}")]
     Transport(rootcause::Report),
+}
+
+impl std::fmt::Debug for TrackerError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotConnected => formatter.write_str("NotConnected"),
+            Self::Forbidden { status, reason } => formatter
+                .debug_struct("Forbidden")
+                .field("status", status)
+                .field("reason", reason)
+                .finish(),
+            Self::Decode(what) => formatter.debug_tuple("Decode").field(what).finish(),
+            Self::Upstream { status, .. } => formatter
+                .debug_struct("Upstream")
+                .field("status", status)
+                .finish_non_exhaustive(),
+            Self::Transport(report) => formatter.debug_tuple("Transport").field(report).finish(),
+        }
+    }
 }
 
 /// Why a provider refused a read.

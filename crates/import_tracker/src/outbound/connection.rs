@@ -28,12 +28,22 @@ impl RequestPacer {
         }
     }
 
-    /// Wait while holding the scheduling lock so a rate-limit hold affects
-    /// requests already queued, too.
+    /// Wait for this account's next slot and take it. A waiter sleeps
+    /// without the lock and checks the slot again when it wakes, so a
+    /// rate-limit hold installed while it slept (by another request's
+    /// answer) delays it too, and of waiters woken together only one takes
+    /// the slot.
     pub async fn wait(&self) {
-        let mut next = self.next.lock().await;
-        tokio::time::sleep_until(*next).await;
-        *next = Instant::now() + self.interval;
+        loop {
+            let slot = *self.next.lock().await;
+            tokio::time::sleep_until(slot).await;
+            let mut next = self.next.lock().await;
+            let now = Instant::now();
+            if *next <= now {
+                *next = now + self.interval;
+                return;
+            }
+        }
     }
 
     /// Delay every request on this account.
@@ -256,6 +266,16 @@ impl<S: ApiConnectionsService> Session<S> {
                 || response.status.is_server_error()
                 || graphql_limited
             {
+                if attempt == 4 && response.status == StatusCode::TOO_MANY_REQUESTS {
+                    // Out of retries: the window still applies to every other
+                    // request on this account.
+                    if let Some(reset) = response
+                        .retry_after()
+                        .or_else(|| self.limits.reset(&response.headers))
+                    {
+                        self.pacer.hold(reset).await;
+                    }
+                }
                 if attempt < 4 {
                     // Never immediately retry a rate error, including
                     // Linear's 200 rate error.
@@ -274,7 +294,7 @@ impl<S: ApiConnectionsService> Session<S> {
                     self.pacer.hold(reset).await;
                 }
                 return serde_json::from_str(&response.body)
-                    .map_err(|error| TrackerError::Decode(error.to_string()));
+                    .map_err(|_| TrackerError::Decode("a response that is not JSON"));
             }
             if matches!(
                 response.status,
@@ -292,9 +312,7 @@ impl<S: ApiConnectionsService> Session<S> {
                 message: response.body.chars().take(500).collect(),
             });
         }
-        Err(TrackerError::Decode(
-            "request retry budget exhausted".into(),
-        ))
+        Err(TrackerError::Decode("request retry budget exhausted"))
     }
 }
 
