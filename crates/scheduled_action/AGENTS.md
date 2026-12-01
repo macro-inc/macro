@@ -406,6 +406,29 @@ each run.
   `TaskStarting` with the task as it reads then.
 - `src/domain/templates.rs` + `src/inbound/template_router.rs`: sharing a
   routine as a template and activating it as someone else's routine.
+- `src/domain/usage.rs` + `src/inbound/usage_router.rs` +
+  `src/outbound/pg_routine_usage.rs`: what a routine and its runs spent on AI,
+  for its owner alone (`OwnerAccessLevel`; others read 404). Code steps,
+  condition checks and rewrites are read through `ai_usage.routine_root_id`
+  (a sub-routine's own rows through `routine_id`) and `routine_run_id`; Ask
+  AI turns carry no routine and are read through each run's id
+  (`agent_session_id`), one range of `ai_usage_agent_session_created_idx`
+  per run. Turns more than `FOLLOW_UP_AFTER` after the run ended are
+  follow-up chat: a run shows them apart, routine totals never read them. A
+  parent's numbers include its sub-routines; their Ask AI turns come from
+  the runs of the active ones (at most `MAX_ACTIVE_SUB_ROUTINES` read) and
+  of the newest finished one-time ones (`UsageBudget::finished_sub_routines`,
+  each read for `FINISHED_SUB_ROUTINE_RUNS` runs), which accumulate without
+  bound. Every read takes at most a budget of rows per path, newest first
+  (`SUMMARY_BUDGET`, `LIST_BUDGET`, `RUN_CALL_BUDGET`); the routine and its
+  active sub-routines share the run budget evenly. A summary past its call
+  or run budget starts later (`shortened`, from the local midnight where
+  every call was read); one with more sub-routines than its read covers, a
+  list entry past any budget, and a run past its budget are `partial`. Keep
+  the budgets: a routine running every few minutes otherwise reads hundreds
+  of thousands of rows per request. Amounts are micro-dollars priced as billing prices
+  them, so `counted_cost_micros` over the plan's allowance matches
+  Settings › Usage. Drafting a routine is never counted.
 - `services/agent_harness_service/src/scheduling.rs`: the sole runtime host;
   this crate has no deployed binary.
 
