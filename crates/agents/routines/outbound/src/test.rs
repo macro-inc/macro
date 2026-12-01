@@ -425,7 +425,7 @@ async fn activating_past_the_plan_limit_explains_the_limit_not_the_allowance() {
 
 #[test]
 fn the_documented_example_is_a_valid_event_routine() {
-    let doc = include_str!("../../src/create_routine.md");
+    let doc = include_str!("../../inbound/src/create_routine.md");
     let (_, example) = doc.split_once("Its `steps` string holds:\n").unwrap();
     let config: RoutineConfiguration = serde_json::from_value(serde_json::json!({
         "name": "Inbox triage",
