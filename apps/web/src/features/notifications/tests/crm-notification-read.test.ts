@@ -50,6 +50,8 @@ vi.mock('@queries/auth/account-scope', () => ({
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   graphqlCacheEnabled: () => true,
+}));
+vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: (value: unknown) => value,
 }));
 vi.mock('@service-storage/graphql-soup-websocket', () => ({

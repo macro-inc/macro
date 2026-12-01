@@ -23,7 +23,10 @@ use crate::domain::{
     ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo},
 };
 
-use super::{GithubSyncServiceImpl, PullRequestForeignEntityUpsert};
+use super::GithubSyncServiceImpl;
+use crate::domain::service::pull_request_records::{
+    PullRequestForeignEntityUpsert, source_member_ids,
+};
 
 struct PullRequestStatusTransition {
     previous_status: Option<GithubPullRequestStatus>,
@@ -297,36 +300,7 @@ impl<
         &self,
         source: &GithubAppInstallationSource,
     ) -> HashSet<MacroUserIdStr<'static>> {
-        match source {
-            GithubAppInstallationSource::Team(team_id) => self.team_recipient_ids(*team_id).await,
-            GithubAppInstallationSource::User(user_id) => {
-                match MacroUserIdStr::try_from(user_id.clone()) {
-                    Ok(user_id) => HashSet::from([user_id]),
-                    Err(error) => {
-                        tracing::warn!(
-                            error=?error,
-                            source_id=%user_id,
-                            "skipping GitHub PR notification for invalid user source"
-                        );
-                        HashSet::new()
-                    }
-                }
-            }
-        }
-    }
-
-    async fn team_recipient_ids(&self, team_id: uuid::Uuid) -> HashSet<MacroUserIdStr<'static>> {
-        match self.repo.get_team_member_ids(team_id).await {
-            Ok(member_ids) => member_ids.into_iter().collect(),
-            Err(error) => {
-                tracing::error!(
-                    error=?error,
-                    team_id=%team_id,
-                    "failed to expand GitHub PR notification team recipients"
-                );
-                HashSet::new()
-            }
-        }
+        source_member_ids(&self.repo, source).await
     }
 
     pub(super) async fn notification_sender(

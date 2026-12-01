@@ -111,8 +111,11 @@ impl CalendarOccurrenceService for FakeReads {
         unreachable!("calendar GraphQL reads never list team out-of-office")
     }
 
-    async fn primary_time_zone(&self, _requester_id: &str) -> Result<Option<String>, Report> {
-        unreachable!("calendar GraphQL reads never resolve the primary time zone")
+    async fn time_zone(
+        &self,
+        _requester_id: &str,
+    ) -> Result<Option<calendar_events::domain::time_zone::ResolvedTimeZone>, Report> {
+        unreachable!("calendar GraphQL reads never resolve the user's time zone")
     }
 
     async fn meeting_copies(
@@ -153,6 +156,14 @@ impl CalendarChangeQueryService for FakeReads {
         _event_id: uuid::Uuid,
     ) -> Result<Option<CalendarEventChange>, Report> {
         unreachable!("queries never read one event's committed state")
+    }
+
+    async fn calendar(
+        &self,
+        _viewer: &str,
+        _calendar_id: uuid::Uuid,
+    ) -> Result<Option<VisibleCalendar>, Report> {
+        unreachable!("calendar colors are not exercised here")
     }
 }
 
@@ -252,6 +263,7 @@ async fn calendars_are_listed_for_the_viewer() {
             email_address: "viewer@example.com".to_owned(),
             name: "Work".to_owned(),
             color: None,
+            custom_color: None,
             is_primary: true,
             is_writable: true,
             is_subscription: false,
@@ -318,6 +330,7 @@ async fn calendar_lists_and_deltas_preserve_actual_provider_capabilities() {
             email_address: "viewer@example.com".to_owned(),
             name: "Work".to_owned(),
             color: None,
+            custom_color: None,
             is_primary: true,
             is_writable: true,
             is_subscription: false,

@@ -319,7 +319,6 @@ pub(crate) enum SolveOutcome {
     VendorError {
         kind: VendorErrorKind,
     },
-    NotConfigured,
 }
 
 /// What the solves ledger keeps of a finished solve: its outcome without a
@@ -337,7 +336,6 @@ pub(crate) enum KeptOutcome {
     Timeout,
     BudgetExceeded { limit: BudgetLimit },
     VendorError { kind: VendorErrorKind },
-    NotConfigured,
 }
 
 impl From<&SolveOutcome> for KeptOutcome {
@@ -350,7 +348,6 @@ impl From<&SolveOutcome> for KeptOutcome {
             SolveOutcome::Timeout => Self::Timeout,
             SolveOutcome::BudgetExceeded { limit } => Self::BudgetExceeded { limit: *limit },
             SolveOutcome::VendorError { kind } => Self::VendorError { kind: *kind },
-            SolveOutcome::NotConfigured => Self::NotConfigured,
         }
     }
 }
@@ -365,7 +362,6 @@ impl KeptOutcome {
             Self::Unsolvable => SolveOutcome::Unsolvable,
             Self::BudgetExceeded { limit } => SolveOutcome::BudgetExceeded { limit },
             Self::VendorError { kind } => SolveOutcome::VendorError { kind },
-            Self::NotConfigured => SolveOutcome::NotConfigured,
         }
     }
 }
@@ -379,7 +375,6 @@ impl SolveOutcome {
             Self::Timeout => "timeout",
             Self::BudgetExceeded { .. } => "budget_exceeded",
             Self::VendorError { .. } => "vendor_error",
-            Self::NotConfigured => "not_configured",
         }
     }
 }
@@ -449,9 +444,7 @@ impl SolveLimits {
 
 /// Solves challenges for agents, once per `solveId`.
 pub(crate) struct Solves<Solver> {
-    /// `None` when no vendor key is configured: every solve is
-    /// [`SolveOutcome::NotConfigured`].
-    solver: Option<Arc<Solver>>,
+    solver: Arc<Solver>,
     ledger: Arc<dyn SolveLedger>,
     recorder: Arc<dyn UsageRecorder>,
     limits: SolveLimits,
@@ -464,14 +457,14 @@ pub(crate) struct Solves<Solver> {
 
 impl<Solver: CaptchaSolver> Solves<Solver> {
     pub(crate) fn new(
-        solver: Option<Solver>,
+        solver: Solver,
         ledger: Arc<dyn SolveLedger>,
         recorder: Arc<dyn UsageRecorder>,
         limits: SolveLimits,
         tasks: tokio_util::task::TaskTracker,
     ) -> Self {
         Self {
-            solver: solver.map(Arc::new),
+            solver: Arc::new(solver),
             ledger,
             recorder,
             limits,
@@ -480,14 +473,10 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
         }
     }
 
-    pub(crate) fn configured(&self) -> bool {
-        self.solver.is_some()
-    }
-
     /// Solve `task` for `agent` on `run`, or answer what the first request
     /// with this `solve_id` got. The vendor work runs on its own task, so a
     /// caller that hangs up neither cancels a solve nor skips its usage.
-    /// Refusals (no key, a cap, a blocked key) are not recorded: a retry may
+    /// Refusals (a cap, a blocked key) are not recorded: a retry may
     /// pass.
     pub(crate) async fn solve(
         &self,
@@ -497,9 +486,7 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
         task: CaptchaTask,
         span: &Span,
     ) -> Result<SolveOutcome, SolveRefused> {
-        let Some(solver) = self.solver.clone() else {
-            return Ok(SolveOutcome::NotConfigured);
-        };
+        let solver = self.solver.clone();
         let key_blocked = self
             .key_blocked_until
             .lock()

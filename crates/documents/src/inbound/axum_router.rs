@@ -78,6 +78,7 @@ pub mod task_duplicates;
 pub mod team_share;
 #[cfg(feature = "document_create")]
 pub mod upload_file;
+pub mod upload_ready;
 #[cfg(feature = "ai_tools")]
 pub mod word_document;
 

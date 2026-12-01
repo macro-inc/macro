@@ -464,6 +464,10 @@ struct FakeApi {
 
 #[async_trait::async_trait]
 impl ApiConnection for FakeApi {
+    fn credential_identity(&self) -> Option<&str> {
+        Some("fake")
+    }
+
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {
         lock(&self.store).api_calls.push(ApiCall {
             key: self.key.clone(),

@@ -1,8 +1,15 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createTauriCacheHost } from '@graphql-cache/host/tauri-host';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import { createSharedMailBackfillFetcher } from './shared-mail-backfill';
+import type { GraphqlEmailExpr } from './graphql/generated/graphql';
+import {
+  createSharedMailBackfillFetcher,
+  sharedThreadsFilters,
+} from './shared-mail-backfill';
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', async () => {
@@ -26,8 +33,22 @@ vi.mock('@tauri-apps/api/event', () => ({
 
 vi.mock('./graphql-soup', () => ({
   getGraphqlSoupCacheHost: vi.fn(),
+}));
+vi.mock('./graphql-soup-fetch', () => ({
   hydrateGraphqlSoup: vi.fn(),
 }));
+// The cases the cache's test reads, each with the filters built for its ids,
+// and a full page of ids, as a range, that both sides build and check by shape.
+type SharedThreadsFixture = {
+  cases: { threadIds: string[]; filters: unknown }[];
+  fullPage: { ids: { from: number; to: number } };
+};
+const SHARED_THREADS_FIXTURE = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../../../crates/soup_filter_cache_adapter/fixtures',
+  'web-shared-threads-email-filter.json'
+);
+
 const key = (id: string) => `GraphqlSoupEmailThread:${id}`;
 function host() {
   return {
@@ -222,3 +243,64 @@ vi.mock('@graphql-cache/authority', async (importOriginal) => {
     }),
   };
 });
+
+describe('Shared Mail filters for given threads', () => {
+  const fixture = (): SharedThreadsFixture =>
+    JSON.parse(readFileSync(SHARED_THREADS_FIXTURE, 'utf8'));
+
+  // The cache's test (`shared_threads` in soup_filter_cache_adapter) reads this
+  // file, builds the same filters and checks the Shared view answers them. A
+  // change to the builder rewrites each case's filters with
+  // `UPDATE_SHARED_THREADS_FIXTURE=1`, which a CI run ignores so the test still
+  // compares; the cases' ids and the full page's range are kept by hand.
+  it('builds the filters the cache test reads', () => {
+    const { cases, fullPage } = fixture();
+    // One id, a few, and enough for several levels of `or`.
+    expect(cases.map(({ threadIds }) => threadIds.length)).toEqual([1, 7, 37]);
+    const built = cases.map(({ threadIds }) =>
+      JSON.stringify({ threadIds, filters: sharedThreadsFilters(threadIds) })
+    );
+    // A case to a line keeps the file small and a diff to the cases it changes.
+    const text = `{"cases":[\n${built.join(',\n')}\n],"fullPage":${JSON.stringify(fullPage)}}\n`;
+    const update = process.env.UPDATE_SHARED_THREADS_FIXTURE && !process.env.CI;
+    if (update) writeFileSync(SHARED_THREADS_FIXTURE, text);
+    expect(readFileSync(SHARED_THREADS_FIXTURE, 'utf8')).toBe(text);
+  });
+
+  // Too large to keep as data; the cache's test builds the same page from the
+  // range and reads it through the engine.
+  it('builds a full page of ids as one balanced filter inside the depth bound', () => {
+    const { from, to } = fixture().fullPage.ids;
+    const threadIds = Array.from(
+      { length: to - from + 1 },
+      (_, index) =>
+        `00000000-0000-0000-0000-${(from + index).toString(16).padStart(12, '0')}`
+    );
+    expect(threadIds).toHaveLength(499);
+    const filters = sharedThreadsFilters(threadIds);
+    const tree = filters.emailFilter?.tree;
+    expect(tree?.and?.left).toEqual({ literal: { shared: 'ONLY' } });
+    // Each id once, in order, and no `or` splits its ids unevenly.
+    expect(balancedThreadIds(tree?.and?.right)).toEqual(threadIds);
+    expect(jsonDepth(filters)).toBeLessThanOrEqual(64);
+  });
+});
+
+/** The thread ids an `or` tree of thread literals matches, in order; fails
+ * where the two sides of an `or` differ by more than one id. */
+function balancedThreadIds(expr: GraphqlEmailExpr | undefined): unknown[] {
+  if (expr?.literal) return [expr.literal.threadId];
+  if (!expr?.or) throw new Error('expected an or of thread literals');
+  const left = balancedThreadIds(expr.or.left);
+  const right = balancedThreadIds(expr.or.right);
+  expect(Math.abs(left.length - right.length)).toBeLessThanOrEqual(1);
+  return [...left, ...right];
+}
+
+/** JSON levels as the server bounds a filter
+ * (`graphql_soup_filter_input::MAX_FILTER_DEPTH`): a value is one level, and
+ * an object or array one more than its deepest member. */
+function jsonDepth(value: unknown): number {
+  if (typeof value !== 'object' || value === null) return 1;
+  return 1 + Math.max(0, ...Object.values(value).map(jsonDepth));
+}

@@ -1,6 +1,7 @@
 import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { isUnreadChannelMessageNotification } from '@notifications/top-level-channel-notification';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import {
   ChannelUnreadCacheWriteDocument,
   type ChannelUnreadCacheWriteSubscription,
@@ -10,7 +11,6 @@ import {
   type ChannelUnreadPresenceQueryVariables,
   type SoupNotificationFieldsFragment,
 } from '@service-storage/graphql/generated/graphql';
-import { mapGraphqlNotification } from '@service-storage/graphql-soup';
 import { stringifyDocument } from '@urql/core';
 import { getChannelListRevalidations } from '../soup/graphql/channel-list-revalidation';
 

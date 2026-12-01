@@ -138,6 +138,14 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   Opus 5.5 (hard), GPT-6.2 Sol (mid) or Gemini 4 Hydrogen (simple, and
   whenever Jev is unavailable). Capability lookups go through
   `models::resolve`.
+- Gemini 4 Neon and Carbon appear in the paid catalog only when the
+  runtime has a dedicated client.
+- Every Gemini turn, Auto's included, replays the session's private
+  signature state (`domain/gemini_replay.rs`, stored by
+  `outbound/gemini_replay.rs` for 7 days and at most
+  `MAX_GEMINI_SESSION_REPLAY_BYTES` per session). Turns without valid state
+  (older, expired, compacted, another model's, or opened by the opener's line)
+  replay unsigned; nothing refuses a turn for replay.
 - Owners with the `auto-skills` flag route each turn's request to their skills
   (`skills::domain::selection`, Jev, 1 s). Loaded skills are appended to the
   user message that loaded them in the model's copy only, and remembered per

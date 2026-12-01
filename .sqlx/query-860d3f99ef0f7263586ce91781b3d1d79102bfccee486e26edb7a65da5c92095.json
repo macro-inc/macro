@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO agent_job_index (\n                    agent_user_id, job_id, blob_sha, commit_sha, label, status,\n                    blocker_text, last_report_kind, last_report_text, last_report_at,\n                    macro_task_id, cost_usd, queued_at, updated_at\n                )\n                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\n                ON CONFLICT (agent_user_id, job_id) DO UPDATE SET\n                    blob_sha = EXCLUDED.blob_sha,\n                    commit_sha = EXCLUDED.commit_sha,\n                    label = EXCLUDED.label,\n                    status = EXCLUDED.status,\n                    blocker_text = EXCLUDED.blocker_text,\n                    last_report_kind = EXCLUDED.last_report_kind,\n                    last_report_text = EXCLUDED.last_report_text,\n                    last_report_at = EXCLUDED.last_report_at,\n                    macro_task_id = EXCLUDED.macro_task_id,\n                    cost_usd = EXCLUDED.cost_usd,\n                    queued_at = EXCLUDED.queued_at,\n                    updated_at = EXCLUDED.updated_at,\n                    indexed_at = now()\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Float8",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "860d3f99ef0f7263586ce91781b3d1d79102bfccee486e26edb7a65da5c92095"
+}

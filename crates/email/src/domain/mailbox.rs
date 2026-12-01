@@ -37,6 +37,7 @@ pub mod lifecycle;
 /// Link-maintenance queue decisions and reconnect notification selection.
 pub mod link_manager;
 pub mod live_pass;
+mod new_mail;
 pub mod progress;
 pub mod projection;
 pub mod reimport;

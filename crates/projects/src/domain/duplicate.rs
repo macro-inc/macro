@@ -53,18 +53,19 @@ impl<P, C> ProjectDuplicator<P, C> {
     }
 }
 
-/// Counts of what one duplication copied and skipped.
+/// Rows committed by one duplication, in addition to its root.
 #[derive(Default)]
 struct CopiedEntries {
     folders: usize,
     documents: usize,
     chats: usize,
     skipped: usize,
+    effects: Vec<EntityMutationEffect>,
 }
 
 /// What became of one document or chat.
 enum ItemOutcome {
-    Copied(ProjectItemKind),
+    Copied(ProjectItemKind, Entity<'static>),
     Skipped,
     /// Not started because another copy had already failed.
     NotAttempted,
@@ -131,6 +132,9 @@ where
             let copy_id = self
                 .create_folder(principal, folder.name, Some(&parent_id))
                 .await?;
+            copied.effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(copy_id.clone()),
+            ));
             copies.insert(folder.id, copy_id);
             copied.folders += 1;
         }
@@ -149,10 +153,11 @@ where
         let Some(receipt) = self.contents.view_receipt(&item.entity()).await? else {
             return Ok(ItemOutcome::Skipped);
         };
-        self.contents
+        let copy = self
+            .contents
             .copy_into_project(receipt, item.name, project_id)
             .await?;
-        Ok(ItemOutcome::Copied(item.kind))
+        Ok(ItemOutcome::Copied(item.kind, copy))
     }
 
     /// Copy the documents and chats a few at a time. After a failure no new
@@ -190,8 +195,13 @@ where
             .await;
         for outcome in outcomes {
             match outcome? {
-                ItemOutcome::Copied(ProjectItemKind::Document) => copied.documents += 1,
-                ItemOutcome::Copied(ProjectItemKind::Chat) => copied.chats += 1,
+                ItemOutcome::Copied(kind, entity) => {
+                    match kind {
+                        ProjectItemKind::Document => copied.documents += 1,
+                        ProjectItemKind::Chat => copied.chats += 1,
+                    }
+                    copied.effects.push(EntityMutationEffect::updated(entity));
+                }
                 ItemOutcome::Skipped => copied.skipped += 1,
                 ItemOutcome::NotAttempted => {}
             }
@@ -301,8 +311,11 @@ where
             return Err(error);
         }
 
-        Ok(vec![EntityMutationEffect::updated(
+        let mut effects = Vec::with_capacity(1 + copied.effects.len());
+        effects.push(EntityMutationEffect::updated(
             EntityType::Project.with_entity_string(copy_id),
-        )])
+        ));
+        effects.extend(copied.effects);
+        Ok(effects)
     }
 }

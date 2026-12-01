@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@app/lib/urql-solid', () => ({ createUrqlQuery: mocks.createQuery }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.client,
+}));
+vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: (n: unknown) => n,
 }));
 vi.mock('@service-storage/graphql-soup-websocket', () => ({

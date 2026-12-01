@@ -13,7 +13,7 @@ import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listCanIncludeCrmContacts } from './list-refresh';
+import { inputCanIncludeCrmContacts } from './list-refresh';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -176,6 +176,11 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
               queryKey: crmKeys.companyContacts(companyId).queryKey,
             }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+          // The rename writes no Soup row and the cache dropped the contact,
+          // so the lists that held it read it again.
+          refreshActiveGraphqlSoupQueries({
+            where: inputCanIncludeCrmContacts,
+          }),
         ]);
       },
     }),
@@ -223,7 +228,12 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                     hidden,
                   };
                   await Promise.all([
-                    cacheWrite.commit({ contactIds: [contactId], hidden }),
+                    // A restored contact stays hidden while its company is,
+                    // which only the re-read knows.
+                    cacheWrite.commit({
+                      contactIds: hidden ? [contactId] : [],
+                      hidden,
+                    }),
                     updateVisibilityDetails(
                       deps.client,
                       change,
@@ -232,9 +242,11 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                   ]);
                   if (!cacheWrite.isCurrent()) return;
                   await Promise.all([
+                    // Both ways contact lists read again: a hidden contact
+                    // can hand its email to another the cache cannot vouch
+                    // for, as an email edit can.
                     refreshActiveGraphqlSoupQueries({
-                      where: listCanIncludeCrmContacts,
-                      unmaintainedOnly: true,
+                      where: inputCanIncludeCrmContacts,
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityQueryFilter(change),

@@ -1,9 +1,10 @@
+import { mapGraphqlNotification } from '../../queries/notification/graphql/map-notification';
 import {
   type NotificationUpdateOperation,
   type SoupInput,
   SoupNotificationsDocument,
 } from './graphql/generated/graphql';
-import { getGraphqlSoupClient, mapGraphqlNotification } from './graphql-soup';
+import { getGraphqlSoupClient } from './graphql-soup';
 import {
   executeGraphqlUpdateNotifications,
   executeGraphqlUpdateNotificationsForEntities,

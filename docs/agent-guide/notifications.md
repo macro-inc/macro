@@ -99,8 +99,11 @@ marks its whole row seen. Each unfolded notification has its own **Mark done** o
 shown again re-aims it. A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
-Projects open in their own view instead. Shift-click or the alternate key opens a new
-split. Hover a row and choose **Mark done**, or press `e`, to complete that row
+A project shows beside the list as well, at the discussion message its
+notification names, as Home previews one; when another split already shows the
+project, that split comes forward instead, as for any open item. Shift-click or the
+alternate key opens a new split, a project's at that message, or moves a split
+already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview moves to the next row. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
@@ -177,7 +180,8 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place, tapping a stack's caret unfolds it, a left swipe marks it
+full-screen in place (a company's or contact's Discussion row at its message, as the
+desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
@@ -204,7 +208,9 @@ read request completes. Home, Mail, Drive and Tasks share this behavior for
 Markdown/tasks, legacy AI chats, email, calendar events, agent sessions, CRM
 records and pull requests. Loaded call/project notifications use the same policy.
 Email clears both the mailbox unread state and reminder notifications, using the
-thread's owning inbox. A failed notification write restores its dot; failed REST
+thread's owning inbox; with **Mark as read when opened** off (Settings → Email →
+Behavior) it clears only the notifications, and the thread and its row stay
+unread. A failed notification write restores its dot; failed REST
 mailbox writes refresh the affected thread. Direct document/chat/PR/email links
 mark read when their content mounts, without an extra timer.
 
@@ -591,10 +597,15 @@ their own ring and never use these sounds. Only unseen notifications play,
 notifications within 1.5 s of a sound share it, and only the Macro tab the
 person last focused or touched plays, so several tabs ding once. Closing that
 tab hands sound back to the others until one is focused. Mouse, touch, Enter,
-and Space activation unlock audio even while sounds are off, so enabling a
-sound setting also unlocks playback. A cue that cannot resume audio within
-250 ms stays silent rather than playing on a later gesture. Notification sounds
-use the system-default output; call cues follow the selected call speaker.
+and Space activation unlock audio only while notification sounds are on for
+this person on this device; turning them on unlocks within that tap, and a
+change saved in another tab applies here too. With sounds off, taps start no
+audio at all; a preview plays, then lets audio suspend. Audio also suspends
+while the page is hidden (another app or tab, the iOS app in the background)
+once the last cue ends, and resumes for the next sound or tap. A cue that
+cannot resume audio within 250 ms stays silent rather than playing on a later
+gesture. Notification sounds use the system-default output; call cues follow
+the selected call speaker.
 
 When Macro plays a sound for a notification, its browser or macOS alert is
 sent silent so the person hears one sound. macOS builds older than the
@@ -615,7 +626,9 @@ Mobile push sent while the app is not open is unchanged.
 The backend-free desktop/phone regression drives the real settings section,
 persistence, previews, and delivery through a stand-in notification feed:
 `bunx playwright test --config src/features/notification-sounds/browser-test/playwright.config.ts`
-(from `apps/web`). To check real delivery, turn sounds on, click anywhere in
+(from `apps/web`). It also checks that taps start no `AudioContext` while
+sounds are off, that one runs once they are on, and that it suspends while
+the page is hidden and when a stand-in call ends. To check real delivery, turn sounds on, click anywhere in
 Macro, and trigger a mention from another session; then turn Mentions off and
 check that the next mention is quiet.
 
@@ -624,5 +637,8 @@ Password access requests can be grouped under the current team. These are
 notification-only groups: a card or stack notification opens its requested
 item in Passwords, with no separate Team page or generic preview. The group
 is hidden while Passwords or the current team is unavailable, when Passwords
-is disabled, or when its request does not belong to the current team. Other
+is disabled, or when its request does not belong to the current team. A
+change to the viewer's CRM email sharing (a teammate merged companies their
+rules named) is also filed under the team: its notices stack on one row under
+Email that opens Settings → CRM, shown whatever Passwords' state. Other
 notification groups keep their existing navigation.

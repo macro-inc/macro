@@ -16,6 +16,7 @@ use crate::domain::models::{
 use crate::domain::ports::GoogleCalendarSyncRepository;
 use crate::domain::service::{CalendarService, GoogleCalendarBackfillFailureService};
 use crate::domain::team::{CalendarTeamRepository, TeamCalendarSharing};
+use crate::domain::time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate};
 use crate::outbound::pg_team::PgCalendarTeamRepository;
 use chrono::{Duration, SubsecRound, TimeZone};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -317,7 +318,7 @@ async fn calendar_capability_transition_schedules_once_and_failed_jobs_can_retry
     .await
     .unwrap();
     sqlx::query!(
-        "UPDATE calendar_sync_outbox SET published_at = now() WHERE backfill_job_id = $1",
+        "UPDATE calendar_sync_outbox SET published_at = now(), routine = true WHERE backfill_job_id = $1",
         failed_job
     )
     .execute(&pool)
@@ -343,15 +344,19 @@ async fn calendar_capability_transition_schedules_once_and_failed_jobs_can_retry
     .fetch_one(&pool)
     .await
     .unwrap();
-    let published_at = sqlx::query_scalar!(
-        "SELECT published_at FROM calendar_sync_outbox WHERE backfill_job_id = $1",
+    let outbox = sqlx::query!(
+        "SELECT published_at, routine FROM calendar_sync_outbox WHERE backfill_job_id = $1",
         failed_job
     )
     .fetch_one(&pool)
     .await
     .unwrap();
     assert_eq!(status, "pending");
-    assert!(published_at.is_none());
+    assert!(outbox.published_at.is_none());
+    assert!(
+        !outbox.routine,
+        "a retried import publishes ahead of routine re-syncs"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -1109,6 +1114,18 @@ async fn completed_google_job_is_rearmed_and_reuses_calendar_sync_state(pool: Pg
             .await
             .unwrap(),
         1
+    );
+    let outbox = sqlx::query!(
+        "SELECT created_at, armed_at, routine FROM calendar_sync_outbox WHERE backfill_job_id = $1",
+        key.job_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(outbox.routine, "a scheduled re-sync is routine");
+    assert!(
+        outbox.armed_at > outbox.created_at,
+        "the drain orders a re-armed row by when it was re-armed"
     );
     assert_eq!(
         repo.schedule_due_google_syncs(Utc::now() - Duration::minutes(5))
@@ -3756,19 +3773,22 @@ async fn mutation_target_resolves_only_for_visible_requesters(pool: PgPool) {
     assert!(hidden.is_none(), "stranger cannot see the mutation target");
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn primary_time_zone_is_the_primary_calendars(pool: PgPool) {
-    let owner_id = "macro|calendar-time-zone@example.com";
-    let link_id = insert_link(&pool, owner_id).await;
-    let repo = PgCalendarRepository::new(pool.clone());
-    let (account_id, _) = grant_and_provider_ids(&repo, link_id).await;
+/// A new inbox for `owner_id` whose primary calendar is in `time_zone`.
+async fn inbox_with_primary_calendar(
+    repo: &PgCalendarRepository,
+    pool: &PgPool,
+    owner_id: &str,
+    time_zone: &str,
+) -> Uuid {
+    let link_id = insert_link(pool, owner_id).await;
+    let (account_id, _) = grant_and_provider_ids(repo, link_id).await;
     repo.upsert_calendar_fixture(
         account_id,
         ProviderCalendar {
             provider_calendar_id: "primary".to_string(),
             name: "Primary".to_string(),
             description: None,
-            time_zone: Some("America/New_York".to_string()),
+            time_zone: Some(time_zone.to_string()),
             color: None,
             access_role: Some("owner".to_string()),
             is_primary: true,
@@ -3778,15 +3798,173 @@ async fn primary_time_zone_is_the_primary_calendars(pool: PgPool) {
     )
     .await
     .unwrap();
+    link_id
+}
 
-    let zone = repo.primary_time_zone(owner_id).await.unwrap();
-    assert_eq!(zone.as_deref(), Some("America/New_York"));
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn time_zone_is_the_setting_else_the_primary_calendars(pool: PgPool) {
+    let owner_id = "macro|calendar-time-zone@example.com";
+    insert_user(&pool, owner_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    inbox_with_primary_calendar(&repo, &pool, owner_id, "America/New_York").await;
 
-    let stranger = repo
-        .primary_time_zone("macro|calendar-time-zone-stranger@example.com")
-        .await
-        .unwrap();
-    assert!(stranger.is_none(), "a stranger has no primary calendar");
+    assert_eq!(
+        repo.time_zone_facts(owner_id).await.unwrap(),
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: true,
+        }
+    );
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Set(chrono_tz::Tz::Europe__London),
+            ask_to_update: None,
+        },
+    )
+    .await
+    .unwrap();
+    let chosen = repo.time_zone_facts(owner_id).await.unwrap();
+    assert_eq!(
+        chosen,
+        TimeZoneFacts {
+            setting: Some("Europe/London".to_string()),
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: true,
+        }
+    );
+    assert_eq!(
+        chosen.resolve().map(|resolved| resolved.time_zone),
+        Some(chrono_tz::Tz::Europe__London)
+    );
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Keep,
+            ask_to_update: Some(false),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        repo.time_zone_facts(owner_id).await.unwrap(),
+        TimeZoneFacts {
+            setting: Some("Europe/London".to_string()),
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: false,
+        },
+        "turning the prompt off keeps the zone"
+    );
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Clear,
+            ask_to_update: None,
+        },
+    )
+    .await
+    .unwrap();
+    let cleared = repo.time_zone_facts(owner_id).await.unwrap();
+    assert_eq!(
+        cleared,
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: false,
+        },
+        "clearing the zone keeps the prompt switch"
+    );
+    assert_eq!(
+        cleared.resolve().map(|resolved| resolved.time_zone),
+        Some(chrono_tz::Tz::America__New_York),
+        "the primary calendar answers again"
+    );
+
+    assert_eq!(
+        repo.time_zone_facts("macro|calendar-time-zone-stranger@example.com")
+            .await
+            .unwrap(),
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: None,
+            ask_to_update: true,
+        },
+        "a stranger has neither"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_delegate_takes_the_delegated_calendars_zone_until_they_own_one(pool: PgPool) {
+    let owner_id = "macro|calendar-time-zone-owner@example.com";
+    let delegate_id = "macro|calendar-time-zone-delegate@example.com";
+    insert_user(&pool, owner_id).await;
+    insert_user(&pool, delegate_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let delegated_link =
+        inbox_with_primary_calendar(&repo, &pool, owner_id, "America/New_York").await;
+    sqlx::query!(
+        r#"
+        INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+        VALUES ($1, $2, $3)
+        "#,
+        delegate_id,
+        owner_id,
+        delegated_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(
+        repo.time_zone_facts(delegate_id)
+            .await
+            .unwrap()
+            .primary_calendar
+            .as_deref(),
+        Some("America/New_York")
+    );
+
+    inbox_with_primary_calendar(&repo, &pool, delegate_id, "Asia/Tokyo").await;
+    assert_eq!(
+        repo.time_zone_facts(delegate_id)
+            .await
+            .unwrap()
+            .primary_calendar
+            .as_deref(),
+        Some("Asia/Tokyo"),
+        "their own inbox outranks a delegated one"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn turning_the_prompt_off_first_leaves_the_zone_to_the_calendar(pool: PgPool) {
+    let owner_id = "macro|calendar-time-zone-quiet@example.com";
+    insert_user(&pool, owner_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    inbox_with_primary_calendar(&repo, &pool, owner_id, "America/New_York").await;
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Keep,
+            ask_to_update: Some(false),
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        repo.time_zone_facts(owner_id).await.unwrap(),
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: false,
+        }
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -7757,6 +7935,7 @@ async fn retiring_an_unrelated_copy_keeps_a_fresher_schedule_written_through_ano
     assert_primary_content(&entity_content(&pool, event_id).await);
 }
 
+mod calendar_color;
 mod changes;
 mod channel_grants;
 mod details;

@@ -69,6 +69,17 @@ the entity-access domain service.
   (`queries/document_access/documents_access.sql`) and must answer each one as
   `get_document_access` does: change their sources together, and extend
   `test/documents_access.rs` and its fixture, which compare the two.
+- `get_threads_access` checks many email threads in checks of at most
+  `MAX_THREADS_PER_CHECK` (a Soup page), one at a time, each with a fixed
+  number of statements (owned ids, then `get_thread_access`'s share
+  statement and its CRM statement split into `CRM_CHUNKS` concurrent chunks,
+  each evaluated per id) and must answer each thread as `get_thread_access`
+  does: change their SQL together, and extend `thread_access/test/batch.rs`, which compares the two
+  for every fixture viewer and thread. A failed share statement or CRM chunk
+  lists only the threads it covered as failed, as `Unavailable` or `Internal`
+  (classified as `AccessError` is), and the service refuses them with that
+  variant; keep that, and never answer a failed thread from the statements
+  that ran.
 - Spans here never record a user id (a `MacroUserId` is an email): skip it.
   Checks record how many source ids they bound as `source_id_count`, through
   `user_source_ids` in the Postgres adapter and `domain::telemetry`; a caller
@@ -84,12 +95,27 @@ the entity-access domain service.
   `get_entity_users`. Channel rosters there are cached for 10 s per process
   (`get_channel_users`); `get_current_channel_users` reads one now, for a
   caller reacting to a membership change (`soup_realtime`).
+  Fresh rosters walk the active-membership index in 500-user pages inside
+  one read-only snapshot so imports and membership changes reach every member.
   `tests/current_channel_users.rs` runs with that cache on.
+- Resolve Soup call viewers with `get_call_list_viewers`: direct grants for
+  standalone calls and direct, channel, and team grants for channel calls.
+  Call share edits and deletions read this audience before changing grants.
 - `get_user_source_ids` is cached for 10 s per process and concurrent misses
   for one user share one query through `single_flight`. A failure then arrives
   as `Arc<sqlx::Error>`; `anyhow_access_error` classifies both forms, so route
   new callers' errors through it.
 - `ExternalChat` resolves ordinary entity-access/link/team grants through `external_chat_access_level`; its extractor reads `chat_id`.
+- `get_entity_permissions` answers many entities for one signed-in user:
+  every UUID document in two statements (`get_documents_access`), owned email threads in one, and anything else
+  through the single-entity lookup. `get_documents_access` repeats the sources
+  of `get_document_access`; change both together (`document_access/test.rs`
+  compares their answers).
+- `EntityAccessServiceImpl::for_one_query` gives a service for one read-only
+  request: `get_entity_permissions` and `generate_document_view_access_receipts`
+  then read each document's access once between them (DSS builds one per
+  stream page for its permission and property loaders). Never keep one past
+  that request; it would miss sharing changes.
 
 ## Related
 

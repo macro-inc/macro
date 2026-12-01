@@ -7,12 +7,15 @@
 //! for that user. Changes made through the services (connect, disable,
 //! rename, remove) land in the same store and show in the next answer.
 
+use crate::composition::ConnectorCatalog;
 use crate::domain::catalog::Overlays;
+use crate::domain::discovery::Catalog;
 use crate::domain::models::{ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces};
 use crate::domain::ports::{
     GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, Source, SourceKind,
 };
 use crate::domain::service::Connectors;
+use crate::outbound::app_directory::NoAppDirectory;
 use macro_user_id::user_id::MacroUserIdStr;
 use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
 use std::collections::{HashMap, HashSet};
@@ -220,6 +223,13 @@ impl FakeConnectors {
             FakeMacroConnectEnabledFlag(self.flags.clone()),
             FakeOverlays(overlays),
         )
+    }
+
+    /// The services and an empty catalog for testing routes without a hosted directory.
+    pub fn build_with_empty_catalog(&self) -> (Connectors, ConnectorCatalog) {
+        let connectors = self.build();
+        let catalog = Catalog::new(Arc::new(NoAppDirectory), connectors.clone());
+        (connectors, catalog)
     }
 
     /// Every API call made through connectors built here, in order.

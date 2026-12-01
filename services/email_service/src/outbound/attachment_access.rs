@@ -73,7 +73,9 @@ fn provider_error(error: EmailApiError) -> AttachmentError {
         EmailApiError::NotFound => AttachmentError::NotFound,
         EmailApiError::AuthRequired => AttachmentError::Reauthorization,
         EmailApiError::Forbidden => AttachmentError::Forbidden,
-        EmailApiError::RateLimited { .. } => AttachmentError::RateLimited,
+        EmailApiError::RateLimited { retry_after, .. } => {
+            AttachmentError::RateLimited { retry_after }
+        }
         _ => AttachmentError::Infrastructure,
     }
 }
@@ -172,7 +174,7 @@ impl AttachmentFiles for MailAttachmentFiles {
             backfill: false,
             upload_destination: AttachmentUploadDestination::Dss,
         };
-        crate::util::upload_attachment::store_attachment(
+        let document_id = crate::util::upload_attachment::store_attachment(
             crate::util::upload_attachment::AttachmentStorageContext {
                 db: &self.db,
                 dss_client: &self.dss,
@@ -189,6 +191,19 @@ impl AttachmentFiles for MailAttachmentFiles {
                 AttachmentError::NotFound
             }
             error => failed(error),
-        })
+        })?;
+        // Someone is waiting to open this copy: mark it ready now instead of
+        // when the upload finalizer gets to it. If document storage can't, the
+        // finalizer still marks it ready, as it did before.
+        match self.dss.mark_document_upload_ready(&document_id).await {
+            Ok(true) => {}
+            Ok(false) => {
+                tracing::info!(%document_id, "document storage doesn't hold the attachment's copy yet; the upload finalizer marks it ready");
+            }
+            Err(error) => {
+                tracing::warn!(error = ?error, %document_id, "the attachment's copy waits for the upload finalizer");
+            }
+        }
+        Ok(document_id)
     }
 }

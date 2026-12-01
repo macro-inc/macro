@@ -1,22 +1,34 @@
+import { searchBrowseCases } from '@app/features/next-soup/core/search-browse-cases.fixtures';
 import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
 import type { CreateSearchStateOptions } from '@app/features/soup/search/create-search-state';
+import type { EntityData } from '@entity';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
-import { createMobileFullTextSearch } from './mobile-full-text-search';
+import {
+  createMobileFullTextSearch,
+  mobileSearchBrowseInput,
+  mobileSearchQuery,
+} from './mobile-full-text-search';
 
 const capture = vi.hoisted(() => ({
   options: undefined as CreateSearchStateOptions | undefined,
   browse: undefined as
-    | { request: () => { body: unknown }; options: () => { enabled: boolean } }
+    | { request: () => unknown; options: () => { enabled: boolean } }
     | undefined,
   pending: false,
   serviceEnabled: true,
+  serviceRows: [] as unknown[],
   browseState: { isPending: false, isFetching: false },
 }));
 vi.mock('@app/features/soup/search', () => ({
   createSearchState: (options: CreateSearchStateOptions) => {
     capture.options = options;
     return {
+      data: () => capture.serviceRows,
       isSettling: () => false,
       searchQuery: {
         get isPending() {
@@ -30,8 +42,8 @@ vi.mock('@app/features/soup/search', () => ({
   },
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (
-    request: () => { body: unknown },
+  useSoupItemsQuery: (
+    request: () => unknown,
     options: () => { enabled: boolean }
   ) => {
     capture.browse = { request, options };
@@ -79,7 +91,7 @@ it('sends words with their operators, and lists operators alone through the feed
     setQuery('assignee:me status:in_progress');
     expect(options.enabled?.()).toBe(false);
     expect(capture.browse?.options().enabled).toBe(true);
-    expect(JSON.stringify(capture.browse?.request().body)).toContain(
+    expect(JSON.stringify(capture.browse?.request())).toContain(
       'me@example.com'
     );
 
@@ -132,7 +144,7 @@ it("applies the opener's bound tag by id, beside a word and alone", () => {
     setQuery('tag:"🎉"');
     expect(options.enabled?.()).toBe(false);
     expect(capture.browse?.options().enabled).toBe(true);
-    expect(JSON.stringify(capture.browse?.request().body)).toContain('opt-1');
+    expect(JSON.stringify(capture.browse?.request())).toContain('opt-1');
     dispose();
   });
 });
@@ -155,10 +167,90 @@ it('lists every tag group of operators alone through the feed', () => {
     createMobileFullTextSearch(query, () => lookup);
 
     expect(capture.browse?.options().enabled).toBe(true);
-    const body = JSON.stringify(capture.browse?.request().body);
+    const body = JSON.stringify(capture.browse?.request());
     for (const optionId of Object.values(tags)) {
       expect(body).toContain(optionId);
     }
+    dispose();
+  });
+});
+
+it('keeps the channel messages the service found while the channel list is still loading', () => {
+  createRoot((dispose) => {
+    const message = {
+      type: 'channel_message',
+      id: 'channel-launch:message-1',
+      channelId: 'channel-launch',
+      channelName: 'Launch',
+      channelType: 'public',
+      messageId: 'message-1',
+      target: { messageId: 'message-1' },
+      senderId: 'macro|ana@example.com',
+      content: 'budget',
+      name: 'Launch',
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    } as unknown as EntityData;
+    const task = {
+      type: 'document',
+      id: 'task-1',
+      name: 'budget',
+      subType: { type: 'task' },
+      fileType: 'md',
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    } as unknown as EntityData;
+    capture.serviceRows = [message, task];
+    // LOOKUP knows no channel yet; the service resolved `launch` itself.
+    // `in:` still keeps the results to the kinds it reaches.
+    for (const typed of ['in:launch budget', 'in:#launch budget']) {
+      const search = createMobileFullTextSearch(
+        () => typed,
+        () => LOOKUP
+      );
+      expect(search.data(), typed).toEqual([message]);
+    }
+    capture.serviceRows = [];
+    dispose();
+  });
+});
+
+it.each(Object.entries(searchBrowseCases()))(
+  'sends the first page and input key browsing %s sent before',
+  (text, operators) => {
+    expect(
+      firstPageRecord(mobileSearchBrowseInput(mobileSearchQuery(), operators))
+    ).toEqual(recordedFirstPage(`search.mobile.${text}`));
+  }
+);
+
+it('waits while the names an operator alone gives are still loading, then lists them', () => {
+  createRoot((dispose) => {
+    const [loaded, setLoaded] = createSignal(false);
+    const lookup = (): SearchOperatorLookup => ({
+      ...LOOKUP,
+      tags: (name) =>
+        loaded() && name === 'finance'
+          ? [{ propertyId: 'prop-1', optionId: 'opt-finance' }]
+          : [],
+      pending: (kind) => kind === 'tag' && !loaded(),
+    });
+    const [query] = createSignal('tag:finance');
+    const search = createMobileFullTextSearch(query, lookup);
+
+    expect(capture.browse?.options().enabled, 'the list is not asked').toBe(
+      false
+    );
+    expect(search.isSettling(), 'shown loading, not as nothing found').toBe(
+      true
+    );
+    expect(search.data()).toEqual([]);
+
+    setLoaded(true);
+    expect(capture.browse?.options().enabled).toBe(true);
+    expect(JSON.stringify(capture.browse?.request())).toContain('opt-finance');
     dispose();
   });
 });
