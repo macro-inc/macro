@@ -8,7 +8,9 @@ import {
   type RemoteParticipant,
   Room,
   RoomEvent,
+  type RoomOptions,
   Track,
+  VideoPreset,
 } from 'livekit-client';
 import { batch } from 'solid-js';
 import {
@@ -54,6 +56,60 @@ type LivekitJsCallControllerOptions = {
   setScreenSharing: (value: boolean) => void;
   playSound: (event: 'join' | 'leave') => void;
 };
+
+/** Room options: the user's devices plus Macro's media quality settings. */
+function callRoomOptions(
+  microphoneCapture: AudioCaptureOptions,
+  preferences?: CallSessionConnectMetadata
+): RoomOptions {
+  return {
+    // Without these, every subscriber pulls each camera's top simulcast
+    // layer even into a thumbnail or a hidden tab, and every publisher
+    // encodes layers nobody watches. That spare traffic congests the link
+    // the visible speaker and everyone's audio share. Subscribe to the
+    // layer each tile shows, and stop encoding layers nobody subscribes to.
+    adaptiveStream: {
+      // Size layers by physical pixels, or Retina screens get a layer half
+      // the tile's real width and video looks soft. Capped at 2 so 3x
+      // phones don't ask for more than they can show.
+      pixelDensity: 2,
+    },
+    dynacast: true,
+    audioCaptureDefaults: {
+      ...microphoneCapture,
+      ...(preferences?.microphoneDeviceId
+        ? { deviceId: { exact: preferences.microphoneDeviceId } }
+        : {}),
+    },
+    videoCaptureDefaults: preferences?.cameraDeviceId
+      ? { deviceId: { exact: preferences.cameraDeviceId } }
+      : undefined,
+    audioOutput: preferences?.speakerDeviceId
+      ? { deviceId: preferences.speakerDeviceId }
+      : undefined,
+    publishDefaults: {
+      // Noise-suppressed audio has a near-silent noise floor, which makes
+      // Opus DTX (on by default) misread quiet speech onsets as silence and
+      // clip them. Always-on frames cost little at speech bitrates.
+      dtx: false,
+      // LiveKit's default share encoding is 15 fps at 2.5 Mbps, so scrolling
+      // and video in a share stutter. Its 1080p30 preset doubles both,
+      // keeping the bits per frame; the encoder keeps the resolution and
+      // drops frames when it runs short.
+      screenShareEncoding: {
+        maxBitrate: 5_000_000,
+        maxFramerate: 30,
+        priority: 'medium',
+      },
+      // The low layer would otherwise follow the top one up to 1.25 Mbps at
+      // 30 fps. It feeds thumbnails and viewers on weak links, so keep it
+      // at the old budget.
+      screenShareSimulcastLayers: [
+        new VideoPreset(1280, 720, 625_000, 15, 'medium'),
+      ],
+    },
+  };
+}
 
 export function createLivekitJsCallController(
   options: LivekitJsCallControllerOptions
@@ -234,26 +290,9 @@ export function createLivekitJsCallController(
       destroyRoom(existingRoom);
     }
 
-    const targetRoom = new Room({
-      audioCaptureDefaults: {
-        ...options.currentMicrophoneCaptureOptions(),
-        ...(preferences?.microphoneDeviceId
-          ? { deviceId: { exact: preferences.microphoneDeviceId } }
-          : {}),
-      },
-      videoCaptureDefaults: preferences?.cameraDeviceId
-        ? { deviceId: { exact: preferences.cameraDeviceId } }
-        : undefined,
-      audioOutput: preferences?.speakerDeviceId
-        ? { deviceId: preferences.speakerDeviceId }
-        : undefined,
-      publishDefaults: {
-        // Noise-suppressed audio has a near-silent noise floor, which makes
-        // Opus DTX (on by default) misread quiet speech onsets as silence and
-        // clip them. Always-on frames cost little at speech bitrates.
-        dtx: false,
-      },
-    });
+    const targetRoom = new Room(
+      callRoomOptions(options.currentMicrophoneCaptureOptions(), preferences)
+    );
     attachRoomListeners(targetRoom, {
       channelId: tokenResponse.channelId,
       callId: tokenResponse.callId,

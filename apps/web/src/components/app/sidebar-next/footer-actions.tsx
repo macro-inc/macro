@@ -39,10 +39,9 @@ const isSettingsActive = () => {
 
 /**
  * Opens the Downloads settings page (desktop installers and the phone app's
- * QR codes). A plain rail glyph like Help, so it doesn't read as the update
- * button's accent badge sitting above it. Hidden wherever the page is
- * unavailable; the desktop app is already installed, so it keeps the page in
- * Settings but not on the rail.
+ * QR codes). Drawn like Help and Settings beside it, and hidden wherever the
+ * page is unavailable. The desktop app is already installed, so it keeps the
+ * page in Settings but not on the rail.
  */
 export const DownloadsButton = () => {
   const analytics = useAnalytics();
@@ -65,7 +64,7 @@ export const DownloadsButton = () => {
         variant="ghost"
         size="icon-md"
         class={cn(
-          'size-10 shrink-0 cursor-default rounded-xl',
+          'size-10 cursor-default rounded-xl',
           isActive() && 'bg-hover text-ink'
         )}
         tooltip={{ content: t('nav.downloads'), placement: 'right' }}
@@ -75,7 +74,7 @@ export const DownloadsButton = () => {
         data-sidebar-next-item="downloads"
         {...pressHandlers(open)}
       >
-        <DownloadIcon class="pointer-events-none size-6" aria-hidden="true" />
+        <NavGlyph icon={DownloadIcon} class="size-6" />
       </Button>
     </Show>
   );

@@ -1,3 +1,4 @@
+import { thrownResultErrorHasCode } from '@core/util/result';
 import type { MacrodDetectedAgent, MacrodStatus } from '@macro/tauri/macrod';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
@@ -115,6 +116,11 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
         (error) => error
       );
       if (result.isErr()) {
+        // A refusal is final; only a runtime still coming online is worth
+        // waiting for.
+        if (thrownResultErrorHasCode(result.error, 'FORBIDDEN')) {
+          throw result.error;
+        }
         lastError = result.error;
         continue;
       }
@@ -124,14 +130,24 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
     throw lastError ?? new Error('Your agent did not report any models.');
   };
 
-  /** Reuse an agent already bound to this runtime, or create one. */
+  /**
+   * Reuse an agent already bound to this runtime, or create one; `undefined`
+   * when the runtime belongs to another account.
+   */
   const ensureAgent = async (
     status: MacrodStatus,
     choices: SetupChoices,
     parent: Span
-  ): Promise<ReadyAgent> => {
+  ): Promise<ReadyAgent | undefined> => {
     const harnessId = status.harnessId;
     if (!harnessId) throw new Error('This computer is not connected yet.');
+    // The daemon keeps the first pairing made on this computer, whoever is
+    // signed in now. Every call below would be refused (403) for a runtime
+    // the user can't use, so stop here instead of waiting out the retries.
+    if (!(await parent.run(() => caps.canUseRuntime(harnessId)))) {
+      parent.setAttr('local_runtime.runtime_usable', false);
+      return undefined;
+    }
     // Bypass is a setting on the runtime itself; an agent can only choose it
     // once the runtime allows it.
     if (choices.fullAccess) {
@@ -164,6 +180,11 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
       ensureAgent(status, choices, span)
     );
     if (agent.isErr()) return;
+    if (!agent.value) {
+      // The setup span records the outcome as this state's kind.
+      setState({ kind: 'other-account' });
+      return;
+    }
     setState({
       kind: 'ready',
       agent: agent.value,

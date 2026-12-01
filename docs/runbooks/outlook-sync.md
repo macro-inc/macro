@@ -59,7 +59,11 @@ Messages backed off after their own failures don't count. Every other folder
 claim of a sync loop takes the longest-due importing folder first, so a walk
 reads its next page soon after its import has room however late the polls
 run; the other claims take the longest-due folder of either kind, where
-importing folders and polls compete by how long they have been due. Enumerate spans name the claim in
+importing folders and polls compete by how long they have been due. An
+import-first claim whose importing folders all come back paced goes on to the
+longest-due folder instead of giving up the turn, which would leave the polls
+only the other half of the turns while every import is queued.
+Enumerate spans name the claim in
 `@outlook.claim` (`import_first`, `longest_due`, `live_pass`). A new import's Inbox
 round is due first and its Sent round next, so their pages are read before
 the other folders', which Graph lists alphabetically (Archive, Deleted Items).

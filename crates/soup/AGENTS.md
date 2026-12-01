@@ -151,9 +151,12 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   public or team link share, matching `entity_access`. Broad lists use
   session grants only, and leave out
   `hidden` sessions (thread-started, DM contexts) except for their followers
-  (`agent_session_follower`, people who prompted the session from the session
-  itself), who may also read them through the thread's parent. The notified
-  and work feeds share that rule through `notified::agent_session_gate`.
+  (`agent_session_follower`: people who prompted the session from the session
+  itself, and the owner of a session a task assignment opened, from its
+  creation), who may also read them through the thread's parent. A session a
+  thread mention opened stays out until someone follows it. The notified and
+  work feeds, and so the ping check, share that rule through
+  `notified::agent_session_gate`.
 - A source pinned to the nil id (how CRM tabs, Home, Tasks, and GraphQL
   hydration leave a source out) runs no statement: `exclusions.rs` drops the
   email, channel, channel-thread (by thread or channel id), call, and
@@ -167,6 +170,8 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   all nil, read from the extract because it unions `And`ed ids; a
   hidden-company request keeps the leg so the admin check still answers it.
   Prove a new pin impossible the same way; `nil OR real id` must keep its leg.
+  A company `Search` literal reaches the CRM listing as its `search` text;
+  two different texts, or a search under `Or`, skip the leg (fail closed).
 - `expanded/` vs `unexpanded/` queries exist because hydrating full entities
   is expensive — don't widen `unexpanded` to return hydrated data; add a new
   `expanded` path instead.
@@ -176,6 +181,7 @@ rows, initiatives, ...) and get back a single unified, paginated result.
 - Validate caller DATE ranges in REST/GraphQL input conversion; render typed UTC bounds with `to_rfc3339()` and map numeric range indices to caller keys in Rust.
 - Preserve projection-backed hydration, the UUID-keyed item/fact pools, and per-group total/has-more metadata through the shared grouped response.
 - Flat property sorts omit calendar events, email, channels, calls, companies, and agent sessions; grouped reads retain calendar events and timestamp queries retain their existing sources.
+- A name sort reads one CRM listing (companies or contacts) instead when the request reads no dynamic-query arm (`SoupRequest::name_sort_reads_crm`: documents, chats and projects pinned to nil, no initiative or database-row opt-in; the CRM tabs). Names keep ICU's order only within one statement and no merge across statements repeats it, so any other name sort still leaves CRM records out. The cursor carries `SoupItem::name`, the label the CRM list shows (a company's trimmed name, else its primary domain; a contact's trimmed name, else its address); the CRM queries key on the same expression.
 - The `Name` sort rides the same selected-sort path: each union arm contributes `lower(<its name column>) COLLATE "und-x-icu"` as `sort_name`, hydrated rows order on their own `name` through the same `name_sort_key`, and the cursor carries the stored spelling SQL lowers again. ICU root, not the libc default, so the web's `compareSoupNames` (`localeCompare(…, 'und')`) shows the order the pages arrive in. An empty name sorts first ascending; database rows have no name there and sort last.
 - Preserve deployed timestamp cursor encodings; client query keys restart pages when ranges or selections change.
 - Keep flat timestamp top clauses lightweight; bind the caller's source ids, then document-ID arrays, after the sort's fixed parameters and skip subtype namespace joins when the filter proves TASK-only unless other predicates need them.

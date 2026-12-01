@@ -168,9 +168,7 @@ fn outlook_authorization_state_round_trips_through_callback_with_pkce_and_nonce(
         );
         assert_eq!(
             parse_callback_state(token, "microsoft", &key(), expected.exp).unwrap_err(),
-            CallbackStateError::Signed(AccountLinkStateError::Expired {
-                link_id: attempt.id
-            })
+            CallbackStateError::Signed(AccountLinkStateError::Expired(Box::new(expected.clone())))
         );
         assert_eq!(
             parse_callback_state(&format!("A{token}"), "microsoft", &key(), NOW).unwrap_err(),
@@ -202,9 +200,7 @@ fn callback_rejects_expired_foreign_and_garbage_tokens() {
 
     assert_eq!(
         parse_callback_state(&expired, "google", &key(), NOW).unwrap_err(),
-        CallbackStateError::Signed(AccountLinkStateError::Expired {
-            link_id: state.link_id
-        })
+        CallbackStateError::Signed(AccountLinkStateError::Expired(Box::new(state.clone())))
     );
     assert_eq!(
         parse_callback_state(&foreign, "google", &key(), NOW).unwrap_err(),
@@ -407,6 +403,67 @@ fn consent_failure_sends_a_link_flow_back_to_the_app() {
             ("provider".into(), "outlook".into()),
         ]
     );
+}
+
+#[test]
+fn a_lapsed_inbox_link_returns_to_the_app() {
+    for (provider, query_value) in [
+        (LinkProvider::Google, "gmail"),
+        (LinkProvider::Microsoft, "outlook"),
+    ] {
+        let link = link_state(provider, NOW);
+
+        let response = lapsed_link_response(&link).expect("an inbox link returns to the app");
+
+        assert_eq!(
+            redirect_query(response),
+            vec![
+                ("link_id".into(), link.link_id.to_string()),
+                ("email_link_error".into(), "expired".into()),
+                ("provider".into(), query_value.into()),
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_lapsed_link_keeps_the_error_body_without_an_inbox_return() {
+    let github = link_state(LinkProvider::Github, NOW);
+    let no_return = AccountLinkState {
+        original_url: None,
+        ..link_state(LinkProvider::Google, NOW)
+    };
+    let foreign_return = AccountLinkState {
+        original_url: Some("https://evil.example.com/phish".into()),
+        ..link_state(LinkProvider::Microsoft, NOW)
+    };
+
+    for state in [github, no_return, foreign_return] {
+        assert!(lapsed_link_response(&state).is_none(), "{state:?}");
+    }
+}
+
+#[test]
+fn an_unreadable_pending_link_returns_to_the_app_as_failed() {
+    let link = link_state(LinkProvider::Microsoft, NOW);
+
+    let response = pending_link_unavailable_response(&link);
+
+    assert_eq!(
+        redirect_query(response),
+        vec![
+            ("link_id".into(), link.link_id.to_string()),
+            ("email_link_error".into(), "failed".into()),
+            ("provider".into(), "outlook".into()),
+        ]
+    );
+}
+
+#[test]
+fn an_unreadable_pending_link_without_an_inbox_return_keeps_the_error_body() {
+    let response = pending_link_unavailable_response(&link_state(LinkProvider::Github, NOW));
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
 }
 
 #[test]

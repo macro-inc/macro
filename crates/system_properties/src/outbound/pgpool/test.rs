@@ -677,3 +677,39 @@ async fn copy_keeps_start_and_due_dates_and_their_times(
     assert_eq!(value_of(SystemPropertyKey::DUE_DATE_UUID), Some(due));
     Ok(())
 }
+
+/// The search properties backfill finds an outage's edits by `updated_at`.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_status_update_stamps_the_row_with_its_time(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let repo = PgSystemPropertiesRepository::new(pool.clone());
+    let task_id = "task-status-update-time";
+    repo.bulk_upsert_properties(vec![PropertyRow::null_value(
+        task_id,
+        EntityType::Task,
+        SystemPropertyKey::Status.uuid(),
+    )])
+    .await?;
+    sqlx::query!(
+        "UPDATE entity_properties SET updated_at = NOW() - INTERVAL '1 day' WHERE entity_id = $1",
+        task_id,
+    )
+    .execute(&pool)
+    .await?;
+
+    repo.update_task_status(task_id, crate::StatusOption::Completed)
+        .await?;
+
+    let stamped_now = sqlx::query_scalar!(
+        r#"SELECT updated_at > NOW() - INTERVAL '1 hour' AS "stamped_now!" FROM entity_properties
+           WHERE entity_id = $1 AND property_definition_id = $2"#,
+        task_id,
+        SystemPropertyKey::Status.uuid(),
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(
+        stamped_now,
+        "the status row keeps the time of its previous write"
+    );
+    Ok(())
+}

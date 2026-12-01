@@ -62,6 +62,8 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   `composition.rs`.
 - Give consumers something new: a method on one of the three traits, served
   from `resolve`'s answer; never a new public path to a source.
+- Revalidate a resolved REST credential after an asynchronous fetch with
+  `ApiHandle::uses_same_credential`. Pipedream compares its opaque account ID.
 
 ## Checks
 

@@ -34,6 +34,10 @@ the gateway `/email` prefix.
   The transport failure observer and shared HTTP status rule live in `src/api/email/init.rs`.
 - `src/outbound/backfill_jobs.rs`: the existing job queries and initialization
   queue send behind the email domain backfill-job service.
+- `src/composition/agent_mailboxes.rs`: agent teammates' own mailboxes
+  (`crates/agent_mailbox`) at `/email/agent-mailbox` and the internal
+  `DELETE /internal/agent-mailboxes/user/{user_id}`. `DEADSIMPLE_API_KEY` is
+  required; local stacks get the fake vendor's key and URL.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,
   `link_manager` (Gmail re-subscribe, health checks, inbox deletion),
@@ -221,7 +225,14 @@ the gateway `/email` prefix.
   refused backfill requests per mailbox wait up to 20 s for room so backfill's
   slots don't idle; the rest are sent back as new, delayed messages
   (`email::domain::backfill_jobs::worker`), because waiting out the visibility
-  timeout would spend the queue's 20 deliveries.
+  timeout would spend the queue's 20 deliveries. The provider reads behind
+  opening or downloading an attachment (`attachment_reads`) use
+  `RateBudget::LiveQueued` and the Outlook gate's `RequestBudget::LiveQueued`:
+  the live window and one slot fewer than live, left for live work that is
+  refused at once (sends, sync, calendar), and a refused read waits up to 10 s
+  in a line of its own (`live_waiting`; twelve places for Gmail, six for
+  Outlook), so a burst of conversions from an agent is paced rather than
+  refused. One still refused answers 429 with `Retry-After`.
   Inbox sync releases the upload claims of a refused attachment fetch and
   requeues the upsert, because a claimed attachment is never offered again.
 - An attachment row can be deleted after it is claimed: a Gmail draft gets a

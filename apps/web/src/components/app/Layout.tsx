@@ -3,6 +3,7 @@ import Banner from '@app/features/auth/banner/Banner';
 import { CalendarPermissionPrompt } from '@app/features/auth/CalendarPermissionPrompt';
 import { GithubReauthenticationPrompt } from '@app/features/auth/GithubReauthenticationPrompt';
 import { GmailReauthenticationPrompt } from '@app/features/auth/GmailReauthenticationPrompt';
+import { CalendarTimeZonePrompt } from '@app/features/calendar-time-zone/views/time-zone-prompt';
 import { CommandMenu } from '@app/features/command';
 import { FavoritesCommands } from '@app/features/command/FavoritesCommands';
 import {
@@ -46,6 +47,7 @@ import { useIsAuthenticated } from '@core/auth';
 import { UserCardDrawer } from '@core/component/UserCardDrawer';
 import { useAiUsageLimitState } from '@core/constant/AiUsageLimitState';
 import {
+  enableCalendarTimeZoneSetting,
   enableTimeTracking,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
@@ -279,6 +281,9 @@ export function AppChrome(props: ParentProps) {
           <GithubReauthenticationPrompt />
           <GmailReauthenticationPrompt />
           <CalendarPermissionPrompt />
+          <ShowFeatureFlag flag={enableCalendarTimeZoneSetting}>
+            <CalendarTimeZonePrompt />
+          </ShowFeatureFlag>
           <ShowFeatureFlag flag={enableWhatsappLinked}>
             <Suspense>
               <WhatsAppHistoryImportPrompt />

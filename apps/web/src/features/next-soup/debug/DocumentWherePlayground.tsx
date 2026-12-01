@@ -1,27 +1,19 @@
 import {
-  compileToAst,
   type DocumentFieldFilters,
   type DocumentFilterExpression,
   type Query,
-  queryStateFrom,
+  soupContinuationInput,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
-import { throwOnErr } from '@core/util/result';
 import {
   ListEntity,
   ListEntityMetadataQueryProvider,
   ListLayoutProvider,
 } from '@entity';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '@queries/soup/transform-utils';
-import { storageServiceClient } from '@service-storage/client';
-import type {
-  PostSoupRequest,
-  SoupApiItem,
-  SoupPage,
-} from '@service-storage/generated/schemas';
-import { Button, InlineCheckbox, Tabs } from '@ui';
+import { fetchGraphqlSoupPage } from '@queries/soup/graphql/fetch-page';
+import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
+import { Button, InlineCheckbox } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 
 type FilterTokenId =
@@ -42,7 +34,6 @@ type FilterTokenId =
   | 'done'
   | 'updated-this-year';
 type ExpressionMode = 'or' | 'and' | 'nested-md' | 'not-selected';
-type EndpointMode = 'ast' | 'simple';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
@@ -201,30 +192,7 @@ const EXAMPLES: {
   },
 ];
 
-const SIMPLE_SOUP_NON_DOCUMENT_FILTERS: Pick<
-  PostSoupRequest,
-  | 'calendar_event_filters'
-  | 'call_filters'
-  | 'channel_filters'
-  | 'channel_thread_filters'
-  | 'chat_filters'
-  | 'crm_company_filters'
-  | 'email_filters'
-  | 'foreign_entity_filters'
-  | 'project_filters'
-> = {
-  calendar_event_filters: { calendar_event_ids: [NIL_UUID] },
-  call_filters: { call_ids: [NIL_UUID] },
-  channel_filters: { channel_ids: [NIL_UUID] },
-  channel_thread_filters: { thread_ids: [NIL_UUID] },
-  chat_filters: { chat_ids: [NIL_UUID] },
-  crm_company_filters: { company_ids: [NIL_UUID] },
-  email_filters: { email_thread_ids: [NIL_UUID] },
-  foreign_entity_filters: { ids: [NIL_UUID] },
-  project_filters: { project_ids: [NIL_UUID] },
-};
-
-const AST_SOUP_DOCUMENT_ONLY_FILTERS: Query['include'] = {
+const DOCUMENT_ONLY_FILTERS: Query['include'] = {
   calendarEventId: [NIL_UUID],
   callId: [NIL_UUID],
   channelId: [NIL_UUID],
@@ -276,44 +244,8 @@ function expressionFromTokens(
   return { op: 'or', clauses };
 }
 
-function simpleRequestFromClauses(
-  selected: Set<FilterTokenId>,
-  limit: number
-): PostSoupRequest {
-  const fileTypes = new Set<string>();
-  const subTypes = new Set<string>();
-
-  if (selected.has('pdf')) fileTypes.add('pdf');
-  if (selected.has('docx')) fileTypes.add('docx');
-  if (selected.has('canvas')) fileTypes.add('canvas');
-
-  if (
-    selected.has('md') ||
-    selected.has('snippet') ||
-    selected.has('task') ||
-    selected.has('plain-md')
-  ) {
-    fileTypes.add('md');
-  }
-
-  if (selected.has('snippet')) subTypes.add('snippet');
-  if (selected.has('task')) subTypes.add('task');
-
-  return {
-    ...SIMPLE_SOUP_NON_DOCUMENT_FILTERS,
-    document_filters: {
-      document_ids: selected.size === 0 ? [NIL_UUID] : undefined,
-      file_types: fileTypes.size ? [...fileTypes] : undefined,
-      sub_types: subTypes.size ? [...subTypes] : undefined,
-    },
-    limit,
-    sort_method: 'viewed_updated',
-  };
-}
-
 export default function DocumentWherePlayground() {
   const [resultsRef, setResultsRef] = createSignal<HTMLElement>();
-  const [mode, setMode] = createSignal<EndpointMode>('ast');
   const [expressionMode, setExpressionMode] =
     createSignal<ExpressionMode>('nested-md');
   const [selected, setSelected] = createSignal<Set<FilterTokenId>>(
@@ -327,7 +259,7 @@ export default function DocumentWherePlayground() {
   const [projectIds, setProjectIds] = createSignal('');
   const [updatedAfter, setUpdatedAfter] = createSignal('');
   const [updatedBefore, setUpdatedBefore] = createSignal('');
-  const [items, setItems] = createSignal<SoupApiItem[]>([]);
+  const [items, setItems] = createSignal<GraphqlSoupItem[]>([]);
   const [nextCursor, setNextCursor] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
@@ -375,26 +307,23 @@ export default function DocumentWherePlayground() {
   );
 
   const query = createMemo<Query>(() => ({
-    include: AST_SOUP_DOCUMENT_ONLY_FILTERS,
+    include: DOCUMENT_ONLY_FILTERS,
     documentWhere: parsedExpression(),
   }));
 
-  const compiled = createMemo(() => compileToAst(queryStateFrom(query())));
-  const requestBody = createMemo(() => ({
-    ...compiled(),
-    limit: limit(),
-    sort_method: 'viewed_updated' as const,
-  }));
-  const simpleRequestBody = createMemo(() =>
-    simpleRequestFromClauses(selected(), limit())
-  );
-  const activeRequestBody = createMemo(() =>
-    mode() === 'ast' ? requestBody() : simpleRequestBody()
-  );
+  /** The first-page input, or why the expression cannot be read. */
+  const input = createMemo(() => {
+    try {
+      return soupInputFromQuery(query(), {
+        limit: limit(),
+        sort: { method: 'VIEWED_UPDATED' },
+      });
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
   const entities = createMemo(() =>
-    items()
-      .filter(isDisplayableSoupItem)
-      .map((item) => mapApiSoupItemToEntity(item))
+    items().flatMap((record) => graphqlSoupEntity(record) ?? [])
   );
 
   const run = async (cursor: string | null = null) => {
@@ -406,25 +335,14 @@ export default function DocumentWherePlayground() {
         throw new Error('Expression JSON is not valid');
       }
 
-      const page = await throwOnErr(async () => {
-        if (mode() === 'simple') {
-          return await storageServiceClient.getSoupItems({
-            params: { cursor },
-            body: simpleRequestBody(),
-          });
-        }
-
-        return await storageServiceClient.getSoupAstItems({
-          params: { cursor },
-          body: requestBody(),
-        });
-      });
-
-      const soupPage = page as SoupPage;
-      setItems((prev) =>
-        cursor ? [...prev, ...soupPage.items] : soupPage.items
+      const built = input();
+      if ('error' in built) throw new Error(built.error);
+      const page = await fetchGraphqlSoupPage(
+        cursor ? soupContinuationInput(built.initial, cursor) : built,
+        { requestPolicy: 'network-only', allowOfflineFallback: false }
       );
-      setNextCursor(soupPage.next_cursor ?? null);
+      setItems((prev) => (cursor ? [...prev, ...page.items] : page.items));
+      setNextCursor(page.nextCursor ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -463,22 +381,6 @@ export default function DocumentWherePlayground() {
       </header>
       <div class="grid min-h-0 flex-1 grid-cols-[420px_1fr] overflow-hidden">
         <aside class="flex min-h-0 flex-col gap-4 border-edge-muted border-r p-4">
-          <section class="space-y-2">
-            <div class="text-sm font-medium">Endpoint</div>
-            <Tabs
-              aria-label="Endpoint"
-              touch="segmented"
-              fullWidth
-              size="sm"
-              value={mode()}
-              options={[
-                { value: 'ast', label: 'AST soup' },
-                { value: 'simple', label: 'Simple soup' },
-              ]}
-              onChange={(value) => setMode(value)}
-            />
-          </section>
-
           <section class="space-y-3">
             <div class="text-sm font-medium">Expression shape</div>
             <select
@@ -629,21 +531,10 @@ export default function DocumentWherePlayground() {
             <pre class="mb-4 whitespace-pre-wrap rounded-sm border border-edge-muted bg-surface p-3 font-mono text-xs">
               {JSON.stringify(parsedExpression(), null, 2)}
             </pre>
-            <div class="mb-2 text-sm font-medium">
-              {mode() === 'ast'
-                ? 'Compiled AST request body'
-                : 'Simple soup request body'}
-            </div>
+            <div class="mb-2 text-sm font-medium">GraphQL Soup input</div>
             <pre class="whitespace-pre-wrap rounded-sm border border-edge-muted bg-surface p-3 font-mono text-xs">
-              {JSON.stringify(activeRequestBody(), null, 2)}
+              {JSON.stringify(input(), null, 2)}
             </pre>
-            <Show when={mode() === 'simple' && selected().has('plain-md')}>
-              <div class="mt-3 rounded-sm border border-edge-muted bg-surface p-2 text-ink-muted text-sm">
-                Simple soup cannot express the plain-markdown exclusion for
-                snippet/task. It requests markdown documents and shows the old
-                flat-filter behavior.
-              </div>
-            </Show>
             <Show when={error()}>
               <div class="mt-3 rounded-sm border border-failure/50 bg-failure/10 p-2 text-failure text-sm">
                 {error()}
@@ -674,8 +565,8 @@ export default function DocumentWherePlayground() {
 
             <Show when={items().length !== entities().length}>
               <div class="mb-3 rounded-sm border border-edge-muted bg-surface p-2 text-ink-muted text-sm">
-                {items().length - entities().length} returned soup items were
-                not displayable entity rows.
+                {items().length - entities().length} returned Soup records have
+                no list row.
               </div>
             </Show>
 

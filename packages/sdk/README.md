@@ -816,6 +816,9 @@ and task handles; `initiative.update({ name, members, sharePermission })` and
 dueAfter, dueBefore, sort })` iterates the matching initiatives with their Status,
 Priority, assignees, due date and progress over the tasks the caller can view;
 `initiatives.summaries()` reads every name in one request.
+`initiative.properties()`, `setProperty()` and `deleteProperty()` read and set
+its Status, Priority, Assignees, dates, Companies, Contacts and custom
+properties as on a task; initiatives can't be favorited.
 `initiative.description()` returns its description as Markdown, and
 `comments()`, `comment(body)` and `commentById(id)` read and write its
 discussion; `comment.reply(body)` answers a thread. Its comments are the same

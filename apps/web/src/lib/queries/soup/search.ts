@@ -88,7 +88,6 @@ function searchSoupQueryOptions(
     // An undefined staleTime would replace the client default, not inherit it.
     ...(staleTime === undefined ? {} : { staleTime }),
     placeholderData: keepPreviousData,
-    meta: { normalize: false },
   });
 }
 
@@ -177,7 +176,6 @@ function searchChannelQueryOptions(
     },
     enabled: enabled,
     placeholderData: keepPreviousData,
-    meta: { normalize: false },
   });
 }
 
