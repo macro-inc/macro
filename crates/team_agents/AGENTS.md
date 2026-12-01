@@ -25,11 +25,19 @@ credentials, repo, membership and account, newest first. The purchase
 answers before its charge (hosted_runtimes' billing worker runs it), and the
 computer is handed the agent's credentials when macrod connects, without
 waiting for the charge. A declined card therefore arrives later:
-hosted_runtimes releases the computer and queues `undo_invite`, which revokes
-the agent's keys and mailbox and takes it back, and `issue_enrollment` issues
-nothing to a released computer (and revokes the key and voids the repo token
-it issued as one was released). The agent can report online and greet
-before a decline takes it back. If the computer then
+hosted_runtimes releases the computer and calls `hold_declined` (the
+`AgentInvites` port), which revokes the agent's key and voids its repo token
+but keeps its account, seat, DM, mailbox and repo; the agent lists as
+`payment_declined` and `issue_enrollment` issues nothing to its released
+computer (and revokes the key and voids the repo token it issued as one was
+released). A hold that finds the agent already on a new computer does
+nothing. A team admin buys it a computer again with
+`POST /team_agents/{agent}/computer` (`buy_computer`, refused with
+`has_computer` unless the agent is `payment_declined`, at the declined
+computer's size by default); the new computer takes over the agent's link
+(`convert_reservation` unlinks a computer released for a refused charge).
+The agent can report online and greet before a decline holds it. If the
+computer then
 fails its first start twice (its agent's online report counts, see below),
 hosted_runtimes releases and refunds it and calls `undo_invite` (the
 `AgentInvites` port), which takes the agent back as removing it does, with no
