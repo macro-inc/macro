@@ -7,6 +7,7 @@ import {
   useSplitRouter,
 } from '@app/lib/split-router';
 import { PaneContext } from '@app/lib/split-router/solid/context';
+import { usePending } from '@app/observability/flow';
 import { privateLinkRoute } from '@app/routes/routes';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { usePageViewTracking } from '@components/app/split-layout/split-router/app-route-shell';
@@ -62,6 +63,15 @@ export function PrivateLinkRouteView() {
   const { resolution, retry } = createPrivateLinkResolution(
     () => params.token,
     authenticated
+  );
+
+  // The view's load waits on sign-in and the resolve; a token never goes on
+  // the span, as it would open the item for anyone holding the trace.
+  usePending(
+    'private_link.resolve',
+    () =>
+      authenticated() === undefined ||
+      (authenticated() === true && resolution().status === 'pending')
   );
 
   const sources: PrivateLinkOpenerSources = {
