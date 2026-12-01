@@ -77,18 +77,28 @@ export function decodePlanEntries(
         parentId: entity.parent_id ?? null,
         kind: match(entity.kind)
           .with('data_source', () => 'database' as const)
-          .with('issue', 'jira_issue', () => 'task' as const)
+          .with('issue', 'jira_issue', 'asana_task', () => 'task' as const)
           .with(
             'project',
             'jira_project',
             'jira_epic',
+            'asana_project',
             () => 'project' as const
           )
           .with('hubspot_pipeline', () => 'pipeline' as const)
           .with('hubspot_company', () => 'company' as const)
           .with('hubspot_contact', () => 'contact' as const)
           .with('hubspot_deal', () => 'deal' as const)
-          .otherwise(() => 'page' as const),
+          .with(
+            'page',
+            'database',
+            'row',
+            'document',
+            'channel',
+            () => 'page' as const
+          )
+          // A kind from a newer server reads as a page until this build knows it.
+          .exhaustive(() => 'page' as const),
         title: metadata.data.title,
         decision: plan.decision ?? null,
         reason: plan.reason ?? null,

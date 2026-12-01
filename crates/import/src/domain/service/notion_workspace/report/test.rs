@@ -1037,3 +1037,48 @@ fn identical_missing_container_notices_are_reported_once() {
     let report = report(None, &[source]);
     assert_eq!(report.warnings.len(), 1);
 }
+
+/// An Asana plan counts its task as an issue copied as a task and its project
+/// as a group, the way Linear and Jira plans do, never as pages or documents.
+#[test]
+fn an_asana_plan_counts_tasks_and_projects() {
+    let run = ImportRun {
+        source: ImportSource::Asana,
+        status: RunStatus::Ready,
+        error: None,
+        updated_at: Utc::now(),
+        scanned: None,
+        review_id: None,
+        review_session_id: None,
+        error_kind: None,
+    };
+    let rows = [
+        row(
+            "Ship",
+            ImportKind::AsanaTask,
+            ImportStatus::Staged,
+            NotionDecision::Copy,
+            None,
+            None,
+        ),
+        row(
+            "Launch",
+            ImportKind::AsanaProject,
+            ImportStatus::Staged,
+            NotionDecision::Copy,
+            None,
+            None,
+        ),
+    ];
+    let report = report(Some(&run), &rows);
+    assert_eq!((report.issues, report.projects, report.pages), (1, 1, 0));
+    assert_eq!(
+        (
+            report.tasks,
+            report.task_rows,
+            report.copy,
+            report.documents
+        ),
+        (1, 1, 1, 0)
+    );
+}

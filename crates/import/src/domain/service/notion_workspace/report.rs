@@ -214,11 +214,20 @@ pub(in crate::domain::service) fn report(
 
         match row.kind {
             ImportKind::DataSource => report.data_sources += 1,
-            ImportKind::Issue | ImportKind::JiraIssue => report.issues += 1,
-            ImportKind::Project | ImportKind::JiraProject | ImportKind::JiraEpic => {
-                report.projects += 1
-            }
-            _ => report.pages += 1,
+            ImportKind::Issue | ImportKind::JiraIssue | ImportKind::AsanaTask => report.issues += 1,
+            ImportKind::Project
+            | ImportKind::JiraProject
+            | ImportKind::JiraEpic
+            | ImportKind::AsanaProject => report.projects += 1,
+            ImportKind::Page
+            | ImportKind::Database
+            | ImportKind::Row
+            | ImportKind::Document
+            | ImportKind::Channel
+            | ImportKind::HubspotPipeline
+            | ImportKind::HubspotCompany
+            | ImportKind::HubspotContact
+            | ImportKind::HubspotDeal => report.pages += 1,
         }
         if let Some(copy) = &plan.already_imported {
             report.already_in_macro += 1;
@@ -231,13 +240,19 @@ pub(in crate::domain::service) fn report(
         };
         let rows = plan.rows.unwrap_or(0);
         match (decision, row.kind) {
-            (NotionDecision::Copy, ImportKind::Issue | ImportKind::JiraIssue) => {
+            (
+                NotionDecision::Copy,
+                ImportKind::Issue | ImportKind::JiraIssue | ImportKind::AsanaTask,
+            ) => {
                 report.tasks += 1;
                 report.task_rows += 1;
             }
             (
                 NotionDecision::Copy,
-                ImportKind::Project | ImportKind::JiraProject | ImportKind::JiraEpic,
+                ImportKind::Project
+                | ImportKind::JiraProject
+                | ImportKind::JiraEpic
+                | ImportKind::AsanaProject,
             ) => {
                 report.copy += 1;
             }
