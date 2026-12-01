@@ -1,0 +1,19 @@
+apps/web/src/macrocn/stories/curated/agent-updates/AgentUpdatesStack.story.tsx
+  s_9a2b9129a0ceed::t_7e5415e0691851 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a3656c7b291018d157c26756cc0465cf8e4e21ce",
+  "prompts": {},
+  "sessions": {
+    "s_9a2b9129a0ceed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d46dc2a-19e1-4bcb-96da-c59edb376b9d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
