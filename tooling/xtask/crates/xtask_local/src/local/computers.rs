@@ -179,7 +179,7 @@ impl Computers {
             return Ok(());
         }
         if stage.is_dry_run() {
-            for build in [REGULAR_BUILD, AGENT_BUILD] {
+            for build in &GUEST_BUILDS {
                 stage.note(&format!(
                     "computer image: would `nix build .#{}` and load {}",
                     build.attribute, build.tag
@@ -187,12 +187,20 @@ impl Computers {
             }
             return Ok(());
         }
-        stage.run_step("Building the Macro computer image", || {
-            load_image(&stage.quiet(), &REGULAR_BUILD)
+        // The images build beside cargo, in their own quiet lane: two lanes
+        // can't share the spinner. One `nix build` for both: they share the
+        // evaluation and the guest packages, which two builds would each wait
+        // for.
+        let stage = stage.background(super::telemetry::COMPUTERS_LANE);
+        let mut built = Vec::new();
+        stage.run_step("Building the computer images with Nix", || {
+            built = nix_build_images(&GUEST_BUILDS)?;
+            Ok(())
         })?;
-        stage.run_step("Building the agent teammate computer image", || {
-            load_image(&stage.quiet(), &AGENT_BUILD)
-        })
+        for (build, store_path) in GUEST_BUILDS.iter().zip(built) {
+            load_image(&stage, build, store_path)?;
+        }
+        Ok(())
     }
 
     /// What the developer must know once the stack is up.
@@ -262,16 +270,11 @@ fn loaded_image_marker(build: &GuestBuild) -> PathBuf {
     repo_root().join("infra/local/generated").join(build.marker)
 }
 
-/// Build `build`'s image with Nix and load it into Docker unless the daemon
-/// already has it, each as its own step so telemetry shows which one is slow.
-fn load_image(stage: &Stage, build: &GuestBuild) -> Result<()> {
-    let mut built = None;
-    stage.run_step("Building the image with Nix", || {
-        built = Some(nix_build_image(build)?);
-        Ok(())
-    })?;
-    let store_path = built.context("nix build printed no output path")?;
+const GUEST_BUILDS: [GuestBuild; 2] = [REGULAR_BUILD, AGENT_BUILD];
 
+/// Load `build`'s image at `store_path` into Docker unless the daemon already
+/// has it.
+fn load_image(stage: &Stage, build: &GuestBuild, store_path: String) -> Result<()> {
     let marker = loaded_image_marker(build);
     let recorded = std::fs::read_to_string(&marker)
         .ok()
@@ -282,35 +285,50 @@ fn load_image(stage: &Stage, build: &GuestBuild) -> Result<()> {
     {
         return Ok(());
     }
-    stage.run_step("Loading the image into Docker", || {
+    stage.run_step(&format!("Loading {} into Docker", build.tag), || {
         docker_load_image(build, &marker, store_path)
     })
 }
 
-/// The image's store path, built if it isn't yet.
-fn nix_build_image(build: &GuestBuild) -> Result<String> {
-    let attribute = format!(".#{}", build.attribute);
+/// The images' store paths, in `builds` order, built if they aren't yet.
+fn nix_build_images(builds: &[GuestBuild]) -> Result<Vec<String>> {
+    let attributes: Vec<String> = builds
+        .iter()
+        .map(|build| format!(".#{}", build.attribute))
+        .collect();
     let output = Command::new("nix")
-        .args(["build", "--no-link", "--print-out-paths", &attribute])
+        .args(["build", "--no-link", "--print-out-paths"])
+        .args(&attributes)
         .current_dir(repo_root())
         .output()
-        .with_context(|| format!("running nix build {attribute}"))?;
+        .with_context(|| format!("running nix build {}", attributes.join(" ")))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let tail: Vec<&str> = stderr.lines().rev().take(20).collect();
         bail!(
-            "nix build {attribute} failed (pass --no-computers to skip computers):\n{}",
+            "nix build {} failed (pass --no-computers to skip computers):\n{}",
+            attributes.join(" "),
             tail.into_iter().rev().collect::<Vec<_>>().join("\n")
         );
     }
-    let store_path = String::from_utf8_lossy(&output.stdout)
+    built_store_paths(&String::from_utf8_lossy(&output.stdout), builds.len())
+}
+
+/// `nix build --print-out-paths` prints one path per installable, in order.
+fn built_store_paths(stdout: &str, expected: usize) -> Result<Vec<String>> {
+    let paths: Vec<String> = stdout
         .lines()
-        .last()
         .map(str::trim)
         .filter(|line| !line.is_empty())
-        .context("nix build printed no output path")?
-        .to_owned();
-    Ok(store_path)
+        .map(str::to_owned)
+        .collect();
+    if paths.len() != expected {
+        bail!(
+            "nix build printed {} output paths, expected {expected}:\n{stdout}",
+            paths.len()
+        );
+    }
+    Ok(paths)
 }
 
 /// Load the image at `store_path` and remember which store path it came from.

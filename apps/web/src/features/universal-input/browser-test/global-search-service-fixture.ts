@@ -69,6 +69,7 @@ export const searchClient = {
         type: 'channelMessage',
         id: 'sales-channel',
         channel_id: 'sales-channel',
+        channel_name: 'sales',
         channel_type: 'public',
         message_id: message.id,
         sender_id: message.sender,

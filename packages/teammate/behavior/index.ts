@@ -7,7 +7,9 @@ import type { Agent } from '@macro-inc/muppet/core/agent';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Module } from '@macro-inc/muppet/core/capability';
 import type { Script as ScriptOf } from '@macro-inc/muppet/core/code';
+import { boot } from '@macro-inc/muppet/utilities/boot';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
+import packageJson from '../package.json' with { type: 'json' };
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
@@ -17,8 +19,12 @@ import { captchaContext } from './capabilities/captcha/context.ts';
 import { captchaCapabilities } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { commit } from './capabilities/heartbeat/commit.ts';
+import { committer } from './capabilities/heartbeat/committer.ts';
+import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
+import { repositoryOf } from './capabilities/heartbeat/live.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
@@ -46,6 +52,7 @@ import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
+import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
@@ -55,6 +62,10 @@ import { chatSources } from './events/sources/chat.ts';
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
 const schedulesFile = 'schedules.json';
+/** The owner of the boot record: per computer, never committed. */
+const bootOwner = 'boot';
+const bootRecordFile = 'record.json';
+const cleanStopFile = 'clean-stop.json';
 
 export const assistant = (
   base: Base,
@@ -81,11 +92,42 @@ export const assistant = (
     clock: base.clock,
     tz: base.config.timeZone,
   });
+  // Why the process is up, once per boot: first boot, restart, crash, update.
+  const booted = boot({
+    files: base.files,
+    record: base.join(base.state.run(bootOwner), bootRecordFile),
+    cleanStop: base.join(base.state.run(bootOwner), cleanStopFile),
+    clock: base.clock,
+    versions: { runtime: packageJson.version },
+    id: () => crypto.randomUUID(),
+  });
   // Other areas hand the heartbeat their snapshot sections and prune rules here.
   const heartbeat = heartbeatContext(base, {
     sections: [],
     prune: [],
     restart,
+  });
+  // The one committer of what the library writes to the repository (jobs,
+  // sessions): batched and paced, under the same git lock as every commit.
+  // Only the agent's own process asks it: a script's process ends too soon.
+  const commits = committer({
+    commit: (message) =>
+      commit(
+        repositoryOf({
+          ...base,
+          ...heartbeat.decorations,
+          schedules: scheduled.decorations.schedules,
+          chat: chat.decorations.chat,
+        }),
+        message,
+        limits.commitLockWait
+      ),
+    clock: base.clock,
+    // The log is where the committer reports; a line that can't be written
+    // has nowhere else to go, and must not reject unobserved.
+    log: (line) => {
+      base.log.event(logs.heartbeat, { line }).catch(() => undefined);
+    },
   });
   // A task handed over from a reply or a call is a wake of its own, later.
   const later = laterContext(
@@ -110,6 +152,8 @@ export const assistant = (
     .decorate(base)
     .decorate({ agent, wakes })
     .use(failureHandlers())
+    .use(booted)
+    .use(lifecycleHandlers(booted))
     .use(scheduled)
     .use(chat)
     .use(chatEvents)
@@ -123,6 +167,7 @@ export const assistant = (
     .use(peopleCapabilities)
     .use(peopleHandlers())
     .use(heartbeat)
+    .decorate({ commits })
     .use(heartbeatCapabilities)
     .use(heartbeatHandlers(scheduled))
     .use(tools)
