@@ -61,6 +61,11 @@ export function createNativeAuthSession(iosCallbackHost: string) {
         // finishing it can mean leaving the app for a sign-in code. A reload
         // in between throws away a sign-in that succeeded.
         const releaseReloadHold = holdAutomaticReload();
+        // The iOS sheet shares Safari's cookies, so a Google, GitHub or
+        // Microsoft session already open in Safari carries over. FusionAuth's
+        // own SSO cookie carries over too; sign-out ends that session on the
+        // server (`POST /logout`), so the next sign-in can pick another
+        // account.
         try {
           const result = await invoke<NativeAuthResult>(
             android
@@ -69,7 +74,7 @@ export function createNativeAuthSession(iosCallbackHost: string) {
             {
               payload: android
                 ? { authUrl, callbackUrl }
-                : { authUrl, callbackScheme: 'macro', ephemeralSession: true },
+                : { authUrl, callbackScheme: 'macro', ephemeralSession: false },
             }
           );
           span.setAttr(
