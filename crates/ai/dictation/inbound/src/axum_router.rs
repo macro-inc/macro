@@ -233,7 +233,7 @@ pub async fn transcribe_handler<S, R, Auth>(
     State(service): State<Arc<S>>,
     Query(query): Query<TranscribeQuery>,
     audio: Bytes,
-) -> Result<Json<TranscribeResponse>, DictationError>
+) -> Result<Json<TranscribeResponse>, DictationHttpError>
 where
     S: DictationService,
     R: RateLimitService + Clone,
@@ -251,24 +251,36 @@ where
     Ok(Json(transcript.into()))
 }
 
-impl IntoResponse for DictationError {
+/// A [`DictationError`] as an HTTP response: the adapter owns the mapping.
+#[derive(Debug)]
+pub struct DictationHttpError(DictationError);
+
+impl From<DictationError> for DictationHttpError {
+    fn from(error: DictationError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for DictationHttpError {
     fn into_response(self) -> Response {
-        let status = match self {
-            Self::InvalidSize | Self::InvalidLanguage | Self::InvalidAudio | Self::TooLong => {
-                StatusCode::BAD_REQUEST
-            }
-            Self::UnsupportedAudio => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
-            Self::Provider => StatusCode::BAD_GATEWAY,
+        let Self(error) = self;
+        let status = match error {
+            DictationError::InvalidSize
+            | DictationError::InvalidLanguage
+            | DictationError::InvalidAudio
+            | DictationError::TooLong => StatusCode::BAD_REQUEST,
+            DictationError::UnsupportedAudio => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            DictationError::Busy => StatusCode::SERVICE_UNAVAILABLE,
+            DictationError::Provider => StatusCode::BAD_GATEWAY,
         };
         let mut response = (
             status,
             Json(ErrorResponse {
-                message: self.to_string().into(),
+                message: error.to_string().into(),
             }),
         )
             .into_response();
-        if matches!(self, Self::Busy) {
+        if matches!(error, DictationError::Busy) {
             response
                 .headers_mut()
                 .insert(header::RETRY_AFTER, header::HeaderValue::from_static("1"));

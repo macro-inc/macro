@@ -4,7 +4,7 @@ use super::{
     models::{DictationError, LanguageHint, MAX_AUDIO_DURATION, Recording, Transcript},
     ports::{DictationService, RecordingInspector, TranscriptionProvider},
 };
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use ai_usage_core::{AiFeature, UsageContext, UsageRecorder};
 use bytes::Bytes;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{sync::Arc, time::Duration};

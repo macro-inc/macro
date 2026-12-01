@@ -58,7 +58,7 @@ fn service() -> (
         DictationServiceImpl::new(
             provider.clone(),
             FakeInspector(Ok(Duration::from_secs(2))),
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
         ),
         provider,
     )
@@ -156,7 +156,7 @@ async fn rejects_invalid_and_long_audio_before_calling_the_provider() {
         let service = DictationServiceImpl::new(
             provider.clone(),
             FakeInspector(duration),
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
         );
         assert_eq!(
             service
@@ -174,7 +174,7 @@ async fn accepts_the_exact_duration_limit() {
     let service = DictationServiceImpl::new(
         provider.clone(),
         FakeInspector(Ok(MAX_AUDIO_DURATION)),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     assert!(
         service
@@ -224,10 +224,10 @@ fn detects_browser_containers_and_names_upload_by_extension() {
 }
 
 #[derive(Default)]
-struct FakeRecorder(Mutex<Vec<ai_usage::UsageEvent>>);
+struct FakeRecorder(Mutex<Vec<ai_usage_core::UsageEvent>>);
 
 impl UsageRecorder for FakeRecorder {
-    fn record(&self, event: ai_usage::UsageEvent) {
+    fn record(&self, event: ai_usage_core::UsageEvent) {
         self.0.lock().unwrap().push(event);
     }
 }
@@ -263,7 +263,7 @@ async fn records_provider_duration_only_for_successful_transcriptions() {
     assert_eq!(events[0].model, "whisper-1");
     assert_eq!(
         events[0].amount,
-        ai_usage::UsageAmount::Audio {
+        ai_usage_core::UsageAmount::Audio {
             duration: Duration::from_secs(2)
         }
     );
