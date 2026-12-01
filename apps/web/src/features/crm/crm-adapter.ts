@@ -10,7 +10,6 @@ import { composeEmail } from '@app/features/email-view/compose-email';
 import { openAddInboxDialog } from '@app/features/inbox/AddInboxDialog';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
@@ -26,8 +25,7 @@ import { lazy } from '@core/util/lazy';
 import type { EntityData } from '@entity';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
-import { useGetOrCreateDirectMessageMutation } from '@queries/channel/get-or-create-dm';
-import { useEmailLinksQuery, usePrimaryEmailLinkId } from '@queries/email/link';
+import { usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
@@ -234,7 +232,6 @@ export function createAppCrmContext(): CrmContext {
     hasLiveCache: hasGraphqlCacheHost,
   };
   const userId = useUserId();
-  const directMessage = useGetOrCreateDirectMessageMutation();
   const layout = useSplitLayout();
   const panel = useSplitPanel();
   const createContext = useCreateContext();
@@ -331,48 +328,11 @@ export function createAppCrmContext(): CrmContext {
         )
       ),
     openCreateItem: (kind) => fireAndForget(openCreateItem(kind), 'crm'),
-    openEmailComposer: (recipient, inboxId) => {
-      const recipients =
-        recipient === undefined
-          ? undefined
-          : typeof recipient === 'string'
-            ? [recipient]
-            : [...recipient];
-      composeEmail(
-        layout.openWithSplit,
-        inboxId ? [inboxId] : undefined,
-        recipients
-      );
-    },
-    emailAccounts() {
-      const links = useEmailLinksQuery();
-      return () => {
-        if (!queryReadyGate(links)) return [];
-        const owner = userId();
-        return (links.data.links ?? []).map((link) => ({
-          id: link.id,
-          address: link.email_address,
-          personal: !!owner && link.macro_id === owner,
-        }));
-      };
-    },
-    async openDirectMessage(email) {
-      const recipientId = emailToMacroId(email.trim().toLowerCase());
-      if (!recipientId) {
-        toast.failure(t('crmRecord.unableToMessage'));
-        return;
-      }
-      try {
-        const { channel_id } = await directMessage.mutateAsync({
-          recipient_id: recipientId,
-        });
-        layout.openWithSplit(
-          { type: 'channel', id: channel_id },
-          { activate: true, preferNewSplit: true }
-        );
-      } catch {
-        toast.failure(t('crmRecord.unableToMessage'));
-      }
+    openEmailComposer: (recipient) => {
+      let recipients: string[] | undefined;
+      if (typeof recipient === 'string') recipients = [recipient];
+      else if (recipient) recipients = [...recipient];
+      composeEmail(layout.openWithSplit, undefined, recipients);
     },
     openRecordChat(record) {
       const mention = chatAttachmentMentionToMarkdown({

@@ -53,10 +53,8 @@ vi.mock('../context/crm-context', () => ({
     isTeamAdmin: () => () => false,
     openCreateContact: vi.fn(),
     openEmailComposer: vi.fn(),
-    openDirectMessage: vi.fn(async () => {}),
     openRecordChat: vi.fn(),
     openTaskComposer: vi.fn(),
-    emailAccounts: () => () => [],
     feedback: { success: vi.fn(), failure: vi.fn() },
     PipelineEntries: () => null,
     RecordActivity: (props: {

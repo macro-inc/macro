@@ -488,14 +488,16 @@ A company is laid out like a project. On desktop, its split header or embedded
 breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
 Touch headers use the section drawer described above. Overview shows the name
-with **Add person** and **Email team** after the header's own controls, then
-pills for each domain and `Last interacted`, the generated description, a
-**Pipelines** section, **Recent emails**, and the Discussion. Add person opens
-the contact dialog for the company and is disabled while the company is
-archived. Email team addresses the people on the company's first Team page that
-have an email; with more than one connected account it asks whether to send
-from a personal inbox or a company inbox. Recent emails shows up to five
-threads with the company, collapses, and its View all opens the Emails section.
+with two header islands after its own controls: **Add person** and **Email
+team**, then **Ask AI**. They are icon buttons styled like the top bar's
+islands, named by their tooltips. Pills for each domain and `Last interacted`
+follow, then the generated description, a **Pipelines** section, **Recent
+emails**, and the Discussion. Add person opens the contact dialog for the
+company and is disabled while the company is archived. Email team addresses the
+people on the company's first Team page that have an email, in a new composer
+where the sending account can be changed. Ask AI opens a new agent split with the company attached. Recent emails
+shows up to five threads with the company, collapses, and its View all opens
+the Emails section.
 Pipelines stacks one full-width card
 per row of a pipeline you can open that references the record. A card's header
 strip names the pipeline (a lock marks a private one); below it, the row's fields
@@ -566,13 +568,11 @@ inaccessible), it replaces its rows with `Couldn't load this list.` and
 load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
 `Projects`, and `Calls`: the name sits beside a profile photo when one exists,
-otherwise initials. **Email**, **Message**, **Add task**, and **Ask AI** follow
-the header's own controls. Email addresses that person (disabled without an
-address); with more than one connected account it asks whether to send from a
-personal inbox or a company inbox. Message opens a direct conversation in a new
-split. Add task uses the record's task composer. Ask AI opens a new agent split
-with either this person or their company attached (the company choice is
-disabled for a person without one). Overview pills show the email, the company (opens it) and `Last
+otherwise initials. Two header islands follow its own controls: **Email**,
+then **Ask AI** and **Add task**, as icon buttons styled like the top bar's
+islands. Email opens a new composer to that person, where the sending account can be
+changed; it is disabled without an address. Ask AI opens a new agent split with this person attached.
+Add task uses the record's task composer. Overview pills show the email, the company (opens it) and `Last
 interacted`, followed by the contact's Pipelines cards and up to five recent emails
 (collapsible; View all opens Emails) above the Discussion. Its Files, Tasks, Projects,
 Calls, and References show items associated with the contact itself (its `Contacts`
