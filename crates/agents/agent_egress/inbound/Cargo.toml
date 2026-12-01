@@ -10,7 +10,6 @@ agent_egress_core = { workspace = true, default-features = false }
 axum = { workspace = true }
 axum-extra = { workspace = true, features = ["typed-header"] }
 http = { workspace = true }
-http-body = { workspace = true }
 http-body-util = { workspace = true }
 rootcause = { workspace = true }
 tracing = { workspace = true }

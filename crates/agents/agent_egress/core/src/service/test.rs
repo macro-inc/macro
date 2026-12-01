@@ -5,7 +5,7 @@ use crate::model::{
     UpstreamCall, UpstreamCredential,
 };
 use bot_id::BotId;
-use connectors::{ConnectorId, Selection};
+use connectors_core::models::{ConnectorId, Selection};
 use http::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use http::{Method, StatusCode};
 use http_body_util::{BodyExt, Empty, Full};
@@ -1496,7 +1496,7 @@ fn prompted_by(prompter: Option<MacroUserIdStr<'static>>) -> StubSessions {
         unreachable!("granting grants");
     };
     grant.prompter = Some(crate::model::TurnPrompter {
-        kind: agent_session::domain::model::PrompterKind::User,
+        kind: agent_session_core::model::PrompterKind::User,
         action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
         user: prompter,
         client: None,
@@ -1603,7 +1603,7 @@ async fn a_tool_call_in_a_turn_a_program_prompted_for_the_owner_goes_straight_th
         unreachable!("granting grants");
     };
     if let Some(prompter) = grant.prompter.as_mut() {
-        prompter.kind = agent_session::domain::model::PrompterKind::Program;
+        prompter.kind = agent_session_core::model::PrompterKind::Program;
     }
     let service = gated(StubSessions(Ok(grant)), SpyCredentials::knowing());
     let response = service

@@ -36,6 +36,7 @@ use crate::ports::{
     ToolApprovalAnnouncer, ToolApprovalSignals, ToolApprovalStore, ToolApprovalSubscription,
 };
 
+pub mod memory;
 mod model;
 mod stream;
 #[cfg(test)]

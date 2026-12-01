@@ -87,7 +87,7 @@ async fn mcp_handler<Service>(
     State(state): State<EgressRouterState<Service>>,
     Path(slug): Path<String>,
     request: Request,
-) -> Result<Response, EgressError>
+) -> Result<Response, Refusal>
 where
     Service: EgressService,
 {
@@ -97,7 +97,7 @@ where
     let slug = McpServerSlug::parse(&slug)
         .ok_or_else(|| EgressError::Unroutable(format!("{slug} is not a server name")))?;
 
-    mcp_proxy(state, McpDestination::Connected(slug), request).await
+    Ok(mcp_proxy(state, McpDestination::Connected(slug), request).await?)
 }
 
 /// One of the owner's custom servers, on its own route: a key is not a slug,
@@ -107,22 +107,22 @@ async fn custom_mcp_handler<Service>(
     State(state): State<EgressRouterState<Service>>,
     Path(key): Path<String>,
     request: Request,
-) -> Result<Response, EgressError>
+) -> Result<Response, Refusal>
 where
     Service: EgressService,
 {
     let key = CustomMcpServerKey::parse(&key)
         .ok_or_else(|| EgressError::Unroutable(format!("{key} is not a server key")))?;
 
-    mcp_proxy(state, McpDestination::Custom(key), request).await
+    Ok(mcp_proxy(state, McpDestination::Custom(key), request).await?)
 }
 
 #[tracing::instrument(skip_all, err(level = Level::INFO))]
 async fn preview_mcp_handler<Service: EgressService>(
     State(state): State<EgressRouterState<Service>>,
     request: Request,
-) -> Result<Response, EgressError> {
-    mcp_proxy(state, McpDestination::Preview, request).await
+) -> Result<Response, Refusal> {
+    Ok(mcp_proxy(state, McpDestination::Preview, request).await?)
 }
 
 /// Macro's own MCP server, on its own route rather than under `/mcp/{slug}`:
@@ -132,11 +132,11 @@ async fn preview_mcp_handler<Service: EgressService>(
 async fn macro_mcp_handler<Service>(
     State(state): State<EgressRouterState<Service>>,
     request: Request,
-) -> Result<Response, EgressError>
+) -> Result<Response, Refusal>
 where
     Service: EgressService,
 {
-    mcp_proxy(state, McpDestination::Macro, request).await
+    Ok(mcp_proxy(state, McpDestination::Macro, request).await?)
 }
 
 /// One MCP request through the proxy, whichever destination its route named.
@@ -203,7 +203,7 @@ struct GitRefusal(EgressError);
 impl IntoResponse for GitRefusal {
     fn into_response(self) -> Response {
         let unauthenticated = matches!(self.0, EgressError::Unauthenticated(_));
-        let mut response = self.0.into_response();
+        let mut response = Refusal(self.0).into_response();
         if unauthenticated {
             response.headers_mut().insert(
                 http::header::WWW_AUTHENTICATE,
@@ -268,22 +268,40 @@ fn from_proxy_response(response: ProxyResponse) -> Response {
     Response::from_parts(parts, Body::new(body))
 }
 
-impl IntoResponse for EgressError {
+/// An [`EgressError`] as the response the proxy answers with.
+struct Refusal(EgressError);
+
+impl From<EgressError> for Refusal {
+    fn from(error: EgressError) -> Self {
+        Self(error)
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl IntoResponse for Refusal {
     fn into_response(self) -> Response {
-        let status = match &self {
-            Self::Unauthenticated(_) | Self::SessionClosed => StatusCode::UNAUTHORIZED,
-            Self::UnknownServer(_) | Self::UnknownCustomServer(_) | Self::Unroutable(_) => {
-                StatusCode::NOT_FOUND
+        let Self(error) = self;
+        let status = match &error {
+            EgressError::Unauthenticated(_) | EgressError::SessionClosed => {
+                StatusCode::UNAUTHORIZED
             }
-            Self::RepoUnavailable(_) | Self::OutOfScope => StatusCode::FORBIDDEN,
-            Self::MethodNotAllowed(_) => StatusCode::METHOD_NOT_ALLOWED,
-            Self::RequestTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            EgressError::UnknownServer(_)
+            | EgressError::UnknownCustomServer(_)
+            | EgressError::Unroutable(_) => StatusCode::NOT_FOUND,
+            EgressError::RepoUnavailable(_) | EgressError::OutOfScope => StatusCode::FORBIDDEN,
+            EgressError::MethodNotAllowed(_) => StatusCode::METHOD_NOT_ALLOWED,
+            EgressError::RequestTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             // The named upstream is unusable as configured. Someone has to
             // fix the URL; the agent cannot.
-            Self::InsecureUpstream(_) => StatusCode::BAD_GATEWAY,
-            Self::Upstream(_) => StatusCode::BAD_GATEWAY,
-            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            EgressError::InsecureUpstream(_) => StatusCode::BAD_GATEWAY,
+            EgressError::Upstream(_) => StatusCode::BAD_GATEWAY,
+            EgressError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+            EgressError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
         // Fixed text, never the error's own `Display`. An `EgressError`
@@ -292,30 +310,34 @@ impl IntoResponse for EgressError {
         // request we had just stamped the owner's credential onto. Detail goes
         // to `tracing`, where the person debugging can see it and the model
         // cannot.
-        let body = match &self {
-            Self::Unauthenticated(reason) => {
+        let body = match &error {
+            EgressError::Unauthenticated(reason) => {
                 return (status, format!("Not authorized: {reason}.")).into_response();
             }
-            Self::SessionClosed => "This session is no longer open.",
-            Self::Unroutable(_) => "Nothing is served at that path.",
-            Self::UnknownServer(_) | Self::UnknownCustomServer(_) => {
+            EgressError::SessionClosed => "This session is no longer open.",
+            EgressError::Unroutable(_) => "Nothing is served at that path.",
+            EgressError::UnknownServer(_) | EgressError::UnknownCustomServer(_) => {
                 "No such connected MCP server."
             }
-            Self::OutOfScope => "This agent was not given that MCP server.",
-            Self::RepoUnavailable(_) => {
+            EgressError::OutOfScope => "This agent was not given that MCP server.",
+            EgressError::RepoUnavailable(_) => {
                 "This session's repository is not reachable with Macro's GitHub App."
             }
-            Self::MethodNotAllowed(_) => "That method is not allowed here.",
-            Self::RequestTooLarge => "That request body is too large.",
-            Self::InsecureUpstream(_) => "That upstream is misconfigured and cannot be reached.",
-            Self::Upstream(_) => "The upstream could not be reached.",
-            Self::RateLimited { .. } => "The upstream is rate limiting this account; retry later.",
-            Self::Internal(_) => "Egress failed.",
+            EgressError::MethodNotAllowed(_) => "That method is not allowed here.",
+            EgressError::RequestTooLarge => "That request body is too large.",
+            EgressError::InsecureUpstream(_) => {
+                "That upstream is misconfigured and cannot be reached."
+            }
+            EgressError::Upstream(_) => "The upstream could not be reached.",
+            EgressError::RateLimited { .. } => {
+                "The upstream is rate limiting this account; retry later."
+            }
+            EgressError::Internal(_) => "Egress failed.",
         };
 
-        if let Self::RateLimited {
+        if let EgressError::RateLimited {
             retry_after: Some(wait),
-        } = &self
+        } = &error
         {
             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             return (

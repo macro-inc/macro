@@ -6,9 +6,7 @@ use http_body_util::{BodyExt, Full};
 use tokio::sync::oneshot;
 
 use super::*;
-use agent_egress_outbound::tool_approvals::{
-    InMemoryToolApprovalStore, InProcessToolApprovalSignals,
-};
+use crate::approval::memory::{InMemoryToolApprovalStore, InProcessToolApprovalSignals};
 
 type MemoryStore = InMemoryToolApprovalStore;
 
@@ -107,7 +105,7 @@ fn held(
         session,
         owner: owner(),
         prompter: TurnPrompter {
-            kind: agent_session::domain::model::PrompterKind::User,
+            kind: agent_session_core::model::PrompterKind::User,
             action_id: AgentActionId::mint(),
             user: Some(asker()),
             client: None,
@@ -423,7 +421,7 @@ fn in_process(session: AgentSessionId) -> InProcessCall {
         session,
         owner: owner(),
         prompter: TurnPrompter {
-            kind: agent_session::domain::model::PrompterKind::User,
+            kind: agent_session_core::model::PrompterKind::User,
             action_id: AgentActionId::mint(),
             user: Some(asker()),
             client: None,
@@ -613,7 +611,7 @@ async fn approving_one_macro_tool_for_good_still_asks_about_anything_else() {
 
     let someone_else = InProcessCall {
         prompter: TurnPrompter {
-            kind: agent_session::domain::model::PrompterKind::User,
+            kind: agent_session_core::model::PrompterKind::User,
             action_id: AgentActionId::mint(),
             user: Some(MacroUserIdStr::try_from_email("someone@macro.com").unwrap()),
             client: None,
@@ -735,7 +733,7 @@ async fn only_the_owner_approves_for_good_and_never_for_a_bot() {
 
     let from_a_bot = InProcessCall {
         prompter: TurnPrompter {
-            kind: agent_session::domain::model::PrompterKind::User,
+            kind: agent_session_core::model::PrompterKind::User,
             action_id: AgentActionId::mint(),
             user: None,
             client: None,

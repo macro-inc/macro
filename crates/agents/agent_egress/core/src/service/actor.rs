@@ -7,7 +7,7 @@ use crate::model::{
     connected_since_listing_text, disconnected_text, not_connected_text, out_of_scope_text,
     tool_error_result, tool_result_response,
 };
-use agent_session::domain::model::TurnPrompter;
+use agent_session_core::model::TurnPrompter;
 use ai_toolset::actor::{ToolActor, add_actor_schema};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};

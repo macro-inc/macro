@@ -26,11 +26,11 @@ use std::fmt;
 use url::Url;
 
 use crate::error::EgressError;
-use agent_session::domain::model::AgentMcpServers;
-use connectors::{ConnectorId, Selection};
+use agent_session_core::model::AgentMcpServers;
+use connectors_core::models::{ConnectorId, Selection};
 
-pub use agent_fold::domain::log::AgentSessionId;
-pub use agent_session::domain::model::TurnPrompter;
+pub use agent_fold_core::log::AgentSessionId;
+pub use agent_session_core::model::TurnPrompter;
 
 #[cfg(test)]
 mod test;
