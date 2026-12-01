@@ -16,8 +16,8 @@ export interface DriveReport {
    */
   alreadyImported: number;
   /**
-   * Bytes of the files to download, as Drive lists them. Exported as a
-number: totals stay far below 2^53.
+   * Bytes of the uploaded files to download, as Drive lists them.
+Exported as a number: totals stay far below 2^53.
    * @minimum 0
    */
   bytes: number;
@@ -26,6 +26,12 @@ number: totals stay far below 2^53.
    * @minimum 0
    */
   documents: number;
+  /**
+   * Sheets and Slides among `files`, whose size is known only once they
+are exported (not in `bytes`).
+   * @minimum 0
+   */
+  exports?: number;
   /**
    * The largest file the import downloads, in bytes.
    * @minimum 0

@@ -92,7 +92,16 @@ export function decodePlanEntries(
           .with('hubspot_deal', () => 'deal' as const)
           .with('drive_folder', () => 'folder' as const)
           .with('drive_file', () => 'file' as const)
-          .otherwise(() => 'page' as const),
+          .with(
+            'page',
+            'document',
+            'database',
+            'row',
+            'channel',
+            'drive_document',
+            () => 'page' as const
+          )
+          .exhaustive(),
         title: metadata.data.title,
         decision: plan.decision ?? null,
         reason: plan.reason ?? null,
@@ -168,6 +177,8 @@ export function decodeImportProgress(
       ? {
           outsideMyDrive: report.drive.outsideMyDrive,
           fileLimit: report.drive.fileLimit,
+          bytes: report.drive.bytes,
+          exports: report.drive.exports ?? 0,
           losses: report.drive.losses,
         }
       : null,

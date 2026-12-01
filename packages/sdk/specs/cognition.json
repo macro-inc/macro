@@ -4578,6 +4578,8 @@
         "description": "What a Drive item loses, or why it is not imported.",
         "enum": [
           "too_large",
+          "unknown_size",
+          "restricted",
           "unsupported_file_type",
           "unsupported_google_type",
           "shortcut"
@@ -4623,13 +4625,19 @@
           "bytes": {
             "type": "integer",
             "format": "int64",
-            "description": "Bytes of the files to download, as Drive lists them. Exported as a\nnumber: totals stay far below 2^53.",
+            "description": "Bytes of the uploaded files to download, as Drive lists them.\nExported as a number: totals stay far below 2^53.",
             "minimum": 0
           },
           "documents": {
             "type": "integer",
             "format": "int32",
             "description": "Google Docs, each becoming a markdown document.",
+            "minimum": 0
+          },
+          "exports": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sheets and Slides among `files`, whose size is known only once they\nare exported (not in `bytes`).",
             "minimum": 0
           },
           "fileLimit": {

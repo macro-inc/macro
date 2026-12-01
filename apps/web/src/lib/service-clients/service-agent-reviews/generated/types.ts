@@ -160,6 +160,16 @@ export type DraftList<Draft> = Draft[];
 export type DriveLoss =
   /**  A file over the import's size limit; it is not imported. */
   | 'too_large'
+  /**
+   *  A file Drive lists without a size; it is not imported, since its size
+   *  cannot be checked against the limit.
+   */
+  | 'unknown_size'
+  /**
+   *  An item whose owner turned off downloading and copying
+   *  (`capabilities.canDownload` is false); it is not imported.
+   */
+  | 'restricted'
   /**  A file whose type Macro cannot store; it is not imported. */
   | 'unsupported_file_type'
   /**
@@ -187,10 +197,15 @@ export type DriveReport = {
   /**  Files (uploads, and Sheets and Slides exported), each becoming a file. */
   files: number;
   /**
-   *  Bytes of the files to download, as Drive lists them. Exported as a
-   *  number: totals stay far below 2^53.
+   *  Bytes of the uploaded files to download, as Drive lists them.
+   *  Exported as a number: totals stay far below 2^53.
    */
   bytes: number | null;
+  /**
+   *  Sheets and Slides among `files`, whose size is known only once they
+   *  are exported (not in `bytes`).
+   */
+  exports?: number;
   /**
    *  Items the Drive account sees outside My Drive (shared with the user
    *  but not added, or in shared drives): not imported.

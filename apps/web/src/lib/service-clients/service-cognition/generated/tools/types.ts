@@ -3824,6 +3824,8 @@ export type HubspotLoss =
  */
 export type DriveLoss =
   | 'too_large'
+  | 'unknown_size'
+  | 'restricted'
   | 'unsupported_file_type'
   | 'unsupported_google_type'
   | 'shortcut';
@@ -11767,10 +11769,15 @@ export interface DriveReport {
    */
   files: number;
   /**
-   * Bytes of the files to download, as Drive lists them. Exported as a
-   * number: totals stay far below 2^53.
+   * Bytes of the uploaded files to download, as Drive lists them.
+   * Exported as a number: totals stay far below 2^53.
    */
   bytes: number;
+  /**
+   * Sheets and Slides among `files`, whose size is known only once they
+   * are exported (not in `bytes`).
+   */
+  exports?: number;
   /**
    * Items the Drive account sees outside My Drive (shared with the user
    * but not added, or in shared drives): not imported.

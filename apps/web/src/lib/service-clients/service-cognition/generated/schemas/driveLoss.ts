@@ -13,6 +13,8 @@ export type DriveLoss = (typeof DriveLoss)[keyof typeof DriveLoss];
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const DriveLoss = {
   too_large: 'too_large',
+  unknown_size: 'unknown_size',
+  restricted: 'restricted',
   unsupported_file_type: 'unsupported_file_type',
   unsupported_google_type: 'unsupported_google_type',
   shortcut: 'shortcut',

@@ -682,6 +682,8 @@ describe('HubSpot plans', () => {
       ...driveTotals({
         outsideMyDrive: 3,
         fileLimit: 50 * 1024 * 1024,
+        bytes: 12.4 * 1024 * 1024,
+        exports: 2,
         losses: [
           { loss: 'too_large', count: 1 },
           { loss: 'shortcut', count: 2 },
@@ -692,6 +694,7 @@ describe('HubSpot plans', () => {
       { label: 'Files', value: '1' },
       { label: 'Documents', value: '1' },
       { label: 'Skipped', value: '1' },
+      { label: 'To download', value: '12 MB plus 2 Sheets and Slides decks' },
       { label: 'Files over 50 MB', value: '1' },
       { label: 'Shortcuts', value: '2' },
       { label: 'Outside My Drive', value: '3' },

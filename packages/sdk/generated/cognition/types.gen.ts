@@ -789,7 +789,7 @@ export type DocumentTextPart = {
 /**
  * What a Drive item loses, or why it is not imported.
  */
-export type DriveLoss = 'too_large' | 'unsupported_file_type' | 'unsupported_google_type' | 'shortcut';
+export type DriveLoss = 'too_large' | 'unknown_size' | 'restricted' | 'unsupported_file_type' | 'unsupported_google_type' | 'shortcut';
 
 /**
  * How many items lost one thing.
@@ -814,14 +814,19 @@ export type DriveReport = {
      */
     alreadyImported: number;
     /**
-     * Bytes of the files to download, as Drive lists them. Exported as a
-     * number: totals stay far below 2^53.
+     * Bytes of the uploaded files to download, as Drive lists them.
+     * Exported as a number: totals stay far below 2^53.
      */
     bytes: number;
     /**
      * Google Docs, each becoming a markdown document.
      */
     documents: number;
+    /**
+     * Sheets and Slides among `files`, whose size is known only once they
+     * are exported (not in `bytes`).
+     */
+    exports?: number;
     /**
      * The largest file the import downloads, in bytes.
      */

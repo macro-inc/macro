@@ -193,6 +193,10 @@ export type DrivePlanReport = {
   outsideMyDrive: number;
   /** The largest file the import downloads, in bytes. */
   fileLimit: number;
+  /** Bytes of the uploaded files to download, as Drive lists them. */
+  bytes: number;
+  /** Sheets and Slides, whose size is known only once exported. */
+  exports: number;
   losses: { loss: DriveLoss; count: number }[];
 };
 
@@ -688,10 +692,30 @@ function driveLossLabel(loss: DriveLoss, fileLimit: number): string {
       'too_large',
       () => `Files over ${Math.round(fileLimit / (1024 * 1024))} MB`
     )
+    .with('unknown_size', () => 'Files Drive lists without a size')
+    .with('restricted', () => "Files their owners don't allow downloading")
     .with('unsupported_file_type', () => 'File types Macro cannot store')
     .with('unsupported_google_type', () => 'Forms and other Google types')
     .with('shortcut', () => 'Shortcuts')
     .exhaustive();
+}
+
+/** Uploaded files' total size, and the exports sized only once made. */
+function downloadSize(report: DrivePlanReport): string {
+  const megabytes = report.bytes / (1024 * 1024);
+  const size =
+    report.bytes === 0
+      ? ''
+      : megabytes < 1
+        ? 'under 1 MB'
+        : `${Math.round(megabytes)} MB`;
+  if (report.exports === 0) return size;
+  const exports = plural(
+    report.exports,
+    'Sheet or Slides deck',
+    'Sheets and Slides decks'
+  );
+  return size ? `${size} plus ${exports}` : exports;
 }
 
 /** What a Google Drive plan leaves in Drive. */
@@ -700,6 +724,9 @@ export function driveTotals(
 ): ImportTotal[] {
   if (!report) return [];
   return [
+    ...(report.bytes > 0 || report.exports > 0
+      ? [{ label: 'To download', value: downloadSize(report) }]
+      : []),
     ...report.losses.map((loss) => ({
       label: driveLossLabel(loss.loss, report.fileLimit),
       value: `${loss.count}`,

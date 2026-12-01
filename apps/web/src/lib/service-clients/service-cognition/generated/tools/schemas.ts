@@ -11818,6 +11818,7 @@ export const GoogleDriveImportResponse = z.object({
           documents: z.number().int().gte(0),
           files: z.number().int().gte(0),
           bytes: z.number().int().gte(0),
+          exports: z.number().int().gte(0).optional(),
           outsideMyDrive: z.number().int().gte(0),
           alreadyImported: z.number().int().gte(0),
           fileLimit: z.number().int().gte(0),
@@ -11826,6 +11827,8 @@ export const GoogleDriveImportResponse = z.object({
               loss: z.any().superRefine((x, ctx) => {
                 const schemas = [
                   z.literal('too_large'),
+                  z.literal('unknown_size'),
+                  z.literal('restricted'),
                   z.literal('unsupported_file_type'),
                   z.literal('unsupported_google_type'),
                   z.literal('shortcut'),
@@ -12381,6 +12384,7 @@ export const HubspotImportResponse = z.object({
           documents: z.number().int().gte(0),
           files: z.number().int().gte(0),
           bytes: z.number().int().gte(0),
+          exports: z.number().int().gte(0).optional(),
           outsideMyDrive: z.number().int().gte(0),
           alreadyImported: z.number().int().gte(0),
           fileLimit: z.number().int().gte(0),
@@ -12389,6 +12393,8 @@ export const HubspotImportResponse = z.object({
               loss: z.any().superRefine((x, ctx) => {
                 const schemas = [
                   z.literal('too_large'),
+                  z.literal('unknown_size'),
+                  z.literal('restricted'),
                   z.literal('unsupported_file_type'),
                   z.literal('unsupported_google_type'),
                   z.literal('shortcut'),
@@ -12971,6 +12977,7 @@ export const TrackerImportResponse = z.object({
           documents: z.number().int().gte(0),
           files: z.number().int().gte(0),
           bytes: z.number().int().gte(0),
+          exports: z.number().int().gte(0).optional(),
           outsideMyDrive: z.number().int().gte(0),
           alreadyImported: z.number().int().gte(0),
           fileLimit: z.number().int().gte(0),
@@ -12979,6 +12986,8 @@ export const TrackerImportResponse = z.object({
               loss: z.any().superRefine((x, ctx) => {
                 const schemas = [
                   z.literal('too_large'),
+                  z.literal('unknown_size'),
+                  z.literal('restricted'),
                   z.literal('unsupported_file_type'),
                   z.literal('unsupported_google_type'),
                   z.literal('shortcut'),
@@ -13614,6 +13623,7 @@ export const ImportFromNotionResponse = z.object({
           documents: z.number().int().gte(0),
           files: z.number().int().gte(0),
           bytes: z.number().int().gte(0),
+          exports: z.number().int().gte(0).optional(),
           outsideMyDrive: z.number().int().gte(0),
           alreadyImported: z.number().int().gte(0),
           fileLimit: z.number().int().gte(0),
@@ -13622,6 +13632,8 @@ export const ImportFromNotionResponse = z.object({
               loss: z.any().superRefine((x, ctx) => {
                 const schemas = [
                   z.literal('too_large'),
+                  z.literal('unknown_size'),
+                  z.literal('restricted'),
                   z.literal('unsupported_file_type'),
                   z.literal('unsupported_google_type'),
                   z.literal('shortcut'),
