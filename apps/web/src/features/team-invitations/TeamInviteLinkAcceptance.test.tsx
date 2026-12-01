@@ -25,6 +25,9 @@ const state = vi.hoisted(() => ({
   // The viewer's team: not read yet, or read and being read again.
   currentTeamLoading: false,
   currentTeamFetching: false,
+  // Whether this page's own read of the viewer's team has landed; offline,
+  // the read pauses and the cached team stays.
+  currentTeamReadHere: true,
   join: vi.fn(),
   navigate: vi.fn(),
 }));
@@ -68,6 +71,9 @@ vi.mock('@queries/team/teams', () => ({
     get isFetching() {
       return state.currentTeamLoading || state.currentTeamFetching;
     },
+    get isFetchedAfterMount() {
+      return state.currentTeamReadHere && !state.currentTeamFetching;
+    },
     get data() {
       return state.currentTeamId === null
         ? null
@@ -81,6 +87,7 @@ beforeEach(() => {
   state.currentTeamId = null;
   state.currentTeamLoading = false;
   state.currentTeamFetching = false;
+  state.currentTeamReadHere = true;
   state.teamError = undefined;
   state.joinError = undefined;
   state.join.mockReset();
@@ -169,6 +176,18 @@ describe('TeamInviteLinkAcceptance', () => {
     ).toBeNull();
   });
 
+  it('offers to join when the new read can’t run, as offline', () => {
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.currentTeamId = 'team-1';
+    state.currentTeamReadHere = false;
+    render(() => <TeamInviteLinkAcceptance token="abc-123" />);
+
+    expect(screen.getByRole('button', { name: 'Join Team' })).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Already on Team Acme' })
+    ).toBeNull();
+  });
+
   it('names a link that was turned off while the viewer’s team still loads', () => {
     state.teamError = new ThrownResultError([
       { code: 'NOT_FOUND', message: 'Not found' },
@@ -185,27 +204,23 @@ describe('TeamInviteLinkAcceptance', () => {
     state.team = { team_id: 'team-1', team_name: 'Acme' };
     state.currentTeamId = 'team-1';
     state.currentTeamFetching = true;
-    const disposeTelemetry = initializeUiOperationTelemetry();
-    onTestFinished(disposeTelemetry);
-    const waited = new Map<string, unknown>();
-    function RecordWaits() {
-      const span = useFlow().span;
-      const setAttr = span.setAttr.bind(span);
-      vi.spyOn(span, 'setAttr').mockImplementation((key, value) => {
-        setAttr(key, value);
-        if (key.endsWith('.waited')) waited.set(key, value);
-      });
-      return null;
-    }
-    render(() => (
-      <TraceFlow name="view.team-invite">
-        <RecordWaits />
-        <TeamInviteLinkAcceptance token="abc-123" />
-      </TraceFlow>
-    ));
+    const waited = renderInViewTrace();
 
     expect(waited.get('team_invite.link.waited')).toBe(false);
     expect(waited.get('team_invite.membership.waited')).toBe(true);
+  });
+
+  it('doesn’t time the viewer’s team behind a link that was turned off', () => {
+    state.teamError = new ThrownResultError([
+      { code: 'NOT_FOUND', message: 'Not found' },
+    ]);
+    state.currentTeamLoading = true;
+    const waited = renderInViewTrace();
+
+    expect(
+      screen.getByRole('heading', { name: 'Invite Link Not Valid' })
+    ).toBeTruthy();
+    expect(waited.get('team_invite.membership.waited')).toBe(false);
   });
 
   it('still offers to join a member of another team', () => {
@@ -216,3 +231,30 @@ describe('TeamInviteLinkAcceptance', () => {
     expect(screen.getByRole('heading', { name: 'Join Acme' })).toBeTruthy();
   });
 });
+
+/**
+ * Renders the page inside its route's view trace and returns each phase's
+ * `waited` attribute: true for a phase the view waited on, false for one
+ * that was ready when the view reached it.
+ */
+function renderInViewTrace() {
+  const disposeTelemetry = initializeUiOperationTelemetry();
+  onTestFinished(disposeTelemetry);
+  const waited = new Map<string, unknown>();
+  function RecordWaits() {
+    const span = useFlow().span;
+    const setAttr = span.setAttr.bind(span);
+    vi.spyOn(span, 'setAttr').mockImplementation((key, value) => {
+      setAttr(key, value);
+      if (key.endsWith('.waited')) waited.set(key, value);
+    });
+    return null;
+  }
+  render(() => (
+    <TraceFlow name="view.team-invite">
+      <RecordWaits />
+      <TeamInviteLinkAcceptance token="abc-123" />
+    </TraceFlow>
+  ));
+  return waited;
+}

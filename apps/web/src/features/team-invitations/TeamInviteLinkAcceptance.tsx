@@ -29,7 +29,8 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
   // Whether the viewer's own team is the linked one. Only a read made on this
   // page says so: a cached team, read again as the page opens, can predate
   // leaving it, so it holds the page until the new read lands instead of
-  // hiding Join. A failed read means joining decides.
+  // hiding Join. A read that failed, or never ran (paused offline), means
+  // joining decides.
   const cachedOnLinkedTeam = () => {
     const linked = team();
     if (!linked || !currentTeamQuery.isSuccess) return false;
@@ -39,9 +40,10 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
     currentTeamQuery.isLoading ||
     (currentTeamQuery.isFetching && cachedOnLinkedTeam());
   const alreadyMember = () =>
-    !currentTeamQuery.isFetching && cachedOnLinkedTeam();
+    currentTeamQuery.isFetchedAfterMount &&
+    !currentTeamQuery.isFetching &&
+    cachedOnLinkedTeam();
   usePending('team_invite.link', () => teamQuery.isPending);
-  usePending('team_invite.membership', membershipPending);
 
   const joinMutation = useJoinTeamByInviteLinkMutation({
     onSuccess: (result) => {
@@ -59,6 +61,14 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
   const joinConflict = () =>
     joinMutation.isError &&
     thrownResultErrorHasCode(joinMutation.error, 'CONFLICT');
+  // The wait for the viewer's team shows only behind a link that loaded; the
+  // trace times exactly that wait, not one hidden behind an answer.
+  const waitingOnMembership = () =>
+    team() !== undefined &&
+    !linkGone() &&
+    !joinConflict() &&
+    membershipPending();
+  usePending('team_invite.membership', waitingOnMembership);
 
   return (
     <Switch>
@@ -83,7 +93,7 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
           body="Check your connection and open the link again."
         />
       </Match>
-      <Match when={membershipPending()}>
+      <Match when={waitingOnMembership()}>
         <InviteLoading />
       </Match>
       <Match when={alreadyMember()}>
