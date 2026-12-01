@@ -1050,6 +1050,7 @@ export type ImportSource =
   | 'notion'
   | 'slack'
   | 'hubspot'
+  | 'asana'
   | 'clickup'
   | 'google_drive';
 /**
@@ -1157,6 +1158,8 @@ export type RoutineEvent =
   | 'task.status_changed'
   | 'task.priority_changed'
   | 'task.property_changed'
+  | 'task.due'
+  | 'task.starting'
   | 'document.created'
   | 'document.deleted'
   | 'channel.created'
@@ -3762,6 +3765,8 @@ export type ImportKind =
   | 'hubspot_company'
   | 'hubspot_contact'
   | 'hubspot_deal'
+  | 'asana_task'
+  | 'asana_project'
   | 'clickup_workspace'
   | 'clickup_space'
   | 'clickup_folder'
@@ -8581,7 +8586,7 @@ export interface CreateProjectResponse {
  *
  * A routine is triggers plus steps. Pass `steps` as a JSON array encoded in a string.
  *
- * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Only people's actions trigger routines, so labels a routine or an agent adds never start one.
+ * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, or a task's date arriving with `task.due` and `task.starting`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Activity starts routines only when people act, so labels a routine or an agent adds never start one; a task date arriving starts them whoever set the date.
  *
  * Steps run in order and a failed step stops the run:
  * - `code`: TypeScript against Macro's SDK, for anything that acts or decides: labeling or archiving email, setting properties, creating tasks, posting messages, or judging items with `macro.ai.decide`. See Code steps at the end.
@@ -11289,9 +11294,9 @@ export interface ToolAddedOptions {
   labels: string[];
 }
 /**
- * Import ClickUp into Macro: tasks and subtasks become tasks, and Workspaces, Spaces, Folders and Lists become Macro projects. Works only where the ClickUp import is turned on for the user (early access). Plan reads every Workspace visible through the user's connected ClickUp account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: clickup}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
+ * Import Asana into Macro: tasks and subtasks become tasks, and teams and projects become Macro projects. Plan reads every workspace visible through the user's connected Asana account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: asana}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
  */
-export interface ImportFromClickup {
+export interface ImportFromAsana {
   action: NotionImportAction;
   /**
    * The user's visibility choice: team, personal or AI. Ask if required.
@@ -11818,6 +11823,16 @@ export interface DriveLossCount {
    * Items affected.
    */
   count: number;
+}
+/**
+ * Import ClickUp into Macro: tasks and subtasks become tasks, and Workspaces, Spaces, Folders and Lists become Macro projects. Works only where the ClickUp import is turned on for the user (early access). Plan reads every Workspace visible through the user's connected ClickUp account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: clickup}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
+ */
+export interface ImportFromClickup {
+  action: NotionImportAction;
+  /**
+   * The user's visibility choice: team, personal or AI. Ask if required.
+   */
+  sharing?: NotionSharing | null;
 }
 /**
  * Import the user's connected Google Drive (My Drive) into their own Macro: folders become folders with the same nesting under one Google Drive folder, Google Docs become documents, Sheets and Slides become Excel and PowerPoint files, and uploaded files (PDFs, images, Office files) are copied byte for byte. Files over 50 MB, shortcuts, Forms and other Google types with nothing to import, and file types Macro cannot store are listed as skipped. Plan reads the Drive through the user's connected Google Drive account; nothing is written to Drive. Everything is imported privately for the user, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: google_drive}], even while it is running. Do not poll status or recreate files with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps what was already written.
@@ -13854,7 +13869,7 @@ export interface PreviewMergeResponse {
  * - **Relations hold the row ids of another table.** Write a list of row ids (`"Guests" = ['<row id>']`), test with `HAS '<row id>'`, and join with `ON i."Guest" = g.row_id`: `SELECT p."Name" AS party, COUNT(*) AS invites FROM "Invites" i JOIN "Parties" p ON i."Party" = p.row_id GROUP BY p."Name"`. Never compare a relation to a name.
  * - **Person and other entity columns hold Macro ids,** never names: `'macro|sam@example.com'` for a person, a list for a multi-valued column. Respect each column's `specificEntityType`.
  * - **People:** `macro.people` is everyone the user knows (contacts and teammates) with `id`, `name` and `email`, the viewer included: “me” is the row whose email is the signed-in user's. It is read-only. Find people there, then write their ids: `SELECT id, name, email FROM macro.people WHERE name LIKE '%julia%' OR email LIKE '%julia%'`, then `UPDATE "Parties" SET "Host" = 'macro|julia@example.com' WHERE row_id = '<id>'`. Join to read names or emails: `JOIN macro.people p ON t."Owner" = p.id`. Use it, not ListTeamMembers, to find people for a database. Never invent a person or an id; when a name matches several people or none, ask.
- * - **Changing a column's type:** `ALTER TABLE table ALTER COLUMN col TYPE type`,  where type is text, number, percentage, boolean, date, date_range, link, select, select_number, tag, or entity(USER), entity(DOCUMENT), entity(TASK)…, with `[]` for several values (`select[]`). Percentage stores a fraction (0.25 is 25%) and compares as a number; write the fraction in SQL. Call DescribeDatabase with `includeEditingMetadata: true` for the column's `safeTypes` and `checkedTypes`. A value that does not fit, or a multi-valued cell a single-valued type would truncate, refuses the statement with counts and examples: fix those values with UPDATE, or add a new column. A formula number column can become percentage (or back) without changing its formula.
+ * - **Changing a column's type:** `ALTER TABLE table ALTER COLUMN col TYPE type`,  where type is text, number, percentage, boolean, date, date_range, link, select, select_number, tag, or entity(USER), entity(DOCUMENT), entity(TASK), entity(INITIATIVE) (a project)…, with `[]` for several values (`select[]`). Percentage stores a fraction (0.25 is 25%) and compares as a number; write the fraction in SQL. Call DescribeDatabase with `includeEditingMetadata: true` for the column's `safeTypes` and `checkedTypes`. A value that does not fit, or a multi-valued cell a single-valued type would truncate, refuses the statement with counts and examples: fix those values with UPDATE, or add a new column. A formula number column can become percentage (or back) without changing its formula.
  * - **Schema commands** (one statement per call; edit access required):
  *   - `CREATE DATABASE "Sales CRM"` creates its starter table with a Name column. Call DescribeDatabase using the returned database ID before editing it; reuse that starter table.
  *   - `ALTER DATABASE "Sales CRM" RENAME TO "Sales"` and `ALTER DATABASE "Sales" REORDER TABLES (Deals, Companies)`.

@@ -4,6 +4,7 @@ import {
   type UrqlInfiniteQueryResult,
 } from '@app/lib/urql-solid';
 import type { UnifiedNotification } from '@notifications/types';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import {
   type NotificationUpdateOperation,
   type SoupInput,
@@ -17,7 +18,6 @@ import {
 import {
   getGraphqlSoupClient,
   hasGraphqlCacheHost,
-  mapGraphqlNotification,
 } from '@service-storage/graphql-soup';
 import { executeGraphqlUpdateNotifications } from '@service-storage/graphql-update-notifications';
 import { CombinedError } from '@urql/core';

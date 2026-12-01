@@ -573,7 +573,8 @@ where
     }
 
     /// Create a plaintext document using the lifecycle implied by its file type.
-    #[tracing::instrument(skip(self, document), err)]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(skip(self, principal, document), err)]
     pub async fn create_plain_text(
         &self,
         principal: &CreationPrincipal,
@@ -647,7 +648,8 @@ where
     }
 
     /// Create a markdown text document and initialize sync-service.
-    #[tracing::instrument(skip(self, document), err)]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(skip(self, principal, document), err)]
     pub async fn create_markdown_text(
         &self,
         principal: &CreationPrincipal,

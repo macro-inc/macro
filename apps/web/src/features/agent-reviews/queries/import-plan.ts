@@ -61,6 +61,7 @@ export function decodePlanEntries(
         'linear',
         'jira',
         'hubspot',
+        'asana',
         'clickup',
         'google_drive',
       ].includes(entity.source) ||
@@ -84,11 +85,18 @@ export function decodePlanEntries(
         parentId: entity.parent_id ?? null,
         kind: match(entity.kind)
           .with('data_source', () => 'database' as const)
-          .with('issue', 'jira_issue', 'clickup_task', () => 'task' as const)
+          .with(
+            'issue',
+            'jira_issue',
+            'asana_task',
+            'clickup_task',
+            () => 'task' as const
+          )
           .with(
             'project',
             'jira_project',
             'jira_epic',
+            'asana_project',
             'clickup_workspace',
             'clickup_space',
             'clickup_folder',

@@ -115,7 +115,6 @@ import {
   bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone,
 } from '@queries/notification/user-notifications';
-import { invalidateSoupEntity, removeSoupEntities } from '@queries/soup/cache';
 import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { applyGraphqlDoneOptimistic } from './actions/graphql-done-optimism';
@@ -1132,7 +1131,6 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   });
 
   const idSet = new Set(ids);
-  const soupTxn = removeSoupEntities(idSet);
 
   // Optimistically remove from email queries
   for (const [key, data] of previousEmail) {
@@ -1147,7 +1145,6 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   }
 
   const rollback = () => {
-    soupTxn.rollback();
     for (const [key, data] of previousEmail) {
       queryClient.setQueryData(key, data);
     }
@@ -1173,10 +1170,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       rollback();
       throw err;
     } finally {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.all.email }),
-        ...ids.map((id) => invalidateSoupEntity(id)),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.all.email });
     }
   })();
 

@@ -1,11 +1,11 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isChannelEntity } from '@entity';
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { createRequest } from '@urql/core';
 import {
@@ -15,11 +15,7 @@ import {
   on,
   onCleanup,
 } from 'solid-js';
-import {
-  type SoupAstItemsQuery,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '../soup/items';
+import { type SoupItemsQuery, useSoupItemsQuery } from '../soup/items';
 import { channelNotificationRefresh } from './notification-refresh';
 import { registerChannelNotificationRefresh } from './register-notification-refresh';
 
@@ -36,23 +32,24 @@ export type LaterPageReads = {
 /** A later page that has missed live updates since `since`. */
 type MissedPage = { query: QueryRevalidation; since: number };
 
-export function channelsByIdsQueryArgs(
+/**
+ * The Soup input for one batch of channel IDs, or none for an empty batch,
+ * which loads nothing.
+ */
+export function channelsByIdsSoupInput(
   channelIds: readonly string[]
-): SoupAstItemsQueryArgs {
-  return {
-    params: {
+): SoupInitialInput | undefined {
+  if (channelIds.length === 0) return undefined;
+  return soupInputFromQuery(
+    defineQueryFilters({ include: { channelId: [...channelIds] } }),
+    {
       // One more than the IDs asked: Soup ends a page that holds every ID
       // without a next cursor, so a full answer is not followed by a read of
       // an empty page.
       limit: Math.min(BATCH_SIZE, channelIds.length + 1),
-      sort_method: 'created_at',
-    },
-    body: compileToAst(
-      queryStateFrom(
-        defineQueryFilters({ include: { channelId: [...channelIds] } })
-      )
-    ),
-  };
+      sort: { method: 'CREATED_AT' },
+    }
+  ).initial;
 }
 
 /**
@@ -64,7 +61,7 @@ export function channelsByIdsQueryArgs(
  * `read` holds.
  */
 export function registerChannelListNotificationRefresh(
-  query: SoupAstItemsQuery,
+  query: SoupItemsQuery,
   channelTypes?: readonly string[],
   channelIds?: Accessor<ReadonlySet<string>>,
   laterPages?: LaterPageReads
@@ -76,7 +73,7 @@ export function registerChannelListNotificationRefresh(
     client: getGraphqlSoupClient(),
     queries: pages().slice(0, (laterPages?.read() ?? true) ? undefined : 1),
     reader: {
-      enabled: query.transport === 'graphql' && query.isEnabled,
+      enabled: query.isEnabled,
       fetching: query.isFetching,
       channelTypes,
       channelIds: channelIds?.(),
@@ -195,15 +192,14 @@ export function useChannelsByIdsQuery(
     return {
       ids,
       idSet: new Set(ids),
-      args: channelsByIdsQueryArgs(ids),
+      input: channelsByIdsSoupInput(ids),
     };
   });
-  const query = useSoupAstItemsQuery(
-    () => membership().args,
+  const query = useSoupItemsQuery(
+    () => membership().input,
     () => {
       const ids = membership().ids;
       return {
-        enabled: ids.length > 0,
         staleTime: 30_000,
         graphqlProjection: 'channel-list',
         graphqlCacheFirstEntities: options().cacheFirst

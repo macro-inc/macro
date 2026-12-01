@@ -66,6 +66,8 @@ pub enum ImportSource {
     Slack,
     /// HubSpot CRM companies, contacts, deals and deal pipelines.
     Hubspot,
+    /// Asana tasks and projects.
+    Asana,
     /// ClickUp tasks, and the Workspaces, Spaces, Folders and Lists they sit
     /// in.
     Clickup,
@@ -82,19 +84,21 @@ impl ImportSource {
             Self::Notion => "Notion",
             Self::Slack => "Slack",
             Self::Hubspot => "HubSpot",
+            Self::Asana => "Asana",
             Self::Clickup => "ClickUp",
             Self::GoogleDrive => "Google Drive",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 7] {
+    pub fn all() -> [ImportSource; 8] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
             ImportSource::Notion,
             ImportSource::Slack,
             ImportSource::Hubspot,
+            ImportSource::Asana,
             ImportSource::Clickup,
             ImportSource::GoogleDrive,
         ]
@@ -111,8 +115,25 @@ impl ImportSource {
             | ImportSource::Notion
             | ImportSource::Slack
             | ImportSource::Hubspot => None,
+            ImportSource::Asana => Some("enable-asana-import"),
             ImportSource::Clickup => Some("enable-clickup-import"),
             ImportSource::GoogleDrive => Some("enable-google-drive-import"),
+        }
+    }
+
+    /// Whether this source imports through a reviewed workspace run, which a
+    /// lease keeps alive, rather than through discovery. The discovery
+    /// reapers never touch these runs or their planned rows.
+    pub fn imports_workspaces(self) -> bool {
+        match self {
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Notion
+            | ImportSource::Hubspot
+            | ImportSource::Asana
+            | ImportSource::Clickup
+            | ImportSource::GoogleDrive => true,
+            ImportSource::Slack => false,
         }
     }
 
@@ -126,6 +147,7 @@ impl ImportSource {
             ImportSource::Notion => "notion",
             ImportSource::Slack => "slack",
             ImportSource::Hubspot => "hubspot",
+            ImportSource::Asana => "asana",
             ImportSource::Clickup => "clickup",
             ImportSource::GoogleDrive => "google_drive",
         })
@@ -140,6 +162,7 @@ impl ImportSource {
             ImportSource::Notion => ImportKind::Page,
             ImportSource::Slack => ImportKind::Channel,
             ImportSource::Hubspot => ImportKind::HubspotCompany,
+            ImportSource::Asana => ImportKind::AsanaTask,
             ImportSource::Clickup => ImportKind::ClickupTask,
             ImportSource::GoogleDrive => ImportKind::DriveDocument,
         }
@@ -149,7 +172,10 @@ impl ImportSource {
     /// fixed — importers have latitude on content, never on shape.
     pub fn entity_type(self) -> &'static str {
         match self {
-            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => "task",
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Clickup => "task",
             ImportSource::Notion => "md",
             ImportSource::Slack => "channel",
             // Companies are the bulk of a CRM import; each written row records
@@ -174,6 +200,7 @@ impl ImportSource {
             ImportSource::Linear
             | ImportSource::Jira
             | ImportSource::Hubspot
+            | ImportSource::Asana
             | ImportSource::Clickup
             | ImportSource::GoogleDrive => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
@@ -245,6 +272,10 @@ pub enum ImportKind {
     HubspotContact,
     /// A HubSpot deal.
     HubspotDeal,
+    /// An Asana task or subtask.
+    AsanaTask,
+    /// An Asana project, team or workspace.
+    AsanaProject,
     /// A ClickUp Workspace.
     ClickupWorkspace,
     /// A ClickUp Space.
@@ -280,6 +311,7 @@ impl ImportKind {
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
             | ImportKind::HubspotDeal => ImportSource::Hubspot,
+            ImportKind::AsanaTask | ImportKind::AsanaProject => ImportSource::Asana,
             ImportKind::ClickupWorkspace
             | ImportKind::ClickupSpace
             | ImportKind::ClickupFolder
@@ -902,7 +934,7 @@ pub fn validate_metadata(
     metadata: serde_json::Value,
 ) -> Result<serde_json::Value, serde_json::Error> {
     match source {
-        ImportSource::Linear | ImportSource::Jira => {
+        ImportSource::Linear | ImportSource::Jira | ImportSource::Asana => {
             serde_json::to_value(serde_json::from_value::<LinearIssueMeta>(metadata)?.capped())
         }
         ImportSource::Notion => {
@@ -934,6 +966,7 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         | ImportSource::Jira
         | ImportSource::Notion
         | ImportSource::Hubspot
+        | ImportSource::Asana
         | ImportSource::Clickup
         | ImportSource::GoogleDrive => "title",
         ImportSource::Slack => "name",
@@ -1051,6 +1084,10 @@ pub struct ImportRun {
     #[serde(skip)]
     #[schema(ignore)]
     pub plan_summary: Option<serde_json::Value>,
+    /// What the current plan's inventory warned about, read with the run so
+    /// the two never come from different plans. Shown in the report only.
+    #[serde(skip)]
+    pub plan_warnings: Vec<String>,
 }
 
 /// What a planning run has found in the source so far.

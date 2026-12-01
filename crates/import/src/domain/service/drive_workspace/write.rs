@@ -43,12 +43,6 @@ where
             .copied()
             .filter(|row| row.review_id == Some(review) && row.status == ImportStatus::Importing)
             .collect();
-        // A resumed write whose approved rows were never claimed (its
-        // process died between admitting the write and claiming them) has
-        // nothing to do; it must not read as a finished import.
-        if todo.is_empty() && by_id.values().any(|row| unclaimed_copy(row, review)) {
-            return Err(ImportError::WriteNeverStarted);
-        }
         // The attempt this write is: every copy it publishes or removes is
         // fenced on it, so a writer whose run another process took over
         // changes nothing.
@@ -680,15 +674,6 @@ pub(super) fn twin_key(generation: u32) -> String {
 /// The generation a written-object key names, when it is a private twin's.
 pub(super) fn twin_generation(key: &str) -> Option<u32> {
     key.strip_prefix("private_twin:")?.parse().ok()
-}
-
-/// Whether `row` is one of `review`'s items to copy that its write never
-/// claimed: still staged, neither importing, imported nor left out.
-pub(super) fn unclaimed_copy(row: &ImportEntity, review: Uuid) -> bool {
-    row.review_id == Some(review)
-        && row.status == ImportStatus::Staged
-        && serde_json::from_value::<DriveMeta>(row.metadata.clone())
-            .is_ok_and(|meta| meta.plan.decision == Some(NotionDecision::Copy))
 }
 
 /// `rows` with every folder after its ancestors among them, then the rest;

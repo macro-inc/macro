@@ -1,4 +1,4 @@
-//! Interrupted writes: adoption, unfinished copies, settlement failures and unclaimed approvals.
+//! Interrupted writes: adoption, unfinished copies and settlement failures.
 
 use super::*;
 
@@ -130,47 +130,6 @@ async fn a_doc_finished_before_the_stop_is_settled_without_reading_drive(pool: P
     );
     assert!(writer.made("Launch plan").ready);
     assert_eq!(writer.documents.lock().unwrap().len(), 3);
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_resumed_write_that_never_claimed_its_rows_fails_instead_of_completing(pool: PgPool) {
-    let owner = teammate(&pool, "drive-unclaimed", Uuid::now_v7()).await;
-    let service = drive_service(
-        &pool,
-        Arc::new(reader()),
-        Arc::new(Macro::default()),
-        TaskTracker::new(),
-    );
-    service
-        .prepare_workspace_import(
-            &owner,
-            ImportSource::GoogleDrive,
-            None,
-            Duration::from_secs(60),
-        )
-        .await
-        .unwrap();
-    let review = present(&pool, &service, &owner).await;
-
-    // The write was admitted, then its process died before claiming a row.
-    let written = service
-        .scoped(ImportSource::GoogleDrive)
-        .write_drive(
-            &owner,
-            review,
-            &crate::domain::service::workspace::run::JobControl::new(CancellationToken::new()),
-        )
-        .await;
-
-    assert!(
-        matches!(written, Err(ImportError::WriteNeverStarted)),
-        "{written:?}"
-    );
-    let error = written.unwrap_err();
-    assert_eq!(
-        crate::domain::service::notion_workspace::failure_kind(&error),
-        RunErrorKind::Interrupted
-    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -10,10 +10,11 @@ export function useImportFlags(): FlagOn {
   const flags = new Map<string, () => boolean>();
   for (const category of Object.values(IMPORT_CATEGORIES)) {
     for (const provider of category.providers) {
-      for (const remote of [provider.flag, provider.ledgerFlag]) {
-        if (remote && !flags.has(remote.key)) {
-          const flag = useFeatureFlag(remote);
-          flags.set(remote.key, () => flag().enabled);
+      // A row's own flag and the flag its ledger import waits on.
+      for (const rollout of [provider.flag, provider.ledgerFlag]) {
+        if (rollout && !flags.has(rollout.key)) {
+          const flag = useFeatureFlag(rollout);
+          flags.set(rollout.key, () => flag().enabled);
         }
       }
     }

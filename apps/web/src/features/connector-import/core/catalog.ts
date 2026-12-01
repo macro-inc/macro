@@ -1,4 +1,5 @@
 import {
+  enableAsanaImport,
   enableClickupImport,
   enableGoogleDriveImport,
   type RemoteFlag,
@@ -114,6 +115,8 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         name: 'Asana',
         detail: 'Tasks',
         icon: IconAsana as ImportIcon,
+        ledger: 'asana',
+        ledgerFlag: enableAsanaImport,
       },
       {
         appSlug: 'clickup',
@@ -207,11 +210,10 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
 export type FlagOn = (flag: RemoteFlag) => boolean;
 
 /**
- * A category as it is offered now: a row waiting on a rollout flag
- * (`flag`) shows while `flagOn` says its flag is on, and a row whose
- * reviewed import waits on one (`ledgerFlag`) is the agent-led import,
- * without its ledger, while that flag is off. Pass a reactive `flagOn`
- * (`useImportFlags`) and read the result in a reactive scope.
+ * A category with only the providers offered now: a row waiting on a rollout
+ * flag shows while `flagOn` says its flag is on, and a row whose ledger
+ * import waits on one is an agent-led import until that flag is on. Pass a
+ * reactive `flagOn` (`useImportFlags`) and read the result in a reactive scope.
  */
 export function offeredCategory(
   config: ImportCategoryConfig,
@@ -221,12 +223,11 @@ export function offeredCategory(
     ...config,
     providers: config.providers
       .filter((provider) => !provider.flag || flagOn(provider.flag))
-      .map((provider) => {
-        if (!provider.ledgerFlag || flagOn(provider.ledgerFlag))
-          return provider;
-        const { ledger: _ledger, ledgerFlag: _flag, ...agentLed } = provider;
-        return agentLed;
-      }),
+      .map((provider) =>
+        provider.ledgerFlag && !flagOn(provider.ledgerFlag)
+          ? { ...provider, ledger: undefined }
+          : provider
+      ),
   };
 }
 

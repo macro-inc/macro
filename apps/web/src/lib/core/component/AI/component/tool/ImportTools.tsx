@@ -94,7 +94,7 @@ export const importNotionPageHandler = createToolRenderer({
 
 /** Progress while the short plan call waits; the persisted review takes over. */
 function WorkspaceScanProgress(props: {
-  source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'clickup' | 'google_drive';
+  source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' | 'clickup' | 'google_drive';
 }) {
   const report = useWorkspaceImportReportQuery(() => props.source);
   return (
@@ -105,6 +105,7 @@ function WorkspaceScanProgress(props: {
           {match(props.source)
             .with('notion', () => 'pages')
             .with('linear', 'jira', 'clickup', () => 'issues')
+            .with('asana', () => 'tasks')
             .with('hubspot', () => 'records')
             .with('google_drive', () => 'items')
             .exhaustive()}
@@ -126,18 +127,13 @@ function WorkspaceImportTool(
     | 'ImportFromNotion'
     | 'ImportFromLinear'
     | 'ImportFromJira'
+    | 'ImportFromAsana'
     | 'ImportFromHubspot'
     | 'ImportFromClickup'
     | 'ImportFromGoogleDrive'
   > &
     RenderContext & {
-      source:
-        | 'notion'
-        | 'linear'
-        | 'jira'
-        | 'hubspot'
-        | 'clickup'
-        | 'google_drive';
+      source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' | 'clickup' | 'google_drive';
     }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
@@ -148,6 +144,7 @@ function WorkspaceImportTool(
       .with('notion', () => 'Notion')
       .with('linear', () => 'Linear')
       .with('jira', () => 'Jira')
+      .with('asana', () => 'Asana')
       .with('hubspot', () => 'HubSpot')
       .with('clickup', () => 'ClickUp')
       .with('google_drive', () => 'Google Drive')
@@ -199,6 +196,10 @@ export const importFromLinearHandler = createToolRenderer({
 export const importFromJiraHandler = createToolRenderer({
   name: 'ImportFromJira',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="jira" />,
+});
+export const importFromAsanaHandler = createToolRenderer({
+  name: 'ImportFromAsana',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="asana" />,
 });
 export const importFromClickupHandler = createToolRenderer({
   name: 'ImportFromClickup',

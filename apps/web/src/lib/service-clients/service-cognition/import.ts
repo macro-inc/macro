@@ -169,6 +169,7 @@ export const importClient = {
       | 'linear'
       | 'jira'
       | 'hubspot'
+      | 'asana'
       | 'clickup'
       | 'google_drive'
   ) {
@@ -184,6 +185,7 @@ export const importClient = {
       | 'linear'
       | 'jira'
       | 'hubspot'
+      | 'asana'
       | 'clickup'
       | 'google_drive'
   ) {

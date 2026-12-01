@@ -105,7 +105,7 @@ export class ImportNamespace {
   /**
    * Record that `item` was created in Macro from the external item, so it is
    * not imported again. The ledger stores each source's kind of item: a task
-   * for Linear and Jira, a document for Notion and a channel for Slack, and
+   * for Linear, Jira and Asana, a document for Notion and a channel for Slack, and
    * any other handle is refused. HubSpot records are written only by the
    * reviewed HubSpot import and ClickUp items only by the reviewed ClickUp
    * import, so they are refused here. An earlier mapping wins: the outcome is then
@@ -119,7 +119,7 @@ export class ImportNamespace {
     item: ImportedItem,
   ): Promise<TrackedImport> {
     const expected = match(candidate.source)
-      .with('linear', 'jira', () => ({
+      .with('linear', 'jira', 'asana', () => ({
         kind: 'task',
         fits: item instanceof Task,
       }))

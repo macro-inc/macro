@@ -52,7 +52,11 @@ async fn a_linear_plan_ignores_a_trashed_teammate_task(pool: PgPool) {
         CancellationToken::new(),
         TaskTracker::new(),
     )
-    .with_tracker_connections(Arc::new(IssuesOnly), Arc::new(IssuesOnly))
+    .with_tracker_connections(
+        Arc::new(IssuesOnly),
+        Arc::new(IssuesOnly),
+        Arc::new(IssuesOnly),
+    )
     .scoped(ImportSource::Linear);
     service
         .plan_tracker(

@@ -156,5 +156,109 @@ for (const device of DEVICES) {
       await press(device, dialog.getByRole('button', { name: 'Close' }));
       await expect(dialog).toBeHidden();
     });
+
+    test('keyboard focus stays in the dialog at every step, Tab cycles in it, and Escape closes it', async ({
+      page,
+    }) => {
+      // Touch sheets keep focus on themselves; this is the desktop keyboard.
+      test.skip(device.hasTouch, 'desktop keyboard');
+      await open(page, 'kind=company&drop=review');
+      const dialog = page.getByRole('dialog');
+      const focusInDialog = () =>
+        page.evaluate(() =>
+          document
+            .querySelector('[role=dialog]')
+            ?.contains(document.activeElement)
+        );
+      await press(
+        device,
+        dialog.locator('label', { hasText: 'Northwind Ceramics' })
+      );
+      await dialog.getByRole('button', { name: 'Review merge' }).focus();
+      await page.keyboard.press('Enter');
+
+      // The review gets no answer: Try again takes focus, and Enter retries.
+      const tryAgain = dialog.getByRole('button', { name: 'Try again' });
+      await expect(tryAgain).toBeFocused();
+      await page.keyboard.press('Enter');
+
+      // A ready review lands on Back, never on the merge itself.
+      const confirm = dialog.getByRole('button', { name: 'Merge 2 companies' });
+      await expect(confirm).toBeEnabled();
+      await expect(dialog.getByRole('button', { name: 'Back' })).toBeFocused();
+      for (let i = 0; i < 6; i++) {
+        await page.keyboard.press('Tab');
+        expect(await focusInDialog()).toBe(true);
+      }
+      // Back from the review lands on the record kept.
+      await dialog.getByRole('button', { name: 'Back' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(
+        dialog.getByRole('radio', { name: /Northwind Ceramics/ })
+      ).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    });
+
+    test('a confirm made offline says so, closes, and still merges once', async ({
+      page,
+      context,
+    }) => {
+      await open(page, 'kind=company');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+      const confirm = dialog.getByRole('button', { name: 'Merge 2 companies' });
+      await expect(confirm).toBeEnabled();
+
+      await context.setOffline(true);
+      await press(device, confirm);
+      await expect(
+        dialog.getByText(
+          'You’re offline. The merge finishes when you’re back online, and you can close this.'
+        )
+      ).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Back' })).toHaveCount(0);
+      await page.screenshot({
+        path: test.info().outputPath('confirm-waiting-offline.png'),
+      });
+      await press(device, dialog.getByRole('button', { name: 'Close' }));
+      await expect(dialog).toBeHidden();
+      await expect(page.getByLabel('Merged')).toHaveText('');
+
+      await context.setOffline(false);
+      await expect(page.getByLabel('Merged')).toHaveText(
+        'Northwind Ltd into Northwind Ceramics'
+      );
+      const log = await calls(page).allTextContents();
+      expect(log.filter((call) => call.startsWith('commit:ok'))).toHaveLength(
+        1
+      );
+      expect(log).toContain('commit:held');
+    });
+
+    test('a merge closed while offline that is refused afterwards says so', async ({
+      page,
+      context,
+    }) => {
+      await open(page, 'kind=company&commitRefuse=record_already_merged');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+      const confirm = dialog.getByRole('button', { name: 'Merge 2 companies' });
+      await expect(confirm).toBeEnabled();
+
+      await context.setOffline(true);
+      await press(device, confirm);
+      await press(device, dialog.getByRole('button', { name: 'Close' }));
+      await expect(dialog).toBeHidden();
+      await context.setOffline(false);
+      await expect(
+        page.getByText(
+          'The merge into Northwind Ceramics didn’t finish. One of these companies was already merged into another.'
+        )
+      ).toBeVisible();
+      await page.screenshot({
+        path: test.info().outputPath('closed-merge-refused-toast.png'),
+      });
+    });
   });
 }

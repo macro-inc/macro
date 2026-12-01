@@ -22,8 +22,8 @@ export type ImportProvider = {
   /** A rollout flag the row waits on; without it the row is always offered. */
   flag?: RemoteFlag;
   /**
-   * A rollout flag the reviewed import (`ledger`) waits on. While it is off
-   * the row is offered as the agent-led import, without a ledger.
+   * A rollout flag the row's `ledger` import waits on. While it is off the
+   * row is still offered, as an agent-led import without the ledger.
    */
   ledgerFlag?: RemoteFlag;
 };

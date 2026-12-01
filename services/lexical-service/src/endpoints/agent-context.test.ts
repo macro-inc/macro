@@ -74,6 +74,36 @@ describe('agent context', () => {
     expect(markdown).toContain(`once at=\\"2026-10-08T09:00:02Z\\"`);
   });
 
+  it('keeps the start date of a task whose start date arrived', async () => {
+    const response = await request({
+      promptMarkdown: 'Tell the team the work has started.',
+      trigger: {
+        kind: 'routine',
+        routine_id: 'r-1',
+        name: 'Kick off',
+        owner: { id: 'macro|ada@example.com', name: 'Ada' },
+        instructions: 'Post in the channel when the task starts.',
+        triggers: [{ type: 'events', events: ['task.starting'] }],
+        firing: {
+          type: 'event',
+          event: {
+            event: 'task_starting',
+            task: {
+              id: 'task-1',
+              title: 'Draft the plan',
+              markdown: '',
+              start: '2026-12-07T09:00:00Z',
+            },
+          },
+        },
+      },
+    });
+    expect(response.status).toBe(200);
+    const { markdown }: { markdown: string } = await response.json();
+    expect(markdown).toContain(`arrived date=\\"start\\"`);
+    expect(markdown).toContain(`start=\\"2026-12-07T09:00:00Z\\"`);
+  });
+
   it('names the agent and the confidence of an inferred follow-up', async () => {
     const response = await request({
       promptMarkdown: 'pickle, can you take this?',

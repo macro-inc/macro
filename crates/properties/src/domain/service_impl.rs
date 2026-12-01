@@ -705,8 +705,10 @@ where
             .await
     }
 
+    // The value is never recorded: a user reference carries a user id,
+    // which is an email.
     #[tracing::instrument(
-        skip(self, access, source),
+        skip(self, access, value, source),
         fields(
             entity_id = %access.entity_id(),
             entity_type = ?access.entity_type(),
@@ -1521,7 +1523,8 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    #[tracing::instrument(skip(self, team, request, user_id), fields(request = ?request), err)]
+    // The request is never recorded: an option value can be a tag name.
+    #[tracing::instrument(skip(self, team, request, user_id), err)]
     async fn add_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,

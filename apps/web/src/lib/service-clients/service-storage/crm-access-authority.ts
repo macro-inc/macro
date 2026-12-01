@@ -434,7 +434,8 @@ let configured: Options = {
   },
   retire: async () => {},
 };
-// Native CRM email lists can restore REST pages independently of owner startup.
+// Native CRM email lists can restore from native Soup persistence independently
+// of owner startup.
 // Web's persisted CRM reads observe the owner before their ready handshake.
 const allowEarlyAccess = !isTauri();
 export const crmAccessAuthority = createCrmAccessAuthority({

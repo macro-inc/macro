@@ -57,7 +57,7 @@ pub(super) mod triage;
 mod values;
 pub(super) mod write;
 
-pub(super) use report::{confirmed_import_ids, notice_import_ids, report};
+pub(super) use report::{add_plan_warnings, confirmed_import_ids, notice_import_ids, report};
 /// How often a running write checks whether the user cancelled it.
 pub(super) const CANCEL_CHECK_EVERY: Duration = Duration::from_secs(3);
 /// How often progress is pushed to the client while a job runs.
@@ -205,6 +205,7 @@ where
             self.check_drive_ready(user).await?;
             NotionSharing::Personal
         } else {
+            self.check_rolled_out(user).await?;
             match (sharing, self.repo.user_team_id(user).await?) {
                 (Some(sharing), _) => sharing,
                 (None, None) => NotionSharing::Personal,
@@ -1014,7 +1015,6 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::CrmAccessRequired
         // A run adopted after its source's rollout was turned off.
         | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
-        ImportError::WriteNeverStarted => RunErrorKind::Interrupted,
         ImportError::CopyNotRecorded => RunErrorKind::Internal,
         ImportError::NotStarted(error) => failure_kind(error),
         // Usage refusals and tracker failures often arrive wrapped.
@@ -1095,6 +1095,11 @@ fn tracker_failure_kind(error: &import_tracker::domain::model::TrackerError) -> 
         TrackerError::Forbidden { .. } => RunErrorKind::Forbidden,
         TrackerError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
         TrackerError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
+        // A premium-only object (402) or a legal restriction (451): the
+        // connection cannot read that part of the workspace.
+        TrackerError::Upstream {
+            status: 402 | 451, ..
+        } => RunErrorKind::Forbidden,
         TrackerError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
         TrackerError::Upstream { .. }
         | TrackerError::InvalidValue { .. }

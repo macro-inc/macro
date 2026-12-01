@@ -2,7 +2,9 @@ use super::*;
 use crate::domain::models::{
     ImportTargetKey, ImportTargetKind, SlackConversationId, SlackWorkspaceId,
 };
-use crate::domain::ports::{CanonicalImportRepo, NotionPlanRepo, PlanRow, UnreviewableRun};
+use crate::domain::ports::{
+    CanonicalImportRepo, NotionPlanRepo, NotionRunRepo, PlanRow, UnreviewableRun,
+};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 
@@ -1901,6 +1903,63 @@ async fn a_second_review_while_planning_is_refused(pool: PgPool) {
         repo.list_runs(&actor).await.unwrap()[0].review_id,
         Some(first)
     );
+}
+
+/// The discovery reapers leave every reviewed workspace import alone: its
+/// lease and heartbeat keep it alive, and resetting an aged row of a write in
+/// progress would drop its team claim and let a teammate copy it again.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn discovery_reapers_skip_reviewed_workspace_imports(pool: PgPool) {
+    for source in ImportSource::all() {
+        if source == ImportSource::Slack {
+            continue;
+        }
+        let actor = ledger_actor(&pool, &format!("reaper-{}", source.as_ref())).await;
+        let repo = PgImportRepo::new(pool.clone()).for_source(source);
+        assert!(repo.start_run(&actor, source, &[]).await.unwrap());
+        let row = PlanRow {
+            kind: source.default_kind(),
+            foreign_id: "aged".into(),
+            parent_foreign_id: None,
+            metadata: serde_json::json!({"title": "Aged", "plan": {}}),
+        };
+        let staged = repo.replace_plan(&actor, source, &[row]).await.unwrap();
+        repo.claim_importing(&actor, &[staged[0].id], &[], None)
+            .await
+            .unwrap();
+        sqlx::query!(
+            r#"
+            WITH run AS (
+                UPDATE import_run SET updated_at = NOW() - interval '1 hour'
+                WHERE user_id = $1
+            )
+            UPDATE import_entity SET updated_at = NOW() - interval '1 hour'
+            WHERE user_id = $1
+            "#,
+            actor.as_ref(),
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        assert_eq!(
+            repo.fail_stale_importing(&actor, 180).await.unwrap(),
+            0,
+            "{source:?}"
+        );
+        assert_eq!(
+            repo.fail_stale_runs(&actor, 600).await.unwrap(),
+            0,
+            "{source:?}"
+        );
+        let row = repo.get(&actor, staged[0].id).await.unwrap().unwrap();
+        assert_eq!(row.status, ImportStatus::Importing, "{source:?}");
+        assert_eq!(
+            repo.list_runs(&actor).await.unwrap()[0].status,
+            RunStatus::Running,
+            "{source:?}"
+        );
+    }
 }
 
 /// During a rollout an older binary reads rows a newer one wrote for a

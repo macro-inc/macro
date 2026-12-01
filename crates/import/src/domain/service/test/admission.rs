@@ -173,6 +173,7 @@ impl ImportRepo for Repo {
                 review_id: None,
                 review_session_id: None,
                 plan_summary: None,
+                plan_warnings: Vec::new(),
             });
         }
         Ok(true)

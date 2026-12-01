@@ -756,6 +756,12 @@ pub async fn run() -> anyhow::Result<()> {
     // egress flag is on for the user they act as.
     let code_egress = code_mode::EgressRollout::new(feature_flags.clone());
     // Routine code steps run as their owner on the routines' executor.
+    // Owners' zones from their primary calendars: routine code steps' run
+    // time and the 9:00 a whole-day task date fires at.
+    let owner_zones: Arc<dyn routine_code::OwnerTimeZones> =
+        Arc::new(routine_code::CalendarTimeZones(Arc::clone(
+            &tool_context.calendar_tool_context.occurrences,
+        )));
     let routine_code = match &code_runner {
         Some((_, _, routines, checker)) => Some(
             routine_code::SdkRoutineCode::new(
@@ -769,9 +775,7 @@ pub async fn run() -> anyhow::Result<()> {
                 code_mode::sdk_endpoints()?,
                 Arc::clone(&recorder),
                 tool_context.cognition_tool_context.service.clone(),
-                Arc::new(routine_code::CalendarTimeZones(Arc::clone(
-                    &tool_context.calendar_tool_context.occurrences,
-                ))),
+                Arc::clone(&owner_zones),
             )
             .with_egress(code_egress.clone())
             .with_slots(ROUTINE_CODE_SLOTS),
@@ -795,6 +799,7 @@ pub async fn run() -> anyhow::Result<()> {
             macro_service_urls::DocumentStorageServiceUrl::new()?.to_string(),
         ),
         Arc::clone(&connectors_service),
+        owner_zones,
     )
     .await?;
     let scheduling_router = scheduling_runtime.router.clone();
