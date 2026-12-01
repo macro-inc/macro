@@ -12,6 +12,7 @@
  */
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { type Arm, arms } from './arms.ts';
 import type { Fixture } from './fixture.ts';
 import { fixtures } from './fixtures/index.ts';
@@ -21,7 +22,7 @@ import { runOnce } from './run.ts';
 import { FAKED } from './world/index.ts';
 
 const usage =
-  'usage: bin/agent eval [--fixtures id,kind,...] [--arms A,B,C,D] [--runs 3] [--out dir] [--judge model] [--concurrency 2]';
+  'usage: bin/agent eval [--fixtures id,kind,...] [--arms A,B,C,D] [--runs 3] [--out dir] [--judge model] [--concurrency 2]\n       bin/agent eval --report results.jsonl[,more.jsonl] --out dir';
 
 const flags = (argv: readonly string[]): Readonly<Record<string, string>> => {
   const found: Record<string, string> = {};
@@ -36,6 +37,7 @@ const flags = (argv: readonly string[]): Readonly<Record<string, string>> => {
 };
 
 const known = new Set([
+  'report',
   'fixtures',
   'arms',
   'runs',
@@ -88,10 +90,44 @@ const chromium = (): string => {
   return found;
 };
 
+/** A line of `results.jsonl`, as this runner wrote it. */
+const GradedLine = z.custom<Graded>(
+  (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    'fixture' in value &&
+    'arm' in value &&
+    'meter' in value &&
+    'checks' in value
+);
+
+/** The results doc again, from runs already graded: e.g. arm A's from one night and B's from the next. */
+const rereport = async (
+  given: Readonly<Record<string, string>>
+): Promise<void> => {
+  const out = given.out;
+  if (out === undefined || given.report === undefined) throw new Error(usage);
+  const runs: Graded[] = [];
+  for (const file of given.report.split(','))
+    for (const line of (await Bun.file(file.trim()).text()).split('\n'))
+      if (line.trim() !== '') runs.push(GradedLine.parse(JSON.parse(line)));
+  await mkdir(out, { recursive: true });
+  const doc = report({
+    runs,
+    faked: FAKED.faked,
+    real: FAKED.real,
+    judgeModel: given.judge ?? 'claude-opus-5-5',
+    started: new Date().toISOString(),
+  });
+  await writeFile(join(out, 'results.md'), doc);
+  console.log(join(out, 'results.md'));
+};
+
 export const evaluate = async (argv: readonly string[]): Promise<void> => {
   const given = flags(argv);
   const stray = Object.keys(given).filter((name) => !known.has(name));
   if (stray.length > 0) throw new Error(`unknown flag --${stray[0]}\n${usage}`);
+  if (given.report !== undefined) return rereport(given);
   const picked: readonly Fixture[] = chosen(
     fixtures,
     given.fixtures,
