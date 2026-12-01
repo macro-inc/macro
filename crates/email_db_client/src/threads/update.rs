@@ -450,7 +450,7 @@ pub async fn recompute_thread_metadata(
             FROM email_messages m JOIN email_message_mailbox_facts f ON f.id = m.id
             WHERE m.thread_id = $1 AND m.link_id = $2 AND f.is_present
         ), aggregate AS (
-            SELECT COALESCE(bool_or(in_inbox AND NOT in_sent),false) AS mailbox_visible,
+            SELECT COALESCE(bool_or(in_inbox AND NOT in_sent AND NOT in_trash AND NOT in_junk),false) AS mailbox_visible,
                 COALESCE(bool_or(macro_draft),false) AS has_macro_draft,
                 COALESCE(bool_or(in_inbox AND NOT in_trash AND NOT in_junk),false) AS has_inbox,
                 COALESCE(bool_and(is_read),true) AS is_read,

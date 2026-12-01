@@ -764,8 +764,9 @@ drives none of them; `--fresh` removes them.
 ### Docker
 
 `run_local --computers docker` builds the images with one `nix build
-.#macro-box-docker .#macro-box-agent-docker`, alongside the cargo build of the
-services. Each output is a script that streams the uncompressed image into
+.#macro-box-docker .#macro-box-agent-docker`, in the background for the whole
+bring-up: the service build, infra and the services start without waiting for
+it, and the run reports ready once the images are loaded. Each output is a script that streams the uncompressed image into
 `docker load`, which tags it `macro-box:latest` (`macro-box-agent:latest`) and
 `macro-box:nix-<store hash>`. Nix caches the builds, and the daemon is shared,
 so a build any worktree on the machine has loaded is only retagged `latest`

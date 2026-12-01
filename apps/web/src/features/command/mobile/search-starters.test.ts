@@ -87,6 +87,10 @@ describe('searchStarterLabel', () => {
     expect(label('from:me', 'from')).toBe('searchOperators.you');
     expect(label('from:ana@example.com', 'from')).toBe('ana@example.com');
     expect(label('type:task', 'type')).toBe('searchOperators.typeTask');
+    // Any name `type:` takes reads as its kind; a file type as written.
+    expect(label('type:meetings', 'type')).toBe('searchOperators.typeCalendar');
+    expect(label('type:Mail', 'type')).toBe('searchOperators.typeEmail');
+    expect(label('type:pdf', 'type')).toBe('pdf');
     expect(label('tag:"Q3 launch"', 'tag')).toBe('Q3 launch');
     expect(label('tag:“Q3 launch” hello', 'tag')).toBe('Q3 launch');
     expect(label('newer_than:7d', 'date')).toBe('searchOperators.lastWeek');

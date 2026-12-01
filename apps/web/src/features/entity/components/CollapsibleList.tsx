@@ -7,6 +7,7 @@ interface ToggleButtonProps {
   showAll: boolean;
   toggle: (e: MouseEvent) => void;
   getExpandTextFn: (count: number) => string;
+  collapseText?: string;
   visibleCount: number;
   itemsLength: number;
 }
@@ -30,7 +31,10 @@ function ToggleButton(props: ToggleButtonProps) {
             'rotate-180': props.showAll,
           })}
         />
-        <Show when={!props.showAll} fallback="Show less">
+        <Show
+          when={!props.showAll}
+          fallback={props.collapseText ?? 'Show less'}
+        >
           {props.getExpandTextFn(props.itemsLength - props.visibleCount)}
         </Show>
       </button>
@@ -43,6 +47,8 @@ interface CollapsibleListProps<T> {
   visibleCount?: number;
   children: (item: T, index?: number, count?: number) => JSX.Element;
   expandText?: (count: number) => string;
+  /** The label folding the list again; a translated host passes its own. */
+  collapseText?: string;
   togglePosition?: 'top' | 'bottom';
   /**
    * When set, the expanded/collapsed choice is kept under this key outside the
@@ -109,6 +115,7 @@ export function CollapsibleList<T>(props: CollapsibleListProps<T>) {
     showAll: showAll(),
     toggle,
     getExpandTextFn: getExpandTextFn(),
+    collapseText: props.collapseText,
     visibleCount: visibleCount(),
     itemsLength: props.items.length,
   });

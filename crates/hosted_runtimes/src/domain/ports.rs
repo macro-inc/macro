@@ -32,6 +32,9 @@ pub use overcommit::{
     HostMemory, OvercommitRepo,
 };
 
+mod runtime_releases;
+pub use runtime_releases::RuntimeReleaseCatalog;
+
 mod usage;
 pub use usage::UsageHistory;
 
