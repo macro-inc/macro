@@ -904,16 +904,18 @@ In the web app, **Database actions → Sync from…** (editors only; on phones,
 the title menu's **Sync from…**) opens
 **Synced tables** (a drawer on phones). It lists the database's syncs with
 their source (Granola meetings or the Notion database's title), the table they
-write, their status (waiting for the first sync, up to date, or last sync
-failed with the reason), when they last succeeded, and any columns that stopped
-syncing. **Sync now** asks for a run; **Stop syncing** removes the sync and keeps
+write, their status (waiting for the first sync, up to date, some rows did not
+sync with how many, or last sync failed with the reason; a note says when the
+last run stopped before reading the whole source), when they last succeeded,
+and any columns that stopped syncing. **Sync now** asks for a run; **Stop syncing** removes the sync and keeps
 the table and rows. **Add a synced table** offers Granola meetings and each
 readable Notion database; a source that isn't connected links to
 **Settings → Integrations**, and a source the database already mirrors reads
 **Already synced**. Choosing one adds the table and switches to it; the list
 polls until its first run finishes. **Create → Synced database** (in the
-launcher and command menu) opens the same source choice and opens the new
-database, named after its source.
+launcher and command menu) opens the same source choice, creates a database
+named after the source, adds the sync to it, drops the empty first table it
+came with (only while untouched), and opens it.
 
 ## Side panel and activity
 

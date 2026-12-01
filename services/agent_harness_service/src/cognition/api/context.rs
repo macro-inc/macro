@@ -121,7 +121,7 @@ pub type DcsOnboardingService = onboarding::domain::service::OnboardingServiceIm
 pub type DcsDatabaseSyncsService = database_syncs::wiring::PgDatabaseSyncsService<
     ai_tools::ToolDatabasesService,
     DcsEntityAccessService,
-    Arc<import_notion::outbound::connected::ConnectedNotion<connectors::Connectors>>,
+    import_notion::outbound::connected::ConnectedNotion<connectors::Connectors>,
     ai_tools::ToolTeamService,
 >;
 

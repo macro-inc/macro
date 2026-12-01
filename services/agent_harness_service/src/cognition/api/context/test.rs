@@ -536,8 +536,8 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             granola_accounts: Arc::new(granola_sync::outbound::accounts::ConnectedAccounts(
                 Arc::new(composed.connectors.clone()),
             )),
-            notion: Arc::new(import_notion::outbound::connected::ConnectedNotion::new(
-                Arc::new(composed.connectors.clone()),
+            notion: import_notion::outbound::connected::ConnectedNotion::new(Arc::new(
+                composed.connectors.clone(),
             )),
             teams: ai_tools::build_team_repository(pool.clone()),
         },
