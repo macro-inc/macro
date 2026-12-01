@@ -414,15 +414,13 @@ pub trait RuntimeConnections: Send + Sync + 'static {
     /// running agent keeps the credential it holds. `None` when the bot has no
     /// connection here, the runtime does not answer this, no agent runs, or the
     /// runtime does not answer in time; the caller then provisions a fresh
-    /// credential. Never log or record what this returns.
+    /// credential. Never log or record what this returns. Required, so a
+    /// wrapper never drops the question by falling back to a default.
     fn session_credential(
         &self,
         bot: BotId,
         session: &SessionId,
-    ) -> impl Future<Output = Option<PresentedCredential>> + Send {
-        let _ = (bot, session);
-        async { None }
-    }
+    ) -> impl Future<Output = Option<PresentedCredential>> + Send;
 
     /// The harness a bot's sessions currently bind to, without attaching
     /// anything. `None` for an unbound bot. Same resolution as [`bind`], for

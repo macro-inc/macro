@@ -12,6 +12,7 @@ use std::time::Duration;
 use agent_client_protocol::schema::v1::SessionId;
 use agent_harness::domain::model::{ListedSessions, RuntimeAccessFacts};
 use agent_harness::domain::ports::RuntimeConnections;
+use agent_runtime_protocol::domain::credential::PresentedCredential;
 use agent_session::domain::connection::{RuntimeAttachment, RuntimeConnectionId};
 use agent_session::domain::model::AgentSessionId;
 use bot_id::BotId;
@@ -115,6 +116,16 @@ impl<Inner: RuntimeConnections, Waker: DispatchWaker> RuntimeConnections
         }
         .instrument(span)
         .await
+    }
+
+    /// Asked only of a runtime already connected: waking a computer to ask
+    /// about an agent it may be running would never find one.
+    fn session_credential(
+        &self,
+        bot: BotId,
+        session: &SessionId,
+    ) -> impl Future<Output = Option<PresentedCredential>> + Send {
+        self.inner.session_credential(bot, session)
     }
 
     fn bound_harness(
