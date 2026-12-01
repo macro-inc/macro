@@ -73,7 +73,7 @@ test('an aborted command is killed with everything it started', async () => {
     const started = await pids.promise;
     expect(started.every(alive)).toBe(true);
     abort.abort();
-    expect((await ran).exitCode).toBe(137);
+    await expect(ran).rejects.toThrow('aborted');
     // A kill is delivered at once but takes effect when the kernel gets to
     // it: give the processes a moment to die.
     const deadline = Date.now() + 2_000;
@@ -101,4 +101,46 @@ test('closing the host ends the commands still running', async () => {
   await expect(
     host.bash.exec('true', root, { onData: () => undefined })
   ).rejects.toThrow('the tool host exited');
+});
+
+test('a command past its timeout is killed and reported as a timeout, as Pi reads one', async () => {
+  const host = startToolHost({
+    sandbox: [],
+    environment: { PATH: process.env.PATH ?? '' },
+  });
+  try {
+    await expect(
+      host.bash.exec('sleep 30', root, {
+        onData: () => undefined,
+        timeout: 0.2,
+      })
+    ).rejects.toThrow('timeout:0.2');
+    for (const timeout of [0, -1, Number.NaN])
+      await expect(
+        host.bash.exec('true', root, { onData: () => undefined, timeout })
+      ).rejects.toThrow('Invalid timeout');
+  } finally {
+    await host.close();
+  }
+});
+
+test('a command that leaves a child in the background holding its output still ends when its shell does', async () => {
+  const host = startToolHost({
+    sandbox: [],
+    environment: { PATH: process.env.PATH ?? '' },
+  });
+  try {
+    const chunks: Buffer[] = [];
+    const { exitCode } = await host.bash.exec(
+      'echo started; sleep 30 &',
+      root,
+      {
+        onData: (data) => chunks.push(data),
+      }
+    );
+    expect(exitCode).toBe(0);
+    expect(Buffer.concat(chunks).toString()).toBe('started\n');
+  } finally {
+    await host.close();
+  }
 });
