@@ -151,7 +151,11 @@ through the same service.
   `user_notification` too. A notification's entity changes after insert only
   when a CRM merge files a retired company's or contact's notifications under
   the record that stays (`outbound/merge.rs`, on the merge's transaction), and
-  it moves the copies with them.
+  it moves the copies with them. One inserted later, or while the merge
+  commits, is filed there by the `crm_notification_surviving_record` insert
+  trigger, which locks the record `FOR KEY SHARE` and so waits for a merge
+  holding it; `create_notification` copies and delivers the entity the insert
+  returns, never the request's.
 - Feature flags gate most adapters (`axum`, `ai_tool`, `clear_ios_push`,
   `schema`, and the default `kafka` for the Kafka publishers and consumer); building without the feature a caller needs silently drops the
   module instead of failing loudly — check `Cargo.toml` before assuming an
@@ -169,7 +173,7 @@ through the same service.
 - A `calendar_event_join_request` insert is skipped by a `notification` trigger
   when its event has gone or been cancelled or its request is no longer pending,
   since queued ingress can run after that cleanup. `create_notification` reads
-  the skipped insert as nothing to deliver, so keep that `rows_affected` check.
+  the skipped insert, which returns no row, as nothing to deliver; keep it so.
   The triggers read `requestId` from the stored metadata, so renaming that field
   needs a migration.
 - Crates on `macrod`'s dependency path (`teams`, `model_notifications`,

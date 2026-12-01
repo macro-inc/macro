@@ -1,5 +1,6 @@
 -- A merge now files the notifications about a company or contact it retires
--- under the record that stays. Do the same for merges committed before, whose
+-- under the record that stays, and so does every notification inserted since
+-- the previous migration. Do the same for merges committed before, whose
 -- notifications still name a record that no longer exists, so the
 -- notifications inbox, which lists only records that exist, lists them again.
 -- An alias names the last record its retired id went into.
