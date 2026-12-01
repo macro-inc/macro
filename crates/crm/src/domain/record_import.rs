@@ -560,10 +560,12 @@ where
                         .await?
                     {
                         Some(permission) => Some(permission),
+                        // No second membership check: the refusal keeps this
+                        // call's one classification.
                         None => {
                             return match self
                                 .crm
-                                .imported_record(&team, request, ImportRecordKind::Contact)
+                                .replayed_record(&team, request, ImportRecordKind::Contact)
                                 .await?
                             {
                                 Some(made) => {

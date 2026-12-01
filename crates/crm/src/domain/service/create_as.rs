@@ -391,6 +391,26 @@ where
         found
     }
 
+    pub(super) async fn replayed_record_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportedRecord>, CrmError> {
+        check_request_team(&request, access.team_id())?;
+        let Some(receipt) = self
+            .companies_repository
+            .read_import_request(&request, kind)
+            .await?
+            .filter(|receipt| receipt.made)
+        else {
+            return Ok(None);
+        };
+        self.made_record(&request, kind, receipt.record_id, receipt.completed)
+            .await
+            .map(Some)
+    }
+
     #[tracing::instrument(name = "crm.import.complete", skip_all, fields(team_id = %access.team_id(), request_id = %request.id, error.kind = tracing::field::Empty))]
     pub(super) async fn complete_import_as(
         &self,

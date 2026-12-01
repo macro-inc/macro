@@ -1227,9 +1227,11 @@ where
                 // A membership refusal was classified, from one read, by the
                 // check that made it, and stands.
                 Err(error) if !error.membership_refusal() => {
+                    // No second membership check: the refusal keeps this
+                    // call's one classification.
                     match self
                         .pipelines
-                        .read_import_entry(&team, request)
+                        .reread_import_entry(&team, request)
                         .await?
                         .filter(|receipt| receipt.made)
                     {

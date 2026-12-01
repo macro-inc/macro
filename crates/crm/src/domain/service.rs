@@ -587,6 +587,19 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         async { Err(import_unsupported()) }
     }
 
+    /// [`Self::imported_record`] without a membership check of its own, for
+    /// a replay within a call whose check already ran: a refusal of that
+    /// call keeps its one classification instead of a second read's.
+    fn replayed_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportedRecord>, CrmError>> + Send {
+        let _ = (access, request, kind);
+        async { Err(import_unsupported()) }
+    }
+
     /// Mark an import `request`'s create finished.
     fn complete_import(
         &self,
@@ -1692,6 +1705,15 @@ where
         kind: ImportRecordKind,
     ) -> Result<Option<ImportedRecord>, CrmError> {
         self.imported_record_as(access, request, kind).await
+    }
+
+    async fn replayed_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportedRecord>, CrmError> {
+        self.replayed_record_as(access, request, kind).await
     }
 
     async fn complete_import(
