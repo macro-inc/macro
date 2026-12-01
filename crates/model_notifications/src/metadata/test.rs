@@ -1974,3 +1974,20 @@ fn a_crm_email_sharing_notice_names_no_company_count_or_person() {
         "contacts_merged"
     );
 }
+
+#[test]
+fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
+    let message = ExternalChatMessageMetadata {
+        provider: model_entity::ExternalChatProvider::WhatsApp,
+        chat_name: "Family".into(),
+        message_id: Uuid::nil(),
+    };
+    assert_eq!(
+        message.mobile_push_preference(),
+        Some(MobilePushPreference::WhatsappMobileNotification)
+    );
+    assert_eq!(
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
+        "whatsapp-mobile-notification"
+    );
+}

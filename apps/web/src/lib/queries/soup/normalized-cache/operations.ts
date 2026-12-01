@@ -678,27 +678,7 @@ export function removeSearchEntities(
     queryKey: soupKeys.search._def,
   });
 
-  queryClient.setQueriesData<SoupSearchInfiniteData>(
-    { queryKey: soupKeys.search._def },
-    (prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        pages: prev.pages.map((page) => {
-          const results = page.results.filter((result) => {
-            const id = getSearchResultId(result);
-            return (
-              !entityIds.has(id) ||
-              (matches !== undefined && !matches(result, id))
-            );
-          });
-          return results.length === page.results.length
-            ? page
-            : { ...page, results };
-        }),
-      };
-    }
-  );
+  dropSearchEntities(entityIds, matches);
 
   return {
     rollback: () => {
@@ -707,6 +687,39 @@ export function removeSearchEntities(
       }
     },
   };
+}
+
+/**
+ * Removes entities from the cached search results under `queryKey` (every
+ * search by default). Unlike `removeSearchEntities`, searches in flight keep
+ * running: a deletion the server already made has no optimistic state for
+ * them to overwrite. A search with nothing to remove is left as it is, so it
+ * keeps its age and any pending invalidation.
+ */
+export function dropSearchEntities(
+  entityIds: Set<string>,
+  matches?: (item: UnifiedSearchResponseItem, id: string) => boolean,
+  queryKey: QueryKey = soupKeys.search._def
+): void {
+  queryClient.setQueriesData<SoupSearchInfiniteData>({ queryKey }, (prev) => {
+    if (!prev) return undefined;
+
+    let changed = false;
+    const pages = prev.pages.map((page) => {
+      const results = page.results.filter((result) => {
+        const id = getSearchResultId(result);
+        return (
+          !entityIds.has(id) || (matches !== undefined && !matches(result, id))
+        );
+      });
+      if (results.length === page.results.length) return page;
+
+      changed = true;
+      return { ...page, results };
+    });
+
+    return changed ? { ...prev, pages } : undefined;
+  });
 }
 
 /**

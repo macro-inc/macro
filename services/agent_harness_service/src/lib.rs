@@ -150,13 +150,19 @@ use cursor_api_key::cipher::{AwsKmsCiphertexts, KmsCursorApiKeyCipher};
 use cursor_cloud_agents::api::cursor_api_base_url;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
+use foreign_entity::domain::service::ForeignEntityServiceImpl;
+use foreign_entity::outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
 use github::domain::service::{
     InstallationTokenConfig, InstallationTokenService, ReachableRepositoriesService,
 };
+use github::outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
 use github::outbound::github_sync_client::GithubSyncClientImpl;
 use github::outbound::pg_github_sync_repo::PgGithubSyncRepo;
 use github::outbound::pull_request_diff::GithubPullRequestDiffClient;
-use github_pull_requests::domain::service::GithubPullRequestChangesetStore;
+use github_pull_requests::broker::BrokerGithubPullRequestPublisher;
+use github_pull_requests::domain::service::{
+    GithubPullRequestChangesetStore, GithubPullRequestServiceImpl,
+};
 use github_pull_requests::outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
 use github_pull_requests::outbound::s3_patch_store::S3GithubPullRequestPatchStore;
 use harness_bindings::{PgHarnessBindings, PgHarnessPresence, RUNTIME_CONNECTION_RENEW_EVERY};
@@ -976,9 +982,20 @@ pub async fn run() -> anyhow::Result<()> {
             session_repo.clone(),
             task_directory,
             agent_harness::outbound::session_tasks::GithubTaskPullRequestLinker::new(
-                github::domain::service::PullRequestTaskLinkService::new(PgGithubSyncRepo::new(
-                    pool.clone(),
-                )),
+                github::domain::service::PullRequestTaskLinkService::new(
+                    InstallationTokenConfig {
+                        client_id: config.github_sync_app_client_id.clone(),
+                        private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_owned(),
+                    },
+                    PgGithubSyncRepo::new(pool.clone()),
+                    GithubSyncClientImpl::default(),
+                    GithubPullRequestServiceImpl::new(
+                        ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(pool.clone())),
+                        PgGithubPullRequestRepo::new(pool.clone()),
+                    )
+                    .with_event_publisher(BrokerGithubPullRequestPublisher(broker.clone())),
+                    ConnectionGatewayGithubRealtime::new((*connection_gateway).clone()),
+                ),
             ),
             session_metadata_realtime.clone(),
             macro_service_urls::AppServiceUrl::new()?.as_ref(),
@@ -1028,6 +1045,13 @@ pub async fn run() -> anyhow::Result<()> {
 
     let mut inmem_engine =
         RigTurnEngine::new(pool.clone(), tool_context.clone()).with_gate(owner_tool_gate);
+    let gemini_4_key = config.gemini_4_api_key();
+    if let Some(key) = gemini_4_key {
+        let carbon_enabled =
+            Config::gemini_4_carbon_standard_rate_started(chrono::Utc::now().date_naive());
+        inmem_engine =
+            inmem_engine.with_gemini_4_client(agent::Gemini4Client::new(key, carbon_enabled)?);
+    }
     // `auto-skills` decides, per user, whether a turn loads the user's skills
     // its request needs, and whether code-mode turns load the SDK areas a
     // request needs instead of carrying every area's guidance.
@@ -1086,17 +1110,21 @@ pub async fn run() -> anyhow::Result<()> {
                 ai_billing::composition::pg_entitlement_source(pool.clone()),
             ),
         ));
-    let inmem_manager = Arc::new(
-        InMemAgentManager::new(
-            Arc::clone(&inmem_model_engine),
-            frames,
-            mcp_connector,
-            Arc::clone(&inmem_model_access),
-        )
-        .with_admission(admission.clone())
-        .with_agent_keys(Arc::clone(&agent_keys))
-        .with_dev_commands(enable_dev_commands),
-    );
+    let mut inmem_manager = InMemAgentManager::new(
+        Arc::clone(&inmem_model_engine),
+        frames,
+        mcp_connector,
+        Arc::clone(&inmem_model_access),
+    )
+    .with_admission(admission.clone())
+    .with_agent_keys(Arc::clone(&agent_keys))
+    .with_dev_commands(enable_dev_commands);
+    if gemini_4_key.is_some() {
+        inmem_manager = inmem_manager.with_gemini_4_replays(Arc::new(
+            agent_inmem::outbound::gemini_replay::PgGemini4ReplayStore(pool.clone()),
+        ));
+    }
+    let inmem_manager = Arc::new(inmem_manager);
     let inmem = InMemRuntime {
         manager: Arc::clone(&inmem_manager),
     };

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property';
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
@@ -7,7 +8,7 @@ import { startDueEditorFor } from '@property/editors/popover/start-due-editor-fo
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
-import { formatStartDue, startDueOf } from '@property/utils/start-due';
+import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
 import { $getRoot } from 'lexical';
 import { For, onMount, Show } from 'solid-js';
@@ -33,7 +34,8 @@ export function CreateProject(props: {
     context.createCommands(),
     props.initialDraft
   );
-  // The due date pill reads as the range and drafts the start too.
+  // With start dates, a Start Date pill sits right before the Due Date pill,
+  // as in the project's header, and each opens its own date's picker.
   const startDateEnabled = () => context.startDatesEnabled?.() ?? false;
   const drafted = (property: Property) =>
     withProjectPropertyValue(
@@ -44,21 +46,48 @@ export function CreateProject(props: {
     const property = drafted(buildStartDateDefaultProperty());
     return isDateProperty(property) ? property : undefined;
   };
-  const dueDatesText = (property: Property) => {
-    if (
-      !startDateEnabled() ||
-      property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
-    ) {
-      return undefined;
-    }
-    return formatStartDue(startDueOf(draftedStart(), property));
+  const draftedDue = () => {
+    const due = definitions
+      .properties()
+      .find(
+        (property) =>
+          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
+      );
+    const property = due && drafted(due);
+    return property && isDateProperty(property) ? property : undefined;
   };
-  const dueDatesEditor = startDueEditorFor({
-    field: 'due',
-    enabled: startDateEnabled,
-    other: draftedStart,
-    saveOther: async (property, value) => composer.saveDraft(property, value),
-  });
+  const pills = () => {
+    const shown = definitions.properties();
+    if (!startDateEnabled()) return shown;
+    const due = shown.findIndex(
+      (property) =>
+        property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
+    );
+    if (due < 0) return shown;
+    return [
+      ...shown.slice(0, due),
+      buildStartDateDefaultProperty(),
+      ...shown.slice(due),
+    ];
+  };
+  const datesEditor = (field: DateField) =>
+    startDueEditorFor({
+      field,
+      enabled: startDateEnabled,
+      other: field === 'start' ? draftedDue : draftedStart,
+      saveOther: async (property, value) => composer.saveDraft(property, value),
+    });
+  const editors = { start: datesEditor('start'), due: datesEditor('due') };
+  const editorFor = (property: Property) => {
+    const field = dateFieldOf(property.propertyDefinitionId);
+    return field ? editors[field] : undefined;
+  };
+  const datePrefix = (property: Property) => {
+    if (!startDateEnabled()) return undefined;
+    const field = dateFieldOf(property.propertyDefinitionId);
+    if (!field) return undefined;
+    return field === 'start' ? t('taskDates.start') : t('taskDates.due');
+  };
   let titleInput: HTMLInputElement | undefined;
   let description: EditorControls | undefined;
   onMount(() => titleInput?.focus());
@@ -186,19 +215,14 @@ export function CreateProject(props: {
           </EntityComposer.Body>
           <div>
             <EntityComposer.Properties>
-              <For each={definitions.properties()}>
+              <For each={pills()}>
                 {(property) => (
                   <PropertyValuePill
                     variant="secondary"
                     size="xs"
                     property={drafted(property)}
-                    valueText={dueDatesText(drafted(property))}
-                    editor={
-                      property.propertyDefinitionId ===
-                      SYSTEM_PROPERTY_IDS.DUE_DATE
-                        ? dueDatesEditor
-                        : undefined
-                    }
+                    prefix={datePrefix(property)}
+                    editor={editorFor(property)}
                     canEdit={!composer.pending()}
                     entitySelfFilter={{ entityType: 'INITIATIVE' }}
                     onSave={async (_, value) => {

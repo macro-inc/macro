@@ -1,5 +1,5 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableEmailFocus, enableReminders } from '@core/constant/featureFlags';
+import { enableEmailFocus } from '@core/constant/featureFlags';
 import { match } from 'ts-pattern';
 import {
   type EmailSearchScopeId,
@@ -21,11 +21,9 @@ function availability(flag: Flag): EmailTabAvailability {
 export function useEmailTabAvailability(): (
   tab: EmailTab
 ) => EmailTabAvailability {
-  const reminders = useFeatureFlag(enableReminders);
   const focus = useFeatureFlag(enableEmailFocus);
   return (tab) =>
     match(tab)
-      .with('reminders', () => availability(reminders()))
       .with('focus', () => availability(focus()))
       .otherwise(() => 'on' as const);
 }
