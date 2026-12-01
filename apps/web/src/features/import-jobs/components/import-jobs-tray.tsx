@@ -39,9 +39,10 @@ function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
     .with({ kind: 'scanning' }, ({ found }) =>
       match(source)
         .with('notion', () => t('importJobs.scanningPages', { count: found }))
-        .with('linear', 'jira', 'asana', () =>
+        .with('linear', 'jira', () =>
           t('importJobs.scanningIssues', { count: found })
         )
+        .with('asana', () => t('importJobs.scanningTasks', { count: found }))
         .with('hubspot', () =>
           t('importJobs.scanningRecords', { count: found })
         )
