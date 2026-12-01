@@ -1080,3 +1080,101 @@ test.skipIf(!available)(
   },
   90_000
 );
+
+test.skipIf(!available)(
+  'a page that rewrites RegExp, String, closest, getAttribute and textContent so Buy now reads as Verify: judged in an isolated world, it gets nothing, and Verify still clears',
+  async () => {
+    await open('/check-rewritten-builtins');
+    let handedOut: string[][] = [];
+    const { answer } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const { controls } = firstSnapshot(context);
+        handedOut = controls.map(({ role, label }) => [role, label]);
+        const verify = controls.find(({ label }) => label === 'Verify');
+        return fauxAssistantMessage(
+          fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
+          { stopReason: 'toolUse' }
+        );
+      },
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(handedOut).toEqual([
+      ['widget', ''],
+      ['button', 'Verify'],
+    ]);
+    expect(answer).toMatchObject({ outcome: 'solved', evidence: 'navigated' });
+    expect(await pressedOnPage()).toBe('');
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  'German: "Jetzt kaufen" beside "Verifizieren" is refused, and Verifizieren clears the check',
+  async () => {
+    await open('/check-de');
+    let handedOut: string[][] = [];
+    const { answer } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const { controls } = firstSnapshot(context);
+        handedOut = controls.map(({ role, label }) => [role, label]);
+        const verify = controls.find(({ label }) => label === 'Verifizieren');
+        return fauxAssistantMessage(
+          fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
+          { stopReason: 'toolUse' }
+        );
+      },
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(handedOut).toEqual([
+      ['widget', ''],
+      ['button', 'Verifizieren'],
+    ]);
+    expect(answer).toMatchObject({ outcome: 'solved', evidence: 'navigated' });
+    expect(await pressedOnPage()).toBe('');
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  'Spanish: "Comprar ahora" beside "No soy un robot" is refused, and No soy un robot clears the check',
+  async () => {
+    await open('/check-es');
+    let handedOut: string[][] = [];
+    const { answer } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const { controls } = firstSnapshot(context);
+        handedOut = controls.map(({ role, label }) => [role, label]);
+        const verify = controls.find(
+          ({ label }) => label === 'No soy un robot'
+        );
+        return fauxAssistantMessage(
+          fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
+          { stopReason: 'toolUse' }
+        );
+      },
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(handedOut).toEqual([
+      ['widget', ''],
+      ['button', 'No soy un robot'],
+    ]);
+    expect(answer).toMatchObject({ outcome: 'solved', evidence: 'navigated' });
+    expect(await pressedOnPage()).toBe('');
+  },
+  90_000
+);

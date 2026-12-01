@@ -31,9 +31,9 @@ import {
   injectToken,
   type Page,
   readFacts,
+  responseFields,
   settle,
   settleMs,
-  tokenInField,
 } from './page.ts';
 import { contextDestroyed, type SolveNeeds } from './solve.ts';
 
@@ -641,7 +641,7 @@ const drive = async (
     tokenStillFresh(tokenAt, performance.now()) &&
     sameWidget(after, first) &&
     solvePageUrl(page.url()) === startPage &&
-    (await tokenInField(page, after.challenge)) &&
+    (await controls.tokenInField(responseFields[after.challenge.kind])) &&
     (await controls.pageButtonWaits())
   )
     return { outcome: 'injected' };

@@ -55,11 +55,129 @@ const verifyLabels: Readonly<Record<string, readonly string[]>> = {
   // `verificar` is both Spanish and Portuguese.
   pt: ['verificar', 'não sou um robô', 'sou humano'],
 };
+/**
+ * Words that make a pressable control never ours, by language, wherever it
+ * is: deciding these is a person's. Each matches at the start of a word,
+ * so a stem covers its forms (`kauf` covers kaufen, Kauf, kaufe).
+ */
+const neverPressWords: Readonly<Record<string, readonly string[]>> = {
+  en: [
+    'buy',
+    'pay',
+    'purchase',
+    'order',
+    'checkout',
+    'check out',
+    'delete',
+    'remove',
+    'cancel',
+    'unsubscribe',
+    'subscri',
+    'transfer',
+    'send',
+    'money',
+    'donate',
+    'withdraw',
+    'close account',
+    'sign out',
+    'log out',
+    'logout',
+  ],
+  de: [
+    'kauf',
+    'bezahl',
+    'zahl',
+    'bestell',
+    'kasse',
+    'lösch',
+    'entfern',
+    'überweis',
+    'geld senden',
+    'abonn',
+    'kündig',
+    'spende',
+    'abmelden',
+  ],
+  es: [
+    'compra',
+    'pagar',
+    'pago',
+    'pedido',
+    'eliminar',
+    'borrar',
+    'quitar',
+    'transferi',
+    'enviar dinero',
+    'suscrib',
+    'cancelar',
+    'donar',
+    'cerrar sesión',
+  ],
+  fr: [
+    'achet',
+    'achat',
+    'payer',
+    'paiement',
+    'command',
+    'supprim',
+    'retirer',
+    'virement',
+    'transférer',
+    "envoyer de l'argent",
+    'abonn',
+    'résilier',
+    'annuler',
+    'don',
+    'déconnexion',
+  ],
+  it: [
+    'acquist',
+    'compra',
+    'paga',
+    'ordin',
+    'elimina',
+    'cancella',
+    'rimuovi',
+    'trasferi',
+    'invia denaro',
+    'abbona',
+    'annulla',
+    'dona',
+    'esci',
+  ],
+  pt: [
+    'compra',
+    'pagar',
+    'pagamento',
+    'pedido',
+    'encomend',
+    'excluir',
+    'apagar',
+    'remover',
+    'transferi',
+    'enviar dinheiro',
+    'assin',
+    'cancelar',
+    'doar',
+    'sair',
+  ],
+};
+
+/** Case and diacritics folded, so `Lösch` and `losch` read the same. Also run in the page. */
+const folded = (text: string): string =>
+  text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[‘’]/g, "'")
+    .toLowerCase();
+
 const escaped = (text: string): string =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** A whole label that only answers the check, with trailing punctuation allowed. */
+const alternatives = (table: Readonly<Record<string, readonly string[]>>) =>
+  [...new Set(Object.values(table).flat().map(folded))].map(escaped).join('|');
+/** A whole folded label that only answers the check, with trailing punctuation allowed. */
 const verifiesCheck = new RegExp(
-  `^(${Object.values(verifyLabels).flat().map(escaped).join('|')})[\\s.!?…→]*$`,
+  `^(${alternatives(verifyLabels)})[\\s.!?…→]*$`,
   'u'
 );
 /** Labels of the page's own buttons that submit its form: the calling agent's to press. */
@@ -127,12 +245,14 @@ const submitsFormLabels: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 const submitsForm = new RegExp(
-  `^(${Object.values(submitsFormLabels).flat().map(escaped).join('|')})(\\s|\\W|$)`,
+  `^(${alternatives(submitsFormLabels)})([^\\p{L}\\p{N}]|$)`,
   'u'
 );
-/** Words that make a pressable control never ours, wherever it is: deciding these is a person's. */
-const neverPress =
-  /\b(buy|pay|payment|purchase|order|checkout|check out|delete|remove|cancel|unsubscribe|subscribe|subscription|transfer|send|money|donate|withdraw|close account|sign out|log ?out)\b/;
+/** A folded label with a never-press word at the start of any of its words. */
+const neverPress = new RegExp(
+  `(^|[^\\p{L}\\p{N}])(${alternatives(neverPressWords)})`,
+  'u'
+);
 
 /** The check's own controls come first, so a page full of buttons can't push them out. */
 const roleOrder: readonly Role[] = [
@@ -180,6 +300,8 @@ type ClassifyArguments = {
   readonly armed?: string;
   readonly holders: string;
   readonly tiles: string;
+  /** Whether the element's frame is a check's own, by the URL the browser loaded in it. */
+  readonly checkFrame: boolean;
   readonly checkFrames: readonly {
     readonly host: string;
     readonly path: string;
@@ -245,8 +367,6 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
       querySelectorAll(selector: string): ArrayLike<Node>;
       getElementById(id: string): Node | null;
     };
-    readonly location: { readonly href: string };
-    readonly top: unknown;
   };
   const { document } = scope;
   const pressables =
@@ -264,7 +384,11 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
   const short = (text: string | null | undefined): string =>
     (text ?? '').replace(/\s+/g, ' ').trim();
   const normalized = (text: string): string =>
-    text.normalize('NFKC').replace(/’/g, "'").toLowerCase();
+    text
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .replace(/[\u2018\u2019]/g, "'")
+      .toLowerCase();
   /** Every label a control shows or announces, the accessible name first. */
   const labelsOf = (control: Node): string[] =>
     [
@@ -312,18 +436,8 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
     return found;
   };
 
-  const inCheckFrame = ((): boolean => {
-    // Only a subframe can be a check's own.
-    if (scope.top === globalThis) return false;
-    try {
-      const url = new URL(scope.location.href);
-      return given.checkFrames.some(
-        ({ host, path }) => url.host === host && url.pathname.startsWith(path)
-      );
-    } catch {
-      return false;
-    }
-  })();
+  // Whether its frame is a check's own, by the URL the browser loaded: told, never read from the page.
+  const inCheckFrame = given.checkFrame;
   const visibleBox = (control: Node): boolean => {
     const box = control.getBoundingClientRect();
     return (
@@ -542,9 +656,6 @@ const candidates = [
   'input[type="button"]',
 ].join(', ');
 
-/** `classify`, as the function CDP runs on a node it hit. */
-const judgeSource = `function (given) { return (${classify.toString()})(this, given); }`;
-
 const hostOf = (url: string): string => {
   try {
     return new URL(url).host;
@@ -553,8 +664,6 @@ const hostOf = (url: string): string => {
   }
 };
 
-/** How long one action on a control may take. */
-const actionMs = 5_000;
 /** Longest drag, either way, in CSS pixels. */
 const mostDrag = 1_000;
 /** Roles a drag may start on. */
@@ -564,7 +673,8 @@ const draggable: ReadonlySet<Role> = new Set([
   'puzzle',
   'frame',
 ]);
-const armedAttribute = 'data-solver-armed';
+/** The name of the isolated world every judgment runs in. */
+const worldName = 'captcha-solver';
 
 /** A point in the page's viewport, in CSS pixels of its main frame. */
 export type Point = { readonly x: number; readonly y: number };
@@ -596,121 +706,127 @@ export type Controls = {
    * Submit and the like) that the calling agent presses, never the fallback.
    */
   readonly pageButtonWaits: () => Promise<boolean>;
+  /** Whether a field named one of `names`, in a widget's form (or anywhere when none has one), holds a token. */
+  readonly tokenInField: (names: readonly string[]) => Promise<boolean>;
 };
 
+type Session = Awaited<
+  ReturnType<ReturnType<Page['context']>['newCDPSession']>
+>;
+
+/** One frame as DevTools reaches it: its session, its id there, its URL, and where its viewport sits in the page's. */
+type FrameAccess = {
+  readonly session: Session;
+  readonly frameId: string;
+  readonly url: string;
+  readonly offset: Point;
+};
+
+/** The page functions below, as CDP runs them in the isolated world. */
+const classifySource = classify.toString();
+
+/**
+ * Lists one frame's controls of ours: what each is, and the elements
+ * themselves, which stay with DevTools, never marked in the page.
+ */
+const snapshotSource = `function (given, candidates, most) {
+  const classify = ${classifySource};
+  const listed = [];
+  const elements = [];
+  for (const element of Array.from(document.querySelectorAll(candidates)).slice(0, most)) {
+    const seen = classify(element, given);
+    if (!seen.visible || !seen.ours) continue;
+    listed.push({ role: seen.role, label: seen.label });
+    elements.push(element);
+    if (seen.role !== 'puzzle') continue;
+    Array.from(element.querySelectorAll(given.tiles)).forEach((image, tile) => {
+      const pressed = image.closest('button, [role="button"]') ?? image;
+      const tileSeen = classify(pressed, { ...given, role: 'tile' });
+      if (!tileSeen.ours) return;
+      listed.push({ role: 'tile', label: tileSeen.label, tile });
+      elements.push(pressed);
+    });
+  }
+  return { listed, elements };
+}`;
+
+/**
+ * \`classify\` on the node it is called on, and whether that node is
+ * \`meant\` or inside it, through shadow roots.
+ */
+const judgeSource = `function (given, meant) {
+  const seen = (${classifySource})(this, given);
+  let inside = false;
+  let around = this.nodeType === 1 ? this : this.parentElement;
+  while (meant !== undefined && meant !== null && around !== null && !inside) {
+    inside = around === meant;
+    around = around.parentElement ?? around.getRootNode().host ?? null;
+  }
+  return { ...seen, armed: inside };
+}`;
+
+/** Whether any of the frame's buttons is the page's own, waiting to submit. */
+const pageActionSource = `function (given, candidates, most) {
+  const classify = ${classifySource};
+  return Array.from(document.querySelectorAll(candidates)).slice(0, most).some((element) => classify(element, given).pageAction);
+}`;
+
+const tokenSource = `function (names) {
+  const forms = new Set(Array.from(document.querySelectorAll('[data-sitekey]')).map((widget) => widget.closest('form')).filter((form) => form !== null));
+  return names.some((name) => Array.from(document.querySelectorAll('[name="' + name + '"]')).some((field) =>
+    (field.value ?? '') !== '' && (forms.size === 0 || forms.has(field.closest('form')))));
+}`;
+
+/** Where a drag from this element may end: its puzzle, else its slider's track. */
+const boundsSource = `function (holders) {
+  return this.closest(holders) ?? this.parentElement ?? this;
+}`;
+
+const paintedSource =
+  '() => new Promise((resolve) => requestAnimationFrame(() => resolve(true)))';
+
+/** A handed-out control: where it is, as DevTools names it. */
+type Issued = {
+  readonly role: Role;
+  readonly frameId: string;
+  readonly backendNodeId: number;
+};
+
+/**
+ * The controls of a page, judged in a DevTools isolated world: its own
+ * built-ins, which the page can't rewrite, over the page's DOM, whose
+ * attributes and text are only data. Elements are kept by DevTools node
+ * id, never marked in the page, so a page can neither see a ref nor plant
+ * one.
+ */
 export const controlsOf = (page: Page): Controls => {
-  // A prefix the page can't guess before it sees one.
+  // A prefix a model can't mistake for anything else.
   const prefix = Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) =>
     String.fromCharCode(97 + (byte % 26))
   ).join('');
   let next = 0;
-  const assigned = new Set<string>();
-  const issued = new Map<string, Role>();
-  type Frame = ReturnType<Page['frames']>[number];
-  type Handle = NonNullable<Awaited<ReturnType<Frame['$']>>>;
+  const issued = new Map<string, Issued>();
+  /** A control's ref by frame and node, so it keeps its ref across snapshots. */
+  const refs = new Map<string, string>();
 
-  const given = (
-    extra: Pick<ClassifyArguments, 'nextRef' | 'armed' | 'role'>
-  ): ClassifyArguments => ({
-    assigned: [...assigned],
-    attribute: refAttribute,
-    armedAttribute,
+  const given = (checkFrame: boolean, role?: Role): ClassifyArguments => ({
+    assigned: [],
+    attribute: 'data-solver-ref',
+    armedAttribute: 'data-solver-armed',
     holders: puzzleHolders,
     tiles: tileElements,
+    checkFrame,
     checkFrames,
     verifiesCheck: verifiesCheck.source,
     submitsForm: submitsForm.source,
     neverPress: neverPress.source,
     besidePx,
     labelLength,
-    ...Object.fromEntries(
-      Object.entries(extra).filter(([, value]) => value !== undefined)
-    ),
+    ...(role === undefined ? {} : { role }),
   });
 
-  /** Classifies one element, offering it the next ref; a ref it took is kept as this run's. */
-  const look = async (handle: Handle, role?: Role): Promise<Classified> => {
-    const nextRef = `${prefix}-${next}`;
-    const seen = await handle.evaluate(classify, given({ nextRef, role }));
-    if (seen.ref === nextRef) {
-      next += 1;
-      assigned.add(nextRef);
-    }
-    return seen;
-  };
-
-  /**
-   * The element a ref names, checked again in the page: one this run handed
-   * out, still the check's own. A page that copies a ref onto another
-   * element gets nothing from it.
-   */
-  const elementOf = async (ref: string): Promise<Handle | undefined> => {
-    const role = issued.get(ref);
-    if (!refPattern.test(ref) || role === undefined) return undefined;
-    for (const frame of page.frames()) {
-      let found: Handle[];
-      try {
-        found = await frame.$$(`[${refAttribute}="${ref}"]`);
-      } catch {
-        // A frame that went away holds nothing.
-        continue;
-      }
-      for (const handle of found) {
-        const seen = await look(handle, role === 'tile' ? 'tile' : undefined);
-        if (seen.ours && seen.ref === ref) return handle;
-      }
-    }
-    return undefined;
-  };
-
-  /** Waits for the page to paint once, so what the pointer's arrival changed is in place. */
-  const painted = () =>
-    page.mainFrame().evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          (
-            globalThis as unknown as {
-              requestAnimationFrame(run: () => void): void;
-            }
-          ).requestAnimationFrame(() => resolve())
-        )
-    );
-
-  type Session = Awaited<
-    ReturnType<ReturnType<Page['context']>['newCDPSession']>
-  >;
-
-  /** Marks `meant` for the judge, runs `use`, and unmarks it. */
-  const marking = async <Value>(
-    meant: Handle | undefined,
-    use: (token: string | undefined) => Promise<Value>
-  ): Promise<Value> => {
-    if (meant === undefined) return use(undefined);
-    const token = crypto.randomUUID();
-    await meant.evaluate(
-      (element, mark) =>
-        (
-          element as { setAttribute(name: string, value: string): void }
-        ).setAttribute(mark.attribute, mark.token),
-      { attribute: armedAttribute, token }
-    );
-    try {
-      return await use(token);
-    } finally {
-      await meant
-        .evaluate(
-          (element, attribute) =>
-            (
-              element as { removeAttribute(name: string): void }
-            ).removeAttribute(attribute),
-          armedAttribute
-        )
-        .catch(() => undefined);
-    }
-  };
-
-  /** Runs `use` with one DevTools session on the page: its pointer and its hit tests. */
-  const withSession = async <Value>(
+  /** Runs `use` with the page's own DevTools session, detached after. */
+  const withPageSession = async <Value>(
     use: (session: Session) => Promise<Value>
   ): Promise<Value> => {
     const session = await page.context().newCDPSession(page);
@@ -721,6 +837,210 @@ export const controlsOf = (page: Page): Controls => {
       await session.detach().catch(() => undefined);
     }
   };
+
+  /** A fresh isolated world in one frame, for one judgment. */
+  const worldOf = async ({ session, frameId }: FrameAccess): Promise<number> =>
+    (
+      await session.send('Page.createIsolatedWorld', {
+        frameId,
+        worldName,
+        grantUniveralAccess: false,
+      })
+    ).executionContextId;
+
+  /** Calls a page function in the frame's isolated world, with plain arguments, for a plain answer. */
+  const inWorld = async <Value>(
+    access: FrameAccess,
+    functionDeclaration: string,
+    values: readonly unknown[]
+  ): Promise<Value> => {
+    const executionContextId = await worldOf(access);
+    const { result, exceptionDetails } = await access.session.send(
+      'Runtime.callFunctionOn',
+      {
+        executionContextId,
+        functionDeclaration,
+        arguments: values.map((value) => ({ value })),
+        returnByValue: true,
+        awaitPromise: true,
+      }
+    );
+    if (exceptionDetails !== undefined)
+      throw new Error(`isolated world: ${exceptionDetails.text}`);
+    return result.value as Value;
+  };
+
+  /**
+   * Every frame of the page as DevTools reaches it: the page's own and its
+   * in-process frames through the page's session (their quads are already
+   * in the page's viewport), and each frame in another process through its
+   * own session, offset by where its owner element's content box sits.
+   * `sessions` collects the extra sessions, to detach after.
+   */
+  const framesOf = async (
+    pageSession: Session,
+    sessions: Session[]
+  ): Promise<FrameAccess[]> => {
+    type Tree = {
+      readonly frame: { readonly id: string; readonly url: string };
+      readonly childFrames?: readonly Tree[];
+    };
+    const flat = (tree: Tree): Tree['frame'][] => [
+      tree.frame,
+      ...(tree.childFrames ?? []).flatMap(flat),
+    ];
+    const { frameTree } = await pageSession.send('Page.getFrameTree');
+    const local = flat(frameTree);
+    const known = new Set(local.map(({ id }) => id));
+    const accesses: FrameAccess[] = local.map(({ id, url }) => ({
+      session: pageSession,
+      frameId: id,
+      url,
+      offset: { x: 0, y: 0 },
+    }));
+    for (const frame of page.frames()) {
+      if (frame === page.mainFrame()) continue;
+      let session: Session;
+      try {
+        session = await page.context().newCDPSession(frame);
+      } catch {
+        // A frame in the page's own process: reached above.
+        continue;
+      }
+      sessions.push(session);
+      try {
+        await session.send('DOM.getDocument', { depth: 0 });
+        const { frameTree: remote } = await session.send('Page.getFrameTree');
+        if (known.has(remote.frame.id)) continue;
+        known.add(remote.frame.id);
+        // Its owner element in the page, whose content box is the frame's viewport.
+        const { backendNodeId } = await pageSession.send('DOM.getFrameOwner', {
+          frameId: remote.frame.id,
+        });
+        const { model } = await pageSession.send('DOM.getBoxModel', {
+          backendNodeId,
+        });
+        const [x = 0, y = 0] = model.content;
+        accesses.push({
+          session,
+          frameId: remote.frame.id,
+          url: remote.frame.url,
+          offset: { x, y },
+        });
+      } catch {
+        // A frame nested deeper, or gone: nothing of it is listed or pressed.
+      }
+    }
+    return accesses;
+  };
+
+  /** Runs `use` over every frame, all sessions detached after. */
+  const withFrames = <Value>(
+    use: (frames: FrameAccess[], pageSession: Session) => Promise<Value>
+  ): Promise<Value> =>
+    withPageSession(async (pageSession) => {
+      const sessions: Session[] = [];
+      try {
+        return await use(await framesOf(pageSession, sessions), pageSession);
+      } finally {
+        for (const session of sessions)
+          await session.detach().catch(() => undefined);
+      }
+    });
+
+  type Found = {
+    readonly access: FrameAccess;
+    readonly executionContextId: number;
+    readonly objectId: string;
+    readonly issued: Issued;
+  };
+
+  /**
+   * The element a ref names, judged again in its frame's isolated world:
+   * still there, and still the check's own.
+   */
+  const elementOf = async (
+    frames: readonly FrameAccess[],
+    ref: string
+  ): Promise<Found | undefined> => {
+    const known = issued.get(ref);
+    if (!refPattern.test(ref) || known === undefined) return undefined;
+    const access = frames.find(({ frameId }) => frameId === known.frameId);
+    if (access === undefined) return undefined;
+    try {
+      const executionContextId = await worldOf(access);
+      const { object } = await access.session.send('DOM.resolveNode', {
+        backendNodeId: known.backendNodeId,
+        executionContextId,
+      });
+      if (object.objectId === undefined) return undefined;
+      const { result } = await access.session.send('Runtime.callFunctionOn', {
+        objectId: object.objectId,
+        functionDeclaration: judgeSource,
+        arguments: [
+          {
+            value: given(
+              isCheckFrame(access.url),
+              known.role === 'tile' ? 'tile' : undefined
+            ),
+          },
+        ],
+        returnByValue: true,
+      });
+      const seen = result.value as Classified | undefined;
+      if (seen === undefined || !seen.ours) return undefined;
+      return {
+        access,
+        executionContextId,
+        objectId: object.objectId,
+        issued: known,
+      };
+    } catch {
+      // A node that went away names nothing.
+      return undefined;
+    }
+  };
+
+  /** An element's box in the page's viewport, scrolled in first. */
+  const boxOf = async (
+    access: FrameAccess,
+    objectId: string
+  ): Promise<
+    { x: number; y: number; width: number; height: number } | undefined
+  > => {
+    try {
+      await access.session.send('DOM.scrollIntoViewIfNeeded', { objectId });
+      const { quads } = await access.session.send('DOM.getContentQuads', {
+        objectId,
+      });
+      const [quad] = quads;
+      if (quad === undefined) return undefined;
+      const xs = [quad[0], quad[2], quad[4], quad[6]].map(
+        (value) => value ?? 0
+      );
+      const ys = [quad[1], quad[3], quad[5], quad[7]].map(
+        (value) => value ?? 0
+      );
+      return {
+        x: Math.min(...xs) + access.offset.x,
+        y: Math.min(...ys) + access.offset.y,
+        width: Math.max(...xs) - Math.min(...xs),
+        height: Math.max(...ys) - Math.min(...ys),
+      };
+    } catch {
+      return undefined;
+    }
+  };
+
+  const centre = (box: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }): Point => ({
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+  });
 
   const pointer = (
     session: Session,
@@ -736,42 +1056,38 @@ export const controlsOf = (page: Page): Controls => {
       clickCount: type === 'mouseMoved' ? 0 : 1,
     });
 
-  /** Every frame's URL by its DevTools id, as the browser has it (never as the page says), and the main frame's id. */
-  const frameUrls = async (session: Session) => {
-    const { frameTree } = await session.send('Page.getFrameTree');
-    const urls = new Map<string, string>();
-    type Tree = {
-      readonly frame: { readonly id: string; readonly url: string };
-      readonly childFrames?: readonly Tree[];
-    };
-    const walk = (tree: Tree) => {
-      urls.set(tree.frame.id, tree.frame.url);
-      for (const child of tree.childFrames ?? []) walk(child);
-    };
-    walk(frameTree);
-    // A frame in another process is its own target, named by its frame's id.
-    const { targetInfos } = await session.send('Target.getTargets');
-    for (const { type, targetId, url } of targetInfos)
-      if (type === 'iframe' && !urls.has(targetId)) urls.set(targetId, url);
-    return { urls, main: frameTree.frame.id };
+  /** Waits for the page to paint once, timed in the isolated world, so the page can't stall it. */
+  const painted = async (main: FrameAccess) => {
+    const contextId = await worldOf(main);
+    await main.session.send('Runtime.evaluate', {
+      expression: `(${paintedSource})()`,
+      contextId,
+      awaitPromise: true,
+    });
   };
 
   /**
-   * Whether the node at `point` now, hit-tested by the browser through
-   * shadow roots, is one of the check's own controls and, when `token`
-   * marks the meant control, that control or inside it. A frame counts as
-   * the check's only by the URL the browser loaded in it.
+   * Whether the node at `point` (the viewport's, as the press takes it) is
+   * now, hit-tested by the browser through shadow roots and judged in its
+   * frame's isolated world, one of the check's own controls and, when
+   * `meant` is given, that control or inside it. A frame counts as the
+   * check's only by the URL the browser loaded in it.
    */
   const judge = async (
-    session: Session,
+    frames: readonly FrameAccess[],
+    pageSession: Session,
     point: Point,
-    token: string | undefined
+    meant: Issued | undefined
   ): Promise<boolean> => {
     try {
-      const { urls, main } = await frameUrls(session);
+      const urls = new Map(frames.map(({ frameId, url }) => [frameId, url]));
+      const main = frames[0];
+      if (main === undefined) return false;
       // The hit test takes the document's coordinates; the press, the viewport's.
-      const { cssVisualViewport } = await session.send('Page.getLayoutMetrics');
-      const { backendNodeId, frameId } = await session.send(
+      const { cssVisualViewport } = await pageSession.send(
+        'Page.getLayoutMetrics'
+      );
+      const { backendNodeId, frameId } = await pageSession.send(
         'DOM.getNodeForLocation',
         {
           x: Math.round(point.x + cssVisualViewport.pageX),
@@ -780,18 +1096,35 @@ export const controlsOf = (page: Page): Controls => {
           ignorePointerEventsNone: false,
         }
       );
+      const frameUrl = urls.get(frameId) ?? '';
       // A node in a subframe is ours only inside a check's own frame.
-      if (frameId !== main && !isCheckFrame(urls.get(frameId) ?? ''))
-        return false;
-      const { object } = await session.send('DOM.resolveNode', {
+      if (frameId !== main.frameId && !isCheckFrame(frameUrl)) return false;
+      const access = frames.find((frame) => frame.frameId === frameId);
+      if (access === undefined) return false;
+      const executionContextId = await worldOf(access);
+      const { object } = await pageSession.send('DOM.resolveNode', {
         backendNodeId,
+        executionContextId,
       });
       if (object.objectId === undefined) return false;
-      const { result } = await session.send('Runtime.callFunctionOn', {
+      // The meant control, in the same world, when it is in the same frame.
+      const meantObject =
+        meant !== undefined && meant.frameId === frameId
+          ? (
+              await pageSession.send('DOM.resolveNode', {
+                backendNodeId: meant.backendNodeId,
+                executionContextId,
+              })
+            ).object.objectId
+          : undefined;
+      const { result } = await pageSession.send('Runtime.callFunctionOn', {
         objectId: object.objectId,
         functionDeclaration: judgeSource,
         arguments: [
-          { value: given(token === undefined ? {} : { armed: token }) },
+          { value: given(isCheckFrame(frameUrl)) },
+          meantObject === undefined
+            ? { value: null }
+            : { objectId: meantObject },
         ],
         returnByValue: true,
       });
@@ -800,223 +1133,284 @@ export const controlsOf = (page: Page): Controls => {
       // The widget's own element is a box, not a control: only its frame is pressed.
       if (seen.role === 'widget') return false;
       if (seen.role === 'frame') {
-        const { node } = await session.send('DOM.describeNode', {
+        const { node } = await pageSession.send('DOM.describeNode', {
           backendNodeId,
         });
+        // A frame is pressed only when it is the meant control's own frame, or nothing in particular is meant.
         return (
           node.frameId !== undefined &&
-          isCheckFrame(urls.get(node.frameId) ?? '')
+          isCheckFrame(urls.get(node.frameId) ?? '') &&
+          (meant === undefined || meant.frameId === node.frameId || seen.armed)
         );
       }
-      return token === undefined || seen.armed;
+      return meant === undefined || seen.armed;
     } catch {
       return false;
     }
   };
 
-  /** A point as the browser hit-tests and clicks it: whole CSS pixels, the same for both. */
-  const whole = ({ x, y }: Point): Point => ({
-    x: Math.round(x),
-    y: Math.round(y),
-  });
-
   /**
    * Moves the pointer to `point`, lets the page react, then presses only if
-   * the node there is still the check's (and `meant`'s), with nothing but
-   * the press in between, on the same DevTools session.
+   * the node there is still the check's (and the meant one's), with
+   * nothing but the press in between, on the same DevTools session.
    */
-  const pressAt = (at: Point, meant?: Handle): Promise<Acted> =>
-    marking(meant, (token) =>
-      withSession(async (session) => {
-        const point = whole(at);
-        await pointer(session, 'mouseMoved', point);
-        await painted();
-        if (!(await judge(session, point, token))) return 'refused';
-        await pointer(session, 'mousePressed', point);
-        await pointer(session, 'mouseReleased', point);
-        return 'done';
-      })
-    );
-
-  const centre = async (handle: Handle): Promise<Point | undefined> => {
-    const box = await handle.boundingBox();
-    return box === null
-      ? undefined
-      : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const pressAt = async (
+    frames: readonly FrameAccess[],
+    pageSession: Session,
+    point: Point,
+    meant: Issued | undefined
+  ): Promise<Acted> => {
+    const main = frames[0];
+    if (main === undefined) return 'missing';
+    await pointer(pageSession, 'mouseMoved', point);
+    await painted(main);
+    if (!(await judge(frames, pageSession, point, meant))) return 'refused';
+    await pointer(pageSession, 'mousePressed', point);
+    await pointer(pageSession, 'mouseReleased', point);
+    return 'done';
   };
 
-  /** Where a drag from `handle` may end: its check frame, else its puzzle, else its slider's track. */
-  const dragBounds = async (handle: Handle) => {
-    const frame = await handle.ownerFrame();
-    if (frame !== null && isCheckFrame(frame.url()))
-      return (await frame.frameElement()).boundingBox();
-    const container = (
-      await handle.evaluateHandle((element, holders) => {
-        const node = element as {
-          readonly tagName: string;
-          closest(selector: string): unknown;
-          readonly parentElement: unknown;
-        };
-        return node.tagName === 'IFRAME'
-          ? node
-          : (node.closest(holders) ?? node.parentElement ?? node);
-      }, puzzleHolders)
-    ).asElement();
-    return container === null ? null : container.boundingBox();
-  };
-
-  const snapshot = async (): Promise<Snapshot> => {
-    const frames = page.frames();
-    const controls: Control[] = [];
-    for (const frame of frames) {
-      let handles: Handle[];
-      try {
-        handles = (await frame.$$(candidates)).slice(0, mostPerFrame);
-      } catch {
-        // A frame that went away lists nothing.
-        continue;
+  /** Reads one frame's controls in its isolated world, as DevTools node ids. */
+  const readFrame = async (
+    access: FrameAccess
+  ): Promise<{ control: Omit<Control, 'ref'>; backendNodeId: number }[]> => {
+    const executionContextId = await worldOf(access);
+    const { result, exceptionDetails } = await access.session.send(
+      'Runtime.callFunctionOn',
+      {
+        executionContextId,
+        functionDeclaration: snapshotSource,
+        arguments: [
+          { value: given(isCheckFrame(access.url)) },
+          { value: candidates },
+          { value: mostPerFrame },
+        ],
+        returnByValue: false,
       }
-      for (const handle of handles) {
+    );
+    if (exceptionDetails !== undefined || result.objectId === undefined)
+      return [];
+    const listed = (
+      await access.session.send('Runtime.callFunctionOn', {
+        objectId: result.objectId,
+        functionDeclaration: 'function () { return this.listed; }',
+        returnByValue: true,
+      })
+    ).result.value as Omit<Control, 'ref'>[];
+    const elements = (
+      await access.session.send('Runtime.callFunctionOn', {
+        objectId: result.objectId,
+        functionDeclaration: 'function () { return this.elements; }',
+        returnByValue: false,
+      })
+    ).result.objectId;
+    if (elements === undefined) return [];
+    const { result: properties } = await access.session.send(
+      'Runtime.getProperties',
+      { objectId: elements, ownProperties: true }
+    );
+    const read: { control: Omit<Control, 'ref'>; backendNodeId: number }[] = [];
+    for (const [index, control] of listed.entries()) {
+      const element = properties.find(({ name }) => name === String(index))
+        ?.value?.objectId;
+      if (element === undefined) continue;
+      const { node } = await access.session.send('DOM.describeNode', {
+        objectId: element,
+      });
+      read.push({ control, backendNodeId: node.backendNodeId });
+    }
+    return read;
+  };
+
+  const snapshot = (): Promise<Snapshot> =>
+    withFrames(async (frames) => {
+      const controls: Control[] = [];
+      const located = new Map<string, Issued>();
+      for (const access of frames) {
+        let read: Awaited<ReturnType<typeof readFrame>>;
         try {
-          const seen = await look(handle);
-          if (!seen.visible || !seen.ours || seen.ref === undefined) continue;
-          controls.push({ ref: seen.ref, role: seen.role, label: seen.label });
-          if (seen.role !== 'puzzle') continue;
-          for (const [tile, image] of (
-            await handle.$$(tileElements)
-          ).entries()) {
-            const pressed = (
-              await image.evaluateHandle(
-                (element) =>
-                  (element as { closest(selector: string): unknown }).closest(
-                    'button, [role="button"]'
-                  ) ?? element
-              )
-            ).asElement();
-            if (pressed === null) continue;
-            const tileSeen = await look(pressed, 'tile');
-            if (tileSeen.ours && tileSeen.ref !== undefined)
-              controls.push({
-                ref: tileSeen.ref,
-                role: 'tile',
-                label: tileSeen.label,
-                tile,
-              });
-          }
+          read = await readFrame(access);
         } catch {
-          // An element that went away lists nothing.
+          // A frame that went away lists nothing.
+          continue;
+        }
+        for (const { control, backendNodeId } of read) {
+          const key = `${access.frameId}/${backendNodeId}`;
+          let ref = refs.get(key);
+          if (ref === undefined) {
+            ref = `${prefix}-${next}`;
+            next += 1;
+            refs.set(key, ref);
+          }
+          located.set(ref, {
+            role: control.role,
+            frameId: access.frameId,
+            backendNodeId,
+          });
+          controls.push({ ...control, ref });
         }
       }
-    }
-    // A tile's button is listed once, as the tile.
-    const tiles = new Set(
-      controls.flatMap(({ ref, role }) => (role === 'tile' ? [ref] : []))
-    );
-    const unique = new Map<string, Control>();
-    for (const control of controls)
-      if (
-        !unique.has(control.ref) &&
-        (control.role === 'tile' || !tiles.has(control.ref))
-      )
-        unique.set(control.ref, control);
-    const listed = [...unique.values()]
-      .toSorted(
-        (first, second) =>
-          roleOrder.indexOf(first.role) - roleOrder.indexOf(second.role)
-      )
-      .slice(0, mostControls);
-    for (const { ref, role } of listed) issued.set(ref, role);
-    return {
-      frames: frames.map((frame) => hostOf(frame.url())),
-      controls: listed,
-    };
-  };
+      // A tile's button is listed once, as the tile.
+      const tiles = new Set(
+        controls.flatMap(({ ref, role }) => (role === 'tile' ? [ref] : []))
+      );
+      const unique = new Map<string, Control>();
+      for (const control of controls)
+        if (
+          !unique.has(control.ref) &&
+          (control.role === 'tile' || !tiles.has(control.ref))
+        )
+          unique.set(control.ref, control);
+      const listed = [...unique.values()]
+        .toSorted(
+          (first, second) =>
+            roleOrder.indexOf(first.role) - roleOrder.indexOf(second.role)
+        )
+        .slice(0, mostControls);
+      for (const { ref, role } of listed) {
+        const where = located.get(ref);
+        if (where !== undefined) issued.set(ref, { ...where, role });
+      }
+      return {
+        frames: frames.map(({ url }) => hostOf(url)),
+        controls: listed,
+      };
+    });
 
   return {
     snapshot,
-    roleOf: (ref) => issued.get(ref),
-    screenshot: async (ref) => {
-      const element = await elementOf(ref);
-      if (element === undefined) return undefined;
-      const image = await element.screenshot({
-        type: 'png',
-        timeout: actionMs,
-      });
-      return image.toString('base64');
-    },
-    click: async (ref) => {
-      const element = await elementOf(ref);
-      if (element === undefined) return 'missing';
-      // Scrolled in and ready, without clicking. A control that never gets
-      // there (something else would take the click) is refused.
-      try {
-        await element.click({ trial: true, timeout: actionMs });
-      } catch {
-        return 'refused';
-      }
-      const point = await centre(element);
-      if (point === undefined) return 'missing';
-      return pressAt(point, element);
-    },
-    drag: async (ref, dx, dy) => {
-      const role = issued.get(ref);
-      if (role === undefined) return 'missing';
-      if (!draggable.has(role)) return 'refused';
-      const element = await elementOf(ref);
-      if (element === undefined) return 'missing';
-      await element.scrollIntoViewIfNeeded({ timeout: actionMs });
-      const centred = await centre(element);
-      const bounds = await dragBounds(element);
-      if (centred === undefined || bounds === null) return 'missing';
-      const clamp = (value: number) =>
-        Math.max(-mostDrag, Math.min(mostDrag, value));
-      const start = whole(centred);
-      const end = whole({ x: start.x + clamp(dx), y: start.y + clamp(dy) });
-      const inside =
-        end.x >= bounds.x &&
-        end.x <= bounds.x + bounds.width &&
-        end.y >= bounds.y &&
-        end.y <= bounds.y + bounds.height;
-      if (!inside) return 'refused';
-      return marking(element, (token) =>
-        withSession(async (session) => {
-          await pointer(session, 'mouseMoved', start);
-          await painted();
-          if (!(await judge(session, start, token))) return 'refused';
-          await pointer(session, 'mousePressed', start);
-          const steps = 12;
-          for (let step = 1; step <= steps; step += 1)
-            await pointer(session, 'mouseMoved', {
-              x: Math.round(start.x + ((end.x - start.x) * step) / steps),
-              y: Math.round(start.y + ((end.y - start.y) * step) / steps),
-            });
-          await painted();
-          // Where it ends is judged too: if it isn't the check's, it goes back and lets go where it began.
-          if (!(await judge(session, end, undefined))) {
-            await pointer(session, 'mouseMoved', start);
-            await pointer(session, 'mouseReleased', start);
-            return 'refused';
-          }
-          await pointer(session, 'mouseReleased', end);
-          return 'done';
-        })
-      );
-    },
-    clickAt: (point) => pressAt(point),
-    pageButtonWaits: async () => {
-      const frame = page.mainFrame();
-      for (const handle of (await frame.$$(candidates)).slice(
-        0,
-        mostPerFrame
-      )) {
-        try {
-          const seen = await handle.evaluate(classify, given({}));
-          if (seen.pageAction) return true;
-        } catch {
-          // An element that went away waits on nothing.
+    roleOf: (ref) => issued.get(ref)?.role,
+    screenshot: (ref) =>
+      withFrames(async (frames, pageSession) => {
+        const element = await elementOf(frames, ref);
+        if (element === undefined) return undefined;
+        const box = await boxOf(element.access, element.objectId);
+        if (box === undefined || box.width === 0 || box.height === 0)
+          return undefined;
+        const main = frames[0];
+        if (main === undefined) return undefined;
+        // The clip is in the document's coordinates: the viewport's, plus how far it is scrolled.
+        const { cssVisualViewport } = await pageSession.send(
+          'Page.getLayoutMetrics'
+        );
+        const { data } = await pageSession.send('Page.captureScreenshot', {
+          format: 'png',
+          clip: {
+            x: box.x + cssVisualViewport.pageX,
+            y: box.y + cssVisualViewport.pageY,
+            width: box.width,
+            height: box.height,
+            scale: 1,
+          },
+        });
+        return data;
+      }),
+    click: (ref) =>
+      withFrames(async (frames, pageSession) => {
+        const element = await elementOf(frames, ref);
+        if (element === undefined) return 'missing';
+        const box = await boxOf(element.access, element.objectId);
+        if (box === undefined || box.width === 0 || box.height === 0)
+          return 'missing';
+        return pressAt(frames, pageSession, centre(box), element.issued);
+      }),
+    drag: (ref, dx, dy) => {
+      const role = issued.get(ref)?.role;
+      if (role === undefined) return Promise.resolve('missing' as const);
+      if (!draggable.has(role)) return Promise.resolve('refused' as const);
+      return withFrames(async (frames, pageSession): Promise<Acted> => {
+        const main = frames[0];
+        const element = await elementOf(frames, ref);
+        if (main === undefined || element === undefined) return 'missing';
+        const box = await boxOf(element.access, element.objectId);
+        if (box === undefined) return 'missing';
+        // Where it may end: its check frame, else its puzzle, else its slider's track.
+        const bounds = isCheckFrame(element.access.url)
+          ? await (async () => {
+              const { backendNodeId } = await pageSession.send(
+                'DOM.getFrameOwner',
+                { frameId: element.access.frameId }
+              );
+              const { model } = await pageSession.send('DOM.getBoxModel', {
+                backendNodeId,
+              });
+              const [x = 0, y = 0, right = 0, , , bottom = 0] = model.content;
+              return { x, y, width: right - x, height: bottom - y };
+            })()
+          : await (async () => {
+              const { result } = await element.access.session.send(
+                'Runtime.callFunctionOn',
+                {
+                  objectId: element.objectId,
+                  functionDeclaration: boundsSource,
+                  arguments: [{ value: puzzleHolders }],
+                  returnByValue: false,
+                }
+              );
+              return result.objectId === undefined
+                ? undefined
+                : boxOf(element.access, result.objectId);
+            })();
+        if (bounds === undefined) return 'missing';
+        const clamp = (value: number) =>
+          Math.max(-mostDrag, Math.min(mostDrag, value));
+        const start = centre(box);
+        const end = {
+          x: Math.round(start.x + clamp(dx)),
+          y: Math.round(start.y + clamp(dy)),
+        };
+        const inside =
+          end.x >= bounds.x &&
+          end.x <= bounds.x + bounds.width &&
+          end.y >= bounds.y &&
+          end.y <= bounds.y + bounds.height;
+        if (!inside) return 'refused';
+        await pointer(pageSession, 'mouseMoved', start);
+        await painted(main);
+        if (!(await judge(frames, pageSession, start, element.issued)))
+          return 'refused';
+        await pointer(pageSession, 'mousePressed', start);
+        const steps = 12;
+        for (let step = 1; step <= steps; step += 1)
+          await pointer(pageSession, 'mouseMoved', {
+            x: Math.round(start.x + ((end.x - start.x) * step) / steps),
+            y: Math.round(start.y + ((end.y - start.y) * step) / steps),
+          });
+        await painted(main);
+        // Where it ends is judged too: if it isn't the check's, it goes back and lets go where it began.
+        if (!(await judge(frames, pageSession, end, undefined))) {
+          await pointer(pageSession, 'mouseMoved', start);
+          await pointer(pageSession, 'mouseReleased', start);
+          return 'refused';
         }
-      }
-      return false;
+        await pointer(pageSession, 'mouseReleased', end);
+        return 'done';
+      });
     },
+    clickAt: (point) =>
+      withFrames((frames, pageSession) =>
+        pressAt(
+          frames,
+          pageSession,
+          { x: Math.round(point.x), y: Math.round(point.y) },
+          undefined
+        )
+      ),
+    pageButtonWaits: () =>
+      withFrames(async (frames) => {
+        const main = frames[0];
+        if (main === undefined) return false;
+        return inWorld<boolean>(main, pageActionSource, [
+          given(false),
+          candidates,
+          mostPerFrame,
+        ]);
+      }),
+    tokenInField: (names) =>
+      withFrames(async (frames) => {
+        const main = frames[0];
+        if (main === undefined) return false;
+        return inWorld<boolean>(main, tokenSource, [names]);
+      }),
   };
 };
