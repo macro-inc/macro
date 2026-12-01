@@ -756,16 +756,17 @@ Select a fleet with:
 | none, `--no-computers`, `--computers off` | off | nowhere; no control plane |
 
 Computers are off by default for `run_local` and `stack up`: with them on,
-every start builds two Nix images first. `stack update` keeps the fleet `up`
+every start also builds two Nix images. `stack update` keeps the fleet `up`
 recorded. `run_dev` never runs computers. A stack resumed without
 `--computers docker` keeps any `macro-computer-*` containers it ran before but
 drives none of them; `--fresh` removes them.
 
 ### Docker
 
-`run_local --computers docker` builds the images with `nix build
-.#macro-box-docker` and `.#macro-box-agent-docker` and loads them as
-`macro-box:latest` and `macro-box-agent:latest`. Nix caches the builds, and a
+`run_local --computers docker` builds the images with one `nix build
+.#macro-box-docker .#macro-box-agent-docker`, alongside the cargo build of the
+services, and loads them as `macro-box:latest` and `macro-box-agent:latest`.
+Nix caches the builds, and a
 load only runs again when the store path or the daemon's image changes
 (`infra/local/generated/.macro-box-image`, `.macro-box-agent-image`). macrod
 and harnessd build from their own crate closures (`.#macro-box-macrod`,
