@@ -159,14 +159,17 @@ quantile_over_time(0.9, {service_name="local-telemetry"} | event="step" | kind="
 `scripts/ci-report.ts --spec local`. Both dashboards build their Loki panels
 with `nixos/grafana-provisioning/loki-report-panels.nix`. Every filter names the machine (`machine`, else `host_name`, else `host`, for events
 recorded before `machine` existed), and the dashboard narrows each filter to
-its `Machine` variable, which lists Tempo's `span.machine` values. Its rows:
+its `Machine` variable, which lists Tempo's `span.machine` values from the last 3
+hours of the range; machines with no traces in that window are under All. Its
+rows:
 
 - **Time to ready**: runs, percentiles, and the step with the biggest share of
   fresh and resumed bring-ups' critical path.
 - **One bring-up as a trace**: the latest fresh start and resume that got
-  ready, picked from Tempo's `span.bring_up` values (the Tempo data source
-  reads tag values over 7 days, `timeRangeForTags`), and recent bring-ups whose
-  trace ids open their trace.
+  ready, picked from Tempo's `span.bring_up` values in the last 3 hours of the
+  range (the Tempo data source's `timeRangeForTags`: a lookup reads every block
+  in its window, and 7 days took minutes), and recent bring-ups whose trace ids
+  open their trace, older ones included.
 - **Bottleneck**: a Gantt chart of each top-level step's median start
   (`offset_in_run`) and length, and the critical path: the `main` lane's
   top-level steps, which the bring-up waits on in order, by share.
@@ -812,8 +815,11 @@ Tempo spans link to the service's logs in a time window and its generated metric
 logs carrying an OTLP trace ID link back to the trace. FireLens logs do not always
 carry trace IDs, so service/time correlation is not a claim of exact trace-to-log
 matching. Service graph edges require correctly related client/server spans.
-Profiles, production/full database-query parity, RUM/session replay, and complete
-Datadog dashboard/monitor migration remain separate coverage work.
+Profiles, production/full database-query parity and RUM/session replay remain
+separate coverage work. Datadog's dashboards are ported to
+`nixos/grafana-provisioning/datadog-dashboards/` (tag `from-datadog`); its
+`MAPPING.md` says, panel by panel, which show prod data and what each still
+waits on.
 
 ### Provisioned dashboards and alerts
 
@@ -849,6 +855,23 @@ CloudWatch database/Lambda dashboard. CloudWatch reads native metrics in Virgini
 it does not replicate their history to Ohio, so these panels depend on Virginia
 remaining available. These are not a replacement for Datadog database query monitoring, RUM, or anomaly
 models.
+
+`nixos/grafana-provisioning/aws/` provisions the `AWS` folder: CloudWatch
+dashboards for prod and dev in place of Datadog's AWS integration views, from
+`AWS overview` (`/d/aws-overview`) down to ECS, load balancers, Lambda, SQS,
+MSK, RDS and RDS Proxy, ElastiCache, DynamoDB, OpenSearch, CloudFront and S3,
+and API Gateway, WAF, SES, SNS, Firehose and NAT. Every panel is a CloudWatch
+`SEARCH`, so a new service, queue, function or table appears without an edit.
+A free-text `Filter` narrows every panel, and an `Environment` selector picks
+prod or dev from the resources' names. CloudFront distribution and websocket
+API ids are opaque, so `aws/edge.nix` and `aws/messaging.nix` list them by
+environment; a new one shows only under `all` until it is added there. A
+resource whose name has no separate `prod` or `dev` token (many older S3
+buckets) also shows only under `all`. WAF, SES, SNS, Firehose and NAT panels
+are account-wide.
+CloudWatch bills each metric a `SEARCH` returns on every load, so detail rows
+start collapsed and the dashboards don't auto-refresh. Stopped-task reasons are
+not CloudWatch metrics and are not shown.
 
 `nixos/grafana-provisioning/agents-dashboard.nix` ("AI and agents") shows model
 calls, agent turns, the prompt cache and tools from the cluster's derived

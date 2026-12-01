@@ -13,7 +13,7 @@ export default {
   taskDependencyEditDeniedError:
     'You need edit access to “{{name}}” to change this dependency.',
   taskDependencyAccessDeniedError:
-    'You need edit access to every task added or removed from this dependency.',
+    'You need edit access to the blocked task and view access to its blocker.',
   taskDependencyCycleError:
     'These tasks would block each other. Remove the opposite dependency first.',
   taskDependencySelfError: 'A task cannot block itself.',
@@ -62,6 +62,7 @@ export default {
   askMacro: 'Ask Macro',
   setChannelPicture: 'Set channel picture',
   removeChannelPicture: 'Remove channel picture',
+  findInChannel: 'Find in channel',
   favorite: 'Favorite',
   unfavorite: 'Unfavorite',
   removeFromFavorites: 'Remove from favorites',

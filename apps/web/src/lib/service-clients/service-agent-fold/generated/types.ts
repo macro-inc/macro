@@ -299,6 +299,17 @@ export type CardItemType =
   | 'form'
   | 'initiative';
 
+export type ChartKind = 'bar' | 'line';
+
+export type ChartSeries = {
+  name: string;
+  /**
+   *  One number per label, in the labels' order, rounded to the digits a
+   *  reader needs.
+   */
+  values: (number | null)[];
+};
+
 /**  A session control operation shown in the conversation timeline. */
 export type Control =
   /**  The runtime was asked to switch models. */
@@ -1389,7 +1400,11 @@ export type ImportWorkspace =
   /**  Jira projects, epics and issues. */
   | 'jira'
   /**  HubSpot deal pipelines, companies, contacts and deals. */
-  | 'hubspot';
+  | 'hubspot'
+  /**  Asana projects and tasks. */
+  | 'asana'
+  /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
+  | 'clickup';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
@@ -2943,7 +2958,10 @@ export type StopReason =
    */
   | {
       kind: 'failed';
-      /**  The runtime's error message, verbatim. */
+      /**
+       *  The runtime's error message, followed by the readable detail in
+       *  the error's `data` (`agent_runtime_protocol`'s `failure_message`).
+       */
       message: string;
       /**
        *  The failure in the person's terms, when the runtime classified it
@@ -4153,9 +4171,12 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4177,10 +4198,13 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4208,9 +4232,12 @@ export type Widget_Deserialize =
       gap?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       tags?: never;
       wrap?: never;
     })
@@ -4232,9 +4259,12 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4256,10 +4286,13 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4282,10 +4315,13 @@ export type Widget_Deserialize =
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4308,10 +4344,13 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       wrap?: never;
     })
@@ -4332,10 +4371,13 @@ export type Widget_Deserialize =
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4364,12 +4406,57 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      tags?: never;
+      title?: never;
+      wrap?: never;
+    })
+  /**
+   *  A bar or line chart of numbers you worked out, such as a count per day
+   *  or a total per person, drawn in the conversation: each series gives
+   *  one value per label. Chart a Macro database's rows with a saved query
+   *  instead, which stays live.
+   */
+  | ({
+      type: 'chart';
+      /**
+       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+       *  over time and suits a longer series.
+       */
+      kind: ChartKind;
+      title: string;
+      /**
+       *  The points along the axis in order, one per value: calendar days as
+       *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
+       *  axis for a line; any other text is one category each.
+       */
+      labels: string[];
+      /**  Each series is one set of bars or one line; several get a legend. */
+      series: ChartSeries[];
+    } & {
+      align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      items?: never;
+      justify?: never;
+      label?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
       source?: never;
       tags?: never;
-      title?: never;
       wrap?: never;
     })
   /**  A nestable flex container of widgets. */
@@ -4390,10 +4477,13 @@ export type Widget_Deserialize =
       expiresAt?: never;
       groupBy?: never;
       items?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
     });
@@ -4419,9 +4509,12 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4439,10 +4532,13 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4470,9 +4566,12 @@ export type Widget_Serialize =
       gap?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       tags?: never;
       wrap?: never;
     })
@@ -4494,9 +4593,12 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4518,10 +4620,13 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4544,10 +4649,13 @@ export type Widget_Serialize =
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4570,10 +4678,13 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       wrap?: never;
     })
@@ -4594,10 +4705,13 @@ export type Widget_Serialize =
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4626,12 +4740,57 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      tags?: never;
+      title?: never;
+      wrap?: never;
+    })
+  /**
+   *  A bar or line chart of numbers you worked out, such as a count per day
+   *  or a total per person, drawn in the conversation: each series gives
+   *  one value per label. Chart a Macro database's rows with a saved query
+   *  instead, which stays live.
+   */
+  | ({
+      type: 'chart';
+      /**
+       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+       *  over time and suits a longer series.
+       */
+      kind: ChartKind;
+      title: string;
+      /**
+       *  The points along the axis in order, one per value: calendar days as
+       *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
+       *  axis for a line; any other text is one category each.
+       */
+      labels: string[];
+      /**  Each series is one set of bars or one line; several get a legend. */
+      series: ChartSeries[];
+    } & {
+      align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      items?: never;
+      justify?: never;
+      label?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
       source?: never;
       tags?: never;
-      title?: never;
       wrap?: never;
     })
   /**  A nestable flex container of widgets. */
@@ -4652,10 +4811,13 @@ export type Widget_Serialize =
       expiresAt?: never;
       groupBy?: never;
       items?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
     });

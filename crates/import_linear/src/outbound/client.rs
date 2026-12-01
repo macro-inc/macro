@@ -9,8 +9,9 @@ use connectors::ApiConnectionsService;
 use http::Method;
 use import_tracker::domain::model::{
     Comment, Cycle, Group, GroupKind, Inventory, Issue, ObjectId, TrackerConnections, TrackerError,
+    UpstreamReason,
 };
-use import_tracker::outbound::connection::{Connections, Session};
+use import_tracker::outbound::connection::{Connections, Session, graphql_reason};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -75,6 +76,9 @@ impl LinearRead {
         }
     }
 }
+
+/// A Linear response that did not have the documented shape.
+const SHAPE: &str = "a Linear response with an unexpected shape";
 
 /// Linear's catalog app.
 const LINEAR_APP: &str = "linear";
@@ -173,7 +177,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                     .comments
                     .page_info
                     .end_cursor
-                    .ok_or_else(|| TrackerError::Decode("missing comment cursor".into()))?;
+                    .ok_or_else(|| TrackerError::Decode("missing comment cursor"))?;
                 comments.extend(
                     client
                         .all_after::<WireComment>(
@@ -190,7 +194,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                     .labels
                     .page_info
                     .end_cursor
-                    .ok_or_else(|| TrackerError::Decode("missing label cursor".into()))?;
+                    .ok_or_else(|| TrackerError::Decode("missing label cursor"))?;
                 labels.extend(
                     client
                         .all_after::<WireLabel>(LinearRead::Labels, Some(&issue.id), Some(cursor))
@@ -215,6 +219,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                 .map(str::to_string),
                 assignee_email: issue.assignee.and_then(|u| u.email),
                 due_date: issue.due_date,
+                due_at: None,
                 labels: labels.into_iter().map(|label| label.name).collect(),
                 estimate: issue.estimate,
                 parent: issue.parent.map(|p| p.id),
@@ -234,6 +239,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                         created_at: Some(comment.created_at),
                     })
                     .collect(),
+                dates: None,
             });
             progress(inventory.issues.len(), inventory.groups.len());
         }
@@ -249,7 +255,13 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
 
 fn optional_unavailable(error: &TrackerError) -> bool {
     matches!(error, TrackerError::Forbidden { .. })
-        || matches!(error, TrackerError::Upstream { message, .. } if message.contains("Cannot query field") || message.contains("not enabled") || message.contains("permission"))
+        || matches!(
+            error,
+            TrackerError::Upstream {
+                reason: UpstreamReason::FeatureUnavailable,
+                ..
+            }
+        )
 }
 
 struct Client<S> {
@@ -292,27 +304,22 @@ impl<S: ApiConnectionsService> Client<S> {
                     })),
                 )
                 .await?;
-            if let Some(errors) = value
+            if value
                 .get("errors")
                 .and_then(Value::as_array)
-                .filter(|errors| !errors.is_empty())
+                .is_some_and(|errors| !errors.is_empty())
             {
+                // Classified as the transport classifies a non-2xx answer,
+                // so no caller holds Linear's text.
                 return Err(TrackerError::Upstream {
                     status: 200,
-                    message: errors
-                        .iter()
-                        .filter_map(|e| e.get("message").and_then(Value::as_str))
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                        .chars()
-                        .take(500)
-                        .collect(),
+                    reason: graphql_reason(&value),
                 });
             }
             let data = &value["data"];
             let data = if id.is_some() { &data["issue"] } else { data };
             let page: Page<Value> = serde_json::from_value(data[read.field()].clone())
-                .map_err(|error| TrackerError::Decode(error.to_string()))?;
+                .map_err(|_| TrackerError::Decode(SHAPE))?;
             for node in page.nodes {
                 match serde_json::from_value::<T>(node) {
                     Ok(node) => result.push(node),
@@ -338,9 +345,9 @@ impl<S: ApiConnectionsService> Client<S> {
                 .page_info
                 .end_cursor
                 .filter(|cursor| !cursor.is_empty())
-                .ok_or_else(|| TrackerError::Decode("missing Linear endCursor".into()))?;
+                .ok_or_else(|| TrackerError::Decode("missing Linear endCursor"))?;
             if !seen.insert(next.clone()) {
-                return Err(TrackerError::Decode("Linear cursor repeated".into()));
+                return Err(TrackerError::Decode("Linear cursor repeated"));
             }
             after = Some(next);
         }

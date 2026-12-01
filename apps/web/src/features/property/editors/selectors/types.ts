@@ -23,6 +23,25 @@ export type EntityPickerOptions = {
   emptyMessage: string;
 };
 
+/** An entity a picker created, selected as a listed one would be. */
+export type CreatedEntity = {
+  id: string;
+  entity_type: EntityType;
+  name: string;
+};
+
+/** Lets a picker create the kind it lists, from the typed name or a composer. */
+export type EntityCreation = {
+  /** The row offered for a typed name no listed entity has. */
+  namedLabel: (name: string) => string;
+  /** The row offered while nothing is typed. */
+  label: () => string;
+  /** Creates one named `name`; undefined when it failed and said why. */
+  createNamed: (name: string) => Promise<CreatedEntity | undefined>;
+  /** Opens the full composer; the picker closes first. */
+  openComposer: () => void;
+};
+
 export type EntitySelectorConfig = {
   isMultiSelect: boolean;
   placeholder: string;
@@ -30,6 +49,12 @@ export type EntitySelectorConfig = {
   emptyMessage?: string;
   specificEntityType?: EntityType | EntityType[] | null;
   selfFilter?: { entityType: EntityType; blockId?: string };
+  /** Optional account-scoped authorization for task rows; unknown rows stay hidden. */
+  eligibility?: {
+    scope: Accessor<string>;
+    check: (ids: readonly string[]) => Promise<void>;
+    isEligible: (id: string) => boolean;
+  };
   /** Entities already linked to the destination are not selectable again. */
   excludedIds?: Accessor<ReadonlySet<string>>;
   /** Explicit pool for USER pickers (e.g. company owner → team members);
@@ -45,4 +70,9 @@ export type EntitySelectorConfig = {
   /** Let the list fill a sized container, such as a sheet, instead of
    * capping it at the popover height. */
   fillHeight?: boolean;
+  /** What the search starts with, such as a key typed on the cell that
+   * opened the picker. */
+  initialSearch?: string;
+  /** Offers to create an entity at the end of the list. */
+  creation?: EntityCreation;
 };

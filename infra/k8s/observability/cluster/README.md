@@ -30,8 +30,9 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | `grafana` | `observability` | Grafana, two replicas on RDS Postgres with HA alerting between them, provisioned from the host's `nixos/grafana-provisioning`. Sends no notification until the switch, except the watchdog heartbeat (below). |
 | `edge` | `observability` | nginx, the only target of the ALB: Grafana and Argo CD by hostname, OTLP to `alloy-ingest`, basic-auth remote write and Loki push. Runs only in the ALB's zones. |
 | `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass, and Grafana's alert state history push. |
-| `alloy-ingest` | `observability` | Two Alloys running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
+| `alloy-ingest` | `observability` | Three Alloys, one per zone, running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
 | `derived-metrics` | `observability` | Two Alloys that compute the metrics Datadog derives from spans and write them to Mimir ("Derived metrics"). |
+| `cloudwatch-metrics` | `observability` | One Alloy that copies prod CloudWatch metrics the dashboards read into Mimir: today the SLO load balancer counts ("CloudWatch metrics"). |
 | `alloy-sampler` | `observability` | Three Alloys that each see whole traces: count span metrics and service graphs, keep or drop each trace, send the kept ones to Tempo ("Trace sampling" below). |
 
 Charts are pinned in `charts/<repo>/<chart>/default.nix` (version and hash).
@@ -47,6 +48,7 @@ Run from this directory.
 | `nix run .#validate` | Validates the manifests strictly with kubeconform: core kinds against the Kubernetes schemas for the cluster's version, custom resources against the CRDs being installed. |
 | `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge`, `alloy-ingest` and `query-gateway` (their secrets); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
 | `nix run .#bootstrap -- --context <ctx>` | The one-time bootstrap below. |
+| `nix run .#backfill-alb` | Copies past SLO load balancer counts from CloudWatch into Mimir ("CloudWatch metrics"). |
 
 ## Bootstrap (once, after the cluster exists)
 
@@ -133,6 +135,7 @@ DNS record and certificate from `../aws/` settings `hosts.argocd`) → the edge
   | `external-secrets` | `external-secrets` | read `observability/prod` and Grafana's RDS-managed database secret |
   | `observability` | `loki`, `tempo`, `mimir` | read and write their own bucket (below) |
   | `observability` | `grafana` | CloudWatch read, `sns:Publish` on the alerts topic |
+  | `observability` | `cloudwatch-metrics` | CloudWatch metrics and resource tags read in us-east-1 |
 
 ## Backends
 
@@ -149,6 +152,19 @@ replica is down its share of TraceQL metrics and log patterns is missing. Each p
 | Tempo | `tempo-distributor` OTLP gRPC `:4317`, HTTP `:4318` | `tempo-query-frontend:3200` | `macro-observability-k8s-tempo` |
 | Mimir | `mimir:8080` remote write `/api/v1/push`, OTLP `/otlp` | `mimir:8080/prometheus` | `macro-observability-k8s-mimir` |
 
+**Traffic between zones** is billed per GB each way, and replication makes
+most of it: every write goes to the replicas in the two other zones. The
+backends compress what they replicate (snappy, gRPC), and the Services their
+writers use (`alloy-ingest`, `loki`, `mimir`, `tempo-distributor`) send each
+client to the replica in its own zone (`trafficDistribution: PreferSameZone`),
+falling back to any while its zone has none. What still crosses zones is
+replication, the trace-ID routing from ingest to the sampler, Alloy's sends
+to `derived-metrics`, and queries. S3 goes through the VPC's gateway
+endpoint, which has no transfer charge: the compactors' bucket traffic,
+though the largest per pod, pays only S3's request prices. With writers in
+two zones, Mimir's per-distributor rate limit lets through two thirds of
+`ingestion_rate`, and Loki's of `ingestion_rate_mb`.
+
 Full URLs are in `modules/backends/endpoints.nix`; other modules import them
 from there. No tenant headers: Loki runs without auth (tenant `fake`), Tempo
 and Mimir without multitenancy.
@@ -162,15 +178,33 @@ two stay the same while both run; CI re-checks the render when it changes.
   component.
 - **Tempo** uses tempo-distributed 2.26.2 (Tempo 2.10), the last chart with
   the classic ingesters; later charts run Tempo 3, whose write path needs
-  Kafka.
+  Kafka. Reads go through a hand-written memcached (`tempo-memcached`, its
+  own service account) holding blocks' bloom filters and parquet footers and
+  the query frontend's per-block search and tag results; Tempo falls back to
+  S3 when it is down.
 - **Mimir** is a hand-written StatefulSet with `-target=all`, because the
   mimir-distributed chart has no monolithic mode. It takes Prometheus remote
   write at `/api/v1/push` (Prometheus took it at `/api/v1/write`) and serves
   the Prometheus API under `/prometheus`.
+  Its ruler evaluates recording rules only, from the `mimir-rules` ConfigMap
+  (`macro.backends.mimir.ruleNamespaces`, a rule file per attribute, checked
+  with promtool by `nix run .#validate`). The replicas share the groups out
+  over the ruler's ring, reread the files every minute (`ruler.poll_interval`;
+  Mimir's default is ten), and write the results
+  back as series; rules sent to its API are refused. Alert rules stay
+  Grafana's, so they route through GoAlert. `ts_of_first_over_time` and
+  `ts_of_last_over_time` are turned on (experimental): when a series was
+  first and last written in a range.
 
 The node Alloy sends its metrics to Mimir and its logs to Loki, and scrapes
-the backends' own `/metrics`: `macro.alloyNode`, set in
-`modules/backends/default.nix`.
+the backends', Alloy's and Grafana's own `/metrics` (`job="observability/<name>"`):
+`macro.alloyNode`, set in `modules/backends/default.nix`. Grafana logs every
+request (`router_logging`); in those lines the node Alloy replaces the
+signed-in user's email and drops the referer's query string. The `Grafana
+performance` dashboard (`/d/grafana-performance`) reads both: latency by
+handler, datasource and plugin from the metrics, and by dashboard from the
+request log's `referer`. The edge answers 404 on `/metrics`, which Grafana
+serves without sign-in.
 
 ## Adding a component
 
@@ -204,6 +238,20 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
 - [`modules/derived-metrics/MAPPING.md`](modules/derived-metrics/MAPPING.md)
   (generated) says what each Datadog metric and tag is called in Mimir and how
   to translate a query. Read it before porting a monitor.
+- Error tracking (`errors.nix`) is one more metric, `macro.error_tracking.events`:
+  every error span and error-or-worse log record of a backend service (not the
+  browser, local stacks or CI), labelled by issue: service, operation (route,
+  queue, span name, or the logging module), error type and the message's first
+  line with credentials and values (numbers, ids, URLs, emails, quoted words)
+  replaced, at most 160 characters. `issue` is a hash of those. Mimir's ruler
+  records each issue's 5-minute counts and when it was first and last seen
+  (rule namespace `errors`); Grafana's "Error tracking" dashboard and two
+  shadow alerts per environment (a new issue, a spiking one) read them
+  (`infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix`).
+  A message is a label, which alerts drop: what the normalisation misses makes
+  series, until the raw metric's 50k cap; the recording rules remember at most
+  4000 prod issues and 1000 others, and an alert fires near either bound. An
+  error that fails several nested spans is an issue per span.
 - Not Loki's ruler: a rule would read every service's logs each minute, and a
   quantile of logs can't be summed over time.
 - Not Tempo's metrics generator: it sees only the traces the sampler keeps and
@@ -215,7 +263,10 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
   host's memory limit to make up for it; look here first if it refuses data. The
   tap forwards only the attributes the metrics read, and of those only strings
   (cut at 256 bytes), numbers and booleans, without events or links, and only the
-  known phrases of a log's body, so no prompt or response text.
+  known phrases of a log's body, so no prompt or response text. Error tracking
+  is the exception: of a backend service's error spans and error-or-worse log
+  records it also forwards the status message, the exception events' type and
+  message, and the body.
 - Every 30 s each replica writes one delta sample per series that had any,
   stored as it comes (`otel_native_delta_ingestion` in Mimir, experimental): no
   counter resets, no first increment lost, a series that fires once a day counts.
@@ -223,9 +274,54 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
 - Cardinality: each replica writes its own series, so a metric has at most twice
   its label combinations. The widest labels are `tool` and, on the eight Outlook
   mailbox metrics, `link_id` (one per connected mailbox, by two flags). Mimir caps
-  any one metric at 20k series (`max_global_series_per_metric`), so a metric
+  any one metric at 50k series (`max_global_series_per_metric`), so a metric
   stops growing at its cap but several together can still fill the total: watch
   `cortex_ingester_memory_series` when a sender is added.
+
+## CloudWatch metrics
+
+The SLO and on-call dashboards need prod's load balancer counts per target
+group: requests, target 5xx, responses and responses within each service's
+latency bound. Asking CloudWatch for them on every view took 210 CloudWatch
+queries a load of both (150 for SLOs, 60 for On call), so
+`modules/cloudwatch-metrics/` copies them into Mimir once, for the dashboards
+to sum there:
+
+```
+CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-metrics (Alloy) ── remote write ──▶ Mimir
+```
+
+- What is copied, and what it is called in Mimir, is `albMetrics` in the host
+  stack's `grafana-provisioning/slo/default.nix`; the target groups and bounds
+  are `slo/objectives.nix`. `alloy.nix` turns them into the Alloy
+  configuration.
+- One sample per target group per 5-minute bucket, stamped with the bucket's
+  start: query with `sum_over_time`, never `rate` or `increase`. A bucket is
+  read once it is five minutes old, so the newest sample is 10 to 15 minutes
+  behind; an instant query without a range finds nothing.
+- Its Pod Identity association (`../aws/`) must exist before the pod starts:
+  a pod started without it gets no credentials until it is recreated
+  (`kubectl --context observability -n observability rollout restart
+  deployment/cloudwatch-metrics`).
+- One replica, replaced rather than rolled: two would write each bucket twice.
+  After a restart it writes nothing for about 15 minutes (Alloy sends only
+  samples newer than its start), and nothing it missed.
+- `nix run .#backfill-alb` writes the same series for a past period (default
+  29 days) through Mimir's 30-day out-of-order window. Run it after a service
+  is added, a target group moves or a latency bound changes, or to fill a gap.
+  It needs AWS credentials that read CloudWatch in us-east-1 and the `observability`
+  kube context. It writes only the buckets Mimir doesn't have, up to half an
+  hour ago: Mimir would take a second, different value for an old bucket and
+  refuse one for a series' newest. Samples older than 13 hours may show in
+  queries, and count as already there, only once Mimir has cut and uploaded
+  them, up to about three hours later: run one backfill at a time, and not
+  twice for the same period within that time.
+- CloudWatch lists a metric up to 15 minutes after its first datapoint, and
+  drops it after two weeks without one. A target group's first 5xx in two weeks
+  can miss its first 10 to 15 minutes, which stay missing from Mimir until a
+  backfill covers them.
+- The alert rules still read CloudWatch (`slo/default.nix`, `rule`).
+- Cost: about 70 metrics a scrape, $12 a month of GetMetricData.
 
 ## Grafana, the edge and ingest
 
@@ -283,7 +379,20 @@ its trace ID, over the headless Service's DNS. Each replica:
 
 - counts `traces_spanmetrics_*` and `traces_service_graph_*` from every span,
   before anything is dropped. Series carry the replica's name in `sampler`, so
-  sum across it;
+  sum across it. Span metrics break each service down by `endpoint` (a route
+  with its method, a call's URL template, a topic, else the span's name),
+  `peer` (who a call or message goes to: a host outside macro.com is a known
+  provider's domain or `external`) and `http_response_status_code`;
+  `modules/sampler/dimensions.nix` says how, and local and CI stacks get none
+  of the three. Internal spans count there by service only; their names go to
+  `traces_operations_*`, with `endpoint` set to the name. Their latency,
+  `traces_spanmetrics_latency` (and `traces_operations_latency`), is a native
+  histogram (`histogram_quantile(0.95, sum(rate(traces_spanmetrics_latency[5m])))`,
+  no `_bucket`). `traces_versions_calls_total` counts calls by `service_version`
+  for the services that set it, outside CI and local stacks. Each family keeps
+  1,000 label sets per service on each replica (versions: 100 per version); past that, a
+  service's spans count in one series with only `service` and
+  `otel_metric_overflow="true"`;
 - holds a trace 30 seconds, then keeps it if a policy in
   `modules/sampler/policies.nix` matches: from prod, every trace with an error,
   every served request of 1 s or more, and a tenth of the rest; from any
@@ -312,13 +421,24 @@ TraceQL metrics and Drilldown → Traces see only the sampled traces; use the
 span metrics for rates and errors. An exemplar can point at a trace that was
 dropped.
 
-A load test of 38,000 spans a second (synthetic, about 1 KB each, on x86) took
-0.7 cores of ingest and 1.5 of sampler over three replicas, each holding 80,000
-traces in 1.8 GiB, with nothing refused or pushed out.
+A load test targeting prod's busiest minute, 57,500 spans a second (synthetic,
+about 1 KB each, sent from a pod through the ALB), ran on six nodes with two
+ingest replicas. Over its ten minutes ingest accepted 58,000 spans a second on
+average, with nothing refused, dropped too early or discarded by Tempo. Each
+sampler held up to 42,000 traces in 3.3 GiB at most; the busiest node reached
+8.8 of 14 GiB. One ingest replica took 44,000 spans a second on 1.9 cores, so
+ingest now runs one replica per zone. On three nodes the same test ran one out
+of memory at 45,000.
 
-Watch `otelcol_processor_tail_sampling_*` and `otelcol_exporter_*_failed_*`
-(`job="observability/alloy"`): a trace dropped too early means `NUM_TRACES` is
-too small, and refused spans mean the memory limit is reached.
+In both runs, two ingest replicas and then three, a few requests got no answer
+within the client's 15 s: 0.004% and 0.007% of spans, in bursts of two
+requests, with `499`s in the edges' logs (one edge in the first run, both in
+the second) and nothing refused or failing behind them. Balancing ingest didn't change it, and the cause isn't known. OTLP
+senders retry a timeout.
+
+The "Observability cluster" alerts (below) fire on a trace dropped too early
+(`NUM_TRACES` too small), refused spans (a memory limit reached) and failed
+exports.
 
 The edge and the query gateway are the full host's nginx rules, ported by
 hand; Alloy ingest runs the host stack's `nixos/ingest.alloy` with the
@@ -326,27 +446,50 @@ cluster's addresses; Grafana runs the host's `grafana.nix` settings and
 `grafana-provisioning`. A change to those host files changes this render too
 (CI watches them).
 
-Every one runs two replicas in different zones with a PodDisruptionBudget,
+Every one runs two replicas in different zones (ingest three, one per zone, so
+each edge zone has its own) with a PodDisruptionBudget,
 surge-first rolling updates, readiness probes and a `preStop` pause, so a
-rollout or a drained node never drops traffic. From the switch on
+rollout or a drained node keeps a replica serving. None of this reserves room
+in each zone: if a zone has none, its replica stays Pending, and the edge there
+sends ingest to the other zones, unevenly (see the load test above). From the
+switch on
 (`macro.edge.albReadinessGate`), the edge's pods also carry the load balancer
 controller's readiness gate: a new pod is ready only once the ALB sees it
 healthy. Before the switch no listener rule uses the edge's target groups, so
 the ALB never checks them and a gated pod would never become ready.
 
 **Notifications.** Only one Grafana may notify, and until the switch that
-is the host's. `macro.grafana.notify = false` (`env/prod.nix`) mutes every
+was the host's. `macro.grafana.notify = false` (`env/prod.nix`) mutes every
 notification route, so rules evaluate and show state here but nothing reaches
 GoAlert, SNS or anyone. The one exception is the watchdog: an always-firing
 rule that pings a GoAlert heartbeat monitor every two minutes, so GoAlert pages if
-this Grafana, its alerting or its path to GoAlert stops. The switch sets
-`notify = true`. The cluster's own rules are the "Observability cluster"
-group in `modules/grafana.nix` (today: Tempo compaction stalled), routed to
-GoAlert notify. Datadog's monitors run beside Datadog as shadow rules (folder
+this Grafana, its alerting or its path to GoAlert stops. The switch set
+`notify = true`, and prod has it on. The cluster's own rules are the
+"Observability cluster" group in `modules/grafana.nix`, sent to GoAlert notify
+(they never page): Tempo compaction stalled for an hour, and data lost or
+refused, each counted over the last ten minutes and firing once it lasts five
+(fifteen for the samplers' span-metric writes). Lost or refused means Mimir,
+Loki or Tempo discarding (series and rate limits; Loki above 100 refusals, each
+replica counting the lines it refuses, and Tempo's per-trace size limit
+above 200,000 spans in ten minutes, since senders' old lines and dev senders'
+large traces come daily), the sampler
+dropping traces too early, Alloy refusing, Alloy's exports failing, its remote
+write over five minutes behind, or a share of batches failing: over 10% of
+ingest's log records sent to Loki, or over 30% of the samplers' span metrics
+written to Mimir. Those two count by share because Loki and Mimir answer 400
+to a batch with one bad line or out-of-order exemplar and keep the rest, while
+Alloy counts the whole batch as failed. Losses are summed scrape by scrape,
+so a counter created at its first loss, or restarted under the same pod name,
+counts in full.
+Datadog's monitors run beside Datadog as shadow rules (folder
 `Datadog shadow`, label `shadow=datadog`, the host stack's
 `grafana-provisioning/datadog/MAPPING.md`): they route to GoAlert notify and
 never page, even critical ones, until the paging moves over group by group.
-Every rule's state changes also go to Loki (`{from="state-history"}`), through
+SLO burn-rate rules (folder `SLOs`, label `shadow=slo`, the host stack's
+`grafana-provisioning/slo/SLO.md`) are in shadow the same way; they are nearly half a
+megabyte, so they live in their own ConfigMap (`grafana-alerting-slo`),
+projected into the same provisioning directory. Grafana's home page is the
+`On call` dashboard (`dashboards.default_home_dashboard_path`). Every rule's state changes also go to Loki (`{from="state-history"}`), through
 the query gateway's one write path (basic auth, user `state-history`, password
 `otlp_token`, which only Grafana's historian sends), so they can be compared
 with Datadog's without the Grafana API. Muting covers notification policies only: a contact point's
@@ -563,7 +706,7 @@ deletes; anything else, stop here.
    kubectl --context observability -n observability get configmap tempo-config -o yaml | grep 'bucket:'
    for w in statefulset/loki statefulset/tempo-ingester statefulset/tempo-metrics-generator \
      deployment/tempo-compactor deployment/tempo-querier deployment/tempo-query-frontend \
-     deployment/tempo-distributor; do
+     deployment/tempo-distributor deployment/tempo-memcached; do
      kubectl --context observability -n observability rollout status "$w"
    done
    ```

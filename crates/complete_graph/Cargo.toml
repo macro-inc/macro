@@ -85,6 +85,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 work_feed = { path = "../work_feed" }
 agent_runtime_protocol = { path = "../agent_runtime_protocol" }
 apollo-compiler = { workspace = true }
+properties = { path = "../properties", default-features = false, features = ["ports"] }
 calendar_events = { path = "../calendar_events" }
 chrono = { workspace = true }
 filter_ast = { path = "../filter_ast" }

@@ -9,14 +9,17 @@ use soup_filter_projection::{
     MailCacheProjectionFacts, SoupCacheProjectionSupplement, encode_cache_projection_supplement,
 };
 
+mod attachments;
 mod drafts;
 mod labels;
 mod optimistic;
 mod reconciliation;
 mod reminders;
 mod retention;
+mod shared_threads;
 mod stepping;
 mod through;
+mod viewer_inboxes;
 
 const VIEWER: &str = "macro|mail@example.com";
 const QUERY: &str = r#"query MailSeed { user { id emailLinks { id } soup(input: {initial:{limit:100,emailView:ALL}}) { items { __typename id cacheProjection ... on GraphqlSoupEmailThread { linkId ownerId inboxVisible isRead isSignal latestInboundMessageTs reminderReturnedAt mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } updatedAt } } } } }"#;

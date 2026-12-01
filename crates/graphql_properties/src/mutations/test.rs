@@ -37,6 +37,19 @@ struct CapturingWriter {
 
 impl crate::PropertyCatalogWriter for CapturingWriter {}
 impl EntityPropertyWriter for CapturingWriter {
+    async fn apply_entity_property_options(
+        &self,
+        entity: model_entity::Entity<'static>,
+        updates: Vec<EntityPropertyOptionDelta>,
+    ) -> Result<(), rootcause::Report> {
+        self.update_entity_property_options(
+            entity.entity_type,
+            entity.entity_id.into_owned(),
+            updates,
+        )
+        .await?;
+        Ok(())
+    }
     async fn delete_entity_property(
         &self,
         _entity_type: model_entity::EntityType,
@@ -444,6 +457,16 @@ struct RejectingCompletionWriter {
 
 impl crate::PropertyCatalogWriter for RejectingCompletionWriter {}
 impl EntityPropertyWriter for RejectingCompletionWriter {
+    async fn apply_entity_property_options(
+        &self,
+        _entity: model_entity::Entity<'static>,
+        _updates: Vec<EntityPropertyOptionDelta>,
+    ) -> Result<(), rootcause::Report> {
+        Err(
+            rootcause::report!(properties::domain::error::PropertiesErr::TaskCompletionBlocked)
+                .into(),
+        )
+    }
     async fn delete_entity_property(
         &self,
         _entity_type: model_entity::EntityType,

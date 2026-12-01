@@ -53,6 +53,7 @@ let
   # Every load balancer, as Datadog's `{*}`: dev too.
   healthy = region: {
     monitor = "alb-low-healthy-hosts";
+    noData = "KeepLast";
     part = region;
     datadogId = 16891631;
     route = "page";
@@ -77,6 +78,33 @@ let
     translation = "Healthy hosts per target group and zone, averaged per load balancer as Datadog does (1.57 for prod-gateway-alb in both when compared), for every load balancer in the region, dev too, as Datadog's `{*}`; a rule per region. The series label is the load balancer.";
     comparison = "Replay, 2026-11-13 05:00 to 11-28 00:00 UTC, with SEARCH over 5-minute averages, since Metrics Insights reaches back only 3 hours: fired in neither, on any of the 27 load balancers in both regions. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: Grafana's rules errored on every evaluation until their Metrics Insights query got a statistic (Grafana refuses a CloudWatch query without one). Since that reached Grafana at 2026-11-28 00:04, state history records no Error or NoData state for them, and neither system has fired.";
   };
+  responseTime = region: {
+    monitor = "alb-high-response-time";
+    noData = "KeepLast";
+    part = region;
+    datadogId = 16891718;
+    route = "notify";
+    name = "High average response time for alb {{loadbalancer.name}}";
+    environment = "prod";
+    service = "alb";
+    tagLabels.loadbalancer = "Series";
+    interval = "5m";
+    inputs = [
+      {
+        id = "seconds";
+        reducer = "mean";
+        query = q.metricsInsights {
+          inherit region;
+          sql = ''SELECT AVG(TargetResponseTime) FROM SCHEMA("AWS/ApplicationELB", AvailabilityZone, LoadBalancer, TargetGroup) GROUP BY LoadBalancer'';
+        };
+      }
+    ];
+    window = 3600;
+    delay = 900;
+    comparator = ">";
+    critical = 3;
+    translation = "Target response time per load balancer, over its target groups and zones, averaged over the hour; every load balancer in the region, dev too, as Datadog's `{*}` less two it excludes by name, neither of which exists any more. A rule per region. Metrics Insights' AVG weighs each zone and target group by its requests; Datadog averages their averages, so a slow, quiet target group counts for less here.";
+  };
 in
 {
   source = "monitors/load-balancer.ts";
@@ -86,5 +114,7 @@ in
     (healthy "us-east-2")
     (non200 "us-east-1")
     (non200 "us-east-2")
+    (responseTime "us-east-1")
+    (responseTime "us-east-2")
   ];
 }

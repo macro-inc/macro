@@ -40,6 +40,8 @@ vi.mock('@service-storage/graphql-soup', () => ({
     return graphqlClientState.current;
   },
   getGraphqlCacheHost: () => graphqlClientState.host,
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: mapGraphqlPropertiesMock,
 }));
 

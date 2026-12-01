@@ -46,14 +46,17 @@ export function ownUserNameQueryOptions(account: QueryAccount | undefined) {
  * `useOwnUserNameQuery().data` directly: that read suspends the nearest
  * boundary while the query is pending, and can re-suspend after an error
  * (solid-query only takes its non-suspending `.latest` path once `data` is
- * defined). Gating on `isSuccess` — not `isPending`, which is false in the
- * error state — is what makes it safe to call during render.
+ * defined). Gating on `isSuccess` or `isRefetchError` (an error with data
+ * kept) — not `isPending`, which is false in the error state — is what makes
+ * it safe to call during render, and keeps a name restored on an offline
+ * desktop relaunch after its refetch fails.
  *
  * Use `useOwnUserNameQuery` directly only when you need status/error/refetch.
  */
 export function useOwnUserName(): Accessor<UserName | undefined> {
   const query = useOwnUserNameQuery();
-  return () => (query.isSuccess ? query.data : undefined);
+  return () =>
+    query.isSuccess || query.isRefetchError ? query.data : undefined;
 }
 
 /**

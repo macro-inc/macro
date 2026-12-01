@@ -23,7 +23,8 @@ edge.
   set is listed whenever the viewer is on a team, with a null definition until
   it is provisioned.
 - `src/mutations.rs`: `PropertiesMutationRoot` — setting/clearing a property
-  value on an entity.
+  value on an entity. The composed Soup mutation uses the same option-delta
+  writer and selects the entire parent through the Soup edge.
 - `src/catalog.rs`: `PropertyCatalogMutationRoot` — creating and deleting
   definitions, adding/updating/deleting their options, and provisioning,
   promoting and merging tags. Each mutation makes the same properties-service
@@ -39,9 +40,10 @@ edge.
   under a definition it cannot read answers as gone. A conflict names what it collided with in `extensions.reason`
   (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`); `addPropertyOption`
   sent again with its id answers with the option it made.
-- `src/loaders.rs`: `EntityPropertiesLoader` batching.
+- `src/loaders.rs`: `EntityPropertiesLoader` batching. The loader's cache is off unless the request turns it on (stream pages).
 - `src/task_dependencies.rs`: request-scoped task dependency facts; `setTaskProperty` returns the edited assignment and reciprocal normalized state. Search hydrates at most 500 task IDs per request; realtime uses independent related-task patches, and incomplete mutation effects trigger a scoped repair.
 - Task mutations retain actual reciprocal IDs from the committed domain outcome; pre/post reads alone miss concurrently removed neighbors.
+- Dispatch Blocking writes through `set_task_blocking_with_effects` with a primary View receipt; keep Blocked by and all ordinary setters Edit-only and leave changed-endpoint authorization in the properties domain.
 - Pass blocker view receipts to the properties domain's `visible_state` projection; preserve aggregate `isBlocked` and opaque membership while redacting individual inaccessible-blocker facts.
 - Share at most 1000 blocker visibility checks and one five-second read deadline across the request's loader batches; unverified blockers retain canonical aggregate state but expose no individual facts. Never expose a hidden-open subgroup flag.
 - Map wrapped `PropertiesErr::DependencyContended` to `DEPENDENCY_BUSY` with `retryable: true`; the web queue retries idempotent `SetTaskProperty` twice.

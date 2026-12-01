@@ -35,7 +35,9 @@ use uuid::Uuid;
 
 use super::{
     PropertiesRouterState, PropertyTeamExtractor,
-    extract::{EditReceiptExtractor, ViewReceiptExtractor},
+    extract::{
+        EditReceiptExtractor, SetPropertyReceipt, SetPropertyReceiptExtractor, ViewReceiptExtractor,
+    },
     properties_err_status,
 };
 use crate::{
@@ -75,6 +77,7 @@ enum AccessCall {
 struct FakeEntityAccessService {
     calls: Arc<Mutex<Vec<AccessCall>>>,
     team: Option<UserTeamInfo>,
+    view_only: bool,
 }
 
 impl FakeEntityAccessService {
@@ -87,6 +90,7 @@ impl FakeEntityAccessService {
                 team_id,
                 role: TeamRole::Member,
             }),
+            view_only: false,
         }
     }
 
@@ -122,11 +126,20 @@ impl EntityAccessService for FakeEntityAccessService {
 
         let user_id = MacroUserIdStr::try_from(user_id.as_ref().to_string())
             .expect("authorized test user id should be valid");
-        Ok(EntityAccessReceipt::dangerously_assert_authenticated_user(
+        EntityAccessReceipt::try_new_authenticated_user(
             user_id,
-            entity_id,
-            entity_type,
-        ))
+            entity_access::domain::models::Entity {
+                entity_id: entity_id.to_string(),
+                entity_type,
+            },
+            EntityPermission::AccessLevel {
+                access_level: if self.view_only {
+                    AccessLevel::View
+                } else {
+                    AccessLevel::Edit
+                },
+            },
+        )
     }
 
     async fn generate_bot_entity_access_receipt<T: RequiredPermission>(
@@ -284,6 +297,10 @@ fn test_router(entity_access_service: FakeEntityAccessService) -> Router {
         .route("/team", get(team_handler))
         .route("/view/{entity_type}/{entity_id}", get(view_handler))
         .route("/edit/{entity_type}/{entity_id}", get(edit_handler))
+        .route(
+            "/write/{entity_type}/{entity_id}/{property_id}",
+            get(write_handler),
+        )
         .with_state(state)
 }
 
@@ -314,6 +331,73 @@ async fn view_handler(ViewReceiptExtractor(receipt): ViewReceiptExtractor) -> &'
 
 async fn edit_handler(EditReceiptExtractor(_receipt): EditReceiptExtractor) -> StatusCode {
     StatusCode::OK
+}
+
+async fn write_handler(
+    SetPropertyReceiptExtractor(receipt): SetPropertyReceiptExtractor,
+) -> String {
+    match receipt {
+        SetPropertyReceipt::Blocking(access) => match access.auth() {
+            EntityAccessAuth::Authenticated(user) => format!("blocking:{user}"),
+            _ => panic!("write receipt must preserve the authenticated user"),
+        },
+        SetPropertyReceipt::Edit(_) => "edit".to_string(),
+    }
+}
+
+#[tokio::test]
+async fn only_blocking_accepts_a_view_only_primary_write_receipt() {
+    let access = FakeEntityAccessService {
+        view_only: true,
+        ..Default::default()
+    };
+    let router = test_router(access);
+    for (key, expected) in [
+        (
+            system_properties::SystemPropertyKey::BLOCKING_UUID,
+            StatusCode::OK,
+        ),
+        (
+            system_properties::SystemPropertyKey::DEPENDS_ON_UUID,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            system_properties::SystemPropertyKey::STATUS_UUID,
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let uri = format!("/write/DOCUMENT/00000000-0000-0000-0000-000000000001/{key}");
+        let response = router
+            .clone()
+            .oneshot(bearer_request(&uri, "valid"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::OK {
+            assert_eq!(
+                response_body(response).await,
+                format!("blocking:{VALID_USER_ID}")
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn blocking_write_receipt_never_uses_anonymous_public_access() {
+    let access = FakeEntityAccessService::default();
+    let router = test_router(access.clone());
+    let uri = format!(
+        "/write/DOCUMENT/public-document/{}",
+        system_properties::SystemPropertyKey::BLOCKING_UUID
+    );
+    let response = router.clone().oneshot(request(&uri)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let response = router
+        .oneshot(bearer_request(&uri, "expired"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(access.calls().is_empty());
 }
 
 fn request(uri: &str) -> Request<Body> {

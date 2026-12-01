@@ -6,6 +6,7 @@
 let
   datadog = import ./. { inherit lib; };
   inherit (datadog) files ported;
+  inGrafana = monitor: (monitor.status or "ported") == "in-grafana";
 
   duration =
     seconds:
@@ -57,29 +58,56 @@ let
     entry: input:
     let
       delay = entry.delay or 0;
+      before = input.endsBefore or 0;
     in
     "- `${input.id}`: ${
       if input.query.datasourceUid == "cloudwatch" then
-        "${input.reducer or "last"} over ${duration entry.window}"
+        "${input.reducer or "last"} over ${duration (input.window or entry.window)}${
+          lib.optionalString (before > 0) ", ending ${duration before} earlier"
+        }"
       else
         "instant query"
     }${lib.optionalString (delay > 0) ", ${duration delay} late"}. ${input.query.text}";
 
   portedEntry =
-    entry:
+    file: entry:
+    let
+      interval = datadog.intervalOf file entry;
+    in
     lib.concatStringsSep "\n" (
-      [ "- Rules: ${rules entry}" ]
+      [
+        "- Rules: ${rules entry}${
+          lib.optionalString (interval != file.interval) ", in `${datadog.groupName file interval}`"
+        }"
+      ]
       ++ map (input entry) entry.inputs
       ++ [
         "- Value: `${entry.value or ("$" + (builtins.head entry.inputs).id)}`${
-          lib.optionalString ((entry.noData or "OK") == "Alerting") "; no data fires the critical rule"
+          {
+            OK = "";
+            Alerting = "; no data fires the critical rule";
+            KeepLast = "; no data keeps the last state, and a missing series keeps its state for a day";
+          }
+          .${entry.noData or "OK"}
+        }${
+          lib.optionalString (entry ? recovery)
+            "; it fires only while `${entry.recovery}` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back"
+        }${
+          lib.optionalString (entry ? known) "; while `${entry.known}` is false the rule keeps its state"
+        }${
+          lib.optionalString (entry ? resolve)
+            "; once firing, a rule resolves only when the value is no longer ${
+              lib.concatMapStringsSep ", or for warning " (
+                severity: "${entry.comparator} ${builtins.toJSON entry.resolve.${severity}}"
+              ) (datadog.severities entry)
+            }, Datadog's recovery threshold"
         }."
         "- Translation: ${entry.translation}"
       ]
     );
 
   section =
-    entries:
+    file: entries:
     let
       first = builtins.head entries;
       header = [
@@ -99,13 +127,24 @@ let
           ]
           ++ (
             if first ? part then
-              map (entry: "#### ${entry.part}\n\n${portedEntry entry}\n") entries
+              map (entry: "#### ${entry.part}\n\n${portedEntry file entry}\n") entries
             else
               [
-                (portedEntry first)
+                (portedEntry file first)
                 ""
               ]
           )
+        else if inGrafana first then
+          [
+            "Already a Grafana rule: ${
+              lib.concatMapStringsSep ", " (uid: "`${uid}`") first.grafanaRules
+            }. ${first.reason}"
+            ""
+          ]
+          ++ lib.optionals (first ? comparison) [
+            "Comparison: ${first.comparison}"
+            ""
+          ]
         else
           [
             "Not ported. ${first.reason}"
@@ -126,6 +165,8 @@ let
     "| `${first.monitor}` | ${datadogLink first} | ${first.route} | ${
       if ported first then
         "ported, ${toString ruleCount} rule${lib.optionalString (ruleCount != 1) "s"}"
+      else if inGrafana first then
+        "already a Grafana rule"
       else
         "not ported"
     } |";
@@ -141,27 +182,38 @@ in
   yet. Ported rules run in shadow, in the folder
   `Datadog shadow` with the label `shadow=datadog`: they notify GoAlert's
   Notify service and never page, and a monitor that sends nothing in Datadog
-  sends nothing here. A group moves to paging once its rules have fired when
-  Datadog did.
+  sends nothing here. A group switches over, paging or notifying as its
+  Datadog monitors do, once its rules have fired when Datadog did.
 
   How a rule reads: each input is queried over its window, ending its delay
   before now (Datadog's evaluation delay), and reduced to one value per
   series; the value is computed from them, and the rule fires when it passes
-  the threshold. Warning and critical are exclusive bands. No datapoints
-  never fires unless noted. Rule state history is in Loki,
+  the threshold. Warning and critical are exclusive bands, except where a
+  translation says the warning can fire while a critical holds. No datapoints
+  never fires and resolves a firing rule, unless noted. Grafana ends a
+  CloudWatch query on the next whole minute, so each CloudWatch input starts
+  a minute later than its window says, to read exactly that window. Rule state history is in Loki,
   `{from="state-history", group=~"Datadog .*"} | json`.
 
-  How a comparison reads: a replay evaluates the rule as rendered once a
-  minute against CloudWatch's one-minute history and lines it up, group by
-  group, with Datadog's alert events, from the state each Datadog group was
-  in when the window opened. Episodes (a run of warning or critical minutes)
-  match when they overlap within 10 minutes. The replay reads complete data
-  on minute boundaries, which Grafana evaluating live doesn't, so a minute of
-  lead or lag is within its error. Live is the rule running in Grafana.
+  How a comparison reads: a replay evaluates the rule's queries as rendered
+  once a minute against their history (CloudWatch's one-minute metrics, or
+  Loki's logs as a range query with a one-minute step) and lines it up, group
+  by group, with Datadog's alert events, from the state each Datadog group
+  was in when the window opened. Episodes (a run of warning or critical
+  minutes) match when they overlap within 10 minutes. The replay reads
+  complete data on minute boundaries, which Grafana evaluating live doesn't,
+  so a minute of lead or lag is within its error; a rule in a group that
+  runs every five or fifteen minutes is still replayed every minute, so live
+  it can start up to its interval later. Live is the rule running in
+  Grafana.
 
   Of ${toString (builtins.length allMonitors)} monitors, ${
     count (entries: ported (builtins.head entries))
-  } are ported and ${count (entries: !(ported (builtins.head entries)))} not.
+  } are ported, ${
+    count (entries: inGrafana (builtins.head entries))
+  } were Grafana rules already and ${
+    count (entries: !(ported (builtins.head entries) || inGrafana (builtins.head entries)))
+  } are not ported.
 
   | Monitor | Datadog | Route | Grafana |
   | --- | --- | --- | --- |
@@ -169,11 +221,18 @@ in
 
   ${lib.concatMapStringsSep "\n" (
     file:
+    let
+      intervals = lib.unique (map (datadog.intervalOf file) (builtins.filter ported file.monitors));
+    in
     "## `${file.source}`\n\n${
-      if builtins.any ported file.monitors then
-        "Rule group `Datadog ${lib.removeSuffix ".ts" (baseNameOf file.source)}`, every ${file.interval}."
-      else
+      if intervals == [ ] then
         "No rule group: none of its monitors listed here is ported."
+      else
+        "Rule group${lib.optionalString (builtins.length intervals > 1) "s"} ${
+          lib.concatMapStringsSep ", " (
+            interval: "`${datadog.groupName file interval}` (every ${interval})"
+          ) intervals
+        }."
     }\n\n"
-    + lib.concatMapStringsSep "\n" section (byMonitor file.monitors)
+    + lib.concatMapStringsSep "\n" (section file) (byMonitor file.monitors)
   ) files}''

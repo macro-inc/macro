@@ -691,6 +691,8 @@ fn scheduled_actions_hang_off_the_authenticated_user() {
         "TASK_STATUS_CHANGED",
         "TASK_PRIORITY_CHANGED",
         "TASK_PROPERTY_CHANGED",
+        "TASK_DUE",
+        "TASK_STARTING",
         "EMAIL_MESSAGE_RECEIVED",
         "CHANNEL_CREATED",
         "CHANNEL_MESSAGE_POSTED",

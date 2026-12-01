@@ -6,7 +6,9 @@ mod test;
 use std::collections::HashSet;
 
 use bot_id::BotIdStr;
-use entity_access::domain::models::EntityAccessAuth;
+use entity_access::domain::models::{
+    EntityAccessAuth, EntityAccessReceipt, RequiredPermission, ViewAccessLevel,
+};
 use macro_event_broker::MacroEventBroker;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -20,12 +22,18 @@ use uuid::Uuid;
 use crate::domain::error::PropertiesErr;
 use crate::domain::model::{
     EditReceipt, PropertyAccessReceiptExt, TASK_DEPENDENCY_REFERENCE_LIMIT,
-    TaskAssignedNotification,
+    TaskAssignedNotification, ViewReceipt,
 };
 use crate::domain::ports::{
     NotificationService, PermissionService, PropertiesRepo, TaskDependencyLinkOutcome,
 };
 use crate::domain::service_impl::PropertiesServiceImpl;
+
+/// Required primary capability for each dependency direction.
+pub(crate) enum TaskDependencyWrite<'a> {
+    BlockedBy(&'a EditReceipt),
+    Blocking(&'a ViewReceipt),
+}
 
 /// Canonical relationship write and its post-commit publication receipts.
 #[derive(Debug)]
@@ -86,13 +94,10 @@ where
             .await
     }
 
-    /// Require edit access to every referenced task before linking: linking
-    /// mutates the referenced task's inverse property, so edit
-    /// access to the primary task alone is not enough. Internal (machine)
-    /// callers are trusted and skip the check.
-    async fn check_referenced_task_edit_access(
+    /// Require Edit on changed dependents; Internal callers bypass endpoint checks.
+    async fn check_referenced_task_edit_access<T: RequiredPermission>(
         &self,
-        access: &EditReceipt,
+        access: &EntityAccessReceipt<T>,
         referenced_task_ids: &[Uuid],
     ) -> Result<(), PropertiesErr> {
         let user_id = match access.auth() {
@@ -110,6 +115,131 @@ where
             .await
             .map_err(|_| PropertiesErr::PermissionDenied)?;
         Ok(())
+    }
+
+    /// Require view access to changed blockers without granting their callers edit access.
+    async fn check_referenced_task_view_access(
+        &self,
+        access: &ViewReceipt,
+        referenced_task_ids: &[Uuid],
+    ) -> Result<(), PropertiesErr> {
+        let user_id = match access.auth() {
+            EntityAccessAuth::Internal => return Ok(()),
+            EntityAccessAuth::Unauthenticated => return Err(PropertiesErr::PermissionDenied),
+            EntityAccessAuth::Authenticated(_) | EntityAccessAuth::Bot(_) => access
+                .acting_user_id()
+                .ok_or(PropertiesErr::PermissionDenied)?,
+        };
+        if referenced_task_ids.is_empty() {
+            return Ok(());
+        }
+        self.permission_service()?
+            .mint_document_view_receipts(user_id, referenced_task_ids)
+            .await
+            .map_err(|_| PropertiesErr::PermissionDenied)?;
+        Ok(())
+    }
+
+    /// The blocked side requires Edit; the blocking side requires View.
+    pub(crate) async fn handle_task_dependency_property(
+        &self,
+        write: TaskDependencyWrite<'_>,
+        value: Option<SetPropertyValue>,
+    ) -> Result<TaskRelationshipMutation, PropertiesErr> {
+        let (access, property_definition_id) = match write {
+            TaskDependencyWrite::BlockedBy(access) => (
+                access
+                    .clone()
+                    .try_into_requirement::<ViewAccessLevel>()
+                    .map_err(|_| PropertiesErr::PermissionDenied)?,
+                SystemPropertyKey::DEPENDS_ON_UUID,
+            ),
+            TaskDependencyWrite::Blocking(access) => {
+                (access.clone(), SystemPropertyKey::BLOCKING_UUID)
+            }
+        };
+        let task_id = Uuid::parse_str(access.entity_id())
+            .map_err(|_| PropertiesErr::Validation("Invalid task ID".to_string()))?;
+        let references = match &value {
+            None => &[][..],
+            Some(SetPropertyValue::MultiEntityReference { references }) => references,
+            Some(_) => {
+                return Err(PropertiesErr::Validation(
+                    "Task dependencies require multiple task references".to_string(),
+                ));
+            }
+        };
+        if references.len() > TASK_DEPENDENCY_REFERENCE_LIMIT {
+            return Err(PropertiesErr::Validation(
+                "At most 1000 task relationships can be edited at once".into(),
+            ));
+        }
+        let mut desired = HashSet::new();
+        for reference in references {
+            if reference.entity_type != EntityType::Task {
+                return Err(PropertiesErr::Validation(
+                    "Task dependencies must reference tasks".to_string(),
+                ));
+            }
+            let id = Uuid::parse_str(&reference.entity_id)
+                .map_err(|_| PropertiesErr::Validation("Invalid task ID".to_string()))?;
+            if id == task_id {
+                return Err(PropertiesErr::Validation(
+                    "A task cannot depend on itself".to_string(),
+                ));
+            }
+            desired.insert(id);
+        }
+        let current = self
+            .repository
+            .task_dependency_targets(task_id, property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        let previous_value = Some(PropertyValue::EntityRef(
+            current
+                .iter()
+                .map(|id| EntityReference::new(id.to_string(), EntityType::Task))
+                .collect(),
+        ));
+        let current_set: HashSet<Uuid> = current.iter().copied().collect();
+        let touched = current_set
+            .symmetric_difference(&desired)
+            .copied()
+            .collect::<Vec<_>>();
+        if property_definition_id == SystemPropertyKey::DEPENDS_ON_UUID {
+            self.check_referenced_task_view_access(&access, &touched)
+                .await?;
+        } else {
+            self.check_referenced_task_edit_access(&access, &touched)
+                .await?;
+        }
+        match self
+            .repository
+            .link_task_dependencies(
+                task_id,
+                property_definition_id,
+                current,
+                desired.into_iter().collect(),
+            )
+            .await
+            .map_err(anyhow::Error::from)?
+        {
+            TaskDependencyLinkOutcome::Updated(snapshot, reciprocal) => {
+                Ok(TaskRelationshipMutation {
+                    property: snapshot.property,
+                    value: snapshot.value,
+                    previous_value,
+                    reciprocal,
+                })
+            }
+            TaskDependencyLinkOutcome::Stale => Err(PropertiesErr::DependencyContended),
+            TaskDependencyLinkOutcome::Cycle => {
+                Err(PropertiesErr::Validation("Task dependency cycle".into()))
+            }
+            TaskDependencyLinkOutcome::MissingTask => Err(PropertiesErr::Validation(
+                "Task dependency endpoint not found".into(),
+            )),
+        }
     }
 
     /// Require the acting user's edit access to every referenced entity.
@@ -191,9 +321,9 @@ where
         let task_id = Uuid::parse_str(access.entity_id())
             .map_err(|_| PropertiesErr::Validation("Invalid task ID".to_string()))?;
 
-        let mut previous_value = None;
-        let mut reciprocal = Vec::new();
-        let mut canonical_value = value
+        let previous_value = None;
+        let reciprocal = Vec::new();
+        let canonical_value = value
             .as_ref()
             .map(super::convert_set_property_value_to_property_value);
         let property = match property_definition_id {
@@ -260,88 +390,23 @@ where
                     .ok_or(PropertiesErr::EntityPropertyNotFound)?
             }
             SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID => {
-                let references = match &value {
-                    None => &[][..],
-                    Some(SetPropertyValue::MultiEntityReference { references }) => references,
-                    Some(_) => {
-                        return Err(PropertiesErr::Validation(
-                            "Task dependencies require multiple task references".to_string(),
-                        ));
-                    }
-                };
-                if references.len() > TASK_DEPENDENCY_REFERENCE_LIMIT {
-                    return Err(PropertiesErr::Validation(
-                        "At most 1000 task relationships can be edited at once".into(),
-                    ));
-                }
-                let mut desired = HashSet::new();
-                for reference in references {
-                    if reference.entity_type != EntityType::Task {
-                        return Err(PropertiesErr::Validation(
-                            "Task dependencies must reference tasks".to_string(),
-                        ));
-                    }
-                    let id = Uuid::parse_str(&reference.entity_id)
-                        .map_err(|_| PropertiesErr::Validation("Invalid task ID".to_string()))?;
-                    if id == task_id {
-                        return Err(PropertiesErr::Validation(
-                            "A task cannot depend on itself".to_string(),
-                        ));
-                    }
-                    desired.insert(id);
-                }
-
-                let current = self
-                    .repository
-                    .task_dependency_targets(task_id, property_definition_id)
-                    .await
-                    .map_err(anyhow::Error::from)?;
-                previous_value = Some(PropertyValue::EntityRef(
-                    current
-                        .iter()
-                        .map(|id| EntityReference::new(id.to_string(), EntityType::Task))
-                        .collect(),
-                ));
-                // Only changed edges mutate inverse properties. Keep the full
-                // snapshot for the repository's endpoint locks and stale check.
-                let current_set: HashSet<Uuid> = current.iter().copied().collect();
-                let touched = current_set
-                    .symmetric_difference(&desired)
-                    .copied()
-                    .collect::<Vec<_>>();
-                self.check_referenced_task_edit_access(access, &touched)
-                    .await?;
-
-                match self
-                    .repository
-                    .link_task_dependencies(
-                        task_id,
-                        property_definition_id,
-                        current,
-                        desired.into_iter().collect(),
+                return if property_definition_id == SystemPropertyKey::DEPENDS_ON_UUID {
+                    self.handle_task_dependency_property(
+                        TaskDependencyWrite::BlockedBy(access),
+                        value,
                     )
                     .await
-                    .map_err(anyhow::Error::from)?
-                {
-                    TaskDependencyLinkOutcome::Updated(snapshot, effects) => {
-                        reciprocal = effects;
-                        canonical_value = snapshot.value;
-                        snapshot.property
-                    }
-                    TaskDependencyLinkOutcome::Stale => {
-                        return Err(PropertiesErr::DependencyContended);
-                    }
-                    TaskDependencyLinkOutcome::Cycle => {
-                        return Err(PropertiesErr::Validation(
-                            "Task dependency cycle".to_string(),
-                        ));
-                    }
-                    TaskDependencyLinkOutcome::MissingTask => {
-                        return Err(PropertiesErr::Validation(
-                            "Task dependency endpoint not found".to_string(),
-                        ));
-                    }
-                }
+                } else {
+                    let view = access
+                        .clone()
+                        .try_into_requirement::<ViewAccessLevel>()
+                        .map_err(|_| PropertiesErr::PermissionDenied)?;
+                    self.handle_task_dependency_property(
+                        TaskDependencyWrite::Blocking(&view),
+                        value,
+                    )
+                    .await
+                };
             }
             _ => {
                 return Err(PropertiesErr::Validation(

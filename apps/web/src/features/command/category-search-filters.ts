@@ -1,8 +1,17 @@
 import type { SearchIndexId } from '@app/features/next-soup/core/search-filters';
+import { SEARCH_INDEX_SEEDS } from '@app/features/next-soup/core/search-query';
+import type { SetPredicatesInput } from '@app/features/next-soup/filters/filter-store/predicates-store';
+import type { Query } from '@app/features/next-soup/filters/filter-store/types';
 import type { EntitySearchCategory } from './queries/entity-search';
 
+type CategorySearchFilters = {
+  filters: Query;
+  clientFilters: SetPredicatesInput<string>;
+};
+
 // Each Cmd+K category maps to a search-view index type: the `type:` the
-// Search field opens with. Cmd+K DMs
+// Search field opens with, or without typed search the Type: chip of its
+// filter row. Cmd+K DMs
 // maps to the same channels index as Channels for now; channelType-based
 // narrowing (DMs vs non-DMs) is left for a follow-up once the search
 // backend honors it.
@@ -23,6 +32,19 @@ export function categorySearchIndex(
   category: EntitySearchCategory | 'commands'
 ): SearchIndexId | undefined {
   return CATEGORY_TO_INDEX[category];
+}
+
+/** The Search view filters a Cmd+K category opens, without typed search. */
+export function getCategorySearchFilters(
+  category: EntitySearchCategory | 'commands'
+): CategorySearchFilters | undefined {
+  const indexValue = CATEGORY_TO_INDEX[category];
+  if (!indexValue) return undefined;
+
+  return {
+    filters: SEARCH_INDEX_SEEDS[indexValue],
+    clientFilters: { and: ['search-supported'], or: [indexValue] },
+  };
 }
 
 /** The name results each `type:` narrows the phone's search to. */

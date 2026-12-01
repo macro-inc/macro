@@ -78,7 +78,9 @@ struct PublishedEventActors {
     actor_user_id: Option<MacroUserIdStr<'static>>,
 }
 
-fn published_event_actors(access: &EditReceipt) -> PublishedEventActors {
+fn published_event_actors<T: RequiredPermission>(
+    access: &EntityAccessReceipt<T>,
+) -> PublishedEventActors {
     match access.auth() {
         EntityAccessAuth::Authenticated(user) => PublishedEventActors {
             actor: None,
@@ -257,11 +259,11 @@ where
     }
 
     /// Build an entity-property update event from committed persistence state.
-    fn entity_property_updated_event(
+    fn entity_property_updated_event<T: RequiredPermission>(
         property: &EntityProperty,
         value: &Option<PropertyValue>,
         previous_value: &Option<PropertyValue>,
-        access: &EditReceipt,
+        access: &EntityAccessReceipt<T>,
         source: Option<&PropertyChangeSource>,
         inherited_from_project: Option<Uuid>,
     ) -> PropertyMacroEvent {
@@ -706,6 +708,8 @@ where
             .await
     }
 
+    // The value is never recorded: a user reference carries a user id,
+    // which is an email.
     #[tracing::instrument(
         skip(self, access, value, source),
         fields(
@@ -727,6 +731,75 @@ where
             .set_entity_property_with_effects(access, property_definition_id, value, source)
             .await?
             .property)
+    }
+
+    #[tracing::instrument(skip_all, fields(task_id = %access.entity_id(), has_value = value.is_some()), err)]
+    async fn set_task_blocking_with_effects(
+        &self,
+        access: &ViewReceipt,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
+    ) -> Result<super::model::EntityPropertyMutation, PropertiesErr> {
+        let subject = self.resolve_subject(access).await?;
+        if subject.storage_entity_type != EntityType::Task {
+            return Err(PropertiesErr::Validation(
+                "Blocking must target a task".into(),
+            ));
+        }
+        let definition = self
+            .repository
+            .get_property_definition(SystemPropertyKey::BLOCKING_UUID)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or_else(|| {
+                PropertiesErr::Validation("Blocking property definition not found".into())
+            })?;
+        if let Some(value) = &value {
+            value
+                .validate_compatibility(&definition.data_type, definition.is_multi_select)
+                .map_err(|error| PropertiesErr::Validation(error.to_string()))?;
+        }
+        let change = self
+            .handle_task_dependency_property(
+                task_properties::TaskDependencyWrite::Blocking(access),
+                value,
+            )
+            .await?;
+        let mut affected_task_ids = change
+            .reciprocal
+            .iter()
+            .filter_map(|snapshot| Uuid::parse_str(&snapshot.property.entity_id).ok())
+            .collect::<Vec<_>>();
+        affected_task_ids.extend(Uuid::parse_str(access.entity_id()).ok());
+        affected_task_ids.sort_unstable();
+        affected_task_ids.dedup();
+        for reciprocal in &change.reciprocal {
+            self.publish_property_event(Self::entity_property_updated_event(
+                &reciprocal.property,
+                &reciprocal.value,
+                &reciprocal.previous_value,
+                access,
+                source.as_ref(),
+                None,
+            ));
+        }
+        self.publish_property_event(Self::entity_property_updated_event(
+            &change.property,
+            &change.value,
+            &change.previous_value,
+            access,
+            source.as_ref(),
+            None,
+        ));
+        Ok(super::model::EntityPropertyMutation {
+            property: EntityPropertyWithDefinition {
+                property: change.property,
+                definition,
+                value: change.value,
+                options: None,
+            },
+            affected_task_ids,
+        })
     }
 
     #[tracing::instrument(skip_all)]
@@ -1577,7 +1650,8 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    #[tracing::instrument(skip(self, team, request, user_id), fields(request = ?request), err)]
+    // The request is never recorded: an option value can be a tag name.
+    #[tracing::instrument(skip(self, team, request, user_id), err)]
     async fn add_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,

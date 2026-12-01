@@ -145,9 +145,12 @@ updated task.
 
 Depends On and Blocking are reciprocal task-only system properties. Indexed
 `task_dependency_edges` and their JSON assignments change in one transaction;
-foreign-key cleanup removes references from surviving tasks. Writers authorize
-only added and removed endpoints through bulk document edit receipts. Retained
-inaccessible references do not block unrelated edits. The transaction still locks
+foreign-key cleanup removes references from surviving tasks. Writers require
+Edit on the task being blocked and View on the blocker. Only added and removed
+endpoints need fresh receipts: bulk View for Blocked by, bulk Edit for Blocking.
+A view-only primary blocker uses `set_task_blocking_with_effects`; ordinary
+property setters remain Edit-only. Retained inaccessible references do not block
+unrelated edits. The transaction still locks
 the source and all old/new endpoints and compares the complete expected snapshot. Self-dependencies and direct two-task cycles are rejected; longer cycles
 remain allowed so each request uses bounded reverse-edge probes rather than a
 tenant-sized recursive walk. Edits accept up to 1,000 references and have a

@@ -540,6 +540,13 @@ pub trait PermissionService: Send + Sync + 'static {
         entity_type: AccessEntityType,
     ) -> impl Future<Output = Result<EditReceipt, Self::Err>> + Send;
 
+    /// Mint view receipts for every document, retaining actual permission levels.
+    /// Errors if any requested document is missing or inaccessible.
+    fn mint_document_view_receipts<'a>(
+        &self,
+        user_id: &MacroUserIdStr<'a>,
+        document_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<ViewReceipt>, Self::Err>> + Send;
     /// Mint edit receipts for every document, preserving each actual permission level.
     /// Errors if any document is omitted or lacks edit access.
     fn mint_document_edit_receipts<'a>(

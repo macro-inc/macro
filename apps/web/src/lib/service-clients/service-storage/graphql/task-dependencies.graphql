@@ -51,7 +51,7 @@ query TaskDependencyStates($taskIds: [ID!]!) {
   }
 }
 
-# Failure-only exact-ID lookup: never request relationship or task-completion facts.
+# Exact-ID eligibility and denial checks: never request dependency or completion facts.
 query TaskDependencyAccess($input: SoupInput!) {
   user {
     id

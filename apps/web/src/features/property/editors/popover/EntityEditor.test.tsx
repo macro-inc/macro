@@ -24,12 +24,22 @@ import {
   type PropertyRootContextValue,
 } from '../../core/context';
 import type { EntityProperty } from '../../types';
+import type { CreatedEntity } from '../selectors/types';
 import { EntityEditor, EntitySheetEditor } from './EntityEditor';
 
 const agentId = 'bot|00000000-0000-0000-0000-000000000123';
 const userId = 'macro|alice@example.com';
 const TEAM = ['macro|alice@example.com', 'macro|teammate@example.com'];
-const team = vi.hoisted(() => ({ members: [] as string[] }));
+// `null` is an account without a team: `GET /team` answers 204.
+const team = vi.hoisted(() => ({ members: [] as string[] | null }));
+const taskAccess = vi.hoisted(() => ({
+  tasks: [] as { id: string; name: string }[],
+  query: vi.fn(),
+  account: (): string => 'macro|alice@example.com',
+}));
+vi.mock('@service-storage/graphql-soup', () => ({
+  getGraphqlSoupClient: () => ({ query: taskAccess.query }),
+}));
 
 // jsdom has no layout, so the virtualized list would render no rows.
 vi.mock('virtua/solid', async () => {
@@ -43,7 +53,7 @@ vi.mock('virtua/solid', async () => {
 });
 vi.mock('@core/context/user', () => ({
   useEmail: () => () => 'alice@example.com',
-  useUserId: () => () => 'macro|alice@example.com',
+  useUserId: () => taskAccess.account,
 }));
 vi.mock('@core/user', () => ({
   emailToId: (email: string) => `macro|${email}`,
@@ -84,26 +94,37 @@ vi.mock('@core/context/quickAccess', () => ({
                 },
               },
             ]
-          : [
-              {
-                kind: 'user',
-                id: 'macro|alice@example.com',
+          : options.buckets.includes('task')
+            ? taskAccess.tasks.map((task) => ({
+                kind: 'document' as const,
+                id: task.id,
                 data: {
+                  type: 'document',
+                  id: task.id,
+                  name: task.name,
+                  subType: { type: 'task' },
+                },
+              }))
+            : [
+                {
+                  kind: 'user',
                   id: 'macro|alice@example.com',
-                  name: 'Alice',
-                  email: 'alice@example.com',
+                  data: {
+                    id: 'macro|alice@example.com',
+                    name: 'Alice',
+                    email: 'alice@example.com',
+                  },
                 },
-              },
-              {
-                kind: 'user',
-                id: 'macro|outside@example.com',
-                data: {
+                {
+                  kind: 'user',
                   id: 'macro|outside@example.com',
-                  name: 'Outside',
-                  email: 'outside@example.com',
+                  data: {
+                    id: 'macro|outside@example.com',
+                    name: 'Outside',
+                    email: 'outside@example.com',
+                  },
                 },
-              },
-            ]
+              ]
         ).filter((item) =>
           item.data.name
             .toLowerCase()
@@ -156,9 +177,9 @@ vi.mock('@queries/team/teams', () => ({
   useCurrentTeamQuery: () => ({
     isPending: false,
     isError: false,
-    data: {
-      members: team.members.map((user_id) => ({ user_id })),
-    },
+    data: team.members
+      ? { members: team.members.map((user_id) => ({ user_id })) }
+      : null,
   }),
 }));
 vi.mock('../../queries/agent-assignees', () => ({
@@ -195,6 +216,27 @@ vi.mock('@components/app/mobile/PickerSheet', () => ({
     Body: (props: ParentProps) => <>{props.children}</>,
   },
 }));
+// Creation itself is the projects feature's; this stands in for a server
+// that creates the typed project and a composer that creates another.
+vi.mock('@app/features/projects/project-property-creation', () => ({
+  useProjectPropertyCreation: (options: {
+    onComposerCreated: (project: CreatedEntity) => void;
+  }) => ({
+    label: () => 'New project',
+    namedLabel: (name: string) => `Create project “${name}”`,
+    createNamed: async (name: string) => ({
+      id: 'project-new',
+      entity_type: 'INITIATIVE',
+      name,
+    }),
+    openComposer: () =>
+      options.onComposerCreated({
+        id: 'project-composed',
+        entity_type: 'INITIATIVE',
+        name: 'Composed',
+      }),
+  }),
+}));
 vi.mock('./EditorPopover', () => ({
   EditorPopover: (props: ParentProps<{ onClose: () => void }>) => (
     <div role="dialog">
@@ -220,11 +262,12 @@ const property: EntityProperty = {
 function setup(
   selfFilter?: { entityType: EntityType; blockId?: string },
   value = property,
-  Editor = EntityEditor
+  Editor = EntityEditor,
+  initiallyOpen = true
 ) {
   const onSave = vi.fn(async () => undefined);
   const [currentValue, setCurrentValue] = createSignal(value);
-  const [editorOpen, setEditorOpen] = createSignal(true);
+  const [editorOpen, setEditorOpen] = createSignal(initiallyOpen);
   const changeEditorOpen = (open: boolean) => setEditorOpen(open);
   const context: PropertyRootContextValue = {
     property: currentValue,
@@ -266,6 +309,9 @@ beforeAll(() => {
 
 beforeEach(() => {
   team.members = TEAM;
+  taskAccess.tasks = [];
+  taskAccess.query.mockReset();
+  taskAccess.account = () => 'macro|alice@example.com';
 });
 
 afterEach(() => {
@@ -698,6 +744,92 @@ describe('team-first assignees', () => {
     expect(screen.queryByRole('button', { name: 'Find contacts' })).toBeNull();
   });
 });
+describe('assigning yourself', () => {
+  const unassigned: EntityProperty = { ...property, value: null };
+  const editors = [
+    { name: 'popover', Editor: EntityEditor, close: 'Dismiss' },
+    { name: 'sheet', Editor: EntitySheetEditor, close: 'Done' },
+  ];
+  const owners = [
+    { owner: 'new task', selfFilter: undefined },
+    {
+      owner: 'existing task',
+      selfFilter: { entityType: 'TASK' as const, blockId: 'task-id' },
+    },
+    { owner: 'new project', selfFilter: { entityType: 'INITIATIVE' as const } },
+    {
+      owner: 'existing project',
+      selfFilter: { entityType: 'INITIATIVE' as const, blockId: 'project-id' },
+    },
+  ];
+
+  it.each(
+    editors.flatMap((editor) =>
+      owners.map((owner) => ({ ...editor, ...owner }))
+    )
+  )(
+    'lists you without a team and saves you in a $owner ($name)',
+    async ({ Editor, close, selfFilter }) => {
+      team.members = null;
+      const onSave = setup(selfFilter, unassigned, Editor);
+      expect(screen.getAllByText('Alice')).toHaveLength(1);
+      expect(screen.queryByRole('status')).toBeNull();
+
+      fireEvent.click(screen.getByText('Alice'));
+      fireEvent.click(screen.getByText(close));
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledExactlyOnceWith(
+          unassigned,
+          {
+            valueType: 'ENTITY',
+            refs: [{ entity_id: userId, entity_type: 'USER' }],
+          },
+          new Map([[userId, 'Alice']])
+        )
+      );
+    }
+  );
+
+  it.each(editors)(
+    'finds you by name without a team ($name)',
+    async ({ Editor }) => {
+      team.members = null;
+      setup(undefined, unassigned, Editor);
+      fireEvent.input(screen.getByRole('textbox'), {
+        target: { value: 'ali' },
+      });
+      await waitFor(() =>
+        expect(screen.queryByText('Research assistant')).toBeNull()
+      );
+      expect(screen.getAllByText('Alice')).toHaveLength(1);
+    }
+  );
+
+  it.each(editors)(
+    'lists you once, first, beside your team ($name)',
+    ({ Editor }) => {
+      team.members = ['macro|teammate@example.com', 'macro|alice@example.com'];
+      setup(undefined, unassigned, Editor);
+      const rows = [...document.querySelectorAll('[data-entity-index]')].map(
+        (row) => row.textContent
+      );
+      expect(rows.filter((text) => text?.includes('Alice'))).toHaveLength(1);
+      expect(rows[0]).toContain('Alice');
+      expect(rows.filter((text) => text?.includes('Teammate'))).toHaveLength(1);
+    }
+  );
+
+  it('keeps company owners strictly team-only without a team', () => {
+    team.members = null;
+    setup(undefined, {
+      ...property,
+      value: null,
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANY_OWNER,
+    });
+    expect(screen.queryByText('Alice')).toBeNull();
+  });
+});
+
 describe('people in a picker sheet', () => {
   it('drops the picks on Escape and saves them on Done', async () => {
     const dropped = setup(undefined, property, EntitySheetEditor);
@@ -725,6 +857,224 @@ describe('people in a picker sheet', () => {
         new Map([[agentId, 'Research assistant']])
       )
     );
+  });
+});
+
+describe('task dependency eligibility', () => {
+  const blockedBy: EntityProperty = {
+    ...property,
+    propertyId: 'blocked-by',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+    displayName: 'Blocked by',
+    specificEntityType: 'TASK',
+    value: [],
+  };
+  const blocking: EntityProperty = {
+    ...blockedBy,
+    propertyId: 'blocking',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.BLOCKING,
+    displayName: 'Blocking',
+    value: [{ entity_id: 'task-view', entity_type: 'TASK' }],
+  };
+
+  it.each([EntityEditor, EntitySheetEditor])(
+    'lists viewable blockers but only editable dependents (%s)',
+    async (Editor) => {
+      taskAccess.tasks = [
+        { id: 'task-edit', name: 'Editable' },
+        { id: 'task-owner', name: 'Owned' },
+        { id: 'task-view', name: 'View only' },
+      ];
+      let answer!: (value: unknown) => void;
+      taskAccess.query.mockImplementation(() => ({
+        toPromise: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      }));
+      setup({ entityType: 'TASK', blockId: 'task-self' }, blockedBy, Editor);
+      expect(await screen.findByText('View only')).toBeTruthy();
+      expect(taskAccess.query).not.toHaveBeenCalled();
+      cleanup();
+
+      const onSave = setup(
+        { entityType: 'TASK', blockId: 'task-self' },
+        blocking,
+        Editor
+      );
+      await waitFor(() => expect(taskAccess.query).toHaveBeenCalledOnce());
+      expect(screen.queryByText('Editable')).toBeNull();
+      expect(screen.queryByText('View only')).toBeNull();
+      answer({
+        data: {
+          user: {
+            soup: {
+              items: [
+                {
+                  __typename: 'GraphqlSoupDocument',
+                  id: 'task-edit',
+                  viewerPermission: {
+                    __typename: 'GraphqlAccessLevelPermission',
+                    accessLevel: 'EDIT',
+                  },
+                },
+                {
+                  __typename: 'GraphqlSoupDocument',
+                  id: 'task-owner',
+                  viewerPermission: {
+                    __typename: 'GraphqlAccessLevelPermission',
+                    accessLevel: 'OWNER',
+                  },
+                },
+                {
+                  __typename: 'GraphqlSoupDocument',
+                  id: 'task-view',
+                  viewerPermission: {
+                    __typename: 'GraphqlAccessLevelPermission',
+                    accessLevel: 'VIEW',
+                  },
+                },
+              ],
+            },
+          },
+        },
+      });
+      fireEvent.click(await screen.findByText('Editable'));
+      expect(screen.queryByText('View only')).toBeNull();
+      fireEvent.click(
+        screen.getByText(Editor === EntitySheetEditor ? 'Done' : 'Dismiss')
+      );
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith(
+          blocking,
+          {
+            valueType: 'ENTITY',
+            refs: [
+              { entity_id: 'task-view', entity_type: 'TASK' },
+              { entity_id: 'task-edit', entity_type: 'TASK' },
+            ],
+          },
+          new Map([['task-edit', 'Editable']])
+        )
+      );
+    }
+  );
+
+  it('starts reading only when the Blocking picker opens', async () => {
+    taskAccess.tasks = [{ id: 'task-edit', name: 'Editable' }];
+    taskAccess.query.mockImplementation(() => ({
+      toPromise: async () => ({ data: { user: { soup: { items: [] } } } }),
+    }));
+    const editor = setup(
+      { entityType: 'TASK', blockId: 'task-self' },
+      blocking,
+      EntityEditor,
+      false
+    );
+    expect(taskAccess.query).not.toHaveBeenCalled();
+    editor.setEditorOpen(true);
+    await waitFor(() => expect(taskAccess.query).toHaveBeenCalledOnce());
+  });
+
+  it('discards an old account answer and reads the new account', async () => {
+    const [account, setAccount] = createSignal('account-one');
+    taskAccess.account = account;
+    taskAccess.tasks = [{ id: 'task-edit', name: 'Editable' }];
+    const answers: ((value: unknown) => void)[] = [];
+    taskAccess.query.mockImplementation(() => ({
+      toPromise: () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    }));
+    setup({ entityType: 'TASK', blockId: 'task-self' }, blocking);
+    await waitFor(() => expect(taskAccess.query).toHaveBeenCalledOnce());
+    setAccount('account-two');
+    await waitFor(() => expect(taskAccess.query).toHaveBeenCalledTimes(2));
+    answers[0]({
+      data: {
+        user: {
+          soup: {
+            items: [
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'task-edit',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'EDIT',
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    expect(screen.queryByText('Editable')).toBeNull();
+    answers[1]({
+      data: {
+        user: {
+          soup: {
+            items: [
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'task-edit',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'OWNER',
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    expect(await screen.findByText('Editable')).toBeTruthy();
+  });
+
+  it('serializes bounded exact-ID batches and discards a previous generation', async () => {
+    const { cacheSessionGeneration } = await import(
+      '@graphql-cache/session-generation'
+    );
+    taskAccess.tasks = Array.from({ length: 40 }, (_, index) => ({
+      id: `task-${index}`,
+      name: `Task ${index}`,
+    }));
+    const answers: ((value: unknown) => void)[] = [];
+    taskAccess.query.mockImplementation(() => ({
+      toPromise: () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    }));
+    setup({ entityType: 'TASK', blockId: 'task-self' }, blocking);
+    await waitFor(() => expect(taskAccess.query).toHaveBeenCalledOnce());
+    answers[0]({ data: { user: { soup: { items: [] } } } });
+    await waitFor(() => expect(taskAccess.query).toHaveBeenCalledTimes(2));
+    for (const [, variables] of taskAccess.query.mock.calls) {
+      expect(variables.input.initial.limit).toBeLessThanOrEqual(32);
+      expect(variables.input.initial.limit).toBeGreaterThan(0);
+    }
+    await cacheSessionGeneration.transition(async () => {});
+    for (const answer of answers)
+      answer({
+        data: {
+          user: {
+            soup: {
+              items: [
+                {
+                  __typename: 'GraphqlSoupDocument',
+                  id: 'task-0',
+                  viewerPermission: {
+                    __typename: 'GraphqlAccessLevelPermission',
+                    accessLevel: 'EDIT',
+                  },
+                },
+              ],
+            },
+          },
+        },
+      });
+    expect(screen.queryByText('Task 0')).toBeNull();
   });
 });
 
@@ -756,6 +1106,51 @@ describe('the Project property', () => {
         new Map([['project-launch', 'Launch']])
       )
     );
+  });
+
+  it('creates a typed project and saves it as the value', async () => {
+    const unassigned: EntityProperty = { ...project, value: [] };
+    const onSave = setup(
+      { entityType: 'TASK', blockId: 'task-id' },
+      unassigned
+    );
+    fireEvent.input(screen.getByPlaceholderText('Change project...'), {
+      target: { value: 'Roadmap' },
+    });
+    fireEvent.click(await screen.findByText('Create project “Roadmap”'));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        unassigned,
+        {
+          valueType: 'ENTITY',
+          refs: [{ entity_id: 'project-new', entity_type: 'INITIATIVE' }],
+        },
+        new Map([['project-new', 'Roadmap']])
+      )
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes for New project and saves the project its composer created', async () => {
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' }, project);
+    fireEvent.click(await screen.findByText('New project'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        project,
+        {
+          valueType: 'ENTITY',
+          refs: [{ entity_id: 'project-composed', entity_type: 'INITIATIVE' }],
+        },
+        new Map([['project-composed', 'Composed']])
+      )
+    );
+  });
+
+  it('offers no creation for other entity properties', async () => {
+    setup({ entityType: 'TASK', blockId: 'task-id' });
+    expect(await screen.findByText('Alice')).toBeTruthy();
+    expect(screen.queryByText('New project')).toBeNull();
   });
 
   it('clears the project when the selected project is clicked again', async () => {

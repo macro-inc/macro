@@ -551,7 +551,10 @@ the shimmer.
   **Waiting on you** appears above the desktop conversation list only while
   sessions await input. Its amber ring identifies the section; its rows use
   blue unread dots and regular-weight titles. Waiting sessions do not repeat in
-  **Open PRs** or **Conversations**. Search, filters, and Show hidden routine runs
+  **Favorites**, **Open PRs** or **Conversations**. **Favorites** follows Waiting
+  on you while any non-waiting favorited conversation is loaded; favoriting or
+  unfavoriting a row from its context menu moves it at once, as on the phone
+  list. A waiting favorite stays under Waiting on you. Search, filters, and Show hidden routine runs
   apply to every active section.
   **Sort conversations** offers **Last updated** (default) and **Date created**,
   newest first. The server query follows the selected sort. **Filter conversations**
@@ -561,11 +564,13 @@ the shimmer.
   The phone list's **Group conversations** offers Status (default) and None:
   Needs you and Working show counts above an uncounted Recent, a list that is
   all Recent has no heading, and Archived shows no count.
-  With `enable-agent-updates`, **Open PRs** remains between Waiting on you and
-  Conversations, showing non-waiting active coding sessions with open or draft
-  PRs. Each session appears in only one section; disabling Open PRs returns its
-  rows to Conversations. All sections follow the selected sort. Pinned rows do
-  not stop pagination from filling Conversations, even when Open PRs is collapsed.
+  With `enable-agent-updates`, **Open PRs** sits between Favorites and
+  Conversations, showing non-waiting, non-favorite active coding sessions with
+  open or draft PRs; a favorite with an open PR stays in Favorites. Each session
+  appears in only one section; disabling Open PRs returns its rows to
+  Conversations. All sections follow the selected sort. Pinned rows (Waiting on
+  you, Favorites, Open PRs) do not stop pagination from filling Conversations,
+  even when their sections are collapsed.
   The section stays hidden when empty.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
@@ -587,6 +592,14 @@ the shimmer.
   conversation has loaded. Verify by tagging the workspace and row nodes and
   checking they survive the click. Selecting the open conversation again does
   not remount it.
+  Switching to **Agents**, **Routines**, or **Archived** changes only the destination,
+  never opens a conversation, and retains the shared conversation source. Return to
+  Conversations without a list reload or scroll reset. On phones, Conversations
+  and Archived retain independent scroll positions through the drawer and Back/Forward.
+  Verify each destination after opening a session and after scrolling the list;
+  only an explicit conversation selection opens a session.
+  Closing a create-agent editor consumes its launch request; returning to the
+  roster through history does not reopen the closed editor.
   Right-click (or long-press on mobile) opens the same entity menu as Home:
   Rename, Favorite, Copy link, Share, Archive, Delete, and the other session
   actions. On desktop, **Archived** in the footer opens `/app/agents/archive`, a searchable main-pane
@@ -2042,14 +2055,21 @@ way, from the view the call returns; nothing draws while the call streams.
 
 A presented view breaks tool groups before and after itself; later calls start
 a separate group. Its dashboard supports markdown, timelines, entity lists,
-channel messages, item cards, calendar agendas, tags and bot token cards
+channel messages, item cards, calendar agendas, tags, charts and bot token cards
 (minted in the viewer's browser, so the secret never reaches the agent), using
 the same full-width view as AI chat. An item card (one to four items: a document or
 spreadsheet, an email thread, an event, a project, a channel, a routine, a form
 or an initiative) loads its item with the viewer's own access and opens it; a
 routine's card can pause it or run it now. An agenda loads its events live
 from the viewer's calendars and groups them by day. A tags widget nests tags
-to any depth as coloured pills. A list holds a fixed height and says how many
+to any depth as coloured pills. A chart draws numbers the agent worked out (one
+to 300 labels, one to five series) as bars or a line, the way a saved query's
+chart draws, with a legend for several series and a tip on hover; labels that
+are all calendar days (`2026-11-20`) read as dates, in calendar order whatever
+order they came in. A chart whose series do not
+each give one value per distinct label is never presented, and the agent is
+told what to change. Data in a Macro database is charted with a saved query
+instead, which stays live. A list holds a fixed height and says how many
 items are below it. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
 each widget. Task list titles wrap above their live properties and timestamps;
 side-by-side project groups stack below 672px of available container width,
@@ -2648,6 +2668,12 @@ A direct request to select a paid model is rejected, and each prompt rechecks
 permissions before inference, including after a plan downgrade. Permission
 lookup failures prevent inference. Paid users retain the full supported catalog.
 Cursor and paired external runtimes keep their own model rules.
+
+The gated dev catalog can add **Gemini 4 Neon** and **Gemini 4 Carbon** under
+Google for paid Macro users. Carbon becomes eligible on December 1, 2026 UTC.
+Any conversation can switch to Neon or Carbon, including one another model
+replied in or one that was compacted. If a saved Neon or Carbon selection
+becomes unavailable, choose another model before sending.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.

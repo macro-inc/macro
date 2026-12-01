@@ -76,9 +76,6 @@ const updateGraphqlEntityPropertyOptionsMock = vi.hoisted(() => vi.fn());
 const isInstantiatedPropertyMock = vi.hoisted(() => vi.fn());
 const entityPropertyFromApiMock = vi.hoisted(() => vi.fn());
 const soupPropertyToPropertyMock = vi.hoisted(() => vi.fn());
-const rollbackMock = vi.hoisted(() => vi.fn());
-const optimisticUpdateSoupEntityMock = vi.hoisted(() => vi.fn());
-const invalidateSoupEntityMock = vi.hoisted(() => vi.fn());
 const bumpSoupEntityTouchedAtMock = vi.hoisted(() => vi.fn());
 const refreshPropertyQueriesMock = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('../soup/property-queries', () => ({
@@ -194,25 +191,7 @@ vi.mock('../client', () => ({
 }));
 
 vi.mock('../soup/cache', () => ({
-  getSoupEntityById: vi.fn(() => ({
-    tag: 'document',
-    data: {
-      id: 'task-1',
-      properties: [
-        {
-          id: 'assignment-1',
-          definition: { id: 'status-def' },
-          value: { type: 'String', value: 'todo' },
-        },
-      ],
-    },
-    frecency_score: 0,
-  })),
-  invalidateSoupEntity: invalidateSoupEntityMock,
   bumpSoupEntityTouchedAt: bumpSoupEntityTouchedAtMock,
-  optimisticUpdateSoupEntity: optimisticUpdateSoupEntityMock.mockImplementation(
-    () => ({ rollback: rollbackMock })
-  ),
 }));
 
 import {
@@ -682,7 +661,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
   beforeEach(() => {
     onlineManager.setOnline(true);
     vi.clearAllMocks();
-    optimisticUpdateSoupEntityMock.mockReturnValue({ rollback: rollbackMock });
     isInstantiatedPropertyMock.mockReturnValue(true);
     graphqlEntityPropertyMutationMock.mockResolvedValue({ kind: 'committed' });
     createGraphqlAddEntityPropertyMutationMock.mockImplementation(
@@ -856,7 +834,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
       kind: 'save',
       ...variables.properties[0],
     });
-    expect(optimisticUpdateSoupEntityMock).not.toHaveBeenCalled();
   });
 
   it('keeps GraphQL saves pending until settlement without snapshot rollback', async () => {
@@ -873,14 +850,10 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
       expect(graphqlEntityPropertyMutationMock).toHaveBeenCalledOnce()
     );
     expect(mutation.isPending).toBe(true);
-    expect(invalidateSoupEntityMock).not.toHaveBeenCalled();
     expect(toastFailureMock).not.toHaveBeenCalled();
     commit({ kind: 'committed' });
     await expect(pending).resolves.toBeUndefined();
 
-    expect(optimisticUpdateSoupEntityMock).not.toHaveBeenCalled();
-    expect(rollbackMock).not.toHaveBeenCalled();
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(toastFailureMock).not.toHaveBeenCalled();
   });
@@ -944,14 +917,11 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
       'invalid property'
     );
 
-    expect(optimisticUpdateSoupEntityMock).not.toHaveBeenCalled();
-    expect(rollbackMock).not.toHaveBeenCalled();
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(toastFailureMock).toHaveBeenCalledOnce();
   });
 
-  it('names a changed view-only task after denial without waiting to reject the optimistic pick', async () => {
+  it('names only changed dependents after Blocking denial without blaming a view-only primary blocker', async () => {
     const diagnosis = Promise.withResolvers<string | undefined>();
     readUneditableDependencyTaskMock.mockReturnValueOnce(diagnosis.promise);
     const error = new CombinedError({ graphQLErrors: ['Access denied'] });
@@ -984,15 +954,46 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     };
     await expect(mutation.mutateAsync(input)).rejects.toBe(error);
     expect(readUneditableDependencyTaskMock).toHaveBeenCalledWith(
-      ['task-1', 'removed-task', 'view-only-task'],
+      ['removed-task', 'view-only-task'],
       expect.any(String)
     );
     expect(toastFailureMock).not.toHaveBeenCalled();
-    diagnosis.resolve('Read-only prerequisite');
+    diagnosis.resolve('Read-only dependent');
     await vi.waitFor(() =>
       expect(toastFailureMock).toHaveBeenCalledWith(
-        expect.stringContaining('Read-only prerequisite')
+        expect.stringContaining('Read-only dependent')
       )
+    );
+  });
+
+  it('diagnoses only primary edit access after Blocked by denial', async () => {
+    const error = new CombinedError({ graphQLErrors: ['Access denied'] });
+    graphqlEntityPropertyMutationMock.mockResolvedValue({
+      kind: 'permanently-failed',
+      error,
+    });
+    await expect(
+      mutation.mutateAsync({
+        properties: [
+          {
+            ...variables.properties[0],
+            property: {
+              ...variables.properties[0].property,
+              propertyDefinitionId: '00000001-0000-0000-0000-000000000007',
+              valueType: 'ENTITY',
+              value: [],
+            },
+            apiValues: {
+              valueType: 'ENTITY',
+              refs: [{ entity_id: 'view-only-blocker', entity_type: 'TASK' }],
+            },
+          },
+        ],
+      })
+    ).rejects.toBe(error);
+    expect(readUneditableDependencyTaskMock).toHaveBeenCalledWith(
+      ['task-1'],
+      expect.any(String)
     );
   });
 
@@ -1054,7 +1055,7 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     ).rejects.toBe(error);
     await vi.waitFor(() =>
       expect(toastFailureMock).toHaveBeenCalledWith(
-        expect.stringContaining('edit access to every task')
+        expect.stringContaining('edit access to the blocked task')
       )
     );
   });
@@ -1131,9 +1132,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
 
     await mutation.mutateAsync(variables);
 
-    expect(optimisticUpdateSoupEntityMock).not.toHaveBeenCalled();
-    expect(rollbackMock).not.toHaveBeenCalled();
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(refreshPropertyQueriesMock).toHaveBeenCalledWith('status-def');
     expect(toastFailureMock).not.toHaveBeenCalled();
@@ -1209,7 +1207,7 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     expect(refreshPropertyQueriesMock).toHaveBeenCalledOnce();
   });
 
-  it('invalidates REST projections after delete writes', async () => {
+  it('invalidates property projections after delete writes', async () => {
     await deleteMutation.mutateAsync({
       entityPropertyId: 'assignment-1',
       entityType: 'TASK',
@@ -1217,7 +1215,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     });
 
     expect(testQueryClient.invalidateQueries).toHaveBeenCalledTimes(1);
-    expect(invalidateSoupEntityMock).toHaveBeenCalledWith('task-1');
     expect(refreshPropertyQueriesMock).toHaveBeenCalledTimes(1);
   });
 
@@ -1285,7 +1282,7 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
   });
 
-  it('rolls back and reports a failed GraphQL option selection', async () => {
+  it('reports a failed GraphQL option selection', async () => {
     updateGraphqlEntityPropertyOptionsMock.mockRejectedValue(
       new Error('options failed')
     );
@@ -1294,7 +1291,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
       bulkOptionsMutation.mutateAsync(optionSelection)
     ).rejects.toThrow('options failed');
 
-    expect(rollbackMock).toHaveBeenCalledOnce();
     expect(refreshPropertyQueriesMock).not.toHaveBeenCalled();
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(toastFailureMock).toHaveBeenCalledOnce();

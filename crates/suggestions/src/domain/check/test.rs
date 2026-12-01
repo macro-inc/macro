@@ -95,6 +95,7 @@ fn a_new_suggestions_kind_has_its_own_fields_only() {
         importance: 1,
         categories: Vec::new(),
         topic: TopicChange::Keep,
+        appearance: None,
         about: Vec::new(),
         prompt: None,
         run_mode: None,

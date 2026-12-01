@@ -226,6 +226,17 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
               syncStatus: 'READY',
               watermark: [],
             },
+            // No linked calendar: the delta the sync controller runs from an
+            // empty watermark changes nothing and asks for no reset.
+            calendarChanges: {
+              events: [],
+              deletedEventIds: [],
+              calendars: [],
+              deletedCalendarIds: [],
+              newWatermark: [],
+              hasMore: false,
+              resetRequired: false,
+            },
             workFeed: { entries: [], nextCursor: null, nextPosition: null },
             // The fixture user has no tasks to group.
             groupSoup: { bins: [] },
@@ -261,8 +272,11 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
                   channelType: null,
                   channelId: null,
                 })),
-            soup: ({ input }: { input: SoupInput }) =>
-              soupPage(input, operation),
+            // Fixture rows carry no notified or touched time.
+            soup: ({ input }: { input: SoupInput }) => ({
+              ...soupPage(input, operation),
+              stamps: [],
+            }),
           },
         },
       });

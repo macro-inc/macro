@@ -9,6 +9,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   PropertyRootContext,
   type PropertyRootContextValue,
+  useProperty,
 } from '../core/context';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { EntityProperty, Property } from '../types';
@@ -130,6 +131,37 @@ vi.mock('@queries/preview', () => ({
   isAccessiblePreviewItem: (value: { access?: string } | undefined) =>
     value?.access === 'access',
 }));
+
+vi.mock('../views/task-property-editor-view', () => ({
+  TaskDependencyEditorView: () => {
+    const ctx = useProperty();
+    return (
+      <output data-editor-for={ctx.property().propertyDefinitionId}>
+        {String(ctx.editorOpen())}
+      </output>
+    );
+  },
+}));
+
+it('opens only the Blocking editor on a view-only primary task', async () => {
+  dependencies.empty = false;
+  const user = userEvent.setup();
+  const { container } = render(() => (
+    <TaskDependencyPills
+      taskId="current-task"
+      properties={() => [blockedBy, blocking]}
+      canEdit={false}
+      onSave={async () => {}}
+    />
+  ));
+  const editor = (id: string) =>
+    container.querySelector(`[data-editor-for="${id}"]`);
+  await user.click(screen.getByRole('link', { name: /Prerequisite/ }));
+  expect(editor(SYSTEM_PROPERTY_IDS.DEPENDS_ON)?.textContent).toBe('false');
+  await user.click(screen.getByRole('button', { name: 'Blocking' }));
+  expect(editor(SYSTEM_PROPERTY_IDS.BLOCKING)?.textContent).toBe('true');
+  expect(editor(SYSTEM_PROPERTY_IDS.DEPENDS_ON)?.textContent).toBe('false');
+});
 
 it('tabs straight to an editable pill, where Enter opens its editor', async () => {
   const user = userEvent.setup();

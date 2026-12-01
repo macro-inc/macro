@@ -17,7 +17,9 @@
 //! crate.
 
 mod channel_links;
+mod channel_senders;
 mod email_operators;
+mod entity_kinds;
 mod fixtures;
 mod oracle;
 mod tag_groups;

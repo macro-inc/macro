@@ -79,6 +79,23 @@ read it before changing behaviour.
   moves and image upgrades while the host's fixed guest updater runs.
   Repeated failed settlement probes past the deadline leave a recovery
   hold that a successful image upgrade clears.
+  The controller (`outbound/configured_fleet/runtime_update.rs`) reads the
+  updater's stdout as it streams: each `macro-agent-runtime-phase=` line
+  opens or closes a `computer.runtime_update.<phase>` span under
+  `computer.runtime_update.guest`, and the drain and restart starts reach
+  the operator as `RuntimeUpdateProgress`, which stamps `fenced_at` and
+  `restarted_at` under the lease. `ComputerService::agent_online` stamps
+  `back_online_at` and emits `computer.runtime_update.back_online`
+  (`unavailable_ms`, `offline_ms`); see the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+- `src/domain/runtime_release.rs`, port `ports/runtime_releases.rs`
+  (`RuntimeReleaseCatalog`: `list_versions`, `get`, `newest_in_major` by SemVer,
+  prereleases excluded) and
+  `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
+  runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
+  which the Teammate runtime release workflow writes. Malformed records are
+  skipped with a warning. Not wired into a service yet; bucket and region
+  are constructor arguments.
 
 ## Scope
 
@@ -90,6 +107,7 @@ read it before changing behaviour.
 ## Boundaries
 
 - Depends on: `firecracker_host_api`, `pinned_tls` (fleets),
+  `aws-sdk-s3` via `macro_aws_config` (the release catalog),
   `feature_flags` (rollout),
   `entity_access`, `macro_authorization`; with `outbound`, `harnesses` (its
   repository for Claude logins, never its tables).

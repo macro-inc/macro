@@ -23,7 +23,6 @@ import {
   withDefinitionOptions,
 } from '@property/utils/select-options';
 import { refreshCrmAssociatedSoupQueries } from '@queries/soup/crm-association';
-import { ownTouchStamp } from '@queries/soup/normalized-cache/own-touch';
 import { DeleteEntityPropertyDocument } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlCacheHost,
@@ -36,16 +35,9 @@ import { type Accessor, batch, createMemo } from 'solid-js';
 import { propertiesServiceClient } from '../../service-clients/service-properties/client';
 import type { EntityType } from '../../service-clients/service-properties/generated/schemas/entityType';
 import type { PropertyTargetEntityType } from '../../service-clients/service-properties/generated/schemas/propertyTargetEntityType';
-import type { SoupProperty } from '../../service-clients/service-storage/generated/schemas/soupProperty';
-import type { SoupPropertyValue } from '../../service-clients/service-storage/generated/schemas/soupPropertyValue';
 import { queryClient } from '../client';
-import {
-  bumpSoupEntityTouchedAt,
-  getSoupEntityById,
-  invalidateSoupEntity,
-  optimisticUpdateSoupEntity,
-  type SoupTransaction,
-} from '../soup/cache';
+import { bumpSoupEntityTouchedAt } from '../soup/cache';
+import type { SoupTransaction } from '../soup/normalized-cache/types';
 import { refreshPropertyQueries } from '../soup/property-queries';
 import { type MutationCallbacks, withCallbacks } from '../utils';
 import { useListPropertiesQuery } from './definitions';
@@ -259,97 +251,6 @@ function getPropertyDefinitionId(
     : property.id;
 }
 
-function optimisticUpdateSoupEntityProperties(
-  entityId: string,
-  updates: {
-    property: Property | PropertyDefinitionDomain;
-    value: SoupPropertyValue;
-  }[]
-): SoupTransaction | undefined {
-  const current = getSoupEntityById(entityId);
-  // GraphQL Soup rows live in the normalized cache, which carries its own
-  // optimistic write.
-  if (!current) return undefined;
-  // channel / foreign entity / channel thread rows are property-less; call
-  // records carry properties (tags) and are handled like documents.
-  if (
-    current.tag === 'channel' ||
-    current.tag === 'foreignEntity' ||
-    current.tag === 'channelThread' ||
-    current.tag === 'calendarEvent' ||
-    current.tag === 'harness' ||
-    current.tag === 'team' ||
-    !current.data.properties
-  ) {
-    return undefined;
-  }
-
-  const nextProperties = [...current.data.properties];
-  for (const { property, value } of updates) {
-    const propertyDefinitionId = getPropertyDefinitionId(property);
-    const index = nextProperties.findIndex(
-      (prop) => prop.definition.id === propertyDefinitionId
-    );
-    const existingProp = nextProperties[index];
-    const nextProp: SoupProperty = existingProp
-      ? {
-          ...existingProp,
-          definition: {
-            ...existingProp.definition,
-            // HACK (seamus): we need to change something other than value in
-            // order to get normy to update the cache. Changing
-            // definition.updated_at is INCORRECT, but it's currently harmless.
-            updated_at: new Date().toISOString(),
-          },
-          value,
-        }
-      : buildSoupProperty(property, value);
-
-    if (index === -1) nextProperties.push(nextProp);
-    else nextProperties[index] = nextProp;
-  }
-
-  return optimisticUpdateSoupEntity({
-    tag: current.tag,
-    data: {
-      ...current.data,
-      properties: nextProperties,
-    },
-    frecency_score: current.frecency_score,
-    // A property change is a PropertyChanged activity, i.e. a touch
-    // (own-touch.ts).
-    touched_at: ownTouchStamp(entityId),
-  });
-}
-
-function buildSoupProperty(
-  property: Property | PropertyDefinitionDomain,
-  value: SoupPropertyValue
-): SoupProperty {
-  const now = new Date().toISOString();
-  const instantiated = isInstantiatedProperty(property);
-  return {
-    id: instantiated ? property.propertyId : property.id,
-    definition: {
-      id: getPropertyDefinitionId(property),
-      display_name: property.displayName,
-      data_type: property.valueType,
-      is_metadata: instantiated
-        ? (property.isMetadata ?? false)
-        : property.isMetadata,
-      is_multi_select: property.isMultiSelect,
-      is_system: instantiated
-        ? (property.isSystemProperty ?? false)
-        : property.isSystem,
-      owner: property.owner,
-      specific_entity_type: property.specificEntityType ?? null,
-      created_at: now,
-      updated_at: now,
-    },
-    value,
-  };
-}
-
 type DeleteEntityPropertyParams = {
   entityPropertyId: string;
   entityType: EntityType;
@@ -388,7 +289,6 @@ export function useDeleteEntityPropertyMutation(
         onSuccess: (_data, variables) => {
           // The removed row may have been a Companies or Contacts value.
           fireAndForget(refreshCrmAssociatedSoupQueries(), 'entity-properties');
-          invalidateSoupEntity(variables.entityId);
           // Deletion carries an assignment ID, not its definition; refresh property-dependent lists.
           fireAndForget(refreshPropertyQueries(), 'entity-properties');
           return invalidatePropertiesForEntity(
@@ -476,9 +376,7 @@ export function useAddEntityPropertyMutation(
   };
 }
 
-type BulkUpdateEntityPropertyOptionsContext = {
-  soupTxn?: SoupTransaction;
-};
+type BulkUpdateEntityPropertyOptionsContext = unknown;
 
 type BulkUpdateEntityPropertyOptionsResult = {
   selections: EntityPropertyOptionSelection[];
@@ -486,12 +384,9 @@ type BulkUpdateEntityPropertyOptionsResult = {
 
 /**
  * Persists a complete multi-select selection across one or more properties in a
- * single transactional request, then reconciles the soup cache from the final
- * option ids the server returns (which may differ from the optimistic value if a
- * concurrent edit merged in). The optimistic soup update is atomic and rolls
- * back as a whole on failure. Commits for the same entity are serialized via a
- * mutation scope, so concurrent edits can't interleave and corrupt optimistic
- * state.
+ * single transactional request, then refreshes the property lists that the
+ * final option ids the server returns affect. Commits for the same entity are
+ * serialized via a mutation scope, so concurrent edits can't interleave.
  */
 export function useBulkUpdateEntityPropertyOptionsMutation(
   entityId: string,
@@ -521,48 +416,7 @@ export function useBulkUpdateEntityPropertyOptionsMutation(
       BulkUpdateEntityPropertyOptionsContext
     >(
       {
-        onMutate: (variables) => {
-          const soupTxn = optimisticUpdateSoupEntityProperties(
-            variables.entityId,
-            variables.properties.map((update) => ({
-              property: update.property,
-              value:
-                update.nextOptionIds.length > 0
-                  ? { type: 'SelectOption', value: update.nextOptionIds }
-                  : null,
-            }))
-          );
-          return { soupTxn };
-        },
         onSuccess: ({ selections }, variables) => {
-          const propertyByDefinitionId = new Map(
-            variables.properties.map((update) => [
-              getPropertyDefinitionId(update.property),
-              update.property,
-            ])
-          );
-          optimisticUpdateSoupEntityProperties(
-            variables.entityId,
-            selections.flatMap((selection) => {
-              const property = propertyByDefinitionId.get(
-                selection.propertyDefinitionId
-              );
-              if (!property) return [];
-              return [
-                {
-                  property,
-                  value:
-                    selection.optionIds.length > 0
-                      ? {
-                          type: 'SelectOption' as const,
-                          value: selection.optionIds,
-                        }
-                      : null,
-                },
-              ];
-            })
-          );
-          invalidateSoupEntity(variables.entityId);
           for (const selection of selections) {
             fireAndForget(
               refreshPropertyQueries(selection.propertyDefinitionId, {
@@ -577,9 +431,7 @@ export function useBulkUpdateEntityPropertyOptionsMutation(
             variables.entityId
           );
         },
-        onError: (error, variables, context) => {
-          context?.soupTxn?.rollback();
-          invalidateSoupEntity(variables.entityId);
+        onError: (error, variables) => {
           console.error('Failed to update tags', error);
           toast.failure(
             thrownResultErrorHasCode(error, 'FORBIDDEN')
@@ -695,7 +547,6 @@ function invalidatePropertySaveCaches(
     invalidatePropertiesForEntity(item.entityType, item.entityId),
     'entity-properties'
   );
-  invalidateSoupEntity(item.entityId);
   fireAndForget(
     refreshPropertyQueries(getPropertyDefinitionId(item.property)),
     'entity-properties'
@@ -733,7 +584,7 @@ function dependencyAccessCheck(variables: BulkSaveEntityPropertiesParams) {
     )
       continue;
     if (item.apiValues.valueType !== 'ENTITY') continue;
-    taskIds.add(item.entityId);
+    if (id === SYSTEM_PROPERTY_IDS.DEPENDS_ON) taskIds.add(item.entityId);
     const before = new Set(
       isInstantiatedProperty(item.property) &&
         item.property.valueType === 'ENTITY'
@@ -743,8 +594,10 @@ function dependencyAccessCheck(variables: BulkSaveEntityPropertiesParams) {
     const after = new Set(
       item.apiValues.refs?.map((reference) => reference.entity_id) ?? []
     );
-    for (const id of before) if (!after.has(id)) taskIds.add(id);
-    for (const id of after) if (!before.has(id)) taskIds.add(id);
+    if (id === SYSTEM_PROPERTY_IDS.BLOCKING) {
+      for (const taskId of before) if (!after.has(taskId)) taskIds.add(taskId);
+      for (const taskId of after) if (!before.has(taskId)) taskIds.add(taskId);
+    }
   }
   return taskIds.size
     ? { taskIds: [...taskIds], generation: cacheSessionGeneration.capture() }

@@ -18,6 +18,7 @@ type PropertyValuePillProps = Pick<
   class?: string;
   iconClass?: string;
   valueIcon?: JSX.Element;
+  valueText?: string;
   taskId?: string;
   variant?: ComponentProps<typeof Property.Pill>['variant'];
   size?: ComponentProps<typeof Property.Pill>['size'];
@@ -30,8 +31,11 @@ type PropertyValuePillProps = Pick<
   opensProject?: boolean;
   /** The editor the pill opens; `Property.SheetEditor` inside a touch sheet. */
   editor?: typeof Property.PopoverEditor;
-  /** Text shown with the date icon in place of the value, such as a range. */
-  valueText?: string;
+  /**
+   * A short muted word before the value, in place of the label, that tells
+   * two pills of one kind apart (Start and Due); the empty pill reads it alone.
+   */
+  prefix?: string;
 };
 
 /** Controlled property pill shared by task and project composers. */
@@ -103,6 +107,11 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
                         <Property.Icon property={property()} />
                       </Match>
                     </Switch>
+                    <Show when={props.prefix}>
+                      {(prefix) => (
+                        <span class="shrink-0 text-ink-muted">{prefix()}</span>
+                      )}
+                    </Show>
                   </Show>
                   <Property.Text
                     property={property()}
@@ -115,7 +124,11 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
                     fallback={
                       <Property.Empty
                         propertyDefinitionId={property().propertyDefinitionId}
-                        label={props.emptyLabel ?? property().displayName}
+                        label={
+                          props.prefix ??
+                          props.emptyLabel ??
+                          property().displayName
+                        }
                         iconClass={props.iconClass}
                       />
                     }

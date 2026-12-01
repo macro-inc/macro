@@ -12,10 +12,8 @@ import { hasLoginCookie } from '@core/util/cookies';
 import { fetchToken } from '@core/util/fetchWithToken';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
-import { platformFetch } from '@core/util/platformFetch';
 import { reloadForSupersededCache } from '@core/util/reloadForNewerBuild';
 import { timeResponseBody } from '@core/util/responseBodyTiming';
-import { ThrownResultError } from '@core/util/result';
 import {
   createMutationQueueTelemetry,
   type MutationQueueClearCause,
@@ -89,13 +87,7 @@ import {
   type Operation,
   type RequestPolicy,
 } from '@urql/core';
-import {
-  type DocumentNode,
-  getOperationAST,
-  parse,
-  print,
-  visit,
-} from 'graphql';
+import { getOperationAST, parse } from 'graphql';
 import {
   createClient as createGraphqlWsClient,
   type Client as GraphqlWsClient,
@@ -118,12 +110,18 @@ import {
   canReopenCache,
   createCacheRecovery,
 } from './cache-recovery';
+import { channelListWitnessExchange } from './channel-list-witnesses';
 import { channelMembershipReceiptExchange } from './channel-membership';
 import {
   initializeCrmCacheOwner,
   installCrmCacheHost,
 } from './crm-access-cache';
+import { driveFoldersNetworkExchange } from './drive-folders-network';
 import { emailCacheDeletionKeys } from './email-cache-deletions';
+import {
+  createEmailMailboxEffectsExchange,
+  emailMailboxEffectsExchange,
+} from './email-mailbox-effects-exchange';
 import { emailThreadSortTs } from './email-thread-sort';
 import type { SoupApiItem } from './generated/schemas/soupApiItem';
 import type { SoupCalendarEventSoupPropertiesField } from './generated/schemas/soupCalendarEventSoupPropertiesField';
@@ -134,11 +132,12 @@ import {
   type ChannelListItemFieldsFragment,
   type ChannelListNotificationFieldsFragment,
   type GraphqlEmailView,
+  type GroupedSoupInput as GraphqlGroupedSoupInput,
   type GraphqlNotificationChannelType,
-  type GroupedSoupInput,
   type GroupSoupQuery,
   GroupSoupDocument as GroupSoupQueryDocument,
   type GroupSoupQueryVariables,
+  type MailFolderSoupQuery,
   type SoupAgentSessionFieldsFragment,
   type SoupBackfillResult,
   type SoupInitialInput,
@@ -154,6 +153,11 @@ import { isActivityUpdatesSubscription } from './graphql-activity-updates';
 import { shouldRetryGraphqlMutation } from './graphql-mutation-retry';
 import { notificationReceiptExchange } from './graphql-notification-receipt';
 import {
+  type GraphqlTransportResponse,
+  sendGraphqlTransportRequest,
+  stripGraphqlSoupClientDirectives,
+} from './graphql-soup-transport';
+import {
   createGraphqlSoupSubscriptionsLifecycle,
   createGraphqlSoupWebSocketLiveness,
   createGraphqlSoupWebSocketUrlResolver,
@@ -165,183 +169,12 @@ import {
 import { mailCacheProfile } from './mail-cache-profile';
 import { createPresenceRequestCoalescer } from './presence-request-coalescer';
 
-export { emailThreadSortTs } from './email-thread-sort';
+export type GraphqlGroupedSoupPage = ReturnType<
+  typeof mapGraphqlGroupedSoupPage
+>;
 
 const dssHost = SERVER_HOSTS['document-storage-service'];
 const QUEUE_CLEAR_INSPECTION_TIMEOUT_MS = 1000;
-
-function mergeHeaders(...headers: Array<HeadersInit | undefined>): Headers {
-  const result = new Headers();
-  for (const source of headers) {
-    if (!source) continue;
-    new Headers(source).forEach((value, key) => result.set(key, value));
-  }
-  return result;
-}
-
-async function authorizedDssGraphqlFetch(
-  input: RequestInfo | URL,
-  init?: RequestInit
-): Promise<Response> {
-  const parent = Telemetry.captureContext();
-  if (ENABLE_BEARER_TOKEN_AUTH) {
-    const apiToken = await getMacroApiToken();
-    return await platformFetch(input, {
-      ...init,
-      headers: mergeHeaders(init?.headers, {
-        Authorization: `Bearer ${apiToken}`,
-      }),
-    });
-  }
-
-  const fetchWithCredentials = () =>
-    platformFetch(input, { ...init, credentials: 'include' });
-
-  let response = await fetchWithCredentials();
-  if (response.status !== 401) return response;
-
-  const tokenResult = await parent.run(() => fetchToken(init?.signal));
-  if (tokenResult.isErr()) {
-    if (init?.signal?.aborted)
-      throw (
-        init.signal.reason ?? new DOMException('Request aborted', 'AbortError')
-      );
-    if (tokenResult.error.some((error) => error.code === 'UNAUTHORIZED'))
-      return response;
-    // A stalled refresh is a retryable transport failure, not proof that the
-    // session expired. Do not turn it back into the original HTTP 401.
-    throw new ThrownResultError(tokenResult.error);
-  }
-
-  response = await fetchWithCredentials();
-  return response;
-}
-
-let soupProjectionServerSupported = true;
-
-/** Whether this session has confirmed that the server accepts projection fields. */
-export function graphqlSoupProjectionSupported(): boolean {
-  return soupProjectionServerSupported;
-}
-
-function stripGraphqlSoupClientDirectives(
-  document: DocumentNode
-): DocumentNode {
-  return visit(document, {
-    Directive(node) {
-      return node.name.value === 'cacheOnly' ? null : undefined;
-    },
-  });
-}
-
-/** Removes client-only directives from a document before network transport. */
-export function graphqlSoupTransportDocument(query: string): string {
-  return print(stripGraphqlSoupClientDirectives(parse(query)));
-}
-
-function graphqlSoupTransportRequest(
-  init: RequestInit | undefined
-): RequestInit | undefined {
-  if (typeof init?.body !== 'string') return init;
-  try {
-    const payload: unknown = JSON.parse(init.body);
-    if (
-      payload === null ||
-      typeof payload !== 'object' ||
-      !('query' in payload) ||
-      typeof payload.query !== 'string' ||
-      !payload.query.includes('@cacheOnly')
-    ) {
-      return init;
-    }
-    return {
-      ...init,
-      body: JSON.stringify({
-        ...payload,
-        query: graphqlSoupTransportDocument(payload.query),
-      }),
-    };
-  } catch {
-    return init;
-  }
-}
-
-/** Removes only the additive cache metadata field for a legacy-server retry. */
-export function legacySoupProjectionDocument(query: string): string {
-  return print(
-    visit(parse(query), {
-      Field(node) {
-        return node.name.value === 'cacheProjection' ? null : undefined;
-      },
-    })
-  );
-}
-
-function legacyProjectionRequest(
-  init: RequestInit | undefined
-): RequestInit | undefined {
-  if (typeof init?.body !== 'string') return;
-  try {
-    const payload: unknown = JSON.parse(init.body);
-    if (
-      payload === null ||
-      typeof payload !== 'object' ||
-      !('query' in payload) ||
-      typeof payload.query !== 'string' ||
-      !payload.query.includes('cacheProjection')
-    ) {
-      return;
-    }
-    return {
-      ...init,
-      body: JSON.stringify({
-        ...payload,
-        query: legacySoupProjectionDocument(payload.query),
-      }),
-    };
-  } catch {
-    return;
-  }
-}
-
-// Matches the JSON-encoded body, where the field's quotes are escaped.
-const LEGACY_PROJECTION_ERROR_TEXT =
-  /(?:Cannot query|Unknown) field \\?["']cacheProjection/;
-
-async function isLegacyProjectionValidationError(
-  response: Response
-): Promise<boolean> {
-  try {
-    // Every projection response passes through here and urql parses the body
-    // again, so only parse one whose text names the rejected field.
-    const text = await response.clone().text();
-    if (!LEGACY_PROJECTION_ERROR_TEXT.test(text)) return false;
-    const payload: unknown = JSON.parse(text);
-    if (
-      payload === null ||
-      typeof payload !== 'object' ||
-      !('errors' in payload)
-    ) {
-      return false;
-    }
-    const errors = payload.errors;
-    return (
-      Array.isArray(errors) &&
-      errors.some(
-        (error) =>
-          error !== null &&
-          typeof error === 'object' &&
-          'message' in error &&
-          typeof error.message === 'string' &&
-          /(?:Cannot query|Unknown) field ["']cacheProjection["']/.test(
-            error.message
-          )
-      )
-    );
-  } catch {
-    return false;
-  }
-}
 
 const presenceRequests = createPresenceRequestCoalescer();
 
@@ -424,84 +257,15 @@ async function sendDssGraphqlRequest(
   });
 }
 
-type GraphqlTransportResponse = {
-  response: Response;
-  /** `performance.now()` when the returned response's headers arrived. */
-  headersAt: number;
-};
-
-async function sendGraphqlTransportRequest(
-  span: Span,
-  input: RequestInfo | URL,
-  init: RequestInit | undefined
-): Promise<GraphqlTransportResponse> {
-  const started = performance.now();
-  try {
-    const traceHeaders: Record<string, string> = {};
-    span.injectTraceHeaders(traceHeaders);
-    const requestInit = graphqlSoupTransportRequest(init);
-    const mail = await mailCacheProfile();
-    span.setAttr('mail.cache_profile', mail.profile);
-    span.setAttr('mail.cache_profile_outcome', mail.outcome);
-    // Links this request, and a queued mutation attempt above it, to the
-    // server's request and `graphql.execute` spans.
-    const transportInit: RequestInit = {
-      ...requestInit,
-      headers: mergeHeaders(requestInit?.headers, traceHeaders, {
-        'x-macro-mail-cache-profile': mail.profile,
-      }),
-    };
-    span.event('request_dispatch');
-    const response = await span.run(() =>
-      authorizedDssGraphqlFetch(input, transportInit)
-    );
-    const headersAt = performance.now();
-    span.setAttr('graphql.response_headers_ms', headersAt - started);
-    span.setAttr('http.response.status_code', response.status);
-    span.event('response_headers');
-    if (
-      typeof transportInit?.body !== 'string' ||
-      !transportInit.body.includes('cacheProjection')
-    ) {
-      return { response, headersAt };
-    }
-
-    // This includes body delivery and the text scan, not just validation CPU.
-    const inspectStarted = performance.now();
-    const legacy = await isLegacyProjectionValidationError(response);
-    span.setAttr(
-      'graphql.response_inspection_ms',
-      performance.now() - inspectStarted
-    );
-    span.event('response_inspected');
-    const legacyInit = legacy
-      ? legacyProjectionRequest(transportInit)
-      : undefined;
-    span.setAttr('graphql.legacy_retry', legacyInit !== undefined);
-    if (legacyInit === undefined) return { response, headersAt };
-
-    // A mixed deployment remains network-correct: retry without the additive
-    // metadata field and suppress v2 local authority for this session. Backfill
-    // still refuses to checkpoint missing required Document supplements.
-    soupProjectionServerSupported = false;
-    const retried = await span.run(() =>
-      authorizedDssGraphqlFetch(input, legacyInit)
-    );
-    return { response: retried, headersAt: performance.now() };
-  } catch (error) {
-    // Transport errors may contain query URLs; record a category only.
-    span.setAttr('graphql.transport_failed', true);
-    throw error;
-  }
-}
-
 const graphqlSoupClient = createClient({
   url: `${dssHost}/items/soup/graphql`,
   exchanges: [
     cacheSessionExchange,
     captureTraceParentExchange,
     networkRevalidationExchange(),
+    emailMailboxEffectsExchange,
     traceParentExchange,
+    driveFoldersNetworkExchange,
     fetchExchange,
   ],
   fetch: dssGraphqlFetch,
@@ -517,7 +281,35 @@ export function getGraphqlSoupNetworkClient(): Client {
   return graphqlSoupClient;
 }
 
+// The subscriptions of the cached client: the only ones that write the cache.
+const [cacheUpdates, setCacheUpdates] = createSignal<
+  ReturnType<typeof createGraphqlSoupSubscriptionsLifecycle> | undefined
+>();
+
+/**
+ * Since when, in epoch milliseconds, Soup updates have reached this page's
+ * cache without a break: its websocket stayed open and the subscriptions
+ * that write the cache stayed attached. Undefined while they do not (no
+ * cache, a socket not yet connected or closed, a subscription that ended,
+ * a cache that takes no updates). A record the cache read before then may
+ * miss a removal published meanwhile.
+ */
+export function graphqlSoupCacheUpdatesLiveSince(): number | undefined {
+  return cacheUpdates()?.updatesLiveSince();
+}
+
 const reconnectListeners = new Set<() => void>();
+type SoupUpdateConnection = () => boolean;
+let captureCachedSoupConnection:
+  | (() => SoupUpdateConnection | undefined)
+  | undefined;
+
+/** Test whether the same cache-backed Soup subscription stayed connected through a write. */
+export function captureGraphqlSoupUpdateConnection():
+  | SoupUpdateConnection
+  | undefined {
+  return captureCachedSoupConnection?.();
+}
 
 /**
  * Hear every reconnect of the Soup GraphQL websocket after its first
@@ -545,7 +337,10 @@ function notifyReconnected(): void {
 }
 
 function createGraphqlSoupWebSocketClient(
-  onConnected: () => void,
+  subscriptions: Pick<
+    ReturnType<typeof createGraphqlSoupSubscriptionsLifecycle>,
+    'socketConnected' | 'socketClosed'
+  >,
   onState: (state: MutationQueueEnvironment['websocket']) => void = () =>
     undefined
 ): GraphqlWsClient {
@@ -579,12 +374,13 @@ function createGraphqlSoupWebSocketClient(
       closed: () => {
         liveness.closed();
         onState('disconnected');
+        subscriptions.socketClosed();
       },
       pong: liveness.pong,
       connected: (socket) => {
         liveness.connected(socket);
         onState('connected');
-        onConnected();
+        subscriptions.socketConnected();
         connections += 1;
         if (connections === 1) return;
         notifyReconnected();
@@ -612,7 +408,7 @@ function getUncachedRealtimeClient(): Client {
     suspendOnPagehide: !isTauri(),
   });
   const websocketClient = createGraphqlSoupWebSocketClient(
-    subscriptionsLifecycle.connected
+    subscriptionsLifecycle
   );
   const client = createClient({
     url: `${dssHost}/items/soup/graphql`,
@@ -627,7 +423,9 @@ function getUncachedRealtimeClient(): Client {
         websocketClient,
         stripGraphqlSoupClientDirectives
       ),
+      emailMailboxEffectsExchange,
       traceParentExchange,
+      driveFoldersNetworkExchange,
       fetchExchange,
     ],
     fetch: dssGraphqlFetch,
@@ -825,6 +623,7 @@ export function graphqlCacheEnabled(): boolean {
 }
 
 let cachedClient: Client | undefined;
+const channelPushReceivers = new WeakMap<Client, () => boolean>();
 let cachedCacheHost: CacheHost | undefined;
 let cachedCacheCleanup: (() => void) | undefined;
 let browserCacheClientActivated = false;
@@ -968,6 +767,11 @@ export async function initializeGraphqlSoupCache(): Promise<void> {
 export const hasGraphqlCacheHost = (): boolean =>
   graphqlCacheEnabled() && getGraphqlCacheHost() !== undefined;
 
+/** Whether this client's channel list can consume changes through the browser cache. */
+export function channelListPushesAvailable(client: Client): boolean {
+  return channelPushReceivers.get(client)?.() ?? false;
+}
+
 /**
  * Resolves the urql client, lazily assembling the cached client on first
  * use. The cache scope is an anonymous client uuid — no identity lookup is
@@ -1040,6 +844,7 @@ export function getGraphqlSoupClient(): Client {
     const subscriptionsLifecycle = createGraphqlSoupSubscriptionsLifecycle({
       suspendOnPagehide: !native,
     });
+    setCacheUpdates(subscriptionsLifecycle);
     const lifetime = new AbortController();
     /** Whether the host still served this page's client once they could start. */
     const startSubscriptions = async (target: CacheHost): Promise<boolean> => {
@@ -1081,6 +886,8 @@ export function getGraphqlSoupClient(): Client {
       // Unsubscribing emits urql teardown operations; keep the cache host
       // available until those best-effort registration removals are issued.
       subscriptionsLifecycle.dispose();
+      if (untrack(cacheUpdates) === subscriptionsLifecycle)
+        setCacheUpdates(undefined);
       lifetime.abort();
       // Retires the host: operations still running on this client, and any
       // caller that captured the host, fall back to the network from here.
@@ -1169,12 +976,36 @@ export function getGraphqlSoupClient(): Client {
         );
       host = createHost(true);
       let websocketState: MutationQueueEnvironment['websocket'] = 'none';
+      let socketConnection: object | undefined;
       const graphqlWsClient = createGraphqlSoupWebSocketClient(
-        subscriptionsLifecycle.connected,
+        subscriptionsLifecycle,
         (state) => {
           websocketState = state;
+          socketConnection = state === 'connected' ? {} : undefined;
         }
       );
+      captureCachedSoupConnection = () => {
+        const connection = socketConnection;
+        const subscription = subscriptionsLifecycle.soupSubscription();
+        // Updates must already reach the cache when the write starts and
+        // keep reaching it: a subscription the server may not have
+        // registered yet, or one whose update the cache failed to take,
+        // can miss the write's push.
+        const liveSince = subscriptionsLifecycle.updatesLiveSince();
+        if (
+          !connection ||
+          !subscription ||
+          liveSince === undefined ||
+          liveSince > Date.now() ||
+          lifetime.signal.aborted
+        )
+          return undefined;
+        return () =>
+          !lifetime.signal.aborted &&
+          socketConnection === connection &&
+          subscriptionsLifecycle.soupSubscription() === subscription &&
+          subscriptionsLifecycle.updatesLiveSince() === liveSince;
+      };
       websocketClient = graphqlWsClient;
       const mutationQueueTelemetry = createMutationQueueTelemetry({
         environment: () => ({
@@ -1235,18 +1066,28 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
+          ...(native ? [] : [channelListWitnessExchange]),
           notificationReceiptExchange(publishNotificationPatch),
           channelMembershipReceiptExchange(),
           sessionSubscriptionExchange(
             graphqlWsClient,
             stripGraphqlSoupClientDirectives
           ),
+          createEmailMailboxEffectsExchange(host, refetchMissed),
           traceParentExchange,
+          driveFoldersNetworkExchange,
           fetchExchange,
         ],
         fetch: (input, init) => dssGraphqlFetch(input, init, host),
       });
       // Publish both resources before observing the owner's baseline.
+      if (!native)
+        channelPushReceivers.set(
+          client,
+          () =>
+            websocketState === 'connected' &&
+            subscriptionsLifecycle.receivesSoupUpdates()
+        );
       cachedClient = client;
       cachedCacheHost = host;
       // A replacement stays blocked until its persisted queue is readable.
@@ -1291,20 +1132,12 @@ export const getEntityGraphqlClient = getGraphqlSoupClient;
 
 export type GraphqlSoupInput = SoupInput;
 export type GraphqlSoupInitialInput = SoupInitialInput;
-export type GraphqlGroupedSoupInput = GroupedSoupInput;
-
-export type GraphqlGroupedSoupPage = {
-  items: Record<string, SoupApiItem>;
-  groups: Array<{
-    key: string;
-    totalCount: number;
-    nextCursor: string | null;
-    itemIds: string[];
-  }>;
-};
 
 export type GraphqlSoupItem =
   | SoupQuery['user']['soup']['items'][number]
+  | (MailFolderSoupQuery['user']['soup']['items'][number] & {
+      notifications?: never;
+    })
   | (ChannelListItemFieldsFragment & { notifications?: never })
   | (SoupItemPreviewFieldsFragment & { notifications?: never });
 type GraphqlSoupEntity = GraphqlSoupItem;
@@ -1896,6 +1729,7 @@ function mapGraphqlNotificationMetadata(
             // A reason this build doesn't know still reads as a sharing change.
             reason: match(metadata.crmEmailSharingChangedReason)
               .with('COMPANIES_MERGED', () => 'companies_merged' as const)
+              .with('CONTACTS_MERGED', () => 'contacts_merged' as const)
               .exhaustive(() => 'companies_merged' as const),
           },
         }) satisfies NotifEventMember<'crm_email_sharing_changed'>
@@ -2880,9 +2714,7 @@ export function mapGraphqlSoupPage(data: GraphqlSoupPageData): SoupPage {
 }
 
 /** Maps grouped GraphQL bins to the normalized item pool used by Soup views. */
-export function mapGraphqlGroupedSoupPage(
-  data: GroupSoupQuery
-): GraphqlGroupedSoupPage {
+export function mapGraphqlGroupedSoupPage(data: GroupSoupQuery) {
   const items: Record<string, SoupApiItem> = {};
   const groups = data.user.groupSoup.bins.map((bin) => {
     const itemIds = bin.items.flatMap((item) => {

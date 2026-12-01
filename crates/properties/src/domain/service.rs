@@ -106,6 +106,15 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
 
+    /// Update a viewable blocker after authorizing Edit on each changed blocked task.
+    /// Other property setters retain their Edit-only primary capability.
+    fn set_task_blocking_with_effects(
+        &self,
+        access: &ViewReceipt,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
+
     /// Append the project's agent assignees to a newly added task, preserving
     /// existing assignees and concurrent edits. Both capabilities must belong
     /// to the same actor. Publishes assignment changes with the task's attribution.

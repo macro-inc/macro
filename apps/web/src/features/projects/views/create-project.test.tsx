@@ -1,10 +1,10 @@
 import { Dialog } from '@app/components/ui/components/Dialog';
 import { focusPopoverInput } from '@components/app/split-layout/utils/focusPopoverInput';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { StartDueEditorProps } from '@property/editors/popover/StartDueEditor';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
-import { formatStartDue } from '@property/utils/start-due';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { type ComponentProps, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -47,9 +47,11 @@ vi.mock('@property/component/PropertyValuePill', () => ({
           })
         }
       >
-        Set due date
+        Set {props.property.displayName.toLowerCase()}
       </button>
-      <output aria-label="Pill text">{props.valueText}</output>
+      <output aria-label={`${props.property.displayName} word`}>
+        {props.prefix}
+      </output>
       <Show when={props.editor}>
         {(editor) => <Dynamic component={editor()} />}
       </Show>
@@ -60,17 +62,23 @@ vi.mock('@property/editors/popover/PopoverEditor', () => ({
   PopoverEditor: () => null,
 }));
 vi.mock('@property/editors/popover/StartDueEditor', () => ({
-  StartDueEditor: (props: StartDueEditorProps) => (
+  StartDueDateEditor: (props: StartDueEditorProps) => (
     <button
       type="button"
-      onClick={() =>
-        props.saveOther(props.other(), {
-          valueType: 'DATE',
-          value: new Date('2026-09-21T00:00:00Z'),
-        })
-      }
+      onClick={() => {
+        const other = props.other();
+        if (other) {
+          fireAndForget(
+            props.saveOther(other, {
+              valueType: 'DATE',
+              value: new Date('2026-09-21T00:00:00Z'),
+            }),
+            'test'
+          );
+        }
+      }}
     >
-      Set start date
+      Move the other date from the {props.field} picker
     </button>
   ),
 }));
@@ -255,7 +263,7 @@ const systemDueDate: Property = {
   propertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE,
 };
 
-it('drafts a start from the due date pill and creates the project with both dates', () => {
+it("shows a Start pill before the Due pill, each opening its own date's picker", () => {
   const { service } = setup(commands(), undefined, false, {
     properties: [systemDueDate],
     startDatesEnabled: true,
@@ -263,14 +271,24 @@ it('drafts a start from the due date pill and creates the project with both date
   fireEvent.input(screen.getByRole('textbox', { name: 'Project name' }), {
     target: { value: 'Launch' },
   });
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Set / })
+      .map((button) => button.textContent)
+  ).toEqual(['Set start date', 'Set due date']);
+  expect(screen.getByLabelText('Start Date word').textContent).toBe('Start');
+  expect(screen.getByLabelText('Due date word').textContent).toBe('Due');
+
   fireEvent.click(screen.getByRole('button', { name: 'Set due date' }));
-  expect(screen.getByLabelText('Pill text').textContent).toBe('');
-  fireEvent.click(screen.getByRole('button', { name: 'Set start date' }));
-  const start = new Date('2026-09-21T00:00:00Z');
-  expect(screen.getByLabelText('Pill text').textContent).toBe(
-    formatStartDue({ start, due: dueValue.value })
+  // A rule between the dates moves the start from the due date's picker.
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Move the other date from the due picker',
+    })
   );
   fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
+
+  const start = new Date('2026-09-21T00:00:00Z');
   expect(service.create).toHaveBeenCalledWith(
     expect.objectContaining({
       properties: [
@@ -284,13 +302,68 @@ it('drafts a start from the due date pill and creates the project with both date
       ],
     })
   );
+  expect(
+    screen.getByRole('button', {
+      name: 'Move the other date from the start picker',
+    })
+  ).toBeTruthy();
 });
 
-it('keeps the plain due date pill while start dates are off', () => {
+it('keeps the one plain due date pill while start dates are off', () => {
   setup(commands(), undefined, false, { properties: [systemDueDate] });
-  fireEvent.click(screen.getByRole('button', { name: 'Set due date' }));
-  expect(screen.queryByRole('button', { name: 'Set start date' })).toBeNull();
-  expect(screen.getByLabelText('Pill text').textContent).toBe('');
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Set / })
+      .map((button) => button.textContent)
+  ).toEqual(['Set due date']);
+  expect(screen.getByLabelText('Due date word').textContent).toBe('');
+  expect(
+    screen.queryByRole('button', { name: /^Move the other date/ })
+  ).toBeNull();
+});
+
+it('shows a value the draft starts with that has no pill of its own, and creates with it', () => {
+  const companies: Property = {
+    propertyId: 'pending:companies',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    valueType: 'ENTITY',
+    specificEntityType: 'COMPANY',
+    value: null,
+    isMultiSelect: true,
+    owner: { scope: 'system' },
+    createdAt: '',
+    updatedAt: '',
+  };
+  const acme = {
+    valueType: 'ENTITY' as const,
+    refs: [{ entity_id: 'acme', entity_type: 'COMPANY' as const }],
+  };
+  const { service } = setup(
+    commands(),
+    {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: [{ property: companies, value: acme }],
+    },
+    false,
+    { properties: [systemDueDate] }
+  );
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Set / })
+      .map((button) => button.textContent)
+  ).toEqual(['Set due date', 'Set companies']);
+  fireEvent.input(screen.getByRole('textbox', { name: 'Project name' }), {
+    target: { value: 'Launch' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
+  expect(service.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      properties: [{ property: companies, value: acme }],
+    })
+  );
 });
 
 it('shows a reopened creation failure and resubmits the same draft', () => {
@@ -402,4 +475,53 @@ it('keeps the project name focused after the popover applies initial focus', asy
   expect(document.activeElement).toBe(
     screen.getByRole('textbox', { name: 'Project name' })
   );
+});
+
+it('keeps the record a project starts from through Clear Draft', () => {
+  const companies: Property = {
+    propertyId: 'pending:companies',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    valueType: 'ENTITY',
+    specificEntityType: 'COMPANY',
+    value: null,
+    isMultiSelect: true,
+    owner: { scope: 'system' },
+    createdAt: '',
+    updatedAt: '',
+  };
+  const linked = [
+    {
+      property: companies,
+      value: {
+        valueType: 'ENTITY' as const,
+        refs: [{ entity_id: 'acme', entity_type: 'COMPANY' as const }],
+      },
+    },
+  ];
+  setup(
+    commands(),
+    {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: linked,
+      preset: linked,
+    },
+    false,
+    { properties: [systemDueDate] }
+  );
+  const clearDraft = () =>
+    screen.queryByRole('button', { name: 'Clear Draft' });
+  expect(clearDraft()).toBeNull();
+
+  const name = screen.getByRole('textbox', {
+    name: 'Project name',
+  }) as HTMLInputElement;
+  fireEvent.input(name, { target: { value: 'Launch' } });
+  fireEvent.click(clearDraft() as HTMLElement);
+
+  expect(name.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Set companies' })).toBeTruthy();
+  expect(clearDraft()).toBeNull();
 });

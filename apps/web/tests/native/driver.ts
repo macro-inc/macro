@@ -188,6 +188,33 @@ export async function expectAccountInitials(
   }
 }
 
+/** Settings > Account's editable first and last name, once both are shown. */
+export async function expectAccountName(
+  browser: Browser,
+  expected: { first: string; last: string }
+) {
+  const first = browser.$('input[placeholder="Enter First Name"]');
+  const last = browser.$('input[placeholder="Enter Last Name"]');
+  await first.waitForDisplayed({ timeout: 30_000 });
+  let shown = { first: '', last: '' };
+  try {
+    await browser.waitUntil(
+      async () => {
+        shown = {
+          first: await first.getValue(),
+          last: await last.getValue(),
+        };
+        return shown.first === expected.first && shown.last === expected.last;
+      },
+      { timeout: 30_000 }
+    );
+  } catch {
+    throw new Error(
+      `Account name: expected ${JSON.stringify(expected)}, got ${JSON.stringify(shown)}`
+    );
+  }
+}
+
 /**
  * The controls that the pane cuts off in the header holding the `search`
  * button or field (its aria-label, placeholder or label), and the other

@@ -55,13 +55,26 @@ function retriesServerFault(
 
 /**
  * Retry transport failures. Application errors release the queue head, except
- * draft server faults and task dependency contention, retried twice in a row.
+ * draft server faults, task dependency contention, and appearance schema rollout.
  */
 export function shouldRetryGraphqlMutation(
   error: CombinedError,
   mutation?: QueuedMutation
 ): boolean {
   const refused = error.graphQLErrors.length > 0;
+  if (
+    refused &&
+    mutation?.operationName === 'SetEntityAppearance' &&
+    error.graphQLErrors.every(
+      (entry) =>
+        !entry.path?.length &&
+        (entry.message === 'Unknown type "SetEntityAppearanceInput"' ||
+          entry.message.startsWith(
+            'Unknown field "setEntityAppearance" on type "CompleteMutationRoot".'
+          ))
+    )
+  )
+    return true;
   if (refused && mutation && retriesServerFault(error, mutation)) return true;
 
   // Any other failure ends the write's run of server faults.

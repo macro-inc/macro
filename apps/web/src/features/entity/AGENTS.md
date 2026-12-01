@@ -13,6 +13,16 @@ when adding context; movement targets own any selection clearing.
 ## Property display
 
 Convert Soup definition labels with the canonical `propertyDisplayName` mapping in `features/property/utils/transforms.ts`; keep wire names and IDs unchanged.
+## Folder writes
+
+Use `moveEntity` or the bounded `moveEntities` and `duplicateEntities` requests
+for folder actions. Their effects update maintained Soup lists and supply the
+folders for the mounted Drive catalog. A folder copy sends one root per request,
+with at most 100 descendants. Pure Soup moves can enter the durable queue.
+Mixed moves stay online-only, including when connectivity drops between
+chunks, because database and form moves have no Soup prediction. Copy waits
+in the current tab for the server to assign an ID. Database duplication uses
+the database route.
 
 ## Checks
 

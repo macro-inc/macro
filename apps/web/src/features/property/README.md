@@ -23,7 +23,7 @@ side-panel collections own their refresh (below).
 
 Task **Blocked by** (the wire definition remains Depends On) and **Blocking** use the existing multi-task entity editor in both directions. Saves use `setTaskProperty`, whose normalized dependency records update reciprocal assignments and Blocked state in one optimistic layer. `views/task-dependency-pills.tsx` supplies title and panel pills; only the dependency picker switches to a sheet on phones. Primary-task access permits aggregate Blocked state and opaque relationship IDs, not individual completion/deletion facts for inaccessible blockers. Keep optimistic unblocking conservative when unreadable prerequisites prevent proving the result. The shared cache owns rollback; never maintain a second relationship cache in a component.
 
-Dependency save denials do not filter or disable picker options: visible does not mean editable, because inverse writes require Edit on added and removed endpoints. Rejecting a save rolls back the shared cache layer and Root’s pending pick. Error feedback resolves a view-only task’s name through a fresh, generation-fenced exact-ID read; hidden or unavailable names stay generic. Cycle feedback explains that the tasks would block each other. Close the picker before awaiting settlement so an older save cannot close a reopened picker.
+Dependency writes require Edit on the blocked task and View on the blocker. Blocked by lists viewable prerequisites; Blocking lists only freshly authorized editable dependents and remains editable on a view-only primary blocker without enabling other property editors. `queries/task-dependency-edit-access.ts` reads the open picker's current window in serial exact-ID batches of at most 32 and discards stale account/generation answers. Retain inaccessible unchanged selections. Rejecting a save rolls back the shared cache layer and Root’s pending pick. Name only an Edit-required endpoint through a fresh authorized read; hidden or unavailable names stay generic. Cycle feedback explains that the tasks would block each other. Close the picker before awaiting settlement so an older save cannot close a reopened picker.
 
 Dependency pills and status badges reuse `extractors/PropertyTooltip.tsx` and its core property layout. Blocked by cards list only blockers; Blocking cards list only proven open dependents. Empty cards stay closed. Badge reads activate at the shared card’s delayed open intent, not pointer entry. Task-reference content shares `component/TaskReference.tsx`: whole-row buttons open authorized tasks through `usePropertyEntityLink` and `useSplitNavigationHandler`, including Shift-click splits; hidden members stay unnamed locks without preview acquisition. Keep the sized status root outside hover wrappers, let the badge paint beyond its slot, and preserve the existing menu surface and multi-value header/divider. Constrain pills and every wrapper to their host width and truncate single-task titles.
 
@@ -236,7 +236,8 @@ property with that name already exists" or "Duplicate values not allowed".
 ## Assignee selection
 
 The system Assignees property uses the existing selected-first ordering at opening
-with available agents and the current team roster. Row positions stay stable while
+with the viewer, available agents and the current team roster. The viewer is listed
+once, also without a team, whose roster is empty. Row positions stay stable while
 selecting. Search uses these options without contact discovery; preserve the
 existing Add/Change property and command-menu search placeholders.
 Initially selected outsiders remain visible and removable, including references
@@ -263,6 +264,17 @@ must cancel composition without dismissing the popover.
 Its list is uncapped for kinds without an explicit pool (every channel, say), so
 it virtualizes and mounts only the rows in view (`PropertyEntityRow`). Browser
 tests reach a row further down with `browser-test/entity-list.ts`.
+
+A picker given `config.creation` (`EntityCreation` in `editors/selectors/types.ts`)
+ends with a create row below its scroller (`EntityCreationRow`), last in keyboard
+order: the creation's own label with nothing typed, which closes the picker and
+opens a composer, and its named label for a typed name no listed entity has,
+offered only once that search has answered. A named create keeps the picker open
+until it resolves, then selects the entity like a listed one. `EntityEditor`
+supplies one only for the system Project property, from
+`features/projects/project-property-creation.ts`; the composer dialog belongs to
+the editor's owner, which outlives each opening, and its project saves through
+`Property.Root`.
 
 ## References kept across updates
 
@@ -349,6 +361,33 @@ The empty dedicated Tags section shows one compact, tag-icon Add tags outline bu
 without a separate message, card, title, or description. The existing tag picker
 handles the action; read-only sections show “No tags added yet” instead.
 Inline Tags property rows retain their compact treatment.
+
+## Side-panel placeholder rows
+
+`EntityPropertiesSection` lists `defaultProperties` placeholders (`pending:`
+ids) for definitions the item doesn't carry yet; a fetched row of the same
+definition replaces its placeholder, and the first save upserts the real row.
+A task's panel (`block-md/component/sidepanel/markdown-panel-rows.ts`)
+passes Project, Start Date with start dates on, and Companies and Contacts
+for people who can use CRM (`useCanUseCrm`, the gate of the task composer's
+Customer / Contact pill); a project's panel (`projects/views/shared/project-workspace-layout.tsx`)
+adds the same Companies and Contacts rows (`crm/crm-record-properties.ts`). For
+everyone else the task, project, plain document and file panels pass the two
+definitions as `hidePropertyDefinitionIds`, which drops fetched rows too, so a
+value set by someone who can use CRM never shows as an unknown record. A placeholder offers
+no remove action until it holds a value; removing the set row brings the
+placeholder back, and a default row whose last value was removed is that
+placeholder again, with nothing to remove on desktop or touch. A Companies or
+Contacts row emptied that way also offers no pin, as its placeholder can't be
+pinned, unless it is pinned (`unpinnablePlaceholder` on `PropertyRowActions`). Companies and
+Contacts placeholders are collection rows, ranked first among them so a row
+doesn't move when it is set, and are never pinned by default.
+`addPropertyHiddenDefinitionIds` keeps definitions the panel always shows out of
+its Add property (through `openPropertyEditor`'s `hiddenDefinitionIds`). The
+task panel passes its placeholder list, so a task showing Companies and Contacts
+doesn't offer them there, as no selector offers Project or Start Date. The
+create dialog still names such a property for a look-alike name, without its
+**Use …** button (`hiddenBuiltInIds`).
 
 ## Side-panel row actions
 

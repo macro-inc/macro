@@ -5,13 +5,14 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{BotAccessScope, EditAccessLevel};
+use entity_access::domain::models::{BotAccessScope, EditAccessLevel, ViewAccessLevel};
 use entity_access::domain::ports::EntityAccessService;
 use models_properties::EntityType;
 use models_properties::api::requests::SetPropertyValue;
 use models_properties::shared::{DateRange, EndsBeforeStart, EntityReference};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
 use super::PropertiesToolContext;
@@ -62,6 +63,7 @@ Tasks always have these system properties (use these property_definition_id valu
 - Parent Task (00000001-0000-0000-0000-000000000005): entity, single. Use entity_ref with entity_type='task'.
 - Subtasks (00000001-0000-0000-0000-000000000006): entity, multi. Use entity_refs with entity_type='task'.
 - Story Points (00000001-0000-0000-0000-000000000009): number, single. Use number_value.
+- Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use entity_refs with entity_type='task'. A link requires edit access to the blocked task and view access to the blocker; only added and removed endpoints are checked. Links grant no access.
 - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
 
 A task can belong to one project:
@@ -278,6 +280,44 @@ where
                 description: "You do not have edit access to this entity".to_string(),
                 internal_error: e.into(),
             })?;
+        if self.property_definition_id == SystemPropertyKey::BLOCKING_UUID
+            && self
+                .add_option_ids
+                .as_deref()
+                .unwrap_or_default()
+                .is_empty()
+            && self
+                .remove_option_ids
+                .as_deref()
+                .unwrap_or_default()
+                .is_empty()
+        {
+            let access = service_context
+                .entity_access_service
+                .generate_bot_entity_access_receipt::<ViewAccessLevel>(
+                    service_context.actor,
+                    BotAccessScope::user(request_context.user_id.clone()),
+                    &entity_id,
+                    entity_type,
+                )
+                .await
+                .map_err(|error| ToolCallError {
+                    description: "You do not have view access to this task".to_string(),
+                    internal_error: error.into(),
+                })?;
+            service_context
+                .service
+                .set_task_blocking_with_effects(&access, set_value, None)
+                .await
+                .map_err(|error| ToolCallError {
+                    description: format!("Failed to set property: {error}"),
+                    internal_error: error.into(),
+                })?;
+            return Ok(SetEntityPropertyResponse {
+                success: true,
+                message: "Property updated successfully.".to_string(),
+            });
+        }
         // Prove the requesting user can edit the entity before writing anything.
         let entity_access_receipt = service_context
             .entity_access_service

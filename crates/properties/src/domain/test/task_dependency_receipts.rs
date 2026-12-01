@@ -7,9 +7,10 @@ use models_properties::shared::EntityReference;
 async fn dependency_response_and_event_use_the_committed_primary_value() {
     let task_id = Uuid::from_u128(0xabcdef);
     let blocker = Uuid::from_u128(0xfedcba);
-    for definition_id in [
-        SystemPropertyKey::DEPENDS_ON_UUID,
-        SystemPropertyKey::BLOCKING_UUID,
+    for (definition_id, view_only) in [
+        (SystemPropertyKey::DEPENDS_ON_UUID, false),
+        (SystemPropertyKey::BLOCKING_UUID, false),
+        (SystemPropertyKey::BLOCKING_UUID, true),
     ] {
         let mut repo = MockPropertiesRepo::new();
         expect_task_storage(&mut repo, task_id);
@@ -52,20 +53,38 @@ async fn dependency_response_and_event_use_the_committed_primary_value() {
             });
         let broker = RecordingEventBroker::default();
         let service = service_with_event_broker(repo, broker.clone());
-        let result = service
-            .set_entity_property_with_effects(
-                &edit_receipt(&task_id.to_string(), EntityType::Task),
-                definition_id,
-                Some(SetPropertyValue::MultiEntityReference {
-                    references: vec![
-                        EntityReference::new(blocker.to_string().to_uppercase(), EntityType::Task),
-                        EntityReference::new(blocker.to_string(), EntityType::Task),
-                    ],
-                }),
-                None,
+        let value = Some(SetPropertyValue::MultiEntityReference {
+            references: vec![
+                EntityReference::new(blocker.to_string().to_uppercase(), EntityType::Task),
+                EntityReference::new(blocker.to_string(), EntityType::Task),
+            ],
+        });
+        let result = if view_only {
+            let access = ViewReceipt::try_new_authenticated_user(
+                caller_user_id(),
+                Entity {
+                    entity_id: task_id.to_string(),
+                    entity_type: AccessEntityType::Document,
+                },
+                EntityPermission::AccessLevel {
+                    access_level: AccessLevel::View,
+                },
             )
-            .await
             .unwrap();
+            service
+                .set_task_blocking_with_effects(&access, value, None)
+                .await
+        } else {
+            service
+                .set_entity_property_with_effects(
+                    &edit_receipt(&task_id.to_string(), EntityType::Task),
+                    definition_id,
+                    value,
+                    None,
+                )
+                .await
+        }
+        .unwrap();
         assert_eq!(result.property.value, canonical);
         let published = only_published_property_event(&broker);
         assert_eq!(

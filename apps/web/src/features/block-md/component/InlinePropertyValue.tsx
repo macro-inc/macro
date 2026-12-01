@@ -32,13 +32,9 @@ type InlinePropertyValueProps = {
   canManage?: boolean;
   /** The editor the pill opens; see `PropertyValuePill`. */
   editor?: ComponentProps<typeof PropertyValuePill>['editor'];
-  /** Text shown in place of the value; see `PropertyValuePill`. */
+  /** A muted word before the value; see `PropertyValuePill`. */
+  prefix?: string;
   valueText?: string;
-  /**
-   * Unlink for a pill that shows more than `property`, such as the dates pill:
-   * when it is offered and what it clears, in place of clearing `property`.
-   */
-  unlink?: { available: () => boolean; clear: () => Promise<unknown> };
 };
 
 /**
@@ -78,7 +74,6 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
     props.canManage && ctx.canEdit && !props.property.isMetadata;
   const canUnlink = () => {
     if (!canManage()) return false;
-    if (props.unlink) return props.unlink.available();
     return (
       !props.property.isRequired &&
       !props.property.propertyId.startsWith('pending:') &&
@@ -87,7 +82,6 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
   };
   const [unlinking, setUnlinking] = createSignal(false);
   const clear = () => {
-    if (props.unlink) return props.unlink.clear;
     const cleared = toPropertyApiValue(props.property, null);
     if (!cleared) return;
     return () => ctx.saveHandler.saveProperty(props.property, cleared);
@@ -189,6 +183,7 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       editor={props.editor}
       taskId={isTaskStatus() ? props.entityId : undefined}
       valueText={props.valueText}
+      prefix={props.prefix}
     />
   );
 };

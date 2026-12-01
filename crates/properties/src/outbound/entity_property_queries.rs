@@ -317,7 +317,12 @@ where
         None => serde_json::Value::Null,
     };
 
-    tracing::debug!(value_json = ?value_json, "upserting entity property");
+    // The value is never logged: a user reference carries an email.
+    tracing::debug!(
+        %property_definition_id,
+        has_value = !value_json.is_null(),
+        "upserting entity property"
+    );
 
     // The locks above make this fresh statement snapshot authoritative.
     let row = sqlx::query_as!(

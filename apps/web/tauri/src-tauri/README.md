@@ -43,6 +43,19 @@ the old cache file, so the first launch after this native update requires
 sign-in again. Cookie expiry, refresh, and write behavior are unchanged. This
 requires a native app release; an OTA frontend bundle cannot relocate the jar.
 
+The native GraphQL cache's streamed sync opens its stream in Rust with the same
+jar: setup installs `sync_stream::CookieSyncOpener` on
+`graphql_cache_plugin::CacheState`, which builds a `reqwest` client with the
+jar as its cookie provider for each stream. A stream is one long request, so
+it gains nothing from a pool, and a fresh client never sends it on a
+connection that died while the app slept or was suspended. Without the opener,
+`graphql_cache_sync_start` answers `unsupported`. The client asks for gzip and
+decodes it (`reqwest`'s `gzip` feature, below). A suspended mobile app
+stops the run (`CacheState::stop_sync`); the next run resumes from the last
+written page. App exit and the desktop installer go through
+`CacheState::shutdown`, which stops the run and waits for the page being
+written, so the database still closes cleanly.
+
 ## Native HTTP connections
 
 Service requests from the native apps go through the HTTP plugin
@@ -117,6 +130,42 @@ save picker or share sheet without an intermediate Macro dialog. Android uses
 its existing `android_mobile_plugin` export commands. Older iOS installations
 retain Web Share until the next native release; see
 [the bridge guide](../file_export_plugin/AGENTS.md).
+
+## iOS Share Extension
+
+`gen/apple/ShareExtension` puts Macro in the iOS share sheet for images,
+videos, and one web URL. It writes each item into an `incoming/` folder of the
+`group.com.macro.app.prod` App Group, then stamps its modification time and
+moves it to `share_<UUID>.<ext>` at the container's top level, so the app only
+ever sees finished files. Then it opens `macro://share?files=…`. The app
+(`src/share_target`) moves the files into its cache and the web
+`ShareTargetProvider` opens the Share to Macro sheet.
+
+- iOS has no supported API for a share extension to open its app. The
+  extension calls `UIApplication.open` reached through the responder chain
+  (`extensionContext.open` when there is none) and finishes only once iOS
+  reports the result: finishing first can tear the process down before the
+  open happens. When iOS refuses, or says nothing within 5 seconds while the
+  host app stays in front and the files stay put, the extension shows "Saved.
+  Open Macro to finish sharing." with a Done button. Items that take over 30
+  seconds to load are dropped with "Macro couldn't read this item."
+- `get_pending_share_filenames` returns the files the latest link names. When
+  none of those is left, it returns the `share_*` files saved in the last 24
+  hours instead (a share whose link never arrived) and deletes older ones; the
+  two are never mixed into one batch. A link loads exactly the files it names
+  and replaces the open share; the share sheet's pickup, on mount and on every
+  return to the foreground, asks native code and loads a waiting share only
+  when none is open. The sheet mounts only when signed in.
+  Loads run one at a time; `pop_shared_files` takes what it returns out of the
+  pending set.
+- The extension logs counts and outcomes (never content or names) under
+  subsystem `com.macro.app.prod.ShareExtension`, category `share`. Filter a
+  device's Console on that subsystem to see where a share stopped.
+- A simulator build made with `--no-sign` has no App Group entitlement: the
+  extension can't save anything and only shows "Macro couldn't read this
+  item." Re-sign the app and both extensions with an entitlements file that
+  holds just the App Group (`codesign --force --sign - --entitlements …`)
+  before testing shares on a simulator.
 
 ## Desktop pasted files
 
@@ -490,8 +539,11 @@ frontend-ready buffer handles early delivery; no extra navigation path is needed
 
 Normal startup and cold/warm custom-scheme links were exercised on iOS 27;
 logs showed one event per tested link. Universal-link extraction/filtering is
-covered by simulator-executed Tao tests. Signed associated-domain delivery,
-physical devices, iOS 26, and share-sheet flows still need end-to-end testing.
+covered by simulator-executed Tao tests. The share-sheet handoff (Photos to
+the Share to Macro sheet, warm and cold) was exercised on an iOS 27.2
+simulator, and the extension's open of its app and its fallback card on iOS
+26.2. Signed associated-domain delivery, physical devices, and the rest of iOS
+26 still need end-to-end testing.
 See the fork's [FORK.md](https://github.com/macro-inc/tao/blob/6cbc7628f91db2c5ce588719bf8ba6f2dd6fc1c8/FORK.md)
 for provenance and verification. Remove the patch once a compatible Tao release
 includes both the cold-start fix and nil handling.
@@ -1110,29 +1162,49 @@ and abrupt exit, export failures, or buffer overflow can lose telemetry.
 
 Memory fields (bytes):
 
-- `macro.memory.native.{rss_bytes,footprint_bytes}`: Rust host process.
-- `macro.memory.web_content.{rss_bytes,footprint_bytes}`: frontend WebContent processes.
-- `macro.memory.gpu.*` / `macro.memory.network.*`: attributed WebKit helpers.
-- `macro.memory.frontend.footprint_bytes`: sum of measured WebKit helper footprints.
+- `macro.memory.native.{rss_bytes,footprint_bytes}`: Rust host process, which is
+  also Chromium's browser process in the CEF build.
+- `macro.memory.web_content.{rss_bytes,footprint_bytes}`: frontend processes:
+  WebKit WebContent, or Chromium renderers (`<app> Helper (Renderer)`).
+- `macro.memory.gpu.*`: the WebKit GPU process or `<app> Helper (GPU)`.
+- `macro.memory.network.*`: the WebKit networking process (WKWebView only).
+- `macro.memory.utility.*`: Chromium utility processes (network service,
+  storage, audio), from `<app> Helper` and its Plugin and Alerts variants
+  (CEF only). A role follows the helper bundle a process runs from, so a
+  utility process Chromium starts from the Renderer helper (one that needs JIT)
+  counts as `web_content`.
+- `macro.memory.frontend.footprint_bytes`: sum of measured helper footprints.
 - `macro.memory.app.footprint_bytes`: native + frontend footprint sum, present only
-  when the native host and WebContent were measured with no helper-read failures.
+  when the native host and a frontend process were measured with no helper-read
+  failures.
 - `macro.memory.frontend.status`: `available`, `partial`, or `unavailable`.
 - `macro.memory.timestamp_ms` / `sample_age_ms`: native sample time and its age.
+
+Launches that are not recording report the process fields above, with
+`macro.memory.status=current` and the sample's `macro.memory.error` when it has
+one, on the perf-sampled `app.runtime.sample` (once a minute while visible): on
+macOS the frontend asks the host for one sample (`sample_desktop_memory`) each
+time. They have no `sequence` or `sample_age_ms`. A request that takes over three
+seconds reports only `macro.memory.status=timeout`; binaries without the command
+leave the fields out.
 
 These are process memory measurements, not JavaScript heap/allocation profiles.
 RSS and macOS physical footprint have different accounting; sums are explicitly
 process sums and need not equal Activity Monitor's app total.
 
 macOS sampling uses `proc_pid_rusage`. The sampler recognizes WebKit helpers in
-older WKWebView builds; Chromium desktop builds currently report only native
-process memory and mark frontend coverage unavailable. WebKit helpers are XPC
+WKWebView builds and the CEF helper apps the bundler names after the main
+executable (`process_roles.rs`). WebKit helpers are XPC
 processes, so PPID alone is insufficient. Attribution resolves the optional
 private libSystem SPI
 `responsibility_get_pid_responsible_for_pid` at runtime and includes only known
-WebKit helpers whose responsible PID is this app. If the SPI, permissions, or
-attribution are unavailable, frontend coverage is explicitly unavailable. Never
+helpers whose responsible PID is this app, or, for a Chromium helper that
+disclaims responsibility, whose parent PID is. Without the SPI only the app's
+own child processes (CEF helpers) are attributed. If permissions or attribution
+are unavailable, frontend coverage is explicitly unavailable. Never
 sum every WebKit process on the machine. Launch through `open`/LaunchServices:
-executing the binary directly from a terminal may attribute helpers to Terminal.
+executing the binary directly from a terminal may attribute WebKit helpers to
+Terminal.
 Memory recording is currently macOS-only; normal runtime identification works on
 all Tauri platforms. The private attribution API is a compatibility consideration
 for future App Store distribution.
