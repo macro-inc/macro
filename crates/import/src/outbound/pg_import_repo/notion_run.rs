@@ -16,6 +16,8 @@ use crate::domain::models::{
     AdoptedRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind, RunReview,
     RunStatus, WrittenKind, WrittenObject,
 };
+use documents::import_copies;
+
 use crate::domain::ports::{
     DriveCopy, ImportError, NotionRunRepo, Result, RunAttempt, WrittenObjects,
 };
@@ -491,91 +493,14 @@ impl NotionRunRepo for PgImportRepo {
         copy: &DriveCopy,
     ) -> Result<bool> {
         let mut tx = self.pool.begin().await?;
-        // Lock order everywhere: the run, then the ledger row, then the
-        // document, so an adoption (which updates the run row) waits for an
-        // in-flight publish and the publish of a superseded attempt fails.
-        // "updatedAt" is left as created: it carries the Drive item's date.
-        if !lock_attempt(&mut tx, user, attempt).await? {
-            tracing::Span::current().record("settled", false);
-            return Ok(false);
+        let settled = self
+            .publish_drive_copy_in(&mut tx, user, attempt, copy)
+            .await?;
+        if settled {
+            tx.commit().await?;
         }
-        let current = sqlx::query_scalar!(
-            r#"
-            SELECT entity.id
-            FROM import_entity AS entity
-            WHERE entity.id = $2 AND entity.user_id = $1 AND entity.source = 'google_drive'
-              AND entity.status = 'importing'
-              AND (
-                  SELECT written.macro_id FROM import_entity_written AS written
-                  WHERE written.import_id = entity.id AND written.kind = 'document'
-                  ORDER BY CASE WHEN written.object = '' THEN 0
-                                ELSE substring(written.object FROM 12)::int END DESC
-                  LIMIT 1
-              ) = $3
-            FOR UPDATE OF entity
-            "#,
-            user.as_ref(),
-            copy.row,
-            copy.document,
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        if current.is_none() {
-            tracing::Span::current().record("settled", false);
-            return Ok(false);
-        }
-        let document = copy.document.to_string();
-        let ready = if copy.publish {
-            sqlx::query!(
-                r#"
-                UPDATE "Document"
-                SET "uploaded" = TRUE, "contentState" = 'ready', "contentLocation" = $3
-                WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL
-                  AND "contentState" IS DISTINCT FROM 'ready'
-                "#,
-                document,
-                user.as_ref(),
-                copy.location,
-            )
-            .execute(&mut *tx)
-            .await?
-            .rows_affected()
-                == 1
-        } else {
-            sqlx::query_scalar!(
-                r#"
-                SELECT 1 AS "one!" FROM "Document"
-                WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL AND "contentState" = 'ready'
-                FOR SHARE
-                "#,
-                document,
-                user.as_ref(),
-            )
-            .fetch_optional(&mut *tx)
-            .await?
-            .is_some()
-        };
-        if !ready {
-            tracing::Span::current().record("settled", false);
-            return Ok(false);
-        }
-        sqlx::query!(
-            r#"
-            UPDATE import_entity
-            SET status = 'imported', entity_id = $3, entity_type = $4, waiting_on = NULL,
-                last_error = NULL, updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            "#,
-            user.as_ref(),
-            copy.row,
-            document,
-            copy.entity_type,
-        )
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        tracing::Span::current().record("settled", true);
-        Ok(true)
+        tracing::Span::current().record("settled", settled);
+        Ok(settled)
     }
 
     #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, removed = tracing::field::Empty), err)]
@@ -597,35 +522,25 @@ impl NotionRunRepo for PgImportRepo {
         )
         .fetch_optional(&mut *tx)
         .await?;
-        let document_key = document.to_string();
-        let removed = sqlx::query!(
+        // A copy a ledger row points at is never removed.
+        let referenced = sqlx::query_scalar!(
             r#"
-            DELETE FROM "Document" AS doc
-            WHERE doc.id = $1 AND doc.owner = $2 AND doc."deletedAt" IS NULL
-              AND doc."contentState" IS DISTINCT FROM 'ready'
-              AND NOT EXISTS (
-                  SELECT 1 FROM import_entity AS entity
-                  WHERE entity.user_id = $2 AND entity.entity_id = $1
-              )
+            SELECT EXISTS (
+                SELECT 1 FROM import_entity WHERE user_id = $1 AND entity_id = $2
+            ) AS "referenced!"
             "#,
-            document_key,
             user.as_ref(),
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected()
-            == 1;
-        if removed {
-            entity_registry_db_utils::delete_entity(&mut tx, document)
-                .await
-                .map_err(|error| anyhow::anyhow!("{error:?}"))?;
-        }
-        let held = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM "Document" WHERE id = $1) AS "held!""#,
-            document_key,
+            document.to_string(),
         )
         .fetch_one(&mut *tx)
         .await?;
+        let removed = !referenced
+            && import_copies::delete_unfinished(&mut tx, document, user.as_ref())
+                .await
+                .map_err(anyhow::Error::from)?;
+        let held = import_copies::exists(&mut tx, document)
+            .await
+            .map_err(anyhow::Error::from)?;
         tx.commit().await?;
         tracing::Span::current().record("removed", removed);
         Ok(!held)
@@ -1234,4 +1149,75 @@ async fn lock_attempt(
     .fetch_optional(&mut **tx)
     .await?;
     Ok(held.is_some())
+}
+
+impl PgImportRepo {
+    /// [`NotionRunRepo::publish_drive_copy`] in the caller's transaction,
+    /// which it leaves open holding the run, the ledger row and the
+    /// document; `false` changes nothing.
+    pub(crate) async fn publish_drive_copy_in(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        copy: &DriveCopy,
+    ) -> Result<bool> {
+        // Lock order everywhere: the run, then the ledger row, then the
+        // document. Adoption takes runs `SKIP LOCKED`, so it never takes a
+        // run under an in-flight publish, and a superseded attempt's publish
+        // changes nothing.
+        // "updatedAt" is left as created: it carries the Drive item's date.
+        if !lock_attempt(tx, user, attempt).await? {
+            return Ok(false);
+        }
+        let current = sqlx::query_scalar!(
+            r#"
+            SELECT entity.id
+            FROM import_entity AS entity
+            WHERE entity.id = $2 AND entity.user_id = $1 AND entity.source = 'google_drive'
+              AND entity.status = 'importing'
+              AND (
+                  SELECT written.macro_id FROM import_entity_written AS written
+                  WHERE written.import_id = entity.id AND written.kind = 'document'
+                  ORDER BY CASE WHEN written.object = '' THEN 0
+                                ELSE substring(written.object FROM 12)::int END DESC
+                  LIMIT 1
+              ) = $3
+            FOR UPDATE OF entity
+            "#,
+            user.as_ref(),
+            copy.row,
+            copy.document,
+        )
+        .fetch_optional(&mut **tx)
+        .await?;
+        if current.is_none() {
+            return Ok(false);
+        }
+        let document = copy.document.to_string();
+        let ready = if copy.publish {
+            import_copies::publish_pending(tx, copy.document, user.as_ref(), copy.location).await
+        } else {
+            import_copies::hold_ready(tx, copy.document, user.as_ref()).await
+        }
+        .map_err(anyhow::Error::from)?;
+        if !ready {
+            return Ok(false);
+        }
+        sqlx::query!(
+            r#"
+            UPDATE import_entity
+            SET status = 'imported', entity_id = $3, entity_type = $4, waiting_on = NULL,
+                last_error = NULL, updated_at = NOW()
+            WHERE user_id = $1 AND id = $2 AND status = 'importing'
+            "#,
+            user.as_ref(),
+            copy.row,
+            document,
+            copy.entity_type,
+        )
+        .execute(&mut **tx)
+        .await?;
+        Ok(true)
+    }
 }

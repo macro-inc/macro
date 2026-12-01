@@ -247,52 +247,25 @@ async fn adoption_never_overtakes_an_in_flight_publish_and_then_fences_the_old_a
         .unwrap();
     expire_lease(&pool, &owner).await;
 
-    // A publish in flight: it holds the run and the ledger row and waits on
-    // the document, which another transaction holds.
-    let mut holder = pool.begin().await.unwrap();
-    sqlx::query!(
-        r#"SELECT id FROM "Document" WHERE id = $1 FOR UPDATE"#,
-        copy.to_string()
-    )
-    .fetch_one(&mut *holder)
-    .await
-    .unwrap();
-    let publish = tokio::spawn({
-        let repo = repo.clone();
-        let owner = owner.clone();
-        async move {
-            repo.publish_drive_copy(
-                &owner,
-                attempt,
-                &DriveCopy {
-                    row,
-                    document: copy,
-                    entity_type: "md",
-                    publish: true,
-                    location: "sync_service",
-                },
-            )
-            .await
-        }
-    });
-    let waiting = async {
-        loop {
-            let waiting = sqlx::query_scalar!(
-                r#"SELECT COUNT(*) AS "count!" FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE "Document"%'"#
-            )
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-            if waiting > 0 {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), waiting)
+    // A publish in flight: its transaction is open, holding the run, the
+    // ledger row and the document.
+    let mut publishing = pool.begin().await.unwrap();
+    assert!(
+        repo.publish_drive_copy_in(
+            &mut publishing,
+            &owner,
+            attempt,
+            &DriveCopy {
+                row,
+                document: copy,
+                entity_type: "md",
+                publish: true,
+                location: documents::domain::content::DocumentContentLocation::SyncService,
+            },
+        )
         .await
-        .expect("the publish waits on the document");
-
+        .unwrap()
+    );
     // Adoption takes stalled runs `FOR UPDATE SKIP LOCKED`: while the
     // publish holds the run it takes nothing, never the run under it.
     let adopt = || {
@@ -308,11 +281,7 @@ async fn adoption_never_overtakes_an_in_flight_publish_and_then_fences_the_old_a
         adopt().await.unwrap().is_empty(),
         "adoption skips the run a publish holds"
     );
-    holder.commit().await.unwrap();
-    assert!(
-        publish.await.unwrap().unwrap(),
-        "the in-flight publish lands"
-    );
+    publishing.commit().await.unwrap();
     assert_eq!(adopt().await.unwrap().len(), 1);
 
     // The old attempt is fenced from now on.
@@ -347,7 +316,7 @@ async fn adoption_never_overtakes_an_in_flight_publish_and_then_fences_the_old_a
                     document: copy,
                     entity_type: "md",
                     publish: false,
-                    location: "sync_service",
+                    location: documents::domain::content::DocumentContentLocation::SyncService,
                 },
             )
             .await

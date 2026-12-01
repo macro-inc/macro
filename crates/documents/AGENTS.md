@@ -139,6 +139,14 @@ word docs, Illustrator/Photoshop files).
   `models_permissions::share_permission::InitialLinkShare` (re-exported from
   `domain::models`); `NewDocumentMetadata::builder(..).initial_link_share(Off)`
   selects `Exact(Off)` before the document row is inserted.
+- Let an import publish its own copy in the import's transaction: create it
+  with `create_markdown_text_pending` / `create_file_pending` (content stored,
+  left Pending, never cleaned up on failure), then call `import_copies`
+  (feature `import_copies`, part of `outbound`): `publish_pending`,
+  `hold_ready`, `delete_unfinished` and `exists` take the caller's open
+  transaction, so they are the last lock it takes, and change only the
+  owner's untrashed, not-ready document. They are the only `"Document"`
+  statements another crate runs.
 - Create a document with its source's dates (an import): set
   `NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`. Its folder
   and every folder above it then widen to those dates (`extend_project_dates`)

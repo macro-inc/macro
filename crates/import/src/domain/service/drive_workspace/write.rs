@@ -4,6 +4,7 @@
 use super::*;
 use crate::domain::models::RunStatus;
 use crate::domain::ports::{DriveCopy, RunAttempt};
+use documents::domain::content::DocumentContentLocation;
 
 /// Kinds in write order: folders before what is filed in them.
 pub(super) const WRITE_ORDER: [ImportKind; 3] = [
@@ -303,8 +304,8 @@ where
             entity_type: entity_type(row.kind),
             publish,
             location: match row.kind {
-                ImportKind::DriveDocument => "sync_service",
-                _ => "object_storage",
+                ImportKind::DriveDocument => DocumentContentLocation::SyncService,
+                _ => DocumentContentLocation::ObjectStorage,
             },
         };
         let settled = self

@@ -11661,7 +11661,7 @@ dependencies = [
  "connection_gateway_client",
  "connectors",
  "dateparser",
- "entity_registry_db_utils",
+ "documents",
  "feature_flags",
  "futures",
  "import_drive",

@@ -731,7 +731,9 @@ reads its attempt once it starts (`NotionRunRepo::run_attempt`: the run's
 `lease_owner` and `adoptions`, which every adoption changes), and
 `publish_drive_copy` makes the copy Ready and settles its row in one
 transaction, locking the run row, then the ledger row, then the
-`"Document"` row (the same order in every fenced statement), and only while
+`"Document"` row (the same order in every fenced statement; the document
+statements are `documents::import_copies`, run in the import's
+transaction), and only while
 the run is still `importing` under that attempt, the row `importing`, and the
 copy its latest `WrittenKind::Document` generation. Adoption takes runs
 `FOR UPDATE SKIP LOCKED`, so it never takes a run under an in-flight publish,

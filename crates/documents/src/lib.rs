@@ -12,6 +12,9 @@
 
 pub mod domain;
 
+#[cfg(feature = "import_copies")]
+pub mod import_copies;
+
 #[cfg(any(feature = "inbound", feature = "ai_tools", feature = "attachment"))]
 pub mod inbound;
 

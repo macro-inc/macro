@@ -1759,7 +1759,7 @@ pub struct RunAttempt {
 
 /// A Drive copy to settle: the ledger row, its document, and whether this
 /// settlement also publishes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DriveCopy {
     /// The ledger row.
     pub row: Uuid,
@@ -1769,8 +1769,8 @@ pub struct DriveCopy {
     pub entity_type: &'static str,
     /// Mark the document ready (it is Pending), or require it ready.
     pub publish: bool,
-    /// Where its content is (the documents table's `contentLocation`).
-    pub location: &'static str,
+    /// Where its content is stored.
+    pub location: documents::domain::content::DocumentContentLocation,
 }
 
 /// Where an earlier attempt left the document a Drive row writes.
