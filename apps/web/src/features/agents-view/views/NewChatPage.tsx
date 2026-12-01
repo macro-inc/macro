@@ -795,15 +795,16 @@ export function NewChatPage(props: {
     };
     if (!resolved) return { ...base, status: 'unset' };
     const agent = selected();
-    const onDefault =
-      agent !== undefined &&
-      isOnDefault(
-        resolved.saved,
-        { agentId: agent.id, model: composerModelOverride() },
-        agent.defaultModel
-      );
     // A pick moves off a default that can't start; only then is it a swap.
     const picked = agentId() !== undefined || modelOverride() !== undefined;
+    const onDefault =
+      (!picked && appliedDefault() !== undefined && !resolved.problem) ||
+      (agent !== undefined &&
+        isOnDefault(
+          resolved.saved,
+          { agentId: agent.id, model: composerModelOverride() },
+          agent.defaultModel
+        ));
     if (resolved.problem && !picked) {
       return {
         ...base,
