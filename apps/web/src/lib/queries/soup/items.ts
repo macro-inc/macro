@@ -481,6 +481,9 @@ export function useSoupAstItemsQuery(
         params: args().params,
         groupBy: args().groupBy,
       }),
+      refreshFirstPage: async (trace) =>
+        args().groupBy === undefined &&
+        ((await graphqlFlatQuery.refreshFirstPage?.(trace)) ?? false),
       // Grouped lists don't report it yet, so writes still read them again.
       cacheMaintained: () => activeGraphqlQuery().cacheMaintained?.() ?? false,
       ignoresNotifications: () => options?.().ignoresNotifications ?? false,

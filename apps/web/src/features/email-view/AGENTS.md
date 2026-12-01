@@ -164,8 +164,15 @@ the Soup-backed thread list, and saved email views.
   attachment flags are not indexed for, and the Focus, Reminders and CRM email
   lists only refine the rows they loaded with the facet's own predicate, which
   applies the same MIME prefixes as the flags. A list with that clause is server
-  membership, so it refetches when a pushed thread carries attachments and
-  after the Soup socket reconnects (`mail-list-revalidation.ts`).
+  membership, so it refetches when a pushed thread carries attachments
+  (`mail-list-revalidation.ts`).
+- Mail pushed while Soup updates were off never reaches the cache. When they
+  resume (the socket reconnects, or its subscriptions reattach on a socket
+  that stayed open), every mounted list that shows mail (`emailView` in its
+  body: Mail's tabs and saved views, Home, a record's email) reads its first
+  page again, once per break (`revalidateMailListsAfterMissedUpdates`, span
+  `email.lists.catch_up`). Later pages stay as loaded; a list mounted later
+  reads the server as it mounts.
 - Build participant and subject ORs as balanced trees; a flat OR exceeds the
   ingress depth limit.
 - The data source keeps the previous rows while a search loads only when

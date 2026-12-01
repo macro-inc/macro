@@ -1,4 +1,5 @@
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import type { TraceContext } from '@macro-inc/observability';
 import { type Client, createRequest } from '@urql/core';
 import { forgetSoupNetworkAnswers } from './network-freshness';
 
@@ -21,6 +22,9 @@ type ActiveGraphqlSoupQuery = {
   target?: () => GraphqlSoupRefreshTarget;
   /** REST-shaped filters with optional sort/group inputs for scoped list refreshes. */
   body?: () => unknown;
+  /** Reads the list's loaded first page again in `trace`; false when it read
+   * nothing (a grouped list, a list not fetching). */
+  refreshFirstPage?: (trace: TraceContext) => Promise<boolean>;
   /** The normalized cache keeps this list's rows and membership current. */
   cacheMaintained?: () => boolean;
   /** The list never shows, filters or sorts by notification or read state. */
@@ -200,6 +204,36 @@ export async function graphqlSoupFeedLists(
       });
   }
   return { targets, others };
+}
+
+/** How many lists a first-page pass read, and how many of those reads failed. */
+export type GraphqlSoupFirstPagesRead = { read: number; failed: number };
+
+/**
+ * Reads the loaded first page of each mounted, enabled list whose filters
+ * match `where` once more, in `trace`, leaving their later pages as they are.
+ * Detail readers are left alone. A failed read is logged and counted, never
+ * thrown.
+ */
+export async function refreshActiveGraphqlSoupFirstPages(
+  where: (body: unknown) => boolean,
+  trace: TraceContext
+): Promise<GraphqlSoupFirstPagesRead> {
+  const outcomes = await Promise.all(
+    [...activeQueries].map(async (query) => {
+      if (!query.isEnabled() || query.target || !where(query.body?.()))
+        return 'skipped';
+      try {
+        return (await query.refreshFirstPage?.(trace)) ? 'read' : 'skipped';
+      } catch (error) {
+        console.error('[graphql-soup] failed to refresh a first page', error);
+        return 'failed';
+      }
+    })
+  );
+  const failed = outcomes.filter((outcome) => outcome === 'failed').length;
+  const read = outcomes.filter((outcome) => outcome === 'read').length;
+  return { read: read + failed, failed };
 }
 
 /** Registers a mounted GraphQL Soup query for mutation-driven revalidation. */

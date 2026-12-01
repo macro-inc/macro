@@ -13,8 +13,8 @@ import {
 } from '../../queries/channel/notification-refresh';
 import { revalidateCallListsForSoupUpdates } from '../../queries/soup/graphql/call-list-revalidation';
 import {
-  revalidateMailAttachmentLists,
   revalidateMailAttachmentListsForSoupUpdates,
+  revalidateMailListsAfterMissedUpdates,
 } from '../../queries/soup/graphql/mail-list-revalidation';
 import { dropDeletedSearchResults } from '../../queries/soup/graphql/search-result-deletions';
 import {
@@ -51,6 +51,23 @@ export class GraphqlSoupWebSocketAuthUnavailableError extends Error {
   constructor() {
     super('Unable to refresh GraphQL websocket cookie');
   }
+}
+
+/** What ended the break in Soup updates that a mail list catch-up follows. */
+type MailCatchUpReason = 'reconnect' | 'reattach';
+
+/**
+ * Reads the first page of every mounted list that shows mail once more, after
+ * Soup updates were off, and records how many lists it read.
+ */
+function catchUpMailLists(reason: MailCatchUpReason): Promise<void> {
+  return Telemetry.span('email.lists.catch_up', async (span) => {
+    span.setAttr('email.catch_up.reason', reason);
+    const { read, failed } = await revalidateMailListsAfterMissedUpdates(span);
+    span.setAttr('email.catch_up.lists', read);
+    span.setAttr('email.catch_up.failed', failed);
+    if (failed > 0) span.error('Mail list catch-up read failed');
+  });
 }
 
 const RETRYABLE_WEBSOCKET_CLOSE_CODES = new Set([
@@ -327,7 +344,31 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   let channels: ReturnType<typeof createChannelListUpdatesHandler> | undefined;
   let generation = 0;
   let signaledFailure = false;
-  let connections = 0;
+  let socketConnections = 0;
+  // One mail list catch-up at a time: a break that ends while one runs gets a
+  // single pass after it, however many signals ended it.
+  let catchingUpMail = false;
+  let mailCatchUpQueued: MailCatchUpReason | undefined;
+  const runMailCatchUps = async (first: MailCatchUpReason) => {
+    let next: MailCatchUpReason | undefined = first;
+    try {
+      while (next) {
+        mailCatchUpQueued = undefined;
+        await catchUpMailLists(next);
+        next = mailCatchUpQueued;
+      }
+    } finally {
+      catchingUpMail = false;
+    }
+  };
+  const catchUpMail = (reason: MailCatchUpReason) => {
+    if (catchingUpMail) {
+      mailCatchUpQueued = reason;
+      return;
+    }
+    catchingUpMail = true;
+    fireAndForget(runMailCatchUps(reason), 'graphql-soup-subscriptions');
+  };
   let stopWatchingForReattach: (() => void) | undefined;
   let socketOpen = false;
   // The set writes the cache (it holds SoupUpdates), and none of its
@@ -350,9 +391,11 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   // timer cannot fix (a rejected session, a protocol error). Reattach the set
   // when the app returns to the foreground or regains connectivity instead.
   const reattachOnNextOpportunity = () => {
-    stopWatchingForReattach ??= onReconnectOpportunity(() =>
-      lifecycle.replace(currentClient, currentHost)
-    );
+    stopWatchingForReattach ??= onReconnectOpportunity(() => {
+      lifecycle.replace(currentClient, currentHost);
+      // On a socket that stayed open no reconnect follows to catch mail up.
+      if (socketOpen) catchUpMail('reattach');
+    });
   };
 
   const unsubscribeAll = () => {
@@ -503,17 +546,14 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       signaledFailure = false;
       activity?.reconnect();
       channels?.reconnect();
-      connections += 1;
-      if (connections > 1)
-        fireAndForget(
-          revalidateMailAttachmentLists(),
-          'graphql-soup-subscriptions'
-        );
       markLive();
     },
     socketConnected() {
       socketOpen = true;
       lifecycle.connected();
+      // A cache resume calls `connected` alone and reads every query again.
+      socketConnections += 1;
+      if (socketConnections > 1) catchUpMail('reconnect');
     },
     socketClosed() {
       socketOpen = false;

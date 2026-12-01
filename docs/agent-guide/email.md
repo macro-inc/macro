@@ -535,6 +535,15 @@ scrolling past the first 100 threads, then marking a thread done and letting new
 mail arrive (locally: insert a thread and publish `email.message_received` on
 `macro.email`).
 
+New mail reaches open lists through the Soup socket whichever view is on
+screen. Mail that arrives while the socket is down never reaches the cache, so
+when it reconnects (a laptop or phone waking, a network change, a server
+restart) every open list that shows mail, Home included, reads its first page
+again; a list opened later reads the server as it opens. Verify with Mail open:
+go offline, close the Soup socket the way the liveness check does
+(`close(4499)`), deliver mail, go back online; the mail appears within seconds
+of the reconnect, with no reload and without leaving Mail.
+
 When switching email tabs or inboxes, the list shows current-query cached results
 or a scoped `Loading email` spinner until they arrive—not the previous tab's rows
 under the new heading. Active searches also hide retained results and show loading

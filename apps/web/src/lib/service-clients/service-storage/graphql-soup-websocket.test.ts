@@ -1,11 +1,26 @@
 import { err, ok } from 'neverthrow';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { make, type Source, subscribe } from 'wonka';
 
 const telemetryError = vi.hoisted(() => vi.fn());
+/** Each span the code under test ran, by name, with the attributes it set. */
+const spans = vi.hoisted(
+  () => [] as { name: string; attrs: Map<string, unknown> }[]
+);
 vi.mock('@macro-inc/observability', () => ({
   NOOP_SPAN: {},
-  Telemetry: { error: telemetryError },
+  Telemetry: {
+    error: telemetryError,
+    span: (name: string, operation: (span: unknown) => Promise<unknown>) => {
+      const attrs = new Map<string, unknown>();
+      spans.push({ name, attrs });
+      return operation({
+        setAttr: (key: string, value: unknown) => attrs.set(key, value),
+        error: vi.fn(),
+        run: (work: () => unknown) => work(),
+      });
+    },
+  },
 }));
 
 const nativeStatus = vi.hoisted(() => ({
@@ -601,40 +616,144 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
-  it('refetches mounted attachment-filtered Mail lists after a reconnect, not on the first connection', async () => {
+  /** A mounted list: what it filters on, and spies on the reads it can do. */
+  function mountList(body: unknown, options: { target?: boolean } = {}) {
+    const list = {
+      refresh: vi.fn(async () => {}),
+      refreshFirstPage: vi.fn(async () => true),
+    };
+    onTestFinished(
+      registerActiveGraphqlSoupQuery({
+        isEnabled: () => true,
+        // The cache keeps the list current while updates reach it.
+        cacheMaintained: () => true,
+        body: () => body,
+        ...list,
+        ...(options.target
+          ? { target: () => ({ kind: 'email-archive', threadId: 't' }) }
+          : {}),
+      })
+    );
+    return list;
+  }
+
+  const MAIL_HOST = {
+    disabled: false,
+    onCacheGenerationChanged: () => () => {},
+  } as never;
+
+  it('reads the first page of each mounted mail list again after the socket reconnects', async () => {
+    spans.length = 0;
     const client = {
       query: vi.fn(),
       subscription: vi.fn(() => resultSource(() => ({ unsubscribe: vi.fn() }))),
     };
-    const attachmentList = vi.fn(async () => {});
-    const otherList = vi.fn(async () => {});
-    const unregisterAttachments = registerActiveGraphqlSoupQuery({
-      isEnabled: () => true,
-      refresh: attachmentList,
-      body: () => ({ ef: { l: { Attachment: 'pdf' } } }),
+    const inbox = mountList({
+      ef: { l: { Importance: true } },
+      emailView: 'inbox',
     });
-    const unregisterOther = registerActiveGraphqlSoupQuery({
-      isEnabled: () => true,
-      refresh: otherList,
-      body: () => ({ ef: { l: { Importance: true } } }),
+    const pdfs = mountList({
+      ef: { l: { Attachment: 'pdf' } },
+      emailView: 'all',
     });
+    const tasks = mountList({ if: { l: { TaskStatus: 'open' } } });
+    const thread = mountList({ emailView: 'all' }, { target: true });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
-    lifecycle.replace(
-      client as never,
-      { disabled: false, onCacheGenerationChanged: () => () => {} } as never
-    );
+    lifecycle.replace(client as never, MAIL_HOST);
 
+    // The first connection and a cache resume (which reads every query
+    // itself) miss nothing a catch-up would find.
+    lifecycle.socketConnected();
     lifecycle.connected();
     await Promise.resolve();
-    expect(attachmentList).not.toHaveBeenCalled();
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
 
-    lifecycle.connected();
-    await vi.waitFor(() => expect(attachmentList).toHaveBeenCalledOnce());
-    expect(otherList).not.toHaveBeenCalled();
+    lifecycle.socketClosed();
+    lifecycle.socketConnected();
+    await vi.waitFor(() => expect(spans).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(spans[0]?.attrs.get('email.catch_up.lists')).toBe(2)
+    );
 
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    expect(pdfs.refreshFirstPage).toHaveBeenCalledOnce();
+    for (const list of [inbox, pdfs])
+      expect(list.refresh).not.toHaveBeenCalled();
+    expect(tasks.refreshFirstPage).not.toHaveBeenCalled();
+    expect(thread.refreshFirstPage).not.toHaveBeenCalled();
+    expect(spans[0]?.name).toBe('email.lists.catch_up');
+    expect(spans[0]?.attrs.get('email.catch_up.reason')).toBe('reconnect');
     lifecycle.dispose();
-    unregisterAttachments();
-    unregisterOther();
+  });
+
+  it('catches mail up once more after a pass, however many reconnects end during it', async () => {
+    spans.length = 0;
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn(() => resultSource(() => ({ unsubscribe: vi.fn() }))),
+    };
+    let release = () => {};
+    const inbox = mountList({ emailView: 'inbox' });
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (release = () => resolve(true)))
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client as never, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    for (let reconnect = 0; reconnect < 3; reconnect += 1) {
+      lifecycle.socketClosed();
+      lifecycle.socketConnected();
+    }
+    await vi.waitFor(() =>
+      expect(inbox.refreshFirstPage).toHaveBeenCalledOnce()
+    );
+    release();
+
+    await vi.waitFor(() =>
+      expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2)
+    );
+    await vi.waitFor(() => expect(spans).toHaveLength(2));
+    await Promise.resolve();
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('catches mail up when an ended subscription set reattaches on a socket that stayed open', async () => {
+    spans.length = 0;
+    const receive: Array<
+      (result: { error?: unknown; hasNext?: boolean }) => void
+    > = [];
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn(() =>
+        resultSource(
+          vi.fn((next) => {
+            receive.push(next);
+            return { unsubscribe: vi.fn() };
+          })
+        )
+      ),
+    };
+    const inbox = mountList({ emailView: 'inbox' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client as never, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    receive[1]?.({ hasNext: false });
+    setVisibility('visible');
+    await vi.waitFor(() =>
+      expect(inbox.refreshFirstPage).toHaveBeenCalledOnce()
+    );
+    expect(spans[0]?.attrs.get('email.catch_up.reason')).toBe('reattach');
+
+    // With the socket down, its reconnect is what catches mail up.
+    lifecycle.socketClosed();
+    receive[4]?.({ hasNext: false });
+    setVisibility('visible');
+    await Promise.resolve();
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.dispose();
   });
 
   it('pauses subscriptions for navigation and reconnects in place exactly once per restore', () => {

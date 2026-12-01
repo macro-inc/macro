@@ -1,5 +1,10 @@
+import type { TraceContext } from '@macro-inc/observability';
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
-import { refreshActiveGraphqlSoupQueries } from './active-queries';
+import {
+  type GraphqlSoupFirstPagesRead,
+  refreshActiveGraphqlSoupFirstPages,
+  refreshActiveGraphqlSoupQueries,
+} from './active-queries';
 
 type SoupPatch = SoupUpdatesSubscription['soupUpdates'][number];
 
@@ -55,21 +60,34 @@ function carriesAttachment(patch: SoupPatch): boolean {
 /**
  * The local Mail projection has no attachment facts, so a list filtered by
  * attachment kind reads the server and the cache cannot place an arriving
- * thread in it. Mounted lists with that filter refetch when one arrives, and
- * after the Soup socket reconnects, since what it pushed meanwhile is lost.
+ * thread in it. Mounted lists with that filter refetch when one arrives.
  */
-export function revalidateMailAttachmentLists(): Promise<void> {
-  return refreshActiveGraphqlSoupQueries({
+export async function revalidateMailAttachmentListsForSoupUpdates(
+  patches: readonly SoupPatch[]
+): Promise<void> {
+  if (!patches.some(carriesAttachment)) return;
+  await refreshActiveGraphqlSoupQueries({
     where: filtersByAttachment,
     unmaintainedOnly: true,
   });
 }
 
-export async function revalidateMailAttachmentListsForSoupUpdates(
-  patches: readonly SoupPatch[]
-): Promise<void> {
-  if (!patches.some(carriesAttachment)) return;
-  await revalidateMailAttachmentLists();
+/** A list that shows mail: Mail's tabs and saved views, Home, a record's email. */
+const showsMail = (body: unknown) =>
+  isRecord(body) && typeof body.emailView === 'string';
+
+/**
+ * Mail pushed while Soup updates were off (the socket down, or the
+ * subscriptions detached) never reached the cache, so neither the lists it
+ * keeps nor the server pages show it until they read the server again. Each
+ * mounted list that shows mail reads its first page once more, where new mail
+ * sorts; its later pages stay as they are. A list mounted later reads the
+ * server as it mounts.
+ */
+export function revalidateMailListsAfterMissedUpdates(
+  trace: TraceContext
+): Promise<GraphqlSoupFirstPagesRead> {
+  return refreshActiveGraphqlSoupFirstPages(showsMail, trace);
 }
 
 const listsMailFolder = (body: unknown) =>
