@@ -1224,3 +1224,37 @@ async fn blocked_by(pool: &PgPool, holder: i32, deadline: tokio::time::Instant) 
     }
     panic!("no backend waited on backend {holder}'s locks before the deadline");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_member_who_left_every_team_is_refused_as_a_team_change(pool: PgPool) {
+    let Setup {
+        imports, team_id, ..
+    } = setup(&pool).await;
+    let owner = viewer(OWNER);
+    sqlx::query!("DELETE FROM team_user WHERE user_id = $1", OWNER)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let company = imports
+        .create_company(&owner, "Imported Co", None, request(team_id))
+        .await
+        .unwrap_err();
+    let contact = imports
+        .create_contact(&owner, "Pat Doe", &[], None, request(team_id))
+        .await
+        .unwrap_err();
+    let pipeline = imports
+        .create_deal_pipeline(&owner, "Imported deals", &["Open".into()], request(team_id))
+        .await
+        .unwrap_err();
+    let looked_up = imports
+        .requested(&owner, ImportRecordKind::Company, request(team_id), None)
+        .await
+        .unwrap_err();
+
+    for error in [&company, &contact, &pipeline, &looked_up] {
+        assert!(error.team_changed(), "{error:?}");
+        assert_eq!(error.import_error_kind(), "team_changed");
+    }
+}

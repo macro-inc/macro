@@ -305,7 +305,11 @@ where
         viewer: &Viewer,
         request: &ImportRequest,
     ) -> Result<CrmTeamReceipt<MemberTeamRole>, WorkflowError> {
-        let team = self.team(viewer).await?.ok_or(WorkflowError::NoTeam)?;
+        // A viewer in no team any more left the request's team.
+        let team = self
+            .team(viewer)
+            .await?
+            .ok_or(CrmError::ImportTeamChanged)?;
         if team.team_id() != request.team_id {
             return Err(CrmError::ImportTeamChanged.into());
         }

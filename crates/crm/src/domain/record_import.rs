@@ -278,6 +278,18 @@ where
         Ok(CrmTeamReceipt::from_team_receipt(receipt)?)
     }
 
+    /// The viewer's team for an import request: a viewer in no team any more
+    /// left the request's team, which is a team change, not a refusal.
+    async fn import_team(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
+        if self.access.get_user_team(&viewer.user_id).await?.is_none() {
+            return Err(CrmError::ImportTeamChanged.into());
+        }
+        self.team(viewer).await
+    }
+
     /// The viewer's team, when they may use its CRM.
     #[tracing::instrument(skip_all, err)]
     pub async fn crm_team(&self, viewer: &Viewer) -> Result<Option<Uuid>, TransferError> {
@@ -323,7 +335,7 @@ where
             async {
                 match kind {
                     ImportRecordKind::Company | ImportRecordKind::Contact => {
-                        let team = self.team(viewer).await?;
+                        let team = self.import_team(viewer).await?;
                         let found = self.crm.imported_record(&team, request, kind).await?;
                         Ok(match found {
                             None => Requested::Fresh,
@@ -412,7 +424,7 @@ where
     ) -> Result<Imported, TransferError> {
         traced(
             async {
-                let team = self.team(viewer).await?;
+                let team = self.import_team(viewer).await?;
                 match self.crm.import_company(&team, request, name, domain).await {
                     Ok(ImportedRecord::Live {
                         id, replayed: true, ..
@@ -517,7 +529,7 @@ where
         traced(
             async {
                 let further = emails.get(1..).unwrap_or_default();
-                let team = self.team(viewer).await?;
+                let team = self.import_team(viewer).await?;
                 if let Some(made) = self
                     .crm
                     .imported_record(&team, request, ImportRecordKind::Contact)
