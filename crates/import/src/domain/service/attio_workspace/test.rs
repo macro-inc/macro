@@ -658,3 +658,47 @@ fn the_plan_says_which_standard_attio_fields_stay_behind() {
         );
     }
 }
+
+#[test]
+fn a_custom_stage_with_deals_says_its_deals_import_as_open() {
+    let mut inventory = inventory();
+    inventory.stages = vec![
+        Stage {
+            id: stage(71),
+            title: "Contract signed".into(),
+            celebration_enabled: false,
+            archived: false,
+        },
+        Stage {
+            id: stage(72),
+            title: "In Progress".into(),
+            celebration_enabled: false,
+            archived: false,
+        },
+        Stage {
+            id: stage(73),
+            title: "Discovery".into(),
+            celebration_enabled: false,
+            archived: false,
+        },
+    ];
+    // Deals in the custom stage and in Attio's default open stage; none in
+    // Discovery.
+    inventory.deals[0].stage = Some(stage(71));
+    inventory.deals[1].stage = Some(stage(72));
+    inventory.deals[2].stage = Some(stage(72));
+
+    let crm = plan::inventory(&inventory);
+
+    let stage_warnings: Vec<&String> = crm
+        .warnings
+        .iter()
+        .filter(|warning| warning.starts_with("Attio deal stage"))
+        .collect();
+    assert_eq!(
+        stage_warnings,
+        [
+            "Attio deal stage \"Contract signed\" is not named Won or Lost, so its deals are imported as open."
+        ]
+    );
+}

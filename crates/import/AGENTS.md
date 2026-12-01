@@ -546,8 +546,10 @@ Both are read through the connectors' API connection (Pipedream's app) and
 the source's documented REST API (`import_attio` reads Attio REST v2); its
 report section is `attio`, HubSpot's `hubspot`, both a `CrmReport`. A deal stage of Attio's is Won when its title is "Won" or "Closed
 won", Lost when it is "Lost" or "Closed lost" (any case, symbols ignored),
-else Open; Attio's confetti never decides it, and an open stage with confetti
-adds a review warning. The Attio import waits on its rollout flag, `enable-attio-import`
+else Open; Attio's confetti never decides it. A review warning names an open
+stage with confetti, and a custom-titled open stage holding deals (Attio's
+default "Lead" and "In Progress" stay quiet), since its deals may be terminal
+in the team's workflow. The Attio import waits on its rollout flag, `enable-attio-import`
 (`ImportSource::rollout_flag`, see below), off until it has been proved
 against a real Attio workspace. A plan needs a team
 whose CRM the user may use (`ImportError::CrmAccessRequired`) and a source

@@ -163,7 +163,7 @@ async fn imports_the_stand_in_workspace_into_the_crm_and_reruns_add_nothing(pool
     assert_eq!(ada.emails, ["ada@anvils.standin.test"]);
     assert_eq!(ada.company, Some(anvils));
 
-    // The celebrated stage is won; the deal with no company is not written.
+    // The stage titled Won is won; the deal with no company is not written.
     let entries = crm.entries.lock().unwrap().clone();
     assert_eq!(entries.len(), 2, "{entries:?}");
     let won = entries

@@ -19,6 +19,9 @@ const PIPELINE: &str = "Attio deals";
 /// The stage titles, as lowercase words, that end a deal won: Attio's
 /// default "Won 🎉", and the "Closed won" many CRMs name it.
 const WON_STAGES: [&[&str]; 2] = [&["won"], &["closed", "won"]];
+/// Attio's default open deal stages, as lowercase words: an open outcome for
+/// them needs no note.
+const DEFAULT_OPEN_STAGES: [&[&str]; 2] = [&["lead"], &["in", "progress"]];
 /// The stage titles, as lowercase words, that end a deal lost: Attio's
 /// default "Lost", and the "Closed lost" many CRMs name it.
 const LOST_STAGES: [&[&str]; 2] = [&["lost"], &["closed", "lost"]];
@@ -49,16 +52,27 @@ fn stage_outcome(stage: &Stage) -> DealOutcome {
     }
 }
 
-/// A warning for an open stage whose confetti suggests a won deal its title
-/// does not name, so the reviewer knows its deals stay open.
-fn ambiguous_stage(stage: &Stage) -> Option<String> {
-    (!stage.archived && stage.celebration_enabled && stage_outcome(stage) == DealOutcome::Open)
-        .then(|| {
-            format!(
-                "Attio deal stage \"{}\" shows confetti but is not named Won, so its deals are imported as open.",
-                stage.title
-            )
-        })
+/// A warning for a live stage whose deals import as open by inference: one
+/// whose confetti suggests a win its title does not name, or a custom title
+/// (not Won, Lost or one of Attio's default open stages) that holds deals and
+/// may end deals in the team's workflow ("Contract signed").
+fn ambiguous_stage(stage: &Stage, holds_deals: bool) -> Option<String> {
+    if stage.archived || stage_outcome(stage) != DealOutcome::Open {
+        return None;
+    }
+    if stage.celebration_enabled {
+        return Some(format!(
+            "Attio deal stage \"{}\" shows confetti but is not named Won, so its deals are imported as open.",
+            stage.title
+        ));
+    }
+    let words = title_words(&stage.title);
+    (holds_deals && !DEFAULT_OPEN_STAGES.iter().any(|open| words == *open)).then(|| {
+        format!(
+            "Attio deal stage \"{}\" is not named Won or Lost, so its deals are imported as open.",
+            stage.title
+        )
+    })
 }
 
 /// A warning for deals whose stage Attio's stage list (archived stages
@@ -103,6 +117,11 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
         .map(|stage| &stage.id)
         .collect();
     let listed: HashSet<&StageId> = inventory.stages.iter().map(|stage| &stage.id).collect();
+    let with_deals: HashSet<&StageId> = inventory
+        .deals
+        .iter()
+        .filter_map(|deal| deal.stage.as_ref())
+        .collect();
     let unlisted = inventory
         .deals
         .iter()
@@ -237,7 +256,12 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
             .warnings
             .iter()
             .cloned()
-            .chain(inventory.stages.iter().filter_map(ambiguous_stage))
+            .chain(
+                inventory
+                    .stages
+                    .iter()
+                    .filter_map(|stage| ambiguous_stage(stage, with_deals.contains(&stage.id))),
+            )
             .chain(unlisted_stages(unlisted))
             .collect(),
         not_imported: NOT_IMPORTED,
