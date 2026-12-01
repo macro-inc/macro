@@ -18,6 +18,7 @@ spec is "Packaged skills for agent teammates" (bead mac-goz5.22).
 | `telemetry.ts`| A run as one `skill.run` span (name, version, source, outcome, counts), a `skill.subgoal` or `skill.grant` child per step, and a line in the `skills` work log of the hosts and vault items it touched. |
 | `switches.ts` | Turning skills off: the owner's `config/skills.json` (`{ "disabled": [...] }`, read on every use; missing means all on). An operator hold will be another layer. Off skills aren't found and run as `blocked`. |
 | `routing.ts`  | Routing at wake time: a yes/no question per skill that is on, to Macro's decision model, within 1 s; at most two sure skills go at the end of the wake's system prompt (`showSkills`). |
+| `self.ts`     | Self skills: what they may read (skill tallies, the changes log), propose (a schedule's timing), and the gates the agent's process applies before making a change: base spacing (the heartbeat 15 min to 4 h, others at most every 15 min) and rate limits (1 per target a day, 3 a week, frozen 7 days after an owner revert). Every proposal is a line in `state/memory/self/changes.jsonl`. |
 | `context.ts`  | The area's context: the package's skills and a run with the real kit. |
 
 The package's skills live in `packages/teammate/skills/<name>/`, listed in

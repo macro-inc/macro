@@ -6,6 +6,7 @@ import type { Kit } from '../kit.ts';
 import { run } from '../library.ts';
 import { skill } from '../skill.ts';
 import { runAttributes, tally, traced, workLogLine } from '../telemetry.ts';
+import { unusedSelf } from './fakes.ts';
 
 const page: Stepped = {
   url: 'https://app.test/home?token=secret',
@@ -37,6 +38,7 @@ const kit: Kit = {
     },
   },
   verify: async (_claim, _proof, output) => output,
+  self: unusedSelf,
   now: () => '2026-12-01T12:00:00Z',
 };
 

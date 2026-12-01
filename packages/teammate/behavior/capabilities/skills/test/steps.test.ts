@@ -3,6 +3,7 @@ import type { Step, Stepped } from '../../browser/browse.ts';
 import type { Mailbox } from '../../mailbox/macro.ts';
 import { codeIn, linkIn, locatedRef, realKit } from '../steps.ts';
 import { claudeSubgoal, parseChoice, refused, stepOf } from '../subgoal.ts';
+import { unusedSelf } from './fakes.ts';
 
 const snapshot = [
   '- textbox "Email" [ref=e1]',
@@ -195,6 +196,7 @@ describe('the real kit', () => {
         }),
       },
       mailbox,
+      self: unusedSelf,
       clock: {
         now: () => Temporal.Instant.from('2026-12-01T12:00:00Z'),
         sleep: async (ms) => {
@@ -261,6 +263,7 @@ describe('the real kit', () => {
           newLogin: async () => item,
         },
         mailbox: mail([]),
+        self: unusedSelf,
         clock: {
           now: () => Temporal.Instant.from('2026-12-01T12:00:00Z'),
           sleep: async () => undefined,
@@ -315,6 +318,7 @@ describe('the fixes a review asked for', () => {
         newLogin: async () => item,
       },
       mailbox,
+      self: unusedSelf,
       clock: {
         now: () => Temporal.Instant.from('2026-12-01T12:00:00Z'),
         sleep: async () => undefined,

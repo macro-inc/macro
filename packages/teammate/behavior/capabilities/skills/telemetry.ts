@@ -79,6 +79,15 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
       link: grant('mailbox.link', kit.mailbox.link),
     },
     chat: { ask: grant('chat.ask', kit.chat.ask) },
+    self: {
+      history: grant('self.history', kit.self.history),
+      note: grant('self.note', kit.self.note, (name) => ({ item: name })),
+      think: grant('self.think', kit.self.think),
+      schedules: grant('self.schedules', kit.self.schedules),
+      propose: grant('self.propose', kit.self.propose, ({ name }) => ({
+        item: name,
+      })),
+    },
     verify: (claim, proof, output) =>
       trace('skill.grant', async (span) => {
         span.set('skill.call', 'verify');

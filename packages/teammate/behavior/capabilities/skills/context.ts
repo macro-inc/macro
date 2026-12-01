@@ -5,6 +5,7 @@
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../../../package.json' with { type: 'json' };
 import { packageSkills } from '../../../skills/index.ts';
 import type { Base } from '../../context/index.ts';
@@ -19,14 +20,20 @@ import {
   searchSecrets,
 } from '../secrets/index.ts';
 import {
+  changesFile,
   configDirectory,
   logStream,
+  reflectionsDirectory,
+  selfOwner,
   stepModel,
   switchesFile,
+  thinkModel,
 } from './config.ts';
 import type { Skills } from './index.ts';
+import type { Kit } from './kit.ts';
 import { type Listed, run } from './library.ts';
 import { type RoutePorts, route } from './routing.ts';
+import { type Applied, refusal, retimed, SelfChange, tallied } from './self.ts';
 import { realKit } from './steps.ts';
 import { claudeSubgoal } from './subgoal.ts';
 import { parseSkillsConfig, switched } from './switches.ts';
@@ -57,6 +64,8 @@ export const skillsContext = (
     readonly claude: PeopleClaude;
     /** The cheap yes/no decision model (Macro's `ai.decide`), for routing. */
     readonly decide: RoutePorts['decide'];
+    /** The agent's schedules, which self skills may retime. */
+    readonly schedules: Pick<Schedules, 'list' | 'set'>;
   }
 ) => {
   const listed: readonly Listed[] = packageSkills.map((skill) => ({
@@ -65,6 +74,117 @@ export const skillsContext = (
   }));
   const ask = sdkAsk({ query, defaultModel: stepModel, claude: areas.claude });
   const step = areas.browser.step;
+  const think = sdkAsk({
+    query,
+    defaultModel: thinkModel,
+    claude: areas.claude,
+  });
+  const { disk, join, clock } = base;
+  const changesPath = join(base.state.memory(selfOwner), changesFile);
+  /** JSON lines of a file at or after `since`; a line that isn't JSON is skipped. */
+  const linesSince = async (
+    path: string,
+    since: string
+  ): Promise<readonly unknown[]> =>
+    ((await disk.read(path)) ?? '').split('\n').flatMap((line) => {
+      if (line.trim() === '') return [];
+      try {
+        const entry: unknown = JSON.parse(line);
+        const at =
+          typeof entry === 'object' && entry !== null
+            ? Reflect.get(entry, 'at')
+            : undefined;
+        return typeof at === 'string' &&
+          Temporal.Instant.compare(
+            Temporal.Instant.from(at),
+            Temporal.Instant.from(since)
+          ) >= 0
+          ? [entry]
+          : [];
+      } catch {
+        return [];
+      }
+    });
+  const changesSince = async (since: string) =>
+    (await linesSince(changesPath, since)).flatMap((entry) => {
+      const change = SelfChange.safeParse(entry);
+      return change.success ? [change.data] : [];
+    });
+  const views = async () =>
+    (await areas.schedules.list()).map(({ name, when, schedule, paused }) => ({
+      name,
+      when,
+      schedule,
+      paused,
+    }));
+  /** A week back: what the rate limits count over. */
+  const weekAgo = () =>
+    clock
+      .now()
+      .subtract({ hours: 7 * 24 })
+      .toString();
+  const self = {
+    history: async (since: string) => ({
+      since,
+      skills: tallied(await linesSince(base.log.file(logStream), since)),
+      changes: await changesSince(since),
+    }),
+    note: async (name: string, markdown: string) => {
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name))
+        throw new Error(`note name "${name}": lowercase words and dashes`);
+      const directory = join(
+        base.state.memory(selfOwner),
+        reflectionsDirectory
+      );
+      await disk.makeDirectory(directory);
+      await disk.write(join(directory, `${name}.md`), `${markdown.trim()}\n`);
+    },
+    think: (task: string, facts: unknown) =>
+      think(`${task}\n\nFacts (JSON):\n${JSON.stringify(facts)}`),
+    schedules: views,
+    propose: async (
+      proposal: Parameters<Kit['self']['propose']>[0]
+    ): Promise<Applied> => {
+      const now = clock.now();
+      const schedules = await views();
+      const reason = refusal(proposal, {
+        schedules,
+        changes: await changesSince(weekAgo()),
+        now,
+      });
+      const id = crypto.randomUUID();
+      const record = (outcome: 'applied' | 'refused', why?: string) =>
+        disk.append(
+          changesPath,
+          `${JSON.stringify({
+            id,
+            at: now.toString(),
+            kind: proposal.kind,
+            target: proposal.name,
+            why: proposal.why,
+            cause: proposal.cause,
+            outcome,
+            ...(why === undefined ? {} : { reason: why }),
+          })}\n`
+        );
+      const current = schedules.find((view) => view.name === proposal.name);
+      if (reason !== undefined || current === undefined) {
+        const why = reason ?? `no schedule "${proposal.name}"`;
+        await record('refused', why);
+        return { kind: 'refused', reason: why };
+      }
+      const set = await areas.schedules.set(
+        proposal.name,
+        retimed(current.schedule, proposal.timing)
+      );
+      if (set.kind === 'invalid') {
+        await record('refused', set.error);
+        return { kind: 'refused', reason: set.error };
+      }
+      await record('applied');
+      return { kind: 'applied', id };
+    },
+  };
   const kit = realKit({
     step,
     subgoal: claudeSubgoal({ step, ask }),
@@ -99,6 +219,7 @@ export const skillsContext = (
     },
     mailbox: areas.mailbox,
     clock: base.clock,
+    self,
   });
   const switchesPath = base.join(
     base.config.root,

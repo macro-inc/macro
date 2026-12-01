@@ -18,6 +18,7 @@ import type {
 import { type Listed, run, type SkillRun } from './library.ts';
 import { failed, needsOwner, stop } from './outcome.ts';
 import { evidenceOf, unproven } from './proof.ts';
+import type { Applied, History, Proposal, ScheduleView } from './self.ts';
 
 /** One step of a recorded run: what the skill asked for, and what it got. */
 export type Recorded =
@@ -77,7 +78,32 @@ export type Recorded =
       readonly proof: Proof;
       readonly page: Stepped;
     }
-  | { readonly call: 'chat.ask'; readonly question: string };
+  | { readonly call: 'chat.ask'; readonly question: string }
+  | {
+      readonly call: 'self.history';
+      readonly since: string;
+      readonly result: History;
+    }
+  | {
+      readonly call: 'self.note';
+      readonly name: string;
+      readonly markdown: string;
+    }
+  | {
+      readonly call: 'self.think';
+      readonly task: string;
+      readonly facts: unknown;
+      readonly result: string;
+    }
+  | {
+      readonly call: 'self.schedules';
+      readonly result: readonly ScheduleView[];
+    }
+  | {
+      readonly call: 'self.propose';
+      readonly proposal: Proposal;
+      readonly result: Applied;
+    };
 
 export type Recording = {
   /** The skill's name, as runSkill takes it. */
@@ -213,6 +239,27 @@ export const replay = async (
           failed(`not ${claim}: ${missing.join('; ')}`, evidenceOf(page))
         );
       return output;
+    },
+    self: {
+      history: async (since) =>
+        take({
+          call: 'self.history',
+          since,
+          result: { since, skills: [], changes: [] },
+        }).result,
+      note: async (name, markdown) => {
+        take({ call: 'self.note', name, markdown });
+      },
+      think: async (task, facts) =>
+        take({ call: 'self.think', task, facts, result: '' }).result,
+      schedules: async () =>
+        take({ call: 'self.schedules', result: [] }).result,
+      propose: async (proposal) =>
+        take({
+          call: 'self.propose',
+          proposal,
+          result: { kind: 'refused', reason: '' },
+        }).result,
     },
     now: () => recording.at,
   };

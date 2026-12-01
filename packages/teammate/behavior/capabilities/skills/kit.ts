@@ -9,6 +9,7 @@
 import type { Stepped } from '../browser/browse.ts';
 import type { SecretItem } from '../secrets/index.ts';
 import type { SecretField } from '../secrets/wire.ts';
+import type { Applied, History, Proposal, ScheduleView } from './self.ts';
 
 /**
  * One browser subgoal: an instruction plus where to stop. The same shape as
@@ -135,6 +136,23 @@ export type Kit = {
     proof: Proof,
     output: Output
   ) => Promise<Output>;
+  /** The teammate itself: its record, its memory, and changes to how it works. */
+  readonly self: {
+    /** What it did since an instant (ISO): skill runs by outcome, and its changes to itself. */
+    readonly history: (since: string) => Promise<History>;
+    /** Writes a note to its memory (`reflections/<name>.md`), replacing one by that name. */
+    readonly note: (name: string, markdown: string) => Promise<void>;
+    /** A model's answer to `task` about `facts`: for reflection, never for page steps. */
+    readonly think: (task: string, facts: unknown) => Promise<string>;
+    /** Its schedules. */
+    readonly schedules: () => Promise<readonly ScheduleView[]>;
+    /**
+     * Proposes a change to how it works. The agent's process checks it
+     * against the base limits and the rate limits, and makes it or says why
+     * not; either way it goes in the changes log.
+     */
+    readonly propose: (proposal: Proposal) => Promise<Applied>;
+  };
   /** Now, as an ISO instant: for "mail since". */
   readonly now: () => string;
 };
