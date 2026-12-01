@@ -1,10 +1,12 @@
 import { liveThemeMode } from '@app/features/theme/signals/themeSignals';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
-import { createEffect, Match, on, Switch } from 'solid-js';
+import { createEffect, Match, on, Show, Switch } from 'solid-js';
 import { createArtifactFrame } from '../primitives/create-artifact-frame';
-import { fetchArtifactView } from '../queries/artifact';
+import { createArtifactRuntime } from '../primitives/create-artifact-runtime';
+import { fetchArtifactView, useArtifact } from '../queries/artifact';
 import { ArtifactFrame } from './artifact-frame';
+import { ConsentNotice } from './consent-notice';
 
 /** Where an artifact's page shows. */
 export type ArtifactHost = 'page' | 'embed';
@@ -25,7 +27,14 @@ export type ArtifactSurfaceProps = {
   onContentHeight?: (height: number) => void;
   /** The version the frame shows, once it is known. */
   onVersion?: (version: number) => void;
+  /**
+   * A visitor on a public link: no credential, and the page gets only shared
+   * reads; everything else answers "Sign in to see this".
+   */
+  visitor?: boolean;
 };
+
+const NO_PROPS: Record<string, unknown> = {};
 
 function Notice(props: { text: string }) {
   return (
@@ -41,13 +50,30 @@ function Notice(props: { text: string }) {
  * artifact block and a document embed both show a page through this.
  */
 export function ArtifactSurface(props: ArtifactSurfaceProps) {
+  const artifact = useArtifact(() => props.documentId);
+  let runtime: ReturnType<typeof createArtifactRuntime> | undefined;
   const frame = createArtifactFrame({
     documentId: () => props.documentId,
     version: () => props.version,
     scene: () => props.scene,
     theme: liveThemeMode,
     fetchView: fetchArtifactView,
+    onPageMessage: (message) => runtime?.onPageMessage(message),
   });
+  runtime = createArtifactRuntime({
+    documentId: () => props.documentId,
+    host: () => props.host,
+    visitor: () => props.visitor === true,
+    props: () => props.props ?? NO_PROPS,
+    ownDatabaseId: () =>
+      artifact.isSuccess
+        ? (artifact.data.current.declares.database ?? undefined)
+        : undefined,
+    runtime: frame.runtime,
+    relay: frame.relay,
+    onContentHeight: (height) => props.onContentHeight?.(height),
+  });
+  const session = runtime.session;
   usePending('artifact.view', frame.loading);
   usePending('artifact.frame', () => !frame.loading() && !frame.ready());
 
@@ -73,6 +99,13 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
               title={t('artifacts.frameTitle')}
               onLoad={frame.attach}
             />
+            <Show when={!props.visitor && frame.runtime() === '2'}>
+              <ConsentNotice
+                host={props.host}
+                state={session().consent()}
+                onReview={() => session().review()}
+              />
+            </Show>
           </div>
         )}
       </Match>

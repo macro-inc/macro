@@ -6,6 +6,31 @@ import type { ArtifactViewResponse } from './generated/schemas/artifactViewRespo
 import type { RestoreArtifactVersionRequest } from './generated/schemas/restoreArtifactVersionRequest';
 import type { ViewArtifactRequest } from './generated/schemas/viewArtifactRequest';
 
+/** The viewer's level on an artifact, as its page sees it. */
+export type ArtifactViewerLevel = 'view' | 'use' | 'edit' | 'owner';
+
+/** A viewer's consent to a page acting as them. */
+export type ArtifactConsent = { grantedAt: string };
+
+/**
+ * What Macro's frame holds to run a viewer's requests from a page. The token
+ * stays in the app: it is never given to the page.
+ */
+export type ArtifactCredential = {
+  token: string;
+  expiresAt: string;
+  scope: 'view' | 'use';
+  level: ArtifactViewerLevel;
+  consent: ArtifactConsent | null;
+};
+
+/** An artifact on the person's sidebar rail. */
+export type ArtifactRailPin = {
+  documentId: string;
+  name: string;
+  pinnedAt: string;
+};
+
 /** The `/artifacts` routes the web app's artifact block uses. */
 export function createArtifactsClient(fetch: typeof dssFetch) {
   const base = (documentId: string) =>
@@ -26,6 +51,44 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
       return await fetch<ArtifactViewResponse>(`${base(documentId)}/view`, {
         method: 'POST',
         body: JSON.stringify(request),
+      });
+    },
+    /** A short-lived credential for the frame to run the page's requests. */
+    async credential(documentId: string) {
+      return await fetch<ArtifactCredential>(`${base(documentId)}/credential`, {
+        method: 'POST',
+      });
+    },
+    /** The viewer's consent to the page acting as them. */
+    async consent(documentId: string) {
+      return await fetch<{ consent: ArtifactConsent | null }>(
+        `${base(documentId)}/consent`
+      );
+    },
+    /** Let the page act as the viewer. */
+    async grantConsent(documentId: string) {
+      return await fetch<ArtifactConsent>(`${base(documentId)}/consent`, {
+        method: 'POST',
+      });
+    },
+    /** Withdraw the viewer's consent. */
+    async revokeConsent(documentId: string) {
+      return await fetch(`${base(documentId)}/consent`, {
+        method: 'DELETE',
+      });
+    },
+    /** The artifacts on the person's rail that they can still open. */
+    async pins() {
+      return await fetch<{ pins: ArtifactRailPin[] }>('/artifacts/pins');
+    },
+    /** Pin an artifact to the person's rail. */
+    async pin(documentId: string) {
+      return await fetch(`${base(documentId)}/pin`, { method: 'PUT' });
+    },
+    /** Remove an artifact from the person's rail. */
+    async unpin(documentId: string) {
+      return await fetch(`${base(documentId)}/pin`, {
+        method: 'DELETE',
       });
     },
     /** Save `version` again as the newest version. */

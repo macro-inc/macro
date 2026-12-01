@@ -9,12 +9,15 @@ import { useGetPermissions } from '@core/signal/permissions';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import IconShared from '@icon/share.svg';
 import ClockCounterClockwise from '@icon/system/regular/clock-counter-clockwise.svg';
+import PushPin from '@icon/system/regular/push-pin.svg';
+import PushPinSlash from '@icon/system/regular/push-pin-slash.svg';
 import Stack from '@icon/system/regular/stack.svg';
 import type { ArtifactScene } from '@service-storage/generated/schemas/artifactScene';
 import type { ArtifactVersionSummaryResponse } from '@service-storage/generated/schemas/artifactVersionSummaryResponse';
 import { createMemo } from 'solid-js';
 import type { ArtifactSelection } from '../../primitives/create-artifact-selection';
 import { useArtifact, useArtifactVersions } from '../../queries/artifact';
+import { useArtifactPins, useToggleArtifactPin } from '../../queries/pins';
 
 export type ArtifactHeaderProps = { selection: ArtifactSelection };
 
@@ -49,6 +52,10 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
   const permissions = useGetPermissions();
   const artifact = useArtifact(() => blockId);
   const versions = useArtifactVersions(() => blockId);
+  const pins = useArtifactPins(() => true);
+  const togglePin = useToggleArtifactPin();
+  const pinned = () =>
+    pins.isSuccess && pins.data.some((pin) => pin.documentId === blockId);
 
   const openShare = useShareModal(() => ({
     id: blockId,
@@ -120,6 +127,19 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
         })),
       });
     }
+    // Anyone who can open an artifact can keep it on their rail.
+    rows.push({
+      group: 'file',
+      get label() {
+        return pinned()
+          ? t('artifacts.unpinFromRail')
+          : t('artifacts.pinToRail');
+      },
+      get icon() {
+        return pinned() ? PushPinSlash : PushPin;
+      },
+      action: () => togglePin.mutate({ documentId: blockId, pinned: pinned() }),
+    });
     // An artifact's content is its versions, so it has no copy or download.
     rows.push({ op: 'rename' }, { op: 'moveToProject' }, { op: 'delete' });
     return rows;
