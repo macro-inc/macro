@@ -5,6 +5,11 @@ import { fetchGithubPullRequestMergeOptions } from '@queries/storage/github-pull
 import { useSetGithubPullRequestAutoMergeMutation } from '@queries/storage/pr-auto-merge';
 import { invalidateActivePrDetail } from '@queries/storage/pr-detail-sync';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
+import { useMergeGithubPullRequestMutation } from '@queries/storage/pr-merge';
+import {
+  rememberMergeOperation,
+  updateAcceptedMerge,
+} from '@queries/storage/pr-merge-progress';
 import { authServiceClient } from '@service-auth/client';
 import type { GithubPullRequestMergeOptions } from '@service-auth/generated/schemas';
 import {
@@ -32,6 +37,18 @@ import { MergePullRequestButton } from './MergePullRequestButton';
 const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   failure: vi.fn(),
+  accountSession: 0,
+  signedIn: true,
+}));
+vi.mock('@queries/auth/account-scope', () => ({
+  queryAccountSession: () => mocks.accountSession,
+  currentQueryAccount: () =>
+    mocks.signedIn
+      ? { userId: 'macro|reader@example.com', session: mocks.accountSession }
+      : undefined,
+  isCurrentQueryAccount: (
+    account: { userId: string; session: number } | undefined
+  ) => mocks.signedIn && account?.session === mocks.accountSession,
 }));
 
 vi.mock('@queries/client', async () => {
@@ -91,6 +108,8 @@ function renderButton(props: {
 }
 
 beforeEach(() => {
+  mocks.accountSession = 0;
+  mocks.signedIn = true;
   vi.mocked(
     authServiceClient.getGithubPullRequestMergeOptions
   ).mockResolvedValue(
@@ -1063,4 +1082,239 @@ describe('MergePullRequestButton', () => {
       }
     }
   );
+  it('retries an unknown merge outcome without submitting another merge', async () => {
+    vi.mocked(confirmDialog).mockResolvedValue(true);
+    vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
+      ok({
+        status: 'pending',
+        uuid: '00000000-0000-0000-0000-000000000002',
+        mergeMethod: 'squash',
+        mergeAction: 'direct_merge',
+        expectedHeadSha: 'head',
+        message: 'Accepted',
+      })
+    );
+    vi.mocked(authServiceClient.getGithubPullRequestMergeStatus)
+      .mockResolvedValueOnce(
+        err([{ code: 'NETWORK_ERROR', message: 'Unavailable' }])
+      )
+      .mockResolvedValueOnce(
+        ok({ status: 'merged', sha: 'commit', message: 'Merged' })
+      );
+    const onMerged = vi.fn();
+    renderButton({ status: 'open', onMerged });
+    fireEvent.click(screen.getByRole('button', { name: /Merge pull request/ }));
+    const retry = await screen.findByRole('button', { name: /Retry status/ });
+    expect(retry.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(retry);
+    await waitFor(() => expect(onMerged).toHaveBeenCalledOnce());
+    expect(authServiceClient.mergeGithubPullRequest).toHaveBeenCalledOnce();
+    expect(
+      authServiceClient.getGithubPullRequestMergeOptions
+    ).toHaveBeenCalledOnce();
+    expect(
+      authServiceClient.getGithubPullRequestMergeStatus
+    ).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['direct', 'queue'] as const)(
+    'recovers %s acceptance after disposal and cache collection',
+    async (kind) => {
+      const pending = {
+        status: 'pending' as const,
+        uuid: '00000000-0000-0000-0000-000000000003',
+        mergeMethod: 'squash',
+        mergeAction: kind === 'queue' ? 'merge_queue' : 'direct_merge',
+        expectedHeadSha: 'head',
+        message: 'Accepted',
+      };
+      let release!: () => void;
+      let announce!: () => void;
+      const started = new Promise<void>((resolve) => {
+        announce = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      vi.mocked(authServiceClient.mergeGithubPullRequest).mockImplementation(
+        async () => {
+          announce();
+          await gate;
+          return ok(pending);
+        }
+      );
+      vi.mocked(
+        authServiceClient.setGithubPullRequestAutoMerge
+      ).mockImplementation(async () => {
+        announce();
+        await gate;
+        return ok({
+          nativeStack: true,
+          allowedMergeMethods: ['squash'],
+          defaultMergeMethod: 'squash',
+          autoMergeAllowed: true,
+          autoMerge: null,
+          mergeQueue: { required: true, mergeMethod: 'squash', entry: null },
+          viewerCanEnableAutoMerge: true,
+          viewerCanDisableAutoMerge: true,
+          mergeRequest: pending,
+        });
+      });
+      vi.mocked(authServiceClient.getGithubPullRequestMergeStatus)
+        .mockResolvedValueOnce(
+          err([{ code: 'NETWORK_ERROR', message: 'Unavailable' }])
+        )
+        .mockResolvedValueOnce(ok({ status: 'enqueued', message: 'Queued' }));
+      const { direct, queue, dispose } = createRoot((dispose) => ({
+        direct: useMergeGithubPullRequestMutation(),
+        queue: useSetGithubPullRequestAutoMergeMutation(),
+        dispose,
+      }));
+      const work =
+        kind === 'direct'
+          ? direct.mutateAsync({
+              owner: target.owner,
+              repo: target.repo,
+              number: target.number,
+              includeStack: true,
+              target: { foreignEntityId: 'disposed-pr', title: target.title },
+            })
+          : queue.mutateAsync({
+              id: 'disposed-pr',
+              request: {
+                owner: target.owner,
+                repo: target.repo,
+                number: target.number,
+                enabled: true,
+                includeStack: true,
+              },
+              traceContext: Telemetry.captureContext(),
+            });
+      await started;
+      dispose();
+      release();
+      await work;
+      vi.useFakeTimers();
+      await vi.advanceTimersByTimeAsync(11 * 60_000);
+      vi.useRealTimers();
+      const onMerged = vi.fn();
+      renderButton({
+        status: 'closed',
+        checks: [{ status: 'completed', conclusion: 'failure' }],
+        onMerged,
+      });
+      const retry = await screen.findByRole('button', { name: /Retry status/ });
+      expect(
+        authServiceClient.getGithubPullRequestMergeStatus
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({ uuid: pending.uuid, number: target.number })
+      );
+      fireEvent.click(retry);
+      await waitFor(() =>
+        expect(
+          authServiceClient.getGithubPullRequestMergeStatus
+        ).toHaveBeenCalledTimes(2)
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: /Retry status/ })
+        ).toBeNull()
+      );
+      expect(authServiceClient.mergeGithubPullRequest).toHaveBeenCalledTimes(
+        kind === 'direct' ? 1 : 0
+      );
+      expect(
+        authServiceClient.setGithubPullRequestAutoMerge
+      ).toHaveBeenCalledTimes(kind === 'queue' ? 1 : 0);
+      expect(onMerged).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['login', 'logout', 'identity-unavailable'] as const)(
+    'fences late acceptance during %s',
+    async (change) => {
+      const pending = {
+        status: 'pending' as const,
+        uuid: '00000000-0000-0000-0000-000000000004',
+        mergeMethod: 'squash',
+        mergeAction: 'direct_merge',
+        expectedHeadSha: 'head',
+        message: 'Accepted',
+      };
+      let release!: () => void;
+      let announce!: () => void;
+      const started = new Promise<void>((resolve) => {
+        announce = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      vi.mocked(authServiceClient.mergeGithubPullRequest).mockImplementation(
+        async () => {
+          announce();
+          await gate;
+          return ok(pending);
+        }
+      );
+      const { mutation, dispose } = createRoot((dispose) => ({
+        mutation: useMergeGithubPullRequestMutation(),
+        dispose,
+      }));
+      if (change === 'identity-unavailable') mocks.signedIn = false;
+      const work = mutation.mutateAsync({
+        owner: target.owner,
+        repo: target.repo,
+        number: target.number,
+      });
+      await started;
+      if (change === 'login') mocks.accountSession += 1;
+      else mocks.signedIn = change === 'identity-unavailable';
+      release();
+      await work;
+      dispose();
+      expect(
+        queryClient.getQueriesData({ queryKey: ['pr-accepted-merge'] })
+      ).toHaveLength(0);
+      expect(
+        authServiceClient.getGithubPullRequestMergeStatus
+      ).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not settle a replacement operation from an older UUID', () => {
+    const pending = {
+      status: 'pending' as const,
+      uuid: '00000000-0000-0000-0000-000000000005',
+      mergeMethod: 'squash',
+      mergeAction: 'direct_merge',
+      expectedHeadSha: 'head',
+      message: 'Accepted',
+    };
+    const account = {
+      userId: 'macro|reader@example.com',
+      session: mocks.accountSession,
+    };
+    rememberMergeOperation(target, pending, 'direct', account);
+    rememberMergeOperation(
+      target,
+      { ...pending, uuid: '00000000-0000-0000-0000-000000000006' },
+      'direct',
+      account
+    );
+    expect(
+      updateAcceptedMerge(
+        { ...target, uuid: pending.uuid },
+        { status: 'merged', sha: 'commit', message: 'Merged' },
+        account
+      )
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueriesData({ queryKey: ['pr-accepted-merge'] })[0]?.[1]
+    ).toEqual(
+      expect.objectContaining({
+        uuid: '00000000-0000-0000-0000-000000000006',
+        response: expect.objectContaining({ status: 'pending' }),
+      })
+    );
+  });
 });

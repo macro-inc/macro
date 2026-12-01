@@ -23,13 +23,10 @@ import type {
 import {
   type Accessor,
   type Component,
-  createEffect,
   getOwner,
   type JSX,
   type Owner,
-  on,
 } from 'solid-js';
-import { usePrMergeStatusQuery } from '../data/merge-status';
 import {
   invalidatePrForeignEntity,
   type PrForeignEntityData,
@@ -44,6 +41,7 @@ import { pullRequestReadyToMerge } from './pull-request-ready-to-merge';
 
 export type PrActionKey =
   | 'merge'
+  | 'retry-merge-status'
   | 'ready-for-review'
   | 'convert-to-draft'
   | 'close'
@@ -54,14 +52,14 @@ export type PrAction = {
   label: string;
   icon: Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
   run: () => void;
-  /** Why the action can't run yet; only Merge waits, on checks. */
+  /** Why the action cannot run; recovery waits only on its status read. */
   disabledReason?: string;
 };
 
 export type PrActions = {
   /** Every change the pull request offers now, in menu order. */
   all: Accessor<PrAction[]>;
-  /** The header button's action: Merge, or Ready for review for a draft. */
+  /** Merge, Ready for review, or read-only recovery of accepted work. */
   primary: Accessor<PrAction | undefined>;
   /** The rest, behind the header button's chevron. */
   secondary: Accessor<PrAction[]>;
@@ -116,51 +114,19 @@ export function createPrActions(
   const setDraft = useSetGithubPullRequestDraftMutation();
   const setState = useSetGithubPullRequestStateMutation();
   const autoMerge = useSetGithubPullRequestAutoMergeMutation();
-  const queueStatus = usePrMergeStatusQuery(
-    () => {
-      const result = autoMerge.data?.mergeRequest;
-      const request = autoMerge.variables?.request;
-      if (!request || result?.status !== 'pending') return undefined;
-      return {
-        owner: request.owner,
-        repo: request.repo,
-        number: request.number,
-        uuid: result.uuid,
-      };
-    },
-    () => autoMerge.variables?.traceContext
-  );
-  const queueResult = () =>
-    queueStatus.isPending
-      ? autoMerge.data?.mergeRequest
-      : (queueStatus.data ?? autoMerge.data?.mergeRequest);
-  let reportedQueueUuid: string | undefined;
-  createEffect(
-    on(
-      () => (queueStatus.isPending ? undefined : queueStatus.data),
-      (result) => {
-        const accepted = autoMerge.data?.mergeRequest;
-        const input = autoMerge.variables;
-        if (
-          !input ||
-          accepted?.status !== 'pending' ||
-          !result ||
-          result.status === 'pending' ||
-          reportedQueueUuid === accepted.uuid
-        )
-          return;
-        reportedQueueUuid = accepted.uuid;
-        refresh(input.id);
-        if (result.status === 'failed') toast.failure(result.message);
-      }
-    )
-  );
   const otherWritePending = () =>
-    setDraft.isPending ||
-    setState.isPending ||
-    autoMerge.isPending ||
-    queueResult()?.status === 'pending';
+    setDraft.isPending || setState.isPending || autoMerge.isPending;
   const merge = createMergePullRequestAction({
+    target: () => {
+      const data = detail();
+      return data
+        ? {
+            ...data.prRef,
+            title: data.pullRequest.name,
+            foreignEntityId: data.id,
+          }
+        : undefined;
+    },
     confirm: async (target) => {
       // A completed sibling write also supersedes the older confirmation intent.
       const revision = otherWriteRevision;
@@ -264,6 +230,19 @@ export function createPrActions(
   const all = (): PrAction[] => {
     const data = detail();
     if (!data) return [];
+    if (merge.statusError())
+      return [
+        {
+          key: 'retry-merge-status',
+          label: t('entityActions.prMergeRetryStatus'),
+          icon: ArrowCounterClockwise,
+          run: () =>
+            fireAndForget(merge.retryStatus(), 'pr-merge-status-retry'),
+          disabledReason: merge.statusFetching()
+            ? t('entityActions.prMergeCheckingStatusTooltip')
+            : undefined,
+        },
+      ];
     const { prRef, pullRequest } = data;
     const target = {
       owner: prRef.owner,
@@ -347,7 +326,10 @@ export function createPrActions(
 
   const primary = () =>
     all().find(
-      (action) => action.key === 'merge' || action.key === 'ready-for-review'
+      (action) =>
+        action.key === 'retry-merge-status' ||
+        action.key === 'merge' ||
+        action.key === 'ready-for-review'
     );
 
   return {
@@ -368,15 +350,17 @@ export function createPrActions(
       const request = autoMerge.variables?.request;
       const response = autoMerge.data;
       if (!request || !response) return undefined;
-      return {
-        request,
-        response: { ...response, mergeRequest: queueResult() },
-      };
+      const operation = merge.operation();
+      const accepted = response.mergeRequest;
+      const progress =
+        accepted?.status === 'pending' &&
+        operation?.kind === 'queue' &&
+        operation.uuid === accepted.uuid
+          ? operation.response
+          : accepted;
+      return { request, response: { ...response, mergeRequest: progress } };
     },
-    retryMergeStatus: () =>
-      queueResult()?.status === 'pending'
-        ? queueStatus.refetch()
-        : merge.retryStatus(),
+    retryMergeStatus: () => merge.retryStatus(),
     setMergeWhenReady,
   };
 }

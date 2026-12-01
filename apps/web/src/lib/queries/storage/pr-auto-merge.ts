@@ -3,6 +3,10 @@ import { prMergeOptionsQueryOptions } from '@app/features/block-pr/data/merge-op
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import type { Telemetry } from '@macro-inc/observability';
+import {
+  currentQueryAccount,
+  isCurrentQueryAccount,
+} from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
@@ -11,6 +15,7 @@ import type {
 } from '@service-auth/generated/schemas';
 import { type QueryClient, useMutation } from '@tanstack/solid-query';
 import { invalidateActivePrDetail } from './pr-detail-sync';
+import { rememberMergeOperation } from './pr-merge-progress';
 
 export type SetGithubPullRequestAutoMergeInput = {
   id: string;
@@ -21,9 +26,11 @@ export type SetGithubPullRequestAutoMergeInput = {
 function prAutoMergeMutationOptions(client: QueryClient) {
   return {
     onMutate: async (input: SetGithubPullRequestAutoMergeInput) => {
+      const account = currentQueryAccount();
       await client.cancelQueries({
         queryKey: prMergeOptionsQueryKey(input.id),
       });
+      return { account };
     },
     mutationFn: (input: SetGithubPullRequestAutoMergeInput) =>
       input.traceContext.run(() =>
@@ -33,11 +40,20 @@ function prAutoMergeMutationOptions(client: QueryClient) {
       ),
     onSuccess: async (
       response: GithubPullRequestMergeOptions,
-      input: SetGithubPullRequestAutoMergeInput
+      input: SetGithubPullRequestAutoMergeInput,
+      context: { account: ReturnType<typeof currentQueryAccount> }
     ) => {
+      if (!isCurrentQueryAccount(context.account)) return;
       // Accepted stack work returns its handle before any possibly failing refresh.
       // That snapshot predates queue admission, so never publish it as confirmed options.
       if (response.mergeRequest) {
+        rememberMergeOperation(
+          { ...input.request, foreignEntityId: input.id },
+          response.mergeRequest,
+          'queue',
+          context.account,
+          input.traceContext
+        );
         fireAndForget(
           invalidateActivePrDetail(client, input.id),
           'pr-stack-queue-refresh'

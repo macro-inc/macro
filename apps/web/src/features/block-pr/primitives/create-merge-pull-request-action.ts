@@ -3,12 +3,20 @@ import { startUiOperation } from '@app/observability/ui-operation';
 import { toast } from '@core/component/Toast/Toast';
 import { ThrownResultError } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
+import {
+  currentQueryAccount,
+  isCurrentQueryAccount,
+} from '@queries/auth/account-scope';
 import { fetchGithubPullRequestMergeOptions } from '@queries/storage/github-pull-requests';
 import {
-  invalidateMergedPullRequestCaches,
   type MergeGithubPullRequestInput,
   useMergeGithubPullRequestMutation,
 } from '@queries/storage/pr-merge';
+import {
+  type AcceptedMergeOperation,
+  claimAcceptedMergeResult,
+  useAcceptedMergeOperation,
+} from '@queries/storage/pr-merge-progress';
 import type {
   GithubMergeMethod,
   MergeGithubPullRequestResponse,
@@ -34,6 +42,9 @@ export type MergePullRequestAction = {
   /** Accepted work retains its UUID even when a progress read fails. */
   result: Accessor<MergeGithubPullRequestResponse | undefined>;
   retryStatus: () => Promise<unknown>;
+  statusError: Accessor<boolean>;
+  statusFetching: Accessor<boolean>;
+  operation: Accessor<AcceptedMergeOperation | undefined>;
 };
 
 export function pullRequestFailureMessage(
@@ -50,26 +61,29 @@ export function createMergePullRequestAction(options: {
   confirm: (target: MergePullRequestTarget) => Promise<boolean>;
   onMerged?: (target: MergePullRequestTarget) => void;
   canMerge?: (target: MergePullRequestTarget) => boolean;
+  target?: Accessor<MergePullRequestTarget | undefined>;
 }): MergePullRequestAction {
   const mutation = useMergeGithubPullRequestMutation();
   const [submitted, setSubmitted] = createSignal<MergePullRequestTarget>();
   const [preparing, setPreparing] = createSignal(false);
+  const accepted = useAcceptedMergeOperation(
+    () => options.target?.() ?? submitted()
+  );
   const status = usePrMergeStatusQuery(
     () => {
-      const response = mutation.data;
-      const target = submitted();
-      if (!target || response?.status !== 'pending') return undefined;
+      const operation = accepted.data;
+      if (!operation || operation.response.status !== 'pending')
+        return undefined;
       return {
-        owner: target.owner,
-        repo: target.repo,
-        number: target.number,
-        uuid: response.uuid,
+        owner: operation.target.owner,
+        repo: operation.target.repo,
+        number: operation.target.number,
+        uuid: operation.response.uuid,
       };
     },
-    () => mutation.variables?.traceContext
+    () => accepted.data?.traceContext
   );
-  const result = () =>
-    status.isPending ? mutation.data : (status.data ?? mutation.data);
+  const result = () => accepted.data?.response;
   const pending = () =>
     preparing() || mutation.isPending || result()?.status === 'pending';
   const report = (
@@ -82,29 +96,21 @@ export function createMergePullRequestAction(options: {
       toast.success(`Merged ${prDisplayName(target)}`);
       options.onMerged?.(target);
     } else if (state === 'enqueued') {
-      toast.success(t('entityActions.prMergeQueued'));
+      toast.success(t('entityActions.toastPrMergeQueued'));
     } else if (state === 'failed') {
       toast.failure(response.message);
     }
   };
-  let reportedUuid: string | undefined;
   createEffect(
     on(
-      () => (status.isPending ? undefined : status.data),
-      (response) => {
-        const accepted = mutation.data;
-        const target = submitted();
-        if (
-          !target ||
-          accepted?.status !== 'pending' ||
-          !response ||
-          response.status === 'pending'
-        )
-          return;
-        if (reportedUuid === accepted.uuid) return;
-        reportedUuid = accepted.uuid;
-        if (response.status === 'merged') invalidateMergedPullRequestCaches();
-        report(response, target);
+      () => accepted.data,
+      (operation) => {
+        if (!operation || operation.response.status === 'pending') return;
+        const claimed = claimAcceptedMergeResult(
+          operation.target,
+          operation.uuid
+        );
+        if (claimed) report(claimed.response, claimed.target);
       }
     )
   );
@@ -115,6 +121,7 @@ export function createMergePullRequestAction(options: {
   ) => {
     if (pending()) return;
     const snapshot = { ...target };
+    const account = currentQueryAccount();
     if (options.canMerge?.(snapshot) === false) return;
     // Discover native scope only on an explicit action, never for hidden chips.
     setPreparing(true);
@@ -131,7 +138,7 @@ export function createMergePullRequestAction(options: {
       toast.failure(
         pullRequestFailureMessage(
           error,
-          t('entityActions.prMergeScopeUnavailable')
+          t('entityActions.toastPrMergeScopeUnavailable')
         )
       );
       return;
@@ -158,6 +165,10 @@ export function createMergePullRequestAction(options: {
       number: snapshot.number,
       mergeMethod: method,
       ...(snapshot.includeStack ? { includeStack: true } : {}),
+      target: {
+        title: snapshot.title,
+        foreignEntityId: snapshot.foreignEntityId,
+      },
     };
     setSubmitted(snapshot);
     try {
@@ -167,8 +178,12 @@ export function createMergePullRequestAction(options: {
           traceContext: Telemetry.captureContext(),
         })
       );
+      if (!isCurrentQueryAccount(account)) {
+        operation.afterPaint();
+        return;
+      }
       if (response.status === 'pending')
-        toast.success(t('entityActions.prMergeRequested'));
+        toast.success(t('entityActions.toastPrMergeRequested'));
       else report(response, snapshot);
       if (response.status === 'failed') operation.finish('error');
       else operation.afterPaint();
@@ -182,8 +197,11 @@ export function createMergePullRequestAction(options: {
   return {
     merge,
     pending,
-    target: submitted,
+    target: () => accepted.data?.target ?? submitted(),
     result,
     retryStatus: () => status.refetch(),
+    statusError: () => result()?.status === 'pending' && status.isError,
+    statusFetching: () => status.isFetching,
+    operation: () => accepted.data,
   };
 }

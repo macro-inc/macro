@@ -22,7 +22,11 @@ export function PullRequestActionsButton(props: { actions: PrActions }) {
             aria-label={t('entityActions.prActions')}
           >
             <ButtonGroup.Button
-              disabled={props.actions.pending() || !!primary().disabledReason}
+              disabled={
+                (props.actions.pending() &&
+                  primary().key !== 'retry-merge-status') ||
+                !!primary().disabledReason
+              }
               tooltip={primary().disabledReason}
               aria-description={primary().disabledReason}
               data-pull-request-primary-action={primary().key}

@@ -1,5 +1,9 @@
 import { throwOnErr } from '@core/util/result';
 import type { Telemetry } from '@macro-inc/observability';
+import {
+  currentQueryAccount,
+  isCurrentQueryAccount,
+} from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
@@ -8,9 +12,14 @@ import type {
 } from '@service-auth/generated/schemas';
 import { useMutation } from '@tanstack/solid-query';
 import { documentGithubPullRequestsKeys, pullRequestMentionKeys } from './keys';
+import {
+  type AcceptedMergeTarget,
+  rememberMergeOperation,
+} from './pr-merge-progress';
 
 export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest & {
   traceContext?: ReturnType<typeof Telemetry.captureContext>;
+  target?: Pick<AcceptedMergeTarget, 'title' | 'foreignEntityId'>;
 };
 
 type UseMergeGithubPullRequestMutationOptions = {
@@ -44,13 +53,28 @@ export function useMergeGithubPullRequestMutation(
 ) {
   return useMutation(
     () => ({
+      onMutate: () => ({ account: currentQueryAccount() }),
       mutationFn: (input: MergeGithubPullRequestInput) => {
-        const { traceContext, ...request } = input;
+        const { traceContext, target: _target, ...request } = input;
         const send = () =>
           throwOnErr(() => authServiceClient.mergeGithubPullRequest(request));
         return traceContext ? traceContext.run(send) : send();
       },
-      onSuccess: (response, input) => {
+      onSuccess: (response, input, context) => {
+        if (!isCurrentQueryAccount(context.account)) return;
+        rememberMergeOperation(
+          {
+            owner: input.owner,
+            repo: input.repo,
+            number: input.number,
+            includeStack: input.includeStack,
+            ...input.target,
+          },
+          response,
+          'direct',
+          context.account,
+          input.traceContext
+        );
         // Older deployed servers return only completed merges, without a status tag.
         if ((response.status ?? 'merged') === 'merged')
           invalidateMergedPullRequestCaches();

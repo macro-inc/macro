@@ -10,7 +10,7 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -23,8 +23,19 @@ import { PullRequestActionsButton } from './PullRequestActionsButton';
 const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   failure: vi.fn(),
+  accountSession: 0,
 }));
 
+vi.mock('@queries/auth/account-scope', () => ({
+  queryAccountSession: () => mocks.accountSession,
+  currentQueryAccount: () => ({
+    userId: 'macro|reader@example.com',
+    session: mocks.accountSession,
+  }),
+  isCurrentQueryAccount: (
+    account: { userId: string; session: number } | undefined
+  ) => account?.session === mocks.accountSession,
+}));
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
   return {
@@ -400,4 +411,69 @@ describe('PullRequestActionsButton', () => {
     setDetail(pullRequest({ status: 'closed' }));
     expect(screen.queryByRole('button')).toBeNull();
   });
+  it.each(['direct', 'queue'] as const)(
+    'offers read-only recovery for a %s status failure',
+    async (kind) => {
+      const pending = {
+        status: 'pending' as const,
+        uuid: '00000000-0000-0000-0000-000000000007',
+        mergeMethod: 'squash',
+        mergeAction: kind === 'queue' ? 'merge_queue' : 'direct_merge',
+        expectedHeadSha: 'head',
+        message: 'Accepted',
+      };
+      vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
+        ok(pending)
+      );
+      vi.mocked(
+        authServiceClient.setGithubPullRequestAutoMerge
+      ).mockResolvedValue(
+        ok({
+          nativeStack: true,
+          allowedMergeMethods: ['squash'],
+          defaultMergeMethod: 'squash',
+          autoMergeAllowed: true,
+          autoMerge: null,
+          mergeQueue: { required: true, mergeMethod: 'squash', entry: null },
+          viewerCanEnableAutoMerge: true,
+          viewerCanDisableAutoMerge: true,
+          mergeRequest: pending,
+        })
+      );
+      vi.mocked(authServiceClient.getGithubPullRequestMergeStatus)
+        .mockResolvedValueOnce(
+          err([{ code: 'NETWORK_ERROR', message: 'Unavailable' }])
+        )
+        .mockResolvedValueOnce(ok({ status: 'enqueued', message: 'Queued' }));
+      let actions!: ReturnType<typeof createPrActions>;
+      render(() => (
+        <QueryClientProvider client={queryClient}>
+          {(() => {
+            actions = createPrActions(
+              () => pullRequest({}),
+              async () => true
+            );
+            return <PullRequestActionsButton actions={actions} />;
+          })()}
+        </QueryClientProvider>
+      ));
+      if (kind === 'direct')
+        fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
+      else await actions.setMergeWhenReady(true, 'squash', true);
+      const retry = await screen.findByRole('button', { name: 'Retry status' });
+      expect(retry.hasAttribute('disabled')).toBe(false);
+      fireEvent.click(retry);
+      await waitFor(() => expect(actions.pending()).toBe(false));
+      expect(
+        authServiceClient.getGithubPullRequestMergeStatus
+      ).toHaveBeenCalledTimes(2);
+      expect(authServiceClient.mergeGithubPullRequest).toHaveBeenCalledTimes(
+        kind === 'direct' ? 1 : 0
+      );
+      expect(
+        authServiceClient.setGithubPullRequestAutoMerge
+      ).toHaveBeenCalledTimes(kind === 'queue' ? 1 : 0);
+      expect(actions.mergeResult()?.response.status).toBe('enqueued');
+    }
+  );
 });
