@@ -1,3 +1,6 @@
+-- A new, empty table; its foreign key briefly locks "Document" for writes.
+SET LOCAL lock_timeout = '3s';
+
 -- Immutable versions of an artifact document (a "Document" with file type
 -- `artifact`). Each row is one published page: its files (path -> content
 -- hash, size and type), its scenes, the runtime contract it pins and what it

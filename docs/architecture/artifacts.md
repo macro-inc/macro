@@ -71,10 +71,10 @@ Scene ids are slugs, unique, and each opens an HTML file of the version.
 
 Bytes live once per artifact under their hash, at
 `artifacts/<document_id>/<sha256>` in DSS's document bucket. S3 checks the
-SHA-256 on every put. A save may reuse a file an earlier version of the same
-artifact stores by naming its `sha256` instead of sending bytes; a hash no
-version of this artifact references is refused, so one artifact can never
-reach another's files. Permanent deletion goes through the delete document
+SHA-256 on every put. A save may reuse a file of the version it was based on
+by naming its `sha256` instead of sending bytes; any other hash is refused, so
+one artifact can never reach another's files, and the check reads only the
+base version it already loaded. Permanent deletion goes through the delete document
 worker: version rows cascade with the `Document` row, and the worker deletes
 the whole prefix.
 

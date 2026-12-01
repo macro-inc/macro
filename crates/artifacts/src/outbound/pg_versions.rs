@@ -210,30 +210,4 @@ impl ArtifactVersions for PgArtifactVersions {
         .map_err(internal)?;
         Ok(inserted.rows_affected() == 1)
     }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn references(
-        &self,
-        document_id: &str,
-        sha256: &str,
-    ) -> Result<Option<StoredFile>, ArtifactError> {
-        // An artifact has at most a few hundred versions, each with at most
-        // 255 files; this scans one artifact's rows through the primary key.
-        let file = sqlx::query_scalar!(
-            r#"
-            SELECT file.value AS "file!: Json<StoredFile>"
-            FROM artifact_versions version
-            CROSS JOIN LATERAL jsonb_each(version.files) AS file
-            WHERE version.document_id = $1
-              AND file.value ->> 'sha256' = $2
-            LIMIT 1
-            "#,
-            document_id,
-            sha256,
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(internal)?;
-        Ok(file.map(|file| file.0))
-    }
 }

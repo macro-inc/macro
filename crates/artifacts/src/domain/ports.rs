@@ -37,14 +37,6 @@ pub trait ArtifactVersions: Send + Sync + 'static {
         &self,
         version: &ArtifactVersion,
     ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
-
-    /// Whether some version of `document_id` already references `sha256`,
-    /// so its bytes are stored for this artifact.
-    fn references(
-        &self,
-        document_id: &str,
-        sha256: &str,
-    ) -> impl Future<Output = Result<Option<crate::domain::models::StoredFile>, ArtifactError>> + Send;
 }
 
 /// The bytes of artifact files, stored once per artifact under their hash.

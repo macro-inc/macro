@@ -88,33 +88,3 @@ async fn versions_are_saved_densely_and_read_back_whole(pool: PgPool) {
     assert_eq!(shape, vec![(2, 2, 30), (1, 1, 10)]);
     assert_eq!(summaries[0].publisher.bot_id, Some(BotId::TEST_A));
 }
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn stored_content_is_found_only_on_its_artifact(pool: PgPool) {
-    artifact_document(&pool).await;
-    let versions = PgArtifactVersions::new(pool);
-    versions
-        .insert_next(&version(1, &[("index.html", &"a".repeat(64), 10)]))
-        .await
-        .unwrap();
-
-    let found = versions
-        .references(DOCUMENT, &"a".repeat(64))
-        .await
-        .unwrap();
-    assert_eq!(found.map(|file| file.size), Some(10));
-    assert_eq!(
-        versions
-            .references(DOCUMENT, &"b".repeat(64))
-            .await
-            .unwrap(),
-        None
-    );
-    assert_eq!(
-        versions
-            .references("0190f5a0-0000-7000-8000-000000000002", &"a".repeat(64))
-            .await
-            .unwrap(),
-        None
-    );
-}

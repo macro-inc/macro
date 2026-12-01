@@ -114,12 +114,13 @@ where
         self.version_or_not_found(document_id, number).await
     }
 
-    /// Store a save's new bytes and resolve its reused ones, giving the
-    /// version's file table.
+    /// Store a save's new bytes and resolve its reused ones against the
+    /// version it was based on, giving the version's file table.
     async fn store_files(
         &self,
         document_id: &str,
         files: BTreeMap<String, FileSource>,
+        base: Option<&ArtifactVersion>,
     ) -> Result<BTreeMap<String, StoredFile>, ArtifactError> {
         let mut stored = BTreeMap::new();
         for (path, source) in files {
@@ -140,10 +141,8 @@ where
                     }
                 }
                 FileSource::Stored { sha256 } => {
-                    let reused = self
-                        .versions
-                        .references(document_id, &sha256)
-                        .await?
+                    let reused = base
+                        .and_then(|base| base.files.values().find(|file| file.sha256 == sha256))
                         .ok_or_else(|| ArtifactError::UnknownContent(path.clone()))?;
                     StoredFile {
                         sha256,
@@ -158,15 +157,17 @@ where
         Ok(stored)
     }
 
+    /// Save `page` as version `number`, after `base` (none for the first).
     async fn save(
         &self,
         document_id: &str,
         number: VersionNumber,
+        base: Option<&ArtifactVersion>,
         page: PageInput,
         publisher: Publisher,
         now: DateTime<Utc>,
     ) -> Result<ArtifactVersion, ArtifactError> {
-        let files = self.store_files(document_id, page.files).await?;
+        let files = self.store_files(document_id, page.files, base).await?;
         let version = ArtifactVersion {
             document_id: document_id.to_owned(),
             number,
@@ -270,7 +271,7 @@ where
         tracing::Span::current().record("document_id", document.document_id.as_str());
 
         match self
-            .save(&document.document_id, 1, request.page, publisher, now)
+            .save(&document.document_id, 1, None, request.page, publisher, now)
             .await
         {
             Ok(current) => Ok(Artifact {
@@ -317,8 +318,16 @@ where
                 current,
             });
         }
-        self.save(document_id, base_version + 1, page, publisher, now)
-            .await
+        let base = self.version_or_not_found(document_id, base_version).await?;
+        self.save(
+            document_id,
+            base_version + 1,
+            Some(&base),
+            page,
+            publisher,
+            now,
+        )
+        .await
     }
 
     /// Save version `number` again as the version after `base_version`.

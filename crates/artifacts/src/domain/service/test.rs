@@ -78,22 +78,6 @@ impl ArtifactVersions for FakeVersions {
         versions.push(version.clone());
         Ok(true)
     }
-
-    async fn references(
-        &self,
-        document_id: &str,
-        sha256: &str,
-    ) -> Result<Option<StoredFile>, ArtifactError> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|version| version.document_id == document_id)
-            .flat_map(|version| version.files.values())
-            .find(|file| file.sha256 == sha256)
-            .cloned())
-    }
 }
 
 #[derive(Default)]
