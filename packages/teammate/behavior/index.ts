@@ -33,7 +33,6 @@ import {
   wakes as wakeDigest,
   wakesDirectory,
 } from './capabilities/jobs/wakes.ts';
-import { memoryCapabilities } from './capabilities/memory/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
