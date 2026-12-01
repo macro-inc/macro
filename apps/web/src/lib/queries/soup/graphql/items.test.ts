@@ -117,6 +117,7 @@ import {
 } from '../../channel/notification-refresh';
 import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
 import {
+  EMAIL_TRASH_HOLD_MS,
   holdEmailTrash,
   pendingEmailTrashKeys,
   releaseEmailTrashHolds,
@@ -7743,7 +7744,7 @@ describe('email trash holds', () => {
       expect(pendingEmailTrashKeys().has(THREAD_ONE)).toBe(true);
 
       await f.startRead()('two');
-      vi.advanceTimersByTime(30_000);
+      vi.advanceTimersByTime(EMAIL_TRASH_HOLD_MS);
       expect(pendingEmailTrashKeys().size).toBe(0);
       expect(f.ids()).toEqual(['two']);
     } finally {
