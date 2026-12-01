@@ -24,6 +24,134 @@ fn nil_project_ids_are_impossible_but_parent_and_negated_filters_are_not() {
 }
 
 #[test]
+fn named_chat_filters_fence_only_small_id_bounded_arms() {
+    let id = || Expr::val(ChatLiteral::ChatId(Uuid::from_u128(1)));
+    let broad = || Expr::val(ChatLiteral::Importance(true));
+    let sql = |filter: Expr<ChatLiteral>, grouped: bool| {
+        let mut ast = EntityFilterAst::mock_empty();
+        ast.chat_filter = Some(Arc::new(filter));
+        let sort = DynamicSort::Timestamp(SimpleSortMethod::UpdatedAt);
+        let mut arrays = DocumentIdArrays::starting_at(first_document_id_slot(sort, grouped));
+        if grouped {
+            build_grouped_query(
+                &ast,
+                false,
+                &GroupingConfig {
+                    field: GroupByField::EntityType,
+                    group_key: None,
+                    per_group_limit: None,
+                },
+                sort,
+                DocumentGrants::Estimated,
+                &mut arrays,
+            )
+            .0
+            .sql()
+            .to_owned()
+        } else {
+            build_query(&ast, false, sort, DocumentGrants::Estimated, &mut arrays)
+                .sql()
+                .to_owned()
+        }
+    };
+    for grouped in [false, true] {
+        for filter in [
+            id(),
+            Expr::and(id(), broad()),
+            Expr::or(id(), id()),
+            Expr::and(Expr::or(id(), broad()), id()),
+        ] {
+            let query = sql(filter, grouped);
+            assert!(query.contains("OFFSET 0) bounded_chats WHERE"), "{query}");
+            assert!(query.contains("CROSS JOIN LATERAL (SELECT * FROM \"Chat\" c WHERE c.id = named_ids.id OFFSET 0"), "{query}");
+            assert!(query.contains("ea.entity_type = 'chat'"));
+            assert!(!query.contains(&bound_access_semi_join(
+                "c.id",
+                "chat",
+                source_ids_slot(DynamicSort::Timestamp(SimpleSortMethod::UpdatedAt), grouped)
+            )));
+        }
+        for filter in [broad(), Expr::or(id(), broad()), Expr::is_not(id())] {
+            let query = sql(filter, grouped);
+            assert!(!query.contains("bounded_chats"), "{query}");
+            assert!(query.contains(&bound_access_semi_join(
+                "c.id",
+                "chat",
+                source_ids_slot(DynamicSort::Timestamp(SimpleSortMethod::UpdatedAt), grouped)
+            )));
+        }
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn named_chats_return_only_granted_rows(pool: PgPool) -> anyhow::Result<()> {
+    let viewer = "macro|chat-bound@example.test";
+    sqlx::raw_sql(&format!(
+        r#"BEGIN;
+        SET LOCAL session_replication_role = 'replica';
+        INSERT INTO "Chat" (id, "userId", name, "createdAt", "updatedAt")
+        SELECT md5('bounded-chat-' || n)::uuid::text, '{viewer}', 'Chat ' || n,
+               timestamp '2026-01-01', timestamp '2026-01-01' + n * interval '1 day'
+        FROM generate_series(1, 3) n;
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        VALUES (md5('bounded-chat-1')::uuid, 'chat', '{viewer}', 'user', 'view'),
+               (md5('bounded-chat-2')::uuid, 'chat', 'macro|another@example.test', 'user', 'view');
+        COMMIT;"#
+    ))
+    .execute(&pool)
+    .await?;
+    let first = sqlx::query_scalar!("SELECT md5('bounded-chat-1')::uuid AS \"id!\"")
+        .fetch_one(&pool)
+        .await?;
+    let second = sqlx::query_scalar!("SELECT md5('bounded-chat-2')::uuid AS \"id!\"")
+        .fetch_one(&pool)
+        .await?;
+    let mut named = Expr::or(
+        Expr::val(ChatLiteral::ChatId(first)),
+        Expr::val(ChatLiteral::ChatId(second)),
+    );
+    for n in 3..=20 {
+        named = Expr::or(named, Expr::val(ChatLiteral::ChatId(Uuid::from_u128(n))));
+    }
+    for filter in [
+        named.clone(),
+        Expr::and(named.clone(), Expr::val(ChatLiteral::Importance(true))),
+        Expr::or(named, Expr::val(ChatLiteral::Importance(true))),
+    ] {
+        let ast = EntityFilterAst {
+            chat_filter: Some(Arc::new(filter)),
+            document_filter: Some(Arc::new(Expr::val(DocumentLiteral::Id(Uuid::nil())))),
+            project_filter: Some(Arc::new(Expr::val(ProjectLiteral::ProjectIdSelf(
+                Uuid::nil(),
+            )))),
+            ..EntityFilterAst::mock_empty()
+        };
+        let result = expanded_dynamic_cursor_soup_with_projection(
+            &pool,
+            ExpandedDynamicCursorArgs {
+                user_id: MacroUserIdStr::parse_from_str(viewer)?,
+                limit: 20,
+                cursor: Query::Sort(DynamicSort::Timestamp(SimpleSortMethod::UpdatedAt), ast),
+                exclude_frecency: false,
+            },
+            false,
+        )
+        .await?;
+        assert_eq!(
+            result
+                .iter()
+                .map(|item| match &item.item {
+                    SoupItem::Chat(chat) => chat.id,
+                    other => panic!("unexpected item {other:?}"),
+                })
+                .collect::<Vec<_>>(),
+            vec![first]
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn a_nil_parent_matches_no_project_only_where_asked() {
     let nil_parent = Expr::val(ProjectLiteral::ProjectId(Uuid::nil()));
     let nil_self = Expr::val(ProjectLiteral::ProjectIdSelf(Uuid::nil()));

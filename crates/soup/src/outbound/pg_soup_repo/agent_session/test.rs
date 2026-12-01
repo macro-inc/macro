@@ -191,6 +191,38 @@ fn ids(items: &[SoupItem<()>]) -> Vec<Uuid> {
         .collect()
 }
 
+#[test]
+fn only_small_id_bounded_session_filters_fence_grants() {
+    let id = || Expr::val(AgentSessionLiteral::Id(Uuid::from_u128(1)));
+    let broad = || Expr::val(AgentSessionLiteral::Include);
+    for filter in [
+        id(),
+        Expr::and(id(), broad()),
+        Expr::or(id(), id()),
+        Expr::and(Expr::or(id(), broad()), id()),
+    ] {
+        assert_eq!(
+            named_session_bound(&filter),
+            Some(if matches!(filter, Expr::Or(_, _)) {
+                2
+            } else {
+                1
+            })
+        );
+    }
+    for filter in [broad(), Expr::or(id(), broad()), Expr::is_not(id())] {
+        assert_eq!(named_session_bound(&filter), None);
+    }
+    for grant in [
+        SESSION_GRANT_SQL,
+        PARENT_THREAD_GRANT_SQL,
+        LINK_SHARE_GRANT_SQL,
+    ] {
+        assert!(session_grant_sql(grant, true).contains("OFFSET 0\n    )"));
+        assert_eq!(session_grant_sql(grant, false), grant);
+    }
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn runtime_branch_without_a_pr_is_listed_only_for_authorized_viewers(
     pool: PgPool,
@@ -294,7 +326,46 @@ async fn id_and_owner_literals_constrain_the_page(pool: PgPool) -> anyhow::Resul
         ),
     )
     .await?;
+    let bounded = Expr::and(
+        Expr::or(
+            Expr::val(AgentSessionLiteral::Id(fixture.shared)),
+            Expr::val(AgentSessionLiteral::Include),
+        ),
+        Expr::val(AgentSessionLiteral::Id(fixture.shared)),
+    );
+    assert_eq!(
+        ids(&cursor_soup(&pool, request(MEMBER, Some(bounded))).await?),
+        vec![fixture.shared]
+    );
+    assert!(
+        cursor_soup(
+            &pool,
+            request(
+                STRANGER,
+                Some(Expr::or(
+                    Expr::val(AgentSessionLiteral::Id(fixture.shared)),
+                    Expr::val(AgentSessionLiteral::Id(fixture.private)),
+                ))
+            )
+        )
+        .await?
+        .is_empty()
+    );
     assert_eq!(ids(&by_id), vec![fixture.shared]);
+    let mut named = Expr::or(
+        Expr::val(AgentSessionLiteral::Id(fixture.shared)),
+        Expr::val(AgentSessionLiteral::Id(fixture.private)),
+    );
+    for n in 3..=20 {
+        named = Expr::or(
+            named,
+            Expr::val(AgentSessionLiteral::Id(Uuid::from_u128(n))),
+        );
+    }
+    assert_eq!(
+        ids(&cursor_soup(&pool, request(MEMBER, Some(named))).await?),
+        vec![fixture.shared]
+    );
 
     let by_owner = cursor_soup(
         &pool,
@@ -666,6 +737,14 @@ async fn by_ids_inherits_the_parent_thread_access(pool: PgPool) -> anyhow::Resul
         )
         .await?;
         assert_eq!(ids(&named), vec![fixture.private], "{kind} viewer by id");
+        let bounded = Expr::and(
+            Expr::val(AgentSessionLiteral::Id(fixture.private)),
+            Expr::val(AgentSessionLiteral::Include),
+        );
+        assert_eq!(
+            ids(&cursor_soup(&pool, request(STRANGER, Some(bounded))).await?),
+            vec![fixture.private]
+        );
 
         let listed = cursor_soup(
             &pool,
@@ -862,6 +941,20 @@ async fn a_link_share_opens_the_session_by_id(pool: PgPool) -> anyhow::Result<()
         stranger_reads().await?,
         (vec![fixture.private], vec![fixture.private], vec![]),
         "a team link admits the owner's teammates by id"
+    );
+    assert_eq!(
+        ids(&cursor_soup(
+            &pool,
+            request(
+                STRANGER,
+                Some(Expr::and(
+                    Expr::val(AgentSessionLiteral::Id(fixture.private)),
+                    Expr::val(AgentSessionLiteral::Include),
+                ))
+            )
+        )
+        .await?),
+        vec![fixture.private],
     );
 
     sqlx::query!("DELETE FROM team_user WHERE user_id = $1", STRANGER)

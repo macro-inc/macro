@@ -2048,6 +2048,42 @@ fn named_document_bound(ast: Option<&Expr<DocumentLiteral>>) -> Option<usize> {
     })
 }
 
+/// A bounded set of ids that contains every chat the filter admits.
+fn named_chat_ids(ast: Option<&Expr<ChatLiteral>>) -> Option<Vec<Uuid>> {
+    ast.and_then(|expr| {
+        expr.collapse_frames(
+            |frame: filter_ast::ExprFrame<Option<Vec<Uuid>>, _>| match frame {
+                filter_ast::ExprFrame::And(a, b) => match (a, b) {
+                    (Some(a), Some(b)) => Some(if a.len() <= b.len() { a } else { b }),
+                    (a, b) => a.or(b),
+                },
+                filter_ast::ExprFrame::Or(a, b) => a.zip(b).and_then(|(mut a, b)| {
+                    (a.len() + b.len() <= MAX_NAMED_CANDIDATES).then(|| {
+                        a.extend(b);
+                        a
+                    })
+                }),
+                filter_ast::ExprFrame::Not(_) => None,
+                filter_ast::ExprFrame::Literal(ChatLiteral::ChatId(id)) => Some(vec![id]),
+                filter_ast::ExprFrame::Literal(_) => None,
+            },
+        )
+    })
+}
+
+/// Drive bounded chats from their ids even with stale table statistics.
+fn named_chat_join(ids: &[Uuid]) -> String {
+    let ids = ids
+        .iter()
+        .map(|id| format!("'{id}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "FROM (SELECT DISTINCT unnest(ARRAY[{ids}]::text[]) AS id) named_ids \
+         CROSS JOIN LATERAL (SELECT * FROM \"Chat\" c WHERE c.id = named_ids.id OFFSET 0) c"
+    )
+}
+
 /// How a flat timestamp page reads a fenced arm: in page order, past the
 /// cursor, so access probes stop at its `LIMIT` and skip earlier pages. The
 /// outer `TopItems` keeps the same cursor predicate.
@@ -2183,13 +2219,16 @@ fn document_top_where_clause(
     )
 }
 
-fn chat_top_where_clause(source_ids: usize) -> String {
-    format!(
-        r#"                WHERE c."deletedAt" IS NULL
-                AND {}
-"#,
-        bound_access_semi_join("c.id", "chat", source_ids)
-    )
+fn chat_top_where_clause(source_ids: usize, bounded: bool) -> String {
+    let access = if bounded {
+        String::new()
+    } else {
+        format!(
+            "\n                AND {}",
+            bound_access_semi_join("c.id", "chat", source_ids)
+        )
+    };
+    format!("                WHERE c.\"deletedAt\" IS NULL{access}\n")
 }
 
 fn project_top_where_clause(source_ids: usize) -> String {
@@ -2494,17 +2533,31 @@ fn build_query_from<'a>(
 
     if chats_from_table {
         push_union_separator(&mut builder, &mut needs_separator);
-        // Chat top clause (lightweight)
-        builder.push(chat_top_clause(sort_method, property_sort, name_sort));
+        let named_ids = named_chat_ids(chat_filter);
+        let bounded = named_ids.is_some();
+        if bounded {
+            builder.push("SELECT * FROM (");
+        }
+        let mut top = chat_top_clause(sort_method, property_sort, name_sort);
+        if let Some(ids) = &named_ids {
+            top = top.replace("FROM \"Chat\" c", &named_chat_join(ids));
+        }
+        builder.push(top);
         if optimized_notification_predicate.is_some() && chat_notification.is_some() {
             builder.push(build_notification_join("c", "chat"));
         }
-        builder.push(chat_top_where_clause(source_ids));
+        builder.push(chat_top_where_clause(source_ids, bounded));
         builder.push(build_chat_filter(chat_filter));
         builder.push(build_properties_filter(
             filter_ast.properties_filter.as_deref(),
             "c.id",
         ));
+        if bounded {
+            builder.push(format!(
+                " {PER_CANDIDATE}) bounded_chats WHERE {}\n",
+                bounded_access_probe("bounded_chats.id", "chat", source_ids)
+            ));
+        }
     }
 
     if projects_from_table {
@@ -3400,13 +3453,29 @@ fn build_grouped_query<'a>(
 
     if include_chats {
         push_union_separator(&mut builder, &mut needs_separator);
-        builder.push(grouped_chat_top_clause(sort_method, name_sort));
-        builder.push(chat_top_where_clause(source_ids));
-        builder.push(build_chat_filter(filter_ast.chat_filter.as_deref()));
+        let chat_filter = filter_ast.chat_filter.as_deref();
+        let named_ids = named_chat_ids(chat_filter);
+        let bounded = named_ids.is_some();
+        if bounded {
+            builder.push("SELECT * FROM (");
+        }
+        let mut top = grouped_chat_top_clause(sort_method, name_sort);
+        if let Some(ids) = &named_ids {
+            top = top.replace("FROM \"Chat\" c", &named_chat_join(ids));
+        }
+        builder.push(top);
+        builder.push(chat_top_where_clause(source_ids, bounded));
+        builder.push(build_chat_filter(chat_filter));
         builder.push(build_properties_filter(
             filter_ast.properties_filter.as_deref(),
             "c.id",
         ));
+        if bounded {
+            builder.push(format!(
+                " {PER_CANDIDATE}) bounded_chats WHERE {}\n",
+                bounded_access_probe("bounded_chats.id", "chat", source_ids)
+            ));
+        }
     }
 
     if include_projects {
