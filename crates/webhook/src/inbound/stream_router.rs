@@ -12,7 +12,8 @@
 //! The response's `x-macro-stream-heartbeat` header gives the interval at which
 //! the stream sends `event: heartbeat` (data `{}`, no id) while this process's
 //! broker consumer is making progress. A client that hears neither an event
-//! nor a heartbeat for several intervals can reconnect and resume. The
+//! nor a heartbeat for several intervals can reconnect and resume.
+//!
 //! Every stream opens with an `: open` comment, written at once, because the
 //! gateway forwards the headers only with the first body bytes. The
 //! `: keep-alive` comments only keep idle proxies from closing the connection;
