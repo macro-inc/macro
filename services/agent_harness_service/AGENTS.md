@@ -146,7 +146,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`POST /brain/captcha/runs`, ended early by `POST /brain/captcha/runs/{id}/end` or when its last solve finishes; expiry is the backstop) lives 6 minutes and allows 16 Fireworks calls,
   2 of them in flight, and 2 solves; an agent has at most 1 unexpired run and
   starts at most 20 an hour and 100 a day (`budgetExceeded`), so the per-run
-  call cap is also the calls-per-hour bound (20 × 16), and the in-flight cap
+  call cap is also the calls-per-hour bound (20 × 16), and 6 image
+  recognitions (`RunLimits::recognitions`, counted in `recognitions_used`), and the in-flight cap
   on the run row is a per-agent cap. Every model call and solve sends the run
   as `x-macro-solver-run`: missing, unknown or another agent's run is a 403
   `solver_run_required`, expired 403 `solver_run_expired`, ended early 403 `solver_run_ended`, used up 429
@@ -192,6 +193,22 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
   `captcha.observed_outcome` and `captcha.observed_evidence`); never record the token, site key, page path or
   query, or vendor error text. No traceparent goes to CapSolver.
+  `POST /brain/captcha/recognize` (`recognitions.rs`) serves the agent's
+  fallback solver, which clicks or drags on the page itself: one image read
+  per `recognizeId` (`recaptchaTiles` → `ReCaptchaV2Classification`,
+  `vision` → `VisionEngine`, `imageToText` → `ImageToTextTask`), same auth,
+  run header and refusals as `/solve`, bodies up to 2 MiB (base64 images; `/solve`
+  stays at 64 KiB). Answers `recognized` (`taskId`, `answer`), `unrecognized`,
+  `vendorError` or `budgetExceeded` (1 running per agent). It takes one of
+  the run's 6 recognitions and never ends the run (but a run its last solve
+  ended refuses it: `solver_run_ended`). Rows in
+  `agent_captcha_recognitions`; a repeated id on the same run replays the
+  whole answer, one running is a 409 `recognize_in_progress`, another
+  agent's or run's a 409 `recognize_id_taken`. CapSolver usually answers from `createTask`; else
+  it is polled, 30 s in all. Every answered task is billed like a solve, even one the gateway can't use
+  (`capsolver-recaptcha-classification` / `-vision-engine` /
+  `-image-to-text`). Span `captcha_gateway.recognize` (`captcha.kind`,
+  `captcha.image_bytes`, never the image or question).
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on
