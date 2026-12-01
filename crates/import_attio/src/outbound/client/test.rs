@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::domain::{MemberId, Money, StageId};
+use crate::standin::AttioStandin;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use connectors::{ApiResponse, Connectors};
 use http::{HeaderMap, HeaderValue, StatusCode};
@@ -124,6 +125,7 @@ fn every_read_is_a_fixed_request_on_attios_api() {
     }))
     .chain(Object::iter().map(|object| AttioRead::Records {
         object,
+        since: Some("2023-01-01T15:00:00Z".parse().unwrap()),
         offset: 500,
     }));
     for read in reads {
@@ -138,7 +140,14 @@ fn every_read_is_a_fixed_request_on_attios_api() {
                 );
                 assert_eq!(
                     read.body(),
-                    Some(serde_json::json!({ "limit": 500, "offset": 500 }))
+                    Some(serde_json::json!({
+                        "limit": 500,
+                        "offset": 500,
+                        "sorts": [{ "direction": "asc", "attribute": "created_at" }],
+                        "filter": {
+                            "created_at": { "$gte": "2023-01-01T15:00:00.000000000Z" }
+                        },
+                    }))
                 );
             }
             _ => {
@@ -147,6 +156,19 @@ fn every_read_is_a_fixed_request_on_attios_api() {
             }
         }
     }
+    assert_eq!(
+        AttioRead::Records {
+            object: Object::Deals,
+            since: None,
+            offset: 0,
+        }
+        .body(),
+        Some(serde_json::json!({
+            "limit": 500,
+            "offset": 0,
+            "sorts": [{ "direction": "asc", "attribute": "created_at" }],
+        }))
+    );
     assert_eq!(
         AttioRead::DealStages.url().unwrap(),
         "https://api.attio.com/v2/objects/deals/attributes/stage/statuses?show_archived=true"
@@ -319,7 +341,16 @@ async fn reads_a_whole_workspace() {
             "https://api.attio.com/v2/objects/people/records/query",
             "https://api.attio.com/v2/objects/deals/records/query",
         ]
-        .map(|url| (url, Some(serde_json::json!({ "limit": 500, "offset": 0 }))))
+        .map(|url| {
+            (
+                url,
+                Some(serde_json::json!({
+                    "limit": 500,
+                    "offset": 0,
+                    "sorts": [{ "direction": "asc", "attribute": "created_at" }],
+                })),
+            )
+        })
     );
 }
 
@@ -410,17 +441,32 @@ async fn records_page_by_the_documented_limit_until_a_short_page() {
         .unwrap();
 
     assert_eq!(inventory.companies.len(), 503);
-    let offsets: Vec<_> = fake
+    let pages: Vec<_> = fake
         .api_calls()
         .iter()
         .filter(|call| call.url.ends_with("/companies/records/query"))
-        .map(|call| call.body.clone().unwrap()["offset"].clone())
+        .map(|call| {
+            let body = call.body.clone().unwrap();
+            (body["offset"].clone(), body["filter"].clone())
+        })
         .collect();
-    assert_eq!(offsets, [serde_json::json!(0), serde_json::json!(500)]);
+    // The second page asks for records created at or after the newest read.
+    assert_eq!(
+        pages,
+        [
+            (serde_json::json!(0), serde_json::Value::Null),
+            (
+                serde_json::json!(0),
+                serde_json::json!({ "created_at": { "$gte": "2022-11-21T13:22:49.061281000Z" } })
+            ),
+        ]
+    );
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_page_repeating_a_record_fails_the_read() {
+async fn a_page_within_one_moment_that_brings_nothing_new_fails_the_read() {
+    // Every documented company is created at one moment, so after the first
+    // page the read pages by offset within it; an ignored offset repeats.
     let (_, service) = connected(vec![
         ok("self"),
         ok("objects_without_deals"),
@@ -428,7 +474,8 @@ async fn a_page_repeating_a_record_fails_the_read() {
         ok("attributes_companies"),
         ok("attributes_people"),
         company_page(1, 500),
-        company_page(500, 2),
+        company_page(1, 500),
+        company_page(1, 500),
     ]);
     let error = connections(service)
         .inventory(&user(), &|_| {})
@@ -601,4 +648,89 @@ fn next_offset_follows_attios_pagination_guide() {
     assert_eq!(next_offset(500, 499, 500, "records").unwrap(), None);
     assert_eq!(next_offset(0, 0, 500, "records").unwrap(), None);
     assert!(next_offset(0, 501, 500, "records").is_err());
+}
+
+/// An inventory read against the stand-in, with `between` run after each
+/// companies records query is answered, as an edit made in Attio mid-read.
+async fn read_changing(
+    standin: AttioStandin,
+    between: impl Fn(&AttioStandin, usize) + Send + Sync + 'static,
+) -> Inventory {
+    let answered = Arc::new(Mutex::new(0_usize));
+    let model = standin.clone();
+    let fake = FakeConnectors::new()
+        .with_catalog_app(ATTIO_APP)
+        .with_connection(
+            &user(),
+            FakeConnection::app(ATTIO_APP).answering_with(move |call| {
+                let response = model.respond(&call.method, &call.url, call.body.as_ref());
+                if call.url.ends_with("/v2/objects/companies/records/query") {
+                    let mut answered = answered.lock().unwrap();
+                    *answered += 1;
+                    between(&model, *answered);
+                }
+                response
+            }),
+        );
+    connections(Arc::new(fake.build()))
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap()
+}
+
+fn company_ids(inventory: &Inventory) -> Vec<RecordId> {
+    inventory
+        .companies
+        .iter()
+        .map(|company| company.id)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_record_deleted_before_the_page_boundary_does_not_hide_the_next_one() {
+    let standin = AttioStandin::new().with_generated_companies(501, 1);
+
+    let inventory = read_changing(standin, |standin, answered| {
+        if answered == 1 {
+            standin.delete(Object::Companies, AttioStandin::generated_company(0));
+        }
+    })
+    .await;
+
+    let ids = company_ids(&inventory);
+    assert!(ids.contains(&AttioStandin::generated_company(500)));
+    assert_eq!(ids.len(), 501, "the first page's 500 and the 501st");
+}
+
+#[tokio::test]
+async fn an_insert_and_a_delete_mid_read_lose_no_surviving_record() {
+    let standin = AttioStandin::new().with_generated_companies(1000, 1);
+
+    let inventory = read_changing(standin, |standin, answered| {
+        if answered == 1 {
+            standin.delete(Object::Companies, AttioStandin::generated_company(10));
+            standin.insert_generated_company(2000, 5000);
+        }
+    })
+    .await;
+
+    let ids: HashSet<RecordId> = company_ids(&inventory).into_iter().collect();
+    let survivors = (0..1000)
+        .filter(|n| *n != 10)
+        .map(AttioStandin::generated_company);
+    for survivor in survivors {
+        assert!(ids.contains(&survivor), "{survivor} was skipped");
+    }
+    assert!(ids.contains(&AttioStandin::generated_company(2000)));
+}
+
+#[tokio::test]
+async fn records_created_at_one_moment_beyond_a_page_are_all_read() {
+    let standin = AttioStandin::new().with_generated_companies(1200, 0);
+
+    let inventory = read_changing(standin, |_, _| {}).await;
+
+    let ids: HashSet<RecordId> = company_ids(&inventory).into_iter().collect();
+    assert_eq!(ids.len(), 1200);
+    assert_eq!(inventory.companies.len(), 1200);
 }

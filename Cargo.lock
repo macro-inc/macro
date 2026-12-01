@@ -11639,6 +11639,7 @@ name = "import_attio"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "connectors",
  "http 1.4.0",
  "import_tracker",

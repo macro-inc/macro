@@ -37,13 +37,24 @@ belong to `import`; credentials belong to `connectors`.
   `NeedsReauth`), `GET /v2/objects`, `GET /v2/workspace_members`,
   `GET /v2/objects/{object}/attributes`,
   `GET /v2/objects/deals/attributes/stage/statuses?show_archived=true`,
-  `POST /v2/objects/{object}/records/query` with `{limit, offset}`.
-- Paging follows Attio's pagination guide
-  (<https://docs.attio.com/rest-api/guides/pagination>): a page shorter than
-  the limit ends it, the next offset is offset + limit. Records ask for 500
-  (the documented default; no larger maximum is documented). A page
-  repeating a record already read fails the read. A record created or
-  deleted mid-read can shift offsets (`mac-leaq`).
+  `POST /v2/objects/{object}/records/query` with `{limit, offset, sorts,
+  filter}`.
+- Records page by `created_at`, not by a bare offset
+  (<https://docs.attio.com/rest-api/guides/filtering-and-sorting>,
+  <https://docs.attio.com/rest-api/guides/pagination>): each query sorts by
+  `created_at` ascending and filters `created_at >= ` the newest record read,
+  skipping ids already read, so a record deleted or created mid-read never
+  shifts a surviving one out. Records created at one moment that fill a whole
+  page fall back to offsets within that moment; a page there that brings
+  nothing new fails the read. A page shorter than the limit ends it; 500 is
+  the documented default, with no larger maximum documented. What is still
+  not a snapshot: a record created after the read passed its moment is read
+  only if created later than the newest read (new records are, as Attio stamps
+  them now); a deletion inside a moment being paged by offset can skip a
+  record of that moment; values edited mid-read are read as they are when
+  their page is fetched. Attio documents no `record_id` sort, so there is no
+  tiebreak inside one moment beyond Attio's own order. Attribute lists page
+  by `limit`/`offset`.
 - Rate limits (<https://docs.attio.com/rest-api/guides/rate-limiting>): 100
   reads a second, plus a score-based limit on records queries. A 429 always
   carries `Retry-After` as an HTTP date, which `connectors::ApiResponse::
@@ -60,10 +71,14 @@ belong to `import`; credentials belong to `connectors`.
   and still imports companies and people, with no deals requests.
 - Warnings and span fields carry ids, slugs and counts only, never names,
   emails, domains or bodies.
-- `standin::AttioStandin` (feature `standin`) answers a synthetic workspace
-  in the documented shapes, in read order, for other crates' tests. It is
-  labelled "Attio REST stand-in (synthetic records, Attio's documented
-  shapes) — not Attio"; keep its data synthetic.
+- `standin::AttioStandin` (feature `standin`) is a stateful model of a
+  synthetic workspace: `respond(method, url, body)` answers each request in
+  the documented shapes, honouring a records query's `limit`, `offset`,
+  `created_at` sort and filter, and records can be inserted or deleted between
+  requests. Tests answer the connectors fake with it through
+  `FakeConnection::answering_with`. It is labelled "Attio REST stand-in
+  (synthetic records, Attio's documented shapes) — not Attio"; keep its data
+  synthetic.
 - The importer is off behind `enable-attio-import` in `crates/import` and
   the web.
 

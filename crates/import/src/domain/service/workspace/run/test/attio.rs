@@ -40,7 +40,9 @@ fn attio_service(
         .with_catalog_app("attio")
         .with_connection(
             owner,
-            FakeConnection::app("attio").answering_in_turn(standin.responses()),
+            FakeConnection::app("attio").answering_with(move |call| {
+                standin.respond(&call.method, &call.url, call.body.as_ref())
+            }),
         )
         .build();
     service(pool, Writer::default(), CancellationToken::new(), tracker)

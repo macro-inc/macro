@@ -22,6 +22,7 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
@@ -133,12 +134,13 @@ impl From<WireStatus> for Stage {
     }
 }
 
-/// One `POST /v2/objects/{object}/records/query` entry: the record's id and
-/// its values by attribute slug, each a list of value objects. `values` is
-/// required.
+/// One `POST /v2/objects/{object}/records/query` entry: the record's id, when
+/// it was created, and its values by attribute slug, each a list of value
+/// objects. All three are required.
 #[derive(Debug, Deserialize)]
 pub(super) struct WireRecord {
     id: WireRecordId,
+    created_at: DateTime<Utc>,
     values: HashMap<String, Vec<serde_json::Value>>,
 }
 
@@ -150,6 +152,11 @@ struct WireRecordId {
 impl WireRecord {
     pub fn id(&self) -> RecordId {
         RecordId(self.id.record_id)
+    }
+
+    /// When the record was created; reads page by it.
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
     }
 }
 

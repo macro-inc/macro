@@ -12,6 +12,7 @@ standin = []
 
 [dependencies]
 async-trait = { workspace = true }
+chrono = { workspace = true }
 connectors = { path = "../connectors" }
 http = { workspace = true }
 import_tracker = { path = "../import_tracker" }
