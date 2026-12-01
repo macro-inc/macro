@@ -527,7 +527,14 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   they never start routines. A dry run's token (a code upgrade's check of a
   rewritten step, at run time or in the startup sweep) also signs the
   `dry_run` scope (`routine_claims`), so every SDK host refuses its writes
-  even when code gets past the dry run inside its process.
+  even when code gets past the dry run inside its process. A real run's
+  token also signs the run and step, and the cognition server's recorder
+  (`ai_usage::for_requests`, with `routine_code::current_run` and the
+  validated session) records what the step's, or a session's code's,
+  `macro.ai`, `macro.web` and `macro.images` calls spend against that run or
+  session; a handler that records in a spawned task wraps it in
+  `agent_correlation::context::capture`. A rewrite's model call is recorded as
+  `AiFeature::RoutineCodeUpgrade`, never billed.
   Entity knobs' items are checked as the owner on save, and in a run when
   the first code step that uses each starts (`KnobEntityAccess`, people through notifications' user check, and
   trash and a task's subtype through `RoutineLiveItems` in
