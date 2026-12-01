@@ -1830,6 +1830,10 @@
               "type": "string"
             },
             "description": "The names of the reads that wait."
+          },
+          "senderDisplayName": {
+            "type": ["string", "null"],
+            "description": "Who the notice is from when it has no sender: the owner's own agent,\nwhich the inbox would not tell the owner about as the owner."
           }
         }
       },

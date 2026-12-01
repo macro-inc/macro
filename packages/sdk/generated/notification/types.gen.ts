@@ -219,6 +219,11 @@ export type ArtifactSharedReadWaitingMetadata = {
      * The names of the reads that wait.
      */
     reads: Array<string>;
+    /**
+     * Who the notice is from when it has no sender: the owner's own agent,
+     * which the inbox would not tell the owner about as the owner.
+     */
+    senderDisplayName?: string | null;
 };
 
 /**

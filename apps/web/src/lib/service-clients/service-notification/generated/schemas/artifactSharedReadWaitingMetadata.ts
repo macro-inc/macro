@@ -4,6 +4,7 @@
  * notification_service
  * OpenAPI spec version: 0.1.0
  */
+import type { ArtifactSharedReadWaitingMetadataSenderDisplayName } from './artifactSharedReadWaitingMetadataSenderDisplayName';
 
 /**
  * An editor of the recipient's artifact, or an agent, added or changed
@@ -15,4 +16,7 @@ export interface ArtifactSharedReadWaitingMetadata {
   artifactName: string;
   /** The names of the reads that wait. */
   reads: string[];
+  /** Who the notice is from when it has no sender: the owner's own agent,
+which the inbox would not tell the owner about as the owner. */
+  senderDisplayName?: ArtifactSharedReadWaitingMetadataSenderDisplayName;
 }

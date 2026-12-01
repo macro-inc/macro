@@ -31,6 +31,7 @@ export * from './apiUserNotificationAllOfDeletedAt';
 export * from './apiUserNotificationAllOfSenderId';
 export * from './apiUserNotificationAllOfViewedAt';
 export * from './artifactSharedReadWaitingMetadata';
+export * from './artifactSharedReadWaitingMetadataSenderDisplayName';
 export * from './bulkGetByEventItemIdsRequest';
 export * from './bulkGetTypedNotificationsByEventItemIdsParams';
 export * from './bulkItem';

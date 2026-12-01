@@ -1323,6 +1323,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The answer is more than a shared read holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1389,6 +1399,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The answer is more than a shared read holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadErrorResponse"
                 }
               }
             }
@@ -1468,6 +1488,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The answer is more than a shared read holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadErrorResponse"
                 }
               }
             }
@@ -66344,7 +66374,7 @@
       "SharedReadErrorCode": {
         "type": "string",
         "description": "Why a shared read is not served, for the page to tell its viewer.",
-        "enum": ["waiting_for_approval", "not_shared"]
+        "enum": ["waiting_for_approval", "not_shared", "answer_too_large"]
       },
       "SharedReadErrorResponse": {
         "type": "object",

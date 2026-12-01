@@ -15,4 +15,5 @@ export type SharedReadErrorCode =
 export const SharedReadErrorCode = {
   waiting_for_approval: 'waiting_for_approval',
   not_shared: 'not_shared',
+  answer_too_large: 'answer_too_large',
 } as const;

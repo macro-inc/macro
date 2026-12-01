@@ -2975,6 +2975,12 @@ export const listTypedNotificationsResponse = zod
                           reads: zod
                             .array(zod.string())
                             .describe('The names of the reads that wait.'),
+                          senderDisplayName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "Who the notice is from when it has no sender: the owner's own agent,\nwhich the inbox would not tell the owner about as the owner."
+                            ),
                         })
                         .describe(
                           "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do."
@@ -5401,6 +5407,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                           reads: zod
                             .array(zod.string())
                             .describe('The names of the reads that wait.'),
+                          senderDisplayName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "Who the notice is from when it has no sender: the owner's own agent,\nwhich the inbox would not tell the owner about as the owner."
+                            ),
                         })
                         .describe(
                           "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do."
@@ -7777,6 +7789,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                           reads: zod
                             .array(zod.string())
                             .describe('The names of the reads that wait.'),
+                          senderDisplayName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "Who the notice is from when it has no sender: the owner's own agent,\nwhich the inbox would not tell the owner about as the owner."
+                            ),
                         })
                         .describe(
                           "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do."
@@ -10058,6 +10076,12 @@ export const getTypedNotificationByIdResponse = zod
                   reads: zod
                     .array(zod.string())
                     .describe('The names of the reads that wait.'),
+                  senderDisplayName: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      "Who the notice is from when it has no sender: the owner's own agent,\nwhich the inbox would not tell the owner about as the owner."
+                    ),
                 })
                 .describe(
                   "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do."

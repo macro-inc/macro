@@ -20714,7 +20714,7 @@ export type SharedPipeline = {
 /**
  * Why a shared read is not served, for the page to tell its viewer.
  */
-export type SharedReadErrorCode = 'waiting_for_approval' | 'not_shared';
+export type SharedReadErrorCode = 'waiting_for_approval' | 'not_shared' | 'answer_too_large';
 
 /**
  * A shared read's refusal: the message, and a code a page can act on.
@@ -27280,6 +27280,10 @@ export type ApproveArtifactSharedReadErrors = {
      * The artifact now declares another query
      */
     409: ErrorResponse;
+    /**
+     * The answer is more than a shared read holds
+     */
+    422: SharedReadErrorResponse;
 };
 
 export type ApproveArtifactSharedReadError = ApproveArtifactSharedReadErrors[keyof ApproveArtifactSharedReadErrors];
@@ -27310,6 +27314,10 @@ export type PreviewArtifactSharedReadErrors = {
     401: ErrorResponse;
     403: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * The answer is more than a shared read holds
+     */
+    422: SharedReadErrorResponse;
 };
 
 export type PreviewArtifactSharedReadError = PreviewArtifactSharedReadErrors[keyof PreviewArtifactSharedReadErrors];
@@ -27344,6 +27352,10 @@ export type RefreshArtifactSharedReadErrors = {
     401: ErrorResponse;
     403: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * The answer is more than a shared read holds
+     */
+    422: SharedReadErrorResponse;
 };
 
 export type RefreshArtifactSharedReadError = RefreshArtifactSharedReadErrors[keyof RefreshArtifactSharedReadErrors];
