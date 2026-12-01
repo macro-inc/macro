@@ -1,0 +1,193 @@
+/**
+ * How a script reaches the agent's one browser session. A script runs in a
+ * process of its own, so the session (and the refs of its snapshots) lives
+ * in the agent's process, which serves its steps on the relay at
+ * `/local/browser/step`, behind the relay's capability. The script's
+ * process sends each step there with its span's traceparent, so the
+ * agent's `browser.step` span joins the script's trace.
+ */
+import { z } from 'zod';
+import type { AriaRole, Step, Stepped } from './browse.ts';
+
+/** The name the agent's process serves its browser under (`/local/browser`). */
+export const routeName = 'browser';
+const stepPath = 'step';
+export const traceparentHeader = 'traceparent';
+
+const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
+
+const TargetSchema = z.union([
+  z.object({ ref: z.string() }).strict(),
+  z
+    .object({
+      role: RoleSchema,
+      name: z.string().optional(),
+      exact: z.boolean().optional(),
+    })
+    .strict(),
+  z.object({ text: z.string(), exact: z.boolean().optional() }).strict(),
+  z.object({ label: z.string() }).strict(),
+  z.object({ placeholder: z.string() }).strict(),
+  z.object({ selector: z.string() }).strict(),
+]);
+
+export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('open'), url: z.string() }),
+  z.object({ kind: z.literal('snapshot') }),
+  z.object({
+    kind: z.literal('click'),
+    target: TargetSchema,
+    double: z.boolean().optional(),
+  }),
+  z.object({ kind: z.literal('fill'), target: TargetSchema, text: z.string() }),
+  z.object({ kind: z.literal('type'), target: TargetSchema, text: z.string() }),
+  z.object({ kind: z.literal('paste'), target: TargetSchema }),
+  z.object({
+    kind: z.literal('select'),
+    target: TargetSchema,
+    values: z.array(z.string()),
+  }),
+  z.object({
+    kind: z.literal('check'),
+    target: TargetSchema,
+    checked: z.boolean(),
+  }),
+  z.object({ kind: z.literal('hover'), target: TargetSchema }),
+  z.object({
+    kind: z.literal('press'),
+    key: z.string(),
+    target: TargetSchema.optional(),
+  }),
+  z.object({
+    kind: z.literal('upload'),
+    target: TargetSchema,
+    paths: z.array(z.string()),
+  }),
+  z.object({
+    kind: z.literal('dialog'),
+    accept: z.boolean(),
+    text: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('wait'),
+    text: z.string().optional(),
+    ms: z.number().min(0).max(60_000).optional(),
+  }),
+  z.object({ kind: z.literal('back') }),
+  z.object({ kind: z.literal('tabs') }),
+  z.object({ kind: z.literal('switchTab'), index: z.number().int() }),
+  z.object({ kind: z.literal('read'), target: TargetSchema.optional() }),
+  z.object({
+    kind: z.literal('screenshot'),
+    path: z.string(),
+    fullPage: z.boolean().optional(),
+  }),
+  z.object({ kind: z.literal('fullscreen') }),
+  z.object({ kind: z.literal('page') }),
+]);
+
+const DialogSchema = z.object({
+  type: z.string(),
+  message: z.string(),
+  defaultValue: z.string(),
+});
+
+const SteppedSchema: z.ZodType<Stepped> = z.object({
+  url: z.string(),
+  title: z.string(),
+  events: z.string().optional(),
+  dialog: DialogSchema.optional(),
+  snapshot: z.string().optional(),
+  fullSnapshot: z.string().optional(),
+  text: z.string().optional(),
+  tabs: z
+    .array(
+      z.object({
+        index: z.number(),
+        url: z.string(),
+        title: z.string(),
+        current: z.boolean(),
+      })
+    )
+    .optional(),
+  path: z.string().optional(),
+  attach: z.object({ endpoint: z.string(), targetId: z.string() }).optional(),
+});
+
+const AnswerSchema = z.union([
+  z.object({ ok: z.literal(true), stepped: SteppedSchema }),
+  z.object({ ok: z.literal(false), error: z.string() }),
+]);
+
+const json = (status: number, body: unknown): Response =>
+  Response.json(body, { status });
+
+/**
+ * The agent's side: serves `/local/browser/step`. `run` is the guarded step
+ * (driver check, span) on the agent's session; what it refuses or fails
+ * with goes back as the script's error.
+ */
+export const bridgeHandler =
+  (run: (action: Step, parent?: string) => Promise<Stepped>) =>
+  async (request: Request): Promise<Response> => {
+    const path = new URL(request.url).pathname.split('/').slice(3).join('/');
+    if (path !== stepPath)
+      return json(404, { ok: false, error: 'no such browser route' });
+    if (request.method !== 'POST')
+      return json(405, { ok: false, error: 'a browser step takes POST' });
+    const body: unknown = await request.json().catch(() => undefined);
+    const parsed = StepSchema.safeParse(body);
+    if (!parsed.success)
+      return json(400, {
+        ok: false,
+        error: `not a browser step: ${parsed.error.message}`,
+      });
+    const parent = request.headers.get(traceparentHeader) ?? undefined;
+    try {
+      return json(200, { ok: true, stepped: await run(parsed.data, parent) });
+    } catch (error) {
+      return json(200, {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+
+/** The script's side: sends a step to the agent's session over the relay. */
+export const bridgeClient =
+  ({
+    relay,
+    keyHeader,
+    send,
+  }: {
+    readonly relay: () => Promise<{
+      readonly url: string;
+      readonly token: string;
+    }>;
+    /** The header the relay's capability travels in. */
+    readonly keyHeader: string;
+    readonly send: (request: Request) => Promise<Response>;
+  }) =>
+  async (action: Step, parent?: string): Promise<Stepped> => {
+    const { url, token } = await relay();
+    const response = await send(
+      new Request(`${url}/local/${routeName}/${stepPath}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [keyHeader]: token,
+          ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
+        },
+        body: JSON.stringify(action),
+      })
+    );
+    const answer = AnswerSchema.safeParse(
+      await response.json().catch(() => undefined)
+    );
+    if (!answer.success)
+      throw new Error(
+        `your browser's session didn't answer (HTTP ${response.status})`
+      );
+    if (!answer.data.ok) throw new Error(answer.data.error);
+    return answer.data.stepped;
+  };

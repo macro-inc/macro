@@ -398,8 +398,8 @@ export function buildStartDateDefaultProperty(): Property {
   });
 }
 
-/** Definition stubs for the CRM records a task links to. */
-const TASK_CRM_DEFAULT_PROPERTY_DEFS = [
+/** Definition stubs for the CRM records a task or project links to. */
+const CRM_RECORD_DEFAULT_PROPERTY_DEFS = [
   {
     id: SYSTEM_PROPERTY_IDS.COMPANIES,
     displayName: 'Companies',
@@ -413,12 +413,12 @@ const TASK_CRM_DEFAULT_PROPERTY_DEFS = [
 ] as const;
 
 /**
- * Placeholders for a task's Companies and Contacts, which a task only carries
- * once it is linked to a CRM record. Lets the standard rows and pickers show
- * and set them; setting a value upserts the real row.
+ * Placeholders for the Companies and Contacts of a task or project, which it
+ * only carries once it is linked to a CRM record. Lets the standard rows and
+ * pickers show and set them; setting a value upserts the real row.
  */
-export function buildTaskCrmDefaultProperties(): Property[] {
-  return TASK_CRM_DEFAULT_PROPERTY_DEFS.map((def) =>
+export function buildCrmRecordDefaultProperties(): Property[] {
+  return CRM_RECORD_DEFAULT_PROPERTY_DEFS.map((def) =>
     soupPropertyToProperty({
       id: `pending:${def.id}`,
       definition: {

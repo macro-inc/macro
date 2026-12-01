@@ -185,8 +185,15 @@ for uncached older mail. No new backfill or server name-search fallback is added
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).
 
-Category/mode changes keep the same input mounted and focused. Return inserts
-a newline and keeps the keyboard open; the Search bar expands with the text.
+Category changes and **Search full text for** keep the same input mounted and
+focused. The keyboard's key reads Search (`enterkeyhint="search"`): Return runs
+the full-text search, as **Search full text for** does, and drops the keyboard to
+show the results, as Mail's field does. With typed search
+(`enable-search-operators`), an operator still being typed at the end (`after:`,
+`from:`) gets a space first, so its suggestion rows give way to the results. Return is read from the line break it would insert, which an input
+method's committing Return never inserts. While Universal Input's form shows,
+the field is its editor: the key reads Return and inserts a newline, and the
+Search bar expands with the text.
 When **enable-universal-input** is on, 34 characters (regardless of word count) reveal
 Universal Input's suggested form above the bar. The editor stays mounted while
 classification and extraction update the form. Shorter edits keep the form until

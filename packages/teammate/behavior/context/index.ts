@@ -94,6 +94,16 @@ export type Base = {
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
+  /**
+   * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
+   * relay, behind the relay's capability. Only the process that owns the
+   * relay (the agent's) has it; a script's or a call's process reaches those
+   * routes through `relay()` instead.
+   */
+  readonly serve?: (
+    name: string,
+    handler: (request: Request) => Promise<Response>
+  ) => void;
 };
 
 /** A relay's address and the capability it takes. */
@@ -388,6 +398,7 @@ export const base = (
   const { credentials, addresses, relay: given } = found.value;
   let macro: Promise<Macro> | undefined;
   let relay: Promise<Relayed> | undefined;
+  const served = new Map<string, (request: Request) => Promise<Response>>();
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
@@ -398,6 +409,7 @@ export const base = (
             brain,
             apiKey,
             anthropic: anthropicUpstream(claude),
+            local: (name) => served.get(name),
           })
         )
     );
@@ -487,6 +499,16 @@ export const base = (
       trace,
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
+      ...(given === undefined
+        ? {
+            serve: (
+              name: string,
+              handler: (request: Request) => Promise<Response>
+            ) => {
+              served.set(name, handler);
+            },
+          }
+        : {}),
     },
     wiring: {
       addresses,

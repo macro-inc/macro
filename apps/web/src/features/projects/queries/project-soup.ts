@@ -9,6 +9,7 @@ import {
 } from '@queries/soup/graphql/active-queries';
 import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
 import {
+  type GraphqlCrmAssociation,
   type GraphqlFilterPropertiesExpr,
   type GraphqlInitiativeExpr,
   ProjectSoupDocument,
@@ -19,10 +20,28 @@ import {
 import { mapGraphqlProperties } from '@service-storage/graphql-soup';
 import type { Client } from '@urql/core';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
+import { match } from 'ts-pattern';
 import { readEntityAppearance } from '../../entity-appearance/core/appearance';
 import type { ProjectRow, ProjectsSource } from '../context/projects-context';
 import type { ProjectFilters } from '../core/project';
 import { projectProperties } from './project-properties';
+
+// An unknown record type names no record, so the query matches nothing.
+const NIL_RECORD_ID = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * The server resolves the record's projects: those whose Companies or Contacts
+ * property names it or whose Discussion mentions it (for a company, also any
+ * of its contacts).
+ */
+function crmAssociation(
+  record: NonNullable<ProjectFilters['crmRecord']>
+): GraphqlCrmAssociation {
+  return match(record)
+    .with({ type: 'company' }, ({ id }) => ({ company: id }))
+    .with({ type: 'contact' }, ({ id }) => ({ contact: id }))
+    .exhaustive(() => ({ company: NIL_RECORD_ID }));
+}
 
 /** Use the same bounded, authorized Soup cursor as tasks, scoped to initiatives. */
 export function projectSoupInput(filters: ProjectFilters): SoupInput {
@@ -69,6 +88,9 @@ export function projectSoupInput(filters: ProjectFilters): SoupInput {
       sortDirection: 'DESC',
       filters: {
         ...input.initial.filters,
+        ...(filters.crmRecord
+          ? { crmAssociation: crmAssociation(filters.crmRecord) }
+          : {}),
         initiativeFilter: predicates.reduce((left, right) => ({
           and: { left, right },
         })),

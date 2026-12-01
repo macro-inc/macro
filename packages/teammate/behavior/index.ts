@@ -17,8 +17,12 @@ import { captchaContext } from './capabilities/captcha/context.ts';
 import { captchaCapabilities } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { commit } from './capabilities/heartbeat/commit.ts';
+import { committer } from './capabilities/heartbeat/committer.ts';
+import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
+import { repositoryOf } from './capabilities/heartbeat/live.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
@@ -87,6 +91,28 @@ export const assistant = (
     prune: [],
     restart,
   });
+  // The one committer of what the library writes to the repository (jobs,
+  // sessions): batched and paced, under the same git lock as every commit.
+  // Only the agent's own process asks it: a script's process ends too soon.
+  const commits = committer({
+    commit: (message) =>
+      commit(
+        repositoryOf({
+          ...base,
+          ...heartbeat.decorations,
+          schedules: scheduled.decorations.schedules,
+          chat: chat.decorations.chat,
+        }),
+        message,
+        limits.commitLockWait
+      ),
+    clock: base.clock,
+    // The log is where the committer reports; a line that can't be written
+    // has nowhere else to go, and must not reject unobserved.
+    log: (line) => {
+      base.log.event(logs.heartbeat, { line }).catch(() => undefined);
+    },
+  });
   // A task handed over from a reply or a call is a wake of its own, later.
   const later = laterContext(
     base,
@@ -123,6 +149,7 @@ export const assistant = (
     .use(peopleCapabilities)
     .use(peopleHandlers())
     .use(heartbeat)
+    .decorate({ commits })
     .use(heartbeatCapabilities)
     .use(heartbeatHandlers(scheduled))
     .use(tools)
