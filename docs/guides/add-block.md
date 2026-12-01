@@ -201,7 +201,7 @@ you are only giving it an editor (as `pptx` and `docx` did).
   `inbound/toolset/photoshop.rs`), route it in
   `inbound/toolset/read_content.rs`, and give attachments context in
   `inbound/attachment/service.rs`. Follow the
-  [create-ai-tool skill](../../.agents/skills/create-ai-tool/SKILL.md) for
+  [ai-tool-pattern skill](../../.agents/skills/ai-tool-pattern/SKILL.md) for
   wiring, `bun run gen-tools`, the tool-call UI
   (`apps/web/src/lib/core/component/AI/component/tool/handler.tsx`,
   `apps/web/src/features/block-agent/component/parts/MacroToolCall.tsx`,
