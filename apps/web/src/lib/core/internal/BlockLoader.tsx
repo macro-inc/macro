@@ -313,6 +313,8 @@ Check that the load function does not return a preload source when the intent is
           return 'MISSING';
         } else if (result.error.some((error) => error.code === 'GONE')) {
           return 'GONE';
+        } else if (result.error.some((error) => error.code === 'PENDING')) {
+          return 'PENDING';
         }
         return 'INVALID';
       });

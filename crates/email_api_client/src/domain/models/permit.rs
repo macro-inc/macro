@@ -2,6 +2,12 @@ use uuid::Uuid;
 
 type Release = Box<dyn FnOnce(Uuid, Uuid) + Send + Sync>;
 
+/// Requests one mailbox's import work may have in flight at once. Graph
+/// permits four per app and mailbox; the gate admits three, and import
+/// leaves one of those to everything else the mailbox does: new mail,
+/// calendar sync and its user's own actions.
+pub const IMPORT_CONCURRENT_REQUESTS: u32 = 2;
+
 /// How busy a mailbox was when the gate admitted a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MailboxLoad {

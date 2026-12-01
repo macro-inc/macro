@@ -1,3 +1,4 @@
+import { useProjectPropertyCreation } from '@app/features/projects/project-property-creation';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { useUserId } from '@core/context/user';
@@ -17,6 +18,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  getOwner,
+  type Owner,
   Show,
   Suspense,
 } from 'solid-js';
@@ -27,7 +30,7 @@ import { isEntityProperty } from '../../utils';
 import { useQuickAccessEntities } from '../selectors/entityUtils';
 import { PropertyEntitySelector } from '../selectors/PropertyEntitySelector';
 import { scopedUserOptions } from '../selectors/scoped-user-options';
-import type { EntityPickerOptions } from '../selectors/types';
+import type { CreatedEntity, EntityPickerOptions } from '../selectors/types';
 import { EditorPopover } from './EditorPopover';
 
 type EntityEditorProps = {
@@ -41,17 +44,27 @@ type EntityEditorProps = {
   entityPicker?: EntityPickerOptions;
 };
 
+type EntityEditorBodyProps = EntityEditorProps & {
+  /**
+   * The editor's owner, which outlives each opening; a composer the picker
+   * opens belongs to it.
+   */
+  dialogOwner: Owner | null;
+};
+
 /**
  * Popover dropdown for ENTITY properties. Wraps PropertyEntitySelector;
  * saves accumulated selection on close.
  */
 export function EntityEditor(props: EntityEditorProps) {
   const ctx = useProperty();
+  const owner = getOwner();
   return (
     <Show when={ctx.editorOpen() && isEntityProperty(ctx.property())}>
       <EntityEditorBody
         selfFilter={props.selfFilter}
         entityPicker={props.entityPicker}
+        dialogOwner={owner}
       />
     </Show>
   );
@@ -117,7 +130,7 @@ type EntityEditorDraft = ReturnType<typeof createEntityEditorDraft>;
 
 /** The entity picker over a draft, with the project-agents note. */
 function EntityEditorSelector(
-  props: EntityEditorProps & {
+  props: EntityEditorBodyProps & {
     draft: EntityEditorDraft;
     /** Fill a sized container, such as a sheet, rather than a popover's height. */
     fillHeight?: boolean;
@@ -160,6 +173,33 @@ function EntityEditorSelector(
     return team.isLoading() || team.isError();
   };
 
+  // A task's Project picker can create the project it needs. One the
+  // composer creates arrives after the picker closed, so it saves directly.
+  const ctx = useProperty();
+  const saveCreated = async (project: CreatedEntity) => {
+    try {
+      await ctx.onSave?.(
+        ctx.property(),
+        {
+          valueType: 'ENTITY',
+          refs: [{ entity_id: project.id, entity_type: project.entity_type }],
+        },
+        new Map([[project.id, project.name]])
+      );
+    } catch {
+      // mutation onError owns toast
+    }
+  };
+  const creation =
+    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.PROJECT &&
+    !props.entityPicker
+      ? useProjectPropertyCreation({
+          owner: props.dialogOwner,
+          onComposerCreated: (project) =>
+            fireAndForget(saveCreated(project), 'property-editor'),
+        })
+      : undefined;
+
   return (
     <>
       <Suspense
@@ -179,6 +219,7 @@ function EntityEditorSelector(
             selfFilter: props.selfFilter,
             users: isCompanyOwner || isAssignees ? users : undefined,
             fillHeight: props.fillHeight,
+            creation,
           }}
           emptyState={showRosterStatus() ? null : undefined}
           selectedOptions={() =>
@@ -221,13 +262,14 @@ function EntityEditorSelector(
   );
 }
 
-function EntityEditorBody(props: EntityEditorProps) {
+function EntityEditorBody(props: EntityEditorBodyProps) {
   const draft = createEntityEditorDraft();
   return (
     <EditorPopover onClose={draft.closeAndSave}>
       <EntityEditorSelector
         selfFilter={props.selfFilter}
         entityPicker={props.entityPicker}
+        dialogOwner={props.dialogOwner}
         draft={draft}
       />
     </EditorPopover>
@@ -241,19 +283,21 @@ function EntityEditorBody(props: EntityEditorProps) {
  */
 export function EntitySheetEditor(props: EntityEditorProps) {
   const ctx = useProperty();
+  const owner = getOwner();
   return (
     <Show when={isEntityProperty(ctx.property())}>
       <PickerSheet.Root open={ctx.editorOpen()} onCancel={ctx.closeEditor}>
         <EntitySheetBody
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
+          dialogOwner={owner}
         />
       </PickerSheet.Root>
     </Show>
   );
 }
 
-function EntitySheetBody(props: EntityEditorProps) {
+function EntitySheetBody(props: EntityEditorBodyProps) {
   const ctx = useProperty();
   const draft = createEntityEditorDraft();
   return (
@@ -266,6 +310,7 @@ function EntitySheetBody(props: EntityEditorProps) {
         <EntityEditorSelector
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
+          dialogOwner={props.dialogOwner}
           draft={draft}
           fillHeight
           onCancel={ctx.closeEditor}

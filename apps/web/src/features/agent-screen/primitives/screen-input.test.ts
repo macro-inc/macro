@@ -467,7 +467,7 @@ describe('createScreenInput while watching with Take over on offer', () => {
     dispose();
   });
 
-  test('an AltGr character (Ctrl+Alt on Windows) and an input method commit ask too', () => {
+  it('an AltGr character (Ctrl+Alt on Windows) and an input method commit ask too', () => {
     const { sent, asked, dispose, input } = setup(() => true);
     const altGr = new KeyboardEvent('keydown', {
       key: '@',
