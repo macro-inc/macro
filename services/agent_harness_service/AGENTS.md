@@ -224,6 +224,30 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
   Firecracker image rollout workflow records with the `image-upgrade` binary.
+- `src/teammates.rs`: delivers agent teammates to their owners' own machines
+  (macrod with a container engine). The registry hands it each runtime's
+  `TeammateHost`/`TeammateStatus` reports; the replica holding the socket
+  keeps what the runtime runs, asks the authentication service for the next
+  counted delivery (`teammates/auth_installs.rs`) when a row is ahead, and
+  sends `RunTeammate`; stops installs that are moving away, being removed
+  or stale, and finishes a checkpoint on `stopped` or after
+  `CHECKPOINT_TIMEOUT`. A `failed: badConfiguration` of the current
+  delivery is redelivered (a new key) at most once per
+  `BAD_CONFIGURATION_REDELIVERY` (5 min). The image release comes from the
+  `TeammateReleases` port (the release channels' target; until channels
+  land no release is named and nothing is delivered); a release whose image
+  id differs from the install's last delivery gives it its next generation
+  (`new_image_generation`). Each machine's reports run in order on their own
+  task, under that machine's lock only.
+- `src/teammates.rs` routes: `POST /internal/teammates/{harness}/changed`
+  broadcasts `TeammatesChanged` on the runtime bus, and
+  `POST /internal/teammates/{harness}/recheck` (its owner pressed Check
+  again) broadcasts `TeammateHostRecheck`, which the replica holding the
+  socket turns into `ToRuntimeMessage::RecheckTeammateHost` carrying the
+  asker's `traceparent` (span `teammate.recheck_host`, `sent`), so macrod's
+  check joins the click's trace. Spans `teammate.deliver`
+  and `teammate.status` carry the install id and generation, never the
+  agent's account.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
   `/internal/team_agent_enrollment` route, so an agent computer never enrolls

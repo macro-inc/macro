@@ -17169,6 +17169,7 @@
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
+      "crates/agent_runtime_protocol",
       "crates/ai_toolset",
       "crates/ai_usage",
       "crates/analytics_client",

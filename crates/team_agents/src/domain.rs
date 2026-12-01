@@ -3,5 +3,6 @@
 pub mod admission;
 pub mod models;
 pub mod ports;
+pub mod self_hosting;
 pub mod service;
 pub mod voice;

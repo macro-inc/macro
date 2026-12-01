@@ -21424,11 +21424,13 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_git",
+ "agent_runtime_protocol",
  "axum",
  "bot_id",
  "chrono",
  "entity_access",
  "feature_flags",
+ "futures",
  "harness_id",
  "hosted_runtimes",
  "macro_authorization",
