@@ -104,6 +104,7 @@ export function viewsFixture(records: RunRecord[]) {
   return records
     .map((record) => ({
       id: `${record.caseId}--${record.model}--${record.surface}`,
+      caseId: record.caseId,
       prompt: record.ask,
       model: record.model,
       surface: record.surface,

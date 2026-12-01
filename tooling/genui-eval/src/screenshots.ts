@@ -2,13 +2,15 @@
  * Screenshots a round's views through the web's transcript fixture
  * (`apps/web/src/features/dynamic-ui/browser-test`, `views.browser.e2e.ts`):
  * every session view, and a chat view where its widgets differ from the
- * session's for the same case and model. Entity-backed widgets become notes
- * and item mentions their names: the fixture has no backend to load them.
+ * session's for the same case and model. Each entry names the case's
+ * workspace items, which the fixture's fake previews show.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './interface';
+import { scenarios } from '../scenarios';
 import type { RunRecord } from './run';
+import type { Scenario } from './types';
 import { viewsFixture } from './report';
 
 /** The fixture's test names are "draw inside the transcript on <device>, <theme>". */
@@ -27,55 +29,46 @@ function widgetSet(view: unknown): string {
   return [...types].sort().join('+');
 }
 
+/** Id fields in the case data, and the item type each names. */
+const ID_FIELDS: Record<string, string | undefined> = {
+  eventId: 'calendar_event',
+  threadId: 'email_thread',
+  taskId: 'task',
+  documentId: 'document',
+  id: undefined,
+};
+const NAME_FIELDS = ['title', 'subject', 'name'];
+
 /**
- * Widgets that load their items from the workspace by id. The fixture has no
- * backend or query client, so each becomes a note saying what it held.
+ * The workspace items a case's data holds, by id, so the fixture names the
+ * cards, lists and mentions a view points at: each record with an id and a
+ * title, and each handle an earlier read opened (`byId("doc_x")`).
  */
-const ENTITY_WIDGETS = ['events', 'list', 'cards', 'tags', 'channelMessage', 'agentUpdates', 'botCredential'];
-
-function withoutEntityWidgets(widgets: unknown): unknown {
-  if (!Array.isArray(widgets)) return widgets;
-  return widgets.map((widget: Record<string, unknown>) => {
-    if (widget?.type === 'container') return { ...widget, children: withoutEntityWidgets(widget.children) };
-    // A timeline event linked to an item loads that item's preview.
-    if (widget?.type === 'timeline' && Array.isArray(widget.events)) {
-      return { ...widget, events: widget.events.map(({ entity: _entity, ...event }: Record<string, unknown>) => event) };
+export function caseItems(scenario: Scenario): Record<string, { name: string; type?: string }> {
+  const items: Record<string, { name: string; type?: string }> = {};
+  const visit = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (!value || typeof value !== 'object') return;
+    const record = value as Record<string, unknown>;
+    const name = NAME_FIELDS.map((field) => record[field]).find((field) => typeof field === 'string');
+    for (const [field, type] of Object.entries(ID_FIELDS)) {
+      const id = record[field];
+      if (typeof id === 'string' && typeof name === 'string') items[id] = type ? { name, type } : { name };
     }
-    if (!ENTITY_WIDGETS.includes(String(widget?.type))) return widget;
-    const items = [widget.events, widget.items, widget.tags, (widget.source as { entities?: unknown })?.entities].find(Array.isArray);
-    const count = Array.isArray(items) ? `, ${items.length} item${items.length === 1 ? '' : 's'}` : '';
-    const title = typeof widget.title === 'string' ? ` "${widget.title}"` : '';
-    return { type: 'md', markdown: `> *${widget.type} widget${title}${count}: loads workspace items, not drawn in the eval*` };
-  });
-}
-
-/** Item mentions in markdown load a preview too; the fixture shows their name. */
-function withoutItemMentions(value: unknown): unknown {
-  if (typeof value === 'string') {
-    return value.replace(/<m-document-mention>(.*?)<\/m-document-mention>/g, (_match, json: string) => {
-      try {
-        const mention = JSON.parse(json) as { documentName?: string; documentId?: string };
-        return `**${mention.documentName || mention.documentId}**`;
-      } catch {
-        return '**(item)**';
-      }
-    });
+    Object.values(record).forEach(visit);
+  };
+  for (const read of scenario.reads) {
+    visit(read.value);
+    for (const [, id] of read.call.matchAll(/byId\("([^"]+)"\)/g)) items[id] ??= { name: id };
   }
-  if (Array.isArray(value)) return value.map(withoutItemMentions);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withoutItemMentions(inner)]));
-  }
-  return value;
+  return items;
 }
 
 export function screenshotEntries(records: RunRecord[]) {
-  const entries = viewsFixture(records).map((entry) => ({
-    ...entry,
-    view: withoutItemMentions({
-      ...(entry.view as object),
-      widgets: withoutEntityWidgets((entry.view as { widgets?: unknown }).widgets),
-    }),
-  }));
+  const entries = viewsFixture(records).map((entry) => {
+    const scenario = scenarios.find((candidate) => candidate.id === entry.caseId);
+    return { ...entry, items: scenario ? caseItems(scenario) : {} };
+  });
   const session = new Map(
     entries.filter((entry) => entry.surface === 'session').map((entry) => [`${entry.prompt}|${entry.model}`, entry]),
   );

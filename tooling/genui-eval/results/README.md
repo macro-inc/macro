@@ -68,3 +68,53 @@ Model-side choices visible in the shots: stats, chart and table often repeat
 the same numbers; `warning` callouts carry neutral takeaways; Gemini puts
 numbers in inline code in callouts; GPT puts item and date mention tags in
 `md` widgets.
+
+## Round 2: backend fixes (feat/generative-ui 060f6e6), web fixes (genui-web b5a60fc)
+
+What the backend changed: the schema's root is the view itself and a wrapped
+view is refused with how to pass it; decode problems list the offered widgets;
+new guidance on choices, timeline and steps, computing numbers in the
+program, short prose and callouts. The eval now takes ExecuteCode's
+description, the code-mode prompt line and chat's `DisplayResults` from the
+backend's own per-offer functions, and decodes with `decode_offered_view`.
+Program rounds no longer count discovery calls: GPT was cut off after spending
+its rounds on DescribeCodeTools (three GPT session runs re-ran with that fix).
+
+What changed, round 1 to round 2:
+
+- Wrapped views are gone: Sonnet's first-try valid views went from 0/11 to
+  10/10. All models are now 10/10 to 15/15 first try in sessions.
+- Programs read and compute their numbers: the presenting program read its
+  data in GPT 1/13 to 15/15, Opus 3/12 to 11/11, Gemini 11/13 to 14/14 and
+  Sonnet 4/11 to 6/10 runs.
+- `choices` for the meeting time went from 0 of 8 runs to 7 of 8 (Opus in
+  session still lists slots in prose).
+- Expected-widget hits are 75-100% (69-94%), judge component scores
+  3.9-4.7 (3.9-4.5). Median prose after a view for Opus fell from 75-110 to
+  46-67 words; Sonnet is still 65-85.
+
+Top remaining problems:
+
+1. Claude skips the view in sessions: Sonnet presented in 10 of 16 session
+   cases and Opus in 11, answering the incident timeline, week summary,
+   launch plan (Sonnet) and ticket categories (Sonnet) with markdown tables
+   and lists in prose, without running another program. GPT and Gemini
+   presented in 14-15 of 16.
+2. Claude's prose after a view is still long (Sonnet median 65-85 words)
+   and is where wrong claims land ("most of the open pipeline", a 62% that
+   the table says is 63%).
+3. Facts invented or dropped inside widgets: Opus filled Brightwage's
+   multi-state filing as "Included" in a comparison (the data never says);
+   GPT shows money as plain numbers with no currency format in tables and
+   wrote 818,000 for a 718,000 total.
+4. Item references: GPT presents tasks as `cards` of type `document` (cards
+   have no task type) and uses query `list`s for things it already holds,
+   which render "0 items" when the query matches nothing.
+5. Malformed calls remain rare but present: Gemini still invents widget types
+   in chat (one retry), Sonnet once passed the view as a JSON string, Opus
+   once gave two chart series the same name.
+
+Rendered (desktop light, phone dark): alignment, repeated ticks, raw dates and
+the duplicate badge are fixed. Still seen: phone tables show three or four
+columns behind a fade; `cards` and `list` widgets sit at different widths and
+offsets than the other widgets; a stat with hours shows "5.25" with no unit.

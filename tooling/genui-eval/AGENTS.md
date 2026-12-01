@@ -56,8 +56,8 @@ Opus judges each final view.
 - The session prompt is the routed one without per-turn SDK docs or user
   memory; tools are the eager ones (`LoadTools` and the like answer "not
   available"). Chat's read tools all return the case's data.
-- The fixture has no backend: screenshots show entity-backed widgets
-  (events, list, cards, ...) as notes and item mentions as names, and drop
-  timeline events' item links.
+- The fixture fakes workspace previews; each entry's `items` names the ids in
+  its case's data. Calendar agendas and query lists have no fake and show
+  their empty state.
 - `results/<round>/` holds full transcripts; commit `summary.md` and
   `views.json` (the web screenshot fixture), not the per-run JSON.
