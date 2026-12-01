@@ -179,10 +179,10 @@ fn openai_input(items: &[Value]) -> Result<(), Rejection> {
                 ));
             }
             Some(OPENAI_REASONING_ITEM)
-                if !item
+                if item
                     .get("encrypted_content")
                     .and_then(Value::as_str)
-                    .is_some_and(|content| !content.is_empty()) =>
+                    .is_none_or(str::is_empty) =>
             {
                 return Err(Rejection::invalid(
                     "a reasoning item needs its `encrypted_content`: nothing is stored to look it up by id",
