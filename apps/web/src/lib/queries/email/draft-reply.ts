@@ -1,5 +1,6 @@
 import { isAiUsageLimitError } from '@app/lib/service-clients/ai-usage-limit';
 import { useUserId } from '@core/context/user';
+import { isTransientRequestError } from '@core/util/request-error';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
@@ -34,10 +35,14 @@ export function useDraftReplySettingsQuery(enabled: Accessor<boolean>) {
   }));
 }
 
-/** Replaces the settings optimistically and rolls back if the save fails. */
+/**
+ * Replaces the settings optimistically and rolls back if the save fails. Saves
+ * run one at a time in the order made, since each sends the whole settings.
+ */
 export function useSaveDraftReplySettingsMutation() {
   const userId = useUserId();
   return useMutation(() => ({
+    scope: { id: 'email-draft-reply-settings' },
     mutationFn: async (settings: DraftReplySettings) =>
       throwOnErr(async () => await emailClient.putDraftReplySettings(settings)),
     onMutate: async (settings: DraftReplySettings) => {
@@ -79,30 +84,36 @@ export function useDraftReplyOriginsQuery(
   );
 }
 
+const DRAFT_REPLY_MUTATION_KEY = ['email', 'draftReply'] as const;
+
 /** Mutation-cache key for one thread's Draft reply, read for its writing state. */
-export function draftReplyMutationKey(threadId: string) {
-  return ['email', 'draftReply', threadId] as const;
+function draftReplyMutationKey(threadId: string) {
+  return [...DRAFT_REPLY_MUTATION_KEY, threadId] as const;
 }
 
 /**
  * Write a reply draft to the thread's latest message. One trace runs from
  * the click to the saved draft; the thread and its origins read again after,
- * so the reply box opens with it.
+ * so the reply box opens with it. The thread is the one given at the click,
+ * even if the view has moved on by the time it settles.
  */
 export function useDraftReplyMutation(threadId: Accessor<string>) {
   return useMutation(() => ({
     mutationKey: draftReplyMutationKey(threadId()),
-    mutationFn: async (args: { refetchThread: () => Promise<unknown> }) =>
+    mutationFn: async (args: {
+      threadId: string;
+      refetchThread: () => Promise<unknown>;
+    }) =>
       Telemetry.span('email.draft_reply', async (span) => {
-        span.setAttr('email.thread_id', threadId());
+        span.setAttr('email.thread_id', args.threadId);
         const result: DraftReplyResponse = await throwOnErr(
-          async () => await emailClient.draftReply(threadId(), span)
+          async () => await emailClient.draftReply(args.threadId, span)
         );
         span.setAttr('email.draft_reply.outcome', result.outcome);
         await Promise.all([
           args.refetchThread(),
           queryClient.invalidateQueries({
-            queryKey: emailKeys.draftReplyOrigins(threadId()).queryKey,
+            queryKey: emailKeys.draftReplyOrigins(args.threadId).queryKey,
           }),
         ]);
         return result;
@@ -120,25 +131,44 @@ export function draftReplyHitUsageLimit(error: unknown): boolean {
   );
 }
 
-/** Whether a Draft reply is being written for the thread, from any view. */
+const PENDING_DRAFT_REPLIES = {
+  filters: {
+    mutationKey: [...DRAFT_REPLY_MUTATION_KEY],
+    status: 'pending' as const,
+  },
+  select: (mutation: { options: { mutationKey?: readonly unknown[] } }) =>
+    mutation.options.mutationKey?.[DRAFT_REPLY_MUTATION_KEY.length],
+};
+
+/**
+ * Whether a Draft reply is being written for the thread, from any view. It
+ * reads every pending Draft reply and picks the current thread's, so a view
+ * that changes thread follows it at once.
+ */
 export function useDraftReplyWriting(threadId: Accessor<string | undefined>) {
-  const pending = useMutationState(() => ({
-    filters: {
-      mutationKey: draftReplyMutationKey(threadId() ?? ''),
-      status: 'pending' as const,
-    },
-  }));
-  return () => !!threadId() && pending().length > 0;
+  const pending = useMutationState(() => PENDING_DRAFT_REPLIES);
+  return () => {
+    const thread = threadId();
+    return !!thread && pending().includes(thread);
+  };
 }
 
-/** Record that the person opened a draft Macro wrote ahead of time. */
-export function useMarkDraftReplyOpenedMutation(threadId: Accessor<string>) {
+/**
+ * Record that the person opened a draft Macro wrote ahead of time. A dropped
+ * request is tried again, so the draft doesn't wait behind Draft ready on the
+ * next visit; a refusal is not.
+ */
+export function useMarkDraftReplyOpenedMutation() {
   return useMutation(() => ({
-    mutationFn: async (draftId: string) =>
-      throwOnErr(async () => await emailClient.markDraftReplyOpened(draftId)),
-    onSettled: () =>
+    mutationFn: async (args: { threadId: string; draftId: string }) =>
+      throwOnErr(
+        async () => await emailClient.markDraftReplyOpened(args.draftId)
+      ),
+    retry: (failures: number, error: Error) =>
+      failures < 3 && isTransientRequestError(error),
+    onSettled: (_data, _error, args) =>
       queryClient.invalidateQueries({
-        queryKey: emailKeys.draftReplyOrigins(threadId()).queryKey,
+        queryKey: emailKeys.draftReplyOrigins(args.threadId).queryKey,
       }),
   }));
 }

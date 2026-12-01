@@ -9,6 +9,7 @@ use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, StatusCode, Url, header::HeaderValue};
 use std::time::Duration;
+use upstream_error::{UpstreamError, UpstreamFailure};
 
 #[cfg(test)]
 mod test;
@@ -98,7 +99,15 @@ impl ReplyWriter for HarnessReplyWriter {
                     ReplyWriteError::Failed(rootcause::report!("the harness could not be reached"))
                 }
             })?;
-        read_answer(response.status(), response.bytes().await.ok().as_deref())
+        let status = response.status();
+        let body = response.bytes().await.map_err(|error| {
+            if error.is_timeout() {
+                ReplyWriteError::Timeout
+            } else {
+                ReplyWriteError::Failed(rootcause::report!("the harness's answer was cut off"))
+            }
+        })?;
+        read_answer(status, Some(&body))
     }
 }
 
@@ -135,6 +144,11 @@ pub(crate) fn read_answer(
         StatusCode::SERVICE_UNAVAILABLE => Err(ReplyWriteError::BillingUnavailable),
         StatusCode::UNPROCESSABLE_ENTITY => Err(ReplyWriteError::Refused),
         StatusCode::GATEWAY_TIMEOUT => Err(ReplyWriteError::Timeout),
+        // The harness's model call failed.
+        StatusCode::BAD_GATEWAY => Err(ReplyWriteError::Upstream(UpstreamError {
+            service: "The AI model",
+            failure: UpstreamFailure::Unavailable,
+        })),
         status => Err(ReplyWriteError::Failed(rootcause::report!(
             "the harness answered {status}"
         ))),

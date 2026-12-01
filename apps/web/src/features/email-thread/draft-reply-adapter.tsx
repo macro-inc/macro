@@ -3,6 +3,7 @@ import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { enableEmailDraftReply } from '@core/constant/featureFlags';
 import { createBrowserOfflineSignal } from '@core/util/connectivity';
+import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import {
   draftReplyHitUsageLimit,
@@ -31,7 +32,7 @@ export function createDraftReplyAdapter(options: {
   const origins = useDraftReplyOriginsQuery(options.threadId, available);
   const mutation = useDraftReplyMutation(options.threadId);
   const writing = useDraftReplyWriting(options.threadId);
-  const markOpened = useMarkDraftReplyOpenedMutation(options.threadId);
+  const markOpened = useMarkDraftReplyOpenedMutation();
   const offline = createBrowserOfflineSignal();
 
   const origin = (draftId: string) =>
@@ -40,9 +41,9 @@ export function createDraftReplyAdapter(options: {
       : undefined;
 
   const draft = () => {
-    if (writing() || offline()) return;
+    if (!available() || writing() || offline()) return;
     mutation.mutate(
-      { refetchThread: options.refresh },
+      { threadId: options.threadId(), refetchThread: options.refresh },
       {
         onSuccess: (result) => {
           if (result.outcome === 'existing')
@@ -64,17 +65,36 @@ export function createDraftReplyAdapter(options: {
     );
   };
 
+  // When this view first saw each draft. Origins read before then may not
+  // know it yet: a draft written ahead of time lands while the thread is
+  // open, or after its origins were cached.
+  const firstSeen = new Map<string, number>();
+  const seenAt = (draftId: string) => {
+    const known = firstSeen.get(draftId);
+    if (known !== undefined) return known;
+    const now = Date.now();
+    firstSeen.set(draftId, now);
+    return now;
+  };
+
   const capability: EmailThreadDraftReply = {
     available,
     writing,
     offline,
     draft,
     opensItself: (draftId) => {
+      const seen = seenAt(draftId);
       if (flag().loading) return undefined;
       if (!available() || origins.isError) return true;
       if (origins.isPending) return undefined;
       const found = origin(draftId);
-      return !(found?.trigger === 'ahead' && !found.opened);
+      if (found) return !(found.trigger === 'ahead' && !found.opened);
+      if (origins.isFetching) return undefined;
+      if (origins.dataUpdatedAt < seen) {
+        fireAndForget(origins.refetch(), 'email-draft-reply-origins');
+        return undefined;
+      }
+      return true;
     },
   };
 
@@ -89,7 +109,7 @@ export function createDraftReplyAdapter(options: {
         <MacroDraftOrigin
           onShown={() => {
             if (found().trigger === 'ahead' && !found().opened)
-              markOpened.mutate(draftId);
+              markOpened.mutate({ threadId: options.threadId(), draftId });
           }}
           onRewrite={() => rewriteDraftReply(thread())}
         />

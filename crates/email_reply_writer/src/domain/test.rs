@@ -258,6 +258,8 @@ fn a_reply_loses_the_fence_and_subject_line_a_model_wraps_it_in() {
         Some("Hi Priya,\n\nYes.")
     );
     assert_eq!(clean_reply("```\n```"), None);
+    assert_eq!(clean_reply("Subject: Re: Venues\n"), None);
+    assert_eq!(clean_reply("```\nSubject: Re: Venues\n```"), None);
 }
 
 #[test]

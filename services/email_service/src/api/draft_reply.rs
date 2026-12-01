@@ -81,6 +81,7 @@ const DRAFT_NOT_FOUND: &str = "draft_not_found";
 const MODEL_REFUSED: &str = "model_refused";
 const TIMEOUT: &str = "timeout";
 const BILLING_UNAVAILABLE: &str = "ai_billing_unavailable";
+const MODEL_UNAVAILABLE: &str = "model_unavailable";
 const INTERNAL: &str = "internal";
 
 pub(crate) struct DraftReplyApiError(DraftReplyError);
@@ -108,6 +109,9 @@ impl IntoResponse for DraftReplyApiError {
                 (StatusCode::UNPROCESSABLE_ENTITY, MODEL_REFUSED.to_owned())
             }
             DraftReplyError::Timeout => (StatusCode::GATEWAY_TIMEOUT, TIMEOUT.to_owned()),
+            DraftReplyError::Upstream(upstream) => {
+                (upstream.status_code(), MODEL_UNAVAILABLE.to_owned())
+            }
             DraftReplyError::Internal(report) => {
                 tracing::error!(error = ?report, "draft reply failed");
                 (StatusCode::INTERNAL_SERVER_ERROR, INTERNAL.to_owned())

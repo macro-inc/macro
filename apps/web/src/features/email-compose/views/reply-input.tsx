@@ -52,6 +52,7 @@ import { plainTextToHtml } from '../core/plain-text-to-html';
 import { registerCcBccHotkeys } from '../primitives/cc-bcc-hotkeys';
 import { registerDraftActionHotkeys } from '../primitives/draft-action-hotkeys';
 import { createDraftSyncStatus } from '../primitives/draft-sync-status';
+import { getScheduleSelection } from '../primitives/email-send-schedule';
 import { EMAIL_FORMAT_SHORTCUTS } from '../primitives/format-shortcuts';
 import { registerToggleAppendedThread } from '../primitives/prepare-email-body';
 import { createWrittenText } from '../primitives/written-text';
@@ -775,7 +776,13 @@ function LoadedReplyInputView(
             <Show when={isMobileCompose()}>
               <AttachmentsRow />
               <SignatureRow />
-              <Show when={footer()}>
+              {/* A send time takes the footer, as on desktop. */}
+              <Show
+                when={
+                  footer() &&
+                  getScheduleSelection(scheduleState()) === undefined
+                }
+              >
                 <div class="-mx-4 mt-4 border-t border-edge-muted">
                   {footer()}
                 </div>

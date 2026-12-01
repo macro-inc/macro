@@ -18,6 +18,10 @@ mod test;
 
 /// Drafts asked for at once; each holds a model call of several seconds.
 const MAX_CONCURRENT_DRAFTS: usize = 4;
+/// Drafts asked for or waiting their turn. Past it a request is dropped, as a
+/// failed one is: when mail needing replies arrives faster than drafts are
+/// written, the wait would only grow.
+const MAX_PENDING_DRAFTS: usize = 64;
 /// Past the email service's own 30 s wait on the writer.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -33,6 +37,7 @@ struct Inner {
     base: Url,
     key: HeaderValue,
     slots: Arc<Semaphore>,
+    pending: Arc<Semaphore>,
     tracker: TaskTracker,
     shutdown: CancellationToken,
 }
@@ -46,6 +51,16 @@ impl AheadDrafts {
         key: &str,
         tracker: TaskTracker,
         shutdown: CancellationToken,
+    ) -> Result<Self, Report> {
+        Self::with_pending_limit(base, key, tracker, shutdown, MAX_PENDING_DRAFTS)
+    }
+
+    fn with_pending_limit(
+        base: &str,
+        key: &str,
+        tracker: TaskTracker,
+        shutdown: CancellationToken,
+        pending: usize,
     ) -> Result<Self, Report> {
         let base = Url::parse(&format!("{}/", base.trim_end_matches('/')))?;
         let mut key = HeaderValue::from_str(key)?;
@@ -62,6 +77,7 @@ impl AheadDrafts {
                 base,
                 key,
                 slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DRAFTS)),
+                pending: Arc::new(Semaphore::new(pending)),
                 tracker,
                 shutdown,
             }),
@@ -69,8 +85,12 @@ impl AheadDrafts {
     }
 
     /// Ask for a draft for `owner`'s thread in the background, in the
-    /// current trace.
+    /// current trace, unless too many already wait.
     pub fn request(&self, owner: MacroUserIdStr<'static>, thread_id: Uuid) {
+        let Ok(place) = Arc::clone(&self.inner.pending).try_acquire_owned() else {
+            tracing::warn!(%thread_id, "too many drafts ahead of time waiting; dropped one");
+            return;
+        };
         let inner = Arc::clone(&self.inner);
         let span = tracing::info_span!(
             "email_focus.draft_ahead",
@@ -79,6 +99,7 @@ impl AheadDrafts {
         );
         self.inner.tracker.spawn(
             async move {
+                let _place = place;
                 let request = async {
                     let Ok(_slot) = Arc::clone(&inner.slots).acquire_owned().await else {
                         return;

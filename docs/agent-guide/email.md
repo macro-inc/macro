@@ -1145,7 +1145,9 @@ On desktop, a saved reply that reappears with its thread (opening it, stepping
 to it with j/k, the reading pane following the list) stays unfocused, so the
 next j moves on instead of typing into it; `r` or a click continues it.
 
-**Draft reply** (`enable-email-draft-reply`, on in dev) asks Macro to write a
+**Draft reply** (`enable-email-draft-reply`: on for everyone on a local stack;
+deployed dev and prod read the PostHog flag, so dev needs its dev condition)
+asks Macro to write a
 reply draft to the latest message of a thread in one of the viewer's own
 inboxes (where Forward shows). Desktop: the ghost button at the right of the
 collapsed **Reply…** bar, and the title menu after Ask Macro. Touch: the

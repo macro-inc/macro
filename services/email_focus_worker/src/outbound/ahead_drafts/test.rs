@@ -39,3 +39,32 @@ async fn asks_the_email_service_to_draft_as_the_owner() {
     tracker.close();
     tracker.wait().await;
 }
+
+#[tokio::test]
+async fn drops_a_request_while_too_many_wait() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "outcome": "created", "reason": null }))
+                .set_delay(Duration::from_millis(200)),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let tracker = TaskTracker::new();
+    let ahead = AheadDrafts::with_pending_limit(
+        &server.uri(),
+        "internal-key",
+        tracker.clone(),
+        CancellationToken::new(),
+        1,
+    )
+    .unwrap();
+    let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
+
+    ahead.request(owner.clone(), Uuid::now_v7());
+    ahead.request(owner, Uuid::now_v7());
+    tracker.close();
+    tracker.wait().await;
+}

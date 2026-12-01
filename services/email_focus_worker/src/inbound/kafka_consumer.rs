@@ -75,6 +75,13 @@ fn owner_of_incoming(event: &EmailTopicEvent) -> Option<MacroUserIdStr<'static>>
     }
 }
 
+/// Whether a classification asks for a draft written ahead of time: new
+/// mail Focus keeps that waits on the owner's reply. A re-decision is the same
+/// message, and a thread outside Focus is outside the setting.
+fn drafts_ahead(outcome: &ClassifyOutcome) -> bool {
+    matches!(outcome, ClassifyOutcome::Classified(verdict) if verdict.is_focus && verdict.needs_reply)
+}
+
 /// Threads classified at once. Each holds at most one thread's recent mail in
 /// memory and a classifier call that its own deadline bounds.
 const MAX_CONCURRENT_CLASSIFICATIONS: usize = 16;
@@ -139,9 +146,8 @@ async fn classify<S, P, C, N, D, E>(
     match result {
         Ok(outcome) => {
             span.record("outcome", outcome_name(&outcome));
-            // Only new mail asks for a draft: a re-decision is the same message.
-            if let (ClassifyOutcome::Classified(verdict), Some(owner)) = (&outcome, owner)
-                && verdict.needs_reply
+            if let Some(owner) = owner
+                && drafts_ahead(&outcome)
             {
                 ahead.request(owner, thread_id);
             }

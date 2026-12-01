@@ -32,6 +32,10 @@ fn the_harness_answer_maps_to_the_domain_outcome() {
     ));
     assert!(matches!(
         read_answer(StatusCode::BAD_GATEWAY, None),
+        Err(ReplyWriteError::Upstream(_))
+    ));
+    assert!(matches!(
+        read_answer(StatusCode::INTERNAL_SERVER_ERROR, None),
         Err(ReplyWriteError::Failed(_))
     ));
 }

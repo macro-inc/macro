@@ -307,9 +307,8 @@ pub(crate) fn clean_reply(written: &str) -> Option<String> {
     {
         text = inner.trim();
     }
-    if let Some((first, rest)) = text.split_once('\n')
-        && first.trim_start().to_lowercase().starts_with("subject:")
-    {
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    if first.trim_start().to_lowercase().starts_with("subject:") {
         text = rest.trim();
     }
     if text.is_empty() {

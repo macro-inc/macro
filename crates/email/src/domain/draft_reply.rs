@@ -9,6 +9,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::future::Future;
 use tracing::field::Empty;
+use upstream_error::UpstreamError;
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -215,6 +216,9 @@ pub enum ReplyWriteError {
     /// The writer didn't answer in time.
     #[error("the reply took too long")]
     Timeout,
+    /// The model behind the writer failed.
+    #[error(transparent)]
+    Upstream(UpstreamError),
     /// The writer failed.
     #[error("the reply could not be written")]
     Failed(Report),
@@ -429,6 +433,9 @@ pub enum DraftReplyError {
     /// The writer didn't answer in time.
     #[error("the reply took too long")]
     Timeout,
+    /// The model behind the writer failed.
+    #[error(transparent)]
+    Upstream(UpstreamError),
     /// Storage or the writer failed.
     #[error("internal error")]
     Internal(Report),
@@ -441,6 +448,7 @@ impl From<ReplyWriteError> for DraftReplyError {
             ReplyWriteError::BillingUnavailable => Self::BillingUnavailable,
             ReplyWriteError::Refused => Self::Refused,
             ReplyWriteError::Timeout => Self::Timeout,
+            ReplyWriteError::Upstream(error) => Self::Upstream(error),
             ReplyWriteError::Failed(report) => Self::Internal(report),
         }
     }
