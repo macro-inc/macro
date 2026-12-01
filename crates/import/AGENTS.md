@@ -616,10 +616,14 @@ every selected contact of a left-out company; once written, a contact whose
 create failed is a failure instead, and one imported without its own
 `CrmRecord` marker (matched to an existing contact or linked to a teammate's,
 which keeps its company) is withdrawn. A contact still parked on a teammate's
-claim is still counted (a known overcount). Every CRM create carries a `CrmCreateRequest` derived from the team, the
-source and the object's ledger key, and CRM returns the record an earlier
-create with the same request made: a create whose answer was lost before its
-marker was recorded, by this write or by a teammate taking over the claim,
-is found again rather than repeated, including a pipeline, a name-only
-company and an address-less contact, which have no natural key. Deleted CRM
-copies are not re-imported (their targets read as live).
+claim is still counted (a known overcount). Every CRM create (pipeline,
+company, contact, deal entry) carries a `CrmCreateRequest`: the team and
+`UUIDv5(team, "<source>:<ledger key>")` (pinned in `domain/ports/test.rs`;
+changing the source spelling, key format or derivation strands every receipt).
+`write_crm_object` (span `import.crm.write_object`, with `request_id`) asks
+CRM what the request made (`CrmImportWriter::requested`) before any natural
+key, so a record the request made is found again even after a merge, a
+rename or a moved address; an unfinished contact is finished; a record
+deleted in Macro since fails the object (`NotReady`) and is never made again.
+CRM keeps the receipts forever (`crates/crm/AGENTS.md`). Deleted CRM copies
+whose marker was recorded are not re-imported (their targets read as live).

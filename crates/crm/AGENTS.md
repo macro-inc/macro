@@ -30,16 +30,33 @@ tools/HTTP/GraphQL surfaces over them.
   receipts: companies by domain (personal providers never key one), contacts
   with every free address, and company pipelines whose entries carry `Deal`,
   `Close date` and `Source link` beside the standard Stage, Outcome, Owner
-  and Revenue. Every stage is checked against the select-option rules before
-  the pipeline is created, since its stages are set only after it exists. An
-  existing deal entry is found from its company's entries
+  and Revenue. An existing deal entry is found from its company's entries
   (`record_entries`, indexed by record), never by scanning the pipeline.
-  Every create takes the importer's request id: companies and contacts
-  through `create_*_with_request_id`, pipelines through
-  `PipelineWorkflowService::create_with_request_id`, which reaches
-  `PipelineService::create_with_request_id` (the pipeline's id is
-  `UUIDv5(team, "pipeline:<request>")`, so a repeated request returns that
-  pipeline and sets only the stages and fields the first call did not).
+- Import requests (`src/domain/import_requests.rs`, table
+  `crm_import_requests`, SQL in `src/outbound/import_requests.rs`): every
+  import create names a request `{team, id}`. CRM reserves it first with a
+  fresh record id, stamps it made in the transaction that makes the record,
+  and completes it once the whole create is done. A caller whose team is not
+  the request's is refused. Receipts never expire; they go with the team.
+  Per kind, a replay of a made request returns:
+  - company or contact (`CrmService::import_company` / `import_contact`):
+    the record, or its merge survivor (`crm_*_aliases`), wherever it is filed
+    now; `Unavailable` once deleted. A contact is made with its primary
+    address and completed only after its further addresses, so
+    `CrmRecordImports::requested` reports it `Unfinished` and the next
+    `create_contact` finishes it. `requested` is read before any natural key.
+  - pipeline (`PipelineWorkflowService::import_pipeline`): made with its
+    stages and import fields in the one provisioning transaction (the
+    blueprint's `import` mark); a replay returns it untouched, whatever was
+    edited since; `Unavailable` once trashed or deleted. A concurrent create
+    for the same request loses on the pipeline id and reads the winner.
+  - deal entry (`import_entry` / `imported_entry`): the row gets the
+    reserved id; a duplicate-id insert reads the row back through a pipeline
+    of the request's team. `Unavailable` once the row is deleted. Residual:
+    a stop after the row insert and before the receipt is completed, then the
+    user deleting the row, makes the next replay add it again.
+  The interactive `create_*_with_request_id` creates keep their own id space
+  (`manual_create_id`) and are unchanged, as is `PipelineWorkflowService::create`.
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
 - `../graphql_crm/src/mutations.rs`: the web's GraphQL company and contact
   creates, company rename, domain edits, and merge commits use these domain
