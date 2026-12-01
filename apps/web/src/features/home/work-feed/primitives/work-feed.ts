@@ -201,10 +201,12 @@ export function createWorkFeed(options: WorkFeedOptions) {
     // Where the latest hide's done and its reversal have got to.
     let committed = false;
     let reversedAt: number | undefined;
+    let unplaced: string[] = [];
     return {
       hide: () => {
         committed = false;
         reversedAt = undefined;
+        unplaced = [];
         setRestored((current) => releaseRestored(current, leavingIds));
         setDone((current) => markWorkFeedDone(current, leaving));
         // Rows that stay read as done, and readers of the shared
@@ -222,7 +224,11 @@ export function createWorkFeed(options: WorkFeedOptions) {
             setRestored((current) =>
               holdRestored(
                 current,
-                leavingEntries.map((entry) => [entry.itemId, entry] as const),
+                leavingEntries.flatMap((entry) =>
+                  unplaced.includes(entry.itemId)
+                    ? []
+                    : [[entry.itemId, entry] as const]
+                ),
                 heldUnder,
                 reversedAt
               )
@@ -261,10 +267,11 @@ export function createWorkFeed(options: WorkFeedOptions) {
                   : []
               )
             );
+            unplaced = leavingIds.filter((itemId) => !placed.has(itemId));
             setRestored((current) =>
               releaseRestored(
                 landRestored(current, leavingIds, landedAt),
-                leavingIds.filter((itemId) => !placed.has(itemId))
+                unplaced
               )
             );
           },
