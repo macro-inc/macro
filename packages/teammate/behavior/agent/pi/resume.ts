@@ -14,7 +14,7 @@ import { z } from 'zod';
 export const effectEntry = 'macro.effect';
 
 export const Effect = z.object({
-  /** Stable across a restart: hash(session, tool call, effect, n), sent downstream where Macro deduplicates. */
+  /** hash(session, tool call, effect, target, n): the same for the same call run again (`effects.ts`). */
   actionId: z.string(),
   /** The tool call that ran it. */
   toolCallId: z.string(),

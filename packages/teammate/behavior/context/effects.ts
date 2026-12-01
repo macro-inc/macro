@@ -29,8 +29,6 @@ export type EffectAsk<Made> = {
   readonly effect: string;
   /** An opaque id of what it acts on, e.g. a channel id. */
   readonly target?: string;
-  /** What makes this action this one, e.g. the text sent. Hashed, never stored. */
-  readonly content: string;
   /** Does it, with the action's id to send downstream, and returns what it made and its reference. */
   readonly act: (actionId: string | undefined) => Promise<{
     readonly made: Made;
@@ -112,23 +110,29 @@ export const relayedEffects = ({
         }
       )
     );
+  // Counted in this script's process: run again for the same call, it asks
+  // for the same actions in the same order, so the same ids.
+  const asked = new Map<string, number>();
   return {
-    run: async ({ effect, target, content, act, again }) => {
-      const asked = await post({
+    run: async ({ effect, target, act, again }) => {
+      const key = `${effect}\n${target ?? ''}`;
+      const n = asked.get(key) ?? 0;
+      asked.set(key, n + 1);
+      const started = await post({
         phase: 'started',
         wakeId,
         invocationId,
         effect,
         ...(target === undefined ? {} : { target }),
-        key: sha256(content),
+        n,
       });
       // The run that started this script has ended: there is no session to record in.
-      if (asked.status === 404) return (await act(undefined)).made;
-      if (!asked.ok)
+      if (started.status === 404) return (await act(undefined)).made;
+      if (!started.ok)
         throw new Error(
-          `the relay refused to record ${effect}: ${asked.status}`
+          `the relay refused to record ${effect}: ${started.status}`
         );
-      const answer = EffectAnswer.parse(await asked.json());
+      const answer = EffectAnswer.parse(await started.json());
       if (answer.done) {
         if (answer.ref === undefined)
           throw new Error(
@@ -137,7 +141,7 @@ export const relayedEffects = ({
         return again(answer.ref);
       }
       const { made, ref } = await act(answer.actionId);
-      await post({
+      const committed = await post({
         phase: 'committed',
         wakeId,
         invocationId,
@@ -146,6 +150,11 @@ export const relayedEffects = ({
         ...(target === undefined ? {} : { target }),
         ref,
       });
+      // It happened either way; a record that didn't land is said, not hidden.
+      if (!committed.ok)
+        throw new Error(
+          `${effect} happened (${ref}) but the relay refused to record it: ${committed.status}`
+        );
       return made;
     },
   };
