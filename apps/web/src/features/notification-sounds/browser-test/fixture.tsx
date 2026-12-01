@@ -2,13 +2,15 @@ import '@fontsource-variable/inter';
 import '../../../index.css';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { UnifiedNotification } from '@notifications/types';
-import { onMount } from 'solid-js';
+import { createSignal, onMount } from 'solid-js';
 import { render } from 'solid-js/web';
+import { createCallSoundPlayer } from '../../channel/Call/call-sound-player';
 import { SettingsPage } from '../../settings/primitives';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { NotificationSoundSection } from '../components/NotificationSoundSection';
+import { QuietHoursSection } from '../components/QuietHoursSection';
 import { playNotificationSound } from '../primitives/sound-player';
 import { createNotificationSoundSettings } from '../primitives/sound-settings';
 import { useNotificationSounds } from '../use-notification-sounds';
@@ -18,6 +20,8 @@ const USER_ID = 'fixture-user';
 declare global {
   interface Window {
     deliverNotification: (tag: string) => void;
+    setCallActive: (active: boolean) => void;
+    playCallSound: (event: 'join' | 'leave') => void;
   }
 }
 
@@ -33,6 +37,10 @@ function Fixture() {
     },
     () => USER_ID
   );
+  // A stand-in for a browser call: its sound player, without the room.
+  const [callActive, setCallActive] = createSignal(false);
+  window.setCallActive = setCallActive;
+  window.playCallSound = createCallSoundPlayer(() => USER_ID, callActive);
   window.deliverNotification = (tag) => {
     // The hook reads only the event tag and lifecycle state.
     const notification = {
@@ -59,6 +67,7 @@ function Fixture() {
         <NotificationSoundSection
           settings={sounds.settings()}
           onEnabledChange={sounds.setEnabled}
+          onCallSoundsEnabledChange={sounds.setCallSoundsEnabled}
           onVolumeChange={sounds.setVolume}
           onCategoryChange={sounds.setCategory}
           onPreview={(sound) =>
@@ -67,6 +76,10 @@ function Fixture() {
               'notification-sounds'
             )
           }
+        />
+        <QuietHoursSection
+          quietHours={sounds.settings().quietHours}
+          onChange={sounds.setQuietHours}
         />
       </SettingsPage>
     </main>

@@ -1,5 +1,6 @@
 import { UserIcon } from '@core/component/UserIcon';
-import { formatRelativeDate } from '@core/util/time';
+import { useCurrentDay } from '@core/signal/currentDay';
+import { formatConversationDay } from '@core/util/time';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import { cn } from '@ui';
 import { For, type JSX, Show, splitProps } from 'solid-js';
@@ -12,6 +13,8 @@ type ThreadCollapsedIndicatorProps =
     latestReplyAt?: string;
     hasNewMessages?: boolean;
     hasUnreadNotifications?: boolean;
+    /** No replies are previewed above this indicator. */
+    withoutPreview?: boolean;
   };
 
 const MAX_VISIBLE_PARTICIPANTS = 4;
@@ -24,7 +27,9 @@ export function ThreadCollapsedIndicator(props: ThreadCollapsedIndicatorProps) {
     'latestReplyAt',
     'hasNewMessages',
     'hasUnreadNotifications',
+    'withoutPreview',
   ]);
+  const currentDay = useCurrentDay();
   const visibleParticipants = () =>
     local.participants.slice(0, MAX_VISIBLE_PARTICIPANTS);
   const hiddenParticipants = () =>
@@ -76,7 +81,10 @@ export function ThreadCollapsedIndicator(props: ThreadCollapsedIndicatorProps) {
         />
       </Show>
       <span class="text-accent font-medium whitespace-nowrap">
-        {getThreadReplyCountLabel(local.collapsedRepliesCount)}
+        {getThreadReplyCountLabel(
+          local.collapsedRepliesCount,
+          !local.withoutPreview
+        )}
       </span>
       <Show when={local.hasUnreadNotifications}>
         <span class="sr-only">Unread</span>
@@ -84,7 +92,7 @@ export function ThreadCollapsedIndicator(props: ThreadCollapsedIndicatorProps) {
       <Show when={local.latestReplyAt}>
         {(latestReplyAt) => (
           <span class="text-ink-muted whitespace-nowrap @max-[40rem]:hidden">
-            Last reply {formatRelativeDate(latestReplyAt())}
+            Last reply {formatConversationDay(latestReplyAt(), currentDay())}
           </span>
         )}
       </Show>

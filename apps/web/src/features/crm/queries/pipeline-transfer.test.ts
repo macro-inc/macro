@@ -1,12 +1,26 @@
-import type { DatabaseOp } from '@core/database-sql/generated/types';
+import { ThrownResultError } from '@core/util/result';
+import type { InsertCrmPipelineRowsInput } from '@service-storage/graphql/generated/graphql';
 import { QueryClient } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { describe, expect, it, vi } from 'vitest';
 import type { DatabaseViewColumn } from '../../database/core/database-view';
 import type { Pipeline } from '../core/pipeline';
-import type { CrmRecordDependencies } from './dependencies';
+import type { CrmCreateDependencies } from './dependencies';
 import { createPipelineTransfer } from './pipeline-transfer';
 
+const refreshGraphqlLists = vi.hoisted(() => vi.fn(async () => undefined));
+const creates = vi.hoisted(() => ({ company: vi.fn(), contact: vi.fn() }));
+const insert = vi.hoisted(() => vi.fn());
+vi.mock('@service-storage/graphql-crm-edits', () => ({
+  insertGraphqlCrmPipelineRows: insert,
+}));
+vi.mock('@service-storage/graphql-crm-create', () => ({
+  createGraphqlCrmCompany: creates.company,
+  createGraphqlCrmContact: creates.contact,
+}));
+vi.mock('@queries/soup/graphql/active-queries', () => ({
+  refreshActiveGraphqlSoupQueries: refreshGraphqlLists,
+}));
 vi.mock('./export', () => ({
   fetchCrmExportCompanies: async () => [
     { id: 'acme-id', name: 'Acme', domains: [{ domain: 'acme.com' }] },
@@ -37,34 +51,34 @@ const stage: DatabaseViewColumn = {
 };
 
 function setup(recordType: Pipeline['recordType'] = 'company') {
-  const applied: DatabaseOp[][] = [];
+  const applied: InsertCrmPipelineRowsInput[] = [];
+  insert.mockReset().mockImplementation(async (input) => {
+    applied.push(input);
+  });
+  creates.company.mockReset().mockImplementation(async ({ domain }) => {
+    // A slow create, so concurrent contacts at one domain overlap it.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (domain === 'gmail.com')
+      throw new ThrownResultError([
+        { code: 'BAD_REQUEST', message: 'generic domain' },
+      ]);
+    return { id: `${domain}-id` };
+  });
+  creates.contact.mockReset().mockImplementation(async ({ email }) => ({
+    id: `${email}-id`,
+  }));
   const storage = {
-    createCompany: vi.fn(async ({ domain }: { domain: string }) => {
-      // A slow create, so concurrent contacts at one domain overlap it.
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      return domain === 'gmail.com'
-        ? err([{ code: 'BAD_REQUEST', message: 'generic domain' }])
-        : ok({ id: `${domain}-id` });
-    }),
     getContactByEmail: vi.fn(async ({ email }: { email: string }) =>
       email === 'down@acme.com'
         ? err([{ code: 'SERVER_ERROR', message: 'unavailable' }])
         : ok({ contact: null })
     ),
-    createContact: vi.fn(async ({ email }: { email: string }) =>
-      ok({ id: `${email}-id` })
-    ),
-    applyCrmPipelineOps: vi.fn(
-      async (_id: string, request: { ops: DatabaseOp[] }) => {
-        applied.push(request.ops);
-        return ok({ results: [] });
-      }
-    ),
   };
   const deps = {
     storage,
     client: new QueryClient(),
-  } as unknown as CrmRecordDependencies;
+    hasLiveCache: () => false,
+  } as unknown as CrmCreateDependencies;
   return {
     transfer: createPipelineTransfer(deps, { ...pipeline, recordType }),
     storage,
@@ -73,8 +87,51 @@ function setup(recordType: Pipeline['recordType'] = 'company') {
 }
 
 describe('pipeline transfer', () => {
+  it('isolates refused entries and only remembers options from committed writes', async () => {
+    const { transfer } = setup();
+    const saved: InsertCrmPipelineRowsInput[] = [];
+    insert.mockImplementation(async (request: InsertCrmPipelineRowsInput) => {
+      if (
+        request.rows.some(({ cells }) =>
+          cells.some((cell) => cell.columnId === 'bad')
+        )
+      )
+        throw new ThrownResultError([
+          {
+            code: 'INVALID_OP',
+            message: 'Fill in Amount before entering Lead.',
+          },
+        ]);
+      saved.push(request);
+    });
+    const stageCell = {
+      column: 'stage',
+      value: { type: 'options' as const, value: [{ label: 'Negotiation' }] },
+    };
+    const rejected = vi.fn();
+    await transfer.insertRows(
+      [
+        [stageCell, { column: 'bad', value: { type: 'clear' } }],
+        [stageCell],
+        [stageCell],
+      ],
+      [stage],
+      rejected
+    );
+    expect(rejected).toHaveBeenCalledExactlyOnceWith(
+      0,
+      'Fill in Amount before entering Lead.'
+    );
+    expect(saved.flatMap(({ optionGroups }) => optionGroups)).toHaveLength(1);
+    const rows = saved.flatMap(({ rows }) => rows);
+    expect(rows).toHaveLength(2);
+    expect(rows.map(({ id }) => id)).toEqual(
+      insert.mock.calls[0][0].rows.slice(1).map(({ id }: { id: string }) => id)
+    );
+  });
+
   it('matches companies by domain and creates the missing ones once', async () => {
-    const { transfer, storage } = setup();
+    const { transfer } = setup();
     const ids = await transfer.resolveRecords(
       [
         { name: 'Acme', key: 'acme.com' },
@@ -89,14 +146,14 @@ describe('pipeline transfer', () => {
       ['acme.com', 'acme-id'],
       ['beta.io', 'beta.io-id'],
     ]);
-    expect(storage.createCompany.mock.calls.map(([input]) => input)).toEqual([
+    expect(creates.company.mock.calls.map(([input]) => input)).toEqual([
       { name: 'Beta', domain: 'beta.io' },
       { name: 'Gmail', domain: 'gmail.com' },
     ]);
   });
 
   it('creates one company for new contacts that share its domain', async () => {
-    const { transfer, storage } = setup('contact');
+    const { transfer } = setup('contact');
     const ids = await transfer.resolveRecords(
       [
         { name: 'Jane', key: 'jane@beta.io' },
@@ -109,11 +166,11 @@ describe('pipeline transfer', () => {
     );
     expect(ids.size).toBe(3);
     expect(ids.has('down@acme.com')).toBe(false);
-    expect(storage.createContact).toHaveBeenCalledTimes(3);
-    expect(storage.createCompany.mock.calls.map(([input]) => input)).toEqual([
+    expect(creates.contact).toHaveBeenCalledTimes(3);
+    expect(creates.company.mock.calls.map(([input]) => input)).toEqual([
       { name: 'beta.io', domain: 'beta.io' },
     ]);
-    expect(storage.createContact.mock.calls.map(([input]) => input)).toEqual(
+    expect(creates.contact.mock.calls.map(([input]) => input)).toEqual(
       expect.arrayContaining([
         { companyId: 'beta.io-id', name: 'Jane', email: 'jane@beta.io' },
         { companyId: 'beta.io-id', name: 'Raj', email: 'raj@beta.io' },
@@ -139,12 +196,31 @@ describe('pipeline transfer', () => {
       [stage]
     );
     expect(applied).toHaveLength(2);
-    expect(applied[0]).toHaveLength(1);
-    expect(applied[1]).toHaveLength(2);
-    expect(applied[1][0]).toMatchObject({
-      kind: 'column',
-      column: 'stage',
-      change: { kind: 'add_options', options: [{ label: 'Won' }] },
-    });
+    expect(applied[0]).toMatchObject({ optionGroups: [] });
+    expect(applied[0].rows).toHaveLength(500);
+    expect(applied[1].rows).toHaveLength(2);
+    expect(applied[1].optionGroups).toMatchObject([
+      { columnId: 'stage', options: [{ label: 'Won' }] },
+    ]);
+  });
+
+  it('reads GraphQL lists that can show the imported records again', async () => {
+    refreshGraphqlLists.mockClear();
+    const { transfer } = setup();
+    await transfer.refresh();
+    expect(refreshGraphqlLists).toHaveBeenCalledOnce();
+    const [{ where }] = refreshGraphqlLists.mock.calls[0] as unknown as [
+      { where: (input: unknown) => boolean },
+    ];
+    const list = (filters: object) => ({ initial: { filters } });
+    const excluded = {
+      literal: { id: '00000000-0000-0000-0000-000000000000' },
+    };
+    const other = { literal: { id: 'other' } };
+    expect(where(list({ crmCompanyFilter: other }))).toBe(true);
+    expect(
+      where(list({ crmCompanyFilter: excluded, crmContactFilter: other }))
+    ).toBe(true);
+    expect(where(list({ crmCompanyFilter: excluded }))).toBe(false);
   });
 });

@@ -6,6 +6,8 @@ use std::borrow::Cow;
 
 use loro::{ExportMode, LoroDoc, VersionVector};
 
+use super::compact_snapshot;
+
 pub const MAX_BINARY_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_REVISION_BYTES: usize = 64 * 1024;
 const MAX_UPDATE_OPERATIONS: u64 = 100_000;
@@ -65,6 +67,8 @@ pub struct PreparedUpdate {
 /// Signed-token attribution stored alongside the existing operation log.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct DocumentAttribution {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_correlation_id: Option<uuid::Uuid>,
     pub actor: String,
     pub on_behalf_of: Option<String>,
 }
@@ -75,9 +79,12 @@ impl DocumentAttribution {
     pub fn from_session_claims(
         actor: Option<String>,
         user_id: Option<String>,
+        agent_correlation_id: Option<uuid::Uuid>,
     ) -> Result<Option<Self>, DocumentError> {
         match (actor, user_id) {
-            (Some(actor), user_id) => Self::from_signed_claims(actor, user_id).map(Some),
+            (Some(actor), user_id) => {
+                Self::from_signed_claims(actor, user_id, agent_correlation_id).map(Some)
+            }
             (None, Some(user_id)) => {
                 // Human identities retain the user-claim bound; long valid
                 // email addresses can exceed the explicit agent-actor bound.
@@ -85,6 +92,7 @@ impl DocumentAttribution {
                     return Err(DocumentError::Invalid("Invalid signed attribution."));
                 }
                 Ok(Some(Self {
+                    agent_correlation_id,
                     actor: user_id,
                     on_behalf_of: None,
                 }))
@@ -96,11 +104,13 @@ impl DocumentAttribution {
     pub fn from_signed_claims(
         actor: String,
         on_behalf_of: Option<String>,
+        agent_correlation_id: Option<uuid::Uuid>,
     ) -> Result<Self, DocumentError> {
         if actor.len() > 256 || on_behalf_of.as_ref().is_some_and(|user| user.len() > 1024) {
             return Err(DocumentError::Invalid("Invalid signed attribution."));
         }
         Ok(Self {
+            agent_correlation_id,
             actor,
             on_behalf_of,
         })
@@ -145,25 +155,28 @@ pub fn snapshot(
     _access: &DocumentAccess,
     doc: &LoroDoc,
 ) -> Result<(Vec<u8>, Vec<u8>), DocumentError> {
-    export_state(doc, ExportMode::Snapshot)
+    let snapshot = doc
+        .export(ExportMode::Snapshot)
+        .map_err(|_| EXPORT_FAILED)?;
+    bounded_state(doc, snapshot)
 }
 
-/// Current state without prior history, at the same editable revision. This
-/// bounds readers' work by live content rather than the document's age.
+/// Current state at the same editable revision, without prior history when
+/// that is cheap to export ([`compact_snapshot::export`]). Otherwise it is the
+/// full snapshot, which carries the document's history.
 pub fn shallow_snapshot(
     _access: &DocumentAccess,
+    document_id: &str,
     doc: &LoroDoc,
 ) -> Result<(Vec<u8>, Vec<u8>), DocumentError> {
-    export_state(
-        doc,
-        ExportMode::ShallowSnapshot(Cow::Owned(doc.state_frontiers())),
-    )
+    let (snapshot, _) = compact_snapshot::export(doc, document_id).map_err(|_| EXPORT_FAILED)?;
+    bounded_state(doc, snapshot)
 }
 
-fn export_state(doc: &LoroDoc, mode: ExportMode<'_>) -> Result<(Vec<u8>, Vec<u8>), DocumentError> {
-    let snapshot = doc
-        .export(mode)
-        .map_err(|_| DocumentError::Invalid("The document snapshot could not be exported."))?;
+const EXPORT_FAILED: DocumentError =
+    DocumentError::Invalid("The document snapshot could not be exported.");
+
+fn bounded_state(doc: &LoroDoc, snapshot: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>), DocumentError> {
     if snapshot.len() > MAX_BINARY_BYTES {
         return Err(DocumentError::TooLarge);
     }
@@ -264,3 +277,6 @@ pub fn prepare_update(
 
 #[cfg(test)]
 mod test;
+
+#[cfg(test)]
+mod legacy_loro_test;

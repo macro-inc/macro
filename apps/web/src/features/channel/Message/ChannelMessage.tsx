@@ -19,8 +19,6 @@ type ChannelMessageProps = {
    * it. Rows of messages stored elsewhere leave it out.
    */
   parent?: MessageParent;
-  /** Header time; defaults to the time alone in a channel. */
-  timestampFormat?: 'time' | 'dateAndTime';
   inputMode?: 'inline' | 'unified';
   message: MessageData;
   actions?: MessageActions;
@@ -128,7 +126,6 @@ function DeletedMessageLayout() {
 function RegularMessageLayout(props: {
   renderContent?: (content: JSX.Element) => JSX.Element;
   parent?: MessageParent;
-  timestampFormat?: 'time' | 'dateAndTime';
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
   hideTriggeredBy?: boolean;
@@ -139,17 +136,15 @@ function RegularMessageLayout(props: {
         <Message.SenderIcon />
       </Message.Slot>
       <Message.Slot placement="header" class="flex flex-col gap-0.5 min-w-0">
-        <div class="flex items-baseline gap-1 min-w-0">
-          <Message.SenderName />
-          <Message.AgentBadge />
-          <Message.Timestamp
-            class="shrink-0"
-            format={
-              props.timestampFormat ??
-              (props.parent?.type === 'channel' ? 'time' : 'dateAndTime')
-            }
-          />
-          <Message.EditedIndicator class="shrink-0" />
+        {/* In a narrow card (a document comment) the session link wraps to
+            its own line rather than running past the card's edge. */}
+        <div class="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 min-w-0">
+          <div class="flex items-baseline gap-1 min-w-0">
+            <Message.SenderName />
+            <Message.AgentBadge />
+            <Message.Timestamp class="shrink-0" />
+            <Message.EditedIndicator class="shrink-0" />
+          </div>
           <Message.AgentSessionLink class="ml-auto" />
         </div>
         <Show when={!props.hideTriggeredBy}>
@@ -256,7 +251,6 @@ export function ChannelMessage(props: ChannelMessageProps) {
             <RegularMessageLayout
               renderContent={props.renderContent}
               parent={props.parent}
-              timestampFormat={props.timestampFormat}
               inputMode={props.inputMode}
               messageEditor={props.messageEditor}
               hideTriggeredBy={props.hideTriggeredBy}

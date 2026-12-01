@@ -18,12 +18,17 @@ mod test;
 mod entity_mutation;
 
 use crate::domain::{
-    events::{EmailMacroEvent, ThreadProjectChangedMetadata},
+    events::{
+        EmailMacroEvent, ThreadProjectChangedMetadata, ThreadsReindexReason,
+        ThreadsReindexRequestedMetadata,
+    },
+    models::email_filter::EmailFilterChange,
     models::{
-        CreateDraftInput, CreatedDraft, EmailErr, EmailFilter, EmailThreadMailProjection,
-        EmailThreadMetadata, EnrichedEmailThreadPreview, GetEmailsRequest, Link, LinkLabel,
-        ParsedMessage, ParsedThread, ResolvedSendingInbox, SenderPolicy, SendingInboxRequest,
-        Thread, UpdateThreadLabelsResult, UpsertEmailFilterInput,
+        CreateDraftInput, CreatedDraft, EmailErr, EmailFilter, EmailFilterWrite,
+        EmailThreadMailProjection, EmailThreadMetadata, EnrichedEmailThreadPreview,
+        GetEmailsRequest, Link, LinkLabel, ParsedMessage, ParsedThread, ResolvedSendingInbox,
+        SenderPolicy, SendingInboxRequest, Thread, UpdateThreadLabelsResult,
+        UpsertEmailFilterInput,
     },
     ports::{
         EmailContentService, EmailMessageEnqueuer, EmailRepo, EmailService,
@@ -69,6 +74,8 @@ pub struct EmailServiceImpl<T, U, E, CS, Eam, B = NoopMacroEventBroker> {
     pub(crate) macro_event_broker: B,
     pub(crate) sent_undo_delay_secs: u32,
     pub(crate) sender_provider: std::sync::Arc<dyn crate::domain::senders::EmailSenderProvider>,
+    pub(crate) shared_thread_replies:
+        std::sync::Arc<dyn crate::domain::shared_thread_replies::SharedThreadReplyAccess>,
 }
 
 impl<T, U, E, CS, Eam> EmailServiceImpl<T, U, E, CS, Eam>
@@ -98,6 +105,9 @@ where
             sender_provider: std::sync::Arc::new(
                 crate::domain::senders::UnavailableEmailSenderProvider,
             ),
+            shared_thread_replies: std::sync::Arc::new(
+                crate::domain::shared_thread_replies::NoSharedThreadReplies,
+            ),
         }
     }
 }
@@ -109,6 +119,15 @@ impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B> {
         provider: impl crate::domain::senders::EmailSenderProvider,
     ) -> Self {
         self.sender_provider = std::sync::Arc::new(provider);
+        self
+    }
+
+    /// Let callers reply to threads shared with them at edit access.
+    pub fn with_shared_thread_replies(
+        mut self,
+        access: impl crate::domain::shared_thread_replies::SharedThreadReplyAccess,
+    ) -> Self {
+        self.shared_thread_replies = std::sync::Arc::new(access);
         self
     }
 
@@ -127,6 +146,7 @@ impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B> {
             macro_event_broker,
             sent_undo_delay_secs: self.sent_undo_delay_secs,
             sender_provider: self.sender_provider,
+            shared_thread_replies: self.shared_thread_replies,
         }
     }
 
@@ -140,6 +160,33 @@ impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B> {
             .macro_event_broker
             .send_event(event)
             .inspect_err(|e| tracing::error!(error=?e, "failed to publish email macro event"));
+    }
+
+    #[tracing::instrument(
+        name = "email.sender_filter.publish_thread_updates",
+        skip_all,
+        fields(thread_count = change.changed_thread_ids.len(), truncated = change.truncated)
+    )]
+    fn publish_sender_filter_changes<F>(&self, link: &Link, change: &EmailFilterChange<F>)
+    where
+        B: MacroEventBroker,
+    {
+        const REINDEX_BATCH_SIZE: usize = 50;
+
+        if change.truncated {
+            tracing::warn!("sender filter changed more threads than the realtime limit");
+        }
+
+        for thread_ids in change.changed_thread_ids.chunks(REINDEX_BATCH_SIZE) {
+            self.publish_email_event(&EmailMacroEvent::threads_reindex_requested(
+                ThreadsReindexRequestedMetadata {
+                    link_id: link.id,
+                    owner: link.macro_id.clone(),
+                    thread_ids: thread_ids.to_vec(),
+                    reason: ThreadsReindexReason::ProviderChanged,
+                },
+            ));
+        }
     }
 }
 
@@ -402,7 +449,7 @@ where
         macro_id: MacroUserIdStr<'static>,
         thread_id: Uuid,
         action: crate::domain::models::mailbox_action::MailboxAction,
-    ) -> Result<(), EmailErr> {
+    ) -> Result<usize, EmailErr> {
         self.change_thread_mailbox_state_impl(macro_id, thread_id, action)
             .await
     }
@@ -412,7 +459,9 @@ where
         macro_id: macro_user_id::user_id::MacroUserIdStr<'static>,
         thread_id: Uuid,
     ) -> Result<(), EmailErr> {
-        self.mark_thread_seen_impl(macro_id, thread_id).await
+        self.mark_thread_seen_impl(macro_id, thread_id)
+            .await
+            .map(|_| ())
     }
 
     async fn set_thread_archived(
@@ -423,6 +472,7 @@ where
     ) -> Result<(), EmailErr> {
         self.set_thread_archived_impl(macro_id, thread_id, archived)
             .await
+            .map(|_| ())
     }
 
     async fn set_threads_archived(
@@ -440,7 +490,9 @@ where
         macro_id: macro_user_id::user_id::MacroUserIdStr<'static>,
         thread_id: Uuid,
     ) -> Result<(), EmailErr> {
-        self.mark_thread_unread_impl(macro_id, thread_id).await
+        self.mark_thread_unread_impl(macro_id, thread_id)
+            .await
+            .map(|_| ())
     }
 
     async fn update_thread_labels_for_user(
@@ -580,13 +632,20 @@ where
         &self,
         link: &Link,
         input: UpsertEmailFilterInput,
-    ) -> Result<EmailFilter, EmailErr> {
+    ) -> Result<EmailFilterWrite<EmailFilter>, EmailErr> {
         let validated = Self::validate_email_filter_input(input)?;
 
-        self.email_repo
+        let change = self
+            .email_repo
             .upsert_email_filter(link.id, validated)
             .await
-            .map_err(|e| EmailErr::RepoErr(e.into()))
+            .map_err(|e| EmailErr::RepoErr(e.into()))?;
+
+        self.publish_sender_filter_changes(link, &change);
+        Ok(EmailFilterWrite {
+            result: change.result,
+            push_was_capped: change.truncated,
+        })
     }
 
     #[tracing::instrument(skip(self, link, actor, sender_email), fields(link_id = %link.id), err)]
@@ -607,14 +666,24 @@ where
         self.email_repo
             .commit_sender_policy(actor, link.id, &sender, blocked, important)
             .await
-            .map_err(|e| EmailErr::RepoErr(e.into()))
     }
 
-    async fn delete_email_filter(&self, link: &Link, filter_id: Uuid) -> Result<bool, EmailErr> {
-        self.email_repo
+    async fn delete_email_filter(
+        &self,
+        link: &Link,
+        filter_id: Uuid,
+    ) -> Result<EmailFilterWrite<bool>, EmailErr> {
+        let change = self
+            .email_repo
             .delete_email_filter(filter_id, link.id)
             .await
-            .map_err(|e| EmailErr::RepoErr(e.into()))
+            .map_err(|e| EmailErr::RepoErr(e.into()))?;
+
+        self.publish_sender_filter_changes(link, &change);
+        Ok(EmailFilterWrite {
+            result: change.result,
+            push_was_capped: change.truncated,
+        })
     }
 
     async fn list_email_filters(&self, link: &Link) -> Result<Vec<EmailFilter>, EmailErr> {
@@ -679,6 +748,15 @@ where
         receipts: Vec<EntityAccessReceipt<ViewAccessLevel>>,
     ) -> Result<Vec<EnrichedEmailThreadPreview>, EmailErr> {
         self.get_email_thread_previews_by_receipts_impl(viewer, receipts)
+            .await
+    }
+
+    async fn get_owned_email_thread_preview(
+        &self,
+        macro_id: macro_user_id::user_id::MacroUserIdStr<'static>,
+        thread_id: Uuid,
+    ) -> Result<Option<EnrichedEmailThreadPreview>, EmailErr> {
+        self.get_owned_email_thread_preview_impl(macro_id, thread_id)
             .await
     }
 }

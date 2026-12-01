@@ -20,15 +20,16 @@ import type { SplitManager } from './split-layout/layoutManager';
 
 let manager: Pick<
   SplitManager,
-  'findOpenView' | 'registerOpenViews' | 'getOrchestrator'
+  'findOpenView' | 'registerOpenViews' | 'getOrchestrator' | 'returnFocus'
 >;
+const returnFocus = vi.fn();
 const goToLocationFromParams = vi.fn();
 const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
 const activate = vi.hoisted(() => vi.fn());
 vi.mock('@app/signal/splitLayout', () => ({ globalSplitManager: vi.fn() }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: { alert: vi.fn() } }));
 vi.mock('./split-layout/layoutUtils', () => ({
-  useSplitPanelOrThrow: () => ({ handle: { activate } }),
+  useSplitPanelOrThrow: () => ({ handle: { id: 'split-1', activate } }),
 }));
 vi.mock('@core/constant/allBlocks', () => ({
   resolveBlockAlias: (type: string) => (type === 'task' ? 'md' : type),
@@ -49,9 +50,11 @@ beforeEach(() => {
       ({ getBlockHandle }) as unknown as ReturnType<
         SplitManager['getOrchestrator']
       >,
+    returnFocus,
   };
   vi.mocked(toast.alert).mockClear();
   activate.mockClear();
+  returnFocus.mockClear();
   getBlockHandle.mockClear();
   goToLocationFromParams.mockClear();
 });
@@ -134,13 +137,44 @@ it('does not move focus or toast for a conflicting restored selection', () => {
   const restored = setup([channel]);
   expect(restored.stack.active()).toBeUndefined();
   expect(activate).not.toHaveBeenCalled();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toast.alert).not.toHaveBeenCalled();
 
   restored.stack.reset(channel);
   expect(activate).toHaveBeenCalledOnce();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toast.alert).toHaveBeenCalledWith('Content already open');
   restored.unmount();
   first.unmount();
+});
+
+it('leaves a selection already in the URL passive as its view mounts', () => {
+  const channel = { type: 'channel', id: 'channel' } as const;
+  const holder = setup();
+  holder.stack.reset(channel);
+  const [selection, setSelection] =
+    createSignal<PreviewPanelSelection>(channel);
+
+  function RouteHost() {
+    const selectPreview = createPreviewSelectionGuard();
+    createEffect(() => selectPreview(selection()));
+    return null;
+  }
+  const mounted = render(() => (
+    <Layout>
+      <RouteHost />
+    </Layout>
+  ));
+  expect(activate).not.toHaveBeenCalled();
+  expect(toast.alert).not.toHaveBeenCalled();
+
+  // Later route changes are navigation again.
+  setSelection({ type: 'email', id: 'free' });
+  setSelection(channel);
+  expect(activate).toHaveBeenCalledOnce();
+  expect(toast.alert).toHaveBeenCalledOnce();
+  mounted.unmount();
+  holder.unmount();
 });
 
 it('uses the change reason independently of mount timing', () => {
@@ -163,10 +197,16 @@ it('uses the change reason independently of mount timing', () => {
 
   activate.mockClear();
   vi.mocked(toast.alert).mockClear();
-  // Restoring after mount must remain passive.
-  expect(selectPreview(channel, 'restore')).toBe(false);
+  // Restoring after mount must remain passive, even for an explicit open.
+  expect(selectPreview(channel, 'restore', { focus: true })).toBe(false);
   expect(activate).not.toHaveBeenCalled();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toast.alert).not.toHaveBeenCalled();
+
+  // An explicit open hands the owning pane keyboard focus too.
+  expect(selectPreview(channel, 'navigate', { focus: true })).toBe(false);
+  expect(activate).toHaveBeenCalledOnce();
+  expect(returnFocus).toHaveBeenCalledOnce();
   second.unmount();
   first.unmount();
 });

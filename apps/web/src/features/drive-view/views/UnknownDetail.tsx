@@ -1,11 +1,11 @@
 import { isUploadedWorkbook } from '@app/features/block-spreadsheet/core/uploaded-workbook';
-import { useSpreadsheetAccess } from '@app/features/block-spreadsheet/primitives/use-spreadsheet-access';
-import { UnknownContent } from '@block-unknown/component/UnknownContent';
+import { UnknownFilePreview } from '@block-unknown/component/UnknownFilePreview';
 import { getPermissions } from '@core/component/SharePermissions';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { createFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
+import { invalidateDocumentLoadBundle } from '@queries/storage/documentLoad/documentLoadBundle';
 import { getFileDocumentBlob } from '@queries/storage/file-document';
 import type { JSX } from 'solid-js';
 import { FileDetailLayout, FileDetailLoadGate } from '../components/FileDetail';
@@ -33,9 +33,6 @@ export function UnknownDetailDocument(props: {
     userPermissions: getPermissions(props.data.userAccessLevel),
     owner: props.data.documentMetadata.owner,
   }));
-  const spreadsheets = useSpreadsheetAccess();
-  const workbook = () =>
-    spreadsheets() && isUploadedWorkbook(props.data.documentMetadata.fileType);
   const download = createFileDownload(() => {
     const documentId = props.documentId;
     const metadata = props.data.documentMetadata;
@@ -62,7 +59,9 @@ export function UnknownDetailDocument(props: {
       documentId={props.documentId}
       documentMetadata={props.data.documentMetadata}
       userAccessLevel={props.data.userAccessLevel}
-      defaultSidePanelOpen={!workbook()}
+      defaultSidePanelOpen={
+        !isUploadedWorkbook(props.data.documentMetadata.fileType)
+      }
     >
       {props.children?.({
         data: props.data,
@@ -74,7 +73,8 @@ export function UnknownDetailDocument(props: {
       <DriveUploadedWorkbook
         documentMetadata={props.data.documentMetadata}
         fallback={
-          <UnknownContent
+          <UnknownFilePreview
+            file={props.data.documentMetadata}
             fileName={props.data.documentMetadata.documentName}
             onShare={openShare}
             onDownload={() =>
@@ -93,6 +93,7 @@ export function UnknownDetail(props: {
 }) {
   return (
     <FileDetailLoadGate
+      recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="unknown"
       label="file"

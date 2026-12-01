@@ -14,7 +14,6 @@ vi.mock('../notification-stacking', () => ({
   stackNotifications: vi.fn(),
 }));
 
-const flags = vi.hoisted(() => ({ reminders: true }));
 const getNotificationById = vi.hoisted(() => vi.fn());
 const track = vi.hoisted(() => vi.fn());
 
@@ -33,10 +32,6 @@ vi.mock('@core/constant/allBlocks', () => ({
 }));
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  enableCalendarUi: { key: 'enable-calendar-ui' },
-  enableReminders: { key: 'enable-reminders' },
-  isFeatureEnabled: (flag: { key: string }) =>
-    flag.key === 'enable-reminders' && flags.reminders,
   USE_MACRO_PR_SUMMARY_BLOCK: true,
 }));
 vi.mock('@core/util/url', () => ({
@@ -79,7 +74,6 @@ describe('reminder notification navigation', () => {
     openWithSplit,
   } as unknown as SplitManager;
   beforeEach(() => {
-    flags.reminders = true;
     openWithSplit.mockReset();
     getNotificationById.mockReset();
     track.mockReset();
@@ -132,12 +126,6 @@ describe('reminder notification navigation', () => {
       { type: 'email', id: 'thread-1' },
       expect.objectContaining({ activate: true })
     );
-  });
-
-  it('keeps delivered email reminders navigable after disabling creation', async () => {
-    flags.reminders = false;
-    await openNotification(reminderNotification(), layout);
-    expect(openWithSplit).toHaveBeenCalledOnce();
   });
 
   it('reports acceptance only after the email route is applied', async () => {

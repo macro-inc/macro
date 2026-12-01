@@ -23,6 +23,15 @@ import type { CrmRoute, CrmWorkspace } from './context/workspace-context';
 import type { CrmViewConfig } from './core/saved-view';
 import { createCrmCollectionFilters } from './filter-adapter';
 import { COMPANY_GROUP_OPTIONS } from './group-options';
+import {
+  createCompanySearch,
+  legacySearchFilter,
+  refusesCompanySearch,
+} from './primitives/company-search';
+import {
+  bindPeopleVisibility,
+  createPeopleVisibility,
+} from './primitives/people-visibility';
 import { createSettingsPage } from './primitives/settings-page';
 
 // The filter context lands in cached soup query meta, so its stage resolvers
@@ -76,6 +85,17 @@ export function createCrmWorkspace(
 ) {
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
+  const team = crm.createTeamSource();
+  const isAdmin = crm.isTeamAdmin();
+  const peopleVisibility = createPeopleVisibility({
+    userId: crm.userId,
+    teamId: () =>
+      !team.isPending && team.data?.team.crm_enabled
+        ? team.data.team.id
+        : undefined,
+    isAdmin,
+    activeTab: route.tab,
+  });
   const stages = crm.createDealStages();
   const stageResolvers = stageFilterResolvers(stages);
   const [persistFilters] = useSoupFilterPersistence();
@@ -102,6 +122,7 @@ export function createCrmWorkspace(
       },
       filterContext: () => ({
         ...stageResolvers,
+        crmRemovedPeopleTeamId: peopleVisibility.removedTeamId(),
         owners: filters.state.ownerFilter(),
         stages: filters.state.stageFilter(),
       }),
@@ -113,13 +134,24 @@ export function createCrmWorkspace(
     },
   });
   const soupView = { ...state.context, ...filters.state };
+  const companySearch = createCompanySearch({
+    filters: soupView.queryFilters,
+    searchService: soupView.setSearchText,
+  });
+  createEffect(() => {
+    if (refusesCompanySearch(soupView.source.error())) {
+      companySearch.fallBackToSearchService();
+    }
+  });
   const preset = getViewPreset('companies');
   const initialUrlTab = untrack(() => {
     const tab = route.tab();
     return tab !== VIEW_TAB_PRESETS.companies.default ? tab : undefined;
   });
   // A record link names its list; nothing may move it off the record.
-  const initialRecordOpen = untrack(() => route.records().length > 0);
+  const initialRecordOpen = untrack(
+    () => route.records().length > 0 || !!route.item()
+  );
   const initialTabPreset =
     initialUrlTab && initialUrlTab in VIEW_TAB_PRESETS.companies.tabs
       ? getViewPreset('companies', initialUrlTab)
@@ -186,12 +218,23 @@ export function createCrmWorkspace(
         initialClientFilters: initialCrmView
           ? (initialCrmView.clientFilters ?? {})
           : (persistedPredicates ?? fallbackPreset?.clientFilters),
-        initialSearchText: initialCrmView
-          ? (initialCrmView.searchText ?? '')
-          : persistedSearchText,
+        initialSearchText: '',
         preferInitialFilters:
           initialCrmView !== undefined || initialTabPreset !== undefined,
       });
+      const legacy = legacySearchFilter(
+        initialActiveTab,
+        initialCrmView ? initialCrmView.searchText : persistedSearchText
+      );
+      const include = untrack(() => soupView.queryFilters.state.include);
+      if (legacy.crmContactSearch && !include.crmContactSearch) {
+        soupView.queryFilters.set({
+          include: { crmContactSearch: legacy.crmContactSearch },
+        });
+      }
+      const restoredSearch =
+        include.crmCompanySearch ?? legacy.crmCompanySearch;
+      if (restoredSearch) companySearch.restore(restoredSearch);
 
       const sortIds = initialCrmView?.sort ?? sortPref();
       const initialSortIds = sortIds.length > 0 ? sortIds : ['updated_at'];
@@ -287,8 +330,13 @@ export function createCrmWorkspace(
       route.commentTarget()?.seek ?? '',
     ].join(' ')
   );
+  bindPeopleVisibility(peopleVisibility, soupView);
   const context: CrmWorkspace = {
     ...soupView,
+    // Companies search through the CRM listing, never the search service.
+    searchText: companySearch.text,
+    setSearchText: companySearch.set,
+    peopleVisibility,
     setActiveTab: wrappedSetActiveTab,
     host: {
       scopeId: panel.splitHotkeyScope,

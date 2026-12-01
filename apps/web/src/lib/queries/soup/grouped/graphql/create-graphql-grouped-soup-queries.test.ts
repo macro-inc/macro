@@ -6,18 +6,11 @@ import {
   type OperationContext,
   type OperationResult,
 } from '@urql/core';
-import { createMemo, createRoot } from 'solid-js';
+import { type Accessor, createMemo, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject, onEnd, pipe } from 'wonka';
 
 const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
-const mapGraphqlGroupedSoupPageMock = vi.hoisted(() =>
-  vi.fn((data: { page: unknown }) => data.page)
-);
-
-vi.mock('@macro-inc/observability', () => ({
-  Telemetry: { error: vi.fn() },
-}));
 
 vi.mock('@queries/soup/grouped/api', () => ({
   makeGroupComparator: () => (left: { key: string }, right: { key: string }) =>
@@ -29,17 +22,16 @@ vi.mock('@queries/soup/grouped/api', () => ({
   }),
 }));
 
-vi.mock('@queries/soup/transform-utils', () => ({
-  isDisplayableSoupItem: () => true,
-  mapApiSoupItemToEntity: (item: unknown) => item,
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
+vi.mock('@queries/soup/graphql/soup-entity', () => ({
+  graphqlSoupEntity: (record: unknown) => record,
+  graphqlSoupRecordHasRow: () => true,
+  graphqlSoupRecordListed: () => true,
+  graphqlSoupRecordProperties: () => undefined,
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: () => undefined,
   getGraphqlSoupClient: getGraphqlSoupClientMock,
-  mapGraphqlGroupedSoupPage: mapGraphqlGroupedSoupPageMock,
-  mapGraphqlSoupItem: (item: unknown) => item,
 }));
 
 vi.mock('@queries/client', async () => {
@@ -49,7 +41,7 @@ vi.mock('@queries/client', async () => {
 
 import { queryClient } from '@queries/client';
 import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
-import { createGraphqlGroupedSoupAstItemsQuery } from '@queries/soup/graphql/grouped-items';
+import { createGraphqlGroupedSoupItemsQuery } from '@queries/soup/graphql/grouped-items';
 import {
   createGraphqlSoupDeletion,
   GRAPHQL_SOUP_DELETE_MUTATION_KEY,
@@ -58,11 +50,12 @@ import {
   groupedSoupInputKey,
   groupedSoupLogicalViewKey,
 } from '@queries/soup/grouped/graphql-operation-registry';
-import type { GroupMeta } from '@queries/soup/grouped/types';
+import { graphqlGroupByInput } from '@queries/soup/grouped/group-by-input';
+import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
 import type { GroupSoupQueryVariables } from '@service-storage/graphql/generated/graphql';
 import { createGraphqlGroupedSoupQueries } from './create-graphql-grouped-soup-queries';
 
-type TestItem = { id: string; name: string };
+type TestItem = { id: string; name: string; type: 'document' };
 type TestPage = {
   items: Record<string, TestItem>;
   groups: Array<
@@ -137,7 +130,7 @@ function makeFakeClient(): {
   };
 }
 
-const item = (id: string): TestItem => ({ id, name: id });
+const item = (id: string): TestItem => ({ id, name: id, type: 'document' });
 const group = (
   key: string,
   itemIds: string[],
@@ -166,34 +159,37 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-function setup() {
+function setup(options: { groupByField?: Accessor<GroupByField> } = {}) {
   const fake = makeFakeClient();
   getGraphqlSoupClientMock.mockReturnValue(fake.client);
 
   let grouped!: ReturnType<typeof createGraphqlGroupedSoupQueries>;
   const dispose = createRoot((rootDispose) => {
-    const parent = createGraphqlGroupedSoupAstItemsQuery(
+    const parent = createGraphqlGroupedSoupItemsQuery(
       () => ({
-        params: { limit: 2, sort_method: 'updated_at' },
-        body: {},
-        groupBy: {
-          type: 'property',
-          propertyDefinitionId: 'status-definition',
-        },
+        groupBy: graphqlGroupByInput(
+          options.groupByField?.() ?? {
+            type: 'property',
+            propertyDefinitionId: 'status-definition',
+          }
+        ),
+        limit: 2,
+        sortMethod: 'UPDATED_AT',
+        filters: {},
       }),
       () => ({ enabled: true })
     );
     const initialPage = createMemo(() => {
       const data = parent.data();
-      if (!data?.groups || !data.itemsById) return;
-      return { groups: data.groups, items: data.itemsById };
+      if (!data?.groups || !data.entitiesById) return;
+      return { groups: data.groups, entitiesById: data.entitiesById };
     });
 
     grouped = createGraphqlGroupedSoupQueries({
       groupedPaging: () => parent.groupedPaging,
       initialPage,
       enabled: () => true,
-      itemFilter: () => undefined,
+      entityFilter: () => undefined,
     });
 
     return rootDispose;
@@ -243,7 +239,10 @@ describe('createGraphqlGroupedSoupQueries', () => {
       .build(queryClient, {
         mutationKey: GRAPHQL_SOUP_DELETE_MUTATION_KEY,
         onMutate: () => ({
-          graphqlDeletion: createGraphqlSoupDeletion(['a-1', 'a-2']),
+          graphqlDeletion: createGraphqlSoupDeletion([
+            'GraphqlSoupDocument:a-1',
+            'GraphqlSoupDocument:a-2',
+          ]),
         }),
         onSettled: (_data, _error, _vars, context) =>
           context?.graphqlDeletion.release(),
@@ -451,4 +450,71 @@ describe('createGraphqlGroupedSoupQueries', () => {
     expect(fake.executions).toHaveLength(2);
     expect(fake.executions[0]?.unsubscribed).toBe(false);
   });
+});
+
+it('discards loaded cursors when date ranges change with the same bucket keys', async () => {
+  const [field, setField] = createSignal<GroupByField>({
+    type: 'property',
+    propertyDefinitionId: 'review-date-property',
+    bucketing: {
+      type: 'date_ranges',
+      ranges: [
+        { key: 'a', start: null, end: '2026-10-22T00:00:00Z' },
+        { key: 'b', start: '2026-10-22T00:00:00Z', end: null },
+      ],
+      missingValueBucketKey: 'no_review_date',
+    },
+  });
+  const { fake, grouped } = setup({ groupByField: field });
+  fake.executions[0].next(
+    page([group('a', ['a-1'], 'old-cursor')], [item('a-1')])
+  );
+  const a = grouped.map().get('a')!;
+  const load = a.fetchNextPage();
+  fake.executions[1].next(
+    page([group('a', ['a-2'], 'next-old-cursor')], [item('a-2')])
+  );
+  await load;
+  expect(entityIds(a)).toEqual(['a-1', 'a-2']);
+  setField({
+    type: 'property',
+    propertyDefinitionId: 'review-date-property',
+    bucketing: {
+      type: 'date_ranges',
+      ranges: [
+        { key: 'a', start: null, end: '2026-10-23T00:00:00Z' },
+        { key: 'b', start: '2026-10-23T00:00:00Z', end: null },
+      ],
+      missingValueBucketKey: 'no_review_date',
+    },
+  });
+  expect(fake.executions[1].unsubscribed).toBe(true);
+  expect(fake.executions[2].variables.input).toMatchObject({
+    initial: {
+      groupBy: {
+        field: 'PROPERTY',
+        propertyDefinitionId: 'review-date-property',
+        bucketing: {
+          type: 'DATE_RANGES',
+          ranges: [
+            { key: 'a', start: null, end: '2026-10-23T00:00:00Z' },
+            { key: 'b', start: '2026-10-23T00:00:00Z', end: null },
+          ],
+          missingValueBucketKey: 'no_review_date',
+        },
+      },
+    },
+  });
+  fake.executions[2].next(
+    page([group('a', ['a-3'], 'new-cursor')], [item('a-3')])
+  );
+  const refreshed = grouped.map().get('a')!;
+  expect(entityIds(refreshed)).toEqual(['a-3']);
+  const next = refreshed.fetchNextPage();
+  expect(fake.executions[3].variables.input).toMatchObject({
+    continuation: { cursor: 'new-cursor' },
+  });
+  fake.executions[3].next(page([group('a', ['a-4'], null)], [item('a-4')]));
+  await next;
+  expect(entityIds(refreshed)).toEqual(['a-3', 'a-4']);
 });

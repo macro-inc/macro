@@ -20,22 +20,40 @@ use crate::domain::models::{
     AppliedOps, Awareness, CardPosition, ChangeId, Column, ColumnCast, ColumnConversion, ColumnId,
     CreateDatabase, Database, DatabaseDetail, DatabaseError, DatabaseId, DatabaseView, FirstTable,
     InferColumnType, InferColumnTypeOutcome, ListedDatabase, OpBatch, PropertyDefinitionId,
-    QueryDefinition, QueryId, RowId, RowRef, SavedQuery, SavedQueryError, Table, TableId,
-    TableVersion, ViewId, Viewer, Writes, WritesOutcome,
+    QueryDefinition, QueryId, ReferencingRow, RowId, RowRef, SavedQuery, SavedQueryError,
+    SyncWriteFence, Table, TableId, TableVersion, ViewId, Viewer, Writes, WritesOutcome,
 };
-use models_databases::{ColumnKind, OpResult};
+use models_databases::{ColumnKind, EntityKind, OpResult};
 
 /// Persistence for databases, tables, column placements and row identities.
 pub trait DatabasesRepo: Send + Sync + 'static {
     /// The error type returned by repository operations.
     type Error: std::error::Error + Send + Sync + 'static;
 
+    /// Replace presentation and its history atomically, returning the previous value when changed.
+    fn set_appearance(
+        &self,
+        id: DatabaseId,
+        update: activity::AppearanceUpdate,
+    ) -> impl Future<Output = Result<Option<model_entity::EntityAppearance>, Self::Error>> + Send;
+
     /// Create a database with its first table and that table's title
     /// column, granting the creator owner access, all or nothing.
     fn create_database(
         &self,
+        id: DatabaseId,
         command: &CreateDatabase,
         first_table: FirstTable,
+    ) -> impl Future<Output = Result<Database, Self::Error>> + Send;
+
+    /// Create inside a project atomically, granting only the owner; project
+    /// sharing is deliberately not inherited by imported databases.
+    fn create_database_in_project(
+        &self,
+        id: DatabaseId,
+        command: &CreateDatabase,
+        first_table: FirstTable,
+        project_id: &str,
     ) -> impl Future<Output = Result<Database, Self::Error>> + Send;
 
     /// A database and its tables, if it exists.
@@ -64,6 +82,15 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         id: DatabaseId,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
+    /// File a live database in a folder, or at the root when `project_id`
+    /// is `None`, swapping the grants it inherits from folders to match;
+    /// `false` when it is trashed or gone.
+    fn move_database(
+        &self,
+        id: DatabaseId,
+        project_id: Option<&str>,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
     /// Remove a database permanently.
     fn delete_database(
         &self,
@@ -85,6 +112,14 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         &self,
         table_id: TableId,
     ) -> impl Future<Output = Result<Vec<RowRef>, Self::Error>> + Send;
+
+    /// Those of `row_ids` that are rows of one of `table_ids`, by table id,
+    /// then in each table's position order. Reads only the named rows.
+    fn rows_in_tables(
+        &self,
+        table_ids: &[TableId],
+        row_ids: &[RowId],
+    ) -> impl Future<Output = Result<Vec<(TableId, RowRef)>, Self::Error>> + Send;
 
     /// Current versions for a set of tables.
     fn table_versions(
@@ -115,6 +150,17 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         &self,
         table_ids: &[TableId],
     ) -> impl Future<Output = Result<Vec<DatabaseView>, Self::Error>> + Send;
+
+    /// Rows of live databases whose cells reference one of `entity_ids` of
+    /// `kind`, at most `limit` for each id, by database name, then table and
+    /// row position. A cell counts only in a column of its row's table. Access
+    /// is the caller's to check.
+    fn rows_referencing(
+        &self,
+        kind: EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<ReferencingRow>, Self::Error>> + Send;
 
     /// Where a board's cards sit, those that have a place.
     fn view_positions(
@@ -242,6 +288,30 @@ pub trait CellStore: Send + Sync + 'static {
         &self,
         writes: &Writes,
     ) -> impl Future<Output = Result<WritesOutcome, Self::Error>> + Send;
+
+    /// [`Self::apply_writes`] for a synced table, in the same transaction as
+    /// its [`SyncWriteFence`]: [`WritesOutcome::SyncLeaseLost`], having
+    /// written nothing, when the sync no longer holds its lease.
+    fn apply_fenced_writes(
+        &self,
+        writes: &Writes,
+        fence: &SyncWriteFence,
+    ) -> impl Future<Output = Result<WritesOutcome, Self::Error>> + Send;
+}
+
+/// Writes for synced tables: a new synced table's, and its worker's,
+/// fenced by its sync's lease.
+pub trait DatabasesSyncWrites: Send + Sync + 'static {
+    /// Apply ops as `viewer`, all or none, and with a `fence` only while it
+    /// holds. Its errors are returned, not logged: a refusal can quote the
+    /// synced source's values.
+    fn apply_sync_ops(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        viewer: Viewer,
+        batch: OpBatch,
+        fence: Option<SyncWriteFence>,
+    ) -> impl Future<Output = Result<Vec<OpResult>, DatabaseError>> + Send;
 }
 
 /// Which databases a viewer can reach, as `entity_access` answers it: the
@@ -264,6 +334,20 @@ pub trait AccessDirectory: Send + Sync + 'static {
         viewer: &Viewer,
         database_id: DatabaseId,
     ) -> impl Future<Output = Result<Option<AccessLevel>, Self::Error>> + Send;
+}
+
+/// Whether the user who set up something that writes a database on their
+/// behalf (a webhook, a sync) can still edit it, asked on every write.
+pub trait CreatorAccess: Send + Sync + 'static {
+    /// The creator's edit receipt for the database; `None` when they can no
+    /// longer edit it.
+    fn edit_receipt(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        database_id: DatabaseId,
+    ) -> impl Future<
+        Output = Result<Option<EntityAccessReceipt<EditAccessLevel>>, rootcause::Report>,
+    > + Send;
 }
 
 /// The definitions behind columns: creating database-owned ones, binding
@@ -335,13 +419,34 @@ pub trait TableEventPublisher: Send + Sync + 'static {
         version: TableVersion,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
-    /// Relay where a viewer is to the database's other viewers.
+    /// Relay where a viewer is to the database's other viewers, and whether
+    /// their grant lets them edit.
     fn awareness(
         &self,
         database_id: DatabaseId,
         user_id: &MacroUserIdStr<'_>,
+        can_edit: bool,
         state: &Awareness,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+/// Creation for imports that review database sharing independently of folders.
+pub trait DatabasesProjectService: DatabasesService {
+    /// Create a caller-reserved owner-only database at the top level.
+    fn create_database_with_id(
+        &self,
+        id: DatabaseId,
+        command: CreateDatabase,
+    ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+
+    /// Create atomically inside the owner's project, without inheriting its
+    /// grants. Apply the database's reviewed sharing separately afterward.
+    fn create_database_in_project(
+        &self,
+        id: DatabaseId,
+        command: CreateDatabase,
+        project: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
 }
 
 /// The databases domain service.
@@ -377,6 +482,13 @@ pub trait DatabasesService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<EditAccessLevel>,
         name: String,
     ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+
+    /// Replace icon and color overrides under an edit receipt.
+    fn set_appearance(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        appearance: model_entity::EntityAppearance,
+    ) -> impl Future<Output = Result<model_entity::EntityAppearance, DatabaseError>> + Send;
 
     /// Move a database to the trash.
     fn trash_database(
@@ -485,8 +597,9 @@ pub trait DatabasesService: Send + Sync + 'static {
         since: TableVersion,
     ) -> impl Future<Output = Result<TableChanges, DatabaseError>> + Send;
 
-    /// Tell the database's other viewers where this viewer is; a relay
-    /// failure is the caller's error.
+    /// Tell the database's other viewers where this viewer is and whether
+    /// they can edit; a viewer who cannot is never relayed as editing. A
+    /// relay failure is the caller's error.
     fn share_awareness(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
@@ -558,4 +671,32 @@ pub trait DatabaseMetadataReads: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+}
+
+/// The rows of databases a viewer can read that reference an entity, for the
+/// entity's own page (a project's Referenced by). A port of its own, like
+/// [`DatabaseRowReads`], so the many `DatabasesService` stand-ins need not
+/// grow it.
+pub trait DatabaseReferenceReads: Send + Sync + 'static {
+    /// Rows of live databases the viewer holds a grant on whose cells
+    /// reference one of `entity_ids` of `kind`, at most
+    /// [`MAX_REFERENCING_ROWS`](crate::domain::models::MAX_REFERENCING_ROWS)
+    /// for each id.
+    fn rows_referencing(
+        &self,
+        viewer: &Viewer,
+        kind: EntityKind,
+        entity_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<ReferencingRow>, DatabaseError>> + Send;
+}
+
+/// Lifecycle facts for trusted backend hosts that already know an entity id.
+/// This returns no content or ownership information and grants no access.
+pub trait DatabaseLifecycleReads: Send + Sync + 'static {
+    /// Whether the database app entity exists outside trash, independently
+    /// of any viewer's current permissions.
+    fn database_is_live(
+        &self,
+        id: DatabaseId,
+    ) -> impl Future<Output = Result<bool, DatabaseError>> + Send;
 }

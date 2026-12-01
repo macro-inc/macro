@@ -21,6 +21,7 @@ use models_properties::service::property_definition_with_options::PropertyDefini
 
 use super::*;
 use crate::domain::catalog::{ColumnEntry, StorageTable};
+use crate::domain::derivation::Derivation;
 use crate::domain::journal::{JournalPlan, Restoration};
 use crate::domain::models::{AppliedOps, CommittedChange};
 use crate::domain::models::{
@@ -51,9 +52,29 @@ where
         viewer: Viewer,
         batch: OpBatch,
     ) -> Result<Vec<OpResult>, DatabaseError> {
-        self.apply_batch(&receipt, &viewer, &batch, &Restoration::default())
+        self.apply_batch(&receipt, &viewer, &batch, &Restoration::default(), None)
             .await
             .map(|applied| applied.results)
+    }
+
+    /// [`Self::apply_database_ops`] for a synced table, fenced by its sync's
+    /// lease when `fence` is given.
+    pub(super) async fn apply_sync_database_ops(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        viewer: Viewer,
+        batch: OpBatch,
+        fence: Option<SyncWriteFence>,
+    ) -> Result<Vec<OpResult>, DatabaseError> {
+        self.apply_batch(
+            &receipt,
+            &viewer,
+            &batch,
+            &Restoration::default(),
+            fence.as_ref(),
+        )
+        .await
+        .map(|applied| applied.results)
     }
 
     /// Apply a batch as an undo does: its row inserts put rows back under
@@ -65,10 +86,11 @@ where
         viewer: &Viewer,
         batch: &OpBatch,
         restoration: &Restoration,
+        fence: Option<&SyncWriteFence>,
     ) -> Result<AppliedOps, DatabaseError> {
         for _ in 0..MAX_PLANNING_ATTEMPTS {
             if let Some(applied) = self
-                .plan_and_apply(receipt, viewer, batch, restoration)
+                .plan_and_apply(receipt, viewer, batch, restoration, fence)
                 .await?
             {
                 return Ok(applied);
@@ -86,6 +108,7 @@ where
         viewer: &Viewer,
         batch: &OpBatch,
         restoration: &Restoration,
+        fence: Option<&SyncWriteFence>,
     ) -> Result<Option<AppliedOps>, DatabaseError> {
         let database_id = receipt_database_id(receipt)?;
         let grant = receipt_grant(receipt, AccessLevel::Edit);
@@ -103,11 +126,11 @@ where
         let (writes, planner) = self
             .prepare_storage_batch(database_id, &entries, viewer, batch, restoration)
             .await?;
-        let outcome = self
-            .cells
-            .apply_writes(&writes)
-            .await
-            .map_err(repository_error)?;
+        let outcome = match fence {
+            Some(fence) => self.cells.apply_fenced_writes(&writes, fence).await,
+            None => self.cells.apply_writes(&writes).await,
+        }
+        .map_err(repository_error)?;
         if let WritesOutcome::SchemaMoved(_) = outcome {
             return Ok(None);
         }
@@ -183,10 +206,12 @@ where
             now: models_databases::views::written_at(),
             related: Vec::new(),
             written_rows: 0,
+            minted_rows: HashSet::new(),
             written_tables: HashSet::new(),
             created_tables: HashSet::new(),
             changed_options: HashSet::new(),
             restoration: restoration.clone(),
+            rederived: Vec::new(),
         };
         let writes = ops
             .iter()
@@ -215,6 +240,7 @@ where
                 ),
                 acting_bot: viewer.acting_bot,
             },
+            derivations: planner.derivations(),
         };
         Ok((writes, planner))
     }
@@ -553,6 +579,7 @@ fn applied(
         )),
         WritesOutcome::SchemaMoved(_) => Err(DatabaseError::VersionConflict),
         WritesOutcome::TableNotFound(_) => Err(DatabaseError::NotFound),
+        WritesOutcome::SyncLeaseLost => Err(DatabaseError::SyncLeaseLost),
         WritesOutcome::VersionConflict(_) | WritesOutcome::TablesChanged { .. } => {
             Err(DatabaseError::VersionConflict)
         }
@@ -821,6 +848,7 @@ fn refuse_taken(op: usize, id: TakenId) -> DatabaseError {
         TakenId::Column(id) => ("a column", "column", Some(id), id.into_uuid()),
         TakenId::Option(id) => ("an option", "option", None, id.into_uuid()),
         TakenId::View(id) => ("a view", "view", None, id.into_uuid()),
+        TakenId::Row(id) => ("a row", "row", None, id.into_uuid()),
     };
     DatabaseError::InvalidOp(OpRefusal {
         op,
@@ -919,6 +947,8 @@ pub(super) struct Planner {
     now: DateTime<Utc>,
     related: Vec<RelatedRow>,
     written_rows: usize,
+    /// The row ids an insert so far minted.
+    minted_rows: HashSet<RowId>,
     /// The tables whose rows an op so far wrote.
     written_tables: HashSet<TableId>,
     /// The tables an op so far created.
@@ -927,6 +957,9 @@ pub(super) struct Planner {
     changed_options: HashSet<PropertyDefinitionId>,
     /// What the batch's row inserts put back and its type changes bind back.
     restoration: Restoration,
+    /// The columns whose formula, type or creation changes what the
+    /// derived columns reading them hold on every row.
+    rederived: Vec<(TableId, ColumnId)>,
 }
 
 /// Where in the batch a cell is: its op, the row's index within the op
@@ -945,6 +978,25 @@ impl Place {
 }
 
 impl Planner {
+    /// The derived columns of each table, as the batch leaves it, that read
+    /// a column the batch retyped or that the batch created or gave a new
+    /// formula.
+    fn derivations(&self) -> Vec<Derivation> {
+        self.entries
+            .iter()
+            .filter(|entry| {
+                self.rederived
+                    .iter()
+                    .any(|(table, _)| *table == entry.table.id)
+            })
+            .filter_map(|entry| {
+                Derivation::reading(&catalog::engine_table(entry, ""), |column| {
+                    self.rederived.contains(&(entry.table.id, column.placement))
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn finish(
         &self,
         entries: &[StorageTable],

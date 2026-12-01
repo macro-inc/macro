@@ -16,10 +16,6 @@ import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filter, makeSubject, pipe } from 'wonka';
 
-vi.mock('@core/constant/featureFlags', () => ({
-  enableGraphqlSoup: {},
-  isFeatureEnabled: () => true,
-}));
 vi.mock('@service-email/client', () => ({ emailClient: {} }));
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 
@@ -44,11 +40,9 @@ vi.mock('@service-storage/graphql-soup', () => {
 
 beforeEach(() => activeClientMock.mockReset());
 
+import { networkRevalidationExchange } from '@graphql-cache/exchange/network-revalidation-exchange';
 import { EmailThreadPageDocument } from '@service-storage/graphql/generated/graphql';
-import {
-  refreshActiveGraphqlSoupQueries,
-  registerActiveGraphqlSoupQuery,
-} from '../../soup/graphql/active-queries';
+import { refreshActiveGraphqlSoupQueries } from '../../soup/graphql/active-queries';
 import { archiveEmailThread } from '../integration';
 import {
   createGraphqlEmailThreadQuery,
@@ -338,19 +332,16 @@ describe('open-thread revalidation without normalized caching', () => {
     const client = createClient({
       url: 'http://example.test/graphql',
       preferGetMethod: false,
-      exchanges: [cacheOnlyGuard, fetchExchange],
+      // As the app builds it: without a working cache the exchange reads
+      // every mounted query again after a committed mutation.
+      exchanges: [
+        cacheOnlyGuard,
+        networkRevalidationExchange(() => !cacheEnabledMock()),
+        fetchExchange,
+      ],
       fetch,
     });
     activeClientMock.mockReturnValue(client);
-    let listInboxVisible = false;
-    cleanup.push(
-      registerActiveGraphqlSoupQuery({
-        isEnabled: () => true,
-        refresh: async () => {
-          listInboxVisible = server.inboxVisible;
-        },
-      })
-    );
     const root = createRoot((dispose) => ({
       dispose,
       ...createGraphqlEmailThreadQuery(
@@ -366,7 +357,6 @@ describe('open-thread revalidation without normalized caching', () => {
       readIds,
       readIdentity,
       notifyIdentityChange: () => notifyIdentityChange(),
-      listInboxVisible: () => listInboxVisible,
     };
   }
 
@@ -378,7 +368,6 @@ describe('open-thread revalidation without normalized caching', () => {
     await expect(
       archiveEmailThread({ id: 'thread-1', value: false })
     ).resolves.toBe('committed');
-    expect(f.listInboxVisible()).toBe(true);
     expect(f.query.data?.pages[0].inbox_visible).toBe(true);
     expect(f.reads).toEqual([0, 0]);
     await archiveEmailThread({ id: 'thread-1', value: true });
@@ -450,26 +439,20 @@ describe('open-thread revalidation without normalized caching', () => {
     expect(f.server.inboxVisible).toBe(true);
     expect(f.query.error).toBeDefined();
     f.server.failThreadRead = false;
-    await refreshActiveGraphqlSoupQueries({
-      throwOnError: true,
-      target: { kind: 'email-archive', threadId: 'thread-1' },
-    });
+    await archiveEmailThread({ id: 'thread-1', value: false });
     expect(f.query.data?.pages[0].inbox_visible).toBe(true);
   });
 
-  it('leaves open threads alone during generic refreshes used by seen/unread and unrelated mutations', async () => {
+  it('leaves open threads alone during generic Soup list refreshes', async () => {
     const f = setup();
     await vi.waitFor(() => expect(f.query.isSuccess).toBe(true));
     f.server.failThreadRead = true;
     await refreshActiveGraphqlSoupQueries({ throwOnError: true });
     expect(f.reads).toEqual([0]);
     expect(f.query.error).toBeNull();
-    await archiveEmailThread({ id: 'another-thread', value: false });
-    expect(f.reads).toEqual([0]);
-    expect(f.query.error).toBeNull();
   });
 
-  it('refreshes only the matching open thread for archive/unarchive', async () => {
+  it('reads every open thread once after an archive, the changed one included', async () => {
     const f = setup();
     const other = createRoot((dispose) => ({
       dispose,
@@ -485,7 +468,7 @@ describe('open-thread revalidation without normalized caching', () => {
     await archiveEmailThread({ id: 'thread-1', value: false });
     expect(f.query.data?.pages[0].inbox_visible).toBe(true);
     expect(f.readIds.filter((id) => id === 'thread-1')).toHaveLength(2);
-    expect(f.readIds.filter((id) => id === 'other-thread')).toHaveLength(1);
+    expect(f.readIds.filter((id) => id === 'other-thread')).toHaveLength(2);
   });
 
   it.each([false, true])(
@@ -495,14 +478,14 @@ describe('open-thread revalidation without normalized caching', () => {
       const f = setup({ cached: true, identity: 'unreadable', missingHost });
       cacheEnabledMock.mockImplementation(cached);
       if (missingHost) await new Promise((resolve) => setTimeout(resolve, 0));
-      else await vi.waitFor(() => expect(f.query.isEnabled).toBe(true));
-      expect(f.reads).toEqual([]); // Unknown while cache is active: no network.
+      else await vi.waitFor(() => expect(f.query.isSuccess).toBe(true));
+      // Unknown while the cache is active: read from the server without
+      // storing it, once a cache client exists to send through.
+      expect(f.reads).toEqual(missingHost ? [] : [0]);
       setCached(false);
       await vi.waitFor(() => expect(f.query.isSuccess).toBe(true));
-      expect(f.reads).toEqual([0]);
       await archiveEmailThread({ id: 'thread-1', value: false });
       expect(f.query.data?.pages[0].inbox_visible).toBe(true);
-      expect(f.reads).toEqual([0, 0]);
     }
   );
 
@@ -522,10 +505,7 @@ describe('open-thread revalidation without normalized caching', () => {
     });
     f.notifyIdentityChange();
     await vi.waitFor(() => expect(f.readIdentity).toHaveBeenCalledTimes(2));
-    await refreshActiveGraphqlSoupQueries({
-      throwOnError: true,
-      target: { kind: 'email-archive', threadId: 'local-thread' },
-    });
+    await archiveEmailThread({ id: 'local-thread', value: false });
     expect(f.reads).toEqual([]);
   });
 
@@ -904,7 +884,7 @@ it('exposes the resolved identity across queue settlement without confusing a di
   expect(unsubscribe).toHaveBeenCalledOnce();
 });
 
-it('keeps identity-read failures cache-only and recovers on a cache change', async () => {
+it('reads the server without storing the answer when the identity read fails, and recovers on a cache change', async () => {
   initializeClientMock.mockReset();
   executeQueryMock.mockReset();
   cacheEnabledMock.mockReturnValue(true);
@@ -927,7 +907,10 @@ it('keeps identity-read failures cache-only and recovers on a cache change', asy
   }));
   try {
     await vi.waitFor(() => expect(executeQueryMock).toHaveBeenCalledOnce());
-    expect(executeQueryMock.mock.calls[0][1].requestPolicy).toBe('cache-only');
+    expect(executeQueryMock.mock.calls[0][1].requestPolicy).toBe(
+      'network-only'
+    );
+    expect(executeQueryMock.mock.calls[0][1].persistResult).toBe(false);
     read.mockResolvedValue({
       revision: '2',
       records: [
@@ -948,8 +931,177 @@ it('keeps identity-read failures cache-only and recovers on a cache change', asy
     expect(executeQueryMock.mock.calls.at(-1)?.[1].requestPolicy).toBe(
       'cache-and-network'
     );
+    expect(executeQueryMock.mock.calls.at(-1)?.[1].persistResult).toBe(
+      undefined
+    );
   } finally {
     root.dispose();
+  }
+});
+
+it('reads the thread from the server when the cache does not answer its identity in time', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  initializeClientMock.mockReset();
+  executeQueryMock.mockReset();
+  cacheEnabledMock.mockReturnValue(true);
+  let answer = (_result: unknown) => {};
+  hostMock.mockReturnValue({
+    readRecordsByKeys: vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    ),
+    onCacheChanged: () => () => {},
+  });
+  executeQueryMock.mockImplementation(() => makeSubject().source);
+  const root = createRoot((dispose) => ({
+    dispose,
+    ...createGraphqlEmailThreadQuery(
+      () => 'thread-1',
+      () => ({ enabled: true })
+    ),
+  }));
+  try {
+    expect(root.identityPending()).toBe(true);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(executeQueryMock).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(root.identityPending()).toBe(false);
+    expect(executeQueryMock).toHaveBeenCalledOnce();
+    expect(executeQueryMock.mock.calls[0][0].variables.threadId).toBe(
+      'thread-1'
+    );
+    expect(executeQueryMock.mock.calls[0][1].requestPolicy).toBe(
+      'network-only'
+    );
+    expect(executeQueryMock.mock.calls[0][1].persistResult).toBe(false);
+
+    // The cache's late answer takes over.
+    answer({ revision: '1', records: [] });
+    await vi.waitFor(() =>
+      expect(executeQueryMock.mock.calls.at(-1)?.[1].requestPolicy).toBe(
+        'cache-and-network'
+      )
+    );
+    expect(executeQueryMock.mock.calls.at(-1)?.[1].persistResult).toBe(
+      undefined
+    );
+  } finally {
+    root.dispose();
+    vi.useRealTimers();
+  }
+});
+
+it('applies identity answers that later lookups overtook, in order', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  initializeClientMock.mockReset();
+  executeQueryMock.mockReset();
+  cacheEnabledMock.mockReturnValue(true);
+  let changed = () => {};
+  const answers: Array<(result: unknown) => void> = [];
+  const read = vi.fn(
+    () =>
+      new Promise((resolve) => {
+        answers.push(resolve);
+      })
+  );
+  hostMock.mockReturnValue({
+    readRecordsByKeys: read,
+    onCacheChanged: (callback: () => void) => {
+      changed = callback;
+      return () => {};
+    },
+  });
+  executeQueryMock.mockImplementation(() => makeSubject().source);
+  const root = createRoot((dispose) => ({
+    dispose,
+    ...createGraphqlEmailThreadQuery(
+      () => 'thread-1',
+      () => ({ enabled: true })
+    ),
+  }));
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    // A busy cache reports changes faster than it answers the read.
+    for (let i = 0; i < 3; i++) changed();
+    expect(read).toHaveBeenCalledTimes(4);
+
+    answers[0]({ revision: '1', records: [] });
+    await vi.waitFor(() => expect(executeQueryMock).toHaveBeenCalledOnce());
+    expect(executeQueryMock.mock.calls[0][1].requestPolicy).toBe(
+      'cache-and-network'
+    );
+
+    answers[3]({
+      revision: '4',
+      records: [
+        {
+          recordKey: 'GraphqlSoupEmailThread:thread-1',
+          record: { id: 'thread-1', cacheProjection: null },
+          identity: { pending: true, mutationUuid: 'draft' },
+        },
+      ],
+    });
+    await vi.waitFor(() =>
+      expect(executeQueryMock.mock.calls.at(-1)?.[1].requestPolicy).toBe(
+        'cache-only'
+      )
+    );
+    // An older lookup answering late does not undo a newer answer.
+    const calls = executeQueryMock.mock.calls.length;
+    answers[2]({ revision: '3', records: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(executeQueryMock.mock.calls).toHaveLength(calls);
+  } finally {
+    root.dispose();
+    vi.useRealTimers();
+  }
+});
+
+it('keeps looking up an identity after a lookup the cache never answers', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  initializeClientMock.mockReset();
+  executeQueryMock.mockReset();
+  cacheEnabledMock.mockReturnValue(true);
+  let changed = () => {};
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(new Promise(() => {}))
+    .mockResolvedValue({ revision: '2', records: [] });
+  hostMock.mockReturnValue({
+    readRecordsByKeys: read,
+    onCacheChanged: (callback: () => void) => {
+      changed = callback;
+      return () => {};
+    },
+  });
+  executeQueryMock.mockImplementation(() => makeSubject().source);
+  const root = createRoot((dispose) => ({
+    dispose,
+    ...createGraphqlEmailThreadQuery(
+      () => 'thread-1',
+      () => ({ enabled: true })
+    ),
+  }));
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(executeQueryMock.mock.calls.at(-1)?.[1].requestPolicy).toBe(
+      'network-only'
+    );
+
+    // The first read is still pending; the cache answers the next one.
+    changed();
+    await vi.waitFor(() =>
+      expect(executeQueryMock.mock.calls.at(-1)?.[1].requestPolicy).toBe(
+        'cache-and-network'
+      )
+    );
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    root.dispose();
+    vi.useRealTimers();
   }
 });
 

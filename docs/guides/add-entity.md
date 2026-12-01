@@ -71,10 +71,9 @@ until the backend is complete.
   if yours does, widen the constraint in a migration.
 - Regenerate every client that embeds `EntityType` (storage, cognition,
   connection, notification, properties, search): `cd apps/web && bun run gen-api`,
-  then `cd packages/sdk && just update-generated`. Run
-  `cd apps/web && bun run gen-dynamic-ui-schema` too; it regenerates
-  `crates/ai_tools/src/display_results/schema.generated.json`, which embeds
-  `EntityType`.
+  then `cd packages/sdk && just update-generated`. If views should show the
+  kind, add it to `EntityType` in `crates/dynamic_ui/src/view.rs` and run
+  `cd apps/web && just gen-dynamic-ui-types`.
 
 ## 2. Schema and migrations
 
@@ -223,7 +222,7 @@ Required for anything people act on; Recent is built from activity.
   `crates/<kind>/src/domain/activity.rs` with an exhaustive match. Shared actions
   use `CommonAction`; new `Action` variants go in
   `crates/activity/src/domain/models.rs` (codec and `ActionTag`),
-  `crates/activity/src/inbound/toolset/read_activity.rs`, and
+  `crates/activity/src/domain/activity_range.rs` (`ToolActivityAction`), and
   `crates/graphql_activity/src/objects.rs`.
 - Register the topic in `services/document_storage_service/src/service/activity.rs`
   (`declare_topics!` and an `ingest` arm). Hard deletes return `Ingest::Purge`.
@@ -239,10 +238,14 @@ Required for anything people act on; Recent is built from activity.
 
 Choose one shape.
 
-**Soup kind** (initiatives, agent sessions, database rows). GraphQL Soup is the
-target, but REST Soup still serves users behind `enable-graphql-soup`, so the
-kind must work on both; a kind that only worked on one path showed empty lists
-on the other.
+**Soup kind** (initiatives, agent sessions, database rows). The web reads Soup
+lists only through GraphQL Soup: a list GraphQL cannot translate shows its
+error state, never a REST read, so the kind needs a GraphQL Soup type and
+filter before any list can show it. For the GraphQL notified and touched
+feeds to show a new row before their next page, give the kind's tag an arm in
+`soupTagEntityType` (`apps/web/src/lib/queries/soup/graphql/entity-input.ts`);
+without one, those feeds show the kind's rows only from their next page, and
+an own write reads every mounted GraphQL list again.
 
 - **Model:** `crates/models_soup/src/<kind>.rs` and a `SoupItem` variant in
   `item.rs`.
@@ -260,7 +263,7 @@ on the other.
   view with a bind-placeholder collision.
 - **Feeds** (if it belongs in Recent, inbox, or the Home work feed):
   `candidate_gates.rs`, `touched.rs` (Recent, which reads activity, so section 7
-  is a prerequisite), `notified.rs` with `notified/query.sql`, `work_feed/`, and
+  is a prerequisite), `notified.rs` with `notified/query.sql`, `attention/`, and
   the routing arms in `crates/soup/src/domain/service.rs` and
   `domain/service/favorites.rs`. Keep new gates index-only; these queries have
   been cancelled on the replica in production for scanning too much.
@@ -290,7 +293,7 @@ appear in Home or Recent; say so in the PR.
   `impl_common_interface_edges!`; re-export in `lib.rs`. Add the filter input to
   `crates/graphql_soup_filter_input`, edges to `crates/complete_graph/src/edges.rs`,
   and the possible-types assertion (and count) in
-  `crates/client/cache-core/src/meta/test.rs`.
+  `crates/client/cache-schema/src/test.rs`.
 - **Kind crate (optional):** `crates/graphql_<kind>` with `context`, `inputs`,
   `loaders`, `mutation`, `objects`, `query`, copied from `crates/graphql_initiative`.
   Compose it in `crates/complete_graph/src/schema.rs`; viewer-scoped reads go under
@@ -377,7 +380,7 @@ Follow the [create-ai-tool skill](../../.agents/skills/create-ai-tool/SKILL.md)
 and `crates/ai_toolset/TOOL_DESIGN.md`. A new kind adds a whole toolset, which
 the skill doesn't cover:
 
-- Register it in `crates/ai_tools/src/lib.rs` (`subagent_toolset()` or the
+- Register it in `crates/ai_tools/src/lib.rs` (`base_toolset()` or the
   host-specific branches of `tools_for`), eager or deferred.
 - Give its context to every place `ToolServiceContext` is built:
   `crates/ai_tools/src/build_context.rs`,
@@ -386,14 +389,18 @@ the skill doesn't cover:
   `with_actor` in `crates/ai_tools/src/tool_context.rs`, or agent writes are
   attributed to the default bot. Add a test in `crates/ai_tools/src/test.rs` that
   the tools resolve on every host; hosts have shipped with tools unwired.
-- Prompt guidance: a section in `crates/prompt/src/` (see `databases`,
-  `crm_pipelines`).
+- Agent guidance: a `@routing` sentence ("Use when …; not …") and, when agents
+  need rules beyond the API, an `@agent` block in the SDK namespace's TSDoc
+  (see `DatabaseNamespace`, `CrmNamespace`); generation fails without the
+  routing sentence.
 - Web: a renderer in `apps/web/src/lib/core/component/AI/component/tool/` with
   `handler.tsx`, and wording in `apps/web/src/features/block-agent/state/tool-approval-wording.ts`.
-- Regenerate: `cd apps/web && bun run gen-tools` and
-  `cd apps/docs && bun run generate:tools` (never hand-edit the MCP tool pages).
-- Gemini rejects recursive schemas and drops records (`additionalProperties`).
-  Use key/value pair lists, and keep recursive input types out of tool schemas.
+- Regenerate: `cd apps/web && bun run gen-tools`.
+- Gemini drops records (`additionalProperties`): use key/value pair lists. It
+  rejects a `$ref` loop of required fields, and so does schema generation:
+  recurse through an optional field or a list that may be empty. It also
+  rejects an input schema nested more than 30 levels deep, counting each
+  object and array, and so does schema generation.
 
 ## 14. SDK
 
@@ -442,9 +449,11 @@ so grep for the sibling kind.
   `lib/queries/storage/<kind>.ts` (plus `<kind>-sync.ts` for realtime), and a
   client in `lib/service-clients/service-storage/<kind>.ts` attached in
   `client.ts`.
-- **Soup kind:** `soup.graphql` fragment, `graphql-soup.ts` mapper,
-  `lib/queries/soup/transform-utils.ts`, `graphql/entity-input.ts`,
-  `normalized-cache/operations.ts` (mirror the server's opt-in rule), and
+- **Soup kind:** `soup.graphql` fragment, the GraphQL entity mapper
+  `lib/queries/soup/graphql/soup-entity.ts` (`graphqlSoupEntity` and its record
+  helpers; its exhaustive match fails the build for a new union member),
+  `graphql/entity-input.ts`, `normalized-cache/operations.ts` (mirror the
+  server's opt-in rule), and
   `features/next-soup/filters/{query-filters,inbox-filters}.ts`. A missing
   fragment, mapper, or filter branch shows an empty list, not an error.
 - **Own catalog:** a Drive source like `features/drive-view/queries/drive-forms.ts`,
@@ -465,8 +474,11 @@ so grep for the sibling kind.
   `features/command/Launcher.tsx`, and `create.<kind>` tokens in
   `lib/core/hotkey/tokens.ts`. Quick Access and Cmd+K are separate
   registrations; CRM contacts reached one weeks before the other.
-- **Sharing:** `features/sharing/global-share-modal/shareable-entity.ts`,
-  `GlobalShareModal.tsx`, `lib/core/component/TopBar/ShareButton.tsx`, and
+- **Sharing:** `features/sharing/global-share-modal/shareable-entity.ts` and
+  `GlobalShareModal.tsx`; `features/sharing/share-delivery/core/share-item.ts`
+  (`ShareKind`, `KIND_POLICY`) and `share-delivery/queries/channel-access.ts`
+  (`CHANNEL_GRANT_CLIENTS`) for the send policy and channel grant request;
+  `lib/core/component/TopBar/ShareButton.tsx` for per-kind copy; and
   `linkShare.ts` if team-shareable.
 - **Optional by capability:** properties (`features/property/utils/entityConversion.ts`,
   `editors/selectors/entityUtils.ts`, `hooks/usePropertyEntityDisplay.tsx`),
@@ -490,7 +502,7 @@ cargo x deps --check && cargo x kafka-topics --check
 cd apps/web && bun run gen-api -- --check && bun run check
 cd packages/sdk && just check && just coverage
 just check full
-just run_local                          # or just stack up
+just run_local                          # no terminal needed
 ```
 
 In the browser (the `browser-verifier` subagent): create the entity, share it with

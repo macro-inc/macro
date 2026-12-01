@@ -1,3 +1,4 @@
+import { useCrmRecordHiddenRows } from '@app/features/crm/crm-record-properties';
 import {
   EntityPropertiesSection,
   EntityTagsSection,
@@ -92,6 +93,7 @@ export function DocumentFilePropertiesSection(props: {
   canEdit: boolean;
   order?: number;
 }) {
+  const crmRecordRows = useCrmRecordHiddenRows();
   return (
     <SidePanel.Section
       id="properties"
@@ -106,6 +108,7 @@ export function DocumentFilePropertiesSection(props: {
           documentName={props.documentName}
           showTags={false}
           renderSection={renderSection}
+          {...crmRecordRows}
         />
       )}
     />
@@ -132,6 +135,7 @@ function PropertiesSectionContent(props: {
   const blockId = useBlockId();
   const canEdit = useCanEdit();
   const documentName = useBlockDocumentName();
+  const crmRecordRows = useCrmRecordHiddenRows();
 
   return (
     <EntityPropertiesSection
@@ -141,6 +145,7 @@ function PropertiesSectionContent(props: {
       documentName={documentName()}
       showTags={false}
       renderSection={props.renderSection}
+      {...crmRecordRows}
     />
   );
 }
@@ -187,8 +192,7 @@ export function FolderLink(props: { projectId: string; projectName: string }) {
     <span
       {...navHandlers}
       class={
-        SidePanel.pillClass +
-        ' pointer-events-auto text-link hover:text-link-hover hover:bg-hover'
+        SidePanel.pillClass + ' pointer-events-auto text-ink hover:bg-hover'
       }
     >
       <span class="truncate underline decoration-current/20 decoration-[max(1px,0.1em)] underline-offset-2">

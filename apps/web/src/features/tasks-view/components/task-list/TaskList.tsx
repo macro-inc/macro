@@ -11,18 +11,22 @@ import {
   SoupEntityContextMenu,
 } from '@app/features/soup';
 import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
+import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import {
   addUnique,
   removeValue,
   toggleValue,
 } from '@app/lib/signals/store-array-updaters';
+import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { HotkeyTags } from '@core/hotkey/constants';
 import { registerHotkey } from '@core/hotkey/hotkeys';
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
+import EmptyStateTasksGraphic from '@design/empty-state-tasks.svg';
 import {
   type EntityData,
   EntitySelectionToolbar,
@@ -30,14 +34,14 @@ import {
   ListLayoutProvider,
   type TaskEntityWithProperties,
 } from '@entity';
-import { useListLayout } from '@entity/composed/list-entity/shared';
 import { soupPropertyToProperty } from '@entity/extractors-property';
 import CheckIcon from '@icon/system/regular/check.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
-import { Button } from '@ui';
+import { Button, EmptyStatePanel } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -64,20 +68,10 @@ import { TaskGroupHeader } from './TaskGroupHeader';
 import { TaskListContinuationRow } from './TaskListContinuationRow';
 import { TaskListEntity } from './TaskListEntity';
 import { TaskListHeader } from './TaskListHeader';
-import { taskGridColumnCount } from './task-grid-template';
+import { TASK_LIST_COLUMNS } from './task-grid-template';
 import './task-list.css';
 import { ProjectAssignmentDialog } from '@app/features/projects/projects';
 import { fireAndForget } from '@core/util/fireAndForget';
-
-function ResponsiveTaskListHeader() {
-  const layout = useListLayout();
-
-  return (
-    <Show when={(layout?.isWide() ?? true) && !isTouchDevice()}>
-      <TaskListHeader />
-    </Show>
-  );
-}
 
 const getStatusProperty = (task: TaskEntityWithProperties) => {
   const status = task.properties?.find(
@@ -99,13 +93,20 @@ export type TaskListProps = {
   loadingContent?: JSX.Element;
   errorContent?: JSX.Element;
   referencePropertyIds?: readonly string[];
+  /** Pinned above the rows, such as the main Tasks list's tutorial row. */
+  listStart?: JSX.Element;
+  /** Compose rows in a host page without introducing a nested scroller. */
+  scrollContainer?: HTMLDivElement;
+  scrollStart?: number;
+  stickyInset?: number;
 };
 
 export function TaskList(props: TaskListProps) {
   const panel = useSplitPanelOrThrow();
+  const notificationSource = useGlobalNotificationSource();
   const {
     state,
-    projectsEnabled,
+    calendar,
     showTaskProject,
     setState,
     source,
@@ -114,6 +115,7 @@ export function TaskList(props: TaskListProps) {
     openTask,
     scopeKey,
     filterByTag,
+    filterByAssignee,
   } = useTasksView();
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
@@ -135,6 +137,7 @@ export function TaskList(props: TaskListProps) {
       mergeHistory?: boolean;
     } = {}
   ) {
+    markRowNotificationsSeenOnOpen(entity, notificationSource);
     fireAndForget(
       openEntityInSplitFromUnifiedList(entity, {
         splitHandle: panel.handle,
@@ -186,8 +189,12 @@ export function TaskList(props: TaskListProps) {
       activeTab: state.tab,
     });
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
-  createScrollTopFade(viewport);
+  createScrollTopFade(() =>
+    state.groupBy === 'none' ? viewport() : undefined
+  );
   const [grid, setGrid] = createSignal<HTMLDivElement>();
+  const [timestampHeaderWidth, setTimestampHeaderWidth] =
+    createSignal<number>();
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
 
   let scrollOffset = DEFAULT_TASKS_LIST_STATE.scrollOffset;
@@ -219,7 +226,11 @@ export function TaskList(props: TaskListProps) {
   );
 
   const visibleRows = source.items;
-  const columnCount = () => taskGridColumnCount(showTaskProject());
+  const columns = () =>
+    TASK_LIST_COLUMNS.filter(
+      (column) => column !== 'initiative' || showTaskProject()
+    );
+  const columnCount = () => columns().length;
   const [assigningProjectTasks, setAssigningProjectTasks] =
     createSignal<string[]>();
   const tasksById = createMemo(() => {
@@ -344,11 +355,10 @@ export function TaskList(props: TaskListProps) {
     scopeId: panel.splitHotkeyScope,
     description: 'Add to project…',
     tags: [HotkeyTags.SelectionModification],
-    condition: () =>
-      panel.isPanelActive() && projectsEnabled() && selectedTasks().length > 0,
+    condition: () => panel.isPanelActive() && selectedTasks().length > 0,
     keyDownHandler: () => {
       const ids = selectedTasks().map((task) => task.id);
-      if (!projectsEnabled() || !ids.length) return false;
+      if (!ids.length) return false;
       setAssigningProjectTasks(ids);
       return true;
     },
@@ -362,6 +372,11 @@ export function TaskList(props: TaskListProps) {
     handle.scrollTo(scrollOffset);
     restoredScroll = true;
   }
+
+  createEffect(() => {
+    const scroller = props.scrollContainer;
+    if (scroller) setViewport(scroller);
+  });
 
   let activeTab = state.tab;
   createEffect(() => {
@@ -437,12 +452,6 @@ export function TaskList(props: TaskListProps) {
     fireAndForget(source.loadMore(), 'tasks-view');
   }
 
-  const emptyMessage = () => {
-    if (state.search.trim()) return 'No tasks match this search.';
-
-    return 'No tasks in this view.';
-  };
-
   return (
     <MaybeSoupEntityActionDrawerManager>
       <div
@@ -455,253 +464,320 @@ export function TaskList(props: TaskListProps) {
         aria-multiselectable="true"
         aria-activedescendant={list.focus.key()}
         tabIndex={0}
-        class="@container/u-list relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
+        class="soup-list @container/u-list relative flex min-h-0 min-w-0 flex-col pb-2 pt-1 touch:pb-0 touch:pt-0 outline-none"
+        classList={{
+          'size-full': !props.scrollContainer,
+          'overflow-hidden': !props.scrollContainer,
+        }}
+        style={{
+          '--task-updated-header-width':
+            timestampHeaderWidth() === undefined
+              ? undefined
+              : `${timestampHeaderWidth()}px`,
+        }}
       >
-        <ListLayoutProvider ref={grid}>
-          <ResponsiveTaskListHeader />
-          <SwipableRowProvider
-            container={viewport}
-            canSwipeLeft={canCompleteTask}
-            canSwipeRight={() => false}
-            onSwipeLeft={completeTask}
-            triggerBehavior="spring-back"
-          >
-            <Switch>
-              <Match when={!forceEmptyState() && source.isLoading()}>
-                <Show
-                  when={props.loadingContent !== undefined}
-                  fallback={
-                    <div class="grid min-h-0 flex-1 place-items-center text-ink-muted">
-                      <SpinnerIcon class="size-5 animate-spin" />
-                    </div>
-                  }
-                >
-                  {props.loadingContent}
-                </Show>
-              </Match>
+        <div
+          class="flex min-h-0 min-w-0 flex-col px-2 @min-[640px]/u-list:px-3 mobile:px-1"
+          classList={{ 'size-full': !props.scrollContainer }}
+        >
+          <ListLayoutProvider ref={grid}>
+            <Show when={!isMobile() && !isTouchDevice()}>
+              <TaskListHeader
+                columns={columns()}
+                onTimestampWidthChange={setTimestampHeaderWidth}
+              />
+            </Show>
+            <SwipableRowProvider
+              container={viewport}
+              canSwipeLeft={canCompleteTask}
+              canSwipeRight={() => false}
+              onSwipeLeft={completeTask}
+              triggerBehavior="spring-back"
+            >
+              <Switch>
+                <Match when={!forceEmptyState() && source.isLoading()}>
+                  <Show
+                    when={props.loadingContent !== undefined}
+                    fallback={
+                      <div class="grid min-h-0 flex-1 place-items-center text-ink-muted">
+                        <SpinnerIcon class="size-5 animate-spin" />
+                      </div>
+                    }
+                  >
+                    {props.loadingContent}
+                  </Show>
+                </Match>
 
-              <Match when={!forceEmptyState() && source.error()}>
-                <Show
-                  when={props.errorContent !== undefined}
-                  fallback={
-                    <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-sm text-ink-muted">
-                      <span>Tasks couldn’t be loaded.</span>
+                <Match when={!forceEmptyState() && source.error()}>
+                  <Show
+                    when={props.errorContent !== undefined}
+                    fallback={
+                      <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-sm text-ink-muted">
+                        <span>Tasks couldn’t be loaded.</span>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            fireAndForget(source.refresh(), 'tasks-view')
+                          }
+                        >
+                          Try again
+                        </Button>
+                      </div>
+                    }
+                  >
+                    {props.errorContent}
+                  </Show>
+                </Match>
+
+                <Match when={forceEmptyState() || visibleRows().length === 0}>
+                  <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-sm text-ink-muted">
+                    <Show
+                      when={props.emptyContent !== undefined}
+                      fallback={
+                        <EmptyStatePanel
+                          centered
+                          graphic={EmptyStateTasksGraphic}
+                          graphicClass="size-32"
+                          title={
+                            state.search.trim()
+                              ? t('viewMenus.noTaskSearchResults')
+                              : t('viewMenus.noTasksToShow')
+                          }
+                          description={
+                            state.search.trim()
+                              ? t('viewMenus.emptyTaskSearch')
+                              : t('viewMenus.emptyTaskView')
+                          }
+                          class={
+                            props.scrollContainer
+                              ? 'h-auto min-h-72 overflow-visible px-4 py-8 touch:pt-8'
+                              : undefined
+                          }
+                          topSpacerClass={
+                            props.scrollContainer ? 'basis-0' : undefined
+                          }
+                        />
+                      }
+                    >
+                      {props.emptyContent}
+                    </Show>
+                    <Show when={!forceEmptyState() && source.hasMore()}>
                       <Button
                         variant="secondary"
                         size="sm"
+                        disabled={source.isLoadingMore()}
                         onClick={() =>
-                          fireAndForget(source.refresh(), 'tasks-view')
+                          fireAndForget(source.loadMore(), 'tasks-view')
                         }
                       >
-                        Try again
+                        <Show
+                          when={source.isLoadingMore()}
+                          fallback="Search more results"
+                        >
+                          <SpinnerIcon class="size-3 animate-spin" />
+                          Searching
+                        </Show>
                       </Button>
-                    </div>
-                  }
-                >
-                  {props.errorContent}
-                </Show>
-              </Match>
+                    </Show>
+                  </div>
+                </Match>
 
-              <Match when={forceEmptyState() || visibleRows().length === 0}>
-                <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-sm text-ink-muted">
-                  <Show
-                    when={props.emptyContent !== undefined}
-                    fallback={<span>{emptyMessage()}</span>}
-                  >
-                    {props.emptyContent}
-                  </Show>
-                  <Show when={!forceEmptyState() && source.hasMore()}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={source.isLoadingMore()}
-                      onClick={() =>
-                        fireAndForget(source.loadMore(), 'tasks-view')
-                      }
-                    >
-                      <Show
-                        when={source.isLoadingMore()}
-                        fallback="Search more results"
-                      >
-                        <SpinnerIcon class="size-3 animate-spin" />
-                        Searching
-                      </Show>
-                    </Button>
-                  </Show>
-                </div>
-              </Match>
-
-              <Match when={true}>
-                <ListViewport
-                  ref={registerVirtualizer}
-                  viewportRef={setViewport}
-                  items={visibleRows()}
-                  focusedIndex={list.focus.index()}
-                  onScroll={() => {
-                    recordScrollAnchor();
-                    checkNearEnd();
-                  }}
-                >
-                  {(row) => (
-                    <Switch>
-                      <Match
-                        when={row.kind === 'group-header' ? row : undefined}
-                      >
-                        {(group) => (
-                          <TaskGroupHeader
-                            row={group()}
-                            columnCount={columnCount()}
-                            groupBy={state.groupBy}
-                            expanded={isGroupExpanded(group().groupId)}
-                            focused={list.focus.key() === group().id}
-                            onFocus={() =>
-                              list.focus.set(group().id, {
-                                reason: 'hover',
-                              })
-                            }
-                            onToggle={() =>
-                              list.activate.key(group().id, {
-                                reason: 'pointer',
-                              })
-                            }
+                <Match when={true}>
+                  <ListViewport
+                    ref={registerVirtualizer}
+                    viewportRef={setViewport}
+                    items={visibleRows()}
+                    isSticky={(row) => row.kind === 'group-header'}
+                    focusedIndex={list.focus.index()}
+                    scrollContainer={props.scrollContainer}
+                    scrollStart={props.scrollStart}
+                    stickyInset={props.stickyInset}
+                    touchInset={!props.scrollContainer}
+                    start={
+                      <>
+                        <Show when={isTouchDevice() && !isMobile()}>
+                          <TaskListHeader
+                            columns={columns()}
+                            onTimestampWidthChange={setTimestampHeaderWidth}
                           />
-                        )}
-                      </Match>
-                      <Match when={row.kind === 'entity' && row}>
-                        {(entityRow) => (
-                          <SoupEntityContextMenu
-                            entity={entityRow().entity}
-                            list={actionState}
-                            selectedEntities={selectedTasks}
-                            viewContext={entityActionViewContext()}
-                            onOpenChange={(open) => {
-                              if (!open) return;
-                              list.focus.set(entityRow().id, {
-                                reason: 'pointer',
-                                force: true,
-                              });
-                              list.selection.setAnchor(entityRow().id);
-                            }}
-                          >
-                            <TaskListEntity
-                              referencePropertyIds={props.referencePropertyIds}
-                              showProject={showTaskProject()}
-                              rowId={entityRow().id}
-                              entity={entityRow().entity}
-                              highlighted={list.focus.key() === entityRow().id}
-                              checked={list.selection.isSelected(
-                                entityRow().id
-                              )}
-                              onFilterByTag={filterByTag}
-                              onMouseMove={() =>
-                                list.focus.set(entityRow().id, {
+                        </Show>
+                        {props.listStart}
+                      </>
+                    }
+                    onScroll={() => {
+                      recordScrollAnchor();
+                      checkNearEnd();
+                    }}
+                  >
+                    {(row) => (
+                      <Switch>
+                        <Match
+                          when={row.kind === 'group-header' ? row : undefined}
+                        >
+                          {(group) => (
+                            <TaskGroupHeader
+                              row={group()}
+                              columnCount={columnCount()}
+                              groupBy={state.groupBy}
+                              expanded={isGroupExpanded(group().groupId)}
+                              focused={list.focus.isFocused(group().id)}
+                              onFocus={() =>
+                                list.focus.set(group().id, {
                                   reason: 'hover',
                                 })
                               }
-                              onClick={(event) => {
-                                if (
-                                  event.metaKey ||
-                                  event.ctrlKey ||
-                                  (isTouchDevice() &&
-                                    list.selection.count() > 0)
-                                ) {
-                                  listInteractions.selection.toggle(
-                                    entityRow().id
-                                  );
-
-                                  return;
-                                }
-
-                                list.activate.key(entityRow().id, {
+                              onToggle={() =>
+                                list.activate.key(group().id, {
                                   reason: 'pointer',
-                                  metadata: { event },
+                                })
+                              }
+                            />
+                          )}
+                        </Match>
+                        <Match when={row.kind === 'entity' && row}>
+                          {(entityRow) => (
+                            <SoupEntityContextMenu
+                              entity={entityRow().entity}
+                              list={actionState}
+                              selectedEntities={selectedTasks}
+                              viewContext={entityActionViewContext()}
+                              onOpenChange={(open) => {
+                                if (!open) return;
+                                list.focus.set(entityRow().id, {
+                                  reason: 'pointer',
+                                  force: true,
                                 });
+                                list.selection.setAnchor(entityRow().id);
                               }}
-                              onProjectClick={(project, event) => {
-                                const openInNewSplit = event.shiftKey;
+                            >
+                              <TaskListEntity
+                                referencePropertyIds={
+                                  props.referencePropertyIds
+                                }
+                                showProject={showTaskProject()}
+                                calendar={calendar}
+                                rowId={entityRow().id}
+                                entity={entityRow().entity}
+                                highlighted={list.focus.isFocused(
+                                  entityRow().id
+                                )}
+                                checked={list.selection.isSelected(
+                                  entityRow().id
+                                )}
+                                onFilterByTag={filterByTag}
+                                onFilterByAssignee={filterByAssignee}
+                                onMouseMove={() =>
+                                  list.focus.set(entityRow().id, {
+                                    reason: 'hover',
+                                  })
+                                }
+                                onClick={(event) => {
+                                  if (
+                                    event.metaKey ||
+                                    event.ctrlKey ||
+                                    (isTouchDevice() &&
+                                      list.selection.count() > 0)
+                                  ) {
+                                    listInteractions.selection.toggle(
+                                      entityRow().id
+                                    );
 
-                                openEntity(project, {
-                                  openInNewSplit,
-                                });
-                              }}
-                              onChecked={(selected, shiftKey) =>
-                                listInteractions.selection.set(
-                                  entityRow().id,
-                                  selected,
-                                  { range: shiftKey }
+                                    return;
+                                  }
+
+                                  list.activate.key(entityRow().id, {
+                                    reason: 'pointer',
+                                    metadata: { event },
+                                  });
+                                }}
+                                onProjectClick={(project, event) => {
+                                  const openInNewSplit = event.shiftKey;
+
+                                  openEntity(project, {
+                                    openInNewSplit,
+                                  });
+                                }}
+                                onChecked={(selected, shiftKey) =>
+                                  listInteractions.selection.set(
+                                    entityRow().id,
+                                    selected,
+                                    { range: shiftKey }
+                                  )
+                                }
+                                entityRowConfig={{
+                                  swipeLeftColor: 'bg-success',
+                                  swipeLeftRevealedComponent: (
+                                    <CheckIcon class="size-8 text-surface" />
+                                  ),
+                                }}
+                              />
+                            </SoupEntityContextMenu>
+                          )}
+                        </Match>
+                        <Match
+                          when={row.kind === 'section-header' ? row : undefined}
+                        >
+                          {(section) => (
+                            <div id={section().id} role="row">
+                              <div
+                                role="gridcell"
+                                aria-colspan={columnCount()}
+                                class="flex h-8 items-end px-3 pb-1 text-xs font-semibold text-ink-extra-muted"
+                              >
+                                {section().label}
+                              </div>
+                            </div>
+                          )}
+                        </Match>
+                        <Match
+                          when={
+                            row.kind === 'load-more' &&
+                            row.groupId !== undefined
+                              ? { ...row, groupId: row.groupId }
+                              : undefined
+                          }
+                        >
+                          {(continuation) => (
+                            <TaskListContinuationRow
+                              id={continuation().id}
+                              columnCount={columnCount()}
+                              isLoading={continuation().isLoading ?? false}
+                              failed={Boolean(
+                                source.groupError?.(continuation().groupId)
+                              )}
+                              onLoad={() =>
+                                fireAndForget(
+                                  source.loadMoreGroup(continuation().groupId),
+                                  'tasks-view'
                                 )
                               }
-                              entityRowConfig={{
-                                swipeLeftColor: 'bg-success',
-                                swipeLeftRevealedComponent: (
-                                  <CheckIcon class="size-8 text-surface" />
-                                ),
-                              }}
                             />
-                          </SoupEntityContextMenu>
-                        )}
-                      </Match>
-                      <Match
-                        when={row.kind === 'section-header' ? row : undefined}
-                      >
-                        {(section) => (
-                          <div id={section().id} role="row">
-                            <div
-                              role="gridcell"
-                              aria-colspan={columnCount()}
-                              class="flex h-8 items-end px-3 pb-1 text-xs font-semibold text-ink-extra-muted"
-                            >
-                              {section().label}
-                            </div>
-                          </div>
-                        )}
-                      </Match>
-                      <Match
-                        when={
-                          row.kind === 'load-more' && row.groupId !== undefined
-                            ? { ...row, groupId: row.groupId }
-                            : undefined
-                        }
-                      >
-                        {(continuation) => (
-                          <TaskListContinuationRow
-                            id={continuation().id}
-                            columnCount={columnCount()}
-                            isLoading={continuation().isLoading ?? false}
-                            failed={Boolean(
-                              source.groupError?.(continuation().groupId)
-                            )}
-                            onLoad={() =>
-                              fireAndForget(
-                                source.loadMoreGroup(continuation().groupId),
-                                'tasks-view'
-                              )
-                            }
-                          />
-                        )}
-                      </Match>
-                    </Switch>
-                  )}
-                </ListViewport>
-              </Match>
-            </Switch>
-          </SwipableRowProvider>
-          <Show when={selectedTasks().length > 0}>
-            <EntitySelectionToolbar
-              selected={selectedTasks()}
-              onClear={listInteractions.selection.clear}
-              analyticsSource="tasks_view_selection_toolbar"
-            />
-          </Show>
-          <Show when={projectsEnabled() && assigningProjectTasks()}>
-            {(assigning) => (
-              <ProjectAssignmentDialog
-                taskIds={assigning()}
-                onClose={() => setAssigningProjectTasks(undefined)}
+                          )}
+                        </Match>
+                      </Switch>
+                    )}
+                  </ListViewport>
+                </Match>
+              </Switch>
+            </SwipableRowProvider>
+            <Show when={selectedTasks().length > 0}>
+              <EntitySelectionToolbar
+                selected={selectedTasks()}
+                onClear={listInteractions.selection.clear}
+                analyticsSource="tasks_view_selection_toolbar"
               />
-            )}
-          </Show>
-        </ListLayoutProvider>
+            </Show>
+            <Show when={assigningProjectTasks()}>
+              {(assigning) => (
+                <ProjectAssignmentDialog
+                  taskIds={assigning()}
+                  onClose={() => setAssigningProjectTasks(undefined)}
+                />
+              )}
+            </Show>
+          </ListLayoutProvider>
+        </div>
       </div>
     </MaybeSoupEntityActionDrawerManager>
   );

@@ -1,6 +1,7 @@
 use super::*;
 use axum::{body::to_bytes, http::StatusCode, response::IntoResponse};
 use std::collections::BTreeMap;
+use std::str::FromStr;
 use tokio::sync::Barrier;
 
 #[derive(Default)]
@@ -150,8 +151,15 @@ async fn setup(
         Arc::new(stripe::Client::from_url(url.as_str(), "sk_test_fixture")),
         Arc::new(()),
         SeatPrices {
-            premium: "price_pro".into(),
-            max: Some("price_max".into()),
+            premium: teams::domain::model::PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_pro").unwrap()),
+                ..Default::default()
+            },
+            business: Default::default(),
+            max: teams::domain::model::PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_max").unwrap()),
+                ..Default::default()
+            },
         },
     );
     (gateway, provider_state, task)

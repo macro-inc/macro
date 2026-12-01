@@ -232,7 +232,7 @@ fn reload_below_the_stripe_minimum_is_skipped() {
 #[test]
 fn default_thresholds_are_valid() {
     let defaults = AutoReloadThresholds::default();
-    assert_eq!(defaults, thresholds(1_000, 10_000, None));
+    assert_eq!(defaults, thresholds(500, 2_500, None));
     assert!(defaults.validate().is_ok());
 }
 
@@ -287,6 +287,7 @@ fn snapshot_for(
         chargeable,
         ledger,
         balance,
+        0,
         AiPricing::testing(),
     )
 }
@@ -435,8 +436,8 @@ fn snapshot_reports_auto_reload_settings_and_activity() {
         PeriodLedger::default(),
         0,
     );
-    assert_eq!(s.auto_reload.minimum_balance_cents, 1_000);
-    assert_eq!(s.auto_reload.target_balance_cents, 10_000);
+    assert_eq!(s.auto_reload.minimum_balance_cents, 500);
+    assert_eq!(s.auto_reload.target_balance_cents, 2_500);
     assert_eq!(s.auto_reload.monthly_spend_limit_cents, None);
     assert!(!s.auto_reload.suspended);
     assert!(!s.auto_reload.active, "overage off: reloads never fire");
@@ -524,6 +525,7 @@ fn unlimited_is_never_blocked() {
         AiPricing::testing().extra_customer_cents(97_999),
         PeriodLedger::default(),
         0,
+        0,
         AiPricing::testing(),
     );
     assert_eq!(decide(&s), AllowanceDecision::Allow);
@@ -553,6 +555,7 @@ fn credit_scope_follows_team_ownership_even_with_only_one_seat() {
             0,
             PeriodLedger::default(),
             2_500,
+            0,
             AiPricing::testing(),
         );
         assert_eq!(snapshot.seats, 1);
@@ -583,6 +586,7 @@ fn team_member_is_not_the_payer() {
         0,
         0,
         PeriodLedger::default(),
+        0,
         0,
         AiPricing::testing(),
     );
@@ -623,6 +627,69 @@ fn billing_period_uses_anchor_and_rolls_forward() {
     );
     assert!(rolled.previous().has_ended(later));
     assert!(!rolled.has_ended(later));
+}
+
+#[test]
+fn an_annual_period_is_metered_one_month_at_a_time() {
+    let year = BillingPeriod {
+        start: Utc.with_ymd_and_hms(2026, 1, 31, 9, 0, 0).unwrap(),
+        end: Utc.with_ymd_and_hms(2027, 1, 31, 9, 0, 0).unwrap(),
+    };
+
+    // Boundaries count from the period start, so a start on the 31st lands on
+    // each month's last day.
+    assert_eq!(
+        year.month_containing(Utc.with_ymd_and_hms(2026, 3, 10, 0, 0, 0).unwrap()),
+        BillingPeriod {
+            start: Utc.with_ymd_and_hms(2026, 2, 28, 9, 0, 0).unwrap(),
+            end: Utc.with_ymd_and_hms(2026, 3, 31, 9, 0, 0).unwrap(),
+        }
+    );
+    assert_eq!(
+        year.month_containing(Utc.with_ymd_and_hms(2026, 5, 1, 0, 0, 0).unwrap()),
+        BillingPeriod {
+            start: Utc.with_ymd_and_hms(2026, 4, 30, 9, 0, 0).unwrap(),
+            end: Utc.with_ymd_and_hms(2026, 5, 31, 9, 0, 0).unwrap(),
+        }
+    );
+    // The last month ends with the period.
+    assert_eq!(
+        year.month_containing(Utc.with_ymd_and_hms(2027, 1, 20, 0, 0, 0).unwrap()),
+        BillingPeriod {
+            start: Utc.with_ymd_and_hms(2026, 12, 31, 9, 0, 0).unwrap(),
+            end: year.end,
+        }
+    );
+}
+
+#[test]
+fn a_monthly_period_or_a_time_outside_it_is_metered_as_is() {
+    let month = BillingPeriod {
+        start: Utc.with_ymd_and_hms(2026, 1, 31, 0, 0, 0).unwrap(),
+        end: Utc.with_ymd_and_hms(2026, 2, 28, 0, 0, 0).unwrap(),
+    };
+    let year = BillingPeriod {
+        start: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+        end: Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap(),
+    };
+
+    assert_eq!(
+        month.month_containing(Utc.with_ymd_and_hms(2026, 2, 10, 0, 0, 0).unwrap()),
+        month
+    );
+    // A month Stripe stretched by a few days is still one period.
+    let stretched = BillingPeriod {
+        start: Utc.with_ymd_and_hms(2026, 1, 10, 0, 0, 0).unwrap(),
+        end: Utc.with_ymd_and_hms(2026, 2, 14, 0, 0, 0).unwrap(),
+    };
+    assert_eq!(
+        stretched.month_containing(Utc.with_ymd_and_hms(2026, 2, 12, 0, 0, 0).unwrap()),
+        stretched
+    );
+    assert_eq!(
+        year.month_containing(Utc.with_ymd_and_hms(2027, 2, 1, 0, 0, 0).unwrap()),
+        year
+    );
 }
 
 #[test]
@@ -724,6 +791,8 @@ fn plan_tier_from_roles_prefers_max() {
 
     let mut roles = HashSet::from([RoleId::ProfessionalSubscriber, RoleId::SubOpus]);
     assert_eq!(PlanTier::from_roles(&roles), PlanTier::Premium);
+    roles.insert(RoleId::SubBusiness);
+    assert_eq!(PlanTier::from_roles(&roles), PlanTier::Business);
     roles.insert(RoleId::SubMax);
     assert_eq!(PlanTier::from_roles(&roles), PlanTier::Max);
     assert_eq!(

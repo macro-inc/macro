@@ -1,15 +1,23 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { storageServiceClient } from '@service-storage/client';
+import { forgetMergedCrmRecords } from '@service-storage/crm-record-merge';
 import {
-  fetchCrmContactPreviews as fetchContacts,
   fetchCrmPipelinePreviews as fetchPipelines,
-  fetchCrmCompanyPreviews as fetchPreviews,
+  fetchCrmRecordPreviews as fetchRecords,
 } from './queries/previews';
-export function fetchCrmCompanyPreviews(ids: string[]) {
-  return fetchPreviews((input) => storageServiceClient.getCompany(input), ids);
-}
 
-export function fetchCrmContactPreviews(ids: string[]) {
-  return fetchContacts((input) => storageServiceClient.getContact(input), ids);
+/** Company and contact chips of one preview batch, in one request. */
+export async function fetchCrmRecordPreviews(
+  companyIds: string[],
+  contactIds: string[]
+) {
+  const previews = await fetchRecords(
+    (body) => storageServiceClient.previewCrmRecords(body),
+    companyIds,
+    contactIds
+  );
+  fireAndForget(forgetMergedCrmRecords(previews.merged), 'crm');
+  return previews;
 }
 
 export function fetchCrmPipelinePreviews(ids: string[]) {

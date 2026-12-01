@@ -1,9 +1,11 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import {
   type Accessor,
   createContext,
   createEffect,
   createSignal,
+  on,
   onCleanup,
   type ParentProps,
   useContext,
@@ -45,6 +47,9 @@ interface PropertiesContextValue {
   addProperty?: (propertyDefinitionId: string) => Promise<void>;
   removeProperty?: (propertyId: string) => Promise<void>;
   saveHandler: PropertySaveHandler;
+  /** Previously assigned user IDs retained for re-adding within this record. */
+  retainedAssigneeIds: Accessor<readonly string[]>;
+  retainAssignees: (ids: readonly string[]) => void;
 
   // Specific modal state accessors
   datePickerModal: Accessor<DatePickerModalState | null>;
@@ -85,6 +90,8 @@ interface PropertiesProviderProps extends ParentProps {
   addProperty?: (propertyDefinitionId: string) => Promise<void>;
   removeProperty?: (propertyId: string) => Promise<void>;
   saveHandler: PropertySaveHandler;
+  /** Definitions Add property doesn't offer, as the panel shows their rows. */
+  selectorHiddenDefinitionIds?: () => string[];
 }
 
 const PropertiesContext = createContext<PropertiesContextValue>();
@@ -95,6 +102,29 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
     createSignal<DatePickerModalState | null>(null);
   const [createPropertyModal, setCreatePropertyModal] =
     createSignal<CreatePropertyModalState | null>(null);
+  const [retainedAssigneeIds, setRetainedAssigneeIds] = createSignal<
+    readonly string[]
+  >([]);
+  createEffect(
+    on(
+      () => props.entityId,
+      () => setRetainedAssigneeIds([]),
+      { defer: true }
+    )
+  );
+  const retainAssignees = (ids: readonly string[]) => {
+    setRetainedAssigneeIds((current) => [...new Set([...current, ...ids])]);
+  };
+
+  const addPropertyInBackground = async (definitionId: string) => {
+    try {
+      await props.addProperty?.(definitionId);
+      props.onPropertyAdded([definitionId]);
+    } catch (error) {
+      props.onPropertyAddFailed?.(definitionId);
+      console.error('Failed to add property to entity', error);
+    }
+  };
 
   // Property Selector actions
   const openPropertySelector = () => {
@@ -111,7 +141,8 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
       'selector',
       undefined,
       {
-        onPropertyAdded: async (definitionIds) => {
+        hiddenDefinitionIds: props.selectorHiddenDefinitionIds?.(),
+        onPropertyAdded: (definitionIds) => {
           if (!definitionIds?.length) {
             props.onPropertyAdded();
             return;
@@ -130,13 +161,9 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
             }
 
             props.onPropertyAdded([definitionId]);
-            try {
-              await props.addProperty?.(definitionId);
-              props.onPropertyAdded([definitionId]);
-            } catch (error) {
-              props.onPropertyAddFailed?.(definitionId);
-              console.error('Failed to add property to entity', error);
-            }
+            // The editor opens the value field without waiting for the add; a
+            // value saved meanwhile is held until the add is answered.
+            fireAndForget(addPropertyInBackground(definitionId), 'properties');
           }
         },
       }
@@ -220,6 +247,8 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
     addProperty: props.addProperty,
     removeProperty: props.removeProperty,
     saveHandler: props.saveHandler,
+    retainedAssigneeIds,
+    retainAssignees,
     // Specific modal state
     datePickerModal,
     createPropertyModal,

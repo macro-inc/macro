@@ -1,8 +1,30 @@
+import { TraceFlow, useFlow } from '@app/observability/flow';
+import { initializeUiOperationTelemetry } from '@app/observability/ui-operation';
+import { lazy } from '@core/util/lazy';
+import { guardResponseBody } from '@core/util/response-observers';
+import { StaleCacheAuthorityError } from '@graphql-cache/authority';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { err, ok } from 'neverthrow';
 import { createEffect, createSignal, on, Show } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const publicationBarrier = vi.hoisted(() => ({
+  wait: undefined as (() => Promise<void>) | undefined,
+}));
+vi.mock('@solidjs/router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@solidjs/router')>();
+  return {
+    ...actual,
+    createAsync: (load: () => Promise<unknown>) =>
+      actual.createAsync(async () => {
+        const result = await load();
+        await publicationBarrier.wait?.();
+        return result;
+      }),
+  };
+});
 
 vi.mock('@core/context/user', () => ({ useIsAuthenticated: () => () => true }));
 
@@ -13,6 +35,8 @@ vi.mock('@core/block', () => ({
     return Object.assign(signal, { get: signal[0], set: signal[1] });
   },
   useIsNestedBlock: () => nested,
+  defineBlock: <T,>(definition: T) => definition,
+  LoadErrors: {},
 }));
 const analytics = vi.hoisted(() => ({ track: vi.fn(), pageView: vi.fn() }));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
@@ -20,7 +44,11 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
 }));
 const trackBlockOpened = vi.hoisted(() => vi.fn());
 vi.mock('./trackBlockOpened', () => ({ track: trackBlockOpened }));
-vi.mock('@queries/client', () => ({ useQueryClient: () => ({}) }));
+const invalidateBundle = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@queries/client', () => ({
+  useQueryClient: () => ({}),
+  queryClient: { invalidateQueries: invalidateBundle },
+}));
 vi.mock('@service-storage/client', () => ({
   blockNameToItemType: () => 'document',
 }));
@@ -43,6 +71,8 @@ vi.mock('@app/features/access-requests/access-requests', () => ({
   },
 }));
 
+import { definition as companyDefinition } from '@block-company/definition';
+import { definition as contactDefinition } from '@block-contact/definition';
 import {
   blockErrorSignal,
   blockLoadRetrySignal,
@@ -51,17 +81,273 @@ import {
 } from '../signal/load';
 import { BlockLoader, blockDataSignal } from './BlockLoader';
 
-afterEach(cleanup);
+let disposeTelemetry: (() => void) | undefined;
+afterEach(() => {
+  cleanup();
+  disposeTelemetry?.();
+  vi.restoreAllMocks();
+});
 beforeEach(() => {
+  publicationBarrier.wait = undefined;
+  disposeTelemetry = initializeUiOperationTelemetry();
   nested = true;
   analytics.track.mockClear();
   analytics.pageView.mockClear();
   trackBlockOpened.mockClear();
+  invalidateBundle.mockClear();
   blockDataSignal.set(undefined);
   blockErrorSignal.set(undefined);
   blockLoadRetrySignal.set(undefined);
   blockUserAccessSignal.set(undefined);
   blockSyncSourceSignal.set(undefined);
+});
+
+it('recovers a cold file load once from its identity after missing-mirror retirement', async () => {
+  const body = Promise.withResolvers<void>();
+  const cleanup = Promise.withResolvers<void>();
+  const nextCleanup = Promise.withResolvers<void>();
+  const nextCleanupStarted = Promise.withResolvers<void>();
+  const loaded = Promise.withResolvers<void>();
+  const recovering = Promise.withResolvers<void>();
+  const settled = cacheSessionGeneration.settled;
+  vi.spyOn(cacheSessionGeneration, 'settled').mockImplementation(() => {
+    recovering.resolve();
+    return settled();
+  });
+  const origin = { type: 'dss' as const, id: 'document' };
+  const source = { type: 'preload' as const, origin, token: 'discarded-token' };
+  const load = vi.fn(async () => {
+    const generation = cacheSessionGeneration.capture();
+    if (load.mock.calls.length === 1) await body.promise;
+    const response = guardResponseBody(new Response('%PDF-1.7'), () => {
+      if (!cacheSessionGeneration.isCurrent(generation))
+        throw new StaleCacheAuthorityError();
+    });
+    return ok({ bytes: await response.arrayBuffer() });
+  });
+  render(() => {
+    createEffect(
+      on(blockDataSignal.get, (data) => {
+        if (data) loaded.resolve();
+      })
+    );
+    return (
+      <BlockLoader
+        id="document"
+        source={source}
+        definition={{
+          name: 'pdf',
+          description: 'PDF',
+          accepted: {},
+          component: () => null,
+          load,
+        }}
+      />
+    );
+  });
+  const retirement = cacheSessionGeneration.transition(() => cleanup.promise);
+  body.resolve();
+  await recovering.promise;
+  const nextRetirement = cacheSessionGeneration.transition(() => {
+    nextCleanupStarted.resolve();
+    return nextCleanup.promise;
+  });
+  expect(load).toHaveBeenCalledOnce();
+  expect(invalidateBundle).not.toHaveBeenCalled();
+  cleanup.resolve();
+  await nextCleanupStarted.promise;
+  expect(invalidateBundle).not.toHaveBeenCalled();
+  expect(load).toHaveBeenCalledOnce();
+  nextCleanup.resolve();
+  await retirement;
+  await nextRetirement;
+  await loaded.promise;
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(load).toHaveBeenNthCalledWith(1, source, 'initial', expect.anything());
+  expect(load).toHaveBeenNthCalledWith(2, origin, 'initial', expect.anything());
+  expect(invalidateBundle).toHaveBeenCalledExactlyOnceWith({
+    queryKey: ['documentLoad', 'bundle', 'document'],
+    exact: true,
+    refetchType: 'none',
+  });
+  expect(blockErrorSignal.get()).toBeNull();
+});
+
+it('rechecks the generation when an accepted result reaches the resource publication', async () => {
+  const accepted = Promise.withResolvers<void>();
+  const deliver = Promise.withResolvers<void>();
+  const published = Promise.withResolvers<void>();
+  const cleanupSource = vi.fn();
+  publicationBarrier.wait = () => {
+    accepted.resolve();
+    return deliver.promise;
+  };
+  const load = vi
+    .fn()
+    .mockResolvedValueOnce(
+      ok({ id: 'retired', syncSource: { cleanup: cleanupSource } })
+    )
+    .mockResolvedValue(ok({ id: 'current' }));
+  const seen: unknown[] = [];
+  render(() => {
+    createEffect(
+      on(blockDataSignal.get, (data) => {
+        if (data) {
+          seen.push(data);
+          published.resolve();
+        }
+      })
+    );
+    return (
+      <BlockLoader
+        id="document"
+        source={{ type: 'dss', id: 'document' }}
+        definition={{
+          name: 'md',
+          description: 'Document',
+          accepted: {},
+          component: () => null,
+          load,
+        }}
+      />
+    );
+  });
+  await accepted.promise;
+  await cacheSessionGeneration.transition(async () => {});
+  publicationBarrier.wait = undefined;
+  deliver.resolve();
+  await published.promise;
+  expect(seen).toEqual([expect.objectContaining({ id: 'current' })]);
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(cleanupSource).toHaveBeenCalledOnce();
+});
+
+it('does not reset the retry budget when both resource deliveries are retired', async () => {
+  const accepted = [
+    Promise.withResolvers<void>(),
+    Promise.withResolvers<void>(),
+  ];
+  const deliver = [
+    Promise.withResolvers<void>(),
+    Promise.withResolvers<void>(),
+  ];
+  const failed = Promise.withResolvers<void>();
+  const cleanupSource = vi.fn();
+  let delivery = 0;
+  publicationBarrier.wait = () => {
+    const index = delivery++;
+    accepted[index]?.resolve();
+    return deliver[index]?.promise ?? Promise.resolve();
+  };
+  const load = vi.fn(async () =>
+    ok({ syncSource: { cleanup: cleanupSource } })
+  );
+  render(() => {
+    createEffect(
+      on(blockErrorSignal.get, (error) => {
+        if (error === 'INVALID') failed.resolve();
+      })
+    );
+    return (
+      <BlockLoader
+        id="document"
+        source={{ type: 'dss', id: 'document' }}
+        definition={{
+          name: 'md',
+          description: 'Document',
+          accepted: {},
+          component: () => null,
+          load,
+        }}
+      />
+    );
+  });
+  for (let index = 0; index < 2; index++) {
+    await accepted[index].promise;
+    await cacheSessionGeneration.transition(async () => {});
+    deliver[index].resolve();
+  }
+  await failed.promise;
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(cleanupSource).toHaveBeenCalledTimes(2);
+  expect(blockDataSignal.get()).toBeUndefined();
+});
+
+it('cleans a stale successful load and honors a fresh denial after one recovery', async () => {
+  const body = Promise.withResolvers<void>();
+  const failed = Promise.withResolvers<void>();
+  const cleanupSource = vi.fn();
+  const load = vi
+    .fn()
+    .mockImplementationOnce(async () => {
+      await body.promise;
+      return ok({
+        userAccessLevel: 'owner',
+        syncSource: { cleanup: cleanupSource },
+      });
+    })
+    .mockResolvedValue(err([{ code: 'UNAUTHORIZED', message: 'No access' }]));
+  render(() => {
+    createEffect(
+      on(blockErrorSignal.get, (error) => {
+        if (error === 'UNAUTHORIZED') failed.resolve();
+      })
+    );
+    return (
+      <BlockLoader
+        id="document"
+        source={{ type: 'dss', id: 'document' }}
+        definition={{
+          name: 'md',
+          description: 'Document',
+          accepted: {},
+          component: () => null,
+          load,
+        }}
+      />
+    );
+  });
+  await cacheSessionGeneration.transition(async () => {});
+  body.resolve();
+  await failed.promise;
+  expect(cleanupSource).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(blockDataSignal.get()).toBeUndefined();
+});
+
+it('stops after one superseded recovery and leaves the existing retry error', async () => {
+  const body = Promise.withResolvers<void>();
+  const failed = Promise.withResolvers<void>();
+  const load = vi.fn(async () => {
+    if (load.mock.calls.length === 1) await body.promise;
+    else await cacheSessionGeneration.transition(async () => {});
+    return ok({ id: 'stale' });
+  });
+  render(() => {
+    createEffect(
+      on(blockErrorSignal.get, (error) => {
+        if (error === 'INVALID') failed.resolve();
+      })
+    );
+    return (
+      <BlockLoader
+        id="document"
+        source={{ type: 'dss', id: 'document' }}
+        definition={{
+          name: 'pdf',
+          description: 'PDF',
+          accepted: {},
+          component: () => null,
+          load,
+        }}
+      />
+    );
+  });
+  await cacheSessionGeneration.transition(async () => {});
+  body.resolve();
+  await failed.promise;
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(blockDataSignal.get()).toBeUndefined();
 });
 
 it('preserves an open email disclosure on initial and unchanged access confirmations, but reloads on a later change', async () => {
@@ -358,6 +644,28 @@ it('drops a revoked open document, cleans its source, and loads fresh credential
   expect(blockLoadRetrySignal.get()).toBe(1);
 });
 
+it('records an open of a block that tracks history', async () => {
+  nested = false;
+  render(() => (
+    <BlockLoader
+      id="01a1460f-3198-7650-9b32-a43b49108e47"
+      source={{ type: 'dss', id: '01a1460f-3198-7650-9b32-a43b49108e47' }}
+      definition={{
+        name: 'md',
+        description: 'Document',
+        accepted: {},
+        component: () => null,
+        load: async () => ok({ id: 'md' }),
+      }}
+    />
+  ));
+  await vi.waitFor(() => expect(trackBlockOpened).toHaveBeenCalledOnce());
+  expect(trackBlockOpened).toHaveBeenCalledWith({
+    itemId: '01a1460f-3198-7650-9b32-a43b49108e47',
+    blockName: 'md',
+  });
+});
+
 it('reports an open for a block without open history that asks for it', async () => {
   nested = false;
   render(() => (
@@ -385,6 +693,29 @@ it('reports an open for a block without open history that asks for it', async ()
   expect(trackBlockOpened).not.toHaveBeenCalled();
 });
 
+it("leaves a company's or contact's history row to its view, which knows the id it answers for", async () => {
+  nested = false;
+  // The id can name a record merged into another, which has no history row.
+  for (const definition of [contactDefinition, companyDefinition]) {
+    render(() => (
+      <BlockLoader
+        id="merged-record"
+        source={{ type: 'dss', id: 'merged-record' }}
+        definition={{ ...definition, component: () => null }}
+      />
+    ));
+    await vi.waitFor(() =>
+      expect(analytics.track).toHaveBeenCalledWith('open_entity', {
+        entityType: definition.name,
+        entityId: 'merged-record',
+      })
+    );
+    expect(analytics.pageView).toHaveBeenCalledWith(definition.name);
+    cleanup();
+  }
+  expect(trackBlockOpened).not.toHaveBeenCalled();
+});
+
 it('reports no open for a block without open history by default', async () => {
   nested = false;
   render(() => (
@@ -409,4 +740,54 @@ it('reports no open for a block without open history by default', async () => {
     expect.anything()
   );
   expect(analytics.pageView).not.toHaveBeenCalled();
+});
+
+it('holds the enclosing view until both data and component code are ready', async () => {
+  const data = Promise.withResolvers<{ id: string }>();
+  const code = Promise.withResolvers<void>();
+  const published = Promise.withResolvers<void>();
+  const settled = Promise.withResolvers<void>();
+  const ready = vi.fn(() => settled.resolve());
+  function ObserveReady() {
+    const span = useFlow().span;
+    const setAttr = span.setAttr.bind(span);
+    vi.spyOn(span, 'setAttr').mockImplementation((key, value) => {
+      setAttr(key, value);
+      if (key === 'ui.work_to_ready_ms') ready();
+    });
+    return null;
+  }
+  render(() => {
+    createEffect(() => {
+      if (blockDataSignal.get()) published.resolve();
+    });
+    return (
+      <TraceFlow name="view.document">
+        <ObserveReady />
+        <BlockLoader
+          id="document"
+          source={{ type: 'dss', id: 'document' }}
+          definition={{
+            name: 'email',
+            description: 'Email',
+            accepted: {},
+            component: lazy(async () => {
+              await code.promise;
+              return { default: () => null };
+            }),
+            load: async () => ok(await data.promise),
+          }}
+        />
+      </TraceFlow>
+    );
+  });
+  await Promise.resolve();
+  expect(ready).not.toHaveBeenCalled();
+  data.resolve({ id: 'document' });
+  await Promise.resolve();
+  expect(ready).not.toHaveBeenCalled();
+  code.resolve();
+  await published.promise;
+  await settled.promise;
+  expect(ready).toHaveBeenCalledOnce();
 });

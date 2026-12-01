@@ -2,6 +2,7 @@
 
 mod helpers;
 mod options;
+mod start_and_due;
 mod task_properties;
 
 use std::collections::{HashMap, HashSet};
@@ -43,7 +44,8 @@ use super::events::{
 };
 use super::metadata;
 use super::model::{
-    EditReceipt, EntityOptionUpdateOutcome, EntityPropertyInfo, EntityPropertyMutationSnapshot,
+    CreatePropertyDefinitionOutcome, CreatePropertyOptionWithIdOutcome, EditReceipt,
+    EntityOptionUpdateOutcome, EntityPropertyInfo, EntityPropertyMutationSnapshot,
     EntityPropertyOptionSelection, EntityPropertyOptionUpdate, PropertyAccessReceiptExt,
     PropertyDefinitionOwner, PropertyOptionReplaceOutcome, PropertyOptionReplacePlan,
     PropertyTargetKey, ResolvedPropertySubject, TagPromotionOutcome, TagScope, TagSet,
@@ -55,8 +57,19 @@ use super::ports::{
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
 use helpers::{
-    extract_option_ids_from_property_value, is_property_applicable_to, retain_caller_visible_tags,
+    extract_option_ids_from_property_value, is_property_applicable_to, reject_derived_property,
+    retain_caller_visible_tags,
 };
+
+// Database cells must commit with their table version and change journal.
+fn require_generic_property_target(entity_type: AccessEntityType) -> Result<(), PropertiesErr> {
+    if entity_type == AccessEntityType::DatabaseRow {
+        return Err(PropertiesErr::Validation(
+            "Database row properties must be edited through database operations".into(),
+        ));
+    }
+    Ok(())
+}
 
 struct PublishedEventActors {
     actor: Option<Actor<'static>>,
@@ -249,6 +262,7 @@ where
         previous_value: &Option<PropertyValue>,
         access: &EditReceipt,
         source: Option<&PropertyChangeSource>,
+        inherited_from_project: Option<Uuid>,
     ) -> PropertyMacroEvent {
         let PublishedEventActors {
             actor,
@@ -264,6 +278,7 @@ where
             actor,
             on_behalf_of,
             source: source.cloned(),
+            inherited_from_project,
             value: value.clone(),
             previous_value: previous_value.clone(),
             updated_at: property.updated_at,
@@ -285,6 +300,7 @@ where
                 &mutation.value,
                 &mutation.previous_value,
                 access,
+                None,
                 None,
             ));
         }
@@ -397,6 +413,66 @@ where
             .ok_or(PropertiesErr::NotFound)
     }
 
+    /// Why an option delete found nothing under the definition it named:
+    /// [`PropertiesErr::OptionInAnotherDefinition`] when `found` lives on
+    /// under another definition the caller can read (its own, its team's or a
+    /// built-in one, as `get_property_options` decides;
+    /// a promoted tag keeps its id), which a delete sent again after a lost
+    /// reply must not take for its own deletion; otherwise `gone`, so a
+    /// caller learns nothing of options it cannot see.
+    async fn elsewhere_or(
+        &self,
+        found: Option<PropertyOption>,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Option<Uuid>,
+        gone: PropertiesErr,
+    ) -> Result<PropertiesErr, PropertiesErr>
+    where
+        anyhow::Error: From<R::Err>,
+    {
+        let Some(option) = found else {
+            return Ok(gone);
+        };
+        let owned = self
+            .repository
+            .get_property_definition_with_owner(option.property_definition_id, user_id, team_id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .is_some();
+        // The owner lookup leaves out built-in definitions, which every caller reads.
+        let visible = owned
+            || self
+                .repository
+                .get_property_definition(option.property_definition_id)
+                .await
+                .map_err(anyhow::Error::from)?
+                .is_some_and(|definition| definition.is_system);
+        Ok(if visible {
+            PropertiesErr::OptionInAnotherDefinition
+        } else {
+            gone
+        })
+    }
+
+    /// [`Self::elsewhere_or`] for an option read again now.
+    async fn missing_option(
+        &self,
+        option_id: Uuid,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Option<Uuid>,
+        gone: PropertiesErr,
+    ) -> Result<PropertiesErr, PropertiesErr>
+    where
+        anyhow::Error: From<R::Err>,
+    {
+        let found = self
+            .repository
+            .get_property_option(option_id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        self.elsewhere_or(found, user_id, team_id, gone).await
+    }
+
     /// Resolve the personal tag definition that owns `option_id`, rejecting
     /// options the caller does not own and options that are not labels.
     async fn owned_personal_tag_option(
@@ -462,6 +538,7 @@ where
         for mutation in mutations {
             self.publish_property_event(PropertyMacroEvent::entity_property_updated(
                 EntityPropertyUpdatedMetadata {
+                    inherited_from_project: None,
                     entity_property_id: mutation.property.id,
                     entity_id: mutation.property.entity_id.clone(),
                     entity_type: mutation.property.entity_type,
@@ -579,7 +656,7 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn list_caller_tag_sets(
         &self,
         user_id: &str,
@@ -628,8 +705,10 @@ where
             .await
     }
 
+    // The value is never recorded: a user reference carries a user id,
+    // which is an email.
     #[tracing::instrument(
-        skip(self, access, source),
+        skip(self, access, value, source),
         fields(
             entity_id = %access.entity_id(),
             entity_type = ?access.entity_type(),
@@ -645,6 +724,8 @@ where
         value: Option<SetPropertyValue>,
         source: Option<PropertyChangeSource>,
     ) -> Result<EntityPropertyWithDefinition, PropertiesErr> {
+        reject_derived_property(property_definition_id)?;
+        require_generic_property_target(access.entity_type())?;
         let subject = self.resolve_subject(access).await?;
         let entity_id = access.entity_id();
         let entity_type = subject.storage_entity_type;
@@ -736,6 +817,7 @@ where
                 &None,
                 access,
                 source.as_ref(),
+                None,
             ));
             return Ok(EntityPropertyWithDefinition {
                 property,
@@ -767,6 +849,16 @@ where
                 .await?;
         }
 
+        let property_value = self
+            .keep_start_on_or_before_due(
+                access,
+                entity_type,
+                property_definition_id,
+                property_value,
+                source.as_ref(),
+            )
+            .await?;
+
         let snapshot = self
             .repository
             .upsert_entity_property(
@@ -784,6 +876,7 @@ where
             &snapshot.previous_value,
             access,
             source.as_ref(),
+            None,
         ));
 
         Ok(EntityPropertyWithDefinition {
@@ -858,6 +951,7 @@ where
                 &mutation.previous_value,
                 task,
                 None,
+                Uuid::parse_str(project.entity_id()).ok(),
             ));
         }
         Ok(())
@@ -878,6 +972,8 @@ where
         property_definition_id: Uuid,
         option_id: Uuid,
     ) -> Result<(), PropertiesErr> {
+        reject_derived_property(property_definition_id)?;
+        require_generic_property_target(access.entity_type())?;
         let property_definition = self
             .repository
             .get_property_definition(property_definition_id)
@@ -923,6 +1019,7 @@ where
             &mutation.previous_value,
             access,
             None,
+            None,
         ));
 
         Ok(())
@@ -943,6 +1040,8 @@ where
         property_definition_id: Uuid,
         option_id: Uuid,
     ) -> Result<(), PropertiesErr> {
+        reject_derived_property(property_definition_id)?;
+        require_generic_property_target(access.entity_type())?;
         let subject = self.resolve_subject(access).await?;
         let mutation = self
             .repository
@@ -961,6 +1060,7 @@ where
                 &mutation.value,
                 &mutation.previous_value,
                 access,
+                None,
                 None,
             ));
         }
@@ -982,6 +1082,10 @@ where
         access: &EditReceipt,
         updates: Vec<EntityPropertyOptionUpdate>,
     ) -> Result<Vec<EntityPropertyOptionSelection>, PropertiesErr> {
+        for update in &updates {
+            reject_derived_property(update.property_definition_id)?;
+        }
+        require_generic_property_target(access.entity_type())?;
         let subject = self.resolve_subject(access).await?;
         let entity_type = subject.storage_entity_type;
 
@@ -1051,6 +1155,7 @@ where
         add_option_ids: Vec<Uuid>,
         remove_option_ids: Vec<Uuid>,
     ) -> Result<Vec<EntityOptionUpdateOutcome>, PropertiesErr> {
+        reject_derived_property(property_definition_id)?;
         // Validate the shared delta once. A missing property, a single-select
         // property, or an invalid added option is a client error in the request
         // itself, so it fails the whole call rather than producing per-entity
@@ -1105,6 +1210,15 @@ where
         let mut outcomes: Vec<Option<EntityOptionUpdateOutcome>> =
             (0..subjects.len()).map(|_| None).collect();
         for index in order {
+            if let Err(error) = require_generic_property_target(access[index].entity_type()) {
+                outcomes[index] = Some(EntityOptionUpdateOutcome::Failed {
+                    message: match error {
+                        PropertiesErr::Validation(message) => message,
+                        other => other.to_string(),
+                    },
+                });
+                continue;
+            }
             let subject = &subjects[index];
             let entity_id = subject.canonical_key.entity_id.as_str();
             let entity_type = subject.storage_entity_type;
@@ -1154,7 +1268,7 @@ where
             .collect())
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn get_property_definition(
         &self,
         property_definition_id: Uuid,
@@ -1183,7 +1297,7 @@ where
         Ok(definition)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn list_property_definitions(
         &self,
         team: Option<&TeamReceipt>,
@@ -1207,7 +1321,7 @@ where
             .collect())
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn list_property_definitions_with_options(
         &self,
         team: Option<&TeamReceipt>,
@@ -1235,7 +1349,7 @@ where
             .collect())
     }
 
-    #[tracing::instrument(skip(self, team, request), fields(display_name = %request.display_name), err)]
+    #[tracing::instrument(skip(self, team, request, user_id), fields(display_name = %request.display_name), err)]
     async fn create_property_definition(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1252,6 +1366,10 @@ where
 
         if let Err(err) = request.validate() {
             return Err(PropertiesErr::Validation(err.to_string()));
+        }
+
+        if let Some(built_in) = built_in_property_named(&request.display_name) {
+            return Err(PropertiesErr::ReservedName(built_in));
         }
 
         let property_options = match &request.data_type {
@@ -1273,7 +1391,7 @@ where
             _ => Vec::new(),
         };
 
-        let property = self
+        let property = match self
             .repository
             .create_property_definition(
                 owner,
@@ -1284,7 +1402,16 @@ where
                 property_options,
             )
             .await
-            .map_err(anyhow::Error::from)?;
+            .map_err(anyhow::Error::from)?
+        {
+            CreatePropertyDefinitionOutcome::Created(property) => property,
+            CreatePropertyDefinitionOutcome::DuplicateName => {
+                return Err(PropertiesErr::DuplicateDefinitionName);
+            }
+            CreatePropertyDefinitionOutcome::DuplicateOptionValue => {
+                return Err(PropertiesErr::DuplicateOptionValue);
+            }
+        };
 
         tracing::info!(
             property_id = %property.id,
@@ -1297,7 +1424,7 @@ where
         Ok(property)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn delete_property_definition(
         &self,
         property_definition_id: Uuid,
@@ -1345,7 +1472,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn get_property_options(
         &self,
         property_definition_id: Uuid,
@@ -1378,7 +1505,7 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn get_property_options_batch(
         &self,
         property_definition_ids: &[Uuid],
@@ -1396,7 +1523,8 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    #[tracing::instrument(skip(self, team, request), fields(request = ?request), err)]
+    // The request is never recorded: an option value can be a tag name.
+    #[tracing::instrument(skip(self, team, request, user_id), err)]
     async fn add_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1423,6 +1551,75 @@ where
         self.publish_property_event(Self::property_option_created_event(&option, user_id));
 
         Ok(option)
+    }
+
+    #[tracing::instrument(
+        skip(self, user_id, team, request),
+        fields(request = ?request),
+        err
+    )]
+    async fn add_property_option_with_id(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team: Option<&TeamReceipt>,
+        property_definition_id: Uuid,
+        option_id: Uuid,
+        request: &AddPropertyOptionRequest,
+    ) -> Result<PropertyOption, PropertiesErr> {
+        if option_id.is_nil() {
+            return Err(PropertiesErr::Validation(
+                "option id must not be nil".to_string(),
+            ));
+        }
+        let (display_order, option_value, color) = self
+            .prepare_property_option(user_id, team, property_definition_id, request)
+            .await?;
+
+        match self
+            .repository
+            .create_property_option_with_id(
+                option_id,
+                property_definition_id,
+                display_order,
+                option_value,
+                color,
+            )
+            .await
+            .map_err(anyhow::Error::from)?
+        {
+            CreatePropertyOptionWithIdOutcome::Created(option) => {
+                tracing::info!(
+                    option_id = %option.id,
+                    display_order = option.display_order,
+                    "successfully added property option"
+                );
+                self.publish_property_event(Self::property_option_created_event(&option, user_id));
+                return Ok(option);
+            }
+            CreatePropertyOptionWithIdOutcome::DuplicateValue => {
+                return Err(PropertiesErr::DuplicateOptionValue);
+            }
+            CreatePropertyOptionWithIdOutcome::IdTaken => {}
+        }
+
+        // The id is taken. The client minted it for this add, so an option of
+        // this definition under it is this add's own, made by an earlier try:
+        // answer with it as it stands now, renamed or recolored since or not.
+        // An id on another definition's option is refused.
+        let existing = self
+            .repository
+            .get_property_option(option_id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        match existing {
+            Some(option) if option.property_definition_id == property_definition_id => {
+                tracing::info!(option_id = %option.id, "property option add replayed");
+                Ok(option)
+            }
+            _ => Err(PropertiesErr::Validation(
+                "option id is already in use".to_string(),
+            )),
+        }
     }
 
     async fn get_or_create_property_option(
@@ -1454,7 +1651,7 @@ where
         Ok(result.option)
     }
 
-    #[tracing::instrument(skip(self, team, request), fields(request = ?request), err)]
+    #[tracing::instrument(skip(self, team, request, user_id), fields(request = ?request), err)]
     async fn update_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1525,7 +1722,7 @@ where
         }
     }
 
-    #[tracing::instrument(skip(self, team, plan), err)]
+    #[tracing::instrument(skip(self, team, plan, user_id), err)]
     async fn replace_property_options(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1599,7 +1796,7 @@ where
         Ok(after)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn delete_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1607,12 +1804,18 @@ where
         property_definition_id: Uuid,
         option_id: Uuid,
     ) -> Result<(), PropertiesErr> {
-        self.owned_modifiable_definition(
-            property_definition_id,
-            user_id,
-            team_id_from_receipt(team),
-        )
-        .await?;
+        let team_id = team_id_from_receipt(team);
+        match self
+            .owned_modifiable_definition(property_definition_id, user_id, team_id)
+            .await
+        {
+            Err(PropertiesErr::NotFound) => {
+                return Err(self
+                    .missing_option(option_id, user_id, team_id, PropertiesErr::NotFound)
+                    .await?);
+            }
+            other => other?,
+        };
 
         let option = self
             .repository
@@ -1622,15 +1825,27 @@ where
             .ok_or(PropertiesErr::OptionNotFound)?;
 
         if option.property_definition_id != property_definition_id {
-            return Err(PropertiesErr::OptionNotFound);
+            return Err(self
+                .elsewhere_or(
+                    Some(option),
+                    user_id,
+                    team_id,
+                    PropertiesErr::OptionNotFound,
+                )
+                .await?);
         }
 
-        let mutations = self
+        let Some(mutations) = self
             .repository
             .delete_property_option(property_definition_id, option_id)
             .await
             .map_err(anyhow::Error::from)?
-            .ok_or(PropertiesErr::OptionNotFound)?;
+        else {
+            // Moved (a promotion) or deleted since it was read.
+            return Err(self
+                .missing_option(option_id, user_id, team_id, PropertiesErr::OptionNotFound)
+                .await?);
+        };
 
         tracing::info!(
             entities_updated = mutations.len(),
@@ -1642,7 +1857,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn list_tag_sets(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1669,7 +1884,7 @@ where
         Ok(sets)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn ensure_tag_set(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1696,7 +1911,7 @@ where
         self.build_tag_set(scope, Some(result.definition)).await
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn promote_tag_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1736,7 +1951,7 @@ where
         Ok(remap.option)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn merge_tag_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1886,6 +2101,7 @@ where
 
     #[tracing::instrument(skip(self, access), fields(entity_id = %access.entity_id(), entity_type = ?access.entity_type()), err)]
     async fn delete_entity_properties(&self, access: &EditReceipt) -> Result<(), PropertiesErr> {
+        require_generic_property_target(access.entity_type())?;
         let subject = self.resolve_subject(access).await?;
         let entity_reference =
             EntityReference::new(access.entity_id().to_string(), subject.storage_entity_type);
@@ -1934,12 +2150,14 @@ where
         access: &EditReceipt,
         entity_property_id: Uuid,
     ) -> Result<(), PropertiesErr> {
+        require_generic_property_target(access.entity_type())?;
         let property_info = self
             .repository
             .lookup_entity_property(entity_property_id)
             .await
             .map_err(anyhow::Error::from)?
             .ok_or(PropertiesErr::EntityPropertyNotFound)?;
+        reject_derived_property(property_info.property_definition_id)?;
 
         let subject = self.resolve_subject(access).await?;
 
@@ -1996,6 +2214,21 @@ where
 
         Ok(())
     }
+}
+
+/// The built-in property that owns `name`, spelled as that property spells it.
+///
+/// Built-in names are reserved for user and team definitions, and the
+/// database's `check_property_name_not_system` trigger refuses them with a
+/// bare exception. This compares the way that trigger does (the whole name,
+/// ignoring case), so the caller hears why before the insert is tried.
+fn built_in_property_named(name: &str) -> Option<&'static str> {
+    let name = name.to_lowercase();
+    SystemPropertyKey::all_system_property_keys()
+        .iter()
+        .filter_map(|id| SystemPropertyKey::from_uuid(*id))
+        .map(|key| key.display_name())
+        .find(|built_in| built_in.to_lowercase() == name)
 }
 
 /// Validate the color rules for a property option: colors are only supported

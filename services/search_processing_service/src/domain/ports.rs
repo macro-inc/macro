@@ -29,10 +29,20 @@ use super::models::{
 
 /// Publishes batches of search-event messages.
 pub trait SearchEventPublisher: Send + Sync + 'static {
+    /// Publish `messages`, returning how many of them the queue would not
+    /// take after resends.
     fn publish(
         &self,
         messages: Vec<SearchQueueMessage>,
-    ) -> impl Future<Output = Result<(), BackfillError>> + Send;
+    ) -> impl Future<Output = Result<usize, BackfillError>> + Send;
+}
+
+/// The operator's switch that pauses every backfill, shared by every task.
+pub trait BackfillControl: Send + Sync + 'static {
+    /// Whether backfills are paused. A switch never set reads as not paused.
+    fn paused(&self) -> impl Future<Output = Result<bool, BackfillError>> + Send;
+
+    fn set_paused(&self, paused: bool) -> impl Future<Output = Result<(), BackfillError>> + Send;
 }
 
 /// Directly reindexes denormalized properties for one typed entity.
@@ -103,12 +113,13 @@ pub trait BackfillSource: Send + Sync + 'static {
         offset: usize,
     ) -> impl Future<Output = Result<SourcePage, BackfillError>> + Send;
 
-    /// Distinct entity ids holding property rows of the requested type,
-    /// paginated by plain offset over `entity_properties`.
+    /// Distinct entity ids holding property rows of the requested type (in
+    /// the request's time window, if it has one), in id order after
+    /// `after_entity_id`. An empty page signals end-of-source.
     fn fetch_entity_properties(
         &self,
         req: &PropertiesBackfillRequest,
-        offset: usize,
+        after_entity_id: Option<String>,
     ) -> impl Future<Output = Result<PropertySourcePage, BackfillError>> + Send;
 
     /// Projects paginate by keyset cursor (mirroring documents): each call

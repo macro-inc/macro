@@ -7,7 +7,7 @@ use entity_access::domain::{
     models::{EntityAccessReceipt, EntityType, ViewAccessLevel},
     ports::EntityAccessService,
 };
-use lexical_client::{LexicalClient, parse_markdown::MarkdownTarget};
+use lexical_client::LexicalClient;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -68,12 +68,30 @@ impl<D: DocumentService, A: EntityAccessService> SkillReader for DocumentSkillRe
         })
     }
 
+    async fn descriptions(
+        &self,
+        document_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, String>, SkillError> {
+        let ids: Vec<String> = document_ids.iter().map(Uuid::to_string).collect();
+        let descriptions = self
+            .documents
+            .skill_descriptions(&ids)
+            .await
+            .map_err(|error| SkillError::ListFailed(error.into()))?;
+        Ok(descriptions
+            .into_iter()
+            .filter_map(|(id, description)| {
+                Some((Uuid::parse_str(&id).ok()?, description.as_str().to_owned()))
+            })
+            .collect())
+    }
+
     async fn markdown(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<String, SkillError> {
         self.lexical
-            .get_markdown(&receipt.entity().entity_id, MarkdownTarget::Internal)
+            .get_agent_markdown(&receipt.entity().entity_id)
             .await
             .map_err(SkillError::ReadFailed)
     }

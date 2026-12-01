@@ -18,12 +18,12 @@ use crate::{
         context::ApiContext,
         link::gmail::GMAIL_MAILBOX_SCOPE,
         oauth2::{
-            OAuthState,
+            LinkFailure, OAuthState,
             account_link::{
                 build_callback_redirect, build_return_redirect, cleanup_pending_link,
                 replace_identity_provider_grant,
             },
-            format_redirect_uri,
+            format_redirect_uri, link_failure_response,
             login::{self},
             provider_query_value,
         },
@@ -51,6 +51,32 @@ enum GoogleLinkOutcome {
     /// account cannot become an inbox. Nothing was attached, and the grant was
     /// revoked at Google unless an inbox already works on it.
     MailboxNotGranted,
+}
+
+/// Why a Google account-link callback that came back with a code did not
+/// link the inbox.
+#[derive(Debug)]
+enum GoogleLinkError {
+    /// The pending link is gone: it expired, or a newer connect released it
+    /// while this callback exchanged the code.
+    Released,
+    /// Anything else, with the status and message for a link without a return
+    /// URL.
+    Failed(StatusCode, String),
+}
+
+impl From<(StatusCode, String)> for GoogleLinkError {
+    fn from((status, message): (StatusCode, String)) -> Self {
+        Self::Failed(status, message)
+    }
+}
+
+/// A pending-link read or write that found no row.
+fn pending_link_missing(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<sqlx::Error>(),
+        Some(sqlx::Error::RowNotFound)
+    )
 }
 
 /// What to do with the grant behind a refused consent.
@@ -96,14 +122,20 @@ async fn link_user(
     identity_provider_id: &str,
     code: &str,
     link_id: &Uuid,
-) -> Result<GoogleLinkOutcome, (StatusCode, String)> {
+) -> Result<GoogleLinkOutcome, GoogleLinkError> {
     let in_progress =
         macro_db_client::in_progress_user_link::get_in_progress_user_link(&ctx.db, link_id)
             .await
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+            .map_err(|e| {
+                if pending_link_missing(&e) {
+                    GoogleLinkError::Released
+                } else {
+                    GoogleLinkError::Failed(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+                }
+            })?;
     let macro_user_id = in_progress.macro_user_id;
     if in_progress.email_provider != "GMAIL" {
-        return Err((
+        return Err(GoogleLinkError::Failed(
             StatusCode::BAD_REQUEST,
             "invalid Google linking attempt".into(),
         ));
@@ -135,7 +167,7 @@ async fn link_user(
         .map_err(|_| {
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("unable to normalize email {}", user_info.email),
+                "unable to normalize the Google account's email".to_owned(),
             )
         })?;
 
@@ -186,19 +218,18 @@ async fn link_user(
     // email belongs to an existing macro user, the link must therefore live on THAT user's FA
     // account — attaching it to the requester would capture the owner's sign-in. Only
     // mailboxes with no macro user of their own link under the requester.
-    let idp_link_owner =
-        match macro_db_client::user::get::get_macro_user_id_by_email(&ctx.db, &user_info_email)
+    let mailbox_account =
+        macro_db_client::user::get::get_macro_user_id_by_email(&ctx.db, &user_info_email)
             .await
-        {
-            Ok(Some(mailbox_owner_fa)) => mailbox_owner_fa.to_string(),
-            Ok(None) => macro_user_id.to_string(),
-            Err(e) => {
-                return Err((
+            .map_err(|e| {
+                (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     format!("unable to look up mailbox owner for linked email {e}"),
-                ));
-            }
-        };
+                )
+            })?;
+    let idp_link_owner = mailbox_account
+        .map(|mailbox_owner_fa| mailbox_owner_fa.to_string())
+        .unwrap_or_else(|| macro_user_id.to_string());
 
     // Attempt to create the FA IdP link. Three terminal cases:
     //   Ok                                  → fresh link created; data-source path downstream.
@@ -206,7 +237,10 @@ async fn link_user(
     //   Err(alreadyLinked, owned by other) → cross-account add; init promotes to graph edge.
     // The FA error doesn't distinguish self vs other in the typed variant, but it doesn't need
     // to — init re-derives ownership via macrodb's User table to pick its dispatch path.
-    match ctx
+    // Only a link this attempt created on the requester is released when the
+    // attempt ends without an inbox: an existing link may back a sign-in or a
+    // connected inbox.
+    let identity_link_created = match ctx
         .auth_client
         .link_user(LinkUserRequest {
             identity_provider_link: IdentityProviderLink {
@@ -219,7 +253,7 @@ async fn link_user(
         })
         .await
     {
-        Ok(()) => {}
+        Ok(()) => mailbox_account.is_none(),
         Err(FusionAuthClientError::IdentityProviderLinkAlreadyExists) => {
             // A plain `link_user` leaves the existing grant untouched. Reconnects
             // replace a stale token when Google returns a fresh one.
@@ -231,31 +265,49 @@ async fn link_user(
                 &token_response.refresh_token,
             )
             .await?;
+            false
         }
         Err(e) => {
-            return Err((
+            return Err(GoogleLinkError::Failed(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("unable to link user {e}"),
             ));
         }
-    }
+    };
 
     // Stash the linked identity and Google's actual grant (which may be a
     // subset of what was requested). /email/init applies these capabilities
     // atomically to the durable link and schedules any newly unlocked work.
-    macro_db_client::in_progress_user_link::set_linked_google_grant(
+    if let Err(e) = macro_db_client::in_progress_user_link::set_linked_google_grant(
         &ctx.db,
         link_id,
         &user_info_email,
         &granted_scopes,
+        identity_link_created,
     )
     .await
-    .map_err(|e| {
-        (
+    {
+        // Unrecorded, the link this attempt created would never be released.
+        if identity_link_created {
+            let _ = ctx
+                .auth_client
+                .unlink_user(&idp_link_owner, identity_provider_id, &user_info.sub)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(
+                        ?error,
+                        "unable to undo the identity link of an unrecorded attempt"
+                    );
+                });
+        }
+        if pending_link_missing(&e) {
+            return Err(GoogleLinkError::Released);
+        }
+        return Err(GoogleLinkError::Failed(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("unable to record linked Google grant on in_progress_user_link {e}"),
-        )
-    })?;
+        ));
+    }
 
     tracing::Span::current().record("outcome", "linked");
     Ok(GoogleLinkOutcome::Linked)
@@ -315,6 +367,45 @@ fn mailbox_not_granted_response(original_url: Option<&str>, link_id: &Uuid) -> R
     }
 }
 
+/// Sends a link that failed after Google's consent back to the app that
+/// started it, which explains it; the error body is for a link without a
+/// return URL.
+fn link_error_response(
+    original_url: Option<&str>,
+    link_id: &Uuid,
+    error: GoogleLinkError,
+) -> Response {
+    let failure = match &error {
+        GoogleLinkError::Released => {
+            tracing::warn!(link_id = %link_id, "pending Google link released while its callback ran");
+            LinkFailure::Lapsed
+        }
+        GoogleLinkError::Failed(_, message) => {
+            tracing::error!(error = %message, "unable to link user");
+            LinkFailure::Failed
+        }
+    };
+    if let Some(response) =
+        link_failure_response(original_url, link_id, LinkProvider::Google, failure)
+    {
+        return response;
+    }
+    let (status, message) = match error {
+        GoogleLinkError::Released => (
+            StatusCode::BAD_REQUEST,
+            "account link request expired; start it again".to_owned(),
+        ),
+        GoogleLinkError::Failed(status, message) => (status, message),
+    };
+    (
+        status,
+        Json(ErrorResponse {
+            message: message.into(),
+        }),
+    )
+        .into_response()
+}
+
 pub(in crate::api::oauth2) async fn handler(
     ctx: &ApiContext,
     cookies: Cookies,
@@ -330,16 +421,8 @@ pub(in crate::api::oauth2) async fn handler(
             cleanup_pending_link(ctx, link_id).await;
         }
 
-        let outcome = link_result.map_err(|(status_code, error)| {
-            tracing::error!(error=?error, "unable to link user");
-            (
-                status_code,
-                Json(ErrorResponse {
-                    message: error.into(),
-                }),
-            )
-                .into_response()
-        })?;
+        let outcome = link_result
+            .map_err(|error| link_error_response(state.original_url.as_deref(), link_id, error))?;
 
         if outcome == GoogleLinkOutcome::MailboxNotGranted {
             cleanup_pending_link(ctx, link_id).await;

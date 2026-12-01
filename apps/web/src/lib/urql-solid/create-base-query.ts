@@ -1,3 +1,6 @@
+import { useFlowTrace } from '@app/observability/flow';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { Telemetry } from '@macro-inc/observability';
 import {
   type Accessor,
   batch,
@@ -8,12 +11,14 @@ import {
   untrack,
 } from 'solid-js';
 import { createStore, produce, reconcile } from 'solid-js/store';
+import { crmSnapshotAuthorization } from './authorization';
 import { useOptionalUrqlClient } from './context';
 import type { ObserverClientOptions, UrqlObserverFactory } from './observer';
 import {
   containsReactiveStore,
   supportsStoreReconciliation,
 } from './reactive-selection';
+import { TRACE_PARENT_CONTEXT_KEY } from './trace-parent-exchange';
 
 /** Bridges a framework-neutral urql observer into one reactive Solid store. */
 export function createBaseQuery<
@@ -25,7 +30,20 @@ export function createBaseQuery<
   name: string
 ): Result {
   const providerClient = useOptionalUrqlClient();
-  const options = createMemo(getOptions);
+  // Requests sent while the enclosing view loads join its trace, unless the
+  // caller names its own parent; see traceParentExchange.
+  const flow = useFlowTrace();
+  const options = createMemo(() => {
+    const input = getOptions();
+    const next = crmSnapshotAuthorization().paused
+      ? { ...input, enabled: false }
+      : input;
+    if (!flow || next.context?.[TRACE_PARENT_CONTEXT_KEY]) return next;
+    return {
+      ...next,
+      context: { ...next.context, [TRACE_PARENT_CONTEXT_KEY]: flow },
+    };
+  });
 
   const client = createMemo(() => {
     const override = options().client;
@@ -88,7 +106,12 @@ export function createBaseQuery<
           }
         }
         previous = next;
-        setState(reconcile(reconciled));
+        const span = Telemetry.span('urql.reconcile', { sampling: 'perf' });
+        try {
+          setState(reconcile(reconciled));
+        } finally {
+          span.end();
+        }
       })
     );
   };
@@ -102,17 +125,23 @@ export function createBaseQuery<
 
   let firstOptionsRun = true;
   let currentClient = initialClient;
+  let generation = untrack(crmSnapshotAuthorization).epoch;
 
   createComputed(() => {
     const nextOptions = options();
     const nextClient = client();
+    const nextGeneration = crmSnapshotAuthorization().epoch;
     if (firstOptionsRun) {
       firstOptionsRun = false;
       return;
     }
 
     const current = untrack(observer);
-    if (nextClient !== currentClient) {
+    if (
+      nextClient !== currentClient ||
+      !cacheSessionGeneration.isCurrent(generation)
+    ) {
+      generation = nextGeneration;
       const replacement = untrack(() =>
         createObserver(nextClient, nextOptions)
       );

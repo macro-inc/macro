@@ -1,13 +1,6 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const [enabled, setEnabled] = createSignal(true);
-
-vi.mock(
-  '@app/features/block-spreadsheet/primitives/use-spreadsheet-access',
-  () => ({ useSpreadsheetAccess: () => enabled })
-);
 vi.mock('@queries/preview', () => ({
   useItemRawName: () => () => 'Renamed budget',
 }));
@@ -50,10 +43,7 @@ function mount(fileType: string) {
   ));
 }
 
-afterEach(() => {
-  cleanup();
-  setEnabled(true);
-});
+afterEach(cleanup);
 
 it.each(['xlsx', 'xlsm', 'csv'])(
   'previews an uploaded %s file as a workbook',
@@ -66,11 +56,7 @@ it.each(['xlsx', 'xlsm', 'csv'])(
   }
 );
 
-it('keeps the fallback for other files and while spreadsheets are off', () => {
+it('keeps the fallback for other files', () => {
   mount('zip');
-  expect(screen.getByText('No preview available')).toBeTruthy();
-  cleanup();
-  setEnabled(false);
-  mount('xlsx');
   expect(screen.getByText('No preview available')).toBeTruthy();
 });

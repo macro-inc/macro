@@ -19,6 +19,15 @@ export default defineConfig({
       name: 'composer-test-adapters',
       enforce: 'pre',
       resolveId(source, importer) {
+        if (
+          source === '@service-storage/graphql-contacts' ||
+          (importer?.endsWith('/queries/contacts/use-directory.ts') &&
+            [
+              '../auth/use-query-account',
+              '@service-storage/graphql-soup',
+            ].includes(source))
+        )
+          return `${directory}/contact-directory-fixture.ts`;
         if (importer?.endsWith('/mobile/MobileSearchResults.tsx')) {
           if (
             [
@@ -58,10 +67,8 @@ export default defineConfig({
         if (source === '@app/lib/analytics/posthog')
           return `${directory}/feature-flags-fixture.ts`;
         if (
-          (importer?.endsWith('/queries/soup/search.ts') &&
-            source === '@service-search/client') ||
-          (importer?.endsWith('/queries/soup/items.ts') &&
-            source === '@service-storage/client')
+          importer?.endsWith('/queries/soup/search.ts') &&
+          source === '@service-search/client'
         )
           return `${directory}/global-search-service-fixture.ts`;
 

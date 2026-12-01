@@ -6,7 +6,10 @@ import type { Accessor } from 'solid-js';
 import { createUniqueId, Show } from 'solid-js';
 import { FromInboxSelector } from '../components/from-inbox-selector';
 import { RecipientDropRow } from '../components/recipient-drop-row';
-import type { EmailInbox } from '../context/compose-capabilities';
+import type {
+  EmailInbox,
+  EmailRecipientSourceFactory,
+} from '../context/compose-capabilities';
 import type { EmailRecipient, RecipientFieldId } from '../core/email-recipient';
 import { getRecipientDisplayName } from '../core/email-recipient';
 import { fromInboxOptions } from '../core/email-sender';
@@ -19,6 +22,7 @@ type ReplyEnvelopeProps = {
   fields: ReturnType<typeof createReplyRecipientFields>;
   values: Accessor<EmailFormRecipients>;
   options: Accessor<EmailRecipient[]>;
+  createRecipientSource: EmailRecipientSourceFactory | undefined;
   inboxes: Accessor<EmailInbox[]>;
   activeInboxId: Accessor<string | undefined>;
   senderEmail: Accessor<string | undefined>;
@@ -101,6 +105,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             : setBccRef
       }
       options={props.options}
+      createSource={props.createRecipientSource}
       selfEmail={props.senderEmail()}
       selectedOptions={props.values()[field.field]}
       setSelectedOptions={(values) =>
@@ -115,6 +120,8 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
       }
       onChipDragEnd={handleChipDragEnd}
       hideMenuOnEscape
+      showChipAddresses
+      markAlreadyAdded
     />
   );
   return (
@@ -243,7 +250,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             <div class="text-sm min-w-16 pl-4">Subject</div>
             <input
               type="text"
-              class="flex-1 text-base bg-transparent outline-none border-0 px-3 py-1"
+              class="flex-1 text-ellipsis text-base bg-transparent outline-none border-0 px-3 py-1"
               value={props.subject()}
               onInput={(e) => {
                 props.onSubjectChange(e.currentTarget.value);
@@ -342,7 +349,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
         <div class="min-h-14 border-b border-edge-muted/70 flex flex-wrap items-center">
           <input
             type="text"
-            class="w-full bg-transparent outline-none border-0 text-[17px] leading-6 text-ink placeholder:text-ink-placeholder"
+            class="w-full text-ellipsis bg-transparent outline-none border-0 text-[17px] leading-6 text-ink placeholder:text-ink-placeholder"
             value={props.subject()}
             onInput={(e) => {
               props.onSubjectChange(e.currentTarget.value);

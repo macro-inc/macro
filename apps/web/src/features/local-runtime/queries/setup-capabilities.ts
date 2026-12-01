@@ -12,6 +12,8 @@ import {
 } from '@queries/agents/agents';
 import { agentModelsQueryOptions } from '@queries/agents/models';
 import { queryClient } from '@queries/client';
+import { patchHarness } from '@queries/harnesses/harnesses';
+import type { Accessor } from 'solid-js';
 import type { SetupCapabilities } from '../core/setup';
 
 /**
@@ -37,7 +39,7 @@ async function waitForRunning(
       resolveRunning(status);
     } else if (status.phase === 'error') {
       rejectRunning(
-        new Error(status.lastError ?? 'The local runtime stopped.')
+        new Error(status.lastError ?? 'This computer stopped running agents.')
       );
     }
   };
@@ -58,12 +60,17 @@ async function waitForRunning(
 }
 
 /** The production capabilities: the Tauri bridge and the agent queries. */
-export function useSetupCapabilities(): SetupCapabilities {
+export function useSetupCapabilities(
+  userId: Accessor<string | undefined>
+): SetupCapabilities {
   const createAgent = useCreateAgentMutation();
   return {
     detectAgents: macrodDetectAgents,
     startDaemon: macrodStart,
     waitForRunning,
+    allowPermissionBypass: async (harnessId) => {
+      await patchHarness({ harnessId, allowPermissionBypass: true });
+    },
     listAgents: async () =>
       (await fetchAgentsList()).map((agent) => ({
         botId: agent.bot.id,
@@ -75,7 +82,7 @@ export function useSetupCapabilities(): SetupCapabilities {
     // just came online, so always ask again.
     loadModels: async (harnessId) =>
       await queryClient.fetchQuery({
-        ...agentModelsQueryOptions({ harness: 'macrod', harnessId }),
+        ...agentModelsQueryOptions({ harness: 'macrod', harnessId }, userId()),
         staleTime: 0,
       }),
     createAgent: async (agent) => {

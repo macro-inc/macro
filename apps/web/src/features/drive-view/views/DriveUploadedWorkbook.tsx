@@ -1,6 +1,5 @@
 import { SpreadsheetSkeleton } from '@app/features/block-spreadsheet/components/SpreadsheetSkeleton';
 import { isUploadedWorkbook } from '@app/features/block-spreadsheet/core/uploaded-workbook';
-import { useSpreadsheetAccess } from '@app/features/block-spreadsheet/primitives/use-spreadsheet-access';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { useItemRawName } from '@queries/preview';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
@@ -11,19 +10,18 @@ const UploadedWorkbookFile = lazyNamed(
   'UploadedWorkbookFile'
 );
 
-/** Shows uploaded Excel and CSV files as a spreadsheet preview when spreadsheets are enabled. */
+/** Shows uploaded Excel and CSV files as a read-only spreadsheet preview. */
 export function DriveUploadedWorkbook(props: {
   documentMetadata: DocumentMetadata;
   fallback: JSX.Element;
 }) {
-  const enabled = useSpreadsheetAccess();
   const liveName = useItemRawName(() => ({
     id: props.documentMetadata.documentId,
     type: 'document',
   }));
   return (
     <Show
-      when={enabled() && isUploadedWorkbook(props.documentMetadata.fileType)}
+      when={isUploadedWorkbook(props.documentMetadata.fileType)}
       fallback={props.fallback}
     >
       <Suspense fallback={<SpreadsheetSkeleton />}>

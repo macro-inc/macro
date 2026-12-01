@@ -2,6 +2,7 @@ import {
   deserializeFacetSelection,
   normalizeFacetSelection,
 } from '@app/features/soup/filters/facets/selection';
+import type { FacetSelection } from '@app/features/soup/filters/facets/types';
 import {
   type CreateSearchParamsOptions,
   createSearchParamsCodec,
@@ -13,7 +14,7 @@ import { z } from 'zod';
 
 const searchSchema = z.object({
   scope: z.enum(['default', 'all', 'attachments']),
-  sort: z.enum(['updated_at', 'created_at', 'viewed_at']),
+  sort: z.enum(['updated_at', 'created_at', 'viewed_at', 'name']),
   facets: z.record(z.string(), z.array(z.string())),
   commentId: z.string(),
 });
@@ -68,3 +69,11 @@ export const driveSearch = {
 } satisfies CreateSearchParamsOptions<DriveSearchParams>;
 
 export const driveSearchCodec = createSearchParamsCodec(driveSearch);
+
+/** Route search that opens Drive filtered to `facets`, for links that name a filter. */
+export const driveFacetsSearchUpdate = (facets: FacetSelection) => ({
+  [driveSearch.namespace]: driveSearchCodec.serialize({
+    ...driveSearch.defaults,
+    facets,
+  }),
+});
