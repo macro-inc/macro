@@ -24,7 +24,6 @@ use macro_event_broker::{
 };
 use macro_event_topics::MacroTeamsTopic;
 use macro_user_id::user_id::MacroUserIdStr;
-use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -116,22 +115,6 @@ impl MacroEvent for TeamsMacroEventForDms {
 
     fn from_event(key: String, event: Event<Self::EventPayload>) -> Self {
         Self { key, event }
-    }
-}
-
-fn commit_logged(consumer: &TeammateDmsKafkaConsumer, message: &BorrowedMessage<'_>) {
-    match consumer.inner().commit_message(message, CommitMode::Async) {
-        Ok(()) => tracing::trace!(
-            partition = message.partition(),
-            offset = message.offset(),
-            "committed offset"
-        ),
-        Err(error) => tracing::error!(
-            error = ?error,
-            partition = message.partition(),
-            offset = message.offset(),
-            "failed to commit offset"
-        ),
     }
 }
 
@@ -273,7 +256,7 @@ where
                     ),
                 }
 
-                commit_logged(&consumer, kafka_message);
+                consumer.inner().mark_handled(kafka_message);
             }
         }
     }
