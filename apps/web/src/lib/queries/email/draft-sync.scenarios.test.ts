@@ -524,6 +524,30 @@ describe('sending', () => {
     expectQuiet();
   });
 
+  it('leaves no new draft when a save waiting behind a held one runs after the send', async () => {
+    // A busy local cache holds the composer's save before the draft queue,
+    // and the next edit's save waits behind it. Send goes out meanwhile, so
+    // both saves still waiting hold the sent text.
+    const composer = world.page.compose();
+    composer.type('Agenda');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+    const release = composer.holdSaves();
+    composer.type('Agenda for');
+    await world.advance(600);
+    composer.type('Agenda for Thursday');
+    await world.advance(600);
+    await world.settle(composer.send());
+    release();
+    await world.advance(30_000);
+
+    expect(sent()).toEqual(['Agenda for Thursday']);
+    expect(world.server.drafts()).toHaveLength(0);
+    expect(await localOf(draftId)).toBeUndefined();
+    expect(world.queue.entries).toHaveLength(0);
+    expectQuiet();
+  });
+
   it('drops a queued save once its draft has been sent', async () => {
     world.offline = true;
     world.server.state.fault = (request) =>

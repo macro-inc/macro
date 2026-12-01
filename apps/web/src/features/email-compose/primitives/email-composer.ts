@@ -1155,6 +1155,10 @@ export function createEmailComposer(props: EmailComposerOptions) {
         cleanupWatermark();
         setSentDraftId(currentDraftId());
         setCompleted(true);
+        // A save still queued behind one on the wire holds the sent text:
+        // after the reset it would make a new draft of it.
+        identityVersion += 1;
+        autosave.cancel();
         session.dispatch({ type: 'reset' });
         setDraftGeneration(0);
         afterSend(
