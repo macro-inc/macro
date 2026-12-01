@@ -591,6 +591,22 @@ it.each(['task', 'document'] as const)(
   }
 );
 
+it("leaves Companies and Contacts out of a document's title Add property for people who can't use CRM", async () => {
+  const [canUseCrm, setCanUseCrm] = createSignal(false);
+  mocks.canUseCrm = canUseCrm;
+  setup();
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+  expect(mocks.open.mock.lastCall?.[3]?.hiddenDefinitionIds).toEqual([
+    SYSTEM_PROPERTY_IDS.COMPANIES,
+    SYSTEM_PROPERTY_IDS.CONTACTS,
+  ]);
+
+  setCanUseCrm(true);
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+  expect(mocks.open.mock.lastCall?.[3]?.hiddenDefinitionIds).toEqual([]);
+});
+
 it('updates task title chips in place when the properties emit new objects', async () => {
   mocks.kind = 'task';
   setup(taskProperties);

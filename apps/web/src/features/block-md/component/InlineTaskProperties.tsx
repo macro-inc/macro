@@ -235,6 +235,9 @@ export function InlineTaskProperties() {
           onPropertyAddFailed={clearPendingPin}
           onPropertyDeleted={refetch}
           saveHandler={saveHandler}
+          selectorHiddenDefinitionIds={() => [
+            ...crmRecordRows.hiddenDefinitionIds(),
+          ]}
         >
           <InlineFetchedEntityTagsPill
             entityId={blockId}
