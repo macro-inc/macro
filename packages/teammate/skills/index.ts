@@ -4,5 +4,8 @@
  * edit. Each lives in `skills/<name>/` with its guidance and replay tests.
  */
 import type { Skill } from '../behavior/capabilities/skills/skill.ts';
+import { logIn } from './log-in/skill.ts';
+import { readCode } from './read-code/skill.ts';
+import { signUp } from './sign-up/skill.ts';
 
-export const packageSkills: readonly Skill[] = [];
+export const packageSkills: readonly Skill[] = [readCode, signUp, logIn];
