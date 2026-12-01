@@ -748,10 +748,16 @@ async fn a_stale_company_writer_replays_instead_of_taking_a_new_holder_of_its_do
     .await
     .unwrap();
 
-    let (stale, _) = tokio::join!(
+    // A writer that fails before reserving must not hang the barrier: at the
+    // deadline the writer and the held transaction are dropped, naming the
+    // stage.
+    let stage = std::sync::Mutex::new("waiting for the reservation");
+    let joined = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        tokio::join!(
         imports.create_company(&owner, "Imported Co", Some("imported.example.com"), request),
         async {
             let record: Uuid = reserved.recv().await.unwrap().payload().parse().unwrap();
+            *stage.lock().unwrap() = "making the record as the other writer";
             // Meanwhile writer A made the company, then the user deleted it
             // and gave its domain to another company.
             sqlx::query!(
@@ -780,8 +786,14 @@ async fn a_stale_company_writer_replays_instead_of_taking_a_new_holder_of_its_do
             .await
             .unwrap();
             held.commit().await.unwrap();
+            *stage.lock().unwrap() = "waiting for the writer to finish";
         }
-    );
+        )
+    })
+    .await;
+    let Ok((stale, _)) = joined else {
+        panic!("the barrier timed out {}", stage.lock().unwrap());
+    };
 
     // The request's company is gone; the domain's new holder is not it.
     assert_eq!(stale.unwrap(), Imported::Unavailable);
@@ -820,10 +832,16 @@ async fn a_stale_contact_writer_replays_a_contact_moved_from_its_deleted_company
     .await
     .unwrap();
 
-    let (stale, made) = tokio::join!(
+    // A writer that fails before reserving must not hang the barrier: at the
+    // deadline the writer and the held transaction are dropped, naming the
+    // stage.
+    let stage = std::sync::Mutex::new("waiting for the reservation");
+    let joined = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        tokio::join!(
         imports.create_contact(&owner, "Pat Doe", &[], Some(origin), request),
         async {
             let record: Uuid = reserved.recv().await.unwrap().payload().parse().unwrap();
+            *stage.lock().unwrap() = "making the record as the other writer";
             // Meanwhile writer A made the contact under Origin; the user then
             // moved it to Globex and deleted Origin.
             sqlx::query!(
@@ -847,9 +865,15 @@ async fn a_stale_contact_writer_replays_a_contact_moved_from_its_deleted_company
                 .await
                 .unwrap();
             held.commit().await.unwrap();
+            *stage.lock().unwrap() = "waiting for the writer to finish";
             record
         }
-    );
+        )
+    })
+    .await;
+    let Ok((stale, made)) = joined else {
+        panic!("the barrier timed out {}", stage.lock().unwrap());
+    };
 
     assert_eq!(stale.unwrap(), Imported::Replayed(made));
     let contacts =
