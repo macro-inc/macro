@@ -79,11 +79,11 @@ async fn thread_redirect_requires_independent_inbox_access(
         assert_eq!(fetched.row.db_id, source());
         assert!(fetched.messages.is_empty());
     }
-    assert_eq!(
+    assert!(
         EmailPgRepo::new(pool)
-            .redirected_thread_id(source(), &[])
-            .await?,
-        None
+            .redirected_thread_ids(&[source()], &[])
+            .await?
+            .is_empty()
     );
     Ok(())
 }

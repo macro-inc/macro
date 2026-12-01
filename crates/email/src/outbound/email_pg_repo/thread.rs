@@ -1,6 +1,7 @@
 use crate::domain::models::{
     EmailPreview, EmailThreadDraftState, EmailThreadMailCacheFacts, EmailThreadMailPreviews,
-    EmailThreadMailProjection, EmailThreadMetadata, MessageRow, ThreadRow,
+    EmailThreadMailProjection, EmailThreadMetadata, MessageRow, ReplyParent, ThreadMessagePage,
+    ThreadRow,
 };
 use sqlx::{PgPool, types::Json};
 use uuid::Uuid;
@@ -29,6 +30,33 @@ pub(super) async fn thread_by_id(
     .await?;
 
     Ok(row.map(ThreadRow::from))
+}
+
+#[tracing::instrument(err, skip_all, fields(threads = thread_ids.len()))]
+pub(super) async fn threads_by_ids(
+    pool: &PgPool,
+    thread_ids: &[Uuid],
+) -> Result<Vec<ThreadRow>, sqlx::Error> {
+    if thread_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<DbThreadRow> = sqlx::query_as!(
+        DbThreadRow,
+        r#"
+        SELECT t.id, t.provider_id, t.link_id, t.inbox_visible, t.is_read,
+               t.has_received_mail,
+               t.latest_inbound_message_ts, t.latest_outbound_message_ts,
+               t.latest_non_spam_message_ts, t.created_at, t.updated_at,
+               t.project_id
+        FROM email_threads t
+        WHERE t.id = ANY($1)
+        "#,
+        thread_ids,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows.into_iter().map(ThreadRow::from).collect())
 }
 
 #[tracing::instrument(err, skip(pool, thread_ids))]
@@ -234,27 +262,84 @@ pub(super) async fn messages_by_thread_id_paginated(
     offset: i64,
     limit: i64,
 ) -> Result<Vec<MessageRow>, sqlx::Error> {
+    messages_by_thread_pages(
+        pool,
+        &[ThreadMessagePage {
+            thread_id,
+            offset,
+            limit,
+        }],
+    )
+    .await
+}
+
+/// Fetch one page of messages from each thread, newest first within a thread.
+/// Each page reads only its own thread's messages, so the rows read follow the
+/// pages asked for. A thread may appear once per call.
+#[tracing::instrument(err, skip_all, fields(pages = pages.len()))]
+pub(super) async fn messages_by_thread_pages(
+    pool: &PgPool,
+    pages: &[ThreadMessagePage],
+) -> Result<Vec<MessageRow>, sqlx::Error> {
+    if pages.is_empty() {
+        return Ok(Vec::new());
+    }
+    debug_assert!(
+        pages
+            .iter()
+            .map(|page| page.thread_id)
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            == pages.len(),
+        "a thread may appear once per call"
+    );
+    let thread_ids: Vec<Uuid> = pages.iter().map(|page| page.thread_id).collect();
+    let offsets: Vec<i64> = pages.iter().map(|page| page.offset).collect();
+    let limits: Vec<i64> = pages.iter().map(|page| page.limit).collect();
+
+    // Each page sorts its thread's messages, so a call costs what its threads hold.
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *tx)
+        .await?;
     let rows = sqlx::query_as!(
         DbMessageRow,
         r#"
         SELECT
-            draft_generation, id, provider_id, thread_id, provider_thread_id, replying_to_id,
-            global_id, link_id, provider_history_id, internal_date_ts, snippet,
-            size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
-            is_sent, is_draft, body_text, body_html_sanitized, body_macro,
-            headers_jsonb, created_at, updated_at
-        FROM email_messages
-        WHERE thread_id = $1
-          AND NOT COALESCE((mailbox_state->>'provider_missing')::boolean, false)
-        ORDER BY COALESCE(internal_date_ts, sent_at, created_at) DESC, id DESC
-        LIMIT $2 OFFSET $3
+            m.draft_generation AS "draft_generation!", m.id AS "id!",
+            m.provider_id, m.thread_id AS "thread_id!", m.provider_thread_id,
+            m.replying_to_id, m.global_id, m.link_id AS "link_id!",
+            m.provider_history_id, m.internal_date_ts, m.snippet,
+            m.size_estimate, m.subject, m.sent_at,
+            m.has_attachments AS "has_attachments!", m.is_read AS "is_read!",
+            m.is_starred AS "is_starred!", m.is_sent AS "is_sent!",
+            m.is_draft AS "is_draft!", m.body_text, m.body_html_sanitized,
+            m.body_macro, m.headers_jsonb, m.created_at AS "created_at!",
+            m.updated_at AS "updated_at!"
+        FROM UNNEST($1::uuid[], $2::bigint[], $3::bigint[])
+            WITH ORDINALITY AS page(thread_id, page_offset, page_limit, position)
+        CROSS JOIN LATERAL (
+            SELECT
+                draft_generation, id, provider_id, thread_id, provider_thread_id, replying_to_id,
+                global_id, link_id, provider_history_id, internal_date_ts, snippet,
+                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
+                is_sent, is_draft, body_text, body_html_sanitized, body_macro,
+                headers_jsonb, created_at, updated_at
+            FROM email_messages
+            WHERE thread_id = page.thread_id
+              AND NOT COALESCE((mailbox_state->>'provider_missing')::boolean, false)
+            ORDER BY COALESCE(internal_date_ts, sent_at, created_at) DESC, id DESC
+            LIMIT page.page_limit OFFSET page.page_offset
+        ) m
+        ORDER BY page.position, COALESCE(m.internal_date_ts, m.sent_at, m.created_at) DESC, m.id DESC
         "#,
-        thread_id,
-        limit,
-        offset,
+        &thread_ids,
+        &offsets,
+        &limits,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     Ok(rows.into_iter().map(MessageRow::from).collect())
 }
@@ -307,14 +392,21 @@ pub(super) async fn latest_content_message_rows(
 }
 
 /// Find macro drafts that reply to any of the given messages but live in a
-/// different thread within one of the accessible inboxes. This includes replies
-/// from a shared conversation and replies moved by switching the sender.
+/// different thread, within one of the accessible inboxes. This includes
+/// replies from a shared conversation and replies moved by switching the
+/// sender. Each parent excludes replies in the thread it was read from.
+#[tracing::instrument(err, skip_all, fields(parents = parents.len(), inboxes = link_ids.len()))]
 pub(super) async fn cross_inbox_reply_drafts(
     pool: &PgPool,
-    replying_to_ids: &[Uuid],
+    parents: &[ReplyParent],
     link_ids: &[Uuid],
-    exclude_thread_id: Uuid,
 ) -> Result<Vec<MessageRow>, sqlx::Error> {
+    if parents.is_empty() || link_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let parent_ids: Vec<Uuid> = parents.iter().map(|parent| parent.message_id).collect();
+    let parent_thread_ids: Vec<Uuid> = parents.iter().map(|parent| parent.thread_id).collect();
+
     let mut tx = pool.begin().await?;
     sqlx::query!("SET LOCAL statement_timeout = '15s'")
         .execute(&mut *tx)
@@ -329,7 +421,10 @@ pub(super) async fn cross_inbox_reply_drafts(
         r#"
         SELECT m.*
         FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS links(id)) inbox
-        CROSS JOIN (SELECT DISTINCT id FROM unnest($1::uuid[]) AS messages(id)) parent
+        CROSS JOIN (
+            SELECT DISTINCT id, thread_id
+            FROM unnest($1::uuid[], $3::uuid[]) AS parents(id, thread_id)
+        ) parent
         CROSS JOIN LATERAL (
             SELECT
                 draft_generation, m.id, provider_id, thread_id, provider_thread_id, replying_to_id,
@@ -340,7 +435,7 @@ pub(super) async fn cross_inbox_reply_drafts(
             FROM email_messages m
             WHERE m.link_id = inbox.id
               AND m.replying_to_id = parent.id
-              AND m.thread_id <> $3
+              AND m.thread_id <> parent.thread_id
               AND m.is_draft
               AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
             OFFSET 0
@@ -351,9 +446,9 @@ pub(super) async fn cross_inbox_reply_drafts(
             OFFSET 0
         )
         "#,
-        replying_to_ids,
+        &parent_ids,
         link_ids,
-        exclude_thread_id,
+        &parent_thread_ids,
     )
     .fetch_all(&mut *tx)
     .await?;

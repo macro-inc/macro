@@ -4,11 +4,11 @@ use crate::domain::models::{
     EmailInboxDetails, EmailThreadMailProjection, EmailThreadMetadata, EmailThreadPreview,
     EnrichedEmailThreadPreview, GetEmailsRequest, Label, Link, LinkLabel, Message,
     MessageAttachment, MessageLabel, MessageRow, MessageTimestamps, ParsedAddresses, ParsedMessage,
-    ParsedThread, PreviewCursorQuery, RecipientType, ResolvedDraftInput, ResolvedSendingInbox,
-    SavedUserDraft, SenderPolicy, SendingInboxRequest, SetThreadsArchivedResult, SettledDraftIds,
-    SimpleMessage, SimpleMessageInfo, SourcedAttachment, StagedLabelChange, Thread, ThreadRow,
-    UpdateThreadLabelsResult, UpsertEmailFilterInput, UpsertedContacts, UserEmailLink,
-    UserProvider,
+    ParsedThread, PreviewCursorQuery, RecipientType, ReplyParent, ResolvedDraftInput,
+    ResolvedSendingInbox, SavedUserDraft, SenderPolicy, SendingInboxRequest,
+    SetThreadsArchivedResult, SettledDraftIds, SimpleMessage, SimpleMessageInfo, SourcedAttachment,
+    StagedLabelChange, Thread, ThreadMessagePage, ThreadRow, UpdateThreadLabelsResult,
+    UpsertEmailFilterInput, UpsertedContacts, UserEmailLink, UserProvider,
 };
 use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -233,6 +233,12 @@ pub trait EmailRepo: Send + Sync + 'static {
         thread_id: Uuid,
     ) -> impl Future<Output = Result<Option<ThreadRow>, Self::Err>> + Send;
 
+    /// Fetch the threads that exist among `thread_ids` (without messages).
+    fn threads_by_ids(
+        &self,
+        thread_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<ThreadRow>, Self::Err>> + Send;
+
     /// Fetch canonical metadata for a batch of thread IDs.
     fn thread_metadata_by_ids(
         &self,
@@ -254,20 +260,28 @@ pub trait EmailRepo: Send + Sync + 'static {
         limit: i64,
     ) -> impl Future<Output = Result<Vec<MessageRow>, Self::Err>> + Send;
 
+    /// Fetch one page of messages from each thread in one query, in page order
+    /// and newest first within a page, as
+    /// [`Self::messages_by_thread_id_paginated`] orders one. A thread may
+    /// appear once per call.
+    fn messages_by_thread_pages(
+        &self,
+        pages: &[ThreadMessagePage],
+    ) -> impl Future<Output = Result<Vec<MessageRow>, Self::Err>> + Send;
+
     /// Fetch the newest non-draft content message for each requested thread.
     fn latest_content_message_rows(
         &self,
         thread_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<MessageRow>, Self::Err>> + Send;
 
-    /// Find macro reply drafts (across the given inboxes) that reply to any of
-    /// `replying_to_ids` but live in a thread other than `exclude_thread_id` —
-    /// i.e. a reply moved to another inbox by switching the sender.
+    /// Find macro reply drafts (across the given inboxes) that reply to one of
+    /// `parents` but live in a thread other than the one that parent was read
+    /// from — i.e. a reply moved to another inbox by switching the sender.
     fn cross_inbox_reply_drafts(
         &self,
-        replying_to_ids: &[Uuid],
+        parents: &[ReplyParent],
         link_ids: &[Uuid],
-        exclude_thread_id: Uuid,
     ) -> impl Future<Output = Result<Vec<MessageRow>, Self::Err>> + Send;
 
     /// Fetch sender contact info for a set of message IDs, keyed by message ID.
@@ -359,13 +373,15 @@ pub trait EmailRepo: Send + Sync + 'static {
         link_ids: &[Uuid],
     ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
 
-    /// Resolve an empty server thread to its same-inbox canonical conversation.
-    /// Both identities must belong to an inbox in the caller's accessible set.
-    fn redirected_thread_id(
+    /// Resolve empty server threads to their same-inbox canonical
+    /// conversations, keyed by the asked thread; a thread that does not
+    /// redirect is absent. Both identities must belong to an inbox in the
+    /// caller's accessible set.
+    fn redirected_thread_ids(
         &self,
-        thread_id: Uuid,
+        thread_ids: &[Uuid],
         link_ids: &[Uuid],
-    ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, Self::Err>> + Send;
 
     /// Find an existing draft that replies to the given message ID.
     fn get_draft_replying_to(
@@ -674,13 +690,32 @@ pub trait EmailContentService: Send + Sync + 'static {
         limit: i64,
     ) -> impl Future<Output = Result<Option<Vec<ParsedMessage>>, EmailErr>> + Send;
 
-    /// Fetch one page of fully hydrated messages for an authorized thread.
-    fn get_messages_full(
+    /// Fetch a page of parsed messages for each authorized thread, in one set
+    /// of queries for all of them. Results follow `pages`; a thread that does
+    /// not exist is `None`.
+    fn get_message_pages_parsed(
         &self,
-        receipt: EntityAccessReceipt<ViewAccessLevel>,
-        offset: i64,
-        limit: i64,
-    ) -> impl Future<Output = Result<Option<Vec<Message>>, EmailErr>> + Send;
+        pages: Vec<MessagePageRequest>,
+    ) -> impl Future<Output = Result<Vec<Option<Vec<ParsedMessage>>>, EmailErr>> + Send;
+
+    /// Fetch a page of fully hydrated messages for each authorized thread, in
+    /// one set of queries for all of them. Results follow `pages`; a thread
+    /// that does not exist is `None`.
+    fn get_message_pages_full(
+        &self,
+        pages: Vec<MessagePageRequest>,
+    ) -> impl Future<Output = Result<Vec<Option<Vec<Message>>>, EmailErr>> + Send;
+}
+
+/// One page of an authorized thread's messages, newest first.
+#[derive(Debug, Clone)]
+pub struct MessagePageRequest {
+    /// The caller's view access to the thread.
+    pub receipt: EntityAccessReceipt<ViewAccessLevel>,
+    /// Messages to skip from the newest.
+    pub offset: i64,
+    /// Messages to return at most.
+    pub limit: i64,
 }
 
 /// Newtype adapter that restricts a full `EmailService` to read-only preview access.
@@ -1596,12 +1631,17 @@ impl EmailContentService for NoOpEmailService {
         Err(no_op_email_err())
     }
 
-    async fn get_messages_full(
+    async fn get_message_pages_parsed(
         &self,
-        _receipt: EntityAccessReceipt<ViewAccessLevel>,
-        _offset: i64,
-        _limit: i64,
-    ) -> Result<Option<Vec<Message>>, EmailErr> {
+        _pages: Vec<MessagePageRequest>,
+    ) -> Result<Vec<Option<Vec<ParsedMessage>>>, EmailErr> {
+        Err(no_op_email_err())
+    }
+
+    async fn get_message_pages_full(
+        &self,
+        _pages: Vec<MessagePageRequest>,
+    ) -> Result<Vec<Option<Vec<Message>>>, EmailErr> {
         Err(no_op_email_err())
     }
 }

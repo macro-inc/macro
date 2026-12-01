@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.*\n        FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS links(id)) inbox\n        CROSS JOIN (SELECT DISTINCT id FROM unnest($1::uuid[]) AS messages(id)) parent\n        CROSS JOIN LATERAL (\n            SELECT\n                draft_generation, m.id, provider_id, thread_id, provider_thread_id, replying_to_id,\n                global_id, link_id, provider_history_id, internal_date_ts, snippet,\n                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,\n                is_sent, is_draft, body_text, body_html_sanitized, body_macro,\n                headers_jsonb, created_at, updated_at\n            FROM email_messages m\n            WHERE m.link_id = inbox.id\n              AND m.replying_to_id = parent.id\n              AND m.thread_id <> $3\n              AND m.is_draft\n              AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)\n            OFFSET 0\n        ) m\n        WHERE m.provider_id IS NULL OR EXISTS (\n            SELECT 1 FROM email_mailbox_drafts d\n            WHERE d.message_id = m.id AND NOT d.delete_requested\n            OFFSET 0\n        )\n        ",
+  "query": "\n        SELECT\n            m.draft_generation AS \"draft_generation!\", m.id AS \"id!\",\n            m.provider_id, m.thread_id AS \"thread_id!\", m.provider_thread_id,\n            m.replying_to_id, m.global_id, m.link_id AS \"link_id!\",\n            m.provider_history_id, m.internal_date_ts, m.snippet,\n            m.size_estimate, m.subject, m.sent_at,\n            m.has_attachments AS \"has_attachments!\", m.is_read AS \"is_read!\",\n            m.is_starred AS \"is_starred!\", m.is_sent AS \"is_sent!\",\n            m.is_draft AS \"is_draft!\", m.body_text, m.body_html_sanitized,\n            m.body_macro, m.headers_jsonb, m.created_at AS \"created_at!\",\n            m.updated_at AS \"updated_at!\"\n        FROM UNNEST($1::uuid[], $2::bigint[], $3::bigint[])\n            WITH ORDINALITY AS page(thread_id, page_offset, page_limit, position)\n        CROSS JOIN LATERAL (\n            SELECT\n                draft_generation, id, provider_id, thread_id, provider_thread_id, replying_to_id,\n                global_id, link_id, provider_history_id, internal_date_ts, snippet,\n                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,\n                is_sent, is_draft, body_text, body_html_sanitized, body_macro,\n                headers_jsonb, created_at, updated_at\n            FROM email_messages\n            WHERE thread_id = page.thread_id\n              AND NOT COALESCE((mailbox_state->>'provider_missing')::boolean, false)\n            ORDER BY COALESCE(internal_date_ts, sent_at, created_at) DESC, id DESC\n            LIMIT page.page_limit OFFSET page.page_offset\n        ) m\n        ORDER BY page.position, COALESCE(m.internal_date_ts, m.sent_at, m.created_at) DESC, m.id DESC\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "draft_generation",
+        "name": "draft_generation!",
         "type_info": "Int4"
       },
       {
         "ordinal": 1,
-        "name": "id",
+        "name": "id!",
         "type_info": "Uuid"
       },
       {
@@ -20,7 +20,7 @@
       },
       {
         "ordinal": 3,
-        "name": "thread_id",
+        "name": "thread_id!",
         "type_info": "Uuid"
       },
       {
@@ -40,7 +40,7 @@
       },
       {
         "ordinal": 7,
-        "name": "link_id",
+        "name": "link_id!",
         "type_info": "Uuid"
       },
       {
@@ -75,27 +75,27 @@
       },
       {
         "ordinal": 14,
-        "name": "has_attachments",
+        "name": "has_attachments!",
         "type_info": "Bool"
       },
       {
         "ordinal": 15,
-        "name": "is_read",
+        "name": "is_read!",
         "type_info": "Bool"
       },
       {
         "ordinal": 16,
-        "name": "is_starred",
+        "name": "is_starred!",
         "type_info": "Bool"
       },
       {
         "ordinal": 17,
-        "name": "is_sent",
+        "name": "is_sent!",
         "type_info": "Bool"
       },
       {
         "ordinal": 18,
-        "name": "is_draft",
+        "name": "is_draft!",
         "type_info": "Bool"
       },
       {
@@ -120,20 +120,20 @@
       },
       {
         "ordinal": 23,
-        "name": "created_at",
+        "name": "created_at!",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 24,
-        "name": "updated_at",
+        "name": "updated_at!",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
         "UuidArray",
-        "UuidArray",
-        "Uuid"
+        "Int8Array",
+        "Int8Array"
       ]
     },
     "nullable": [
@@ -164,5 +164,5 @@
       false
     ]
   },
-  "hash": "f858fc4256c8b864a974bdbbfc20156d5e87a350964e92c9330cea73e08415eb"
+  "hash": "e96a8541f367c8766bd9700d2e9e4236ba5b60cf6b0e80a6be2922e464292e6e"
 }

@@ -50,4 +50,4 @@ pub use preview::{
     PreviewCursorPage, PreviewCursorQuery, PreviewView, PreviewViewStandardLabel,
 };
 pub use sender_policy::SenderPolicy;
-pub use thread::{EmailThreadMetadata, Thread, ThreadRow};
+pub use thread::{EmailThreadMetadata, ReplyParent, Thread, ThreadMessagePage, ThreadRow};

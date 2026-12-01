@@ -337,15 +337,28 @@ impl EmailContentService for RecordingContentService {
         Ok(Some(Vec::new()))
     }
 
-    async fn get_messages_full(
+    async fn get_message_pages_parsed(
         &self,
-        _receipt: EntityAccessReceipt<ViewAccessLevel>,
-        offset: i64,
-        limit: i64,
-    ) -> Result<Option<Vec<Message>>, EmailErr> {
+        pages: Vec<MessagePageRequest>,
+    ) -> Result<Vec<Option<Vec<ParsedMessage>>>, EmailErr> {
+        self.page_calls.fetch_add(1, Ordering::SeqCst);
+        self.pagination
+            .lock()
+            .unwrap()
+            .extend(pages.iter().map(|page| (page.offset, page.limit)));
+        Ok(pages.iter().map(|_| Some(Vec::new())).collect())
+    }
+
+    async fn get_message_pages_full(
+        &self,
+        pages: Vec<MessagePageRequest>,
+    ) -> Result<Vec<Option<Vec<Message>>>, EmailErr> {
         self.page_full_calls.fetch_add(1, Ordering::SeqCst);
-        self.pagination.lock().unwrap().push((offset, limit));
-        Ok(Some(Vec::new()))
+        self.pagination
+            .lock()
+            .unwrap()
+            .extend(pages.iter().map(|page| (page.offset, page.limit)));
+        Ok(pages.iter().map(|_| Some(Vec::new())).collect())
     }
 }
 
@@ -779,6 +792,34 @@ async fn paginated_keys_forward_offset_and_limit_to_the_email_domain() {
         loaded.get(&requested),
         Some(EmailContentLoad::Found(messages)) if messages.is_empty()
     ));
+}
+
+#[tokio::test]
+async fn a_batch_of_pages_loads_in_one_email_domain_call() {
+    let content = Arc::new(RecordingContentService::default());
+    let reader = EmailServiceEmailContentReader::new(
+        content.clone(),
+        Arc::new(TestAccessService {
+            allow: true,
+            ..Default::default()
+        }),
+        None,
+    );
+    let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
+    let keys: Vec<_> = (1..=50)
+        .map(|index| EmailContentKey::page_full(Uuid::from_u128(index), 0, 20))
+        .collect();
+
+    let loaded = reader.get_email_content(&user_id, keys.clone()).await;
+
+    assert_eq!(content.page_full_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(content.pagination.lock().unwrap().len(), 50);
+    for key in keys {
+        assert!(matches!(
+            loaded.get(&key),
+            Some(EmailContentLoad::Found(messages)) if messages.is_empty()
+        ));
+    }
 }
 
 #[tokio::test]

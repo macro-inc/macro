@@ -4,9 +4,9 @@ use crate::domain::{
         Attachment, AttachmentDraft, AttachmentForwarded, Contact, ContactInfo, DraftDeletion,
         EmailErr, EmailFilter, EmailInboxDetails, EmailThreadMailProjection, EmailThreadMetadata,
         EmailThreadPreview, Label, Link, LinkLabel, MessageAttachment, MessageLabel, MessageRow,
-        MessageTimestamps, ParsedAddresses, PreviewCursorQuery, ResolvedDraftInput,
-        SettledDraftIds, SimpleMessage, SimpleMessageInfo, StagedLabelChange, ThreadRow,
-        UpsertEmailFilterInput, UpsertedContacts, UserProvider,
+        MessageTimestamps, ParsedAddresses, PreviewCursorQuery, ReplyParent, ResolvedDraftInput,
+        SettledDraftIds, SimpleMessage, SimpleMessageInfo, StagedLabelChange, ThreadMessagePage,
+        ThreadRow, UpsertEmailFilterInput, UpsertedContacts, UserProvider,
     },
     ports::{
         DraftAttachmentRepo, EmailRepo, EmailUserRepo, LinkEmailSettings, RecipientsByMessageId,
@@ -193,12 +193,17 @@ impl EmailUserRepo for EmailPgRepo {
 }
 
 impl EmailRepo for EmailPgRepo {
-    async fn redirected_thread_id(
+    async fn redirected_thread_ids(
         &self,
-        thread_id: Uuid,
+        thread_ids: &[Uuid],
         link_ids: &[Uuid],
-    ) -> Result<Option<Uuid>, Self::Err> {
-        client_id_mapping::redirected_thread_id(&self.pool, thread_id, link_ids).await
+    ) -> Result<HashMap<Uuid, Uuid>, Self::Err> {
+        Ok(
+            client_id_mapping::redirected_thread_ids(&self.pool, thread_ids, link_ids)
+                .await?
+                .into_iter()
+                .collect(),
+        )
     }
 
     async fn commit_sender_policy(
@@ -346,6 +351,10 @@ impl EmailRepo for EmailPgRepo {
         thread::thread_by_id(&self.pool, thread_id).await
     }
 
+    async fn threads_by_ids(&self, thread_ids: &[Uuid]) -> Result<Vec<ThreadRow>, Self::Err> {
+        thread::threads_by_ids(&self.pool, thread_ids).await
+    }
+
     async fn thread_metadata_by_ids(
         &self,
         thread_ids: &[Uuid],
@@ -370,6 +379,13 @@ impl EmailRepo for EmailPgRepo {
         thread::messages_by_thread_id_paginated(&self.pool, thread_id, offset, limit).await
     }
 
+    async fn messages_by_thread_pages(
+        &self,
+        pages: &[ThreadMessagePage],
+    ) -> Result<Vec<MessageRow>, Self::Err> {
+        thread::messages_by_thread_pages(&self.pool, pages).await
+    }
+
     async fn latest_content_message_rows(
         &self,
         thread_ids: &[Uuid],
@@ -379,12 +395,10 @@ impl EmailRepo for EmailPgRepo {
 
     async fn cross_inbox_reply_drafts(
         &self,
-        replying_to_ids: &[Uuid],
+        parents: &[ReplyParent],
         link_ids: &[Uuid],
-        exclude_thread_id: Uuid,
     ) -> Result<Vec<MessageRow>, Self::Err> {
-        thread::cross_inbox_reply_drafts(&self.pool, replying_to_ids, link_ids, exclude_thread_id)
-            .await
+        thread::cross_inbox_reply_drafts(&self.pool, parents, link_ids).await
     }
 
     async fn senders_by_message_ids(

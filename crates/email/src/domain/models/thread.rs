@@ -60,3 +60,24 @@ pub struct Thread {
     /// Paginated messages in the thread.
     pub messages: Vec<Message>,
 }
+
+/// One page of a thread's messages, newest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThreadMessagePage {
+    /// Database ID of the thread.
+    pub thread_id: uuid::Uuid,
+    /// Messages to skip from the newest.
+    pub offset: i64,
+    /// Messages to return at most.
+    pub limit: i64,
+}
+
+/// A parent message whose replies may live in another thread: the message
+/// and the thread it was read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReplyParent {
+    /// Database ID of the message replied to.
+    pub message_id: uuid::Uuid,
+    /// The thread the message was read from; replies in it are not cross-inbox.
+    pub thread_id: uuid::Uuid,
+}

@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::models::ReplyParent;
 use crate::domain::models::{
     ContactInfo, CreateDraftInput, ParsedAddresses, RecipientType, ResolvedDraftInput, ThreadRow,
     UpsertedContacts, UpsertedRecipient,
@@ -320,7 +321,13 @@ async fn test_cross_inbox_reply_drafts(pool: Pool<Postgres>) -> anyhow::Result<(
     // The reply draft moved to the alt inbox is found, but the same-thread draft
     // (ee000002 in thread1) is excluded.
     let found = repo
-        .cross_inbox_reply_drafts(&[msg1], &[own_link, alt_link], thread1)
+        .cross_inbox_reply_drafts(
+            &[ReplyParent {
+                message_id: msg1,
+                thread_id: thread1,
+            }],
+            &[own_link, alt_link],
+        )
         .await?;
     assert_eq!(
         found.len(),
@@ -332,7 +339,13 @@ async fn test_cross_inbox_reply_drafts(pool: Pool<Postgres>) -> anyhow::Result<(
 
     // Without the alt inbox in scope, nothing is returned (same-thread draft excluded).
     let none = repo
-        .cross_inbox_reply_drafts(&[msg1], &[own_link], thread1)
+        .cross_inbox_reply_drafts(
+            &[ReplyParent {
+                message_id: msg1,
+                thread_id: thread1,
+            }],
+            &[own_link],
+        )
         .await?;
     assert!(
         none.is_empty(),
@@ -347,9 +360,15 @@ async fn test_cross_inbox_reply_drafts(pool: Pool<Postgres>) -> anyhow::Result<(
     .await?;
 
     assert!(
-        repo.cross_inbox_reply_drafts(&[msg1], &[own_link, alt_link], thread1)
-            .await?
-            .is_empty(),
+        repo.cross_inbox_reply_drafts(
+            &[ReplyParent {
+                message_id: msg1,
+                thread_id: thread1
+            }],
+            &[own_link, alt_link]
+        )
+        .await?
+        .is_empty(),
         "a provider draft without a Macro draft record is excluded"
     );
 
@@ -374,7 +393,13 @@ async fn test_cross_inbox_reply_drafts(pool: Pool<Postgres>) -> anyhow::Result<(
     .await?;
 
     let found = repo
-        .cross_inbox_reply_drafts(&[msg1], &[own_link, alt_link], thread1)
+        .cross_inbox_reply_drafts(
+            &[ReplyParent {
+                message_id: msg1,
+                thread_id: thread1,
+            }],
+            &[own_link, alt_link],
+        )
         .await?;
     assert_eq!(found.len(), 1, "show the moved draft once after sync");
     assert_eq!(found[0].db_id, moved_draft);
@@ -385,7 +410,13 @@ async fn test_cross_inbox_reply_drafts(pool: Pool<Postgres>) -> anyhow::Result<(
     assert_eq!(native.len(), 1);
     assert_eq!(native[0].db_id, moved_draft);
     let additional = repo
-        .cross_inbox_reply_drafts(&[msg1], &[alt_link], alt_thread)
+        .cross_inbox_reply_drafts(
+            &[ReplyParent {
+                message_id: msg1,
+                thread_id: alt_thread,
+            }],
+            &[alt_link],
+        )
         .await?;
     assert!(
         additional.is_empty(),
@@ -399,9 +430,15 @@ async fn test_cross_inbox_reply_drafts(pool: Pool<Postgres>) -> anyhow::Result<(
     .execute(&pool)
     .await?;
     assert!(
-        repo.cross_inbox_reply_drafts(&[msg1], &[own_link, alt_link], thread1)
-            .await?
-            .is_empty(),
+        repo.cross_inbox_reply_drafts(
+            &[ReplyParent {
+                message_id: msg1,
+                thread_id: thread1
+            }],
+            &[own_link, alt_link]
+        )
+        .await?
+        .is_empty(),
         "a provider-backed draft pending deletion is excluded"
     );
     Ok(())

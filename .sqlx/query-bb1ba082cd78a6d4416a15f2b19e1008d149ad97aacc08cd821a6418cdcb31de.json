@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT source.id AS \"source_id!\", target.id AS \"target_id!\"\n           FROM email_threads source\n           JOIN email_thread_client_ids alias ON alias.link_id = source.link_id AND alias.client_id = source.id\n           JOIN email_threads target ON target.id = alias.thread_id AND target.link_id = source.link_id\n           WHERE source.id = ANY($1) AND source.link_id = ANY($2) AND target.id <> source.id\n             AND NOT EXISTS(SELECT 1 FROM email_messages WHERE thread_id = source.id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "target_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bb1ba082cd78a6d4416a15f2b19e1008d149ad97aacc08cd821a6418cdcb31de"
+}

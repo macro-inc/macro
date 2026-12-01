@@ -796,14 +796,17 @@ where
             .map(|thread| thread.map(|thread| thread.messages))
     }
 
-    async fn get_messages_full(
+    async fn get_message_pages_parsed(
         &self,
-        receipt: EntityAccessReceipt<ViewAccessLevel>,
-        offset: i64,
-        limit: i64,
-    ) -> Result<Option<Vec<crate::domain::models::Message>>, EmailErr> {
-        self.get_thread_with_messages_impl(receipt, offset, limit)
-            .await
-            .map(|thread| thread.map(|thread| thread.messages))
+        pages: Vec<crate::domain::ports::MessagePageRequest>,
+    ) -> Result<Vec<Option<Vec<ParsedMessage>>>, EmailErr> {
+        self.get_message_pages_parsed_impl(pages).await
+    }
+
+    async fn get_message_pages_full(
+        &self,
+        pages: Vec<crate::domain::ports::MessagePageRequest>,
+    ) -> Result<Vec<Option<Vec<crate::domain::models::Message>>>, EmailErr> {
+        self.get_message_pages_full_impl(pages).await
     }
 }
