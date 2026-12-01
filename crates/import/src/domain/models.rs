@@ -1046,6 +1046,11 @@ pub struct ImportRun {
     /// The agent session presenting that review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_session_id: Option<Uuid>,
+    /// Totals over the whole inventory this run planned (Drive's outside My
+    /// Drive and already imported counts), cleared when a new plan starts.
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub plan_summary: Option<serde_json::Value>,
 }
 
 /// What a planning run has found in the source so far.

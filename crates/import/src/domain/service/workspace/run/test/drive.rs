@@ -155,6 +155,8 @@ struct Reader {
     lost_with: fn() -> DriveError,
     /// What listing My Drive answers instead of the inventory.
     listing_error: Option<fn() -> DriveError>,
+    /// Listing My Drive takes this long.
+    listing_delay: Option<Duration>,
 }
 
 fn reader() -> Reader {
@@ -184,6 +186,7 @@ fn reader() -> Reader {
         lost_after: None,
         lost_with: || DriveError::AccessLost,
         listing_error: None,
+        listing_delay: None,
     }
 }
 
@@ -222,6 +225,9 @@ impl DriveConnections for Reader {
         *self.listings.lock().unwrap() += 1;
         if !self.connected {
             return Err(DriveError::NotConnected);
+        }
+        if let Some(delay) = self.listing_delay {
+            tokio::time::sleep(delay).await;
         }
         if let Some(error) = self.listing_error {
             return Err(error());

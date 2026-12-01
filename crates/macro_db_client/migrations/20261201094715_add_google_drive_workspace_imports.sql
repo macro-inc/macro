@@ -34,3 +34,7 @@ ALTER TABLE import_run ADD CONSTRAINT import_run_error_kind_check
         'not_connected', 'rate_limited', 'project_quota', 'unreachable',
         'usage_refused', 'interrupted', 'internal'
     )) NOT VALID;
+-- The totals of the inventory a run planned (Drive's outside My Drive and
+-- already imported counts), kept with that run and cleared when a new plan
+-- starts. A nullable column without a default is a catalog-only change.
+ALTER TABLE import_run ADD COLUMN plan_summary JSONB;

@@ -318,3 +318,84 @@ async fn a_replan_of_an_earlier_drive_reports_that_drives_totals(pool: PgPool) {
     let drive = report.drive.expect("the plan's totals");
     assert_eq!(drive.outside_my_drive, 3, "{drive:?}");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_new_plan_shows_no_totals_until_it_has_its_own(pool: PgPool) {
+    let owner = teammate(&pool, "drive-totals-run", Uuid::now_v7()).await;
+    let account = |root: &str, folder: &str, outside: usize| {
+        let mut reader = reader();
+        reader.inventory.root = id(root);
+        reader.inventory.items = vec![item(
+            folder,
+            folder,
+            ItemKind::Folder,
+            "application/vnd.google-apps.folder",
+            None,
+        )];
+        reader.inventory.outside_my_drive = outside;
+        reader
+    };
+    let writer = Arc::new(Macro::default());
+    import(
+        &pool,
+        Arc::new(account("0ARootA00000000", "1FolderA000000001", 3)),
+        writer.clone(),
+        &owner,
+    )
+    .await;
+
+    // Account B's plan, still listing.
+    let mut listing = account("0ARootB00000000", "1FolderB000000001", 9);
+    listing.listing_delay = Some(Duration::from_secs(30));
+    let service = drive_service(&pool, Arc::new(listing), writer.clone(), TaskTracker::new());
+    let running = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_millis(50),
+        )
+        .await
+        .unwrap();
+    assert_eq!(running.status, Some(RunStatus::Running), "{running:?}");
+    assert!(
+        running
+            .drive
+            .as_ref()
+            .is_none_or(|drive| drive.outside_my_drive == 0 && drive.already_imported == 0),
+        "no totals of A while B is planned: {running:?}"
+    );
+
+    // Account B's plan, failed before staging anything.
+    let mut failing = account("0ARootB00000000", "1FolderB000000001", 9);
+    failing.listing_error = Some(|| DriveError::Unavailable);
+    let service = drive_service(&pool, Arc::new(failing), writer.clone(), TaskTracker::new());
+    // The first plan is still running in its own process: let it be stale.
+    sqlx::query(
+        "UPDATE import_run SET status = 'failed' WHERE user_id = $1 AND source = 'google_drive'",
+    )
+    .bind(owner.as_ref())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let _ = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(5),
+        )
+        .await;
+    let failed = service
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(failed.status, Some(RunStatus::Failed), "{failed:?}");
+    assert!(
+        failed
+            .drive
+            .as_ref()
+            .is_none_or(|drive| drive.outside_my_drive == 0 && drive.already_imported == 0),
+        "no totals of A for B's failed plan: {failed:?}"
+    );
+}

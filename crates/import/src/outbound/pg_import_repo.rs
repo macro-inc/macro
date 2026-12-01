@@ -150,6 +150,7 @@ struct ImportRunDbRow {
     scanned_data_sources: Option<i32>,
     review_id: Option<Uuid>,
     review_session_id: Option<Uuid>,
+    plan_summary: Option<serde_json::Value>,
 }
 
 /// A stored error kind; one this build does not know (written by a newer
@@ -186,6 +187,7 @@ impl TryFrom<ImportRunDbRow> for ImportRun {
             scanned,
             review_id: row.review_id,
             review_session_id: row.review_session_id,
+            plan_summary: row.plan_summary,
         })
     }
 }
@@ -659,7 +661,7 @@ impl ImportRepo for PgImportRepo {
                    CASE WHEN status = 'running' THEN scanned_pages END AS scanned_pages,
                    CASE WHEN status = 'running' THEN scanned_data_sources END
                        AS scanned_data_sources,
-                   review_id, review_session_id
+                   review_id, review_session_id, plan_summary
             FROM import_run WHERE user_id = $1
             ORDER BY source
             "#,
@@ -691,7 +693,8 @@ impl ImportRepo for PgImportRepo {
             SET status = 'running', error = NULL, error_kind = NULL, updated_at = NOW(),
                 scanned_pages = NULL, scanned_data_sources = NULL,
                 lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
-                review_session_id = NULL, review_id = NULL, write_review_id = NULL
+                review_session_id = NULL, review_id = NULL, write_review_id = NULL,
+                plan_summary = NULL
             WHERE import_run.status::text = ANY($3::text[])
             "#,
             user.as_ref(),

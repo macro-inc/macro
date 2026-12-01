@@ -393,7 +393,10 @@ pub(in crate::domain::service) fn report(
     }
     report.hubspot =
         super::super::hubspot_workspace::report(review_id, current.iter().map(|(row, _)| *row));
-    report.drive = super::super::drive_workspace::report(current.iter().map(|(row, _)| *row), rows);
+    report.drive = super::super::drive_workspace::report(
+        current.iter().map(|(row, _)| *row),
+        run.and_then(|run| run.plan_summary.as_ref()),
+    );
     Ok(report)
 }
 

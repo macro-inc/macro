@@ -417,25 +417,21 @@ impl NotionRunRepo for PgImportRepo {
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
-        foreign_id: &str,
         summary: serde_json::Value,
     ) -> Result<()> {
-        // One row by the (user_id, source, foreign_id) unique key.
         let updated = sqlx::query!(
             r#"
-            UPDATE import_entity
-            SET metadata = jsonb_set(metadata, '{driveSummary}', $4::jsonb)
-            WHERE user_id = $1 AND source = $2 AND foreign_id = $3
+            UPDATE import_run SET plan_summary = $3
+            WHERE user_id = $1 AND source = $2
             "#,
             user.as_ref(),
             source.as_ref(),
-            foreign_id,
             summary,
         )
         .execute(&self.pool)
         .await?;
         if updated.rows_affected() != 1 {
-            return Err(anyhow::anyhow!("the plan's root row is missing").into());
+            return Err(anyhow::anyhow!("the plan's run is missing").into());
         }
         Ok(())
     }

@@ -1468,14 +1468,12 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         folder: Uuid,
     ) -> impl Future<Output = Result<()>> + Send;
 
-    /// Set the inventory-wide summary (`driveSummary`) on the ledger row
-    /// for `foreign_id`, whatever its status: a plan's totals ride on its
-    /// root row even when that row finished in an earlier import.
+    /// Set the inventory-wide totals of the plan `source`'s run made; a new
+    /// plan's start clears them (`start_run`).
     fn set_inventory_summary(
         &self,
         user: &MacroUserIdStr<'static>,
         source: crate::domain::models::ImportSource,
-        foreign_id: &str,
         summary: serde_json::Value,
     ) -> impl Future<Output = Result<()>> + Send;
 

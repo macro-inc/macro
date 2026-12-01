@@ -2,10 +2,11 @@
 
 use super::*;
 
-/// The review card's Drive section, from the current plan's rows.
+/// The review card's Drive section, from the current plan's rows and the
+/// totals its run recorded (`plan_summary`).
 pub(in crate::domain::service) fn report<'a>(
     rows: impl IntoIterator<Item = &'a ImportEntity>,
-    ledger: &[ImportEntity],
+    plan_summary: Option<&serde_json::Value>,
 ) -> Option<DriveReport> {
     let mut report = DriveReport {
         file_limit: FILE_LIMIT,
@@ -37,22 +38,9 @@ pub(in crate::domain::service) fn report<'a>(
             DriveObject::Skipped => {}
         }
     }
-    // The latest plan's totals, on its root row whatever that row's state:
-    // by when each root was planned, not when its row last changed, so a
-    // replan of an older Drive reports that Drive.
-    let summary = ledger
-        .iter()
-        .filter(|row| {
-            row.source == ImportSource::GoogleDrive
-                && row.kind == ImportKind::DriveFolder
-                && row.parent_id.is_none()
-        })
-        .filter_map(|row| {
-            serde_json::from_value::<DriveMeta>(row.metadata.clone())
-                .ok()?
-                .summary
-        })
-        .max_by_key(|summary| summary.planned_at);
+    // This run's plan's totals; a run that has not staged a plan yet has none.
+    let summary = plan_summary
+        .and_then(|summary| serde_json::from_value::<PlanSummary>(summary.clone()).ok());
     if let Some(summary) = summary {
         any = true;
         report.outside_my_drive = summary.outside_my_drive;

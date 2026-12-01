@@ -75,15 +75,9 @@ where
         let summary = PlanSummary {
             outside_my_drive: u32::try_from(found.outside_my_drive).unwrap_or(u32::MAX),
             already_imported: u32::try_from(already).unwrap_or(u32::MAX),
-            planned_at: Some(chrono::Utc::now()),
         };
         self.repo
-            .set_inventory_summary(
-                user,
-                self.workspace_source,
-                found.root.as_str(),
-                serde_json::to_value(&summary)?,
-            )
+            .set_inventory_summary(user, self.workspace_source, serde_json::to_value(&summary)?)
             .await?;
         self.notify(user).await;
         Ok(())
@@ -208,7 +202,7 @@ pub(super) fn inventory_notices(inventory: &Inventory) -> Vec<String> {
 
 /// Every planned row, parents first: a root folder for My Drive, then the
 /// tree breadth first as the reader listed it. Every row carries the
-/// inventory's notices; its totals go on the root row once staged
+/// inventory's notices; its totals go on the run once staged
 /// ([`NotionRunRepo::set_inventory_summary`]).
 pub(super) fn rows(inventory: &Inventory, writer: &dyn DriveImportWriter) -> Result<Vec<PlanRow>> {
     let root = inventory.root.to_string();
@@ -229,7 +223,6 @@ pub(super) fn rows(inventory: &Inventory, writer: &dyn DriveImportWriter) -> Res
             created: None,
             modified: None,
             losses: Vec::new(),
-            summary: None,
         })?,
     }];
     for item in &inventory.items {
@@ -270,7 +263,6 @@ pub(super) fn rows(inventory: &Inventory, writer: &dyn DriveImportWriter) -> Res
                 created: date(item.created.as_deref()),
                 modified: date(item.modified.as_deref()),
                 losses: loss.into_iter().collect(),
-                summary: None,
             })?,
         });
     }

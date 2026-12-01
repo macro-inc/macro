@@ -21,8 +21,8 @@ use uuid::Uuid;
 use super::ImportServiceImpl;
 use super::workspace::run::JobControl;
 use crate::domain::models::{
-    DriveLoss, DriveLossCount, DriveReport, ImportEntity, ImportKind, ImportSource, ImportStatus,
-    NotionDecision, NotionPlanItem, ScanCounts, WrittenKind, WrittenObject,
+    DriveLoss, DriveLossCount, DriveReport, ImportEntity, ImportKind, ImportStatus, NotionDecision,
+    NotionPlanItem, ScanCounts, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, DriveImportWriter, DriveTarget, EntityCreator, ImportError, ImportRepo,
@@ -79,9 +79,9 @@ pub(in crate::domain::service) enum DriveObject {
     Skipped,
 }
 
-/// Facts about the whole inventory, kept on the plan's root row (the My
-/// Drive it read) whatever that row's state, so the current review always
-/// has them however many rows are finished.
+/// Facts about the whole inventory a plan read, kept with the run that
+/// planned it (`import_run.plan_summary`), so the current review always has
+/// them however many rows are finished, and a new plan starts without them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::domain::service) struct PlanSummary {
@@ -90,10 +90,6 @@ pub(in crate::domain::service) struct PlanSummary {
     /// Items of this inventory already in Macro from an earlier import.
     #[serde(default)]
     pub already_imported: u32,
-    /// When the plan was made: of several Drives' roots, the latest plan's
-    /// is the current one, whatever else changed their rows since.
-    #[serde(default)]
-    pub planned_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// A Drive ledger row's metadata. `title`, `url`, `plan` and `warnings` are
@@ -117,13 +113,6 @@ pub(in crate::domain::service) struct DriveMeta {
     pub modified: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub losses: Vec<DriveLoss>,
-    /// Named apart from the shared report's text `summary`.
-    #[serde(
-        default,
-        rename = "driveSummary",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub summary: Option<PlanSummary>,
 }
 
 /// The ledger entity type each kind becomes.

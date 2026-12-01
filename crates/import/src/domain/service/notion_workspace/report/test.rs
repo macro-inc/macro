@@ -36,6 +36,7 @@ fn completed_reports_only_hide_the_summary_when_failures_are_itemized() {
         scanned: None,
         review_id: None,
         review_session_id: None,
+        plan_summary: None,
         error_kind: None,
     };
     let rows = std::slice::from_ref(&failed);
@@ -67,6 +68,7 @@ fn a_legacy_run_error_without_a_kind_is_never_reported() {
         scanned: None,
         review_id: None,
         review_session_id: None,
+        plan_summary: None,
         error_kind: None,
     };
     let report = report(Some(&run), &[]);
@@ -507,6 +509,7 @@ fn the_report_counts_the_current_plan_and_lists_what_needs_attention() {
         scanned: None,
         review_id: None,
         review_session_id: None,
+        plan_summary: None,
     };
 
     let report = report(Some(&run), &rows);
@@ -563,6 +566,7 @@ fn while_planning_the_report_carries_what_notion_has_shown_so_far() {
         }),
         review_id: None,
         review_session_id: None,
+        plan_summary: None,
     };
 
     assert_eq!(
@@ -684,6 +688,7 @@ fn a_plan_presented_while_it_is_decided_counts_what_is_undecided_under_the_runs_
         scanned: None,
         review_id: Some(review),
         review_session_id: None,
+        plan_summary: None,
     };
 
     let report = report(Some(&run), &[imported, decided, undecided]);
