@@ -8,8 +8,8 @@ use super::ports::{
     ImageGenerationService, ImageGenerator, ImageMarkdownComposer, ImageReferenceReader,
     ImageStore, UnconfiguredImageReferenceReader,
 };
-use ai_billing::AiAdmissionService;
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use ai_billing_core::AiAdmissionService;
+use ai_usage_core::{AiFeature, UsageContext, UsageRecorder};
 use model_owner::CreationPrincipal;
 use std::sync::Arc;
 

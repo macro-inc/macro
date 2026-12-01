@@ -75,7 +75,7 @@ impl ImageGenerator for FakeGenerator {
         self.requests.lock().unwrap().push(request.clone());
         recorder.record(usage.clone().into_event(
             "gemini-2.5-flash-image".to_string(),
-            ai_usage::UsageAmount::Tokens {
+            ai_usage_core::UsageAmount::Tokens {
                 input: 8,
                 output: 1290,
                 cache_read: 0,
@@ -123,7 +123,7 @@ fn test_service(
         generator,
         store,
         Arc::new(RecordingComposer::default()),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     )
 }
 
@@ -475,7 +475,7 @@ async fn delegates_saved_image_dimensions_to_the_composer() {
         Arc::new(FakeGenerator::returning(png())),
         store,
         composer.clone(),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     let created = service
         .create_generated_image(&principal(), request("image"))
@@ -498,7 +498,7 @@ async fn reports_composition_failure_after_saving_the_image() {
             fail: true,
             ..Default::default()
         }),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     assert!(matches!(
         service
@@ -510,10 +510,10 @@ async fn reports_composition_failure_after_saving_the_image() {
 }
 
 #[derive(Default)]
-struct RecordingUsage(Mutex<Vec<ai_usage::UsageEvent>>);
+struct RecordingUsage(Mutex<Vec<ai_usage_core::UsageEvent>>);
 
 impl UsageRecorder for RecordingUsage {
-    fn record(&self, event: ai_usage::UsageEvent) {
+    fn record(&self, event: ai_usage_core::UsageEvent) {
         self.0.lock().unwrap().push(event);
     }
 }
@@ -551,7 +551,7 @@ async fn attributes_usage_to_the_user_and_session_even_when_upload_fails() {
         assert_eq!(events[0].agent_session_id, Some(session));
         assert_eq!(
             events[0].amount,
-            ai_usage::UsageAmount::Tokens {
+            ai_usage_core::UsageAmount::Tokens {
                 input: 8,
                 output: 1290,
                 cache_read: 0,
@@ -589,7 +589,7 @@ async fn direct_users_and_team_bots_have_distinct_usage_attribution() {
     };
     for (principal, expected_user) in [
         (CreationPrincipal::User(user.clone()), user),
-        (team_bot, ai_usage::SYSTEM_USER_ID.clone()),
+        (team_bot, ai_usage_core::SYSTEM_USER_ID.clone()),
     ] {
         let recorder = Arc::new(RecordingUsage::default());
         let service = ImageGenerationServiceImpl::new(
@@ -610,12 +610,12 @@ async fn direct_users_and_team_bots_have_distinct_usage_attribution() {
 
 /// Records who was admitted for which feature and answers with a fixed result.
 struct RecordingAdmission {
-    result: Result<(), ai_billing::AiAdmissionError>,
+    result: Result<(), ai_billing_core::AiAdmissionError>,
     admitted: Mutex<Vec<(String, AiFeature)>>,
 }
 
 impl RecordingAdmission {
-    fn new(result: Result<(), ai_billing::AiAdmissionError>) -> Arc<Self> {
+    fn new(result: Result<(), ai_billing_core::AiAdmissionError>) -> Arc<Self> {
         Arc::new(Self {
             result,
             admitted: Mutex::default(),
@@ -628,7 +628,7 @@ impl AiAdmissionService for RecordingAdmission {
         &'a self,
         user: &'a MacroUserIdStr<'_>,
         feature: AiFeature,
-    ) -> ai_billing::domain::admission::AdmissionFuture<'a> {
+    ) -> ai_billing_core::admission::AdmissionFuture<'a> {
         self.admitted
             .lock()
             .unwrap()
@@ -668,7 +668,8 @@ async fn admitted_service_charges_the_acting_user_before_generating() {
 async fn admitted_service_generates_nothing_when_admission_refuses() {
     let generator = Arc::new(FakeGenerator::returning(png()));
     let store = Arc::new(RecordingStore::default());
-    let denied = ai_billing::AiAdmissionError::Denied(ai_billing::DenyReason::AllowanceExhausted);
+    let denied =
+        ai_billing_core::AiAdmissionError::Denied(ai_billing_core::DenyReason::AllowanceExhausted);
     let service = AdmittedImageGenerationService::new(
         Arc::new(test_service(generator.clone(), store.clone())),
         RecordingAdmission::new(Err(denied)),

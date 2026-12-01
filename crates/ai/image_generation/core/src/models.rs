@@ -193,7 +193,7 @@ pub enum GenerateImageError {
     Markup(#[from] ComposeImageError),
     /// The acting user's AI allowance refused new work.
     #[error(transparent)]
-    Admission(#[from] ai_billing::AiAdmissionError),
+    Admission(#[from] ai_billing_core::AiAdmissionError),
     /// A team bot with no acting user has no allowance to admit against.
     #[error("image generation needs a user to bill; act for a user")]
     UserRequired,

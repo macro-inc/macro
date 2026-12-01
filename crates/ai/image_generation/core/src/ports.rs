@@ -4,7 +4,7 @@ use super::models::{
     ImageReference, NewGeneratedImage, NewStaticImage, ReadImageError, ReferenceImage,
     SaveImageError, StoredGeneratedImage, StoredImage,
 };
-use ai_usage::{UsageContext, UsageRecorder};
+use ai_usage_core::{UsageContext, UsageRecorder};
 use model_owner::CreationPrincipal;
 use std::future::Future;
 
