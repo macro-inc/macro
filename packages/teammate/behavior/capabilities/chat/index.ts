@@ -6,6 +6,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { ChatContext } from './context.ts';
 import type { Line, Posted } from './macro.ts';
+import { answerOnce } from './receipts.ts';
 
 /**
  * The message to send, trimmed. A flag where a message should be is a
@@ -64,7 +65,10 @@ export const postMessage = async (
   context: ChatContext,
   { channelId, text }: { readonly channelId: string; readonly text: string }
 ): Promise<Posted> => {
-  const posted = await context.chat.send(channelId, message(text));
+  const body = message(text);
+  const posted = await answerOnce(context.receipts, channelId, undefined, () =>
+    context.chat.send(channelId, body)
+  );
   await answer(context, {
     kind: 'post',
     channelId,
@@ -91,7 +95,10 @@ export const replyInThread = async (
     readonly text: string;
   }
 ): Promise<Posted> => {
-  const posted = await context.chat.reply(channelId, root, message(text));
+  const body = message(text);
+  const posted = await answerOnce(context.receipts, channelId, root, () =>
+    context.chat.reply(channelId, root, body)
+  );
   await answer(context, {
     kind: 'reply',
     channelId,

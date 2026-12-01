@@ -14,6 +14,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { passthrough, type Trace } from '../../agent/claude.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import { AlreadyAnswered } from '../chat/receipts.ts';
 import type { Committer } from '../heartbeat/committer.ts';
 import {
   acknowledged,
@@ -70,7 +71,9 @@ export const deliver = async (
       text
     );
     return { status: 'posted', messageId };
-  } catch {
+  } catch (error) {
+    // A reply run that already answered there: that answer was the one.
+    if (error instanceof AlreadyAnswered) return { status: 'none' };
     return { status: 'failed' };
   }
 };
@@ -206,8 +209,10 @@ export const later = ({
  * naming it. With `channelId`, and `root` for a thread, the run reports back
  * there, and `ack` is required: the line saying you're on it (or that it is
  * next, after what you are doing now), which is posted there for you only
- * once the task is saved. Don't post your own. `ack` in the result says
- * whether it got there.
+ * once the task is saved. Don't post your own: a reply run answers once, so
+ * a post of yours after it is refused, and an ack after yours is not posted.
+ * `ack` in the result says whether it got there ('none' when you had
+ * already answered there).
  */
 export const doLater = async (
   { work }: Pick<LaterContext, 'work'>,
