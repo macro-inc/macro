@@ -25,6 +25,8 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
 | `solve.ts`    | One solve start to finish, and the observed outcome.                                         |
 | `fallback.ts` | The model-driven fallback: when it runs, its tools, its caps, and the outcome code observes. |
 | `controls.ts` | The page's controls for the fallback's model: refs, roles, short labels; look, click, drag.  |
+| `submit.ts`   | After a solve the page took in place, the page's own submit: what it got back, as one span.  |
+| `submit-process.ts` | That watch as a detached process of its own, which outlives the script that solved.    |
 | `index.ts`    | `solveCaptcha`: the lease, a detect first, the run and its attempts, the answer with `next`. |
 
 - **Code first, a model only as a fallback.** The plain solve is all code: find the widget, have
@@ -84,6 +86,11 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   since right before the token went in, or the challenge is gone. The widget's callback running is
   not evidence (the solver runs it). `injected` means the token is in the form and the challenge is
   still shown. What `solveCaptcha` returns is the best attempt: a solved one, else the last.
+  The page gets 5 s to navigate after the token, except when the widget's callback ran: then it
+  is looked at after about 1 s, unless its own site's requests are still in flight or a navigation
+  has started, in which case the wait goes on (up to 5 s) until it is quiet or it navigates. A page
+  that only enables its button answers fast; one that checks the token with its server and then
+  redirects is still seen navigating. A redirect on a bare timer past 1 s, with no request, is not.
   Ending the run tells the harness that outcome's kind (and a `solved`
   one's evidence, nothing else of it), which it keeps on the run; a failed end doesn't fail the call.
 - **Bounded.** One harness run per call and at most 2 attempts; a second only after `unsolvable`,
@@ -118,3 +125,13 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   document loaded (the main frame's loader changed), never a `pushState`. The page still owns its
   DOM: a widget with no frame of its own (bare markup) that the page removes reads as gone. Filling
   the fields and running the callback stay in the page's world: the callback is the page's own.
+- **The page's own submit.** After an `injected` or `challengeGone` solve, the agent presses the
+  page's Continue itself, seconds later. A detached process (`submit-process.ts`, started through
+  `CaptchaPorts.watchSubmit`) watches the solved tab, over a DevTools connection of its own and
+  never the browser lease, for up to 2 minutes (`submitWatchMs`) for the first POST or PUT document,
+  XHR or fetch Chrome counts the same site as the page. It records one span, `captcha.page_submit`
+  (a child of the solve's): run and solve ids, method, host and path (no query), status, the time
+  since the token went in, and a top-level `error` or `code` from a JSON answer when it is a short
+  code (`^[a-z0-9_.-]{1,64}$`), read from at most 64 KB and never kept otherwise; or
+  `captcha.submit.seen=false`. It disconnects at that answer, when the tab closes, when its time is
+  up, or on SIGTERM. It never blocks or fails the solve.

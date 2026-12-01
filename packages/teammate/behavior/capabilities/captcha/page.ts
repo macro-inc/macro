@@ -4,7 +4,7 @@
  * the page's callback, and see what the page did after. Reads no page text
  * beyond the title, and never clicks or types into the widget.
  */
-import { chromium } from 'playwright-core';
+import { chromium, type Request } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Challenge, PageFacts, Puzzle, Widget } from './detect.ts';
 import {
@@ -493,16 +493,141 @@ export const injectToken = async (
 /** How long the page gets to react to a token before it is looked at again. */
 export const settleMs = 5_000;
 
-/** Waits for the page to navigate or settle after a token, up to `timeout`. */
+/**
+ * How long a page whose widget callback ran gets, unless it is still busy:
+ * the callback is how such a page reacts, so by then it has (enabled its
+ * button, say) or has started to (a request, a navigation).
+ */
+export const quickSettleMs = 1_000;
+
+/** How long without a request starting or ending before a busy page counts as done. */
+const quietMs = 300;
+
+/** The page's own requests that may end in a navigation: not images, scripts or beacons. */
+const reactingTypes: ReadonlySet<string> = new Set([
+  'document',
+  'xhr',
+  'fetch',
+]);
+
+/**
+ * Roughly the site of a host: its last two labels. Wider than the real
+ * registrable domain under a two-part suffix (`co.uk`), which only makes a
+ * settle wait longer.
+ */
+const siteOf = (host: string): string => host.split('.').slice(-2).join('.');
+
+/**
+ * The page's own requests from now on (its site's documents, XHRs and
+ * fetches), so a settle can tell a page still reacting from one done: done
+ * once none is in flight, no navigation is under way, and none started or
+ * ended for {@link quietMs}.
+ */
+export const watchActivity = (page: Page) => {
+  const site = siteOf(new URL(page.url()).hostname);
+  const inFlight = new Set<Request>();
+  let navigation: Request | undefined;
+  let lastAt = 0;
+  let quietTimer: ReturnType<typeof setTimeout> | undefined;
+  const waiting: (() => void)[] = [];
+  const idle = () => inFlight.size === 0 && navigation === undefined;
+  const changed = () => {
+    lastAt = Date.now();
+    clearTimeout(quietTimer);
+    quietTimer = idle()
+      ? setTimeout(() => {
+          for (const resolve of waiting.splice(0)) resolve();
+        }, quietMs)
+      : undefined;
+  };
+  const own = (request: Request) => {
+    if (!reactingTypes.has(request.resourceType())) return false;
+    try {
+      return siteOf(new URL(request.url()).hostname) === site;
+    } catch {
+      return false;
+    }
+  };
+  const started = (request: Request) => {
+    if (!own(request)) return;
+    inFlight.add(request);
+    try {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+        navigation = request;
+    } catch {
+      // A request with no frame (a service worker's): not a navigation.
+    }
+    changed();
+  };
+  const ended = (request: Request) => {
+    if (!inFlight.delete(request)) return;
+    // One that ended without a new page (a 204, a failure): not under way any more.
+    if (request === navigation) navigation = undefined;
+    changed();
+  };
+  page.on('request', started);
+  page.on('requestfinished', ended);
+  page.on('requestfailed', ended);
+  changed();
+  return {
+    /** Settles once the page's own requests are quiet, now or later. */
+    quiet: (): Promise<void> =>
+      idle() && Date.now() - lastAt >= quietMs
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            waiting.push(resolve);
+          }),
+    stop: () => {
+      clearTimeout(quietTimer);
+      page.off('request', started);
+      page.off('requestfinished', ended);
+      page.off('requestfailed', ended);
+    },
+  };
+};
+
+export type Activity = ReturnType<typeof watchActivity>;
+
+/**
+ * Waits for the page to navigate or settle after a token, up to `timeout`
+ * ({@link settleMs} unless given). A page whose widget callback ran (`activity` given) is
+ * looked at after {@link quickSettleMs} instead, unless it is still busy
+ * then (a request in flight, a navigation under way): then the wait goes on
+ * until it is quiet, it navigates, or `timeout` is up, so a slow
+ * redirect is still caught.
+ */
 export const settle = async (
   page: Page,
   from: string,
-  timeout = settleMs
+  timeout = settleMs,
+  activity?: Activity
 ): Promise<void> => {
+  let moved = false;
+  const navigated = page
+    .waitForURL((url) => url.href !== from, { timeout })
+    .then(
+      () => {
+        moved = true;
+      },
+      () => {
+        // No navigation: the page reacted in place, or not at all.
+      }
+    );
+  if (activity === undefined) await navigated;
+  else {
+    const start = Date.now();
+    await Promise.race([navigated, Bun.sleep(quickSettleMs)]);
+    if (!moved)
+      await Promise.race([
+        navigated,
+        activity.quiet(),
+        Bun.sleep(Math.max(0, timeout - (Date.now() - start))),
+      ]);
+  }
+  if (!moved) return;
   try {
-    await page.waitForURL((url) => url.href !== from, { timeout });
     await page.waitForLoadState('domcontentloaded', { timeout });
   } catch {
-    // No navigation: the page reacted in place, or not at all.
+    // Still loading: looked at as it is.
   }
 };
