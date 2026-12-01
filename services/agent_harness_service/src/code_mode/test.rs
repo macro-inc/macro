@@ -758,6 +758,11 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "auth.deleteGithubLink",
         "storage.deleteUserApiKey",
         "storage.revokeAccountManagerGrant",
+        // A viewer's consent and rail pin for an artifact, which the runtime
+        // routes refuse to every scoped credential and program
+        // (`person_in_app` in `artifacts`): a page never changes its own.
+        "storage.revokeArtifactConsent",
+        "storage.unpinArtifactFromRail",
     ];
     // Static files' deletes, which code mode's catalog leaves out;
     // `static_file_service`'s tests hold a page to them.
