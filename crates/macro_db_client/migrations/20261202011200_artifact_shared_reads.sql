@@ -38,20 +38,24 @@ CREATE TABLE artifact_grants (
 
 CREATE UNIQUE INDEX artifact_grants_live_name ON artifact_grants (document_id, name)
     WHERE revoked_at IS NULL;
-CREATE INDEX artifact_grants_target ON artifact_grants (target_id);
+-- Deleting a document checks its grants, revoked ones included.
+CREATE INDEX artifact_grants_document ON artifact_grants (document_id);
+-- The refresh consumer, a deleted database and the database's share dialog
+-- find live grants by the database they read.
 CREATE INDEX artifact_grants_live_database ON artifact_grants (database_id)
     WHERE revoked_at IS NULL;
 
 -- The stored answer of each live shared read, the only thing served: a page
--- never runs a query per viewer. A frozen read has no due time and is never
--- refreshed. A revoked grant's result is deleted with the revocation.
+-- never runs a query per viewer. A frozen read is due only for its approver's
+-- access check and never re-run. A revoked grant's result is deleted with the
+-- revocation.
 CREATE TABLE artifact_shared_results (
     grant_id uuid PRIMARY KEY REFERENCES artifact_grants(id) ON DELETE CASCADE,
     result jsonb NOT NULL,
     row_count integer NOT NULL CHECK (row_count >= 0),
     refreshed_at timestamptz NOT NULL,
-    -- When the next refresh is due: on the schedule, or now after its
-    -- database changed. Null for a frozen read.
+    -- When the next refresh (or, for a frozen read, access check) is due: on
+    -- the schedule, or now after its database changed.
     refresh_due_at timestamptz,
     -- A refresher's lease, so replicas never run one read twice at once.
     claimed_until timestamptz

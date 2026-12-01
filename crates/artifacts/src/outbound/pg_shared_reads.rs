@@ -334,7 +334,8 @@ impl SharedReadStore for PgSharedReads {
     ) -> Result<Vec<SharedReadGrant>, ArtifactError> {
         // Lock the due rows no other replica holds, lease them, and answer
         // their grants; a lease that lapses lets another replica take a
-        // refresh that died partway.
+        // refresh that died partway. The leased rows are found by key, so a
+        // reused plan never scans every answer to join a handful.
         let rows = sqlx::query_as!(
             GrantRow,
             r#"
@@ -349,8 +350,8 @@ impl SharedReadStore for PgSharedReads {
             )
             UPDATE artifact_shared_results result
             SET claimed_until = $2
-            FROM due, artifact_grants grant_row
-            WHERE result.grant_id = due.grant_id
+            FROM artifact_grants grant_row
+            WHERE result.grant_id = ANY(ARRAY(SELECT grant_id FROM due))
             AND grant_row.id = result.grant_id
             AND grant_row.revoked_at IS NULL
             RETURNING grant_row.id, grant_row.document_id, grant_row.name,

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT grant_row.document_id, document.name,\n                array_agg(grant_row.name ORDER BY grant_row.name) AS \"reads!\"\n            FROM artifact_grants grant_row\n            JOIN \"Document\" document ON document.id = grant_row.document_id\n            WHERE grant_row.database_id = $1\n            AND grant_row.revoked_at IS NULL\n            AND document.\"deletedAt\" IS NULL\n            GROUP BY grant_row.document_id, document.name\n            ORDER BY document.name, grant_row.document_id\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "reads!",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "055ff432dfd2402958770d01ce1f353442b14a6c7ab98492a681cffa76d59614"
+}
