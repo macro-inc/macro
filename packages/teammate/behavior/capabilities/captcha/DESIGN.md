@@ -9,6 +9,8 @@ without retrying and asks its owner to Take over the screen, complete the check,
 solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/captcha/runs)
   up to 2 attempts, plain code (solve.ts):
     detect → relay /brain/captcha/solve → harness → CapSolver → inject + callback → observe
+  then, after injected / stillChallenged / a picture puzzle, the fallback (fallback.ts):
+    one capped Pi side run with typed page tools → observe
 ```
 
 | File          | What it holds                                                                                |
@@ -17,11 +19,22 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
 | `page.ts`     | The page side over CDP: read the facts, inject the token, run the widget's callback (`data-callback`, or reCAPTCHA's own `___grecaptcha_cfg` for a widget rendered from script), settle. |
 | `brain.ts`    | The harness's solve route, through the relay; its answers are parsed, refusals are values.   |
 | `solve.ts`    | One solve start to finish, and the observed outcome.                                         |
+| `fallback.ts` | The model-driven fallback: when it runs, its tools, its caps, and the outcome code observes. |
+| `controls.ts` | The page's controls for the fallback's model: refs, roles, short labels; look, click, drag.  |
 | `index.ts`    | `solveCaptcha`: the lease, a detect first, the run and its attempts, the answer with `next`. |
 
-- **No model.** Every step is code: find the widget, have the harness solve it, put the token in
-  and run the widget's callback, look again. A model-driven fallback for pages the code can't read
-  would be another `Solver` (`index.ts`) in the same run; there is none yet, so those go to a person.
+- **Code first, a model only as a fallback.** The plain solve is all code: find the widget, have
+  the harness solve it, put the token in and run the widget's callback, look again. Only when it
+  ends `injected`, `stillChallenged`, or `unsupported` for a picture or slider puzzle (`detect.ts`
+  reads a 9- or 16-image grid or a slider inside a captcha-named element) does the fallback run:
+  one Pi side run (`context/side.ts` `sideRuns`) in the same harness run, under the same lease,
+  on `config.fallback.model` (`anthropic/claude-haiku-4-5` unless set), capped at 60 s and 6 turns,
+  its cost on the daily ledger. Its session is in memory only, and its only tools are the
+  fallback's own (`snapshot`, `screenshot`, `click`, `drag`, `recognize` through the harness's
+  `/brain/captcha/recognize`, `solveToken` once and `inject` when the page has a token widget, an
+  optional `clicker` port, and `done`): no bash, files or repository. Each tool checks the owner's
+  take-over first, and a take-over stops the run. The model's words decide nothing: the page is
+  looked at after, as the plain solve does, and a failure hands off with a typed `why`.
 - **No key here.** CapSolver's key stays in the harness. The agent reaches it through the relay
   with the relay's capability.
 - **What CapSolver gets:** the task type, the page's origin and path (no query or fragment), the
@@ -46,7 +59,9 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   another: the running agent's task (its boot id from the boot record, so a run a restart cut off is
   nobody's), as milestones that skip the ten-minute rule but never repeat the last line posted. A
   refused start says nothing: nobody waited. No task running (a shell): nobody is told.
-- **Spans:** `captcha.solve_captcha` (with `captcha.attempts`), `captcha.solve` per attempt,
+- **Spans:** `captcha.solve_captcha` (with `captcha.attempts`, and `captcha.fallback` when it ran),
+  `captcha.fallback` (trigger, model, turns, per-tool counts, end, outcome, `cost_usd`, elapsed)
+  with a `captcha.fallback.tool` child per tool call, `captcha.solve` per attempt,
   `captcha.harness_solve` and `captcha.apply` (what putting the token in did: fields filled, where
   the callback was found, whether it ran), with the kind, host, outcome, evidence and CapSolver
   task id. Never the token, site key, path or query.

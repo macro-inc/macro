@@ -40,7 +40,7 @@ import { ownCapabilities } from './behavior/context/own.ts';
 import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
 import { sessionFiles } from './behavior/context/sessions.ts';
 import { timedOut } from './behavior/context/shell.ts';
-import { sideCalls } from './behavior/context/side.ts';
+import { sideCalls, sideRuns } from './behavior/context/side.ts';
 import {
   type Configured,
   exitCodes,
@@ -285,12 +285,19 @@ const side = sideCalls({
   now: () => base.clock.now().epochMilliseconds,
 });
 
+/** Pi's own directory, kept empty: wakes and side runs open their sessions there. */
+const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
+const openPiSession = piSessions({
+  runtime: models,
+  agentDirectory: piDirectory,
+});
+
+// Short runs with an area's own tools (the captcha fallback), on the same ledger.
+const sideRun = sideRuns({ openSession: openPiSession, spend, cwd: piDirectory });
+
 const piAgent = agentPi({
   model: base.config.model,
-  openSession: piSessions({
-    runtime: models,
-    agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
-  }),
+  openSession: openPiSession,
   sessions: sessionStore,
   effects: wiring.effects,
   ended: async (run) => {
@@ -367,6 +374,7 @@ export const assistant = (): Promise<Assistant> => {
       base,
       agent,
       side,
+      sideRun,
       await ownCapabilities({
         root: base.config.root,
         join: base.join,

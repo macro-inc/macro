@@ -9,6 +9,7 @@ import type { TraceSpan } from '../../agent/trace.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
+import { fallbackTrigger, runFallback } from './fallback.ts';
 import { withTargetPage } from './page.ts';
 import { findChallenge, type Outcome, solveOnPage } from './solve.ts';
 
@@ -17,15 +18,30 @@ type Needs = Pick<CaptchaContext, 'captcha' | 'relay' | 'macro' | 'trace'> &
     readonly config: Pick<CaptchaContext['config'], 'me'>;
   };
 
+/**
+ * Why a check goes to a person, when the fallback can say more than the
+ * outcome does. TODO(mac-goz5.24): replace with the hand-off bead's
+ * exported `HandOffWhy`.
+ */
+export type HandOffWhy =
+  | 'imageChallenge'
+  | 'verifyButtonMissing'
+  | 'fallbackOutOfTime'
+  | 'fallbackGaveUp';
+
 /** What one solver run came to: its best attempt, or why there was none. */
-type RunOutcome =
+export type RunOutcome = (
   | Outcome
   /** Your owner is driving your screen; it's theirs until they hand it back. */
   | { readonly outcome: 'ownerDriving' }
   /** The solver threw before any attempt came to an outcome. */
   | { readonly outcome: 'solverFailed' }
   /** The run ran past its deadline (`CaptchaConfig.deadlineMs`). */
-  | { readonly outcome: 'timeout' };
+  | { readonly outcome: 'timeout' }
+) & {
+  /** Set by the fallback when it gave up: why a person has to complete the check. */
+  readonly why?: HandOffWhy;
+};
 
 export type SolveCaptchaResult =
   | RunOutcome
@@ -156,9 +172,9 @@ export const bestOutcome = (
   attempts.find(({ outcome }) => outcome === 'solved') ?? attempts.at(-1);
 
 /**
- * What clears a check inside the harness's run `runId`. Plain code is the
- * only one: a fallback for pages it can't read (a model driving the page)
- * would be another, with the same run and the same outcomes.
+ * What clears a check inside the harness's run `runId`: plain code, then,
+ * where that can still help, the fallback (a capped model run driving the
+ * page), with the same run and the same outcomes.
  */
 export type Solver = (runId: string) => Promise<RunOutcome>;
 
@@ -203,6 +219,41 @@ export const plainSolver =
   };
 
 /**
+ * The plain solver, then the fallback (`fallback.ts`) when the plain one
+ * ended where it may help and the agent has one: its outcome is the run's.
+ */
+export const withFallback =
+  (
+    needs: Needs,
+    span: TraceSpan,
+    deadline: AbortSignal,
+    plain: Solver
+  ): Solver =>
+  async (runId) => {
+    const first = await plain(runId);
+    const fallback = needs.captcha.fallback;
+    const trigger = fallbackTrigger(first);
+    if (fallback === undefined || trigger === undefined || deadline.aborted)
+      return first;
+    span.set('captcha.fallback', trigger);
+    const relay = await needs.relay();
+    const { captcha } = needs;
+    return runFallback(
+      {
+        ...fallback,
+        config: captcha.config.fallback,
+        withPage: captcha.withPage,
+        relay,
+        fetch: captcha.fetch,
+        trace: needs.trace,
+        ownerDriving: async () =>
+          (await captcha.driving.driver()).kind === 'owner',
+      },
+      { runId, plain: first, trigger, deadline }
+    );
+  };
+
+/**
  * Runs `solver` until `deadline` aborts, then answers `timeout` without
  * waiting for it: its harness calls carry the same signal, so they stop too.
  */
@@ -222,8 +273,10 @@ const withDeadline =
  * Clears the human check (CAPTCHA) on your browser's current tab: reCAPTCHA
  * v2 or v3, or Cloudflare Turnstile. A solver solves it and puts the answer
  * in the page; the outcome is what the page did after, so read `next`.
- * Anything else (a Cloudflare "Just a moment…" page, hCaptcha, DataDome,
- * picture puzzles) comes back `unsupported`; that and any failure say to
+ * Where that leaves the check up (the page wants a click, or the check is
+ * the site's own picture or slider puzzle), a short capped model run tries
+ * the page itself. Anything else (a Cloudflare "Just a moment…" page,
+ * hCaptcha, DataDome) comes back `unsupported`; that and any failure say to
  * stop and hand the check to a person, with the
  * `screen` link when there is one. `reason` says what you were doing, for
  * the log. Your browser is the solver's until it returns, at most five
@@ -259,14 +312,33 @@ export const solveCaptcha = (
     } catch {
       return answer({ outcome: 'browserUnavailable' });
     }
-    if (!('challenge' in found)) return answer(found);
-    span.set('captcha.kind', found.challenge.kind);
+    // A picture puzzle goes on to the fallback, when the agent has one.
+    const puzzle =
+      !('challenge' in found) && found.outcome === 'unsupported'
+        ? found.puzzle
+        : undefined;
+    if (
+      !('challenge' in found) &&
+      (puzzle === undefined || needs.captcha.fallback === undefined)
+    )
+      return answer(found);
+    if ('challenge' in found) span.set('captcha.kind', found.challenge.kind);
+    if (puzzle !== undefined) span.set('captcha.puzzle', puzzle);
+    let url: string;
+    try {
+      url =
+        'challenge' in found
+          ? found.url
+          : await needs.captcha.withPage(async (page) => page.url());
+    } catch {
+      return answer({ outcome: 'browserUnavailable' });
+    }
 
     const leaseId = crypto.randomUUID();
     if (!(await needs.captcha.driving.acquire(leaseId)))
       return answer({ outcome: 'busy' });
     try {
-      const place = placeOf(found.url);
+      const place = placeOf(url);
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
       const run = await needs.trace('captcha.start_run', async () =>
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
@@ -285,7 +357,12 @@ export const solveCaptcha = (
         let result: RunOutcome;
         try {
           result = await withDeadline(
-            plainSolver(needs, span, deadline),
+            withFallback(
+              needs,
+              span,
+              deadline,
+              plainSolver(needs, span, deadline)
+            ),
             deadline
           )(run.runId);
         } catch {

@@ -5,7 +5,7 @@
  * beyond the title, and never clicks or types into the widget.
  */
 import { chromium } from 'playwright-core';
-import type { Challenge, PageFacts, Widget } from './detect.ts';
+import type { Challenge, PageFacts, Puzzle, Widget } from './detect.ts';
 
 /**
  * The little of the page's DOM the functions below touch, typed here: they
@@ -16,6 +16,7 @@ type PageElement = {
   getAttribute(name: string): string | null;
   value?: string;
   textContent: string | null;
+  querySelectorAll(selector: string): ArrayLike<PageElement>;
 };
 type PageDocument = {
   readonly title: string;
@@ -94,6 +95,12 @@ const markerNames = [
   'mtcaptcha',
 ];
 
+/** Elements named for a captcha, where a picture or slider puzzle is looked for. */
+export const puzzleHolders =
+  '[id*="captcha" i], [class*="captcha" i], [aria-label*="captcha" i]';
+const sliderElements = 'input[type="range"], [role="slider"]';
+const tileElements = 'img, canvas, [role="gridcell"]';
+
 type RawWidget = {
   readonly className: string;
   readonly siteKey: string;
@@ -123,10 +130,12 @@ const asWidget = (raw: RawWidget): Widget => {
 
 /** What `detect` needs from the current page. */
 export const readFacts = async (page: Page): Promise<PageFacts> => {
-  const read = await page.evaluate((markers) => {
-    const { document } = globalThis as unknown as PageGlobals;
-    const widgets = Array.from(document.querySelectorAll('[data-sitekey]')).map(
-      (element) => ({
+  const read = await page.evaluate(
+    ({ markers, holders, sliders, tiles }) => {
+      const { document } = globalThis as unknown as PageGlobals;
+      const widgets = Array.from(
+        document.querySelectorAll('[data-sitekey]')
+      ).map((element) => ({
         className: element.getAttribute('class') ?? '',
         siteKey: element.getAttribute('data-sitekey') ?? '',
         size: element.getAttribute('data-size'),
@@ -134,16 +143,36 @@ export const readFacts = async (page: Page): Promise<PageFacts> => {
         cdata: element.getAttribute('data-cdata'),
         dataS: element.getAttribute('data-s'),
         callback: element.getAttribute('data-callback'),
-      })
-    );
-    const scripts = Array.from(document.scripts).map((script) => script.src);
-    const found = markers.filter(
-      (name) =>
-        document.getElementById(name) !== null ||
-        document.getElementsByClassName(name).length > 0
-    );
-    return { title: document.title, widgets, scripts, markers: found };
-  }, markerNames);
+      }));
+      const scripts = Array.from(document.scripts).map((script) => script.src);
+      const found = markers.filter(
+        (name) =>
+          document.getElementById(name) !== null ||
+          document.getElementsByClassName(name).length > 0
+      );
+      // A picture grid or a slider inside an element named for a captcha.
+      let puzzle: Puzzle | null = null;
+      for (const holder of Array.from(document.querySelectorAll(holders))) {
+        if (holder.querySelectorAll(sliders).length > 0) puzzle = 'slider';
+        const count = holder.querySelectorAll(tiles).length;
+        if (count === 9 || count === 16) puzzle = 'imageTiles';
+        if (puzzle !== null) break;
+      }
+      return {
+        title: document.title,
+        widgets,
+        scripts,
+        markers: found,
+        puzzle,
+      };
+    },
+    {
+      markers: markerNames,
+      holders: puzzleHolders,
+      sliders: sliderElements,
+      tiles: tileElements,
+    }
+  );
   return {
     url: page.url(),
     title: read.title,
@@ -153,6 +182,7 @@ export const readFacts = async (page: Page): Promise<PageFacts> => {
     frames: page.frames().map((frame) => frame.url()),
     scripts: read.scripts.filter((src) => src !== ''),
     markers: read.markers,
+    ...(read.puzzle === null ? {} : { puzzle: read.puzzle }),
   };
 };
 
@@ -389,11 +419,15 @@ export const injectToken = (
 /** How long the page gets to react to a token before it is looked at again. */
 export const settleMs = 5_000;
 
-/** Waits for the page to navigate or settle after a token, up to {@link settleMs}. */
-export const settle = async (page: Page, from: string): Promise<void> => {
+/** Waits for the page to navigate or settle after a token, up to `timeout`. */
+export const settle = async (
+  page: Page,
+  from: string,
+  timeout = settleMs
+): Promise<void> => {
   try {
-    await page.waitForURL((url) => url.href !== from, { timeout: settleMs });
-    await page.waitForLoadState('domcontentloaded', { timeout: settleMs });
+    await page.waitForURL((url) => url.href !== from, { timeout });
+    await page.waitForLoadState('domcontentloaded', { timeout });
   } catch {
     // No navigation: the page reacted in place, or not at all.
   }

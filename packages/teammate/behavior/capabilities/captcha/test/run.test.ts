@@ -15,6 +15,7 @@ import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
+import { fallbackModel } from '../config.ts';
 import { solveCaptcha } from '../index.ts';
 import { type Page, withCurrentPage } from '../page.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
@@ -152,7 +153,11 @@ const solveOn = async ({
   const answer = await solveCaptcha(
     {
       captcha: {
-        config: { harnessIdFile: join(directory, 'harness-id'), deadlineMs },
+        config: {
+          harnessIdFile: join(directory, 'harness-id'),
+          deadlineMs,
+          fallback: { model: fallbackModel, timeoutMs: 60_000, maxTurns: 6 },
+        },
         browserEndpoint: browser,
         withPage,
         driving,

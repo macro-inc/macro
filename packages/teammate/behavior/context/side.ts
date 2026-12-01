@@ -4,9 +4,19 @@
  * ask-weigher use it. It goes through the same relay and gateways as a wake,
  * its span is a GenAI `chat` span with ids and counts only, and its cost is
  * spent on the same daily ledger.
+ *
+ * Side runs (`sideRuns`) are the one step past that: a short Pi session
+ * with only the caller's tools, capped in turns and time, kept in memory.
  */
 import type { AssistantMessage } from '@earendil-works/pi-ai';
-import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
+import {
+  type AgentSession,
+  type ExtensionFactory,
+  type ModelRuntime,
+  SessionManager,
+  type ToolDefinition,
+} from '@earendil-works/pi-coding-agent';
+import type { OpenSession } from '../agent/pi/index.ts';
 import { type ModelChoice, modelName } from '../agent/pi/models.ts';
 import { passthrough, type Trace } from '../agent/trace.ts';
 
@@ -85,4 +95,115 @@ export const sideCalls = ({
       }
       return text(answer);
     });
+};
+
+export type SideRunCall = {
+  readonly system: string;
+  readonly prompt: string;
+  readonly model: ModelChoice;
+  /** The run's only tools: none of Pi's own. */
+  readonly tools: readonly ToolDefinition[];
+  readonly timeoutMs: number;
+  /** Most model calls; the run stops before the next. */
+  readonly maxTurns: number;
+  /** What it does, for the ledger, e.g. `captcha.fallback`. */
+  readonly purpose: string;
+  /** Stops the run when it aborts. */
+  readonly signal?: AbortSignal;
+  /** The span its model calls join at the gateway. */
+  readonly traceparent?: string;
+};
+
+/** How a side run ended: the model stopped, or a cap, the caller or the provider stopped it. */
+export type SideRunEnd =
+  | 'finished'
+  | 'turns'
+  | 'timeout'
+  | 'aborted'
+  | 'providerError';
+
+export type SideRunResult = {
+  readonly end: SideRunEnd;
+  readonly turns: number;
+  readonly costUsd: number;
+};
+
+/** A short model run with the caller's tools; what it did is the tools' to say. */
+export type SideRun = (call: SideRunCall) => Promise<SideRunResult>;
+
+const lastAssistant = (session: AgentSession): AssistantMessage | undefined =>
+  session.messages.findLast(
+    (message): message is AssistantMessage => message.role === 'assistant'
+  );
+
+/**
+ * Side runs: one Pi session each, held in memory and never written to a
+ * file, with only the caller's tools, capped in turns and wall time. Its
+ * cost is spent on the daily ledger, as a side question's is.
+ */
+export const sideRuns = ({
+  openSession,
+  spend,
+  cwd,
+}: {
+  readonly openSession: OpenSession;
+  readonly spend: (entry: object) => Promise<void>;
+  /** An empty directory: the session's tools never touch it. */
+  readonly cwd: string;
+}): SideRun => {
+  return async (call) => {
+    let turns = 0;
+    let costUsd = 0;
+    let stopped: Exclude<SideRunEnd, 'finished' | 'providerError'> | undefined;
+    let session: AgentSession | undefined;
+    const stop = (why: NonNullable<typeof stopped>) => {
+      stopped ??= why;
+      void session?.abort();
+    };
+    const hooks: ExtensionFactory = (pi) => {
+      pi.on('turn_start', () => {
+        if (turns >= call.maxTurns) stop('turns');
+      });
+      pi.on('before_provider_headers', ({ headers }) => {
+        if (call.traceparent !== undefined)
+          headers.traceparent = call.traceparent;
+      });
+      pi.on('message_end', ({ message }) => {
+        if (message.role !== 'assistant') return undefined;
+        costUsd += message.usage.cost.total;
+        if (message.stopReason !== 'aborted') turns += 1;
+        return undefined;
+      });
+    };
+    const timer = setTimeout(() => stop('timeout'), call.timeoutMs);
+    const aborted = () => stop('aborted');
+    call.signal?.addEventListener('abort', aborted, { once: true });
+    try {
+      if (call.signal?.aborted) stop('aborted');
+      session = await openSession({
+        cwd,
+        systemPrompt: call.system,
+        model: call.model,
+        sessionManager: SessionManager.inMemory(cwd),
+        tools: call.tools,
+        hooks,
+      });
+      if (stopped === undefined) await session.prompt(call.prompt);
+      const end: SideRunEnd =
+        stopped ??
+        (lastAssistant(session)?.stopReason === 'error'
+          ? 'providerError'
+          : 'finished');
+      return { end, turns, costUsd };
+    } finally {
+      clearTimeout(timer);
+      call.signal?.removeEventListener('abort', aborted);
+      try {
+        await session?.dispose();
+      } catch {
+        // A session that can't be disposed holds nothing on disk.
+      }
+      await spend({ event: call.purpose, cost_usd: costUsd });
+    }
+  };
 };

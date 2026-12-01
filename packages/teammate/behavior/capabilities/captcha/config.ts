@@ -4,6 +4,7 @@
  * the area names a path.
  */
 import type { Config } from '../../context/config.ts';
+import type { FallbackConfig } from './fallback.ts';
 
 /** The harness's file naming this computer's harness, under the agent's home (agent-screen core). */
 const harnessIdPath = ['state', 'harness-id'] as const;
@@ -15,15 +16,27 @@ export type CaptchaConfig = {
    * `timeout`: under the driver lease's staleness (`browser/driver.ts`).
    */
   readonly deadlineMs: number;
+  /** The fallback's model and caps (`fallback.ts`). */
+  readonly fallback: FallbackConfig;
 };
+
+/** The fallback's model unless one is given: small and quick, as a short look at a page needs. */
+export const fallbackModel = {
+  provider: 'anthropic',
+  id: 'claude-haiku-4-5',
+} as const;
 
 export const captchaConfig = ({
   config,
   join,
+  model = fallbackModel,
 }: {
   readonly config: Pick<Config, 'home'>;
   readonly join: (...parts: readonly string[]) => string;
+  /** The fallback's model. */
+  readonly model?: FallbackConfig['model'];
 }): CaptchaConfig => ({
   harnessIdFile: join(config.home, ...harnessIdPath),
   deadlineMs: 300_000,
+  fallback: { model, timeoutMs: 60_000, maxTurns: 6 },
 });

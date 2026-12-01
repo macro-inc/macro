@@ -135,6 +135,64 @@ export const fixturePage = (path: string): Response => {
       <script type="text/plain" src="https://www.google.com/recaptcha/api.js?render=${recaptchaTestKey}"></script>
       <input type="hidden" name="g-recaptcha-response">
       <script>window.grecaptcha = { execute: () => Promise.resolve('page-own') };</script>`);
+  // A sign-up page whose widget's callback is in a closure the solver
+  // can't find (neither data-callback nor reCAPTCHA's config): the page goes
+  // on only when Verify is clicked with the token in the field.
+  if (path === '/recaptcha-hidden-callback')
+    return html(`
+      <form id="signup">
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="verify" type="button">Verify</button>
+      </form>
+      <script>
+        (() => {
+          const field = document.querySelector('[name="g-recaptcha-response"]');
+          document.getElementById('verify').addEventListener('click', () => {
+            if (field.value !== '') location.href = '/welcome';
+          });
+        })();
+      </script>`);
+  // The site's own picture check, framed like a widget: a question, a 3x3
+  // grid of tiles and Verify. Tiles 1, 4 and 7 (row-major from 0) and Verify
+  // clear it; anything else shows it again.
+  if (path === '/image-tiles')
+    return html(`
+      <div id="site-captcha" style="border:1px solid #888;width:330px;padding:8px">
+        <p>Select all images with a boat</p>
+        <div style="display:grid;grid-template-columns:repeat(3,100px);gap:4px">
+          ${Array.from(
+            { length: 9 },
+            (_, index) =>
+              `<button type="button" class="tile" data-index="${index}" style="padding:0"><img alt="" width="96" height="96" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%23${index % 2 === 0 ? '9ab' : '579'}'/%3E%3C/svg%3E"></button>`
+          ).join('')}
+        </div>
+        <button id="verify" type="button">Verify</button>
+      </div>
+      <script>
+        (() => {
+          const right = '1,4,7';
+          const picked = new Set();
+          for (const tile of document.querySelectorAll('.tile'))
+            tile.addEventListener('click', () => {
+              const index = Number(tile.dataset.index);
+              if (picked.has(index)) picked.delete(index);
+              else picked.add(index);
+              tile.setAttribute('aria-pressed', String(picked.has(index)));
+            });
+          document.getElementById('verify').addEventListener('click', () => {
+            if ([...picked].sort().join(',') === right) {
+              location.href = '/welcome';
+              return;
+            }
+            picked.clear();
+            for (const tile of document.querySelectorAll('.tile'))
+              tile.setAttribute('aria-pressed', 'false');
+            document.body.dataset.shown = String(Number(document.body.dataset.shown ?? 1) + 1);
+          });
+        })();
+      </script>`);
+  if (path === '/welcome') return html('<p>Welcome</p>', 'Welcome');
   if (path === '/interstitial')
     return html('<form id="challenge-form"></form>', 'Just a moment...');
   if (path === '/sent') return html('<p>Sent</p>', 'Sent');
@@ -155,10 +213,12 @@ export const standInRunId = '01a1fa00-0000-7000-8000-00000000c0de';
 
 /**
  * One server for both: the fixture pages, and the brain routes the relay
- * would forward to (`/brain/captcha/solve` answers `solve`).
+ * would forward to (`/brain/captcha/solve` answers `solve`,
+ * `/brain/captcha/recognize` answers `recognize`).
  */
 export const startFixture = ({
   solve,
+  recognize = () => ({ outcome: 'unrecognized' }),
   end = () => Response.json({ outcome: 'ended' }),
   start = () =>
     Response.json({
@@ -170,6 +230,8 @@ export const startFixture = ({
     }),
 }: {
   readonly solve: (body: unknown) => unknown | Promise<unknown>;
+  /** The answer to a recognize; `unrecognized` unless a test says otherwise. */
+  readonly recognize?: (body: unknown) => unknown | Promise<unknown>;
   /** The answer to ending a run; `ended` unless a test says otherwise. */
   readonly end?: () => Response;
   /** The answer to starting a run; a started stand-in run unless a test says otherwise. */
@@ -193,6 +255,8 @@ export const startFixture = ({
       if (pathname === '/brain/captcha/runs') return start();
       if (pathname === '/brain/captcha/solve')
         return Response.json(await solve(body));
+      if (pathname === '/brain/captcha/recognize')
+        return Response.json(await recognize(body));
       return new Response('no such route', { status: 404 });
     },
   });

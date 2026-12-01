@@ -49,7 +49,7 @@ import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
-import type { Side } from './context/side.ts';
+import type { Side, SideRun } from './context/side.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
@@ -76,6 +76,8 @@ export const assistant = (
   agent: Agent,
   /** How areas ask a model one question, outside a wake (`context/side.ts`). */
   side: Side,
+  /** How areas hand a model a short run with their own tools (`context/side.ts`). */
+  sideRun: SideRun,
   /** The agent's own capabilities, from its repository (`context/own.ts`). */
   own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
@@ -152,7 +154,7 @@ export const assistant = (
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
   const browser = browserContext(base);
-  const captcha = captchaContext(base, browser.decorations.browser);
+  const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
   const built = behavior()
