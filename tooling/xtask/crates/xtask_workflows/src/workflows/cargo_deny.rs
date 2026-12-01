@@ -130,7 +130,7 @@ fn install_cargo_deny() -> Step<Run> {
                   echo "cargo-deny {version} from the cache"
                 else
                   mkdir -p "{cache_dir}"
-                  curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 120 \
+                  curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 60 --retry-max-time 300 \
                     -o "$archive" \
                     "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/$name.tar.gz"
                   verify
