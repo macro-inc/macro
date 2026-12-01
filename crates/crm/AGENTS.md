@@ -41,20 +41,35 @@ tools/HTTP/GraphQL surfaces over them.
   member again inside its transaction, after its lock waits and just before
   the stamp, with a share lock on the member's `team_user` row held through
   the commit, so a removal or CRM-access change waits for the write (a
-  shared member lock may follow a domain lock; never an exclusive one). Only
-  that lock and the stamp are bounded by a five-second `lock_timeout`
-  (`Contended`); a pipeline's create reports a refusal as
-  `PipelineCreated::Refused`. A viewer in no team any more is a team change.
-  Every import write locks its team row first (`FOR KEY SHARE`): company and
-  contact creates in `team_exists`, the deal write in `lock_import_write`,
-  contact completion in `complete_request`; pipeline provisioning takes the
-  team-share guard. Team deletion locks that row before it cascades into
-  members, pipelines and receipts, so it waits for an import or finishes
-  first, which the import then sees as a team change; never a lock cycle.
-  After it, deal writes and contact completion lock the receipt, then the
-  member; creates take the member, then stamp the receipt. Both hold the
-  member in share mode, so neither order waits on the other. A lock timeout
-  or deadlock (55P03, 40P01) on an import's own statements is `Contended`.
+  shared member lock may follow a domain lock; never an exclusive one). A
+  pipeline's create reports a refusal as `PipelineCreated::Refused`. A
+  viewer in no team any more is a team change.
+  Lock order and timeouts, per write:
+  - Company and contact creates: an optional domain advisory lock, the team
+    row `FOR KEY SHARE` (`team_exists`), the record-id advisory lock and the
+    CRM writes, then the member share lock and the stamp. The five-second
+    `lock_timeout` starts at the member lock.
+  - Pipeline provisioning: the global team-share guard (which team deletion
+    also takes, so it needs no team-row lock for that order), a team-row
+    check, the storage and CRM inserts, then the member and the stamp; the
+    timeout starts at the member lock.
+  - Deal write (`lock_import_write`): the timeout for the whole
+    transaction, the team row `FOR KEY SHARE`, the pipeline row, the
+    receipt, the storage batch, then the member and the stamp.
+  - Contact completion (`complete_request`): the timeout for the whole
+    transaction, the team row, the receipt, then the member. Its further
+    addresses are separate transactions before it.
+  Team deletion locks the team row before it cascades into members,
+  pipelines and receipts, so it waits for an import that holds the row,
+  never a lock cycle. Every outcome of that race is typed: an import that
+  loses to the deletion (its team row, reservation foreign key or receipt
+  gone, or a further address's team) is `ImportTeamChanged`; one that
+  commits first stands, and an imported deal reports its reserved row
+  without reading the pipeline back. A lock timeout or deadlock (55P03,
+  40P01) on the import statements wrapped for it (the member locks and
+  stamps, the deal's team, pipeline and receipt locks, and completion's
+  locks and update) is `Contended`; other import statements fail as
+  storage errors.
   A made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
   reserved with a fresh UUIDv7 record id and the record's own transaction
