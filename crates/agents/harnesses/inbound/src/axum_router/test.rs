@@ -2,7 +2,7 @@ use axum::http::HeaderValue;
 use chrono::Utc;
 
 use super::*;
-use crate::domain::models::{ClaudeMode, HarnessOwner};
+use harnesses_core::models::{ClaudeMode, HarnessOwner};
 
 fn harness(connected: bool) -> Harness {
     Harness {
@@ -13,7 +13,7 @@ fn harness(connected: bool) -> Harness {
         owner: HarnessOwner::User {
             user_id: "macro|owner@example.com".to_owned(),
         },
-        access: crate::domain::models::HarnessAccess::None,
+        access: harnesses_core::models::HarnessAccess::None,
         shared_team_ids: Vec::new(),
         created_by: "macro|owner@example.com".to_owned(),
         created_at: Utc::now(),
@@ -41,9 +41,9 @@ fn only_a_daemon_holding_a_connection_can_disagree_with_offline() {
 
 mod approve_pairing_route {
     use super::*;
-    use crate::domain::ports::MockHarnessService;
     use axum::body::Body;
     use axum::http::Request;
+    use harnesses_core::ports::MockHarnessService;
     use macro_authorization::{
         CredentialOrigin, InternalAuthConfig, JwtValidator, MacroAuthorizationError,
         MacroAuthorizationServiceImpl, MacroAuthorizationState, NoBotAuthorizer,

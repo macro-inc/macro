@@ -1,17 +1,18 @@
 #![deny(missing_docs)]
-//! User-run agent harness (macrod) registration hex crate.
-//!
-//! A harness is a daemon a user runs on their own machine to serve agent
-//! sessions with a local AI harness. This crate owns the harness registry:
-//! device-code pairing (create, approve, claim), the harness list the settings
-//! UI renders, revocation, and the bound-agent listing the daemon reconciles
-//! its webhook feed from.
+//! Facade over the split `harnesses` crates, kept so imports such as
+//! `harnesses::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `harnesses_core`: the domain: models, ports and services. No I/O.
+//! - `harnesses_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `harnesses_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 /// Domain models, ports, and service.
-pub mod domain;
+pub use harnesses_core as domain;
+
 #[cfg(feature = "inbound")]
 /// Inbound HTTP adapters.
-pub mod inbound;
+pub use harnesses_inbound as inbound;
+
 #[cfg(feature = "outbound")]
 /// Postgres adapters.
-pub mod outbound;
+pub use harnesses_outbound as outbound;

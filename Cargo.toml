@@ -513,6 +513,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/agents/harnesses/core",
+  "crates/agents/harnesses/inbound",
+  "crates/agents/harnesses/outbound",
 ]
 
 [workspace.dependencies]
@@ -1178,6 +1181,9 @@ gtm_invite = { path = "crates/accounts/gtm_invite" }
 harness_id = { path = "crates/types/harness_id" }
 harnessd_protocol = { path = "crates/agents/harnessd_protocol" }
 harnesses = { path = "crates/agents/harnesses", default-features = false }
+harnesses_core = { path = "crates/agents/harnesses/core", default-features = false }
+harnesses_inbound = { path = "crates/agents/harnesses/inbound", default-features = false }
+harnesses_outbound = { path = "crates/agents/harnesses/outbound", default-features = false }
 hosted_runtimes = { path = "crates/agents/hosted_runtimes", default-features = false }
 id_newtype = { path = "crates/types/id_newtype" }
 illustrator_engine = { path = "crates/engines/illustrator_engine" }

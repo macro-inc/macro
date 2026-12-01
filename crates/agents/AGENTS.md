@@ -56,6 +56,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`harnessd`](harnessd/AGENTS.md) | The agent sign-in daemon baked into the Macro computer image (computers). |
 | [`harnessd_protocol`](harnessd_protocol/AGENTS.md) | The wire types of `harnessd`, the agent sign-in daemon on a Macro computer: JSON lines the control plane writes to `harnessd` over `Fleet::exec`, and the lines it … |
 | [`harnesses`](harnesses/AGENTS.md) | Belongs to agent sessions: registration for user-run agent harnesses (macrod), called machines in the product. |
+| [`harnesses/core`](harnesses/core/AGENTS.md) (package `harnesses_core`) | Part of `harnesses`: the domain: models, ports and services. No I/O. |
+| [`harnesses/inbound`](harnesses/inbound/AGENTS.md) (package `harnesses_inbound`) | Part of `harnesses`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`harnesses/outbound`](harnesses/outbound/AGENTS.md) (package `harnesses_outbound`) | Part of `harnesses`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`hosted_runtimes`](hosted_runtimes/AGENTS.md) | Macro computers: hosted VMs a team buys, each running macrod so it shows up in Settings → Runtimes like a paired machine. |
 | [`macrod`](macrod/AGENTS.md) (package `macrod`) | Part of agent sessions: `macrod`, the agent harness daemon operators run on their own machine — serves a registered harness's agent sessions, bridges the local ACP … |
 | [`routine_program`](routine_program/AGENTS.md) | Routines: the typed program a routine runs. |

@@ -1,7 +1,7 @@
 //! Provider account login persistence.
 
 use super::*;
-use crate::domain::account_logins::{ProviderAccount, ProviderAccountIdentity};
+use harnesses_core::account_logins::{ProviderAccount, ProviderAccountIdentity};
 
 impl PgHarnessRepo {
     pub(super) async fn record_account_login_inner(

@@ -4,9 +4,9 @@ use chrono::Duration;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::domain::account_logins::{AccountLoginNotice, ComputerAccountLogin};
-use crate::domain::models::ClaudeMode;
-use crate::domain::{
+use crate::account_logins::{AccountLoginNotice, ComputerAccountLogin};
+use crate::models::ClaudeMode;
+use crate::{
     models::PairingClaimFacts,
     ports::{HostedPairingUpsert, OpenPairingCounts, PairingRow},
 };

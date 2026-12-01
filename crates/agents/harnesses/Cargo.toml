@@ -5,58 +5,35 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["inbound", "outbound", "ports"]
+default = [
+  "inbound",
+  "outbound",
+  "ports",
+  "harnesses_core/default",
+  "harnesses_inbound?/default",
+  "harnesses_outbound?/default",
+]
 inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "macro_authorization/axum",
-  "dep:model_error_response",
   "ports",
   "schema",
+  "harnesses_core/inbound",
+  "dep:harnesses_inbound",
+  "harnesses_inbound/inbound",
+  "harnesses_outbound?/inbound",
 ]
-outbound = ["dep:entity_access_db_utils", "dep:permissions_types", "dep:sqlx", "harnessd_protocol/sqlx", "ports"]
-ports = ["dep:tokio"]
-# `ToSchema` for the domain types other crates put in their API, e.g. `AgentProvider`.
-schema = ["dep:utoipa", "harnessd_protocol/schema", "macro_user_id/schema"]
-test-utils = ["dep:mockall", "ports"]
+outbound = ["ports", "harnesses_core/outbound", "dep:harnesses_outbound"]
+ports = []
+schema = ["harnesses_core/schema", "harnesses_outbound?/schema"]
+test-utils = ["ports", "harnesses_core/test-utils"]
 
 [dependencies]
-computer_id = { workspace = true, features = ["schema", "sqlx"] }
-pairing_id = { workspace = true, features = ["schema", "sqlx"] }
-anyhow = { workspace = true }
-axum = { workspace = true, optional = true }
-bot_id = { workspace = true, features = ["schema"] }
-chrono = { workspace = true }
-constant_time_eq = { workspace = true }
-entity_access_db_utils = { workspace = true, optional = true }
-harness_id = { workspace = true, features = ["schema", "sqlx"] }
-harnessd_protocol = { workspace = true }
-hex = { workspace = true }
-macro_authorization = { workspace = true, optional = true }
-macro_user_id = { workspace = true }
-mockall = { workspace = true, optional = true }
-model_error_response = { workspace = true, optional = true }
-permissions_types = { workspace = true, optional = true }
-rand = { workspace = true }
-rootcause = { workspace = true }
-serde = { workspace = true }
-sqlx = { workspace = true, optional = true, features = ["json"] }
-thiserror = { workspace = true }
-tokio = { workspace = true, optional = true }
-tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
-uuid = { workspace = true }
-zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-bearer_token = { workspace = true }
+harnesses_core = { workspace = true, default-features = false }
+harnesses_inbound = { workspace = true, default-features = false, optional = true }
+harnesses_outbound = { workspace = true, default-features = false, optional = true }
 
 [dev-dependencies]
-harness_id = { workspace = true, features = ["test-utils"] }
 harnesses = { workspace = true, default-features = true, features = ["test-utils"] }
-tower = { workspace = true }
-macro_db_migrator = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
-# The crate depends on itself in tests to turn on `test-utils`, which shear reads as unused.
 [package.metadata.cargo-shear]
 ignored = ["harnesses"]

@@ -21,7 +21,7 @@ use permissions_types::share_permission::access_level::AccessLevel;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::{
+use harnesses_core::{
     account_logins::{
         AccountLoginChange, AccountLoginNotice, AccountNoticeStage, AgentProvider,
         ComputerAccountLogin, HarnessAccountLogin,

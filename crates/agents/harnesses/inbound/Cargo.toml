@@ -1,0 +1,31 @@
+[package]
+edition = "2024"
+name = "harnesses_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["inbound", "harnesses_core/outbound", "harnesses_core/default"]
+inbound = ["macro_authorization/axum", "harnesses_core/schema", "harnesses_core/inbound"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+axum = { workspace = true }
+harness_id = { workspace = true, features = ["schema", "sqlx"] }
+harnesses_core = { workspace = true, default-features = false, features = ["inbound", "schema"] }
+macro_authorization = { workspace = true, features = ["axum"] }
+model_error_response = { workspace = true }
+pairing_id = { workspace = true, features = ["schema", "sqlx"] }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["schema"] }
+chrono = { workspace = true }
+harness_id = { workspace = true, features = ["test-utils"] }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+uuid = { workspace = true }

@@ -18,7 +18,7 @@ use macro_authorization::{
 use model_error_response::ErrorResponse;
 use serde::Serialize;
 
-use crate::domain::{
+use harnesses_core::{
     models::{
         ApprovePairingRequest, ClaimOutcome, ClaimPairingRequest, ClaimedPairing,
         CreatePairingRequest, CreatedPairing, Harness, HarnessAgent, HarnessResident,
