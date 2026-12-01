@@ -37,6 +37,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep Agenda route and in-window loading on shared ListSkeleton parts with the loaded heading and event-row geometry; keep empty days separate.
 - Compose phone settings inline with existing sheet parts and composer phone-menu choices; keep the shared clock controls for every availability time field.
 - Use semantic colors, shared type scales, and standard control props; group related content with container gap/padding.
+- Keep the desktop header in one pane-responsive row; preserve phone islands and place Booking links below the sidebar mini calendar.
 - Share date/time arithmetic and parsing through `../../components/date-time-range/`; pass clock preferences from hosts.
 - Keep one composer model/context; share desktop fields and footer between the normal and agent composers while preserving agent review and phone composition.
 - Retain main's unwired reference forms and Pager; remove superseded branch-only implementations.
@@ -59,13 +60,13 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Cap desktop/agent descriptions with the shared Scroll area, leaving short content at natural height and phone description composition unchanged.
 - Request recurring edit scope from the Save dropdown, including native form submission; preserve the supported `this_event`/`all` save path and single-occurrence restrictions.
 - Keep eligible invitation forwarding as a labelled footer-leading action, separate from Save/Cancel and event-detail header icons.
-- Keep native momentum on the virtual track; sample without writing scrollLeft during movement, and correct desktop fractional rests only after motion is quiet.
+- Keep native momentum on the virtual track; write during movement only to clamp touch overshoot to a mounted frame, and correct desktop fractional rests after quiet.
 - Claim wheel paging only after accumulated horizontal intent crosses the direction-lock threshold; preserve the live vertical scroller for pending/vertical bursts and their momentum.
-- Use the short programmatic ease-out and finish at its final frame; jump on rapid presses and reduced motion without changing native gesture settlement.
+- Switch programmatic periods immediately with a 140ms small slide/fade, cancel rapid animations, and skip motion when reduced; preserve native gesture settlement.
 - Navigate from known locator dates before loading occurrences, refine Agenda to the resolved occurrence day, and keep skeletons/errors inside the destination page.
 - Disable wheel snapping during controlled alignment until the virtual destination rows are mounted.
-- Reassign seven stable lightweight slots during scrolling, keep the header on the viewport centre, and prefetch only three ranges ahead of the pool; never gate assignment on data.
-- Mount FullCalendar only on the active settled page; restore measured scroll before revealing it, and keep range/data ownership outside its lifetime.
+- Keep all seven page frames laid out, recycle them during scrolling, follow the viewport centre, and prefetch three ranges ahead; never gate frames or assignment on data.
+- Keep one FullCalendar across period navigation and data loading; freeze only during native paging, and share measured column, axis, and header geometry with gesture frames.
 - Budget lightweight Month overflow per day, and remeasure interactive grids when their host resizes without a window event.
 - Render phone Month directly with MonthGrid, with no hidden FullCalendar; reuse date/event nodes by index while lightweight slots recycle.
 - Keep compact phone Month chip height and row pitch in the shared phone constants, and use the smallest existing event text token without shrinking day hit areas.
@@ -92,6 +93,8 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Preserve authorization, protected guests, and read-only team projections through recomposition.
 - Distinguish initial account/range loading from background refresh; never show another range's retained events.
 - Keep the sidebar mini-calendar free of occurrence subscriptions; preserve today, selection, and visible-range markers.
+- Nest desktop source rows with ViewSidebar.Branch; keep Team out of office inside Calendars, initially folded, and persist disclosures with the shared user-scoped sidebar storage.
+- Filter cached team overlays by each member's visibility source without expanding query ranges; keep Booking links below the desktop mini calendar.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.
 - Mount scoped popover content only while open so focus attaches and restores correctly.
