@@ -1,7 +1,7 @@
 //! Redis implementation of [LastOnlineRepo]
 
-use crate::domain::ports::LastOnlineRepo;
 use chrono::{DateTime, Utc};
+use last_online_tracker_core::ports::LastOnlineRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use redis::AsyncCommands;
 use redis::aio::MultiplexedConnection;

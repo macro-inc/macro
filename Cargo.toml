@@ -517,6 +517,10 @@ members = [
   "crates/accounts/gtm_invite/core",
   "crates/accounts/gtm_invite/inbound",
   "crates/accounts/gtm_invite/outbound",
+  "crates/accounts/last_online_tracker",
+  "crates/accounts/last_online_tracker/core",
+  "crates/accounts/last_online_tracker/inbound",
+  "crates/accounts/last_online_tracker/outbound",
 ]
 
 [workspace.dependencies]
@@ -1212,6 +1216,9 @@ jev_classifier = { path = "crates/ai/jev_classifier" }
 kafka_util = { path = "crates/platform/kafka_util" }
 lambda_client = { path = "crates/aws/lambda_client" }
 last_online_tracker = { path = "crates/accounts/last_online_tracker" }
+last_online_tracker_core = { path = "crates/accounts/last_online_tracker/core", default-features = false }
+last_online_tracker_inbound = { path = "crates/accounts/last_online_tracker/inbound", default-features = false }
+last_online_tracker_outbound = { path = "crates/accounts/last_online_tracker/outbound", default-features = false }
 lexical_client = { path = "crates/clients/lexical_client" }
 lexical_mention_extractor = { path = "crates/documents/lexical_mention_extractor" }
 lexical_service_url = { path = "crates/platform/service_urls/lexical_service_url" }

@@ -1,7 +1,9 @@
+//! Part of `last_online_tracker`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::task::JoinHandle;
 
-use crate::domain::{
+use last_online_tracker_core::{
     ports::{LastOnlineRepo, SystemTime},
     services::LastOnlineService,
 };

@@ -20,6 +20,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`gtm_invite/inbound`](gtm_invite/inbound/AGENTS.md) (package `gtm_invite_inbound`) | Part of `gtm_invite`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`gtm_invite/outbound`](gtm_invite/outbound/AGENTS.md) (package `gtm_invite_outbound`) | Part of `gtm_invite`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`last_online_tracker`](last_online_tracker/AGENTS.md) | Belongs to notifications/presence: tracks each user's last-seen timestamp in Redis, written off the hot path through a background worker, for presence and notification … |
+| [`last_online_tracker/core`](last_online_tracker/core/AGENTS.md) (package `last_online_tracker_core`) | Part of `last_online_tracker`: the domain: models, ports and services. No I/O. |
+| [`last_online_tracker/inbound`](last_online_tracker/inbound/AGENTS.md) (package `last_online_tracker_inbound`) | Part of `last_online_tracker`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`last_online_tracker/outbound`](last_online_tracker/outbound/AGENTS.md) (package `last_online_tracker_outbound`) | Part of `last_online_tracker`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`microsoft_oauth_grant_db_utils`](microsoft_oauth_grant_db_utils/AGENTS.md) | Compatibility helpers for encrypted Microsoft OAuth envelopes in the legacy `microsoft_oauth_grants` table, keyed by owner and normalized email address. |
 | `mobile_welcome_email_db_client` |  |
 | [`native_app_service`](native_app_service/AGENTS.md) | Part of the native apps (Tauri desktop and iOS). |
