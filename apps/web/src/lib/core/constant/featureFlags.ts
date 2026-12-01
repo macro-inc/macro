@@ -502,6 +502,18 @@ export const enableCrmLists = defineFlag({
   default: false,
 });
 
+/**
+ * Generative UI in agent chat: the table, stats, comparison, choices,
+ * callout and steps widgets, and the chart's area, donut, stacked, row and
+ * formatted forms. Off, a view keeps today's widgets and a new widget shows
+ * only its one-line summary.
+ */
+export const enableGenerativeUi = defineFlag({
+  key: 'enable-generative-ui',
+  env: 'ENABLE_GENERATIVE_UI',
+  default: onInDev,
+});
+
 /** Prefill the editable Source property from contextual task actions. */
 export const enableTaskSourceProperty = defineFlag({
   key: 'enable-task-source-property',
