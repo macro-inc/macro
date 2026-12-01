@@ -43,6 +43,9 @@ members = [
   "crates/agents/agent_fold/inbound",
   "crates/agents/agent_fold_wasm",
   "crates/agents/agent_git",
+  "crates/agents/agent_git/core",
+  "crates/agents/agent_git/inbound",
+  "crates/agents/agent_git/outbound",
   "crates/agents/agent_harness",
   "crates/agents/agent_inmem",
   "crates/agents/agent_mailbox",
@@ -517,9 +520,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/agents/agent_git/core",
-  "crates/agents/agent_git/inbound",
-  "crates/agents/agent_git/outbound",
 ]
 
 [workspace.dependencies]
