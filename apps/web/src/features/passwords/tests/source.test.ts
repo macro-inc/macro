@@ -694,6 +694,26 @@ it('clears an agent host pin with the vault header and accepts 204', async () =>
   expect(mocks.attributes).toHaveBeenCalledWith('passwords.item_id', 'item');
 });
 
+it('records a refused clear on its span without dropping the failure', async () => {
+  mocks.fetch.mockResolvedValueOnce(
+    new Response(JSON.stringify({ code: PasswordErrorCode.forbidden }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  );
+  const result = await createPasswordSource('team', CURRENT).clearCredentialUse(
+    'item'
+  );
+  expect(result.isErr()).toBe(true);
+  expect(mocks.attributes).toHaveBeenCalledWith(
+    'passwords.error_code',
+    PasswordErrorCode.forbidden
+  );
+  expect(mocks.spanError).toHaveBeenCalledWith(
+    'passwords.credential_use.clear failed'
+  );
+});
+
 it('reads an item without a pin as unpinned and keeps a pin as given', async () => {
   const base = {
     id: 'item',

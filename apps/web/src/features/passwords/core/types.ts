@@ -1,3 +1,4 @@
+import type { PasswordCredentialUse } from '@service-storage/generated/schemas/passwordCredentialUse';
 import { PASSWORD_KINDS } from './kinds';
 
 export type PasswordKind =
@@ -35,10 +36,7 @@ export type PasswordItem = {
   lastUsedAt: string | null;
 };
 /** Hosts an agent may send the item's value to, and how it is sent. */
-export type PasswordCredentialUse = {
-  hosts: string[];
-  scheme: 'bearer' | { header: string };
-};
+export type { PasswordCredentialUse } from '@service-storage/generated/schemas/passwordCredentialUse';
 export type PasswordValues = {
   username: string;
   password: string;

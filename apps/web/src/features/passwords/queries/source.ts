@@ -375,9 +375,15 @@ export function createPasswordSource(
     clearCredentialUse(id) {
       return Telemetry.span('passwords.credential_use.clear', async (span) => {
         span.setAttr('passwords.item_id', id);
-        return (await request(`/items/${id}/credential-use`, 'DELETE')).map(
-          () => undefined
+        const result = await requestCodes(
+          `/items/${id}/credential-use`,
+          'DELETE'
         );
+        if (result.isErr()) {
+          span.setAttr('passwords.error_code', result.error.join(','));
+          span.error('passwords.credential_use.clear failed');
+        }
+        return result.mapErr(failure).map(() => undefined);
       });
     },
     async remove(id) {
