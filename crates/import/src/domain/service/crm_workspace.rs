@@ -53,7 +53,6 @@ impl CrmKinds {
     fn write_order(self) -> [ImportKind; 4] {
         [self.pipeline, self.company, self.contact, self.deal]
     }
-
 }
 
 /// What one planned CRM object becomes. Writing never reads the source
@@ -158,9 +157,9 @@ struct Known {
     targets: HashMap<String, Uuid>,
     /// Records a stopped write made, by ledger row.
     earlier: HashMap<Uuid, Uuid>,
-    /// Each company's entries per pipeline, by the path of their deal link,
-    /// read once per write.
-    deal_entries: HashMap<(Uuid, Uuid), HashMap<String, Uuid>>,
+    /// Each company's entries per pipeline, by their deal link, read once
+    /// per write.
+    deal_entries: HashMap<(Uuid, Uuid), HashMap<DealLink, Uuid>>,
     /// Plan keys of objects the owner left out of this review.
     left_out: HashSet<String>,
 }
@@ -346,14 +345,7 @@ where
                         return Ok::<_, ImportError>(phase_failed);
                     }
                     let result = self
-                        .write_crm_object(
-                            user,
-                            row,
-                            team,
-                            &mut known,
-                            writer.as_ref(),
-                            control,
-                        )
+                        .write_crm_object(user, row, team, &mut known, writer.as_ref(), control)
                         .await;
                     match result {
                         Ok(Some(id)) => {
@@ -583,11 +575,11 @@ where
                             .deal_entries(user, pipeline, company)
                             .await?
                             .into_iter()
-                            .map(|(link, entry)| (record_path(&link).to_owned(), entry))
+                            .map(|(link, entry)| (DealLink::of(&link), entry))
                             .collect(),
                     ),
                 };
-                if let Some(existing) = entries.get(record_path(link)) {
+                if let Some(existing) = entries.get(&DealLink::of(link)) {
                     return Ok((*existing, false));
                 }
                 let entry = NewDealEntry {
@@ -602,7 +594,7 @@ where
                     link: link.to_owned(),
                 };
                 let added = writer.add_deal_entry(user, pipeline, &entry).await?;
-                entries.insert(record_path(link).to_owned(), added);
+                entries.insert(DealLink::of(link), added);
                 Ok((added, true))
             }
         }
@@ -614,13 +606,37 @@ fn link(row: &ImportEntity, meta: &CrmMeta) -> String {
     meta.url.clone().unwrap_or_else(|| row.foreign_id.clone())
 }
 
-/// What identifies a deal entry's link: its path, which names the portal or
-/// workspace and the record. The host differs by region and can change
-/// between plans.
-fn record_path(link: &str) -> &str {
-    link.split_once("://")
-        .and_then(|(_, rest)| rest.find('/').map(|slash| &rest[slash..]))
-        .unwrap_or(link)
+/// What identifies a deal entry by its source link: the source's origin and
+/// the record's path. HubSpot serves a portal from regional hosts
+/// (`app.hubspot.com`, `app-eu1.hubspot.com`) and a plan may name either, so
+/// a link on any HubSpot app host is told apart by its path alone, which
+/// names the portal and the record.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum DealLink {
+    /// A record page on a HubSpot app host, by path.
+    Hubspot(String),
+    /// Any other link, by origin and path; one that does not parse, as is.
+    Exact(String),
+}
+
+impl DealLink {
+    fn of(link: &str) -> Self {
+        let Ok(url) = url::Url::parse(link) else {
+            return Self::Exact(link.to_owned());
+        };
+        match url.host_str() {
+            Some(host)
+                if lazy_regex::regex_is_match!(r"^app(-[a-z0-9]+)?\.hubspot\.com$", host) =>
+            {
+                Self::Hubspot(url.path().to_owned())
+            }
+            _ => Self::Exact(format!(
+                "{}{}",
+                url.origin().ascii_serialization(),
+                url.path()
+            )),
+        }
+    }
 }
 
 /// The review card's section for one CRM source, from the current plan's
