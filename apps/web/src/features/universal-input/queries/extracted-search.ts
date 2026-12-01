@@ -97,10 +97,11 @@ export function extractedSearchFields(input: SearchExtraction) {
       });
     })
     .with({ type: 'document-or-file' }, (value) => {
-      // Search reads `author:` beside `type:doc` as the document's owner.
+      // Search reads `author:` beside `type:doc` as the document's owner. A
+      // harness older than the author field sends none.
       filters.task = searchFiltersSchema.shape.task.parse({
         ...filters.task,
-        createdBy: value.author,
+        createdBy: value.author ?? [],
       });
     })
     .with({ type: P.union('all', 'folders', 'agent', 'calendar') }, () => {})

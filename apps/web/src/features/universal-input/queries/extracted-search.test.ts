@@ -78,6 +78,16 @@ describe('model-owned search fields', () => {
     expect(resolved.state.type).toBe('document-or-file');
     expect(resolved.state.task.createdBy).toEqual([julia.id]);
   });
+  it('reads a document search from a harness older than the author field', () => {
+    const older = {
+      type: 'document-or-file',
+      query: 'frogs',
+    } as unknown as Parameters<typeof extractedSearchFields>[0];
+    const fields = extractedSearchFields(older);
+    expect(fields.query).toBe('frogs');
+    expect(fields.searchFilters.type).toBe('document-or-file');
+    expect(fields.searchFilters.task.createdBy).toEqual([]);
+  });
   it('maps task status and priority while distinguishing assignees from creators', () => {
     const fields = extractedSearchFields({
       type: 'task',
