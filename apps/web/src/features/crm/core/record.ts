@@ -54,6 +54,7 @@ export const COMPANY_SECTIONS = [
   'emails',
   'files',
   'tasks',
+  'projects',
   'calls',
 ] as const;
 export const CONTACT_SECTIONS = [
@@ -61,6 +62,7 @@ export const CONTACT_SECTIONS = [
   'emails',
   'files',
   'tasks',
+  'projects',
   'calls',
 ] as const;
 

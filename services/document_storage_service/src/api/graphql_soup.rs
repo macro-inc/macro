@@ -226,6 +226,7 @@ fn insert_graphql_context_data(
     let email_content_reader = complete_graph::EmailServiceEmailContentReader::new(
         state.soup_router_state.email_service(),
         state.entity_access_service.clone(),
+        viewer_id,
     );
     data.insert(macro_user_id.clone());
     data.insert(entity_mutation::EntityMutationActor {

@@ -322,6 +322,50 @@ it('keeps the one plain due date pill while start dates are off', () => {
   ).toBeNull();
 });
 
+it('shows a value the draft starts with that has no pill of its own, and creates with it', () => {
+  const companies: Property = {
+    propertyId: 'pending:companies',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    valueType: 'ENTITY',
+    specificEntityType: 'COMPANY',
+    value: null,
+    isMultiSelect: true,
+    owner: { scope: 'system' },
+    createdAt: '',
+    updatedAt: '',
+  };
+  const acme = {
+    valueType: 'ENTITY' as const,
+    refs: [{ entity_id: 'acme', entity_type: 'COMPANY' as const }],
+  };
+  const { service } = setup(
+    commands(),
+    {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: [{ property: companies, value: acme }],
+    },
+    false,
+    { properties: [systemDueDate] }
+  );
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Set / })
+      .map((button) => button.textContent)
+  ).toEqual(['Set due date', 'Set companies']);
+  fireEvent.input(screen.getByRole('textbox', { name: 'Project name' }), {
+    target: { value: 'Launch' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
+  expect(service.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      properties: [{ property: companies, value: acme }],
+    })
+  );
+});
+
 it('shows a reopened creation failure and resubmits the same draft', () => {
   const service = commands();
   const { onSubmit } = setup(service, {
@@ -431,4 +475,53 @@ it('keeps the project name focused after the popover applies initial focus', asy
   expect(document.activeElement).toBe(
     screen.getByRole('textbox', { name: 'Project name' })
   );
+});
+
+it('keeps the record a project starts from through Clear Draft', () => {
+  const companies: Property = {
+    propertyId: 'pending:companies',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    valueType: 'ENTITY',
+    specificEntityType: 'COMPANY',
+    value: null,
+    isMultiSelect: true,
+    owner: { scope: 'system' },
+    createdAt: '',
+    updatedAt: '',
+  };
+  const linked = [
+    {
+      property: companies,
+      value: {
+        valueType: 'ENTITY' as const,
+        refs: [{ entity_id: 'acme', entity_type: 'COMPANY' as const }],
+      },
+    },
+  ];
+  setup(
+    commands(),
+    {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: linked,
+      preset: linked,
+    },
+    false,
+    { properties: [systemDueDate] }
+  );
+  const clearDraft = () =>
+    screen.queryByRole('button', { name: 'Clear Draft' });
+  expect(clearDraft()).toBeNull();
+
+  const name = screen.getByRole('textbox', {
+    name: 'Project name',
+  }) as HTMLInputElement;
+  fireEvent.input(name, { target: { value: 'Launch' } });
+  fireEvent.click(clearDraft() as HTMLElement);
+
+  expect(name.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Set companies' })).toBeTruthy();
+  expect(clearDraft()).toBeNull();
 });

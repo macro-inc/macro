@@ -214,3 +214,34 @@ fn concurrent_steps_never_leave_a_half_written_record() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(unreadable, 0, "reads that found a half-written record");
 }
+
+#[test]
+fn a_background_step_keeps_the_main_lanes_failure() {
+    let dir = std::env::temp_dir().join(format!("supervisor-lanes-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let job = Job {
+        path: dir.join("job.json"),
+        record: Mutex::new(JobRecord::new(JobKind::Up, None)),
+        lock: Mutex::new(None),
+        telemetry: Mutex::new(None),
+    };
+
+    job.step_started(
+        "Building service binaries",
+        super::super::telemetry::MAIN_LANE,
+    );
+    job.step_failed("Building service binaries");
+    job.step_started(
+        "Loading macro-box:latest into Docker",
+        super::super::telemetry::COMPUTERS_LANE,
+    );
+
+    let record = job.record();
+    assert_eq!(
+        record.failed_step.as_deref(),
+        Some("Building service binaries")
+    );
+    assert_eq!(record.step.as_deref(), Some("Building service binaries"));
+    drop(record);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

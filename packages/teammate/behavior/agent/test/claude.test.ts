@@ -60,6 +60,7 @@ const agentOptions: Omit<Parameters<typeof agentClaude>[0], 'query'> = {
   }),
   after: () => () => undefined,
   guards: [],
+  screenDriver: async () => 'agent',
   record: async () => undefined,
   wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
 };
