@@ -66,15 +66,19 @@ pub async fn check_default_channel_image<Channels: ReleaseChannels>(
         ChannelImage::Target(image) => {
             tracing::info!(%image, "new computers are created from the default channel's image");
         }
-        missing => {
-            tracing::error!(
-                computers.default_channel_image_missing = true,
-                reason = %missing,
-                "new computers have no image to be created from"
-            );
-        }
+        missing => log_missing_default_image(missing),
     }
     Ok(image)
+}
+
+/// The error the `computers-default-channel-image-missing` monitor keys on,
+/// logged at startup and by every channel image pass while it holds.
+fn log_missing_default_image(missing: &ChannelImage) {
+    tracing::error!(
+        computers.default_channel_image_missing = true,
+        reason = %missing,
+        "new computers have no image to be created from"
+    );
 }
 
 /// Why an image target could not be set by hand.
@@ -182,6 +186,10 @@ pub struct ChannelImagesPass {
     pub awaiting: usize,
     /// Of those, the ones this pass opened to purchases.
     pub opened: usize,
+    /// This control plane drives Firecracker hosts and the default channel
+    /// has no image target, so new computers not pinned to a channel with
+    /// one are refused.
+    pub default_image_missing: bool,
 }
 
 impl<Repo, Machines, Registry, Time, SetupNotifier>
@@ -211,6 +219,7 @@ where
             staged = Empty,
             promoted = Empty,
             held_back = Empty,
+            default_image_missing = Empty,
         ),
         err
     )]
@@ -258,10 +267,25 @@ where
             }
         }
         let hosts = self.image_hosts().await?;
+        // Every pass, so the alert stays raised while new computers have no
+        // image and clears once one is set. Only a control plane driving
+        // Firecracker hosts creates from released images.
+        let drives_firecracker = !hosts.admitting.is_empty()
+            || hosts.awaiting.iter().any(|(host, _)| host.stages_images);
+        let default_image = match listed.iter().find(|channel| channel.settings.is_default) {
+            None => ChannelImage::NoChannel,
+            Some(channel) => ChannelImage::of(channel.name.clone(), channel.image_target.as_ref()),
+        };
+        let default_image_missing =
+            drives_firecracker && !matches!(default_image, ChannelImage::Target(_));
+        if default_image_missing {
+            log_missing_default_image(&default_image);
+        }
         let mut pass = ChannelImagesPass {
             wanted: wanted.len(),
             hosts: hosts.admitting.len(),
             awaiting: hosts.awaiting.len(),
+            default_image_missing,
             ..ChannelImagesPass::default()
         };
 
@@ -340,6 +364,7 @@ where
         span.record("staged", pass.staged);
         span.record("promoted", pass.promoted);
         span.record("held_back", held_back);
+        span.record("default_image_missing", pass.default_image_missing);
         Ok(pass)
     }
 

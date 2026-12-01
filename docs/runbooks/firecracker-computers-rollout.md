@@ -204,7 +204,8 @@ not shared across `zfs send`.
   above makes rare: hosts open only once they hold every channel image.
   Without a default channel that has an image target the harness still
   starts, logs `new computers have no image to be created from`
-  (`computers.default_channel_image_missing = true`, monitor
+  (`computers.default_channel_image_missing = true`) at startup and on
+  every channel image pass while it holds (monitor
   `computers-default-channel-image-missing-{dev,prod}`), and refuses every
   creation that resolves to no image. Existing computers move only through
   the image rollout above. Local Docker computers run the locally built

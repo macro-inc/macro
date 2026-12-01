@@ -629,3 +629,65 @@ async fn an_operator_sets_a_released_image_as_the_target_at_once_and_it_is_audit
     assert!(audit[0].contains("from=none"), "{}", audit[0]);
     assert!(audit[0].contains("to=1.0.2"), "{}", audit[0]);
 }
+
+#[tokio::test]
+async fn each_pass_reports_a_missing_default_image_until_one_is_set() {
+    let operator = two_host_operator().await;
+    let catalog = FakeReleaseCatalog::default();
+    let channels = FakeReleaseChannels::default();
+    let missing = "computers.default_channel_image_missing=true";
+
+    // Only the home host, which runs local builds: nothing to report.
+    let (events, guard) = Events::capture();
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+    assert!(!pass.default_image_missing);
+    assert!(events.matching(missing).is_empty());
+    drop(guard);
+
+    // A Firecracker host and no default channel: every pass reports it.
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    let (events, guard) = Events::capture();
+    for _ in 0..2 {
+        let pass = operator
+            .stage_channel_images(&channels, &catalog)
+            .await
+            .unwrap();
+        assert!(pass.default_image_missing);
+    }
+    assert_eq!(events.matching(missing).len(), 2);
+    drop(guard);
+
+    // Once the default channel has an image target, it stops.
+    channels
+        .create(
+            NewReleaseChannel {
+                name: ChannelName::try_new("stable").unwrap(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings {
+                    is_default: true,
+                    ..ChannelSettings::default()
+                },
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    channels
+        .set_image_target(
+            &ChannelName::try_new("stable").unwrap(),
+            &Version::new(1, 0, 2),
+            now(),
+        )
+        .await
+        .unwrap();
+    let (events, _guard) = Events::capture();
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+    assert!(!pass.default_image_missing);
+    assert!(events.matching(missing).is_empty());
+}
