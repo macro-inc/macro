@@ -41,7 +41,7 @@ import {
   type WakeTool,
   wakePrompt,
 } from '../wake.ts';
-import { type ModelChoice, modelName } from './models.ts';
+import { type ModelChoice, modelName, type Thinking } from './models.ts';
 import { guardCall } from './tools.ts';
 
 /** What a session belongs to: one per wake, job, call or side decision. */
@@ -88,6 +88,7 @@ export type OpenSession = (options: {
   readonly cwd: string;
   readonly systemPrompt: string;
   readonly model: ModelChoice;
+  readonly thinking: Thinking;
   readonly sessionManager: SessionManager;
   readonly tools: readonly ToolDefinition[];
   readonly hooks: ExtensionFactory;
@@ -173,6 +174,7 @@ const forgetFailedTurn = (sessionManager: SessionManager): void => {
 
 export const agentPi = ({
   model,
+  thinking,
   openSession,
   sessions,
   toolHost,
@@ -195,6 +197,8 @@ export const agentPi = ({
   processStopped = () => 0,
 }: {
   readonly model: ModelChoice;
+  /** How hard the model reasons on each wake. */
+  readonly thinking: Thinking;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
   /** Starts the wake's tool host, under the sandbox, with the environment its commands get. */
@@ -236,6 +240,7 @@ export const agentPi = ({
       const { budgetUsd, timeoutMs, cwd } = profile(event);
       span.set('agent.brain', 'pi');
       span.set('agent.model', modelName(model));
+      span.set('agent.thinking', thinking);
       span.set('gen_ai.operation.name', 'invoke_agent');
       span.set('gen_ai.conversation.id', id);
       span.set('agent.session.kind', 'wake');
@@ -390,6 +395,7 @@ export const agentPi = ({
           cwd,
           systemPrompt,
           model,
+          thinking,
           sessionManager,
           tools,
           hooks,

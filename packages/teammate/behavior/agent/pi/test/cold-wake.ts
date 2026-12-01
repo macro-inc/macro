@@ -26,6 +26,7 @@ faux.setResponses([fauxAssistantMessage('cold hello')]);
 
 const agent = agentPi({
   model: { provider: 'anthropic', id: 'claude-test' },
+  thinking: 'low',
   screenDriver: async () => 'agent',
   openSession: piSessions({
     runtime: async () => runtime,
