@@ -549,6 +549,18 @@ async fn rollout_starts_recheck_the_channel_under_their_locks(pool: PgPool) {
         .unwrap();
     settle(&repo, microvm, first, RuntimeUpdateOutcome::Applied).await;
     assert!(repo.rollout_attempts(&stable, &release).await.unwrap()[0].superseded);
+    let own = repo
+        .computer_rollout_attempts(&stable, &release, first)
+        .await
+        .unwrap();
+    assert_eq!(own.len(), 1);
+    assert!(own[0].superseded);
+    assert!(
+        repo.computer_rollout_attempts(&stable, &release, second)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // A computer being destroyed no longer fills its batch.
     sqlx::query!(

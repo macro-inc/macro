@@ -187,7 +187,7 @@ where
         }
         let attempts = match self
             .repo
-            .rollout_attempts(&rollout.channel, &rollout.version)
+            .computer_rollout_attempts(&rollout.channel, &rollout.version, request.computer)
             .await
         {
             Ok(attempts) => attempts,
@@ -196,10 +196,7 @@ where
                 return;
             }
         };
-        let mut own: Vec<&RolloutAttempt> = attempts
-            .iter()
-            .filter(|attempt| attempt.computer == request.computer)
-            .collect();
+        let mut own: Vec<&RolloutAttempt> = attempts.iter().collect();
         own.sort_by_key(|attempt| attempt.id);
         if let Some(exclusion) = exclusion(&own) {
             tracing::warn!(

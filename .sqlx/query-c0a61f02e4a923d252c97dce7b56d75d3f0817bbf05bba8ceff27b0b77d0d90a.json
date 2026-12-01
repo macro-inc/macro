@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT attempt.id, attempt.computer_id, attempt.batch AS \"batch!\", attempt.kind,\n                   attempt.outcome, attempt.finished_at, attempt.fenced_at,\n                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS \"deferred!\",\n                   EXISTS (\n                       SELECT 1 FROM agent_runtime_update later\n                       WHERE later.computer_id = attempt.computer_id\n                         AND later.id > attempt.id AND later.outcome = 'applied'\n                   ) AS \"superseded!\"\n            FROM agent_runtime_update attempt\n            WHERE attempt.computer_id = $3\n              AND attempt.channel = $1 AND attempt.release_version = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "computer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "batch!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "outcome",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "fenced_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "back_online_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "deferred!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "superseded!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "c0a61f02e4a923d252c97dce7b56d75d3f0817bbf05bba8ceff27b0b77d0d90a"
+}

@@ -207,6 +207,17 @@ impl RuntimeUpdates for FakeRepo {
         Ok(attempts)
     }
 
+    async fn computer_rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+        computer: ComputerId,
+    ) -> Result<Vec<RolloutAttempt>, FakeError> {
+        let mut attempts = self.rollout_attempts(channel, version).await?;
+        attempts.retain(|attempt| attempt.computer == computer);
+        Ok(attempts)
+    }
+
     async fn runtime_update_outcome(
         &self,
         id: Uuid,

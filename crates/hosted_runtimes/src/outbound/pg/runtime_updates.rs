@@ -269,7 +269,8 @@ impl RuntimeUpdates for PgComputerRepo {
     ) -> Result<Vec<RolloutAttempt>, PgComputerError> {
         // One rollout's attempts: a few per computer on the channel. The
         // domain orders them.
-        let rows = sqlx::query!(
+        let rows = sqlx::query_as!(
+            AttemptRow,
             r#"
             SELECT attempt.id, attempt.computer_id, attempt.batch AS "batch!", attempt.kind,
                    attempt.outcome, attempt.finished_at, attempt.fenced_at,
@@ -288,35 +289,41 @@ impl RuntimeUpdates for PgComputerRepo {
         .fetch_all(&self.pool)
         .await?;
         tracing::Span::current().record("attempts", rows.len());
-        rows.into_iter()
-            .map(|row| {
-                Ok(RolloutAttempt {
-                    id: row.id,
-                    computer: ComputerId::new_from_uuid(row.computer_id),
-                    batch: u8::try_from(row.batch).map_err(|_| {
-                        PgComputerError::Corrupt("invalid runtime update batch".to_owned())
-                    })?,
-                    kind: row.kind.parse().map_err(|_| {
-                        PgComputerError::Corrupt("invalid runtime update kind".to_owned())
-                    })?,
-                    outcome: row
-                        .outcome
-                        .map(|outcome| {
-                            outcome.parse().map_err(|_| {
-                                PgComputerError::Corrupt(
-                                    "invalid runtime update outcome".to_owned(),
-                                )
-                            })
-                        })
-                        .transpose()?,
-                    finished_at: row.finished_at,
-                    fenced_at: row.fenced_at,
-                    back_online_at: row.back_online_at,
-                    deferred: row.deferred,
-                    superseded: row.superseded,
-                })
-            })
-            .collect()
+        rows.into_iter().map(AttemptRow::into_attempt).collect()
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.computer_rollout_attempts", skip_all, fields(%channel, %version, computer_id = %computer, attempts = tracing::field::Empty), err)]
+    async fn computer_rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+        computer: ComputerId,
+    ) -> Result<Vec<RolloutAttempt>, PgComputerError> {
+        // One computer's history through agent_runtime_update_computer: a few
+        // rows per release it ever took.
+        let rows = sqlx::query_as!(
+            AttemptRow,
+            r#"
+            SELECT attempt.id, attempt.computer_id, attempt.batch AS "batch!", attempt.kind,
+                   attempt.outcome, attempt.finished_at, attempt.fenced_at,
+                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS "deferred!",
+                   EXISTS (
+                       SELECT 1 FROM agent_runtime_update later
+                       WHERE later.computer_id = attempt.computer_id
+                         AND later.id > attempt.id AND later.outcome = 'applied'
+                   ) AS "superseded!"
+            FROM agent_runtime_update attempt
+            WHERE attempt.computer_id = $3
+              AND attempt.channel = $1 AND attempt.release_version = $2
+            "#,
+            channel.as_str(),
+            version.to_string(),
+            computer.as_uuid(),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        tracing::Span::current().record("attempts", rows.len());
+        rows.into_iter().map(AttemptRow::into_attempt).collect()
     }
 
     async fn runtime_update_outcome(
@@ -552,5 +559,46 @@ impl RuntimeUpdates for PgComputerRepo {
         .execute(&self.pool)
         .await?;
         Ok(updated.rows_affected() == 1)
+    }
+}
+
+struct AttemptRow {
+    id: Uuid,
+    computer_id: Uuid,
+    batch: i16,
+    kind: String,
+    outcome: Option<String>,
+    finished_at: Option<DateTime<Utc>>,
+    fenced_at: Option<DateTime<Utc>>,
+    back_online_at: Option<DateTime<Utc>>,
+    deferred: bool,
+    superseded: bool,
+}
+
+impl AttemptRow {
+    fn into_attempt(self) -> Result<RolloutAttempt, PgComputerError> {
+        Ok(RolloutAttempt {
+            id: self.id,
+            computer: ComputerId::new_from_uuid(self.computer_id),
+            batch: u8::try_from(self.batch)
+                .map_err(|_| PgComputerError::Corrupt("invalid runtime update batch".to_owned()))?,
+            kind: self
+                .kind
+                .parse()
+                .map_err(|_| PgComputerError::Corrupt("invalid runtime update kind".to_owned()))?,
+            outcome: self
+                .outcome
+                .map(|outcome| {
+                    outcome.parse().map_err(|_| {
+                        PgComputerError::Corrupt("invalid runtime update outcome".to_owned())
+                    })
+                })
+                .transpose()?,
+            finished_at: self.finished_at,
+            fenced_at: self.fenced_at,
+            back_online_at: self.back_online_at,
+            deferred: self.deferred,
+            superseded: self.superseded,
+        })
     }
 }

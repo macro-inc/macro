@@ -230,6 +230,14 @@ pub trait RuntimeUpdates: Send + Sync {
         version: &semver::Version,
     ) -> impl Future<Output = Result<Vec<RolloutAttempt>, Self::Err>> + Send;
 
+    /// One computer's updates in the rollout of `version` on `channel`.
+    fn computer_rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+        computer: ComputerId,
+    ) -> impl Future<Output = Result<Vec<RolloutAttempt>, Self::Err>> + Send;
+
     /// Read the terminal state by id. `None` means it is still pending.
     fn runtime_update_outcome(
         &self,
