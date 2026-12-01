@@ -927,6 +927,16 @@ export const enableSuggestions = defineFlag({
   default: onInDev,
 });
 
+// What routines spend on AI, as a share of the monthly allowance: the
+// Overview's usage chip, the Runs & Usage tab's summary and per-run usage,
+// and the routines list's 30-day usage. Off, routines show no usage and the
+// tab stays Runs. The usage routes only answer the routine's owner.
+export const routineUsage = defineFlag({
+  key: 'routine-usage',
+  env: 'ENABLE_ROUTINE_USAGE',
+  default: onInDev,
+});
+
 // Templates are not ready for general use. Follow PostHog even in development
 // so the UI and the server's per-user rollout agree.
 export const enableRoutineSharing = defineFlag({
