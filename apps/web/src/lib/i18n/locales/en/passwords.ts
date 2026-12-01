@@ -215,6 +215,7 @@ export default {
   credentialUseHosts: 'Agents may send this to: {{hosts}} ({{scheme}})',
   credentialSchemeBearer: 'Bearer',
   credentialUseClear: 'Clear',
+  credentialUseClearLabel: 'Clear agent hosts',
   credentialUseClearHint:
     'Stop agents sending this to these hosts. The next agent to use it pins new hosts.',
   import: 'Import…',

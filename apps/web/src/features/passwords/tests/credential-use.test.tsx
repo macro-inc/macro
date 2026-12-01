@@ -75,7 +75,7 @@ function mountVault(source: PasswordSource) {
   return controller;
 }
 
-it('shows the pinned hosts with a bearer scheme and clears through its action', async () => {
+it('shows the pinned hosts with a bearer scheme and clears only after confirming', async () => {
   const onClear = vi.fn(async () => true);
   render(() => (
     <CredentialUseRow
@@ -87,8 +87,20 @@ it('shows the pinned hosts with a bearer scheme and clears through its action', 
   expect(
     screen.getByText('Agents may send this to: slack.com (Bearer)')
   ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear agent hosts' }));
+  expect(onClear).not.toHaveBeenCalled();
+  expect(
+    screen.getByText(
+      'Stop agents sending this to these hosts. The next agent to use it pins new hosts.'
+    )
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   await waitFor(() => expect(onClear).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('group', { name: 'Clear agent hosts' })
+    ).toBeNull()
+  );
 });
 
 it('names a header scheme by its header and hides Clear without edit access', () => {
@@ -102,7 +114,7 @@ it('names a header scheme by its header and hides Clear without edit access', ()
   expect(
     screen.getByText('Agents may send this to: api.example.com (X-Api-Key)')
   ).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Clear/ })).toBeNull();
 });
 
 it('clears the pin and shows the refreshed item without it', async () => {

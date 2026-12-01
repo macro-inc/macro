@@ -126,6 +126,7 @@ export function CredentialUseRow(props: {
   onClear: () => Promise<boolean | undefined>;
 }) {
   const [busy, setBusy] = createSignal(false);
+  const [confirming, setConfirming] = createSignal(false);
   const hosts = () =>
     new Intl.ListFormat(formatLocale(), {
       style: 'long',
@@ -139,32 +140,63 @@ export function CredentialUseRow(props: {
   async function clear() {
     setBusy(true);
     try {
-      await props.onClear();
+      if (await props.onClear()) setConfirming(false);
     } finally {
       setBusy(false);
     }
   }
   return (
-    <FieldRow
-      label={t('passwords.credentialUse')}
-      actions={
-        <Show when={props.canClear}>
+    <>
+      <FieldRow
+        label={t('passwords.credentialUse')}
+        actions={
+          <Show when={props.canClear && !confirming()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={t('passwords.credentialUseClearLabel')}
+              onClick={() => setConfirming(true)}
+            >
+              {t('passwords.credentialUseClear')}
+            </Button>
+          </Show>
+        }
+      >
+        {t('passwords.credentialUseHosts', {
+          hosts: hosts(),
+          scheme: scheme(),
+        })}
+      </FieldRow>
+      <Show when={confirming()}>
+        <div
+          role="group"
+          aria-label={t('passwords.credentialUseClearLabel')}
+          class="flex flex-wrap items-center gap-2 border-b border-edge-muted py-2.5 text-xs"
+        >
+          <p class="min-w-0 flex-1 text-ink-muted">
+            {t('passwords.credentialUseClearHint')}
+          </p>
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             disabled={busy()}
-            tooltip={t('passwords.credentialUseClearHint')}
+            onClick={() => setConfirming(false)}
+          >
+            {t('passwords.cancel')}
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={busy()}
             onClick={() =>
               fireAndForget(clear(), 'passwords-credential-use-clear')
             }
           >
             {t('passwords.credentialUseClear')}
           </Button>
-        </Show>
-      }
-    >
-      {t('passwords.credentialUseHosts', { hosts: hosts(), scheme: scheme() })}
-    </FieldRow>
+        </div>
+      </Show>
+    </>
   );
 }
 
