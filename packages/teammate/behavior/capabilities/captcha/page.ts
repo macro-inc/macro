@@ -6,7 +6,12 @@
  */
 import { chromium } from 'playwright-core';
 import type { Challenge, PageFacts, Widget } from './detect.ts';
-import { inIsolatedWorld, NavigatedAway } from './isolated.ts';
+import {
+  inIsolatedWorld,
+  type Measure,
+  NavigatedAway,
+  unmeasured,
+} from './isolated.ts';
 
 /**
  * The little of the page's DOM the functions below touch, typed here: they
@@ -165,10 +170,13 @@ export type PageRead = {
  * a page that rewrites its own built-ins can't fake a widget being gone.
  * The frames are the browser's own list, never the page's DOM.
  */
-export const readPageFacts = async (page: Page): Promise<PageRead> => {
-  const { value: read, loaderId } = await inIsolatedWorld(page, readPage, [
-    markerNames,
-  ]);
+export const readPageFacts = async (
+  page: Page,
+  measure: Measure = unmeasured
+): Promise<PageRead> => {
+  const { value: read, loaderId } = await measure(() =>
+    inIsolatedWorld(page, readPage, [markerNames])
+  );
   return {
     facts: {
       url: page.url(),
@@ -185,8 +193,10 @@ export const readPageFacts = async (page: Page): Promise<PageRead> => {
 };
 
 /** What `detect` needs from the current page. */
-export const readFacts = async (page: Page): Promise<PageFacts> =>
-  (await readPageFacts(page)).facts;
+export const readFacts = async (
+  page: Page,
+  measure: Measure = unmeasured
+): Promise<PageFacts> => (await readPageFacts(page, measure)).facts;
 
 /** What putting a token in the page did. */
 export type Injected = {
@@ -240,7 +250,8 @@ export const injectToken = async (
     readonly challenge: Challenge;
     readonly token: string;
     readonly callback?: string;
-  }
+  },
+  measure: Measure = unmeasured
 ): Promise<Injected> => {
   // Filling the fields and running the callback are the page's own: its world.
   const injected = await page.evaluate(
@@ -403,10 +414,12 @@ export const injectToken = async (
   );
   // How many fields took it is read where the page can't answer for itself.
   try {
-    const { value: filled } = await inIsolatedWorld(page, fieldsHolding, [
-      responseFields[challenge.kind],
-      token,
-    ]);
+    const { value: filled } = await measure(() =>
+      inIsolatedWorld(page, fieldsHolding, [
+        responseFields[challenge.kind],
+        token,
+      ])
+    );
     return { ...injected, filled, filledRead: true };
   } catch (error) {
     if (!(error instanceof NavigatedAway)) throw error;

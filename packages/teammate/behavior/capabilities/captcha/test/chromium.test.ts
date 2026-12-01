@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough, type Trace } from '../../../agent/claude.ts';
 import { targetIdOf, withCurrentPage, withTargetPage } from '../page.ts';
 import { solveOnPage } from '../solve.ts';
 import { recaptchaTestKey, startFixture, turnstileTestKey } from './fixture.ts';
@@ -392,5 +392,37 @@ test.skipIf(!available)(
       runId: 'run-1',
     });
     expect(outcome).toEqual({ outcome: 'stillChallenged' });
+  }
+);
+
+test.skipIf(!available)(
+  'each isolated reading of a solve is a span with its time, and the solve counts them',
+  async () => {
+    await open('/recaptcha');
+    const spans: { name: string; attributes: Record<string, unknown> }[] = [];
+    const trace: Trace = (name, run) => {
+      const span = { name, attributes: {} as Record<string, unknown> };
+      spans.push(span);
+      return run({
+        set: (key, value) => {
+          span.attributes[key] = value;
+        },
+        traceparent: () => undefined,
+      });
+    };
+    await solveOnPage(
+      { ...needs, trace },
+      { solveId: 'solve-measured', runId: 'run-1' }
+    );
+    const reads = spans.filter(({ name }) => name === 'captcha.read');
+    // The find, the look before the token, the field count, the look after.
+    expect(reads.length).toBe(4);
+    for (const { attributes } of reads)
+      expect(typeof attributes['captcha.read_ms']).toBe('number');
+    expect(
+      spans.find(({ name }) => name === 'captcha.solve')?.attributes[
+        'captcha.reads'
+      ]
+    ).toBe(4);
   }
 );

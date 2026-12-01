@@ -13,7 +13,7 @@ import {
   solvePageUrl,
   type UnsupportedProvider,
 } from './detect.ts';
-import { NavigatedAway } from './isolated.ts';
+import { type Measure, NavigatedAway, unmeasured } from './isolated.ts';
 import {
   injectToken,
   type Page,
@@ -82,9 +82,10 @@ const sameChallenge = (detection: Detection, found: Found): boolean =>
 
 /** Detects the challenge on the current tab, if any, without touching it. */
 export const findChallenge = async (
-  page: Page
+  page: Page,
+  measure: Measure = unmeasured
 ): Promise<Found | Exclude<Outcome, { outcome: 'solved' }>> => {
-  const detection = detect(await readFacts(page));
+  const detection = detect(await readFacts(page, measure));
   if (detection.kind === 'none') return { outcome: 'noChallenge' };
   if (detection.kind === 'unsupported')
     return { outcome: 'unsupported', provider: detection.provider };
@@ -133,12 +134,13 @@ const apply = async (
   page: Page,
   found: Found,
   token: string,
-  ownerDriving: () => Promise<boolean>
+  ownerDriving: () => Promise<boolean>,
+  measure: Measure
 ): Promise<Outcome> => {
   const before = page.url();
   if (solvePageUrl(before) !== found.pageUrl) return { outcome: 'pageChanged' };
   // The page may have swapped its widget while the harness solved: the token is for the old one.
-  const ahead = await readPageFacts(page);
+  const ahead = await readPageFacts(page, measure);
   if (!sameChallenge(detect(ahead.facts), found))
     return { outcome: 'pageChanged' };
   // Checked again on the tab itself: the owner may have taken over while we attached.
@@ -148,11 +150,15 @@ const apply = async (
 
   let injected: Awaited<ReturnType<typeof injectToken>> | undefined;
   try {
-    injected = await injectToken(page, {
-      challenge: found.challenge,
-      token,
-      ...(found.callback === undefined ? {} : { callback: found.callback }),
-    });
+    injected = await injectToken(
+      page,
+      {
+        challenge: found.challenge,
+        token,
+        ...(found.callback === undefined ? {} : { callback: found.callback }),
+      },
+      measure
+    );
   } catch (error) {
     if (!contextDestroyed(error)) throw error;
   }
@@ -160,11 +166,11 @@ const apply = async (
 
   let afterRead: PageRead;
   try {
-    afterRead = await readPageFacts(page);
+    afterRead = await readPageFacts(page, measure);
   } catch (error) {
     if (!contextDestroyed(error)) throw error;
     await settle(page, page.url());
-    afterRead = await readPageFacts(page);
+    afterRead = await readPageFacts(page, measure);
   }
   const after = detect(afterRead.facts);
   // Moved on: a new document loaded (never a `pushState`).
@@ -199,12 +205,28 @@ export const solveOnPage = (
   { solveId, runId }: { readonly solveId: string; readonly runId: string }
 ): Promise<Outcome> =>
   needs.trace('captcha.solve', async (span) => {
+    // Each reading of the page in its isolated world is a span of its own, and counted.
+    let reads = 0;
+    const measure: Measure = (read) =>
+      needs.trace('captcha.read', async (reading) => {
+        const started = performance.now();
+        try {
+          return await read();
+        } finally {
+          reads += 1;
+          span.set('captcha.reads', reads);
+          reading.set(
+            'captcha.read_ms',
+            Math.round((performance.now() - started) * 10) / 10
+          );
+        }
+      });
     if (await needs.ownerDriving()) {
       span.set('captcha.outcome', 'ownerDriving');
       return { outcome: 'ownerDriving' };
     }
     const found = await needs.trace('captcha.find', () =>
-      needs.withPage(findChallenge)
+      needs.withPage((page) => findChallenge(page, measure))
     );
     if (!isFound(found)) {
       span.set('captcha.outcome', found.outcome);
@@ -240,7 +262,7 @@ export const solveOnPage = (
     const outcome =
       (await needs.trace('captcha.apply', () =>
         needs.withTarget(found.targetId, (page) =>
-          apply(page, found, solved.token, needs.ownerDriving)
+          apply(page, found, solved.token, needs.ownerDriving, measure)
         )
       )) ?? ({ outcome: 'pageChanged' } as const);
     span.set('captcha.outcome', outcome.outcome);

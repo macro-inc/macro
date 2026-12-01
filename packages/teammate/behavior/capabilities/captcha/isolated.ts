@@ -19,6 +19,10 @@ export class NavigatedAway extends Error {}
 const goneMidCall =
   /Cannot find context|Execution context was destroyed|No frame for given id|Could not create isolated world|Inspected target navigated|Target closed|frame.*(detached|navigat)/i;
 
+/** Times one reading, for its span; `unmeasured` when nobody asks. */
+export type Measure = <Value>(read: () => Promise<Value>) => Promise<Value>;
+export const unmeasured: Measure = (read) => read();
+
 /** What a reading answered, and the page load it read. */
 export type Read<Value> = {
   readonly value: Value;
