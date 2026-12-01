@@ -12,7 +12,6 @@ harness_id = { path = "../harness_id", features = ["sqlx"] }
 macro_user_id = { path = "../macro_user_id" }
 rand = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true }

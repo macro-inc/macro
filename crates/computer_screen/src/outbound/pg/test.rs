@@ -8,10 +8,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::{PgScreenError, PgScreenRepo};
+use super::PgScreenRepo;
 use crate::domain::models::{
-    AgentNotice, Driver, EndReason, Mode, NoticeClaim, NoticeName, Release, ScreenGrant, SessionId,
-    Surface, TakeOver, Transport,
+    Driver, EndReason, Mode, Release, ScreenGrant, SessionId, Surface, TakeOver, Transport,
 };
 use crate::domain::ports::ScreenRepo;
 
@@ -30,20 +29,6 @@ fn grant(user: &str, mode: Mode) -> ScreenGrant {
         surface: Surface::Desktop,
         mode,
     }
-}
-
-/// Read the agent's pending notices and acknowledge them, as a brain
-/// request that succeeded does.
-async fn take_notices(
-    repo: &PgScreenRepo,
-    agent: &MacroUserIdStr<'_>,
-) -> Result<Vec<AgentNotice>, PgScreenError> {
-    let pending = repo
-        .claim_notices(agent, Duration::from_secs(3600), Duration::from_secs(60))
-        .await?;
-    let claims: Vec<NoticeClaim> = pending.iter().map(|pending| pending.claim).collect();
-    repo.delete_notices(&claims).await?;
-    Ok(pending.into_iter().map(|pending| pending.notice).collect())
 }
 
 async fn session(repo: &PgScreenRepo, grant: &ScreenGrant) -> SessionId {
@@ -152,20 +137,6 @@ async fn one_user_drives_until_hand_back(pool: PgPool) {
         TakeOver::Taken(_)
     ));
 
-    let agent = alice.agent_user_id.clone().unwrap();
-    let notices = take_notices(&repo, &agent).await.unwrap();
-    let names: Vec<NoticeName> = notices.iter().map(|notice| notice.name).collect();
-    assert_eq!(
-        names,
-        vec![
-            NoticeName::TakeOver,
-            NoticeName::HandBack,
-            NoticeName::TakeOver
-        ]
-    );
-    assert_eq!(notices[1].note.as_deref(), Some("signed in for you"));
-    assert!(take_notices(&repo, &agent).await.unwrap().is_empty());
-
     let drives = sqlx::query!(
         r#"SELECT session_id, end_reason FROM computer_screen_drives ORDER BY started_at"#
     )
@@ -219,14 +190,7 @@ async fn the_same_user_moves_the_lease_to_a_new_tab(pool: PgPool) {
             .unwrap()
             .is_some()
     );
-    // Moving tabs is not a new take-over for the agent.
-    let notices = take_notices(&repo, alice.agent_user_id.as_ref().unwrap())
-        .await
-        .unwrap();
-    assert_eq!(notices.len(), 1);
-
-    // The first tab hands back for both: the drive ends as a hand-back,
-    // with its note.
+    // The first tab hands back for both: the drive ends as a hand-back.
     let released = repo
         .release(
             COMPUTER,
@@ -239,12 +203,6 @@ async fn the_same_user_moves_the_lease_to_a_new_tab(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(released.map(|lease| lease.session_id), Some(second));
-    let notices = take_notices(&repo, alice.agent_user_id.as_ref().unwrap())
-        .await
-        .unwrap();
-    assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0].name, NoticeName::HandBack);
-    assert_eq!(notices[0].note.as_deref(), Some("from the first tab"));
     let drive = sqlx::query!(r#"SELECT end_reason FROM computer_screen_drives"#)
         .fetch_one(&pool)
         .await
@@ -480,42 +438,6 @@ async fn two_people_taking_over_at_once_never_both_drive(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_notice_stays_pending_until_it_is_delivered(pool: PgPool) {
-    let repo = PgScreenRepo::new(pool);
-    let alice = grant("alice", Mode::Drive);
-    let driving = session(&repo, &alice).await;
-    repo.take_over(&alice, driving, Some("Alice".to_owned()), TWO_MINUTES)
-        .await
-        .unwrap();
-    let agent = alice.agent_user_id.clone().unwrap();
-
-    // A request that failed upstream claimed it, then gave it back.
-    let read = repo
-        .claim_notices(&agent, TWO_MINUTES, TWO_MINUTES)
-        .await
-        .unwrap();
-    assert_eq!(read.len(), 1);
-    assert_eq!(read[0].notice.driver_name.as_deref(), Some("Alice"));
-    repo.unclaim_notices(&[read[0].claim]).await.unwrap();
-    let again = repo
-        .claim_notices(&agent, TWO_MINUTES, TWO_MINUTES)
-        .await
-        .unwrap();
-    assert_eq!(again.len(), 1);
-    assert_eq!(again[0].claim.id, read[0].claim.id);
-    assert_eq!(again[0].notice, read[0].notice);
-
-    repo.delete_notices(&[again[0].claim]).await.unwrap();
-    repo.unclaim_notices(&[again[0].claim]).await.unwrap();
-    assert!(
-        repo.claim_notices(&agent, TWO_MINUTES, TWO_MINUTES)
-            .await
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_hand_back_for_an_older_drive_ends_nothing(pool: PgPool) {
     let repo = PgScreenRepo::new(pool);
     let alice = grant("alice", Mode::Drive);
@@ -612,97 +534,6 @@ async fn two_tabs_of_one_person_taking_over_at_once_keep_one_drive(pool: PgPool)
         .unwrap();
         assert_eq!(drives, 1, "round {round}: one person, one drive");
     }
-}
-
-/// Two brain requests at once never both carry a notice, and one that
-/// failed gives its notices to the next.
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_notice_is_claimed_by_one_request_at_a_time(pool: PgPool) {
-    let repo = PgScreenRepo::new(pool);
-    let alice = grant("alice", Mode::Drive);
-    let agent = alice.agent_user_id.clone().unwrap();
-    let alice_session = session(&repo, &alice).await;
-    repo.take_over(&alice, alice_session, None, TWO_MINUTES)
-        .await
-        .unwrap();
-    let (kept, claim) = (Duration::from_secs(3600), Duration::from_secs(60));
-
-    let (first, second) = tokio::join!(
-        repo.claim_notices(&agent, kept, claim),
-        repo.claim_notices(&agent, kept, claim)
-    );
-    let (first, second) = (first.unwrap(), second.unwrap());
-
-    assert_eq!(first.len() + second.len(), 1, "{first:?} {second:?}");
-    let claimed: Vec<NoticeClaim> = first
-        .iter()
-        .chain(&second)
-        .map(|pending| pending.claim)
-        .collect();
-    assert!(
-        repo.claim_notices(&agent, kept, claim)
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    repo.unclaim_notices(&claimed).await.unwrap();
-    let again = repo.claim_notices(&agent, kept, claim).await.unwrap();
-    assert_eq!(
-        again
-            .iter()
-            .map(|pending| pending.claim.id)
-            .collect::<Vec<_>>(),
-        claimed.iter().map(|claim| claim.id).collect::<Vec<_>>()
-    );
-}
-
-/// A request whose claim ran out, and whose notice another request claimed
-/// since, gives back only its own claim: the notice stays with the other.
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_lapsed_claim_never_gives_back_a_later_one(pool: PgPool) {
-    let repo = PgScreenRepo::new(pool.clone());
-    let alice = grant("alice", Mode::Drive);
-    let agent = alice.agent_user_id.clone().unwrap();
-    let alice_session = session(&repo, &alice).await;
-    repo.take_over(&alice, alice_session, None, TWO_MINUTES)
-        .await
-        .unwrap();
-    let kept = Duration::from_secs(3600);
-    let first = repo
-        .claim_notices(&agent, kept, Duration::from_secs(60))
-        .await
-        .unwrap();
-    assert_eq!(first.len(), 1);
-    sqlx::query!(
-        "UPDATE computer_screen_agent_notices SET claimed_until = now() - interval '1 second'"
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    let lapsed = NoticeClaim {
-        until: sqlx::query_scalar!(
-            r#"SELECT claimed_until AS "claimed_until!" FROM computer_screen_agent_notices"#
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap(),
-        ..first[0].claim
-    };
-    let second = repo
-        .claim_notices(&agent, kept, Duration::from_secs(60))
-        .await
-        .unwrap();
-    assert_eq!(second.len(), 1);
-
-    repo.unclaim_notices(&[lapsed]).await.unwrap();
-
-    assert!(
-        repo.claim_notices(&agent, kept, Duration::from_secs(60))
-            .await
-            .unwrap()
-            .is_empty(),
-        "the second request's claim was given back by the first"
-    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -10,8 +10,8 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentNotice, DriveEnd, DriveId, Driver, EndReason, Lease, NoticeClaim, NoticeName, OwedThaw,
-    PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawSettled,
+    DriveEnd, DriveId, Driver, EndReason, Lease, OwedThaw, RedeemedTicket, Release, ScreenGrant,
+    SessionId, TakeOver, ThawSettled,
 };
 use crate::domain::ports::{ScreenRepo, TicketHash};
 
@@ -30,9 +30,6 @@ pub enum PgScreenError {
     /// A stored value doesn't parse.
     #[error("corrupt screen row: {0}")]
     Corrupt(&'static str),
-    /// A notice didn't serialize.
-    #[error(transparent)]
-    Json(#[from] serde_json::Error),
     /// The lease kept changing hands under a take-over.
     #[error("the lease kept changing during a take-over")]
     Contended,
@@ -102,13 +99,6 @@ impl ScreenRepo for PgScreenRepo {
         // Expired tickets go with each new one; the index keeps it cheap.
         sqlx::query!(
             "DELETE FROM computer_screen_tickets WHERE expires_at < now() - interval '1 hour'"
-        )
-        .execute(&self.pool)
-        .await?;
-        // So do notices no agent picked up within a day (its computer was
-        // released, or it stopped): they are never delivered after that.
-        sqlx::query!(
-            "DELETE FROM computer_screen_agent_notices WHERE created_at < now() - interval '1 day'"
         )
         .execute(&self.pool)
         .await?;
@@ -414,18 +404,6 @@ impl ScreenRepo for PgScreenRepo {
             )
             .execute(&mut *tx)
             .await?;
-            insert_notice(
-                &mut tx,
-                &lease,
-                AgentNotice {
-                    name: NoticeName::TakeOver,
-                    driver_name: lease.driver.name.clone(),
-                    started_at: lease.started_at,
-                    ended_at: None,
-                    note: None,
-                },
-            )
-            .await?;
         }
         notify(&mut tx, lease.computer_id).await?;
         tx.commit().await?;
@@ -466,12 +444,8 @@ impl ScreenRepo for PgScreenRepo {
     ) -> Result<Option<Lease>, PgScreenError> {
         let mut tx = self.pool.begin().await?;
         let end = DriveEnd::from(&release);
-        let (row, note) = match release {
-            Release::HandBack {
-                user_id,
-                note,
-                drive,
-            } => {
+        let row = match release {
+            Release::HandBack { user_id, drive, .. } => {
                 // A hand-back for a drive that is no longer the one under
                 // way (its tab missed a newer take-over) ends nothing. The
                 // row is locked so no take-over moves it between the check
@@ -493,7 +467,7 @@ impl ScreenRepo for PgScreenRepo {
                         return Ok(None);
                     }
                 }
-                let row = sqlx::query_as!(
+                sqlx::query_as!(
                     LeaseRow,
                     r#"
                     DELETE FROM computer_screen_driver_leases
@@ -504,11 +478,10 @@ impl ScreenRepo for PgScreenRepo {
                     user_id.as_ref(),
                 )
                 .fetch_optional(&mut *tx)
-                .await?;
-                (row, note)
+                .await?
             }
             Release::Lapsed => {
-                let row = sqlx::query_as!(
+                sqlx::query_as!(
                     LeaseRow,
                     r#"
                     DELETE FROM computer_screen_driver_leases
@@ -518,11 +491,10 @@ impl ScreenRepo for PgScreenRepo {
                     computer.as_uuid(),
                 )
                 .fetch_optional(&mut *tx)
-                .await?;
-                (row, None)
+                .await?
             }
             Release::Unpaused { started_at } => {
-                let row = sqlx::query_as!(
+                sqlx::query_as!(
                     LeaseRow,
                     r#"
                     DELETE FROM computer_screen_driver_leases
@@ -533,11 +505,10 @@ impl ScreenRepo for PgScreenRepo {
                     started_at,
                 )
                 .fetch_optional(&mut *tx)
-                .await?;
-                (row, None)
+                .await?
             }
             Release::Refused { session_id } => {
-                let row = sqlx::query_as!(
+                sqlx::query_as!(
                     LeaseRow,
                     r#"
                     DELETE FROM computer_screen_driver_leases
@@ -548,8 +519,7 @@ impl ScreenRepo for PgScreenRepo {
                     session_id.as_uuid(),
                 )
                 .fetch_optional(&mut *tx)
-                .await?;
-                (row, None)
+                .await?
             }
         };
         let Some(row) = row else {
@@ -566,33 +536,6 @@ impl ScreenRepo for PgScreenRepo {
         )
         .execute(&mut *tx)
         .await?;
-        if end == DriveEnd::Refused {
-            // The agent never paused: it hears of neither end.
-            sqlx::query!(
-                r#"
-                DELETE FROM computer_screen_agent_notices
-                WHERE computer_id = $1 AND payload->>'name' = 'computer.screen.takeOver'
-                  AND (payload->>'startedAt')::timestamptz = $2
-                "#,
-                computer.as_uuid(),
-                lease.started_at,
-            )
-            .execute(&mut *tx)
-            .await?;
-        } else {
-            insert_notice(
-                &mut tx,
-                &lease,
-                AgentNotice {
-                    name: NoticeName::HandBack,
-                    driver_name: lease.driver.name.clone(),
-                    started_at: lease.started_at,
-                    ended_at: Some(Utc::now()),
-                    note,
-                },
-            )
-            .await?;
-        }
         notify(&mut tx, computer).await?;
         tx.commit().await?;
         Ok(Some(lease))
@@ -635,50 +578,6 @@ impl ScreenRepo for PgScreenRepo {
         .fetch_optional(&self.pool)
         .await?;
         row.map(Lease::try_from).transpose()
-    }
-
-    #[tracing::instrument(skip_all, err)]
-    async fn claim_notices(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        kept: Duration,
-        claim_for: Duration,
-    ) -> Result<Vec<PendingNotice>, PgScreenError> {
-        // SKIP LOCKED: a concurrent claim takes none of the rows this one
-        // is taking, rather than waiting to take the same ones.
-        let mut rows = sqlx::query!(
-            r#"
-            UPDATE computer_screen_agent_notices
-            SET claimed_until = now() + make_interval(secs => $3)
-            WHERE id IN (
-                SELECT id FROM computer_screen_agent_notices
-                WHERE agent_user_id = $1
-                  AND created_at > now() - make_interval(secs => $2)
-                  AND (claimed_until IS NULL OR claimed_until <= now())
-                ORDER BY created_at, id
-                LIMIT 20
-                FOR UPDATE SKIP LOCKED
-            )
-            RETURNING id, payload, created_at, claimed_until AS "claimed_until!"
-            "#,
-            agent.as_ref(),
-            ttl_seconds(kept),
-            ttl_seconds(claim_for),
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        rows.sort_by_key(|row| (row.created_at, row.id));
-        rows.into_iter()
-            .map(|row| {
-                Ok(PendingNotice {
-                    claim: NoticeClaim {
-                        id: row.id,
-                        until: row.claimed_until,
-                    },
-                    notice: serde_json::from_value(row.payload)?,
-                })
-            })
-            .collect()
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -781,38 +680,6 @@ impl ScreenRepo for PgScreenRepo {
             .transpose()
     }
 
-    #[tracing::instrument(skip_all, fields(notices = claims.len()), err)]
-    async fn unclaim_notices(&self, claims: &[NoticeClaim]) -> Result<(), PgScreenError> {
-        // Only the claim given back: a later claim of the same notice, made
-        // after this one ran out, has a later `claimed_until` and stays.
-        let ids: Vec<Uuid> = claims.iter().map(|claim| claim.id).collect();
-        let until: Vec<DateTime<Utc>> = claims.iter().map(|claim| claim.until).collect();
-        sqlx::query!(
-            r#"
-            UPDATE computer_screen_agent_notices notice SET claimed_until = NULL
-            FROM unnest($1::uuid[], $2::timestamptz[]) AS claim(id, until)
-            WHERE notice.id = claim.id AND notice.claimed_until = claim.until
-            "#,
-            &ids,
-            &until,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    #[tracing::instrument(skip_all, fields(notices = claims.len()), err)]
-    async fn delete_notices(&self, claims: &[NoticeClaim]) -> Result<(), PgScreenError> {
-        let ids: Vec<Uuid> = claims.iter().map(|claim| claim.id).collect();
-        sqlx::query!(
-            "DELETE FROM computer_screen_agent_notices WHERE id = ANY($1)",
-            &ids,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
     #[tracing::instrument(skip_all, fields(computer.id = %computer), err)]
     async fn open_sockets(
         &self,
@@ -840,30 +707,6 @@ impl ScreenRepo for PgScreenRepo {
             u32::try_from(counts.everyone).unwrap_or(u32::MAX),
         ))
     }
-}
-
-/// Record `notice` for the lease's agent, if the computer runs one.
-async fn insert_notice(
-    tx: &mut Transaction<'_, Postgres>,
-    lease: &Lease,
-    notice: AgentNotice,
-) -> Result<(), PgScreenError> {
-    let Some(agent) = &lease.agent_user_id else {
-        return Ok(());
-    };
-    sqlx::query!(
-        r#"
-        INSERT INTO computer_screen_agent_notices (id, computer_id, agent_user_id, payload)
-        VALUES ($1, $2, $3, $4)
-        "#,
-        Uuid::now_v7(),
-        lease.computer_id.as_uuid(),
-        agent.as_ref(),
-        serde_json::to_value(&notice)?,
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
 }
 
 /// Tell every replica `computer`'s lease changed, once `tx` commits.

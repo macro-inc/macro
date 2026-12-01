@@ -10,7 +10,7 @@ agent's brain waiting while a person drives.
 ## Start here
 
 - `src/domain/service.rs`: tickets (with who may get one), socket caps,
-  take-over/hand-back, lapse, `hold_agent`, notices.
+  take-over/hand-back, lapse, `hold_agent`.
 - `src/domain/ports.rs`: storage (`ScreenRepo`), the guest (`DriverSignal`:
   freeze the agent and write its driver file, thaw it after), lease changes, who may use a harness's screen
   (`ScreenAccess`: rollout, harness permission, the computer's agent) and who
@@ -22,7 +22,8 @@ agent's brain waiting while a person drives.
 ## Scope
 
 - Owns: `computer_screen_tickets`, `_sessions` (one per socket), `_drives` (one per
-  take-over, ended `handBack`, `lapsed` or `refused`), `_driver_leases`, `_agent_notices`.
+  take-over, ended `handBack`, `lapsed` or `refused`), `_driver_leases`, and
+  `_agent_notices` (unused; see Gotchas).
 - Not here: the WebSocket, guest tunnel, RFB gate and media relays, and the
   adapters of `ScreenAccess`/`People` →
   `services/agent_harness_service/src/computers/screen/`; the harness
@@ -48,7 +49,7 @@ agent's brain waiting while a person drives.
 - A lease lapses `LEASE_TTL` after its last renewal (driver input renews it
   at most every 15 s) or take-over. Whoever next reads it
   (`ScreenService::lease`, `hold_agent`, `take_over`) releases it, which
-  records the hand-back notice and tells the guest; `ScreenService::reap`,
+  records the hand-back and tells the guest; `ScreenService::reap`,
   every `REAP_EVERY` on each replica, releases lapsed leases nobody read and
   tries the owed thaws (`computer_screen_drives.thaw_*`), least recently
   tried first so a stuck backlog never starves new rows, on the computers
@@ -59,27 +60,23 @@ agent's brain waiting while a person drives.
   agent on resume.
 - A take-over freezes the agent for its drive (`DriverSignal::driving`,
   fenced by `DriveId`) before it counts: when that fails, a new drive is
-  released as `Release::Refused` (no hand-back notice, and the take-over
-  notice goes), the same driver's moved drive ends as a hand-back, and the
+  released as `Release::Refused` (no hand-back is recorded), the same driver's moved drive ends as a hand-back, and the
   caller gets `ScreenError::AgentNotPausable`. A frozen agent takes no step
   at all; the hold on its brain requests stays, for a computer whose agent
   restarted mid-drive. Each renewal keeps it frozen (`renewed`); the guest
   thaws it on its own when no renewal comes. When a renewal finds it
   unfrozen, `refreeze` freezes it again only while that drive is the live
-  one; when that fails, `freeze_lost` ends the drive as `unpaused` (with the
-  hand-back notice), and the driver is told. `deadMan` settles a thaw only
+  one; when that fails, `freeze_lost` ends the drive as `unpaused`, and the driver is told. `deadMan` settles a thaw only
   after failures on a running computer whose first is older than
   `GUEST_TIMER` and a margin; a round that finds the computer asleep starts
   them over, since the guest's timer stops while it sleeps. A release thaws it for that
   drive, off the caller's path; the guest fences thaws by drive, so a late
   one never undoes a newer freeze.
-- Notices (`computer.screen.takeOver`/`handBack`) name the driver by name
-  only. Nothing reads them since no gateway carries them. `claim_notices` claims them for one request for
-  `NOTICE_CLAIMED_FOR` (`FOR UPDATE SKIP LOCKED`), so two concurrent
-  requests never carry the same one; the request's success deletes them
-  (`notices_delivered`) and its failure gives them back (`notices_returned`),
-  each by its `NoticeClaim` (id and `claimed_until`), so a request whose
-  claim ran out never gives back a later request's claim.
+- Nothing here tells the agent of a take-over: its runtime reads the
+  guest's state files (written through `DriverSignal`) and raises
+  `computer.controlTaken` / `computer.controlReturned` from its `computer`
+  source. Nothing writes, reads or deletes `computer_screen_agent_notices`
+  any more; dropping it needs a migration of its own.
 - `hold_agent`'s bound covers its reads too, and a lapsed lease that a
   take-over replaced before its release ran holds the agent: `live` reads
   the replacement when the release removes nothing.
@@ -96,9 +93,6 @@ agent's brain waiting while a person drives.
 
 - Tickets: used up on redeem; expired ones are deleted an hour after expiry,
   with each new ticket.
-- Notices: deleted when delivered; one no agent picked up within
-  `NOTICE_KEPT_FOR` (a day; its computer was released, say) is no longer read
-  and is deleted with the next ticket.
 - Sessions and drives: the audit of who watched and drove which computer,
   one row per socket and per take-over, kept like other audit rows. A row a
   gone process left open is ended as `lost` on the computer's next socket.
