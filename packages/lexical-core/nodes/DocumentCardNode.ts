@@ -358,11 +358,15 @@ export class DocumentCardNode extends DecoratorBlockNode<
     const componentProps = this.exportComponentProps();
     // Database editors observe their node's location through the editor. A
     // table/view change must preserve the live decorator and its focused menu.
-    const signature = JSON.stringify(
-      this.__blockName === 'database'
-        ? { ...componentProps, blockParams: undefined }
-        : componentProps
-    );
+    // An artifact's card keeps the height it was resized to itself, and
+    // remounting it would reload its page's frame.
+    let signatureProps: Partial<DocumentCardData> = componentProps;
+    if (this.__blockName === 'database') {
+      signatureProps = { ...componentProps, blockParams: undefined };
+    } else if (this.__blockName === 'artifact') {
+      signatureProps = { ...componentProps, previewBox: undefined };
+    }
+    const signature = JSON.stringify(signatureProps);
     if (
       this.__cachedDecoratorComponent &&
       this.__cachedDecoratorSignature === signature

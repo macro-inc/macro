@@ -1,4 +1,7 @@
-/** The artifact block: versions, scenes and the frame that shows the page. */
+/**
+ * The artifact block (versions, scenes and the frame that shows the page)
+ * and an artifact embedded in a document or on a canvas.
+ */
 export default {
   frameTitle: 'Artifact page',
   loading: 'Loading artifact…',
@@ -15,4 +18,30 @@ export default {
   restore: 'Restore this version',
   restoreFailed: 'Couldn’t restore this version.',
   restored: 'Restored version {{number}}',
+  embedChoosing: 'Choosing an artifact…',
+  embedPickTitle: 'Embed an artifact',
+  embedSearch: 'Find an artifact…',
+  embedSearching: 'Finding artifacts…',
+  embedNoResults: 'No artifacts found',
+  embedLoadMore: 'Show more',
+  embedOpen: 'Open {{name}}',
+  embedShowLive: 'Show live page',
+  properties: 'Properties',
+  propertiesTitle: 'Properties of {{name}}',
+  propertiesDescription:
+    'What this embed passes to the page. Each reader still sees only what they can open.',
+  propertiesNone: 'This artifact has no properties.',
+  propertiesSet: '{{set}} of {{total}} set',
+  editProperties: 'Edit properties',
+  propertiesSave: 'Save',
+  propertiesCancel: 'Cancel',
+  propertyChoose: 'Choose',
+  propertyChange: 'Change',
+  propertyClear: 'Clear',
+  propertyFind: 'Find an item',
+  propertyUnsupported: 'This kind of item can’t be chosen here yet.',
+  propertyYes: 'On',
+  propertiesFailed: 'Couldn’t load this artifact’s properties.',
+  showTitle: 'Show title',
+  fitHeight: 'Fit height to page',
 };
