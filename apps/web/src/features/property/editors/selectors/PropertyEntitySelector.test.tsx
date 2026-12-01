@@ -199,20 +199,36 @@ vi.mock('@core/context/quickAccess', () => ({
                 contactItem('contact-recent', 'Ada Recent', 'ada@example.com'),
                 ...sources.contactCopies,
               ]
-            : options.buckets.includes('task')
+            : options.buckets.includes('initiative')
               ? [
                   {
-                    kind: 'task',
-                    id: 'task-1',
+                    kind: 'entity',
+                    id: 'project-launch',
+                    bucket: 'initiative',
+                    searchText: 'Launch plan',
+                    sortTimestamp: 0,
+                    timestamps: {},
                     data: {
-                      type: 'document',
-                      id: 'task-1',
-                      name: 'Ship it',
-                      subType: { type: 'task' },
+                      type: 'initiative',
+                      id: 'project-launch',
+                      name: 'Launch plan',
                     },
                   },
                 ]
-              : [],
+              : options.buckets.includes('task')
+                ? [
+                    {
+                      kind: 'task',
+                      id: 'task-1',
+                      data: {
+                        type: 'document',
+                        id: 'task-1',
+                        name: 'Ship it',
+                        subType: { type: 'task' },
+                      },
+                    },
+                  ]
+                : [],
     }),
   }),
 }));
@@ -262,6 +278,7 @@ vi.mock('@queries/soup/search', () => ({
 vi.mock('@property/utils', () => ({ useSearchInputFocus: () => undefined }));
 
 import { PropertyEntitySelector } from './PropertyEntitySelector';
+import type { CreatedEntity } from './types';
 
 afterEach(() => {
   cleanup();
@@ -448,5 +465,91 @@ describe('a company selector', () => {
     type('northwind');
     fireEvent.click(await screen.findByRole('button', { name: /retry/i }));
     await waitFor(() => expect(sources.companyRetries).toBe(1));
+  });
+});
+
+describe('a selector that can create what it lists', () => {
+  function renderCreatingSelector(
+    createNamed: (name: string) => Promise<CreatedEntity | undefined>
+  ) {
+    const events: string[] = [];
+    const setSelectedOptions = vi.fn();
+    render(() => (
+      <PropertyEntitySelector
+        config={{
+          isMultiSelect: false,
+          specificEntityType: 'INITIATIVE',
+          placeholder: 'Change project...',
+          creation: {
+            label: () => 'New project',
+            namedLabel: (name) => `Create project “${name}”`,
+            createNamed,
+            openComposer: () => events.push('composer'),
+          },
+        }}
+        selectedOptions={() => new Set()}
+        setSelectedOptions={setSelectedOptions}
+        onClose={() => events.push('close')}
+      />
+    ));
+    return { events, setSelectedOptions };
+  }
+
+  it('closes and opens the composer from New project with nothing typed', async () => {
+    const { events } = renderCreatingSelector(async () => undefined);
+    expect(await screen.findByText('Launch plan')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('New project'));
+
+    expect(events).toEqual(['close', 'composer']);
+  });
+
+  it('creates a typed name no project has and selects it', async () => {
+    const createNamed = vi.fn(async (name: string) => ({
+      id: 'project-new',
+      entity_type: 'INITIATIVE' as const,
+      name,
+    }));
+    const { events, setSelectedOptions } = renderCreatingSelector(createNamed);
+    const search = screen.getByPlaceholderText('Change project...');
+
+    fireEvent.input(search, { target: { value: 'Roadmap' } });
+    expect(await screen.findByText('Create project “Roadmap”')).toBeTruthy();
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    await waitFor(() => expect(events).toEqual(['close']));
+    expect(createNamed).toHaveBeenCalledWith('Roadmap');
+    expect(setSelectedOptions).toHaveBeenCalledWith(new Set(['project-new']), [
+      { id: 'project-new', entity_type: 'INITIATIVE', name: 'Roadmap' },
+    ]);
+  });
+
+  it('offers no creation for a name a listed project has', async () => {
+    renderCreatingSelector(async () => undefined);
+    expect(await screen.findByText('Launch plan')).toBeTruthy();
+
+    fireEvent.input(screen.getByPlaceholderText('Change project...'), {
+      target: { value: 'launch plan' },
+    });
+
+    await waitFor(() => expect(screen.queryByText('New project')).toBeNull());
+    expect(screen.getByText('Launch plan')).toBeTruthy();
+    expect(screen.queryByText(/Create project/)).toBeNull();
+  });
+
+  it('stays open with nothing selected when creating fails', async () => {
+    const createNamed = vi.fn(async () => undefined);
+    const { events, setSelectedOptions } = renderCreatingSelector(createNamed);
+
+    fireEvent.input(screen.getByPlaceholderText('Change project...'), {
+      target: { value: 'Roadmap' },
+    });
+    fireEvent.click(await screen.findByText('Create project “Roadmap”'));
+
+    await waitFor(() => expect(createNamed).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('Creating…')).toBeNull());
+    expect(screen.getByText('Create project “Roadmap”')).toBeTruthy();
+    expect(setSelectedOptions).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
   });
 });

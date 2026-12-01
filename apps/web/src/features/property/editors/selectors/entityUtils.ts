@@ -6,6 +6,7 @@ import {
   type UserItem,
   useQuickAccess,
 } from '@core/context/quickAccess';
+import { deduplicateContactItems } from '@core/context/quickAccess/crm-contacts';
 import { BUCKET_COMBINATIONS } from '@core/context/quickAccess/types';
 import type { IUser } from '@core/user';
 import {
@@ -362,4 +363,35 @@ export function sortEntitiesWithSelfFirst<T extends CombinedEntity>(
   const [self] = result.splice(selfIndex, 1);
   result.unshift(self);
   return result;
+}
+
+const MAX_VISIBLE_ENTITIES_NO_SEARCH = 50;
+const MAX_SEARCH_RESULTS = 20;
+
+/** Server contact matches join the Quick Access rows, one row per email.
+ * Rows the picker excludes leave first, so they never displace an eligible
+ * record of the same email. */
+export function withServerContacts(
+  items: readonly QuickAccessItem[],
+  server: readonly QuickAccessItem[],
+  excluded: (id: string) => boolean
+): readonly QuickAccessItem[] {
+  if (server.length === 0) return items;
+  const listed = new Set(items.map((item) => item.id));
+  return deduplicateContactItems(
+    [...items, ...server.filter((item) => !listed.has(item.id))].filter(
+      (item) => !excluded(item.id)
+    )
+  );
+}
+
+export function getMaxLocalResults(
+  hasExplicitUserPool: boolean,
+  hasSearchTerm: boolean,
+  availableResultCount: number
+): number {
+  // Query-backed lists already bound each loaded page. Only explicit user
+  // rosters, which have no pagination, retain the local display caps.
+  if (!hasExplicitUserPool) return availableResultCount;
+  return hasSearchTerm ? MAX_SEARCH_RESULTS : MAX_VISIBLE_ENTITIES_NO_SEARCH;
 }
