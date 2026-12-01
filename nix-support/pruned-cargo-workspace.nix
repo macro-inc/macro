@@ -13,7 +13,9 @@
 # - the hakari crate (workspace-hack) cut down to the third-party packages the
 #   members already depend on, so each of those keeps the features the full
 #   workspace unifies (the binaries match a full-workspace build) without
-#   compiling packages the members never use;
+#   compiling packages the members never use (it has no build script, so its
+#   build-dependencies only feed cargo's feature resolution, which keeps the
+#   features of every unit both builds compile identical);
 # - a root manifest with only the workspace dependencies, [patch] entries and
 #   release profile the members use;
 # - a Cargo.lock with only the packages reachable from the members' normal and
@@ -235,8 +237,9 @@ let
 
   rootManifestFile = craneLib.writeTOML "Cargo.toml" (
     {
-      workspace = {
-        inherit (rootManifest.workspace) resolver;
+      # Keep [workspace.package], [workspace.lints] and the like: members may
+      # inherit them.
+      workspace = removeAttrs rootManifest.workspace [ "default-members" ] // {
         members = dirs ++ [ hakariDir ];
         exclude = [ "vendor" ];
         dependencies = lib.filterAttrs (key: _: elem key usedWorkspaceKeys) workspaceDependencies;
@@ -315,10 +318,12 @@ let
   # entry, or its features would silently differ from a full-workspace build.
   hakariEntries =
     manifest:
-    concatMap (section: lib.mapAttrsToList (key: spec: { inherit key spec; }) (manifest.${section} or { })) [
-      "dependencies"
-      "build-dependencies"
-    ];
+    concatMap
+      (section: lib.mapAttrsToList (key: spec: { inherit key spec; }) (manifest.${section} or { }))
+      [
+        "dependencies"
+        "build-dependencies"
+      ];
   keptHakariEntries =
     hakariEntries prunedHakariManifest
     ++ concatMap hakariEntries (attrValues (prunedHakariManifest.target or { }));
@@ -331,9 +336,23 @@ let
     )
   ) (filter isHakari lock.package);
   unkeptUnified = filter (package: !(keepsEntryFor package)) unifiedReachable;
+  # And every kept entry must name only packages the full lock's hakari crate
+  # links: with two semver-compatible versions of one package, an entry kept for
+  # the one hakari links could land its features on the other offline.
+  unifiedKeys = lib.genAttrs (map packageKey unifiedReachable) (_: true);
+  strayMatches = concatMap (
+    entry:
+    filter (
+      package: hakariEntryMatches entry.key entry.spec package && !(unifiedKeys ? ${packageKey package})
+    ) reachableThirdParty
+  ) keptHakariEntries;
 
   hakariManifestFile =
-    if unkeptUnified != [ ] then
+    if strayMatches != [ ] then
+      throw "pruned-cargo-workspace: workspace-hack entries match ${
+        lib.concatMapStringsSep ", " packageKey strayMatches
+      }, which the full workspace-hack does not unify"
+    else if unkeptUnified != [ ] then
       throw "pruned-cargo-workspace: workspace-hack unifies ${
         lib.concatMapStringsSep ", " packageKey unkeptUnified
       } but the pruned workspace-hack keeps no entry for it"
@@ -369,10 +388,20 @@ let
       let
         rel = relative path;
       in
-      builtins.any (dir: rel == dir || lib.hasPrefix "${dir}/" rel || lib.hasPrefix "${rel}/" dir) dirs;
+      rel == ".cargo"
+      || rel == ".cargo/config.toml"
+      || builtins.any (
+        dir: rel == dir || lib.hasPrefix "${dir}/" rel || lib.hasPrefix "${rel}/" dir
+      ) dirs;
   };
 
+  cargoConfig = root + "/.cargo/config.toml";
+
   writeRootFiles = ''
+    ${lib.optionalString (builtins.pathExists cargoConfig) ''
+      mkdir -p $out/.cargo
+      cp -f ${cargoConfig} $out/.cargo/config.toml
+    ''}
     cp -f ${rootManifestFile} $out/Cargo.toml
     cp -f ${lockFile} $out/Cargo.lock
     rm -rf $out/${hakariDir}
@@ -385,10 +414,10 @@ let
     ''}
   '';
 
-  # `name version` of each package in a Cargo.lock.
+  # `name version source` of each package in a Cargo.lock.
   lockPackages =
     file:
-    "awk '/^name = /{gsub(/\"/,\"\",$3); name=$3} /^version = /{gsub(/\"/,\"\",$3); print name\" \"$3}' ${file} | sort -u";
+    "awk '/^\\[\\[package\\]\\]/{if (name) print name\" \"version\" \"source; name=\"\"; version=\"\"; source=\"\"} /^name = /{gsub(/\"/,\"\",$3); name=$3} /^version = /{gsub(/\"/,\"\",$3); version=$3} /^source = /{gsub(/\"/,\"\",$3); source=$3} END{if (name) print name\" \"version\" \"source}' ${file} | sort -u";
 in
 {
   inherit prunedLock;
