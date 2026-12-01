@@ -1,13 +1,16 @@
 diff --git a/crates/agents/suggestions/Cargo.toml b/crates/agents/suggestions/Cargo.toml
-index 800ae0d2f14..6cc118126bc 100644
+index 800ae0d2f14..da50248d036 100644
 --- a/crates/agents/suggestions/Cargo.toml
 +++ b/crates/agents/suggestions/Cargo.toml
-@@ -10,3 +10,23 @@ suggestions_core = { workspace = true, default-features = false }
+@@ -10,3 +10,26 @@ suggestions_core = { workspace = true, default-features = false }
  suggestions_inbound = { workspace = true, default-features = false }
  suggestions_outbound = { workspace = true, default-features = false }
  utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 +
 +[dev-dependencies]
++thiserror = { workspace = true }
++chrono-tz = { workspace = true }
++suggestions_db_utils = { workspace = true }
 +suggestions_core = { workspace = true, default-features = false, features = ["test-utils"] }
 +async-trait = { workspace = true }
 +chrono = { workspace = true }
@@ -82,13 +85,15 @@ index 909a8bc840e..fe472d536c3 100644
  pub const SUGGESTIONS_FLAG: &str = "enable-suggestions";
  /// Most open suggestions a person may have.
 diff --git a/crates/agents/suggestions/inbound/Cargo.toml b/crates/agents/suggestions/inbound/Cargo.toml
-index 89597715d35..251832c016c 100644
+index 89597715d35..4375fe406c5 100644
 --- a/crates/agents/suggestions/inbound/Cargo.toml
 +++ b/crates/agents/suggestions/inbound/Cargo.toml
-@@ -31,6 +31,9 @@ tracing = { workspace = true }
+@@ -31,6 +31,11 @@ tracing = { workspace = true }
  utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
  
  [dev-dependencies]
++thiserror = { workspace = true }
++suggestions_db_utils = { workspace = true }
 +async-trait = { workspace = true }
 +feature_flags = { workspace = true }
 +futures = { workspace = true }
@@ -241,10 +246,10 @@ index fc834ca22fb..d7887a7dfa9 100644
  
  type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
 diff --git a/crates/agents/suggestions/core/src/resolution/test.rs b/crates/agents/suggestions/tests/resolution.rs
-similarity index 95%
+similarity index 96%
 rename from crates/agents/suggestions/core/src/resolution/test.rs
 rename to crates/agents/suggestions/tests/resolution.rs
-index c16994fcfb2..276c631e521 100644
+index c16994fcfb2..46527adb266 100644
 --- a/crates/agents/suggestions/core/src/resolution/test.rs
 +++ b/crates/agents/suggestions/tests/resolution.rs
 @@ -1,3 +1,7 @@
@@ -255,25 +260,24 @@ index c16994fcfb2..276c631e521 100644
  use std::collections::HashSet;
  use std::sync::Mutex;
  
-@@ -5,12 +9,22 @@ use chrono::Duration;
+@@ -5,12 +9,21 @@ use chrono::Duration;
  use macro_db_migrator::MACRO_DB_MIGRATIONS;
  use sqlx::PgPool;
  
 -use super::*;
 -use crate::model::{
-+use std::collections::{HashMap, HashSet};
 +use std::sync::Arc;
 +
-+use chrono::{DateTime, Utc};
++use chrono::Utc;
 +use entity_kind::EntityType;
 +use macro_user_id::user_id::MacroUserIdStr;
 +use macro_uuid::Uuid;
++use suggestions::domain::model::Target;
 +use suggestions::domain::model::{
      Change, ChangeAction, EntityAction, NewKind, RunMode, SuggestionContent, SuggestionState,
  };
 -use crate::ports::{Limits, Written};
 -use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
-+use suggestions::domain::model::{OpenTarget, ResolveReason, SuggestionError, Target};
 +use suggestions::domain::ports::{Limits, Written};
 +use suggestions::domain::ports::{ResolveSuggestions, SuggestionAccess, SuggestionRepo};
 +use suggestions::domain::resolution::*;
@@ -282,7 +286,7 @@ index c16994fcfb2..276c631e521 100644
  
  const OWNER: &str = "macro|suggestions-resolve-owner@macro.com";
  const OTHER: &str = "macro|suggestions-resolve-other@macro.com";
-@@ -49,7 +63,7 @@ struct Harness {
+@@ -49,7 +62,7 @@ struct Harness {
  
  async fn harness(pool: PgPool) -> Harness {
      for id in [OWNER, OTHER] {

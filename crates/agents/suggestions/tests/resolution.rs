@@ -9,17 +9,16 @@ use chrono::Duration;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
+use suggestions::domain::model::Target;
 use suggestions::domain::model::{
     Change, ChangeAction, EntityAction, NewKind, RunMode, SuggestionContent, SuggestionState,
 };
-use suggestions::domain::model::{OpenTarget, ResolveReason, SuggestionError, Target};
 use suggestions::domain::ports::{Limits, Written};
 use suggestions::domain::ports::{ResolveSuggestions, SuggestionAccess, SuggestionRepo};
 use suggestions::domain::resolution::*;
