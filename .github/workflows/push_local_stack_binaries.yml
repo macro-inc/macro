@@ -108,7 +108,7 @@ jobs:
           rm -f "$key"
         shell: bash
         env:
-          TARGETS: .#macro-box-docker .#macro-box-agent-docker
+          TARGETS: .#macro-box-docker .#macro-box-agent-docker .#macro-box-macrod.cargoArtifacts
           NIX_CACHE_URL: ${{ vars.NIX_CACHE_URL }}
           NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}

@@ -77,6 +77,12 @@ fn push_job() -> Job {
 /// Unquoted: `.#` needs no quoting, and the push step word-splits the list.
 const IMAGES: &str = ".#macro-box-docker .#macro-box-agent-docker";
 
+/// The images and the guest's compiled third-party deps: a build-time input,
+/// not in the images' closure, that a branch changing only guest crates still
+/// reuses.
+const IMAGES_AND_GUEST_DEPS: &str =
+    ".#macro-box-docker .#macro-box-agent-docker .#macro-box-macrod.cargoArtifacts";
+
 fn images_job() -> Job {
     Job::default()
         .name("Build and push macro-box images")
@@ -90,6 +96,6 @@ fn images_job() -> Job {
             IMAGES,
             "macro-box images realised into /nix/store.",
         ))
-        .add_step(steps::push_nix_cache(IMAGES))
+        .add_step(steps::push_nix_cache(IMAGES_AND_GUEST_DEPS))
         .add_step(steps::teardown_nix())
 }
