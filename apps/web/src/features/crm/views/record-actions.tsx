@@ -9,6 +9,7 @@ import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { Button, Dropdown } from '@ui';
 import { For, Show } from 'solid-js';
 import { type CrmEmailAccount, useCrmContext } from '../context/crm-context';
+import { type CrmContactCompany, contactCompanySummary } from '../core/contact';
 import { useCompanyContactsQuery } from './use-crm';
 
 function AccountMenu(props: {
@@ -131,6 +132,7 @@ export function ContactRecordActions(props: {
     companyId?: string | null;
     email?: string | null;
     name?: string | null;
+    company?: CrmContactCompany | null;
   };
 }) {
   const crm = useCrmContext();
@@ -202,9 +204,15 @@ export function ContactRecordActions(props: {
                 : undefined
             }
             onSelect={() => {
-              const companyId = contact()?.companyId;
-              if (!companyId) return;
-              ask({ type: 'company', id: companyId, name: '' });
+              const current = contact();
+              const companyId = current?.companyId;
+              if (!current || !companyId) return;
+              const company = contactCompanySummary(current);
+              ask({
+                type: 'company',
+                id: companyId,
+                name: company?.name || company?.domain || '',
+              });
             }}
           >
             {t('crmRecord.askAboutCompany')}
