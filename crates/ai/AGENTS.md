@@ -38,6 +38,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`memory/outbound`](memory/outbound/AGENTS.md) (package `memory_outbound`) | Part of `memory`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`shown_text`](shown_text/AGENTS.md) | Checks for text an AI session writes for a person to read after reading untrusted data such as their mail: one plain line, and no email address, phone number or street … |
 | [`universal_input`](universal_input/AGENTS.md) |  |
+| [`universal_input/core`](universal_input/core/AGENTS.md) (package `universal_input_core`) | Part of `universal_input`: the domain: models, ports and services. No I/O. |
+| [`universal_input/inbound`](universal_input/inbound/AGENTS.md) (package `universal_input_inbound`) | Part of `universal_input`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`universal_input/outbound`](universal_input/outbound/AGENTS.md) (package `universal_input_outbound`) | Part of `universal_input`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`web_search`](web_search/AGENTS.md) | Part of AI tools: web search and page fetch for every agent and the SDK. |
 
 ## Recipes

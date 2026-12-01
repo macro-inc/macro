@@ -525,6 +525,9 @@ members = [
   "crates/ai/memory/core",
   "crates/ai/memory/inbound",
   "crates/ai/memory/outbound",
+  "crates/ai/universal_input/core",
+  "crates/ai/universal_input/inbound",
+  "crates/ai/universal_input/outbound",
 ]
 
 [workspace.dependencies]
@@ -1429,6 +1432,9 @@ unfurl = { path = "crates/integrations/unfurl" }
 unfurl_service = { path = "services/unfurl_service" }
 unfurl_service_url = { path = "crates/platform/service_urls/unfurl_service_url" }
 universal_input = { path = "crates/ai/universal_input" }
+universal_input_core = { path = "crates/ai/universal_input/core", default-features = false }
+universal_input_inbound = { path = "crates/ai/universal_input/inbound", default-features = false }
+universal_input_outbound = { path = "crates/ai/universal_input/outbound", default-features = false }
 upstream_error = { path = "crates/platform/upstream_error", default-features = false }
 user_api_key = { path = "crates/accounts/user_api_key" }
 user_events = { path = "crates/platform/user_events" }
