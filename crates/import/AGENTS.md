@@ -600,7 +600,13 @@ through the ledger and the source's team index:
   pipeline; index `import_entity_attio_team_object_key`.
 
 Reads of runs and rows (`list`, `list_runs`, `get`) skip a source this build
-does not know, so a newer binary's rows never fail an older one mid-rollout.
+does not know, so a newer binary's rows never fail an older one mid-rollout,
+but only once a build with these tolerant readers is deployed: a build from
+before them converts every run's source and fails `list_runs` on one it does
+not know. So a new source's rollout flag (`enable-attio-import`,
+`enable-clickup-import`) stays off until no build without the tolerant readers
+is the rollback baseline, and rolling back to such a build after the new
+source's rows exist breaks the run list for those users.
 
 A CRM import still being rolled out waits on the same per-source flag gate
 as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
