@@ -13,6 +13,20 @@ use super::{name_sort_column, nullable_eq, push_not_inward, sql_string_literal};
 
 pub(in crate::outbound::pg_soup_repo) use item_filters::ast::form::forms_requested as form_opted_in;
 
+/// The name a form goes by, `fde.name` from [`FORM_NAME_JOIN`] or its own.
+const FORM_NAME: &str = "COALESCE(fde.name, fm.name)";
+
+/// A form that created its database (`name_follows_database`) goes by that
+/// database's name. A fenced lateral reads it once per such form: the sort
+/// column is repeated in the page's keyset and window, and an inline
+/// subquery would run again for each mention; joined plainly, every form
+/// would probe the database.
+const FORM_NAME_JOIN: &str = " LEFT JOIN LATERAL (
+            SELECT fde.name FROM database_entities fde
+            WHERE fm.name_follows_database AND fde.database_id = fm.database_id
+            OFFSET 0
+        ) fde ON true";
+
 /// The viewer holds a grant on the form aliased `fm`.
 const FORM_ACCESS: &str = r#"fm.id IN (
                     SELECT ea.entity_id
@@ -106,7 +120,8 @@ pub(super) fn form_top_clause(
     } else {
         ""
     };
-    let name_column = name_sort_column(name_sort, "fm.name");
+    let name_column = name_sort_column(name_sort, FORM_NAME);
+    let name_join = if name_sort { FORM_NAME_JOIN } else { "" };
     let trash_gate = if form_filter_names_trash(filter) {
         ""
     } else {
@@ -125,7 +140,7 @@ pub(super) fn form_top_clause(
     format!(
         r#"SELECT 'form'::text as item_type, fm.id::text as id,
         {sort_ts}::timestamptz as sort_ts {group_columns}{name_column}
-        FROM forms fm
+        FROM forms fm{name_join}
         WHERE {trash_gate}{hidden_gate}{access}"#
     )
 }

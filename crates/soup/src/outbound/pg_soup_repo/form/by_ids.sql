@@ -4,7 +4,9 @@ WITH user_source_ids AS (
     UNION ALL SELECT team_id::text FROM team_user WHERE user_id = $1
     UNION ALL SELECT $1
 )
-SELECT fm.id, fm.name, fm.description, fm.owner_id,
+SELECT fm.id,
+    -- A form that created its database goes by that database's name.
+    COALESCE(CASE WHEN fm.name_follows_database THEN (SELECT fde.name FROM database_entities fde WHERE fde.database_id = fm.database_id) END, fm.name) AS "name!", fm.description, fm.owner_id,
     fm.appearance AS "appearance: sqlx::types::Json<model_entity::EntityAppearance>",
     fm.database_id, fm.table_id, fm.status, fm.audience, fm.is_hidden_in_drive,
     fm.project_id, fm.created_at, fm.updated_at, fm.trashed_at

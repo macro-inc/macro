@@ -236,3 +236,58 @@ async fn detail_joins_accept_mixed_soup_ids(pool: PgPool) {
         assert_eq!(ids, vec![FEATURE_REQUESTS.to_string()]);
     }
 }
+
+#[sqlx::test(
+    fixtures("../database/test/drive.sql"),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_form_named_by_its_database_lists_and_sorts_under_that_name(pool: PgPool) {
+    sqlx::query!(
+        "UPDATE forms SET name_follows_database = true WHERE id = $1",
+        FEATURE_REQUESTS
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let name_of = |items: &[SoupItem<()>]| {
+        items
+            .iter()
+            .find_map(|item| match item {
+                SoupItem::Form(form) if form.id == FEATURE_REQUESTS => Some(form.name.clone()),
+                _ => None,
+            })
+            .expect("the form is listed")
+    };
+
+    let sort =
+        crate::domain::models::DynamicSort::name(crate::domain::models::SoupSortDirection::Asc);
+    let listed = expanded_dynamic_cursor_soup(
+        &pool,
+        ExpandedDynamicCursorArgs {
+            user_id: viewer(),
+            limit: 20,
+            cursor: Query::Sort(sort, drive_of(None, Some(include()))),
+            exclude_frecency: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(name_of(&listed), "Roadmap");
+    assert_eq!(
+        listed.iter().map(Identify::id).collect::<Vec<_>>(),
+        vec![FEEDBACK, INTAKE_FORM, FEATURE_REQUESTS],
+        "sorted as Roadmap, not by its stored name"
+    );
+
+    let hydrated = by_ids(
+        &pool,
+        AdvancedSortParams {
+            user_id: viewer(),
+            entities: &[EntityType::Form.with_entity_string(FEATURE_REQUESTS.to_string())],
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(name_of(&hydrated), "Roadmap");
+}

@@ -4,7 +4,8 @@
             fm.id::text as "id",
             NULL::text as "document_version_id",
             fm.owner_id as "user_id",
-            fm.name as "name",
+            -- A form that created its database goes by that database's name.
+            COALESCE(CASE WHEN fm.name_follows_database THEN (SELECT fde.name FROM database_entities fde WHERE fde.database_id = fm.database_id) END, fm.name) as "name",
             NULL::text as "branched_from_id",
             NULL::bigint as "branched_from_version_id",
             NULL::bigint as "document_family_id",
