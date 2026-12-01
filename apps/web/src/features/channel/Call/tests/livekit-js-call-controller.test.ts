@@ -226,8 +226,14 @@ describe('livekit call controller page leave', () => {
     window.dispatchEvent(new Event('beforeunload'));
     expect(room()?.disconnect).not.toHaveBeenCalled();
 
+    const sample = vi.spyOn(Telemetry, 'recordSample');
     window.dispatchEvent(new Event('pagehide'));
     expect(room()?.disconnect).toHaveBeenCalledOnce();
+    expect(sample).toHaveBeenCalledWith(
+      'call.connection.page_leave',
+      expect.objectContaining({ 'call.id': 'call-1' }),
+      expect.any(Number)
+    );
   });
 
   it('stops listening for page leave once disposed', async () => {

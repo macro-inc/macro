@@ -80,13 +80,15 @@ describe('call audio receiver stats', () => {
     };
     await nextSample();
 
-    // They speak over a lossy link: 10% of the audio is concealed.
+    // Muted for 27 s, then 3 s of speech over a lossy link, with a 0.3 s
+    // dropout: 10% of what was heard, not 1% of the interval.
     inbound = {
       ...inbound,
       totalSamplesDuration: 60,
-      concealedSamples: 33 * SAMPLE_RATE,
-      packetsReceived: 1_350,
-      packetsLost: 150,
+      concealedSamples: 30 * SAMPLE_RATE + 27.3 * SAMPLE_RATE,
+      silentConcealedSamples: 30 * SAMPLE_RATE + 27 * SAMPLE_RATE,
+      packetsReceived: 135,
+      packetsLost: 15,
     };
     await nextSample();
     stop();
@@ -94,9 +96,10 @@ describe('call audio receiver stats', () => {
     expect(track).toHaveBeenCalledExactlyOnceWith(
       'call_audio_receiver_stats',
       expect.objectContaining({
-        sampledIntervals: 2,
+        statsVersion: 2,
+        sampledIntervals: 1,
         badIntervals: 1,
-        maxConcealmentRate: 0.1,
+        maxConcealmentRate: expect.closeTo(0.1, 6),
         maxPacketLossRate: 0.1,
       })
     );

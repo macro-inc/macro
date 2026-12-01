@@ -379,10 +379,20 @@ export function createLivekitJsCallController(
    * Ends the call only when the page really goes away (unload or the
    * back-forward cache). Never `beforeunload`: see the Room options.
    */
-  function disconnectOnPageHide() {
+  function disconnectOnPageHide(event: PageTransitionEvent) {
     connectGeneration += 1;
     const room = options.room();
     if (!room) return;
+    // LiveKit reports every client-side disconnect as CLIENT_INITIATED; this
+    // tells a page leave apart from a hangup in the call's trace.
+    Telemetry.recordSample(
+      'call.connection.page_leave',
+      {
+        'call.id': options.state().activeCallId ?? undefined,
+        'page.persisted': event.persisted,
+      },
+      Date.now()
+    );
 
     options.cancelPendingMediaSetup();
     stopReceiverStats();
