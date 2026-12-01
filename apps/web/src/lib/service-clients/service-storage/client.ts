@@ -52,7 +52,6 @@ import { CalendarJoinRequestErrorCode } from './generated/schemas/calendarJoinRe
 import type { CalendarJoinRequestsResponse } from './generated/schemas/calendarJoinRequestsResponse';
 import type { CalendarMentionPreviewRequest } from './generated/schemas/calendarMentionPreviewRequest';
 import type { CalendarMentionPreviewResponse } from './generated/schemas/calendarMentionPreviewResponse';
-import type { CalendarOccurrenceResponse } from './generated/schemas/calendarOccurrenceResponse';
 import type { CallRecordPreview } from './generated/schemas/callRecordPreview';
 import type { CardPosition } from './generated/schemas/cardPosition';
 import type { ChannelAccessDecision } from './generated/schemas/channelAccessDecision';
@@ -143,7 +142,6 @@ import type { Item } from './generated/schemas/item';
 import type { JobId } from './generated/schemas/jobId';
 import type { ListCompanyContactsPageParams } from './generated/schemas/listCompanyContactsPageParams';
 import type { ListEmailRemindersParams } from './generated/schemas/listEmailRemindersParams';
-import type { ListOccurrencesParams } from './generated/schemas/listOccurrencesParams';
 import type { ListSlackImportsParams } from './generated/schemas/listSlackImportsParams';
 import type { ListTeamOutOfOfficeParams } from './generated/schemas/listTeamOutOfOfficeParams';
 import type { LocationResponseV3 } from './generated/schemas/locationResponseV3';
@@ -698,25 +696,6 @@ export const storageServiceClient = {
         method: 'POST',
         body: JSON.stringify({ document_ids: args.document_ids }),
       })
-    ).map((result) => result);
-  },
-
-  async listCalendarOccurrences(
-    args: ListOccurrencesParams & { signal?: AbortSignal }
-  ) {
-    const { cursor, end, endDate, limit, signal, start, startDate } = args;
-    const params = new URLSearchParams({ end, start });
-
-    if (startDate) params.set('startDate', startDate);
-    if (endDate) params.set('endDate', endDate);
-    if (limit !== undefined) params.set('limit', String(limit));
-    if (cursor) params.set('cursor', cursor);
-
-    return (
-      await dssFetch<CalendarOccurrenceResponse>(
-        `/calendar-events?${params.toString()}`,
-        { method: 'GET', signal }
-      )
     ).map((result) => result);
   },
 

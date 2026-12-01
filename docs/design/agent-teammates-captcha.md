@@ -17,7 +17,8 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
        model: Kimi K3 ─ relay /brain/fireworks/v1/chat/completions ─ harness ─ Fireworks
        solve_captcha: read the challenge (site key, origin + path, widget params)
                       ─ relay /brain/captcha/solve ─ harness ─ CapSolver createTask / getTaskResult
-                      ─ token into the widget's field, its callback run, the page looked at again
+                      ─ token into the widget's field, its callback run (`data-callback`, or for a
+                        widget rendered from script the one in `___grecaptcha_cfg`), the page looked at again
   ← observed outcome + `next` (+ the owner's screen link when it's theirs to do),
     after telling whoever waits on the task how it went
 ```
@@ -61,7 +62,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
 | Per agent: 1 unexpired run, 20 runs an hour, 100 a day (`budgetExceeded`). So the calls-per-hour bound is 20 × 16 = 320, and at most 2 calls run at once | harness `solver_runs`, in Postgres |
 | Per agent: 1 concurrent solve, 20 an hour, 100 a day, counted from the solve rows, so every replica and deploy shares them; 120 s of polling per solve | harness `captcha_gateway`, in Postgres |
 | Idempotent by `solveId` across replicas: a finished solve replays its answer, one still running answers 409 `solve_in_progress`, another agent's id 409 `solve_id_taken`. Each attempt sends a fresh id | harness `captcha_gateway`, in Postgres |
-| Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, 5 minutes per call | harness `fireworks_gateway` |
+| Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, reasoning off (`reasoning_effort: none`), 5 minutes per call | harness `fireworks_gateway` |
 | The harness holds every `/brain/*` call while the owner drives the agent's screen | agent screen (pending: lands with the screen take-over work) |
 
 The agent's charter (`packages/teammate/behavior/capabilities/captcha/guidance.md`) says to use it only for what the owner asked: never to make

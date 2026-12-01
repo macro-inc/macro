@@ -144,6 +144,43 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
+  "a widget rendered from script gets its callback from reCAPTCHA's config, which enables the page's button",
+  async () => {
+    await open('/recaptcha-render-callback');
+    const outcome = await solveOnPage(needs, {
+      solveId: 'solve-render-callback',
+      runId: 'run-1',
+    });
+    expect(outcome).toEqual({ outcome: 'injected' });
+    const seen = await withCurrentPage(endpoint, (page) =>
+      page.evaluate(() => {
+        const { document } = globalThis as unknown as {
+          document: {
+            body: { dataset: Record<string, string> };
+            getElementById: (id: string) => { disabled: boolean } | null;
+          };
+        };
+        const { dataset } = document.body;
+        return {
+          token: dataset.token,
+          calls: dataset.calls,
+          response: dataset.response,
+          wrongCallback: dataset.wrongCallback,
+          continueDisabled: document.getElementById('continue')?.disabled,
+        };
+      })
+    );
+    expect(seen).toEqual({
+      token,
+      calls: '1',
+      response: token,
+      wrongCallback: undefined,
+      continueDisabled: false,
+    });
+  }
+);
+
+test.skipIf(!available)(
   'an interstitial and a plain page never reach the harness',
   async () => {
     const before = fixture.seen.length;

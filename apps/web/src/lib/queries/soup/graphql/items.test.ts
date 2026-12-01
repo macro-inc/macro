@@ -19,6 +19,7 @@ import {
 } from '../../../graphql-cache/protocol';
 
 const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
+const getGraphqlSoupNetworkClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupCacheHostMock = vi.hoisted(() => vi.fn());
 const entityFilterMock = vi.hoisted(() => vi.fn());
 const readRecordsByKeysMock = vi.hoisted(() => vi.fn());
@@ -78,6 +79,7 @@ vi.mock('@service-storage/graphql-soup', () => ({
     updatedAt: string;
   }) => record.latestInboundMessageTs ?? record.updatedAt,
   getGraphqlSoupClient: getGraphqlSoupClientMock,
+  getGraphqlSoupNetworkClient: getGraphqlSoupNetworkClientMock,
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
   hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
   graphqlSoupProjectionSupported: () => true,
@@ -187,7 +189,7 @@ function graphqlSoupPage(page: SoupPageFixture) {
   };
 }
 
-function makeFakeClient(): {
+function makeFakeClient(onExecute?: (execution: FakeExecution) => void): {
   client: Client;
   executions: FakeExecution[];
 } {
@@ -202,7 +204,7 @@ function makeFakeClient(): {
       kind: 'query',
       context,
     } as Operation<unknown, Record<string, unknown>>;
-    executions.push({
+    const execution: FakeExecution = {
       document: _request.query,
       context,
       variables: _request.variables,
@@ -221,7 +223,9 @@ function makeFakeClient(): {
           stale: false,
           hasNext: false,
         } as OperationResult<unknown, Record<string, unknown>>),
-    });
+    };
+    executions.push(execution);
+    onExecute?.(execution);
     return subject.source;
   };
 

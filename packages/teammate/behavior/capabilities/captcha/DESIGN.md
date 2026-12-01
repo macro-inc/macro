@@ -15,7 +15,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
 | File          | What it holds                                                                                |
 | ------------- | -------------------------------------------------------------------------------------------- |
 | `detect.ts`   | Which check a page shows, from facts read off it. Pure.                                      |
-| `page.ts`     | The page side over CDP: read the facts, inject the token, run the widget's callback, settle. |
+| `page.ts`     | The page side over CDP: read the facts, inject the token, run the widget's callback (`data-callback`, or reCAPTCHA's own `___grecaptcha_cfg` for a widget rendered from script), settle. |
 | `brain.ts`    | The harness's solve route, through the relay; its answers are parsed, refusals are values.   |
 | `solve.ts`    | One solve start to finish, and the observed outcome.                                         |
 | `mcp.ts`      | The solver's stdio MCP server; it appends each attempt's outcome to the run's record file.   |
