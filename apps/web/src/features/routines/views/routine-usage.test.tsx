@@ -158,7 +158,7 @@ const RUNS: Record<string, RunUsage> = {
   },
 };
 
-function summary(window: UsageWindow): RoutineUsageSummary {
+function summary(window: UsageWindow, partial = false): RoutineUsageSummary {
   const start = startOfDay(new Date());
   // The last 7 days spent 1.0%; the last 30, 6.4%.
   const total = window === '7d' ? 200_000 : 1_280_000;
@@ -208,14 +208,18 @@ function summary(window: UsageWindow): RoutineUsageSummary {
     ],
     runsTruncated: false,
     shortened: false,
+    partial,
   };
 }
 
-function fakeUsage(): RoutineUsage {
+function fakeUsage(partial = false): RoutineUsage {
   return {
     unit: () => UNIT,
     periodStart: () => undefined,
-    summary: (window) => () => ({ status: 'ready', value: summary(window()) }),
+    summary: (window) => () => ({
+      status: 'ready',
+      value: summary(window(), partial),
+    }),
     run: (runId) => () => {
       const usage = RUNS[runId()];
       return usage ? { status: 'ready', value: usage } : { status: 'pending' };
@@ -236,14 +240,14 @@ function metadata(id: string): () => HistoryMetadata {
   return () => ({ status: 'ready', entity });
 }
 
-function renderPage(options: { usage?: boolean } = {}) {
+function renderPage(options: { usage?: boolean; partial?: boolean } = {}) {
   const onOpenRoutine = vi.fn();
   render(() => {
     const [view, setView] = createStore({
       window: '30d' as UsageWindow,
       summaryOpen: false,
     });
-    const parts = createDetailUsage(fakeUsage(), {
+    const parts = createDetailUsage(fakeUsage(options.partial), {
       routineId: () => 'routine-1',
       routineName: () => 'Vendor inbox autopilot',
       steps: () => STEPS,
@@ -386,6 +390,24 @@ describe('routine usage', () => {
         'The CRM isn’t connected'
       ).length
     ).toBeGreaterThan(0);
+  });
+
+  it('marks totals a lower bound when its created routines outrun a read', () => {
+    renderPage({ partial: true });
+    const chip = screen.getByRole('button', {
+      name: /AI usage in the last 30 days: ≥6.4% of allowance/,
+    });
+    expect(chip.textContent).toContain('≥6.4% of allowance · 30d');
+    const pinned = screen.getByRole('button', { name: /Usage summary/ });
+    expect(pinned.textContent).toContain('≥6.4%');
+    fireEvent.click(pinned);
+    expect(
+      screen.getByText(
+        'At least this much: the routines it created are more than one read covers.'
+      )
+    ).toBeTruthy();
+    const total = screen.getByText('Total usage').closest('div') as HTMLElement;
+    expect(total.textContent).toContain('≥6.4%');
   });
 
   it('shows no usage while it is off', () => {

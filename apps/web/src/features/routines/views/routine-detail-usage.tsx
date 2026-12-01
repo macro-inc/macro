@@ -114,7 +114,10 @@ export function createDetailUsage(
           usage={(() => {
             const current = ready();
             return current
-              ? usageShort(billedTotal(current.summary), current.unit)
+              ? atLeast(
+                  usageShort(billedTotal(current.summary), current.unit),
+                  current.summary.partial
+                )
               : undefined;
           })()}
           selected={state.selected}
@@ -165,7 +168,7 @@ export function createDetailUsage(
           const ready = readyWith(month(), usage.unit());
           const total = ready && billedTotal(ready.summary);
           return ready && total && hasUsage(total)
-            ? usageLong(total, ready.unit)
+            ? atLeast(usageLong(total, ready.unit), ready.summary.partial)
             : undefined;
         })()}
       >

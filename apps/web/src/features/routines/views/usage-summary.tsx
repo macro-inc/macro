@@ -16,6 +16,7 @@ import {
   UsageStat,
 } from '../components/usage-summary';
 import {
+  atLeast,
   modelName,
   rangeText,
   stepLabelKind,
@@ -229,8 +230,14 @@ function SummaryBody(
           })}
         </p>
       </Show>
+      <Show when={props.summary.partial}>
+        <p class="text-xs text-ink-muted">{t('routineUsage.summaryPartial')}</p>
+      </Show>
       <dl class="grid grid-cols-4 border-y border-edge-muted @max-[560px]/usage:grid-cols-2 @max-[560px]/usage:border-t-0">
-        <UsageStat label={t('routineUsage.totalUsage')} value={short(total())}>
+        <UsageStat
+          label={t('routineUsage.totalUsage')}
+          value={atLeast(short(total()), props.summary.partial)}
+        >
           <Show when={props.unit.kind === 'allowance'}>
             {t('routineUsage.ofMonthlyAllowance')}
             <br />
@@ -272,7 +279,7 @@ function SummaryBody(
         >
           <Show when={hasUsage(createdTotal())}>
             {t('routineUsage.countedInTotal', {
-              amount: short(createdTotal()),
+              amount: atLeast(short(createdTotal()), props.summary.partial),
             })}
           </Show>
         </UsageStat>

@@ -72,6 +72,7 @@ function summary(patch: Partial<RoutineUsageSummary>): RoutineUsageSummary {
     runs: [],
     runsTruncated: false,
     shortened: false,
+    partial: false,
     ...patch,
   };
 }
