@@ -3391,9 +3391,12 @@ export type GetScheduledActionRunUsageData = {
 
 export type GetScheduledActionRunUsageErrors = {
     400: string;
+    /**
+     * Not signed in, or not the routine's owner
+     */
     401: string;
     /**
-     * Not the caller's routine
+     * No such routine
      */
     404: string;
     500: string;
@@ -3612,9 +3615,12 @@ export type GetScheduledActionUsageData = {
 
 export type GetScheduledActionUsageErrors = {
     400: string;
+    /**
+     * Not signed in, or not the routine's owner
+     */
     401: string;
     /**
-     * Not the caller's routine
+     * No such routine
      */
     404: string;
     500: string;

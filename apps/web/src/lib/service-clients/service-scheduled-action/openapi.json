@@ -1757,7 +1757,7 @@
             }
           },
           "401": {
-            "description": "",
+            "description": "Not signed in, or not the routine's owner",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1767,7 +1767,7 @@
             }
           },
           "404": {
-            "description": "Not the caller's routine",
+            "description": "No such routine",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2255,7 +2255,7 @@
             }
           },
           "401": {
-            "description": "",
+            "description": "Not signed in, or not the routine's owner",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2265,7 +2265,7 @@
             }
           },
           "404": {
-            "description": "Not the caller's routine",
+            "description": "No such routine",
             "content": {
               "text/plain": {
                 "schema": {

@@ -6,11 +6,12 @@
 -- lookup by session, so the next migration drops
 -- ai_usage_agent_session_id_idx. Built CONCURRENTLY so completions keep
 -- writing. No IF NOT EXISTS: a rerun after an interrupted build fails here
--- instead of dropping the old index while this one is unusable. Check
--- `SELECT indisvalid FROM pg_index WHERE indexrelid =
--- to_regclass('ai_usage_agent_session_created_idx')`, and if false run
--- `DROP INDEX CONCURRENTLY ai_usage_agent_session_created_idx` before
--- retrying.
+-- instead of dropping the old index while this one is unusable. An
+-- interruption can leave this index invalid, or valid but unrecorded (the
+-- build committed before SQLx recorded the migration); either way run
+-- `DROP INDEX CONCURRENTLY ai_usage_agent_session_created_idx` and rerun.
+-- ai_usage_agent_session_id_idx still serves session lookups meanwhile:
+-- only the next migration drops it.
 CREATE INDEX CONCURRENTLY ai_usage_agent_session_created_idx
     ON ai_usage (agent_session_id, created_at)
     WHERE agent_session_id IS NOT NULL;

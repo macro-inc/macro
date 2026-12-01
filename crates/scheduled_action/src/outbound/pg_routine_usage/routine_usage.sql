@@ -18,8 +18,12 @@
 -- calls or a share run out, the window is shortened to start where what
 -- was read is complete: the local midnight after the oldest call read, or
 -- after an hour past the oldest run read, or that point itself when the
--- midnight is past the window's end. Every row carries the start used; a
--- 'window' row carries it when nothing was spent. A family with more
+-- midnight is past the window's end. Ask AI turns are then read from that
+-- start, newest run first, up to the call budget in all (every row of their
+-- sessions counts, stamped or not); when they run out,
+-- the start moves the same way to an hour past the start of the run being
+-- read. A start is never past the window's end. Every row carries the
+-- start used; a 'window' row carries it when nothing was spent. A family with more
 -- sub-routines than one read covers (more still to run than the cap on
 -- creating them, which an edit can exceed; more finished one-time ones than
 -- the budget; or one of those with more runs than it reads) is marked
@@ -106,7 +110,7 @@ WITH children AS MATERIALIZED (
     SELECT (SELECT COUNT(*) FROM children WHERE NOT finished) > $13::bigint
         OR (SELECT COUNT(*) FROM children WHERE finished) > $12
         OR EXISTS (SELECT 1 FROM ran_out WHERE finished) AS partial
-), start AS MATERIALIZED (
+), start0 AS MATERIALIZED (
     SELECT GREATEST(
                $2::timestamptz,
                MAX(CASE WHEN midnight < $3 THEN midnight ELSE complete END)
@@ -125,6 +129,67 @@ WITH children AS MATERIALIZED (
             WHERE NOT finished
         ) AS cut
     ) AS cuts
+), turns AS MATERIALIZED (
+    -- One range of the session index per run, newest run first, its rows
+    -- up to 30 seconds after it ended, stopping at the call budget. Every
+    -- row read counts toward it, stamped or not, so a session full of
+    -- another routine's stamped rows can't make the read unbounded; only
+    -- the unstamped ones are its Ask AI turns. The bounds are written on
+    -- (session, time) so only the session index can serve them, whatever
+    -- the statistics; OFFSET 0 keeps the planner from walking that index
+    -- across every session.
+    SELECT r.action_id, r.id AS run_id, r.start_time, turn.*
+    FROM (
+        SELECT r.action_id, r.id, r.start_time, r.end_time
+        FROM runs AS r
+        CROSS JOIN start0
+        WHERE r.start_time >= start0.at - interval '1 hour'
+        ORDER BY r.start_time DESC, r.id
+    ) AS r
+    CROSS JOIN start0
+    CROSS JOIN LATERAL (
+        SELECT u.routine_root_id IS NULL AS unstamped,
+               u.feature, u.model, u.created_at, u.count_usage,
+               u.agent_api_key_id IS NOT NULL AS own_key, u.total IS NULL AS unpriced,
+               COALESCE(u.total::float8,
+                   u.input_tokens::float8 / 1000000.0 * $5
+                   + u.output_tokens::float8 / 1000000.0 * $6
+                   + u.cache_read_input_tokens::float8 / 1000000.0 * $7
+                   + u.cache_write_input_tokens::float8 / 1000000.0 * $8) AS usd,
+               u.input_tokens, u.output_tokens,
+               u.cache_read_input_tokens, u.cache_write_input_tokens
+        FROM ai_usage AS u
+        WHERE u.agent_session_id = r.id
+          AND (u.agent_session_id, u.created_at) >= (r.id, start0.at)
+          AND (u.agent_session_id, u.created_at) < (r.id, $3)
+          AND (u.agent_session_id, u.created_at)
+              <= (r.id, r.end_time + interval '30 seconds')
+        ORDER BY u.created_at DESC
+        LIMIT $10 + 1
+        OFFSET 0
+    ) AS turn
+    ORDER BY r.start_time DESC, r.id
+    LIMIT $10 + 1
+), start AS MATERIALIZED (
+    SELECT LEAST(
+               $3::timestamptz,
+               GREATEST(
+                   start0.at,
+                   MAX(CASE WHEN cut.midnight < $3 THEN cut.midnight ELSE cut.complete END)
+               )
+           ) AS at
+    FROM start0
+    LEFT JOIN (
+        SELECT complete,
+               (date_trunc('day', (complete AT TIME ZONE $4) - interval '1 microsecond')
+                + interval '1 day') AT TIME ZONE $4 AS midnight
+        FROM (
+            SELECT MIN(start_time) + interval '1 hour' AS complete
+            FROM turns
+            HAVING COUNT(*) > $10
+        ) AS ran_out
+    ) AS cut ON TRUE
+    GROUP BY start0.at
 ), calls AS MATERIALIZED (
     SELECT s.routine_id, s.routine_run_id AS run_id,
            CASE
@@ -145,33 +210,13 @@ WITH children AS MATERIALIZED (
     CROSS JOIN start
     WHERE s.created_at >= start.at
     UNION ALL
-    SELECT r.action_id, r.id, 'ask_ai', turn.feature, turn.model, NULL::smallint,
-           turn.created_at, turn.count_usage, turn.own_key, turn.unpriced, turn.usd,
-           turn.input_tokens, turn.output_tokens,
-           turn.cache_read_input_tokens, turn.cache_write_input_tokens
-    FROM runs AS r
+    SELECT t.action_id, t.run_id, 'ask_ai', t.feature, t.model, NULL::smallint,
+           t.created_at, t.count_usage, t.own_key, t.unpriced, t.usd,
+           t.input_tokens, t.output_tokens,
+           t.cache_read_input_tokens, t.cache_write_input_tokens
+    FROM turns AS t
     CROSS JOIN start
-    -- One range of the session index per run, its turns up to 30 seconds
-    -- after it ended; OFFSET 0 keeps the planner from walking that index
-    -- across every session instead.
-    CROSS JOIN LATERAL (
-        SELECT u.feature, u.model, u.created_at, u.count_usage,
-               u.agent_api_key_id IS NOT NULL AS own_key, u.total IS NULL AS unpriced,
-               COALESCE(u.total::float8,
-                   u.input_tokens::float8 / 1000000.0 * $5
-                   + u.output_tokens::float8 / 1000000.0 * $6
-                   + u.cache_read_input_tokens::float8 / 1000000.0 * $7
-                   + u.cache_write_input_tokens::float8 / 1000000.0 * $8) AS usd,
-               u.input_tokens, u.output_tokens,
-               u.cache_read_input_tokens, u.cache_write_input_tokens
-        FROM ai_usage AS u
-        WHERE u.agent_session_id = r.id
-          AND u.routine_root_id IS NULL
-          AND u.created_at >= start.at AND u.created_at < $3
-          AND u.created_at <= r.end_time + interval '30 seconds'
-        OFFSET 0
-    ) AS turn
-    WHERE r.start_time >= start.at - interval '1 hour'
+    WHERE t.unstamped AND t.created_at >= start.at
 ), grouped AS (
     SELECT CASE
                WHEN GROUPING(routine_id, source, step) = 0 THEN 'step'
