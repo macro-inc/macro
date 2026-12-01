@@ -293,25 +293,11 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
             .await
             .map_err(internal)?;
 
-        // Each direct message's viewers, the agent itself left out. A
-        // lookup that fails counts that direct message as unwatched: one
-        // slow channel never fails the report.
-        let viewed: Vec<(Uuid, Option<Vec<String>>)> = futures::stream::iter(channels.iter())
-            .map(|channel| async move {
-                let viewers = match self.audience.viewers(*channel).await {
-                    Ok(viewers) => Some(
-                        viewers
-                            .into_iter()
-                            .filter(|viewer| viewer != agent.as_ref())
-                            .collect::<Vec<_>>(),
-                    ),
-                    Err(error) => {
-                        tracing::warn!(error = ?error, "could not read a direct message's viewers");
-                        None
-                    }
-                };
-                (*channel, viewers)
-            })
+        let lookups: Vec<_> = channels
+            .iter()
+            .map(|channel| self.viewers_besides(*channel, agent))
+            .collect();
+        let viewed: Vec<(Uuid, Option<Vec<String>>)> = futures::stream::iter(lookups)
             .buffer_unordered(VIEWER_LOOKUPS_IN_FLIGHT)
             .collect()
             .await;
@@ -352,6 +338,29 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
         }
 
         Ok(reported)
+    }
+
+    /// The direct message's viewers, the agent itself left out; `None` when
+    /// they couldn't be read, which counts the direct message as unwatched:
+    /// one failing channel never fails the report.
+    async fn viewers_besides(
+        &self,
+        channel: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> (Uuid, Option<Vec<String>>) {
+        let viewers = match self.audience.viewers(channel).await {
+            Ok(viewers) => Some(
+                viewers
+                    .into_iter()
+                    .filter(|viewer| viewer != agent.as_ref())
+                    .collect(),
+            ),
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not read a direct message's viewers");
+                None
+            }
+        };
+        (channel, viewers)
     }
 }
 
