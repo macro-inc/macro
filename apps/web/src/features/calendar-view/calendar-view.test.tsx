@@ -635,8 +635,7 @@ describe('stationary phone time axis', () => {
     const line = mountedAxis.container.querySelector(
       '[data-calendar-current-time-line]'
     );
-    expect(line).not.toBeNull();
-    expect(line?.closest('.snap-pager-page')).toBeNull();
+    expect(line).toBeNull();
     setPaused(true);
     label.textContent = '10am';
     scroller.scrollTop = 300;
@@ -781,7 +780,7 @@ describe('the URL of details that followed a moved event', () => {
   });
 });
 
-describe('lightweight calendar page lifecycle', () => {
+describe('real calendar page lifecycle', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal(
@@ -803,7 +802,6 @@ describe('lightweight calendar page lifecycle', () => {
         <div ref={viewport}>
           <CalendarPageRenderer
             date={new Date(2026, 10, 1)}
-            now={new Date(2026, 10, 1)}
             dateInfo={calendarPageDateInfo(new Date(2026, 10, 1), view, {
               weekStartsOn: 0,
               showWeekends: true,
@@ -869,7 +867,7 @@ describe('lightweight calendar page lifecycle', () => {
       }
     }
   );
-  it('keeps moving pages query-free and cancels a transient promotion', async () => {
+  it('retargets a moving page without rebuilding its real grid', async () => {
     const rendered = vi.spyOn(Calendar.prototype, 'render');
     const [interactive, setInteractive] = createSignal(false);
     const [date, setDate] = createSignal(new Date(2026, 10, 1));
@@ -877,7 +875,6 @@ describe('lightweight calendar page lifecycle', () => {
     const { container } = render(() => (
       <CalendarPageRenderer
         date={date()}
-        now={new Date()}
         dateInfo={calendarPageDateInfo(date(), 'timeGridDay', {
           weekStartsOn: 0,
           showWeekends: true,
@@ -910,20 +907,19 @@ describe('lightweight calendar page lifecycle', () => {
     setInteractive(true);
     setInteractive(false);
     await vi.advanceTimersByTimeAsync(100);
-    expect(rendered).not.toHaveBeenCalled();
-    expect(handle?.api()).toBeUndefined();
-    expect(container.querySelectorAll('.calendar-light-grid')).toHaveLength(1);
+    expect(rendered).toHaveBeenCalledTimes(1);
+    expect(handle?.api()?.getDate()).toEqual(new Date(2026, 10, 30));
+    expect(container.querySelectorAll('.fc')).toHaveLength(1);
     rendered.mockRestore();
   });
 
-  it('promotes only the settled current date and preserves scroll through demotion', async () => {
+  it('preserves the same grid and scroll position through gesture ownership changes', async () => {
     const [interactive, setInteractive] = createSignal(true);
     const [date, setDate] = createSignal(new Date(2026, 10, 1));
     let handle: CalendarPageRenderHandle | undefined;
     const { container } = render(() => (
       <CalendarPageRenderer
         date={date()}
-        now={new Date()}
         dateInfo={calendarPageDateInfo(date(), 'timeGridDay', {
           weekStartsOn: 0,
           showWeekends: true,
@@ -951,21 +947,16 @@ describe('lightweight calendar page lifecycle', () => {
     ));
     await vi.advanceTimersByTimeAsync(100);
     expect(handle?.api()?.getDate()).toEqual(new Date(2026, 10, 1));
-    expect(container.querySelectorAll('.calendar-light-grid')).toHaveLength(0);
+    expect(container.querySelectorAll('.fc')).toHaveLength(1);
     const interactiveRoot = handle?.element();
     expect(interactiveRoot?.classList.contains('calendar-view-host')).toBe(
       true
     );
     setInteractive(false);
-    expect(handle?.element()).not.toBe(interactiveRoot);
-    expect(handle?.element()?.classList.contains('calendar-light-grid')).toBe(
-      true
-    );
+    expect(handle?.element()).toBe(interactiveRoot);
     setDate(new Date(2026, 11, 5));
-    expect(handle?.api()).toBeUndefined();
-    expect(container.querySelector('.calendar-light-scroller')?.scrollTop).toBe(
-      240
-    );
+    expect(handle?.api()?.getDate()).toEqual(new Date(2026, 11, 5));
+    expect(container.querySelectorAll('.fc-timegrid-slots')).toHaveLength(1);
     setInteractive(true);
     await vi.advanceTimersByTimeAsync(100);
     expect(handle?.api()?.getDate()).toEqual(new Date(2026, 11, 5));

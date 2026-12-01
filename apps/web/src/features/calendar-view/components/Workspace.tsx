@@ -6,7 +6,6 @@ import {
 } from '@app/features/calendar/components/CalendarPagerContext';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { RangeUnavailableBanner } from '@app/features/calendar/components/RangeUnavailableBanner';
-import { SharedCalendarGrid } from '@app/features/calendar/components/SharedCalendarGrid';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { ViewTour } from '@app/features/tours/ViewTour';
@@ -101,6 +100,26 @@ function CalendarPages() {
     return calendarPager.pager.phase() !== 'idle';
   };
   let resizeFrame: number | undefined;
+  let previousPosition = calendarPager.pager.position();
+  let animation: Animation | undefined;
+  createEffect(() => {
+    const position = calendarPager.pager.position();
+    const nativeScrolling = calendarPager.pager.nativeScrolling();
+    const direction = Math.sign(position - previousPosition);
+    previousPosition = position;
+    animation?.cancel();
+    animation = undefined;
+    const element = viewport();
+    if (!direction || nativeScrolling || !element?.animate) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    animation = element.animate(
+      [
+        { transform: `translateX(${direction * 2}%)`, opacity: 0.75 },
+        { transform: 'translateX(0)', opacity: 1 },
+      ],
+      { duration: 140, easing: 'ease-out' }
+    );
+  });
 
   createEffect(
     on(
@@ -117,6 +136,7 @@ function CalendarPages() {
   );
 
   onCleanup(() => {
+    animation?.cancel();
     if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
   });
 
@@ -163,27 +183,6 @@ function CalendarPages() {
               </SnapPager.Page>
             )}
           </For>
-          <Show
-            when={
-              !(isMobile() && calendarPager.periodView() === 'dayGridMonth') &&
-              calendarPager.activeBindings()
-            }
-          >
-            {(bindings) => (
-              <SharedCalendarGrid
-                date={calendarPager.activeDate()}
-                position={calendarPager.pager.position()}
-                trackOrigin={calendarPager.pager.trackOrigin()}
-                phase={calendarPager.pager.phase()}
-                loading={calendarPager.activeData()?.isLoading()}
-                nativeScrolling={calendarPager.pager.nativeScrolling()}
-                bindings={bindings()}
-                onHandle={calendarPager.registerSharedGrid}
-                onReady={calendarPager.notifySharedGrid}
-                onLayoutChange={calendarPager.setSharedGridLayout}
-              />
-            )}
-          </Show>
         </SnapPager.Viewport>
         <Show when={viewport()}>
           {(boundary) => (

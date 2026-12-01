@@ -28,11 +28,7 @@ import {
 import type { CalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import type { CalendarEvent, CalendarGridPeriodView } from '../types';
 import { timeGridScroller } from '../utils/time-grid-scroller';
-import type {
-  CalendarGridHandle,
-  CalendarGridLayout,
-  CalendarGridProps,
-} from './CalendarGrid';
+import type { CalendarGridProps } from './CalendarGrid';
 
 export type CalendarPageId = number;
 
@@ -57,7 +53,6 @@ interface CalendarPageHandle {
   element: Accessor<HTMLDivElement | undefined>;
   data: CalendarOccurrenceData;
   teamEvents?: Accessor<CalendarEvent[]>;
-  bindings?: CalendarPageBindings;
 }
 
 const shiftedDateForView = (
@@ -97,24 +92,6 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     equals: false,
   });
   const handles = new Map<CalendarPageId, CalendarPageHandle>();
-  const [sharedGrid, setSharedGrid] = createSignal<CalendarGridHandle>();
-  const [sharedGridLayout, setSharedGridLayout] = createSignal<
-    CalendarGridLayout | undefined
-  >(undefined, {
-    equals: (previous, next) =>
-      previous?.view === next?.view &&
-      previous?.axisWidth === next?.axisWidth &&
-      previous?.contentWidth === next?.contentWidth &&
-      previous?.headerHeight === next?.headerHeight,
-  });
-  const [sharedGridRevision, notifySharedGrid] = createSignal(undefined, {
-    equals: false,
-  });
-  const registerSharedGrid = (handle: CalendarGridHandle) => {
-    setSharedGrid(handle);
-    return () =>
-      setSharedGrid((current) => (current === handle ? undefined : current));
-  };
   let selectionVersion = 0;
   let disposed = false;
   const claimGridSelection = (clear: () => void) => {
@@ -151,7 +128,6 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   };
   const activePage = createMemo(() => pageHandle(activePageId()));
   const activeData = createMemo(() => activePage()?.data);
-  const activeBindings = () => activePage()?.bindings;
   const dateAt = (position: number) =>
     shiftedDateForView(
       anchor().date,
@@ -366,14 +342,7 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     activePageId,
     activePage,
     activeData,
-    activeBindings,
-    sharedGrid,
-    sharedGridLayout,
-    setSharedGridLayout,
-    registerSharedGrid,
     claimGridSelection,
-    sharedGridRevision,
-    notifySharedGrid,
     activeDateInfo,
     activeDate,
     navigationDate,
@@ -391,7 +360,7 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     isActive: (id: CalendarPageId) => activePageId() === id,
     updateSize: () => {
       const scrollTop = sharedScrollTop;
-      sharedGrid()?.api()?.updateSize();
+      for (const handle of handles.values()) handle.api()?.updateSize();
       const activeScroller = timeGridScroller(activePage()?.element());
       if (activeScroller)
         scrollViewportSize = {
