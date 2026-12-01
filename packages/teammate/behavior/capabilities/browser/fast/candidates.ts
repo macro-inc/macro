@@ -172,6 +172,27 @@ const pointerOnly = new Set([
 ]);
 const editable = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
 
+const toggles = new Set([
+  'checkbox',
+  'radio',
+  'switch',
+  'menuitemcheckbox',
+  'menuitemradio',
+]);
+
+/**
+ * A control's states as the decision model reads them. The snapshot marks a
+ * checked box and leaves an unchecked one bare, so a bare one says so: the
+ * model can't otherwise tell a box still to tick from one it can't see.
+ */
+const shownStates = (node: SnapshotNode): readonly string[] => {
+  const states = node.states.filter((state) => state !== 'pointer');
+  return toggles.has(node.role) &&
+    !states.some((state) => state.startsWith('checked'))
+    ? [...states, 'unchecked']
+    : states;
+};
+
 /** The viewport, to keep only what a person would see. */
 export type Viewport = { readonly width: number; readonly height: number };
 
@@ -234,7 +255,7 @@ export const controlsOf = (
             (each) => each.parentRef === ref && each.states.includes('selected')
           )?.name ?? '')
         : node.value,
-      states: node.states.filter((state) => state !== 'pointer'),
+      states: shownStates(node),
       operations: allowed,
       options,
     });

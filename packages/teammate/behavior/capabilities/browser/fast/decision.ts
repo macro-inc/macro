@@ -168,9 +168,20 @@ export type Confidence = {
   readonly least: number;
   /** The least lead a pick needs over the next choice. */
   readonly lead: number;
+  /**
+   * A pick this likely is taken however close the next one is: Jev answers
+   * each question on its own, so where several next steps are right (two
+   * fields still to fill) more than one scores high, and the page after the
+   * step tells whether it was a good one.
+   */
+  readonly likely: number;
 };
 
-export const defaultConfidence: Confidence = { least: 0.35, lead: 0.1 };
+export const defaultConfidence: Confidence = {
+  least: 0.35,
+  lead: 0.1,
+  likely: 0.6,
+};
 
 /** Whether a decision is sure enough to act on. */
 export const sure = (
@@ -178,7 +189,8 @@ export const sure = (
   confidence: Confidence
 ): boolean => {
   const fine = (pick: HeadPick<unknown>) =>
-    pick.probability >= confidence.least && pick.margin >= confidence.lead;
+    pick.probability >= confidence.likely ||
+    (pick.probability >= confidence.least && pick.margin >= confidence.lead);
   return (
     fine(decision.operationPick) &&
     (decision.targetPick === undefined || fine(decision.targetPick))
