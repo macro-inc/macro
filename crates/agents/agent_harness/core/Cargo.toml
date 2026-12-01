@@ -1,0 +1,77 @@
+[package]
+edition = "2024"
+name = "agent_harness_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent-client-protocol = { workspace = true }
+agent_api_keys = { workspace = true }
+agent_egress = { workspace = true }
+agent_fold = { workspace = true, default-features = true }
+agent_runtime_protocol = { workspace = true, default-features = true }
+agent_session = { workspace = true, default-features = true }
+agent_trigger = { workspace = true }
+ai_billing = { workspace = true }
+ai_usage = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+bots = { workspace = true, features = ["ports"] }
+channels = { workspace = true, default-features = true, features = ["ports"] }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+codex_cloud_agents = { workspace = true, features = ["postgres"] }
+codex_connection = { workspace = true }
+cursor_cloud_agents = { workspace = true }
+dashmap = { workspace = true }
+entity_kind = { workspace = true }
+feature_flags = { workspace = true }
+futures = { workspace = true }
+genai_telemetry = { workspace = true }
+harness_id = { workspace = true }
+jev_classifier = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+messages = { workspace = true, default-features = true, features = ["broker", "ports"] }
+model_notifications = { workspace = true }
+model_owner = { workspace = true }
+notification = { workspace = true, default-features = true }
+rand = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared_entity_registry = { workspace = true }
+sqlx = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+trigger_context = { workspace = true }
+url = { workspace = true }
+utoipa = { workspace = true }
+
+[dev-dependencies]
+agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
+agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+bots = { workspace = true, features = ["test-utils"] }
+channels = { workspace = true, default-features = true }
+channels_outbound = { workspace = true, default-features = true }
+entity_access = { workspace = true, default-features = true }
+entity_registry = { workspace = true }
+entity_registry_db_utils = { workspace = true }
+harness_id = { workspace = true, features = ["test-utils"] }
+harnesses = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+macro_env = { workspace = true }
+macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
+messages = { workspace = true, default-features = true, features = ["test-utils"] }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+wiremock = { workspace = true }

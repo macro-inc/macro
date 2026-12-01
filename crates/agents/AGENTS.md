@@ -36,6 +36,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_git/inbound`](agent_git/inbound/AGENTS.md) (package `agent_git_inbound`) | Part of `agent_git`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`agent_git/outbound`](agent_git/outbound/AGENTS.md) (package `agent_git_outbound`) | Part of `agent_git`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_harness`](agent_harness/AGENTS.md) | Part of agent sessions: orchestrates sandboxed coding-agent sessions end to end — provisioning containers, speaking to each coding-agent runtime (Cursor, Codex), routing … |
+| [`agent_harness/core`](agent_harness/core/AGENTS.md) (package `agent_harness_core`) | Part of `agent_harness`: the domain: models, ports and services. No I/O. |
+| [`agent_harness/inbound`](agent_harness/inbound/AGENTS.md) (package `agent_harness_inbound`) | Part of `agent_harness`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_harness/outbound`](agent_harness/outbound/AGENTS.md) (package `agent_harness_outbound`) | Part of `agent_harness`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_inmem`](agent_inmem/AGENTS.md) | Part of agent sessions: the lightweight alternative to `agent_harness`'s sandboxed containers — serves the agent side of ACP in-process, running the same agentic loop … |
 | [`agent_inmem/core`](agent_inmem/core/AGENTS.md) (package `agent_inmem_core`) | Part of `agent_inmem`: the domain: models, ports and services. No I/O. |
 | [`agent_inmem/inbound`](agent_inmem/inbound/AGENTS.md) (package `agent_inmem_inbound`) | Part of `agent_inmem`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

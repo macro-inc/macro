@@ -138,7 +138,7 @@
       "consumer": "AgentWorkflowStories.tsx / frozen MessageRow"
     },
     {
-      "path": "crates/agents/agent_harness/src/outbound/channel_prompt_context.rs",
+      "path": "crates/agents/agent_harness/outbound/src/channel_prompt_context.rs",
       "blob": "2bf528fbe6dce8c25e0af79b7217781c471619ae",
       "consumer": "AgentWorkflowStories.tsx conversation context"
     },

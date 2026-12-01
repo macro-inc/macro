@@ -538,6 +538,9 @@ members = [
   "crates/agents/agent_inmem/core",
   "crates/agents/agent_inmem/inbound",
   "crates/agents/agent_inmem/outbound",
+  "crates/agents/agent_harness/core",
+  "crates/agents/agent_harness/inbound",
+  "crates/agents/agent_harness/outbound",
 ]
 
 [workspace.dependencies]
@@ -944,6 +947,9 @@ agent_git_inbound = { path = "crates/agents/agent_git/inbound", default-features
 agent_git_outbound = { path = "crates/agents/agent_git/outbound", default-features = false }
 agent_git_service_url = { path = "crates/platform/service_urls/agent_git_service_url" }
 agent_harness = { path = "crates/agents/agent_harness" }
+agent_harness_core = { path = "crates/agents/agent_harness/core", default-features = false }
+agent_harness_inbound = { path = "crates/agents/agent_harness/inbound", default-features = false }
+agent_harness_outbound = { path = "crates/agents/agent_harness/outbound", default-features = false }
 agent_harness_egress_url = { path = "crates/platform/service_urls/agent_harness_egress_url" }
 agent_harness_service_url = { path = "crates/platform/service_urls/agent_harness_service_url" }
 agent_inmem = { path = "crates/agents/agent_inmem" }
