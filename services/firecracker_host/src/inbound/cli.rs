@@ -1,5 +1,6 @@
 //! `firecracker-host client ...`: drive an agent from a shell (operators,
-//! the end-to-end harness), through `firecracker_host_api::client`.
+//! the end-to-end harness), through `firecracker_host_rpc`'s traits: over
+//! gRPC (`--transport grpc`, the endpoint file's `grpc_url`) or REST.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -7,7 +8,7 @@ use std::time::Duration;
 
 use clap::Subcommand;
 use firecracker_host_api::client::{HostClient, HostEndpoint};
-use firecracker_host_api::exec::{ExecRequest, Frame};
+use firecracker_host_api::exec::ExecRequest;
 use firecracker_host_api::moves::{
     AdoptComputer, ExpectMove, MoveTicket, Replicate, ReplicationState,
 };
@@ -16,6 +17,10 @@ use firecracker_host_api::{
     EnrollmentDocument, EnrollmentGeneration, GoldenKey, GuestImage, PairingId, ReplaceSystemDisk,
     SetEnrollment, StageImage,
 };
+use firecracker_host_rpc::client::HostRpcClient;
+use firecracker_host_rpc::rest::RestHost;
+use firecracker_host_rpc::{CallError, ExecInput, ExecOutput, HostControl, HostMoves};
+use futures::StreamExt;
 use rootcause::Report;
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -25,6 +30,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 const GUEST_UID: u32 = 1000;
 const GUEST_HOME: &str = "/home/macro";
 const GUEST_PATH: &str = "/run/wrappers/bin:/run/current-system/sw/bin";
+/// Deadline of a TCP and TLS connect.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Deadline of each request (a create waits for a restore).
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
 /// How often `replicate` asks whether its round ended (a CLI waiting on a
 /// remote job; the agent has no push channel to the CLI).
 const REPLICATION_POLL: Duration = Duration::from_millis(250);
@@ -34,9 +43,22 @@ const REPLICATION_POLL: Duration = Duration::from_millis(250);
 #[serde(deny_unknown_fields)]
 struct EndpointFile {
     url: String,
+    /// The agent's gRPC listener, e.g. `https://10.150.0.17:8445`; needed
+    /// for `--transport grpc`.
+    #[serde(default)]
+    grpc_url: Option<String>,
     client_certificate: PathBuf,
     client_key: PathBuf,
     server_certificate: PathBuf,
+}
+
+/// `--transport`: how the CLI reaches the agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Transport {
+    /// The REST API (`url`).
+    Rest,
+    /// gRPC (`grpc_url`).
+    Grpc,
 }
 
 /// `--role`.
@@ -194,9 +216,14 @@ pub enum ClientCommand {
 #[derive(Debug, thiserror::Error)]
 enum CommandError {
     #[error("{0}")]
-    Client(#[from] firecracker_host_api::client::ClientError),
+    Host(String),
     #[error("{0}")]
     Local(Report),
+}
+
+/// The agent's answer, as its Display shows it.
+fn host_error(error: impl CallError) -> CommandError {
+    CommandError::Host(error.to_string())
 }
 
 impl From<Report> for CommandError {
@@ -223,45 +250,92 @@ impl From<serde_json::Error> for CommandError {
     }
 }
 
-/// Run `command` against the agent in `endpoint`; returns the exit code.
-pub async fn run(endpoint: PathBuf, command: ClientCommand) -> Result<i32, Report> {
-    match run_command(endpoint, command).await {
+/// Run `command` against the agent in `endpoint` over `transport`;
+/// returns the exit code.
+pub async fn run(
+    endpoint: PathBuf,
+    transport: Transport,
+    command: ClientCommand,
+) -> Result<i32, Report> {
+    let result = match connect(&endpoint, transport) {
+        Ok(Connected::Rest(host)) => run_command(&host, command).await,
+        Ok(Connected::Grpc(host)) => run_command(&host, command).await,
+        Err(error) => Err(error),
+    };
+    match result {
         Ok(code) => Ok(code),
-        Err(CommandError::Client(error)) => Err(rootcause::report!("{error}")),
+        Err(CommandError::Host(error)) => Err(rootcause::report!("{error}")),
         Err(CommandError::Local(report)) => Err(report),
     }
 }
 
-async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, CommandError> {
-    let text = std::fs::read_to_string(&endpoint)?;
-    let file: EndpointFile = toml::from_str(&text)?;
-    let client = HostClient::new(&HostEndpoint {
-        url: file.url,
-        client_certificate_pem: std::fs::read_to_string(&file.client_certificate)?,
-        client_key_pem: std::fs::read_to_string(&file.client_key)?.into(),
-        server_certificate_pem: std::fs::read_to_string(&file.server_certificate)?,
-        connect_timeout: Duration::from_secs(10),
-        request_timeout: Duration::from_secs(600),
-    })?;
+enum Connected {
+    Rest(RestHost),
+    Grpc(HostRpcClient),
+}
 
+fn connect(endpoint: &std::path::Path, transport: Transport) -> Result<Connected, CommandError> {
+    let text = std::fs::read_to_string(endpoint)?;
+    let file: EndpointFile = toml::from_str(&text)?;
+    let client_certificate_pem = std::fs::read_to_string(&file.client_certificate)?;
+    let client_key_pem = std::fs::read_to_string(&file.client_key)?.into();
+    let server_certificate_pem = std::fs::read_to_string(&file.server_certificate)?;
+    Ok(match transport {
+        Transport::Rest => Connected::Rest(RestHost(
+            HostClient::new(&HostEndpoint {
+                url: file.url,
+                client_certificate_pem,
+                client_key_pem,
+                server_certificate_pem,
+                connect_timeout: CONNECT_TIMEOUT,
+                request_timeout: REQUEST_TIMEOUT,
+            })
+            .map_err(|error| rootcause::report!("{error}"))?,
+        )),
+        Transport::Grpc => {
+            let url = file.grpc_url.ok_or_else(|| {
+                rootcause::report!("--transport grpc needs grpc_url in the endpoint file")
+            })?;
+            let endpoint = macro_rpc::client::Endpoint {
+                url,
+                client_certificate_pem,
+                client_key_pem,
+                server_certificate_pem,
+                connect_timeout: CONNECT_TIMEOUT,
+            };
+            Connected::Grpc(
+                HostRpcClient::new(&endpoint, REQUEST_TIMEOUT)
+                    .map_err(|error| rootcause::report!("{error}"))?,
+            )
+        }
+    })
+}
+
+async fn run_command<Host>(client: &Host, command: ClientCommand) -> Result<i32, CommandError>
+where
+    Host: HostControl + HostMoves,
+{
     let printed = match command {
-        ClientCommand::Host => json(&client.host().await?)?,
-        ClientCommand::Goldens => json(&client.goldens().await?)?,
+        ClientCommand::Host => json(&client.host().await.map_err(host_error)?)?,
+        ClientCommand::Goldens => json(&client.goldens().await.map_err(host_error)?)?,
         ClientCommand::BuildGolden {
             image,
             vcpus,
             memory_mib,
         } => json(
             &client
-                .build_golden(&GoldenKey {
+                .build_golden(GoldenKey {
                     image: image_name(&image)?,
                     vcpus,
                     memory_mib,
                 })
-                .await?,
+                .await
+                .map_err(host_error)?,
         )?,
-        ClientCommand::List => json(&client.computers().await?)?,
-        ClientCommand::Get { computer_id } => json(&client.computer(computer_id).await?)?,
+        ClientCommand::List => json(&client.computers().await.map_err(host_error)?)?,
+        ClientCommand::Get { computer_id } => {
+            json(&client.computer(computer_id).await.map_err(host_error)?)?
+        }
         ClientCommand::Create {
             computer_id,
             image,
@@ -302,7 +376,12 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
                 start: !stopped,
                 return_when_resumed,
             };
-            json(&client.create(computer_id, &request).await?)?
+            json(
+                &client
+                    .create(computer_id, request)
+                    .await
+                    .map_err(host_error)?,
+            )?
         }
         ClientCommand::SetEnrollment {
             computer_id,
@@ -317,43 +396,50 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
                     enrollment_file,
                 )?)?),
             };
-            json(&client.set_enrollment(computer_id, &request).await?)?
+            json(
+                &client
+                    .set_enrollment(computer_id, request)
+                    .await
+                    .map_err(host_error)?,
+            )?
         }
         ClientCommand::ClearEnrollment { computer_id } => {
-            client.clear_enrollment(computer_id).await?;
+            client
+                .clear_enrollment(computer_id)
+                .await
+                .map_err(host_error)?;
             String::new()
         }
-        ClientCommand::Start { computer_id } => power(&client, computer_id, Action::Start).await?,
-        ClientCommand::Stop { computer_id } => power(&client, computer_id, Action::Stop).await?,
+        ClientCommand::Start { computer_id } => power(client, computer_id, Action::Start).await?,
+        ClientCommand::Stop { computer_id } => power(client, computer_id, Action::Stop).await?,
         ClientCommand::Restart { computer_id } => {
-            power(&client, computer_id, Action::Restart).await?
+            power(client, computer_id, Action::Restart).await?
         }
-        ClientCommand::Freeze { computer_id } => {
-            power(&client, computer_id, Action::Freeze).await?
-        }
+        ClientCommand::Freeze { computer_id } => power(client, computer_id, Action::Freeze).await?,
         ClientCommand::Unfreeze { computer_id } => {
-            power(&client, computer_id, Action::Unfreeze).await?
+            power(client, computer_id, Action::Unfreeze).await?
         }
         ClientCommand::Hibernate { computer_id } => {
-            power(&client, computer_id, Action::Hibernate).await?
+            power(client, computer_id, Action::Hibernate).await?
         }
-        ClientCommand::Images => json(&client.images().await?)?,
+        ClientCommand::Images => json(&client.images().await.map_err(host_error)?)?,
         ClientCommand::StageImage { request_file } => {
             let request: StageImage = serde_json::from_slice(&std::fs::read(request_file)?)?;
-            json(&client.stage_image(&request).await?)?
+            json(&client.stage_image(request).await.map_err(host_error)?)?
         }
         ClientCommand::ReplaceSystemDisk { computer_id, image } => json(
             &client
                 .replace_system_disk(
                     computer_id,
-                    &ReplaceSystemDisk {
+                    ReplaceSystemDisk {
                         image: image_name(&image)?,
                     },
                 )
-                .await?,
+                .await
+                .map_err(host_error)?,
         )?,
         ClientCommand::Destroy { computer_id } => {
-            client.destroy(computer_id).await?;
+            client.destroy(computer_id).await.map_err(host_error)?;
             String::new()
         }
         ClientCommand::ExpectMove {
@@ -364,13 +450,14 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
             &client
                 .expect_move(
                     computer_id,
-                    &ExpectMove {
+                    ExpectMove {
                         ticket: MoveTicket::new(ticket),
                         expires_at: chrono::Utc::now()
                             + chrono::Duration::minutes(expires_in_minutes),
                     },
                 )
-                .await?,
+                .await
+                .map_err(host_error)?,
         )?,
         ClientCommand::Replicate {
             computer_id,
@@ -380,24 +467,27 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
             let mut replication = client
                 .replicate(
                     computer_id,
-                    &Replicate {
+                    Replicate {
                         target,
                         ticket: MoveTicket::new(ticket),
                     },
                 )
-                .await?;
+                .await
+                .map_err(host_error)?;
             while replication.state == ReplicationState::Running {
                 tokio::time::sleep(REPLICATION_POLL).await;
-                replication = client.replication(computer_id).await?;
+                replication = client.replication(computer_id).await.map_err(host_error)?;
             }
             let failed = matches!(replication.state, ReplicationState::Failed { .. });
             println!("{}", json(&replication)?);
             return Ok(i32::from(failed));
         }
         ClientCommand::Replication { computer_id } => {
-            json(&client.replication(computer_id).await?)?
+            json(&client.replication(computer_id).await.map_err(host_error)?)?
         }
-        ClientCommand::Release { computer_id } => json(&client.release(computer_id).await?)?,
+        ClientCommand::Release { computer_id } => {
+            json(&client.release(computer_id).await.map_err(host_error)?)?
+        }
         ClientCommand::Adopt {
             computer_id,
             control_plane_id,
@@ -406,26 +496,27 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
             &client
                 .adopt(
                     computer_id,
-                    &AdoptComputer {
+                    AdoptComputer {
                         control_plane_id: ControlPlaneId::try_new(&control_plane_id)
                             .map_err(|error| rootcause::report!("{error}"))?,
                         generation: EnrollmentGeneration::new(generation),
                     },
                 )
-                .await?,
+                .await
+                .map_err(host_error)?,
         )?,
         ClientCommand::MoveHolding { computer_id } => {
-            json(&client.move_holding(computer_id).await?)?
+            json(&client.move_holding(computer_id).await.map_err(host_error)?)?
         }
         ClientCommand::DropStaged { computer_id } => {
-            client.drop_staged(computer_id).await?;
+            client.drop_staged(computer_id).await.map_err(host_error)?;
             String::new()
         }
         ClientCommand::Exec {
             computer_id,
             root,
             argv,
-        } => return exec(&client, computer_id, root, argv).await,
+        } => return exec(client, computer_id, root, argv).await,
     };
     if !printed.is_empty() {
         println!("{printed}");
@@ -442,15 +533,20 @@ fn json(value: &impl serde::Serialize) -> Result<String, CommandError> {
 }
 
 async fn power(
-    client: &HostClient,
+    client: &impl HostControl,
     computer_id: ComputerId,
     action: Action,
 ) -> Result<String, CommandError> {
-    json(&client.power(computer_id, action).await?)
+    json(
+        &client
+            .power(computer_id, action)
+            .await
+            .map_err(host_error)?,
+    )
 }
 
 async fn exec(
-    client: &HostClient,
+    client: &impl HostControl,
     computer_id: ComputerId,
     root: bool,
     argv: Vec<String>,
@@ -471,7 +567,16 @@ async fn exec(
         cwd: home.to_owned(),
         trace_id: None,
     };
-    let (mut input, mut output) = client.exec(computer_id, request).await?.split();
+    let (input, receiver) = tokio::sync::mpsc::channel::<ExecInput>(16);
+    let input_stream = futures::stream::unfold(receiver, |mut receiver| async move {
+        let input = receiver.recv().await?;
+        Some((input, receiver))
+    })
+    .boxed();
+    let mut output = client
+        .exec(computer_id, request, input_stream, None)
+        .await
+        .map_err(host_error)?;
 
     let feed = async move {
         let mut stdin = tokio::io::stdin();
@@ -480,34 +585,37 @@ async fn exec(
             match stdin.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,
                 Ok(read) => {
-                    if input.write_stdin(buffer[..read].to_vec()).await.is_err() {
+                    if input
+                        .send(ExecInput::Stdin(buffer[..read].to_vec()))
+                        .await
+                        .is_err()
+                    {
                         return;
                     }
                 }
             }
         }
-        let _ = input.close_stdin().await;
-        // Keep the session open: closing it would kill the program.
+        let _ = input.send(ExecInput::CloseStdin).await;
+        // Keep the input open: over REST, closing it would kill the program.
         std::future::pending::<()>().await;
     };
     let relay = async {
         let mut stdout = tokio::io::stdout();
         let mut stderr = tokio::io::stderr();
         loop {
-            match output.next().await? {
-                Some(Frame::Stdout(bytes)) => {
+            match output.next().await.transpose().map_err(host_error)? {
+                Some(ExecOutput::Stdout(bytes)) => {
                     stdout.write_all(&bytes).await?;
                     stdout.flush().await?;
                 }
-                Some(Frame::Stderr(bytes)) => {
+                Some(ExecOutput::Stderr(bytes)) => {
                     stderr.write_all(&bytes).await?;
                     stderr.flush().await?;
                 }
-                Some(Frame::Exited(code)) => return Ok::<_, CommandError>(code),
-                Some(Frame::Failed(message)) => {
+                Some(ExecOutput::Exited(code)) => return Ok::<_, CommandError>(code),
+                Some(ExecOutput::Failed(message)) => {
                     return Err(rootcause::report!("exec failed: {message}").into());
                 }
-                Some(_) => {}
                 None => return Err(rootcause::report!("the agent closed the exec").into()),
             }
         }

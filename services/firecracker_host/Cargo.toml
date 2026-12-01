@@ -21,6 +21,7 @@ axum = { workspace = true, features = ["ws"] }
 chrono = { workspace = true }
 clap = { workspace = true }
 firecracker_host_api = { path = "../../crates/firecracker_host_api", features = ["client", "schema"] }
+firecracker_host_rpc = { path = "../../crates/firecracker_host_rpc", features = ["rest"] }
 futures = { workspace = true }
 http = { workspace = true }
 http-body-util = { workspace = true }
@@ -32,6 +33,7 @@ reqwest = { workspace = true, features = ["stream"] }
 opentelemetry = { workspace = true, features = ["metrics", "trace"] }
 macro_entrypoint = { path = "../../crates/macro_entrypoint" }
 macro_env = { path = "../../crates/macro_env" }
+macro_rpc = { path = "../../crates/macro_rpc" }
 macro_tower_layers = { path = "../../crates/macro_tower_layers" }
 rootcause = { workspace = true }
 rustix = { workspace = true, features = ["event", "fs", "mount", "process"] }
@@ -53,6 +55,7 @@ zstd = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 
 [dev-dependencies]
+tonic = { workspace = true }
 tower = { workspace = true }
 firecracker_host_api = { path = "../../crates/firecracker_host_api", features = ["client", "schema", "test-support"] }
 tempfile = { workspace = true }

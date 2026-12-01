@@ -64,6 +64,28 @@ fn a_complete_file_loads_with_defaults_for_what_it_leaves_out() {
     assert_eq!(config.guest.concurrent_launches, 8);
     assert!(config.network.guest_destinations.is_empty());
     assert!(config.network.control_plane.is_none());
+    assert_eq!(config.grpc_port, None);
+}
+
+#[test]
+fn a_grpc_port_serves_grpc_beside_rest() {
+    let text = FILE.replace(
+        "listen = \"100.64.0.7:8444\"\n",
+        "listen = \"100.64.0.7:8444\"\ngrpc_port = 8445\n",
+    );
+    assert_eq!(checked(&text).unwrap().grpc_port, Some(8445));
+}
+
+#[test]
+fn grpc_cannot_share_the_rest_port() {
+    let text = FILE.replace(
+        "listen = \"100.64.0.7:8444\"\n",
+        "listen = \"100.64.0.7:8444\"\ngrpc_port = 8444\n",
+    );
+    assert!(matches!(
+        checked(&text),
+        Err(ConfigError::Invalid(Invalid::GrpcPortTaken))
+    ));
 }
 
 #[test]

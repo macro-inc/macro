@@ -1,5 +1,6 @@
 //! `firecracker-host serve --config <file>`: the Firecracker host agent.
-//! `firecracker-host client --endpoint <file> <request>`: call one.
+//! `firecracker-host client --endpoint <file> [--transport grpc] <request>`:
+//! call one.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -57,9 +58,13 @@ enum Command {
     /// Call an agent.
     Client {
         /// TOML with `url`, `client_certificate`, `client_key` and
-        /// `server_certificate` (PEM paths).
+        /// `server_certificate` (PEM paths), and `grpc_url` for
+        /// `--transport grpc`.
         #[arg(long)]
         endpoint: PathBuf,
+        /// REST or gRPC.
+        #[arg(long, value_enum, default_value_t = inbound::cli::Transport::Rest)]
+        transport: inbound::cli::Transport,
         #[command(subcommand)]
         command: inbound::cli::ClientCommand,
     },
@@ -80,7 +85,11 @@ fn main() -> Result<(), Report> {
             }
             config
         }
-        Command::Client { endpoint, command } => {
+        Command::Client {
+            endpoint,
+            transport,
+            command,
+        } => {
             rustls::crypto::aws_lc_rs::default_provider()
                 .install_default()
                 .map_err(|_| {
@@ -89,7 +98,7 @@ fn main() -> Result<(), Report> {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            let code = runtime.block_on(inbound::cli::run(endpoint, command))?;
+            let code = runtime.block_on(inbound::cli::run(endpoint, transport, command))?;
             std::process::exit(code);
         }
     };
@@ -197,6 +206,7 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
             concurrent_launches: config.guest.concurrent_launches,
             slot_count: slots,
             move_address: config.moves.as_ref().map(|moves| moves.listen.to_string()),
+            grpc_port: config.grpc_port,
         },
         tasks.clone(),
     )
@@ -227,6 +237,10 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
     ))
     .merge(inbound::health::router(Arc::clone(&health)));
     let shutdown = CancellationToken::new();
+    let mut grpc = firecracker_host_rpc::server::add_control(
+        macro_rpc::server::ServerBuilder::new(macro_rpc::server::ServerSettings::default()),
+        Arc::new(inbound::grpc::GrpcHost::new(Arc::clone(&service))),
+    );
     if let (Some(moves_config), Some(dataset)) = (&config.moves, &zfs_dataset) {
         let moves = Arc::new(
             MoveService::start(
@@ -239,6 +253,10 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
             .map_err(|error| rootcause::report!("starting moves: {error}"))?,
         );
         router = router.merge(inbound::moves::router(Arc::clone(&moves)));
+        grpc = firecracker_host_rpc::server::add_moves(
+            grpc,
+            Arc::new(inbound::grpc::GrpcMoves::new(Arc::clone(&moves))),
+        );
         let listen = moves_config.listen;
         let peer_tasks = tasks.clone();
         let peer_shutdown = shutdown.clone();
@@ -251,8 +269,21 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
         });
     }
 
-    let acceptor =
-        tokio_rustls::TlsAcceptor::from(Arc::new(inbound::tls::server_config(&config.tls)?));
+    let tls = Arc::new(inbound::tls::server_config(&config.tls)?);
+    // The same API over gRPC, at the REST listener's address with the same
+    // certificates, on its own port; its accept loop, connections and calls
+    // are tracked tasks that drain with the REST ones on a stop signal.
+    if let Some(port) = config.grpc_port {
+        let listen = std::net::SocketAddr::new(config.listen.ip(), port);
+        let listener = tokio::net::TcpListener::bind(listen).await?;
+        let grpc = grpc
+            .build()
+            .await
+            .map_err(|error| rootcause::report!("building the gRPC server: {error}"))?;
+        tracing::info!(listen = %listen, "firecracker host agent gRPC listening");
+        tasks.spawn(grpc.serve_tls(listener, Arc::clone(&tls), tasks.clone(), shutdown.clone()));
+    }
+    let acceptor = tokio_rustls::TlsAcceptor::from(tls);
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     tracing::info!(listen = %config.listen, "firecracker host agent listening");
 

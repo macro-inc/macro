@@ -19,7 +19,7 @@
 //! service's.
 
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -446,7 +446,7 @@ pub(crate) async fn exec<Operations: HostOperations>(
 /// Put the agent's trace id on `request`, unless its start frame would then
 /// exceed [`MAX_FRAME_BYTES`]: the exec runs untraced rather than not at all.
 /// Without the id it is never larger than the frame the client sent.
-fn stamp_trace_id(request: &mut ExecRequest, trace_id: Option<String>) {
+pub(crate) fn stamp_trace_id(request: &mut ExecRequest, trace_id: Option<String>) {
     request.trace_id = trace_id;
     let fits = Frame::Start(request.clone())
         .encode()

@@ -193,6 +193,8 @@ pub struct ServiceSettings {
     pub concurrent_launches: u16,
     /// Where other hosts push computers moving here (`[moves] listen`).
     pub move_address: Option<String>,
+    /// The port the API is also served on over gRPC (`grpc_port`).
+    pub grpc_port: Option<u16>,
 }
 
 /// Reads the host's own numbers.

@@ -19,6 +19,12 @@ pub struct Config {
     pub host_name: String,
     /// Where the API listens: the tunnel or NIC address, never a wildcard.
     pub listen: SocketAddr,
+    /// The port the API is also served on over gRPC
+    /// (`crates/firecracker_host_rpc`), at `listen`'s address with the same
+    /// mTLS material; absent means REST only. `GET /v1/host` advertises it
+    /// (`grpcPort`), which is how the control plane picks gRPC.
+    #[serde(default)]
+    pub grpc_port: Option<u16>,
     /// mTLS material.
     pub tls: TlsConfig,
     /// Firecracker release binaries.
@@ -233,6 +239,9 @@ pub enum Invalid {
     /// `listen` is a wildcard.
     #[error("listen must be a specific address, never a wildcard")]
     WildcardListen,
+    /// `grpc_port` is the REST port.
+    #[error("grpc_port must differ from listen's port")]
+    GrpcPortTaken,
     /// `moves.listen` is a wildcard.
     #[error("moves.listen must be the host's mesh address, never a wildcard")]
     WildcardMovesListen,
@@ -277,6 +286,9 @@ impl Config {
     fn check(&self) -> Result<(), ConfigError> {
         if self.listen.ip().is_unspecified() {
             return Err(Invalid::WildcardListen.into());
+        }
+        if self.grpc_port == Some(self.listen.port()) {
+            return Err(Invalid::GrpcPortTaken.into());
         }
         if let Some(moves) = &self.moves {
             if moves.listen.ip().is_unspecified() {

@@ -23,7 +23,7 @@ use crate::domain::service::HostError;
 /// Computers in a map; a golden is ready unless its image is `building`;
 /// the guest agent answers every exec with `hello` and exit 0.
 #[derive(Default)]
-struct FakeOperations {
+pub(crate) struct FakeOperations {
     computers: Mutex<HashMap<ComputerId, Computer>>,
     limits: Mutex<Option<HostLimits>>,
     images: Mutex<Vec<StagedImage>>,
@@ -66,6 +66,7 @@ impl HostOperations for FakeOperations {
             images: vec![GuestImage::try_new("macro-box/1").unwrap()],
             goldens: Vec::new(),
             move_address: None,
+            grpc_port: None,
         }
     }
 
@@ -210,11 +211,11 @@ impl HostOperations for FakeOperations {
     }
 }
 
-fn computer_id() -> ComputerId {
+pub(crate) fn computer_id() -> ComputerId {
     ComputerId::new_from_uuid(Uuid::from_u128(7))
 }
 
-fn create_request(image: &str) -> CreateComputer {
+pub(crate) fn create_request(image: &str) -> CreateComputer {
     CreateComputer {
         control_plane_id: ControlPlaneId::try_new("test").unwrap(),
         generation: EnrollmentGeneration::new(1),

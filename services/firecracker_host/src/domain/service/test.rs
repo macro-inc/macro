@@ -448,6 +448,7 @@ pub(super) async fn host_with_disks(
             concurrent_launches: 2,
             slot_count: slots,
             move_address: None,
+            grpc_port: None,
         },
         tokio_util::task::TaskTracker::new(),
     )
