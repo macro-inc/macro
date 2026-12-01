@@ -11,35 +11,31 @@ use connectors::{ApiResponse, Connectors};
 use http::{HeaderMap, HeaderValue, StatusCode};
 use std::sync::Mutex;
 use strum::IntoEnumIterator;
-use uuid::Uuid;
+use uuid::{Uuid, uuid};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").unwrap()
 }
 
-fn fixture(name: &str) -> &'static str {
-    match name {
-        "self" => include_str!("fixtures/self.json"),
-        "self_inactive" => include_str!("fixtures/self_inactive.json"),
-        "objects" => include_str!("fixtures/objects.json"),
-        "objects_without_deals" => include_str!("fixtures/objects_without_deals.json"),
-        "workspace_members" => include_str!("fixtures/workspace_members.json"),
-        "deal_stages" => include_str!("fixtures/deal_stages.json"),
-        "attributes_companies" => include_str!("fixtures/attributes_companies.json"),
-        "attributes_people" => include_str!("fixtures/attributes_people.json"),
-        "attributes_deals" => include_str!("fixtures/attributes_deals.json"),
-        "records_companies" => include_str!("fixtures/records_companies.json"),
-        "records_people" => include_str!("fixtures/records_people.json"),
-        "records_deals" => include_str!("fixtures/records_deals.json"),
-        "rate_limited" => include_str!("fixtures/rate_limited.json"),
-        "not_found" => include_str!("fixtures/not_found.json"),
-        "forbidden" => include_str!("fixtures/forbidden.json"),
-        other => panic!("no fixture {other}"),
-    }
-}
+// Attio's documented answers, one per fixture file.
+const SELF: &str = include_str!("fixtures/self.json");
+const SELF_INACTIVE: &str = include_str!("fixtures/self_inactive.json");
+const OBJECTS: &str = include_str!("fixtures/objects.json");
+const OBJECTS_WITHOUT_DEALS: &str = include_str!("fixtures/objects_without_deals.json");
+const WORKSPACE_MEMBERS: &str = include_str!("fixtures/workspace_members.json");
+const DEAL_STAGES: &str = include_str!("fixtures/deal_stages.json");
+const ATTRIBUTES_COMPANIES: &str = include_str!("fixtures/attributes_companies.json");
+const ATTRIBUTES_PEOPLE: &str = include_str!("fixtures/attributes_people.json");
+const ATTRIBUTES_DEALS: &str = include_str!("fixtures/attributes_deals.json");
+const RECORDS_COMPANIES: &str = include_str!("fixtures/records_companies.json");
+const RECORDS_PEOPLE: &str = include_str!("fixtures/records_people.json");
+const RECORDS_DEALS: &str = include_str!("fixtures/records_deals.json");
+const RATE_LIMITED: &str = include_str!("fixtures/rate_limited.json");
+const NOT_FOUND: &str = include_str!("fixtures/not_found.json");
+const FORBIDDEN: &str = include_str!("fixtures/forbidden.json");
 
-fn ok(name: &str) -> ApiResponse {
-    answer(StatusCode::OK, fixture(name))
+fn ok(body: &str) -> ApiResponse {
+    answer(StatusCode::OK, body)
 }
 
 fn answer(status: StatusCode, body: &str) -> ApiResponse {
@@ -68,34 +64,26 @@ fn connections(service: Arc<Connectors>) -> AttioApi<Connectors> {
 /// Every answer of a whole workspace with deals, in the order it is read.
 fn whole_workspace() -> Vec<ApiResponse> {
     [
-        "self",
-        "objects",
-        "workspace_members",
-        "deal_stages",
-        "attributes_companies",
-        "attributes_people",
-        "attributes_deals",
-        "records_companies",
-        "records_people",
-        "records_deals",
+        SELF,
+        OBJECTS,
+        WORKSPACE_MEMBERS,
+        DEAL_STAGES,
+        ATTRIBUTES_COMPANIES,
+        ATTRIBUTES_PEOPLE,
+        ATTRIBUTES_DEALS,
+        RECORDS_COMPANIES,
+        RECORDS_PEOPLE,
+        RECORDS_DEALS,
     ]
     .into_iter()
     .map(ok)
     .collect()
 }
 
-fn uuid(value: &str) -> Uuid {
-    Uuid::parse_str(value).unwrap()
-}
-
-fn record(value: &str) -> RecordId {
-    RecordId(uuid(value))
-}
-
 /// A records page of `count` copies of the first documented company, each
 /// with its own id.
 fn company_page(first: u128, count: u32) -> ApiResponse {
-    let template: serde_json::Value = serde_json::from_str(fixture("records_companies")).unwrap();
+    let template: serde_json::Value = serde_json::from_str(RECORDS_COMPANIES).unwrap();
     let company = template["data"][0].clone();
     let data: Vec<serde_json::Value> = (0..u128::from(count))
         .map(|n| {
@@ -196,7 +184,7 @@ async fn reads_a_whole_workspace() {
     assert_eq!(
         inventory.workspace,
         Workspace {
-            id: uuid("14beef7a-99f7-4534-a87e-70b564330a4c"),
+            id: uuid!("14beef7a-99f7-4534-a87e-70b564330a4c"),
             slug: "salarya".into(),
         }
     );
@@ -204,11 +192,11 @@ async fn reads_a_whole_workspace() {
         inventory.members,
         vec![
             Member {
-                id: MemberId(uuid("50cf242c-7fa3-4cad-87d0-75b1af71c57b")),
+                id: MemberId(uuid!("50cf242c-7fa3-4cad-87d0-75b1af71c57b")),
                 email: "sam.sample@example.org".into(),
             },
             Member {
-                id: MemberId(uuid("50cf242c-7fa3-4cad-87d0-75b1af71c502")),
+                id: MemberId(uuid!("50cf242c-7fa3-4cad-87d0-75b1af71c502")),
                 email: "ada@example.com".into(),
             },
         ]
@@ -233,7 +221,7 @@ async fn reads_a_whole_workspace() {
         ]
     );
 
-    let attio = record("891dcbfc-9141-415d-9b2a-2238a6cc0101");
+    let attio = RecordId(uuid!("891dcbfc-9141-415d-9b2a-2238a6cc0101"));
     assert_eq!(
         inventory.companies,
         vec![
@@ -248,7 +236,7 @@ async fn reads_a_whole_workspace() {
             },
             // A value with `active_until` set is history, not the name.
             Company {
-                id: record("891dcbfc-9141-415d-9b2a-2238a6cc0102"),
+                id: RecordId(uuid!("891dcbfc-9141-415d-9b2a-2238a6cc0102")),
                 url: Some(
                     "https://app.attio.com/salarya/company/891dcbfc-9141-415d-9b2a-2238a6cc0102"
                         .into(),
@@ -262,7 +250,7 @@ async fn reads_a_whole_workspace() {
         inventory.people,
         vec![
             Person {
-                id: record("891dcbfc-9141-415d-9b2a-2238a6cc012d"),
+                id: RecordId(uuid!("891dcbfc-9141-415d-9b2a-2238a6cc012d")),
                 url: Some(
                     "https://app.attio.com/salarya/person/891dcbfc-9141-415d-9b2a-2238a6cc012d"
                         .into(),
@@ -274,7 +262,7 @@ async fn reads_a_whole_workspace() {
                 company: Some(attio),
             },
             Person {
-                id: record("891dcbfc-9141-415d-9b2a-2238a6cc0202"),
+                id: RecordId(uuid!("891dcbfc-9141-415d-9b2a-2238a6cc0202")),
                 url: Some(
                     "https://app.attio.com/salarya/person/891dcbfc-9141-415d-9b2a-2238a6cc0202"
                         .into(),
@@ -291,32 +279,32 @@ async fn reads_a_whole_workspace() {
         inventory.deals,
         vec![
             Deal {
-                id: record("891dcbfc-9141-415d-9b2a-2238a6cc0301"),
+                id: RecordId(uuid!("891dcbfc-9141-415d-9b2a-2238a6cc0301")),
                 url: Some(
                     "https://app.attio.com/salarya/deal/891dcbfc-9141-415d-9b2a-2238a6cc0301"
                         .into(),
                 ),
                 name: Some("Enterprise plan".into()),
-                stage: Some(StageId(uuid("11f07f01-c10f-4e05-a522-33e050bc5203"))),
+                stage: Some(StageId(uuid!("11f07f01-c10f-4e05-a522-33e050bc5203"))),
                 value: Some(Money {
                     amount: 99.0,
                     currency: Some("USD".into()),
                 }),
-                owner: Some(DealOwner::Member(MemberId(uuid(
-                    "50cf242c-7fa3-4cad-87d0-75b1af71c57b",
+                owner: Some(DealOwner::Member(MemberId(uuid!(
+                    "50cf242c-7fa3-4cad-87d0-75b1af71c57b"
                 )))),
                 company: Some(attio),
-                people: vec![record("891dcbfc-9141-415d-9b2a-2238a6cc012d")],
+                people: vec![RecordId(uuid!("891dcbfc-9141-415d-9b2a-2238a6cc012d"))],
             },
             // An API token owns it: no member to match, which the plan reports.
             Deal {
-                id: record("891dcbfc-9141-415d-9b2a-2238a6cc0302"),
+                id: RecordId(uuid!("891dcbfc-9141-415d-9b2a-2238a6cc0302")),
                 url: Some(
                     "https://app.attio.com/salarya/deal/891dcbfc-9141-415d-9b2a-2238a6cc0302"
                         .into(),
                 ),
                 name: Some("Pilot".into()),
-                stage: Some(StageId(uuid("11f07f01-c10f-4e05-a522-33e050bc5205"))),
+                stage: Some(StageId(uuid!("11f07f01-c10f-4e05-a522-33e050bc5205"))),
                 value: None,
                 owner: Some(DealOwner::NotAMember),
                 company: None,
@@ -382,7 +370,7 @@ async fn reads_a_whole_workspace() {
 
 #[tokio::test(start_paused = true)]
 async fn an_inactive_token_must_be_reconnected() {
-    let (_, service) = connected(vec![ok("self_inactive")]);
+    let (_, service) = connected(vec![ok(SELF_INACTIVE)]);
     let error = connections(service)
         .inventory(&user(), &|_| {})
         .await
@@ -395,13 +383,13 @@ async fn an_inactive_token_must_be_reconnected() {
 async fn without_deals_companies_and_people_still_read_and_deals_are_never_asked_for() {
     let (fake, service) = connected(
         [
-            "self",
-            "objects_without_deals",
-            "workspace_members",
-            "attributes_companies",
-            "attributes_people",
-            "records_companies",
-            "records_people",
+            SELF,
+            OBJECTS_WITHOUT_DEALS,
+            WORKSPACE_MEMBERS,
+            ATTRIBUTES_COMPANIES,
+            ATTRIBUTES_PEOPLE,
+            RECORDS_COMPANIES,
+            RECORDS_PEOPLE,
         ]
         .into_iter()
         .map(ok)
@@ -429,11 +417,11 @@ async fn without_deals_companies_and_people_still_read_and_deals_are_never_asked
 #[tokio::test(start_paused = true)]
 async fn deal_stages_not_found_while_deals_are_still_listed_fails_the_read() {
     let (_, service) = connected(vec![
-        ok("self"),
-        ok("objects"),
-        ok("workspace_members"),
-        answer(StatusCode::NOT_FOUND, fixture("not_found")),
-        ok("objects"),
+        ok(SELF),
+        ok(OBJECTS),
+        ok(WORKSPACE_MEMBERS),
+        answer(StatusCode::NOT_FOUND, NOT_FOUND),
+        ok(OBJECTS),
     ]);
     let error = connections(service)
         .inventory(&user(), &|_| {})
@@ -446,15 +434,15 @@ async fn deal_stages_not_found_while_deals_are_still_listed_fails_the_read() {
 #[tokio::test(start_paused = true)]
 async fn deal_stages_not_found_and_deals_gone_from_a_fresh_listing_read_as_deals_off() {
     let (fake, service) = connected(vec![
-        ok("self"),
-        ok("objects"),
-        ok("workspace_members"),
-        answer(StatusCode::NOT_FOUND, fixture("not_found")),
-        ok("objects_without_deals"),
-        ok("attributes_companies"),
-        ok("attributes_people"),
-        ok("records_companies"),
-        ok("records_people"),
+        ok(SELF),
+        ok(OBJECTS),
+        ok(WORKSPACE_MEMBERS),
+        answer(StatusCode::NOT_FOUND, NOT_FOUND),
+        ok(OBJECTS_WITHOUT_DEALS),
+        ok(ATTRIBUTES_COMPANIES),
+        ok(ATTRIBUTES_PEOPLE),
+        ok(RECORDS_COMPANIES),
+        ok(RECORDS_PEOPLE),
     ]);
     let inventory = connections(service)
         .inventory(&user(), &|_| {})
@@ -469,15 +457,15 @@ async fn deal_stages_not_found_and_deals_gone_from_a_fresh_listing_read_as_deals
 #[tokio::test(start_paused = true)]
 async fn records_page_by_the_documented_limit_until_a_short_page() {
     let mut responses = vec![
-        ok("self"),
-        ok("objects_without_deals"),
-        ok("workspace_members"),
-        ok("attributes_companies"),
-        ok("attributes_people"),
+        ok(SELF),
+        ok(OBJECTS_WITHOUT_DEALS),
+        ok(WORKSPACE_MEMBERS),
+        ok(ATTRIBUTES_COMPANIES),
+        ok(ATTRIBUTES_PEOPLE),
     ];
     responses.push(company_page(1, 500));
     responses.push(company_page(1_000, 3));
-    responses.push(ok("records_people"));
+    responses.push(ok(RECORDS_PEOPLE));
     let (fake, service) = connected(responses);
     let inventory = connections(service)
         .inventory(&user(), &|_| {})
@@ -512,11 +500,11 @@ async fn a_page_within_one_moment_that_brings_nothing_new_fails_the_read() {
     // Every documented company is created at one moment, so after the first
     // page the read pages by offset within it; an ignored offset repeats.
     let (_, service) = connected(vec![
-        ok("self"),
-        ok("objects_without_deals"),
-        ok("workspace_members"),
-        ok("attributes_companies"),
-        ok("attributes_people"),
+        ok(SELF),
+        ok(OBJECTS_WITHOUT_DEALS),
+        ok(WORKSPACE_MEMBERS),
+        ok(ATTRIBUTES_COMPANIES),
+        ok(ATTRIBUTES_PEOPLE),
         company_page(1, 500),
         company_page(1, 500),
         company_page(1, 500),
@@ -533,7 +521,7 @@ async fn a_page_within_one_moment_that_brings_nothing_new_fails_the_read() {
 /// (<https://docs.attio.com/rest-api/guides/rate-limiting>), `seconds` from
 /// now.
 fn rate_limited(seconds: i64) -> ApiResponse {
-    let mut limited = answer(StatusCode::TOO_MANY_REQUESTS, fixture("rate_limited"));
+    let mut limited = answer(StatusCode::TOO_MANY_REQUESTS, RATE_LIMITED);
     let at = chrono::Utc::now() + chrono::Duration::seconds(seconds);
     limited.headers.insert(
         http::header::RETRY_AFTER,
@@ -544,7 +532,7 @@ fn rate_limited(seconds: i64) -> ApiResponse {
 
 /// The documented self answer with only these scopes granted.
 fn self_with_scopes(scopes: &str) -> ApiResponse {
-    let mut identify: serde_json::Value = serde_json::from_str(fixture("self")).unwrap();
+    let mut identify: serde_json::Value = serde_json::from_str(SELF).unwrap();
     identify["scope"] = scopes.into();
     answer(StatusCode::OK, &identify.to_string())
 }
@@ -573,7 +561,7 @@ async fn a_rate_limit_waits_for_its_retry_after_date_and_retries() {
 async fn a_rate_limit_that_never_lifts_is_rate_limited_and_its_last_hold_is_kept() {
     let mut responses = vec![rate_limited(1); 4];
     responses.push(rate_limited(60));
-    responses.push(ok("self"));
+    responses.push(ok(SELF));
     let (fake, service) = connected(responses);
     let attio = connections(service);
     let error = attio.inventory(&user(), &|_| {}).await.unwrap_err();
@@ -609,9 +597,9 @@ async fn server_errors_that_never_stop_are_an_outage_not_a_rate_limit() {
 #[tokio::test(start_paused = true)]
 async fn a_refusal_with_every_scope_granted_is_forbidden_with_attios_code() {
     let (_, service) = connected(vec![
-        ok("self"),
-        ok("objects"),
-        answer(StatusCode::FORBIDDEN, fixture("forbidden")),
+        ok(SELF),
+        ok(OBJECTS),
+        answer(StatusCode::FORBIDDEN, FORBIDDEN),
     ]);
     let error = connections(service)
         .inventory(&user(), &|_| {})
@@ -633,8 +621,8 @@ async fn a_refusal_with_every_scope_granted_is_forbidden_with_attios_code() {
 async fn a_refusal_for_a_scope_the_token_lacks_names_that_scope() {
     let (_, service) = connected(vec![
         self_with_scopes("object_configuration:read"),
-        ok("objects"),
-        answer(StatusCode::FORBIDDEN, fixture("forbidden")),
+        ok(OBJECTS),
+        answer(StatusCode::FORBIDDEN, FORBIDDEN),
     ]);
     let error = connections(service)
         .inventory(&user(), &|_| {})
@@ -650,10 +638,10 @@ async fn a_refusal_for_a_scope_the_token_lacks_names_that_scope() {
 #[tokio::test(start_paused = true)]
 async fn a_records_refusal_names_whichever_records_scope_is_missing() {
     let mut responses: Vec<ApiResponse> = [
-        "objects_without_deals",
-        "workspace_members",
-        "attributes_companies",
-        "attributes_people",
+        OBJECTS_WITHOUT_DEALS,
+        WORKSPACE_MEMBERS,
+        ATTRIBUTES_COMPANIES,
+        ATTRIBUTES_PEOPLE,
     ]
     .into_iter()
     .map(ok)
@@ -662,7 +650,7 @@ async fn a_records_refusal_names_whichever_records_scope_is_missing() {
         0,
         self_with_scopes("object_configuration:read user_management:read"),
     );
-    responses.push(answer(StatusCode::FORBIDDEN, fixture("forbidden")));
+    responses.push(answer(StatusCode::FORBIDDEN, FORBIDDEN));
     let (_, service) = connected(responses);
     let error = connections(service)
         .inventory(&user(), &|_| {})
@@ -763,15 +751,14 @@ async fn an_unauthorized_token_must_be_reconnected() {
 
 #[tokio::test(start_paused = true)]
 async fn a_member_without_the_required_email_fails_the_read() {
-    let mut members: serde_json::Value =
-        serde_json::from_str(fixture("workspace_members")).unwrap();
+    let mut members: serde_json::Value = serde_json::from_str(WORKSPACE_MEMBERS).unwrap();
     members["data"][0]
         .as_object_mut()
         .unwrap()
         .remove("email_address");
     let (_, service) = connected(vec![
-        ok("self"),
-        ok("objects"),
+        ok(SELF),
+        ok(OBJECTS),
         answer(StatusCode::OK, &members.to_string()),
     ]);
     let error = connections(service)
@@ -784,18 +771,17 @@ async fn a_member_without_the_required_email_fails_the_read() {
 
 #[tokio::test(start_paused = true)]
 async fn a_record_without_values_fails_the_read() {
-    let mut companies: serde_json::Value =
-        serde_json::from_str(fixture("records_companies")).unwrap();
+    let mut companies: serde_json::Value = serde_json::from_str(RECORDS_COMPANIES).unwrap();
     companies["data"][0]
         .as_object_mut()
         .unwrap()
         .remove("values");
     let (_, service) = connected(vec![
-        ok("self"),
-        ok("objects_without_deals"),
-        ok("workspace_members"),
-        ok("attributes_companies"),
-        ok("attributes_people"),
+        ok(SELF),
+        ok(OBJECTS_WITHOUT_DEALS),
+        ok(WORKSPACE_MEMBERS),
+        ok(ATTRIBUTES_COMPANIES),
+        ok(ATTRIBUTES_PEOPLE),
         answer(StatusCode::OK, &companies.to_string()),
     ]);
     let error = connections(service)
@@ -808,20 +794,19 @@ async fn a_record_without_values_fails_the_read() {
 
 #[tokio::test(start_paused = true)]
 async fn an_unreadable_value_warns_by_id_and_slug_only() {
-    let mut companies: serde_json::Value =
-        serde_json::from_str(fixture("records_companies")).unwrap();
+    let mut companies: serde_json::Value = serde_json::from_str(RECORDS_COMPANIES).unwrap();
     companies["data"][0]["values"]["domains"][0]
         .as_object_mut()
         .unwrap()
         .remove("domain");
     let (_, service) = connected(vec![
-        ok("self"),
-        ok("objects_without_deals"),
-        ok("workspace_members"),
-        ok("attributes_companies"),
-        ok("attributes_people"),
+        ok(SELF),
+        ok(OBJECTS_WITHOUT_DEALS),
+        ok(WORKSPACE_MEMBERS),
+        ok(ATTRIBUTES_COMPANIES),
+        ok(ATTRIBUTES_PEOPLE),
         answer(StatusCode::OK, &companies.to_string()),
-        ok("records_people"),
+        ok(RECORDS_PEOPLE),
     ]);
     let inventory = connections(service)
         .inventory(&user(), &|_| {})
@@ -952,8 +937,7 @@ async fn records_created_at_one_moment_beyond_a_page_are_all_read() {
 /// A full attributes page of `count` copies of the first documented company
 /// attribute, each with its own id and slug.
 fn attribute_page(count: u32) -> ApiResponse {
-    let template: serde_json::Value =
-        serde_json::from_str(fixture("attributes_companies")).unwrap();
+    let template: serde_json::Value = serde_json::from_str(ATTRIBUTES_COMPANIES).unwrap();
     let attribute = template["data"][0].clone();
     let data: Vec<serde_json::Value> = (0..u128::from(count))
         .map(|n| {
@@ -973,15 +957,15 @@ fn attribute_page(count: u32) -> ApiResponse {
 #[tokio::test(start_paused = true)]
 async fn an_attributes_page_repeated_by_an_ignored_offset_fails_the_read() {
     let (_, service) = connected(vec![
-        ok("self"),
-        ok("objects_without_deals"),
-        ok("workspace_members"),
+        ok(SELF),
+        ok(OBJECTS_WITHOUT_DEALS),
+        ok(WORKSPACE_MEMBERS),
         attribute_page(100),
         attribute_page(100),
         attribute_page(0),
-        ok("attributes_people"),
-        ok("records_companies"),
-        ok("records_people"),
+        ok(ATTRIBUTES_PEOPLE),
+        ok(RECORDS_COMPANIES),
+        ok(RECORDS_PEOPLE),
     ]);
     let error = connections(service)
         .inventory(&user(), &|_| {})
@@ -996,17 +980,16 @@ async fn an_attributes_page_repeated_by_an_ignored_offset_fails_the_read() {
 async fn read_companies(
     edit: impl FnOnce(&mut serde_json::Value),
 ) -> Result<Inventory, AttioError> {
-    let mut companies: serde_json::Value =
-        serde_json::from_str(fixture("records_companies")).unwrap();
+    let mut companies: serde_json::Value = serde_json::from_str(RECORDS_COMPANIES).unwrap();
     edit(&mut companies);
     let (_, service) = connected(vec![
-        ok("self"),
-        ok("objects_without_deals"),
-        ok("workspace_members"),
-        ok("attributes_companies"),
-        ok("attributes_people"),
+        ok(SELF),
+        ok(OBJECTS_WITHOUT_DEALS),
+        ok(WORKSPACE_MEMBERS),
+        ok(ATTRIBUTES_COMPANIES),
+        ok(ATTRIBUTES_PEOPLE),
         answer(StatusCode::OK, &companies.to_string()),
-        ok("records_people"),
+        ok(RECORDS_PEOPLE),
     ]);
     connections(service).inventory(&user(), &|_| {}).await
 }
@@ -1073,7 +1056,7 @@ async fn a_record_from_another_workspace_or_object_fails_the_read() {
 
 #[tokio::test(start_paused = true)]
 async fn an_object_listing_entry_without_api_slug_fails_the_read() {
-    let mut objects: serde_json::Value = serde_json::from_str(fixture("objects")).unwrap();
+    let mut objects: serde_json::Value = serde_json::from_str(OBJECTS).unwrap();
     objects["data"][0]
         .as_object_mut()
         .unwrap()
@@ -1091,7 +1074,7 @@ async fn an_object_listing_entry_without_api_slug_fails_the_read() {
 
 #[tokio::test(start_paused = true)]
 async fn a_deal_owned_by_an_api_token_has_an_owner_who_is_not_a_member() {
-    let mut deals: serde_json::Value = serde_json::from_str(fixture("records_deals")).unwrap();
+    let mut deals: serde_json::Value = serde_json::from_str(RECORDS_DEALS).unwrap();
     deals["data"][0]["values"]["owner"][0]["referenced_actor_type"] = "api-token".into();
     let mut responses = whole_workspace();
     responses[9] = answer(StatusCode::OK, &deals.to_string());
