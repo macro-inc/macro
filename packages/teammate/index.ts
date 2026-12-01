@@ -7,6 +7,7 @@
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
 import 'temporal-polyfill/global';
 import { rm } from 'node:fs/promises';
+import { relative } from 'node:path';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { inSubprocess } from '@macro-inc/muppet/core/code';
 import type { Scripts } from '@macro-inc/muppet/runtimes/pieces';
@@ -310,7 +311,8 @@ const piAgent = agentPi({
   }),
   sessions: sessionStore,
   effects: wiring.effects,
-  ended: async ({ session: { kind, id } }) => {
+  ended: async (run) => {
+    const { kind, id } = run.session;
     await trace('agent.transcript.copy', async (span) => {
       span.set('agent.session.kind', kind);
       span.set('gen_ai.conversation.id', id);
@@ -318,10 +320,13 @@ const piAgent = agentPi({
       span.set('agent.transcript.entries', copied.entries);
       span.set('agent.transcript.redactions', copied.redactions);
     });
-    // A run's session reaches main with the next batch of the library's commits.
-    (await assistant()).decorations.commits.soon({
-      what: 'session',
-      urgent: false,
+    const committed = sessionCopies.committed(kind, id);
+    // A run that never opened its session has no transcript and no wake line.
+    if (committed === undefined) return;
+    // The wake's line and its session reach main with the next batch of commits.
+    await (await assistant()).decorations.wakeDigest.ended({
+      ...run,
+      session: { kind, id, path: relative(base.config.root, committed) },
     });
   },
   toolHost: (environment) =>
