@@ -14,10 +14,22 @@ says artifacts aren't available.
 There is no New menu entry: artifacts are created by agents through the SDK
 (`macro.artifacts.create`).
 
+`/app/artifact/<document id>/public` is the public page, outside the flag and
+the split layout: the focused shell with no app chrome, for everyone, signed in
+or not. It shows the artifact's name, **Sign in** when signed out, the current
+version in the frame, and a footer ("Made by a Macro user, not by Macro.",
+"Never enter passwords on this page.", **Report this page**, which opens a
+reason dialog). A page that doesn't serve (link not public, trashed, or the
+owner's team doesn't allow public links) says "This page isn't available".
+`?preview=true` is the owner's **View as visitor**: the same page, before or
+after the link is public, under a "Viewing as a visitor" bar with **Back**.
+
 ## What the block shows
 
 - The standard document header: title menu (Versions, Scene, Rename, Move,
-  Delete; no Copy or Download), the permissions badge and Share.
+  Delete; no Copy or Download), the permissions badge and Share. When the
+  artifact has its own database, Delete's confirmation says the database is
+  kept and access to it through the artifact ends.
 - On desktop, a version picker (when there are several versions) and a scene
   picker (when the current version has scenes). On touch they are rows of the
   title menu.
@@ -35,6 +47,14 @@ There is no New menu entry: artifacts are created by agents through the SDK
   do nothing. That is the sandbox working, not a bug.
 - The content token in the page URL lasts five minutes and the app renews it
   in place, without reloading the page.
-- Share: the link options for an artifact are Off and Team members, and a link
-  grants View only. People and channels can get Can view, Can use or Can edit
-  ("Can use" is the stored Comment level).
+- Share: a link grants View only. People and channels can get Can view, Can
+  use or Can edit ("Can use" is the stored Comment level). Only the owner
+  manages the link. **Anyone with the link** shows disabled, with "A team admin
+  can allow public links in team settings.", until the owner's team turns on
+  **Allow public artifact links**. Then choosing it opens a confirmation (a
+  sheet on phones) that says what a visitor sees and offers **View as
+  visitor** (the public page with `?preview=true`, in a new tab); only
+  **Make public** sets the link. While it is public, Copy Link copies the
+  public page's URL.
+- A visitor's token names nobody and is always for the current version: when
+  a renewal brings a newer version, the public page reloads the frame on it.
