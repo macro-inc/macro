@@ -532,8 +532,8 @@ export const enableTimeTracking = defineFlag({
 
 /**
  * The Attio CRM import: its row in the CRM import dialog and its import
- * action. Off everywhere, dev included, until a real capture of Attio's MCP
- * output replaces the reader's ASSUMED shapes; PostHog decides, and the
+ * action. Off everywhere, dev included, until the REST reader is proved
+ * against a real Attio workspace; PostHog decides, and the
  * backend refuses `ImportFromAttio` and hides Attio's `importAvailable` under
  * the same key.
  */

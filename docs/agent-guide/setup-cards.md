@@ -31,7 +31,7 @@ the server says its connection can be imported from (`importAvailable`),
   unsupported currencies, personal-provider domains) in the totals, and no
   sharing choice, since CRM records belong to the team. Attio opens the same
   importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
-  through the user's Attio MCP connection: companies, people, and deals in one
+  through Attio's REST API on the user's Attio connection: companies, people, and deals in one
   "Attio deals" pipeline (deals only when the workspace turned them on). Other connectors list
   candidates and ask which ones to create. No importer writes to its source.
 - The shared review identifies its source, shows task/project totals for issue

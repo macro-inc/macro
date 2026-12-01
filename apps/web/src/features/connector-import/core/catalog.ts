@@ -155,7 +155,7 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         name: 'Attio',
         detail: 'Companies, people and deals',
         ledger: 'attio',
-        // Its reader runs on ASSUMED Attio output until a real capture.
+        // Off until the REST reader is proved against a real Attio workspace.
         flag: enableAttioImport,
         // No Attio logo in the icon set yet.
         icon: IconAddressBook as ImportIcon,
