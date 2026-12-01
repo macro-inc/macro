@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   graphql: undefined as Client | undefined,
   get: vi.fn(),
   changeIcon: vi.fn(),
+  revalidators: [] as (() => Promise<void>)[],
+  refetchProperties: vi.fn(async (_id: string) => {}),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => createMemo(() => ({ enabled: mocks.enabled() })),
@@ -83,7 +85,12 @@ vi.mock('@app/features/tasks-view/tasks-create-action', () => ({
   TasksCreateAction: () => null,
 }));
 vi.mock('@queries/activity/push-registry', () => ({
-  registerActivityRevalidator: () => () => {},
+  registerActivityRevalidator: (entry: { refresh: () => Promise<void> }) => {
+    mocks.revalidators.push(entry.refresh);
+    return () => {
+      mocks.revalidators.splice(mocks.revalidators.indexOf(entry.refresh), 1);
+    };
+  },
   revalidateActivityQueries: async () => {},
 }));
 vi.mock('@service-storage/initiative', async (original) => ({
@@ -107,7 +114,10 @@ vi.mock('@entity/extractors-property/property-helpers', () => ({
   soupPropertyToProperty: vi.fn(),
 }));
 vi.mock('@queries/properties/definitions', () => ({}));
-vi.mock('@queries/properties/graphql/entity', () => ({}));
+vi.mock('@queries/properties/graphql/entity', () => ({
+  refetchGraphqlInitiativeProperties: (id: string) =>
+    mocks.refetchProperties(id),
+}));
 vi.mock('@queries/soup/transform-utils', () => ({}));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.graphql,
@@ -117,6 +127,7 @@ vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 
+import { fireAndForget } from '@core/util/fireAndForget';
 import { queryClient } from '@queries/client';
 import { ProjectBreadcrumb } from './project-breadcrumb';
 import { createProjectSources } from './queries/project-sources';
@@ -423,6 +434,29 @@ it('keeps the list mounted while a cold identity read settles', async () => {
   expect(view.getByTestId('scroller')).toBe(scroller);
   expect(scroller.scrollTop).toBe(480);
   expect(view.queryByText('Suspended')).toBeNull();
+});
+
+it("rereads an open project's tags when another member's change is pushed", async () => {
+  setupGraphql();
+  const { client } = controlledClient();
+  mocks.refetchProperties.mockClear();
+  const dispose = createRoot((dispose) => {
+    createProjectDetailQuery(
+      () => client,
+      () => 'viewer',
+      () => 'launch'
+    );
+    return dispose;
+  });
+  expect(mocks.refetchProperties).not.toHaveBeenCalled();
+  // The detail read itself stays in flight; only the tags read is checked.
+  for (const refresh of mocks.revalidators)
+    fireAndForget(refresh(), 'projects.test.revalidate');
+  await vi.waitFor(() =>
+    expect(mocks.refetchProperties).toHaveBeenCalledWith('launch')
+  );
+  dispose();
+  expect(mocks.revalidators).toEqual([]);
 });
 
 it('keeps permission denials latched across cache hits and hides disabled detail identities', async () => {

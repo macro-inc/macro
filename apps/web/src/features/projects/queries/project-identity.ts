@@ -5,6 +5,7 @@ import type { OptimisticResponse } from '@graphql-cache/exchange/optimistic';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import { createQueryAuthorization } from '@queries/authorization';
+import { refetchGraphqlInitiativeProperties } from '@queries/properties/graphql/entity';
 import {
   InitiativeDocument,
   InitiativeIdentityDocument,
@@ -275,6 +276,13 @@ export function createProjectDetailQuery(
   enabled: Accessor<boolean> = () => true
 ) {
   const pendingAppearance = usePendingEntityAppearance();
+  // The project's tags are read with its other entity properties, not with
+  // this record, so another member's tag edit refreshes them separately.
+  registerProjectRevalidation(
+    client,
+    () => enabled() && Boolean(userId() && projectId()),
+    () => refetchGraphqlInitiativeProperties(projectId())
+  );
   return createAuthorizedProjectQuery(
     InitiativeDocument,
     (project, failedRead) => {
