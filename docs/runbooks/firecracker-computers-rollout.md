@@ -327,7 +327,20 @@ unpaused channel:
    control plane refused because the computer slept before its claim is
    marked deferred (`deferred_at`): no try toward skipping the computer,
    but once it runs it still waits out the busy backoff.
-6. Outcomes: `applied` records the computer's `runtime_version`. `busy`,
+6. Outcomes: `applied` records the computer's `runtime_version`. The
+   control plane tells no one: on its next boot the teammate itself writes
+   the quiet "Updated to x.y.z from w, down N s" row in its lifecycle log
+   (`bootLine` in `packages/teammate`, reason `update`). A rollout update
+   that ends `rolled_back`, `rollback_failed` or `needs_operator` (also when
+   the update pass gives up settling it past its deadline) tells the agent's
+   inviter once, by update id (`teammate_runtime_update_failed`, in-app and
+   pushed like a failed computer setup, never in an email digest, turned off
+   under Settings → Notifications → Teammate updates): "<agent> couldn't
+   update to x.y.z and stayed on its current version", or "... and needs
+   attention". A send that fails is logged (`runtime update failure notice
+   could not be sent`) and changes nothing. CLI updates notify no one.
+   Deploy `notification_service` and `document_storage_service` before a
+   harness that sends it: older readers reject or drop the kind. `busy`,
    `expired` and `refused` retry the computer in its batch after 5
    minutes, doubling per consecutive failure to an hour; after 3 refusals
    in a row that ended before the fence (an image older than the

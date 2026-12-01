@@ -467,6 +467,15 @@ with **Message <name>** and, for owners and admins, **Connect Claude plan**, or
 "<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
 Team → Members (see Agent teammates in [settings.md](settings.md)).
 
+`teammate_runtime_update_failed` notifications (in-app, browser, and phone
+push; never in an email digest) tell an agent teammate's inviter that a
+release rollout could not update the agent: "<agent> couldn't update to x.y.z
+and stayed on its current version" when the update rolled back, or "... and
+needs attention" when it could not be undone or is held. They carry the
+computer id, the agent (`agent { userId, name }`), the version and the
+`outcome`; opening one opens the agent's DM. They have no unified-inbox row,
+like `computer_setup`. A successful update sends nothing.
+
 ## Pings
 
 Agent code (ExecuteCode) and SDK scripts ping people: they put a notification

@@ -424,7 +424,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   admins (`teams`) and sends `agent_sign_in_expiry` (agent `claude`; inbox, gateway, push)
   on the harness entity, with an id derived from harness, sign-in, stage and
   expiry so replicas and retries never notify twice.
-- The operator's `SetupNotices` port is `IngressSetupNotices` in
+- The operator's `SetupNotices` and `RuntimeUpdateNotices` ports are `IngressSetupNotices` in
   `crates/team_agents` (`outbound/setup_notices.rs`), shared with the auth
   service's agent ready notice; see that crate's `AGENTS.md`.
 - `src/public_mcp.rs` + `src/public_mcp/`: public workspace MCP and OAuth;
