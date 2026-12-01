@@ -45,6 +45,16 @@ const INTENDED: Record<string, number[]> = {
   crmEmail: [36, 37],
 };
 
+/**
+ * Lists the input reader matches where the recording did not: a company filter
+ * the server cannot read (a nil ID beside a `not`) lists companies
+ * (`item_filter_index` `crm.rs` `companies_requested`), so these lists can show
+ * one and read again.
+ */
+const ADDED: Record<string, number[]> = {
+  crm: [234, 244, 280, 287],
+};
+
 describe('CRM list readers over registered GraphQL input', () => {
   // Lists register their first page only; continuation entries are pages.
   const entries = corpus.entries.flatMap((entry, index) =>
@@ -60,7 +70,10 @@ describe('CRM list readers over registered GraphQL input', () => {
       .map(({ index }) => index);
     const intended = INTENDED[name] ?? [];
     expect(matched).toEqual(
-      recorded.readers[name].filter((index) => !intended.includes(index))
+      [
+        ...recorded.readers[name].filter((index) => !intended.includes(index)),
+        ...(ADDED[name] ?? []),
+      ].sort((a, b) => a - b)
     );
   });
 });
