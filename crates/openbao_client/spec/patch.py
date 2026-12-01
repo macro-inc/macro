@@ -21,7 +21,28 @@ KEPT_OPERATIONS = (
     ("team", "/totp/code/{name}", "get", "read_totp"),
     ("root", "/sys/namespaces/{path}", "get", "read_namespace"),
     ("root", "/sys/namespaces/{path}", "delete", "delete_namespace"),
+    # Team vault provisioning: the provisioner's root identity, then the pieces
+    # of one team namespace it creates (team operations carry X-Vault-Namespace).
+    ("root", "/auth/macro-provisioner/login", "post", "login_provisioner"),
+    ("root", "/sys/namespaces/{path}", "post", "create_namespace"),
+    ("root", "/sys/audit", "get", "read_audit_devices"),
+    ("root", "/auth/macro-lifecycle/config", "get", "read_lifecycle_config"),
+    ("root", "/auth/macro-lifecycle/role/{name}", "get", "read_lifecycle_role"),
+    ("root", "/auth/macro-lifecycle/role/{name}", "post", "write_lifecycle_role"),
+    ("team", "/sys/mounts", "get", "list_mounts"),
+    ("team", "/sys/mounts/{path}", "post", "enable_mount"),
+    ("team", "/passwords/config", "get", "read_kv_config"),
+    ("team", "/passwords/config", "post", "write_kv_config"),
+    ("team", "/sys/auth", "get", "list_auth"),
+    ("team", "/sys/auth/{path}", "post", "enable_auth"),
+    ("team", "/auth/macro/config", "get", "read_jwt_config"),
+    ("team", "/auth/macro/config", "post", "write_jwt_config"),
+    ("team", "/sys/policies/acl/{name}", "get", "read_acl_policy"),
+    ("team", "/sys/policies/acl/{name}", "post", "write_acl_policy"),
+    ("team", "/auth/macro/role/{name}", "get", "read_jwt_role"),
+    ("team", "/auth/macro/role/{name}", "post", "write_jwt_role"),
 )
+LOGINS = ("login_team", "login_lifecycle", "login_provisioner")
 
 
 def ref(name):
@@ -40,6 +61,17 @@ STRING = {"type": "string"}
 INTEGER = {"type": "integer", "format": "uint64", "minimum": 0}
 BOOLEAN = {"type": "boolean"}
 TIMESTAMP = {"type": "string", "format": "date-time"}
+SIGNED = {"type": "integer", "format": "int64"}
+# Request numbers are strings: OpenBao 2.7.2 `allowed_parameters` never matches
+# a JSON number, so the provisioner policy pins their string forms.
+NUMBER_TEXT = STRING
+STRINGS = array(STRING)
+STRING_MAP = {"type": "object", "additionalProperties": STRING}
+JSON_MAP = {"type": "object", "additionalProperties": {}}
+
+
+def nullable(schema):
+    return {**schema, "nullable": True}
 
 
 def envelope(name):
@@ -85,14 +117,67 @@ def patch(documents):
         "TotpResponse": envelope("TotpCode"),
         "NamespaceInfo": obj({key: copy.deepcopy(value) for key, value in documents["root"]["components"]["schemas"]["NamespacesReadNamespacesPathResponse"]["properties"].items() if key in ("id", "path", "tainted", "locked")}, ("id", "path", "tainted")),
         "NamespaceResponse": envelope("NamespaceInfo"),
+        "EmptyRequest": obj({}),
+        # Plugin-generated reads answer every field; absent or null ones stay optional.
+        "AuditDevice": obj({"type": STRING, "options": nullable(STRING_MAP)}, ("type",)),
+        "AuditDevices": {"type": "object", "additionalProperties": ref("AuditDevice")},
+        "AuditDevicesResponse": envelope("AuditDevices"),
+        "Mount": obj({"type": STRING, "options": nullable(STRING_MAP)}, ("type",)),
+        "Mounts": {"type": "object", "additionalProperties": ref("Mount")},
+        "MountsResponse": envelope("Mounts"),
+        "EnableMountRequest": obj({"type": STRING, "options": STRING_MAP}, ("type", "options")),
+        "EnableAuthRequest": obj({"type": STRING}, ("type",)),
+        "KvConfig": obj({"max_versions": INTEGER, "cas_required": BOOLEAN}, ("max_versions", "cas_required")),
+        "KvConfigResponse": envelope("KvConfig"),
+        "KvConfigRequest": obj({"max_versions": NUMBER_TEXT, "cas_required": BOOLEAN}, ("max_versions", "cas_required")),
+        "JwtConfig": obj({
+            "jwt_validation_pubkeys": nullable(STRINGS), "bound_issuer": nullable(STRING),
+            "jwt_supported_algs": nullable(STRINGS), "oidc_discovery_url": nullable(STRING),
+            "jwks_url": nullable(STRING), "provider_config": nullable(JSON_MAP),
+        }),
+        "JwtConfigResponse": envelope("JwtConfig"),
+        "JwtConfigRequest": obj({"jwt_validation_pubkeys": STRINGS, "bound_issuer": STRING, "jwt_supported_algs": STRINGS},
+                                ("jwt_validation_pubkeys", "bound_issuer", "jwt_supported_algs")),
+        "AclPolicy": obj({"policy": STRING}, ("policy",)),
+        "AclPolicyResponse": envelope("AclPolicy"),
+        "AclPolicyRequest": obj({"policy": STRING}, ("policy",)),
+        "JwtRole": obj({
+            "role_type": nullable(STRING), "user_claim": nullable(STRING), "bound_subject": nullable(STRING),
+            "bound_audiences": nullable(STRINGS), "bound_claims": nullable(JSON_MAP), "claim_mappings": nullable(JSON_MAP),
+            "clock_skew_leeway": nullable(SIGNED), "expiration_leeway": nullable(SIGNED), "not_before_leeway": nullable(SIGNED),
+            "token_policies": nullable(STRINGS), "token_no_default_policy": nullable(BOOLEAN),
+            "token_ttl": nullable(INTEGER), "token_max_ttl": nullable(INTEGER), "token_explicit_max_ttl": nullable(INTEGER),
+            "token_period": nullable(INTEGER), "token_num_uses": nullable(INTEGER), "token_bound_cidrs": nullable(STRINGS),
+        }),
+        "JwtRoleResponse": envelope("JwtRole"),
+        "JwtRoleRequest": obj({
+            "role_type": STRING, "user_claim": STRING, "bound_subject": STRING, "bound_audiences": STRINGS,
+            "bound_claims": STRING_MAP, "claim_mappings": STRING_MAP,
+            "clock_skew_leeway": NUMBER_TEXT, "expiration_leeway": NUMBER_TEXT, "not_before_leeway": NUMBER_TEXT,
+            "token_policies": STRINGS, "token_no_default_policy": BOOLEAN,
+            "token_ttl": NUMBER_TEXT, "token_max_ttl": NUMBER_TEXT, "token_explicit_max_ttl": NUMBER_TEXT,
+        }, ("role_type", "user_claim", "bound_subject", "bound_audiences", "bound_claims", "claim_mappings",
+            "clock_skew_leeway", "expiration_leeway", "not_before_leeway", "token_policies",
+            "token_no_default_policy", "token_ttl", "token_max_ttl", "token_explicit_max_ttl")),
     }
     success = {
         "login_team": "LoginResponse", "login_lifecycle": "LoginResponse",
         "read_secret": "KvReadResponse", "write_secret": "KvWriteResponse",
         "read_metadata": "KvMetadataResponse", "read_totp": "TotpResponse",
-        "read_namespace": "NamespaceResponse",
+        "read_namespace": "NamespaceResponse", "login_provisioner": "LoginResponse",
+        "read_audit_devices": "AuditDevicesResponse", "read_lifecycle_config": "JwtConfigResponse",
+        "read_lifecycle_role": "JwtRoleResponse", "list_mounts": "MountsResponse",
+        "read_kv_config": "KvConfigResponse", "list_auth": "MountsResponse",
+        "read_jwt_config": "JwtConfigResponse", "read_acl_policy": "AclPolicyResponse",
+        "read_jwt_role": "JwtRoleResponse",
     }
-    requests = {"login_team": "LoginRequest", "login_lifecycle": "LoginRequest", "write_secret": "WriteSecretRequest", "destroy_versions": "DestroyRequest", "write_totp": "TotpWriteRequest"}
+    requests = {
+        "login_team": "LoginRequest", "login_lifecycle": "LoginRequest", "login_provisioner": "LoginRequest",
+        "write_secret": "WriteSecretRequest", "destroy_versions": "DestroyRequest", "write_totp": "TotpWriteRequest",
+        "create_namespace": "EmptyRequest", "write_lifecycle_role": "JwtRoleRequest",
+        "enable_mount": "EnableMountRequest", "write_kv_config": "KvConfigRequest", "enable_auth": "EnableAuthRequest",
+        "write_jwt_config": "JwtConfigRequest", "write_acl_policy": "AclPolicyRequest", "write_jwt_role": "JwtRoleRequest",
+    }
     paths = {}
     for source, path, method, operation_id in KEPT_OPERATIONS:
         source_path = documents[source]["paths"][path]
@@ -100,7 +185,7 @@ def patch(documents):
         operation["operationId"] = operation_id
         parameters = copy.deepcopy(source_path.get("parameters", []))
         # Metadata list/scan are deliberately not exposed by this client.
-        parameters.extend([header("X-Vault-Token", operation_id not in ("login_team", "login_lifecycle")), header("x-macro-audit-id", False)])
+        parameters.extend([header("X-Vault-Token", operation_id not in LOGINS), header("x-macro-audit-id", False)])
         if source == "team":
             parameters.append(header("X-Vault-Namespace", True))
         if operation_id == "read_secret":
@@ -116,6 +201,10 @@ def patch(documents):
             responses = {"204": {"description": "Operation accepted"}}
             if operation_id == "delete_namespace":
                 responses["200"] = {"description": "Asynchronous deletion accepted"}
+            if operation_id == "create_namespace":
+                # A POST is create-or-update: both answer 200 with the namespace,
+                # which callers re-read, so the body is not needed.
+                responses = {"200": {"description": "Namespace created or updated"}}
         for code in ("4XX", "5XX"):
             responses[code] = response(ref("ErrorResponse"))
         operation["responses"] = responses

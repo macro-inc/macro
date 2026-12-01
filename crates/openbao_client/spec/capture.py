@@ -44,7 +44,10 @@ def main():
     mounts = json.loads(get("sys/mounts", TEAM))["data"]
     if mounts["passwords/"]["type"] != "kv" or mounts["passwords/"]["options"]["version"] != "2" or mounts["totp/"]["type"] != "totp":
         raise ValueError("Required team mounts are missing")
-    if json.loads(get("sys/auth", TEAM))["data"]["macro/"]["type"] != "jwt" or json.loads(get("sys/auth"))["data"]["macro-lifecycle/"]["type"] != "jwt":
+    root_auth = json.loads(get("sys/auth"))["data"]
+    if json.loads(get("sys/auth", TEAM))["data"]["macro/"]["type"] != "jwt" or any(
+        root_auth.get(mount, {}).get("type") != "jwt" for mount in ("macro-lifecycle/", "macro-provisioner/")
+    ):
         raise ValueError("Required JWT mounts are missing")
     directory = Path(__file__).resolve().parent
     for source, namespace in (("root", None), ("team", TEAM)):

@@ -28,6 +28,16 @@ class PatchTests(unittest.TestCase):
             self.assertNotIn("default", operation["responses"])
         self.assertNotIn("delete", output["paths"]["/v1/passwords/metadata/{path}"])
 
+    def test_provisioning_request_numbers_are_strings_and_reads_numbers(self):
+        schemas = patch.patch(self.sources)["components"]["schemas"]
+        for schema, field in (("KvConfigRequest", "max_versions"), ("JwtRoleRequest", "token_ttl"),
+                              ("JwtRoleRequest", "clock_skew_leeway")):
+            self.assertEqual(schemas[schema]["properties"][field]["type"], "string", f"{schema}.{field}")
+        for schema, field in (("KvConfig", "max_versions"), ("JwtRole", "token_ttl"), ("JwtRole", "clock_skew_leeway")):
+            self.assertEqual(schemas[schema]["properties"][field]["type"], "integer", f"{schema}.{field}")
+        logins = {name for _, _, _, name in patch.KEPT_OPERATIONS if name.startswith("login_")}
+        self.assertEqual(logins, set(patch.LOGINS))
+
     def test_source_operation_disappearance_fails_closed(self):
         del self.sources["team"]["paths"]["/passwords/data/{path}"]["get"]
         with self.assertRaises(KeyError):
