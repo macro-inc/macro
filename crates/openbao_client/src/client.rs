@@ -7,6 +7,11 @@ use crate::{
 use serde::{Serialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, time::Duration};
 
+mod provisioning;
+pub use provisioning::{
+    Enable, JwtConfig, JwtRoleRead, JwtRoleWrite, KvConfig, Mount, NamespaceCreate, NamespaceState,
+};
+
 /// Metadata for a KV version; no credential payload is included.
 #[derive(Clone, Debug)]
 pub struct KvVersion {
