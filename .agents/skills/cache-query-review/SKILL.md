@@ -117,11 +117,11 @@ Where to get each:
   through a one-row update. This is the only source for 3, and for reads
   the cache answers without the network.
 - **Reactive cost.** Read the mapper against the query-result rule in
-  `.agents/rules/web/solid.md` (FE-70 there): a walk of a large result reads
+  `.agents/rules/web/solid.md` (FE-75 there): a walk of a large result reads
   `unwrap(query.data)` when the query replaces its data on update; a query
-  that reconciles rows in place keeps its reads tracked, or, for Soup
-  `LiveQuery` and `createPredicateQuery` rows, walks
-  `readRowSnapshot(record)`.
+  that reconciles rows in place keeps its reads tracked, or walks
+  `querySnapshot(query.data)`. Soup mappers take only plain records
+  (`plainSoupRecord`).
 
 Nothing here measures a whole page at N and 2N (its heap, long tasks or
 server rows), or the time from a write to the updated row on screen. Say so
@@ -143,7 +143,7 @@ Rust tests.
 | Fetched rows are more than a small multiple of rendered rows | a query's records over about 3× the rows it renders | the call-site test |
 | A query re-runs after an unrelated write | a read call after a write no list shows | the call-site test |
 | A count grows faster than the data | over 2× from N to 2N | any of them, compared like for like |
-| A mapper walks nested arrays of a reactive record under tracking | `query.data` walked in a tracked scope where the rule asks for `unwrap` or `readRowSnapshot` | the code |
+| A mapper walks nested arrays of a reactive record under tracking | `query.data` walked in a tracked scope where the rule asks for `unwrap` or `querySnapshot` | the code |
 
 A finding is closed by a code change or a number, never by rewording.
 
@@ -155,8 +155,8 @@ A finding is closed by a code change or a number, never by rewording.
   window slice without a `range` resolves its list from the start, up to
   the window's cap.
 - `createKeyedProjection` (`lib/queries/soup/create-keyed-projection.ts`)
-  whose mapper walks the tracked record instead of a `readRowSnapshot`
-  snapshot.
+  whose mapper walks the tracked record instead of a plain record
+  (`plainSoupRecord`, read from `querySnapshot`).
 - A `createMemo` that maps a whole collection and walks `participants`.
 - A list that reads a search-sized page (Quick Access searches ask for 500,
   `SEARCH_LIMIT` in `lib/core/context/quickAccess/projected-list.ts`) to show
