@@ -6,9 +6,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::admission::AgentAccountFacts;
-use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
-use crate::domain::ports::{AgentAccounts, TeamAgentRepository};
+use team_agents_core::admission::AgentAccountFacts;
+use team_agents_core::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
+use team_agents_core::ports::{AgentAccounts, TeamAgentRepository};
 
 #[cfg(test)]
 mod test;

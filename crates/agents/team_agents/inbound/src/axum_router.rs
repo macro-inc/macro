@@ -32,11 +32,11 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::domain::models::{
+use team_agents_core::models::{
     ComputerId, ComputerSize, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
 };
-use crate::domain::ports::TeamAgentService;
-use crate::domain::voice::AgentVoice;
+use team_agents_core::ports::TeamAgentService;
+use team_agents_core::voice::AgentVoice;
 
 /// Router state.
 pub struct TeamAgentsRouterState<S, Eas, Auth> {

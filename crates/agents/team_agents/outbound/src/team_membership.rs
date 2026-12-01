@@ -7,8 +7,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use teams::domain::model::RemoveUserFromTeamError;
 use teams::domain::team_repo::TeamService;
 
-use crate::domain::models::TeamAgentError;
-use crate::domain::ports::TeamMembership;
+use team_agents_core::models::TeamAgentError;
+use team_agents_core::ports::TeamMembership;
 
 /// Adds agents to teams with the teams service.
 pub struct TeamsMembership<Teams> {

@@ -534,6 +534,9 @@ members = [
   "crates/agents/suggestions/core",
   "crates/agents/suggestions/inbound",
   "crates/agents/suggestions/outbound",
+  "crates/agents/team_agents/core",
+  "crates/agents/team_agents/inbound",
+  "crates/agents/team_agents/outbound",
 ]
 
 [workspace.dependencies]
@@ -1431,6 +1434,9 @@ task_date_firings = { path = "crates/projects/task_date_firings" }
 task_dedup = { path = "crates/projects/task_dedup" }
 task_templates = { path = "crates/projects/task_templates" }
 team_agents = { path = "crates/agents/team_agents" }
+team_agents_core = { path = "crates/agents/team_agents/core", default-features = false }
+team_agents_inbound = { path = "crates/agents/team_agents/inbound", default-features = false }
+team_agents_outbound = { path = "crates/agents/team_agents/outbound", default-features = false }
 team_id = { path = "crates/types/team_id" }
 team_types = { path = "crates/types/team_types" }
 teams = { path = "crates/accounts/teams", default-features = false }

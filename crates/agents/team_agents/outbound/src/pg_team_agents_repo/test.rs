@@ -1,7 +1,7 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
-use crate::domain::models::{AgentName, PurchaseKey};
+use team_agents_core::models::{AgentName, PurchaseKey};
 
 const TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
 
@@ -264,8 +264,8 @@ async fn removing_an_agent_keeps_what_it_owns_and_its_key_stops_working(pool: Pg
     use user_api_key::domain::service::UserApiKeyServiceImpl;
     use user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
 
-    use crate::domain::ports::AgentApiKeys;
-    use crate::outbound::agent_api_keys::UserApiKeys;
+    use crate::agent_api_keys::UserApiKeys;
+    use team_agents_core::ports::AgentApiKeys;
 
     insert_team(&pool).await;
     let repo = PgTeamAgentsRepo::new(pool.clone());

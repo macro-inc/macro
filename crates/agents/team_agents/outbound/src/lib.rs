@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `team_agents`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Adapters for the team agent ports.
 
 pub mod agent_api_keys;

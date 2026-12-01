@@ -5,8 +5,8 @@ use std::sync::Arc;
 use macro_user_id::user_id::MacroUserIdStr;
 use user_api_key::domain::{models::UserApiKeyError, ports::UserApiKeyService};
 
-use crate::domain::models::{AgentApiKey, TeamAgentError};
-use crate::domain::ports::AgentApiKeys;
+use team_agents_core::models::{AgentApiKey, TeamAgentError};
+use team_agents_core::ports::AgentApiKeys;
 
 #[cfg(test)]
 mod test;

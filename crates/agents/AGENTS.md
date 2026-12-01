@@ -88,6 +88,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`suggestions_db_utils`](suggestions_db_utils/AGENTS.md) | Transactional helpers for the `suggestion` tables, for writes that commit with another crate's: routine suggestions (`crates/agents/scheduled_action`) keep, dismiss, retire and … |
 | [`system_skills`](system_skills/AGENTS.md) | Agent skills: Macro's built-in skills, available to every user. |
 | [`team_agents`](team_agents/AGENTS.md) | Agent teammates: AI members of a team, each a real Macro account with its own Macro computer and workspace repository, behind the `enable-agent-teammates` PostHog flag. |
+| [`team_agents/core`](team_agents/core/AGENTS.md) (package `team_agents_core`) | Part of `team_agents`: the domain: models, ports and services. No I/O. |
+| [`team_agents/inbound`](team_agents/inbound/AGENTS.md) (package `team_agents_inbound`) | Part of `team_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`team_agents/outbound`](team_agents/outbound/AGENTS.md) (package `team_agents_outbound`) | Part of `team_agents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

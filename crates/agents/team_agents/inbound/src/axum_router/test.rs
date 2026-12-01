@@ -1,8 +1,4 @@
 use super::*;
-use crate::domain::{
-    models::{ComputerId, ComputerSize, TeamAgents},
-    voice::AgentVoice,
-};
 use axum::{
     body::Body,
     http::{Request, header},
@@ -21,6 +17,10 @@ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use model_user::UserContext;
 use rootcause::Report;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use team_agents_core::{
+    models::{ComputerId, ComputerSize, TeamAgents},
+    voice::AgentVoice,
+};
 use tower::ServiceExt;
 
 const USER_ID: &str = "macro|admin@example.com";

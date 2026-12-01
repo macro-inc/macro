@@ -21,8 +21,8 @@ use notification::domain::models::SendNotificationRequestBuilder;
 use notification::domain::service::NotificationIngress;
 use uuid::Uuid;
 
-use crate::domain::models::{AgentReady, TeamAgentError};
-use crate::domain::ports::{AgentReadyNotices, TeamAgentRepository};
+use team_agents_core::models::{AgentReady, TeamAgentError};
+use team_agents_core::ports::{AgentReadyNotices, TeamAgentRepository};
 
 /// The namespace setup notification ids are derived in, so every retry and
 /// redelivery of one notice creates the same notification. Fixed forever.

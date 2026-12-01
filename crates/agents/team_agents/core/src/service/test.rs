@@ -8,7 +8,7 @@ use feature_flags::{FlagSnapshot, FlagValue};
 use rootcause::Report;
 
 use super::*;
-use crate::domain::models::{
+use crate::models::{
     AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerSize, ComputerState,
     MAX_NAME_CHARS, RepoToken, VoiceModel,
 };
@@ -1254,7 +1254,7 @@ async fn an_agent_invited_moments_ago_without_a_computer_yet_is_provisioning() {
     assert_eq!(listed.agents[0].status, TeamAgentStatus::Provisioning);
 }
 
-/// Past [`crate::domain::models::ORPHANED_INVITE_AFTER`], the invite that
+/// Past [`crate::models::ORPHANED_INVITE_AFTER`], the invite that
 /// should have bought the computer died.
 #[tokio::test]
 async fn an_agent_still_without_a_computer_long_after_its_invite_failed() {

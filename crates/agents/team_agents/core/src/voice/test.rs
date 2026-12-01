@@ -6,7 +6,7 @@ use macro_user_id::cowlike::CowLike;
 use rootcause::Report;
 
 use super::*;
-use crate::domain::service::AGENT_TEAMMATES_FLAG;
+use crate::service::AGENT_TEAMMATES_FLAG;
 
 const ADMIN: &str = "macro|admin@example.com";
 const TEAM: &str = "0193a1b2-0000-7000-8000-0000000000aa";

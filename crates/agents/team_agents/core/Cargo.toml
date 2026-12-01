@@ -1,0 +1,36 @@
+[package]
+edition = "2024"
+name = "team_agents_core"
+publish = false
+version = "0.1.0"
+
+[features]
+inbound = [
+  "dep:utoipa",
+  "hosted_runtimes/schema",
+  "entity_access/axum",
+  "entity_access/inbound",
+]
+outbound = ["agent_git/client"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_credentials = { workspace = true }
+agent_git = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+entity_access = { workspace = true, features = ["ports"] }
+feature_flags = { workspace = true }
+harness_id = { workspace = true }
+hosted_runtimes = { workspace = true, features = ["ports"] }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true, features = ["chrono", "uuid"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+harness_id = { workspace = true, features = ["test-utils"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

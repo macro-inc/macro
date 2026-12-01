@@ -13,10 +13,10 @@ use hosted_runtimes::domain::{
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::models::{
+use team_agents_core::models::{
     ComputerDetails, ComputerId, ComputerPurchase, ComputerState, TeamAgentError,
 };
-use crate::domain::ports::Computers;
+use team_agents_core::ports::Computers;
 
 #[cfg(test)]
 mod test;

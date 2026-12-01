@@ -1,5 +1,5 @@
-use crate::domain::models::ComputerSize;
 use hosted_runtimes::domain::models::ComputerStatusKind;
+use team_agents_core::models::ComputerSize;
 
 use super::*;
 

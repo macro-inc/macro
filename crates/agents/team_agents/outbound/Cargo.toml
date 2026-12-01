@@ -1,0 +1,44 @@
+[package]
+edition = "2024"
+name = "team_agents_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+inbound = [
+  "hosted_runtimes/schema",
+  "entity_access/axum",
+  "entity_access/inbound",
+  "team_agents_core/inbound",
+]
+outbound = ["agent_git/client", "team_agents_core/outbound"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_credentials = { workspace = true }
+agent_git = { workspace = true, features = ["client"] }
+agent_git_service_url = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+entity_access = { workspace = true, features = ["ports"] }
+entity_kind = { workspace = true }
+hosted_runtimes = { workspace = true, features = ["ports"] }
+macro_user_id = { workspace = true }
+model_notifications = { workspace = true }
+notification = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+team_agents_core = { workspace = true, default-features = false, features = ["outbound"] }
+teams = { workspace = true, features = ["ports"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+user_api_key = { workspace = true, features = ["ports"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+harness_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+user_api_key = { workspace = true, features = ["postgres"] }

@@ -86,9 +86,9 @@ agent runtime reports the same way.
 
 ## Start here
 
-- `src/domain/service.rs`: invite, list, remove and enrollment issuance.
-- `src/domain/ports.rs`: what the service needs from other crates.
-- `src/domain/admission.rs`: agent admission for the vault.
+- `core/src/service.rs`: invite, list, remove and enrollment issuance.
+- `core/src/ports.rs`: what the service needs from other crates.
+- `core/src/admission.rs`: agent admission for the vault.
 
 ## Scope
 

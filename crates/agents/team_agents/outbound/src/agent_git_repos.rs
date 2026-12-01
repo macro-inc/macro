@@ -10,8 +10,8 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::models::{AgentRepo, PersonaSeed, TeamAgentError, VoiceModel};
-use crate::domain::ports::AgentRepos;
+use team_agents_core::models::{AgentRepo, PersonaSeed, TeamAgentError, VoiceModel};
+use team_agents_core::ports::AgentRepos;
 
 #[cfg(test)]
 mod test;

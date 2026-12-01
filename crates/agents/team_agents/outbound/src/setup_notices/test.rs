@@ -1,8 +1,5 @@
 use std::sync::Mutex;
 
-use crate::domain::models::{
-    AgentReady, ComputerDetails, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord,
-};
 use chrono::{TimeZone, Utc};
 use harness_id::HarnessId;
 use hosted_runtimes::domain::ids::ComputerId;
@@ -13,6 +10,9 @@ use notification::domain::service::SendNotificationError;
 use rootcause::Report;
 use serde::Serialize;
 use serde_json::json;
+use team_agents_core::models::{
+    AgentReady, ComputerDetails, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord,
+};
 
 use super::*;
 
