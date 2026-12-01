@@ -156,8 +156,9 @@ Top remaining problems:
    invented a `calendar_agenda` widget once; Opus once wrote LaTeX in chat
    prose; steps repeat their status as the description ("In progress").
 
-Rendered (genui-web 0d788df): tables keep their columns on phone, cards and
-lists line up with the other widgets, bar charts label values. The judge marks
+Rendered (genui-web 0d788df): wide tables stack into one card per row on phone, cards and
+lists line up with the other widgets, bar charts label values (long category
+labels are cut on phone: "Checkout launches..."). The judge marks
 tasks shown as `document` list items as wrong, but that is the backend's
 intended representation.
 
