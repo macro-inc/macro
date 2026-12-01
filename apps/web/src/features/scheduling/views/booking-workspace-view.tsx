@@ -130,7 +130,9 @@ export function BookingWorkspaceView(props: {
     owners()[0];
   const tab = () => TABS.find((item) => item.value === search.tab) ?? TABS[0];
   const canCreate = () =>
-    !!owner()?.scope().canEdit && !owner()?.awaitingCalendar();
+    !!owner()?.scope().canEdit &&
+    !owner()?.awaitingCalendar() &&
+    !owner()?.calendarPending();
   const editingSchedule = () =>
     search.tab === 'availability' && !!owner()?.schedule();
   const hasListHeader = () =>
@@ -219,7 +221,7 @@ export function BookingWorkspaceView(props: {
   };
   const create = async (opener: HTMLElement) => {
     const current = owner();
-    if (!current) return;
+    if (!current || !canCreate()) return;
     if (search.tab === 'availability') {
       current.createSchedule(opener);
       return;

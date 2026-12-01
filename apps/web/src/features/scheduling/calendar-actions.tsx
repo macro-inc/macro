@@ -41,8 +41,8 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
   return (
     <Dropdown placement={props.sidebar ? 'bottom-start' : 'bottom-end'}>
       <Dropdown.Trigger
-        aria-label="Booking links"
-        tooltip="Booking links"
+        aria-label={t('calendar.bookingLinks')}
+        tooltip={t('calendar.bookingLinks')}
         variant={props.compact ? 'secondary' : 'ghost'}
         size={props.sidebar || props.compact ? 'md' : 'lg'}
         class={
@@ -64,7 +64,7 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
         <span
           class={props.sidebar ? 'min-w-0 flex-1 truncate' : 'hidden lg:inline'}
         >
-          Booking links
+          {t('calendar.bookingLinks')}
         </span>
         <CaretDownIcon class="size-4 shrink-0" />
       </Dropdown.Trigger>
@@ -80,8 +80,8 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
             fallback={
               <p class="px-2 py-1.5 text-ink-muted">
                 {source.isPending
-                  ? 'Loading booking links…'
-                  : 'No active booking links'}
+                  ? t('calendar.loadingBookingLinks')
+                  : t('calendar.noActiveBookingLinks')}
               </p>
             }
           >
@@ -118,7 +118,7 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
             onSelect={() => navigate({ route: bookingLinksRoute })}
           >
             <ArrowSquareOutIcon class="size-4 shrink-0" />
-            Manage booking links
+            {t('calendar.manageBookingLinks')}
           </Dropdown.Item>
         </Dropdown.Group>
       </Dropdown.Content>

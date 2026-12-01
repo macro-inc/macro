@@ -1,6 +1,6 @@
 import { queryClient } from '@queries/client';
 import { schedulingClient } from '@service-email/scheduling';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { BookingAccount } from '../core/booking-account';
@@ -156,10 +156,27 @@ it('makes the default booking link only once a calendar can take its bookings', 
     }),
     undefined
   );
-  expect(queryClient.setQueryData).toHaveBeenCalledWith(
-    schedulingKeys.settings('macro|alex@example.com').queryKey,
-    expect.objectContaining({ revision: 1 })
+  const [key, update] = vi.mocked(queryClient.setQueryData).mock.calls.at(-1)!;
+  expect(key).toEqual(
+    schedulingKeys.settings('macro|alex@example.com').queryKey
   );
+  const publish = update as (
+    cached: SchedulingProfile | undefined
+  ) => SchedulingProfile;
+  expect(publish(undefined)).toMatchObject({ revision: 1 });
+  // A newer save that reached the cache first is kept.
+  const newer = { ...UNSAVED, revision: 4 };
+  expect(publish(newer)).toBe(newer);
+
+  // A refused save leaves the query failed, so it runs again on the next
+  // mount, focus or reconnect instead of caching a page without a link.
+  vi.mocked(schedulingClient.settings).mockResolvedValueOnce(
+    ok({ profile: UNSAVED })
+  );
+  vi.mocked(schedulingClient.save).mockResolvedValueOnce(
+    err([{ code: 'HTTP_ERROR', message: 'status: 400' }])
+  );
+  await expect(setup().queryFn()).rejects.toBeTruthy();
   dispose();
 });
 

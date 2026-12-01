@@ -210,10 +210,16 @@ export function createSchedulingOwner(
     !scope().teamId &&
     capabilities.canTakeBookings() === false &&
     !source.profile()?.revision;
+  /** An unsaved personal page whose calendars are still loading. */
+  const calendarPending = () =>
+    !scope().teamId &&
+    capabilities.canTakeBookings() === undefined &&
+    !source.profile()?.revision;
   return {
     scope,
     source,
     awaitingCalendar,
+    calendarPending,
     event,
     createActive,
     schedule,

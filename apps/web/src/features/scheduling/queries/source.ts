@@ -41,9 +41,10 @@ function defaultBookingLinkQueryOptions(scopeId: string, userId: string) {
         schedulingClient.settings(undefined)
       );
       const created = await createDefaultBookingLinkIfNeeded(profile, userId);
-      queryClient.setQueryData(
+      const next = created ?? profile;
+      queryClient.setQueryData<SchedulingProfile>(
         schedulingKeys.settings(scopeId).queryKey,
-        created ?? profile
+        (cached) => (cached && cached.revision > next.revision ? cached : next)
       );
       return created !== null;
     },
@@ -199,14 +200,9 @@ async function createDefaultBookingLinkIfNeeded(
     eventTypes: [bookingLink],
   };
 
-  try {
-    const result = await throwOnErr(() =>
-      schedulingClient.save(updatedProfile, undefined)
-    );
-    return result.profile;
-  } catch {
-    return null;
-  }
+  return (
+    await throwOnErr(() => schedulingClient.save(updatedProfile, undefined))
+  ).profile;
 }
 
 /**
