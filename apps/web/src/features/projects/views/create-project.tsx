@@ -11,7 +11,6 @@ import {
   InlineTagsPill,
   InlineTagsSheetPill,
 } from '@property/tags/EntityRowTags';
-import { useTagSetsReady } from '@property/tags/tag-sets-context';
 import { useLocalDocTags } from '@property/tags/useDocTags';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
@@ -126,10 +125,10 @@ export function CreateProject(props: {
     editor.update(() => $getRoot().getFirstChild()?.selectStart());
     editor.focus();
   };
-  const tagSetsReady = useTagSetsReady();
-  // A tag deleted while the draft was open would fail the whole create.
+  // A tag deleted while the draft was open would fail the whole create. The
+  // composer reads the tag sets itself, so until they load nothing is dropped.
   const dropDeletedTags = () => {
-    if (!tagSetsReady()) return;
+    if (tags.tagSets().length === 0) return;
     const known = new Set(tags.appliedTags().map((tag) => tag.optionId));
     for (const draft of composer.tags())
       composer.setTagOptionIds(

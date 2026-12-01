@@ -60,9 +60,6 @@ vi.mock('@property/component/PropertyValuePill', () => ({
 }));
 // The tag picker is covered by the tags feature; this applies one ENG tag,
 // and ENG is the one tag that still exists.
-vi.mock('@property/tags/tag-sets-context', () => ({
-  useTagSetsReady: () => () => true,
-}));
 vi.mock('@property/tags/useDocTags', () => ({
   useLocalDocTags: (
     applied: (definitionId: string) => string[],
@@ -70,6 +67,7 @@ vi.mock('@property/tags/useDocTags', () => ({
   ) => ({
     applyTag: (_scope: string, optionId: string) =>
       set({ id: 'team-tags' }, [...applied('team-tags'), optionId]),
+    tagSets: () => [{ scope: 'team' }],
     appliedTags: () =>
       applied('team-tags')
         .filter((optionId) => optionId === 'eng')
