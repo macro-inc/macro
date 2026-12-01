@@ -26,6 +26,7 @@ import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
 import type { Guard } from '../../guard.ts';
+import type { ModelRole } from '../../roles.ts';
 import type { Trace } from '../../trace.ts';
 import { agentPi, wakeEntry } from '../index.ts';
 
@@ -96,6 +97,7 @@ const rig = async ({
   after = () => () => undefined,
   skills = [],
   job,
+  askedRole,
 }: {
   readonly budgetUsd?: number;
   readonly guards?: readonly Guard[];
@@ -106,6 +108,8 @@ const rig = async ({
   readonly skills?: readonly string[];
   /** Run every wake in this job's session instead of its own. */
   readonly job?: string;
+  /** The role every wake's job asked for. */
+  readonly askedRole?: ModelRole;
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
@@ -113,6 +117,7 @@ const rig = async ({
     models: [
       { id: 'claude-test', reasoning: true },
       { id: 'claude-deep', reasoning: true },
+      { id: 'claude-quick', reasoning: true },
     ],
   });
   runtime.registerNativeProvider(faux.provider);
@@ -140,8 +145,17 @@ const rig = async ({
         model: { provider: 'anthropic', id: 'claude-deep' },
         thinking: 'high',
       },
+      quick: {
+        model: { provider: 'anthropic', id: 'claude-quick' },
+        thinking: 'off',
+      },
+      vision: {
+        model: { provider: 'anthropic', id: 'claude-quick' },
+        thinking: 'minimal',
+      },
       escalation: { afterFailedRuns: 2 },
     },
+    askedRole: () => askedRole,
     screenDriver: async () => 'agent',
     // Pi's fake provider reports no cost, so each of its answers is given one first.
     openSession: (options) =>
@@ -262,6 +276,36 @@ test("a job's run goes to the deep role once its earlier runs failed, and not be
       'agent.thinking': 'high',
     }
   );
+});
+
+test("a job's run is on the role it asked for, and one that asked for more than brain never escalates", async () => {
+  const seen: string[] = [];
+  const answer = () => [
+    (
+      _context: unknown,
+      _options: unknown,
+      _state: unknown,
+      model: { readonly id: string }
+    ) => {
+      seen.push(model.id);
+      return fauxAssistantMessage('done');
+    },
+  ];
+  const quick = await rig({
+    job: '0190e3b0-0000-7000-8000-0000000000f4',
+    askedRole: 'quick',
+  });
+  quick.faux.setResponses(answer());
+  await quick.agent.wake(wake());
+  const job = '0190e3b0-0000-7000-8000-0000000000f5';
+  const vision = await rig({ job, askedRole: 'vision' });
+  const manager = vision.sessions.open('job', job);
+  manager.appendCustomEntry(wakeEntry, { run: 1 });
+  manager.appendCustomEntry(wakeEntry, { run: 2 });
+  vision.sessions.release('job', job);
+  vision.faux.setResponses(answer());
+  await vision.agent.wake(wake());
+  expect(seen).toEqual(['claude-quick', 'claude-quick']);
 });
 
 test('a job with one failed run stays on the brain', async () => {

@@ -60,4 +60,13 @@ test('a wake runs on the brain; a job goes deep once enough of its runs failed',
   expect(wakeRole(escalation, { job: false, failedRuns: 5 })).toBe('brain');
   expect(wakeRole(escalation, { job: true, failedRuns: 1 })).toBe('brain');
   expect(wakeRole(escalation, { job: true, failedRuns: 2 })).toBe('deep');
+  expect(
+    wakeRole(escalation, { job: true, failedRuns: 2, asked: 'brain' })
+  ).toBe('deep');
+  expect(
+    wakeRole(escalation, { job: true, failedRuns: 2, asked: 'quick' })
+  ).toBe('quick');
+  expect(
+    wakeRole(escalation, { job: true, failedRuns: 0, asked: 'deep' })
+  ).toBe('deep');
 });
