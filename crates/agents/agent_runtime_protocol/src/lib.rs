@@ -13,5 +13,5 @@ pub use agent_runtime_protocol_core as domain;
 pub use agent_runtime_protocol_outbound as outbound;
 
 /// Utilities for asserting direction-labelled JSON messages at the wire boundary.
-#[cfg(all(any(test, feature = "test-utils"), any(feature = "transport")))]
+#[cfg(all(feature = "test-utils", feature = "transport"))]
 pub use agent_runtime_protocol_outbound::testing;

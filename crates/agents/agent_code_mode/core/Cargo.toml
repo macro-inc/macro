@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_runtime_protocol = { workspace = true, default-features = true, features = ["utoipa"] }
+agent_runtime_protocol_core = { workspace = true, default-features = true, features = ["utoipa"] }
 agent_session_core = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }

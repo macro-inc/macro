@@ -13,8 +13,8 @@ use super::permission::{PermissionOption, PermissionOutcome};
 use super::plan::PlanEntry;
 use super::tool::{ToolDetail, ToolName, ToolStatus};
 use super::user_tool::UserToolOutcome;
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
-use agent_runtime_protocol::domain::turn::FailureNotice;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
+use agent_runtime_protocol_core::turn::FailureNotice;
 
 /// A unit of renderable content.
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]

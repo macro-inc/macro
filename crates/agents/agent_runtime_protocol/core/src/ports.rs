@@ -33,7 +33,7 @@ pub trait TransportReceiver<Rx>: Send + Sync + 'static {
 ///
 /// This is the port outbound adapters (a plain WebSocket, an in-memory test
 /// double, or any other physical carrier) implement. A carrier exists only to
-/// be taken apart: [`crate::channel::pump`] bridges one into a
+/// be taken apart: `channel::pump` bridges one into a
 /// [`crate::channel::Channel`], and a connection holding one keeps the
 /// sender to share and hands the receiver to whichever task reads it.
 pub trait Transport<Tx, Rx> {

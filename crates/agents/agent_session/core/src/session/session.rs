@@ -12,14 +12,14 @@ use agent_client_protocol::schema::v1::{
     SessionId, SetSessionConfigOptionResponse,
 };
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
-use agent_runtime_protocol::domain::action::{
+use agent_runtime_protocol_core::action::{
     AgentAction, AgentActionId, AgentPermissionAction, MODEL_CONFIG_ID, PermissionAnswer,
     permission_response,
 };
-use agent_runtime_protocol::domain::schema::v0::{
+use agent_runtime_protocol_core::schema::v0::{
     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
-use agent_runtime_protocol::domain::turn::RuntimeSessionClosedNotification;
+use agent_runtime_protocol_core::turn::RuntimeSessionClosedNotification;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::PROTOCOL_VERSION;

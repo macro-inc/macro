@@ -9,7 +9,7 @@ use crate::model::{
 };
 use crate::testing::{TURN, parse_log, test_session};
 use agent_client_protocol::schema::v1::SessionId;
-use agent_runtime_protocol::domain::action::{ElicitationAnswer, ElicitationContentValue};
+use agent_runtime_protocol_core::action::{ElicitationAnswer, ElicitationContentValue};
 use chrono::{Duration, TimeZone, Utc};
 use macro_uuid::Uuid;
 
@@ -811,7 +811,7 @@ fn a_confirmed_prompt_behind_a_stop_predicts_nothing() {
 fn permission_answers_speculate_once_and_promote_on_the_agents_request_id() {
     use crate::model::PermissionOutcome;
     use agent_client_protocol::schema::v1::RequestId;
-    use agent_runtime_protocol::domain::action::PermissionAnswer;
+    use agent_runtime_protocol_core::action::PermissionAnswer;
 
     let mut log: Vec<&str> = TURN.lines().take(5).collect();
     log.push(r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":7,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"t1"},"options":[{"optionId":"once","name":"Allow once","kind":"allow_once"}]}}}"#);
@@ -821,7 +821,7 @@ fn permission_answers_speculate_once_and_promote_on_the_agents_request_id() {
     assert_eq!(fold.metadata().turn, TurnState::Blocked);
     assert_eq!(fold.metadata().pending_interactions.len(), 1);
     let answer = AgentAction::RespondToPermission(
-        agent_runtime_protocol::domain::action::AgentPermissionAction {
+        agent_runtime_protocol_core::action::AgentPermissionAction {
             request_id: RequestId::Number(7),
             answer: PermissionAnswer::Selected {
                 option_id: "once".into(),

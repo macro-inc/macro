@@ -2,7 +2,7 @@
 
 use agent_client_protocol::RawJsonRpcParams;
 use agent_client_protocol::schema::v1::{ContentBlock, ImageContent, ToolKind};
-use agent_runtime_protocol::domain::action::PromptAttachment;
+use agent_runtime_protocol_core::action::PromptAttachment;
 
 use crate::model::MessagePart;
 
@@ -20,7 +20,7 @@ pub(super) fn content_block_text(block: ContentBlock) -> Option<String> {
 /// `resource_link`, or an attachment for an image frame. `None` for the
 /// block kinds this side does not render.
 pub(super) fn user_content_part(block: ContentBlock) -> Option<MessagePart> {
-    if matches!(&block, ContentBlock::Text(text) if text.meta.as_ref().and_then(|meta| meta.get(agent_runtime_protocol::domain::action::INVOCATION_CONTEXT_META)) == Some(&serde_json::Value::Bool(true)))
+    if matches!(&block, ContentBlock::Text(text) if text.meta.as_ref().and_then(|meta| meta.get(agent_runtime_protocol_core::action::INVOCATION_CONTEXT_META)) == Some(&serde_json::Value::Bool(true)))
     {
         return None;
     }

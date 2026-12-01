@@ -1,6 +1,6 @@
 use agent_fold_core::lifecycle::LifecycleFold;
 use agent_fold_core::model::Author;
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
 use model_owner::Owner;
 
 use super::status::action_status;

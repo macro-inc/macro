@@ -10,7 +10,7 @@ use crate::ports::{
 use crate::service::AgentSessionServiceImpl;
 use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
 use agent_fold_core::service::FoldedMessageService;
-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
 use bots::domain::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;

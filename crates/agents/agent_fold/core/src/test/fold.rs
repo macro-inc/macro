@@ -7,7 +7,7 @@ use crate::model::{
     ToolUseId, TurnId,
 };
 use agent_client_protocol::RawJsonRpcMessage;
-use agent_runtime_protocol::domain::schema::v0::ToServerMessage;
+use agent_runtime_protocol_core::schema::v0::ToServerMessage;
 use serde_json::json;
 
 /// Fold a log while capturing anything it logs at `WARN`.

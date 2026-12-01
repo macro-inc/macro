@@ -5,7 +5,7 @@ use super::{
     model::{AgentSession, SessionStatus},
     ports::AgentSessionRepo,
 };
-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
+use agent_runtime_protocol_core::schema::v0::SystemEvent;
 
 /// Authenticate the digest of a presented credential against an active session.
 /// Repository and tool-specific policy belongs to the operation using the session.

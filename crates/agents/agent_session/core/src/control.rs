@@ -1,6 +1,6 @@
 //! Human approval remains distinct from a runtime forwarding a user's prompt.
 
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
 use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
 use macro_user_id::user_id::MacroUserIdStr;
 use trigger_context::TriggerContext;

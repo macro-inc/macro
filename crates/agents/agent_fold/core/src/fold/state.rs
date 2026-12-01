@@ -15,11 +15,11 @@ use agent_client_protocol::schema::v1::{
     RequestId, RequestPermissionRequest, Response, SessionNotification, SessionUpdate,
 };
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
-use agent_runtime_protocol::domain::action::AgentAction;
-use agent_runtime_protocol::domain::context::ContextSummaryNotification;
-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
-use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
-use agent_runtime_protocol::domain::tool_approval::TOOL_APPROVAL_METHOD;
+use agent_runtime_protocol_core::action::AgentAction;
+use agent_runtime_protocol_core::context::ContextSummaryNotification;
+use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
+use agent_runtime_protocol_core::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol_core::tool_approval::TOOL_APPROVAL_METHOD;
 use serde::Deserialize;
 
 use super::convert::{content_block_text, param, user_content_part};
@@ -319,7 +319,7 @@ impl FoldState {
                 RawJsonRpcMessage::Notification(notification)
                     if notification.method.as_ref() == "_session/turn_complete" =>
                 {
-                    use agent_runtime_protocol::domain::turn::{
+                    use agent_runtime_protocol_core::turn::{
                         TurnCompleteNotification, TurnOutcome,
                     };
                     // A real pending prompt completes only through its correlated

@@ -25,7 +25,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
 use bytes::Bytes;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::sync::mpsc;

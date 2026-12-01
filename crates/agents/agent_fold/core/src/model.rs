@@ -12,7 +12,7 @@
 //! recognize as the story of the session: what they asked, what the agent
 //! said, what it ran, and what it wanted permission to do.
 
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use non_empty::NonEmpty;
@@ -46,7 +46,7 @@ mod tool;
 /// Macro user tools.
 mod user_tool;
 
-pub use agent_runtime_protocol::domain::turn::{FailureLink, FailureNotice, FailureNoticeKind};
+pub use agent_runtime_protocol_core::turn::{FailureLink, FailureNotice, FailureNoticeKind};
 pub use elicitation::{
     AnsweredChoice, AnsweredField, AnsweredValue, ElicitationOption, ElicitationOutcome,
     ElicitationProperty, ElicitationPropertySchema, ElicitationRequest, ElicitationRequestId,

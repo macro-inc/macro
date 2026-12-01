@@ -10,7 +10,7 @@
 //! are collapsed before they reach these types, so a renderer sees one field
 //! per question.
 
-pub use agent_runtime_protocol::domain::action::ElicitationRequestId;
+pub use agent_runtime_protocol_core::action::ElicitationRequestId;
 use serde::Serialize;
 use specta::Type;
 

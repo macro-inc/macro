@@ -7,7 +7,7 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_fold_core = { workspace = true }
-agent_runtime_protocol = { workspace = true, default-features = true }
+agent_runtime_protocol_core = { workspace = true, default-features = true }
 agent_session_core = { workspace = true, default-features = true }
 ai_toolset = { workspace = true }
 async-trait = { workspace = true }

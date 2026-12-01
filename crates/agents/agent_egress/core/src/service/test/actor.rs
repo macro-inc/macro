@@ -183,7 +183,7 @@ impl SessionAuthority for TurnChanges {
         };
         if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
             grant.prompter.as_mut().unwrap().action_id =
-                agent_runtime_protocol::domain::action::AgentActionId::from_uuid(
+                agent_runtime_protocol_core::action::AgentActionId::from_uuid(
                     macro_uuid::Uuid::from_u128(1),
                 );
         }
@@ -206,9 +206,8 @@ impl OwnerApprovals for Approve {
     async fn hold_in_process(
         &self,
         _: crate::approval::InProcessCall,
-    ) -> Result<agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus, EgressError>
-    {
-        Ok(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Approved)
+    ) -> Result<agent_runtime_protocol_core::tool_approval::ToolApprovalStatus, EgressError> {
+        Ok(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Approved)
     }
 }
 
@@ -408,7 +407,7 @@ async fn an_in_process_drive_write_in_the_owners_turn_runs_only_once_they_approv
     );
 
     *service.approvals.answer.lock().unwrap() =
-        Some(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Approved);
+        Some(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Approved);
     service
         .exchange_as(&grant, &owner(), &drive, call("update_file"))
         .await
@@ -432,7 +431,7 @@ async fn an_in_process_owner_call_in_someone_elses_turn_runs_once_the_owner_appr
     let service = gated(prompted_by(Some(asker.clone())), SpyCredentials::knowing())
         .with_actor_mcp(transport.clone());
     *service.approvals.answer.lock().unwrap() =
-        Some(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Approved);
+        Some(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Approved);
     let grant = service.session_grant(AgentSessionId::new()).await.unwrap();
 
     let result = service
@@ -463,7 +462,7 @@ async fn an_in_process_owner_call_the_owner_declines_never_runs() {
     let service = gated(prompted_by(Some(asker)), SpyCredentials::knowing())
         .with_actor_mcp(transport.clone());
     *service.approvals.answer.lock().unwrap() =
-        Some(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Denied);
+        Some(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Denied);
     let grant = service.session_grant(AgentSessionId::new()).await.unwrap();
 
     let result = service

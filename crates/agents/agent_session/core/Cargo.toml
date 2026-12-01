@@ -22,7 +22,7 @@ outbound = [
 schema = [
   "activity_core/schema",
   "dep:utoipa",
-  "agent_runtime_protocol/utoipa",
+  "agent_runtime_protocol_core/utoipa",
   "macro_user_id/schema",
   "trigger_context/schema",
 ]
@@ -33,7 +33,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 activity_core = { workspace = true, default-features = false }
 agent-client-protocol = { workspace = true }
 agent_fold_core = { workspace = true, default-features = false }
-agent_runtime_protocol = { workspace = true, default-features = true }
+agent_runtime_protocol_core = { workspace = true, default-features = true }
 agent_session_id = { workspace = true }
 ai_admission = { workspace = true, default-features = false, optional = true }
 ai_usage_core = { workspace = true, default-features = false, optional = true }

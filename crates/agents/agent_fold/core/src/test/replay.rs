@@ -689,7 +689,7 @@ fn recovered_history_appears_only_through_a_later_standard_load() {
 fn trusted_system_and_quiet_inputs_survive_repeated_chunked_history_replay() {
     use crate::log::Message;
     use agent_client_protocol::schema::v1::{RequestId, SessionId};
-    use agent_runtime_protocol::domain::{
+    use agent_runtime_protocol_core::{
         action::AgentAction,
         notification::{Notification, NotificationEvent, NotificationInput, notification_context},
     };
@@ -804,7 +804,7 @@ fn trusted_system_and_quiet_inputs_survive_repeated_chunked_history_replay() {
 fn history_replay_drops_a_trailing_noop_after_prose_like_the_live_fold() {
     use crate::log::Message;
     use agent_client_protocol::schema::v1::{RequestId, SessionId};
-    use agent_runtime_protocol::domain::{
+    use agent_runtime_protocol_core::{
         action::AgentAction,
         notification::{Notification, NotificationEvent, notification_context},
     };

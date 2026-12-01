@@ -8,7 +8,7 @@
 //! re-exports them from its own model module, which is where most callers
 //! meet them.
 
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};

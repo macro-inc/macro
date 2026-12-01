@@ -9,10 +9,10 @@ use agent_client_protocol::schema::v1::{
     ToolCallUpdateFields,
 };
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
-use agent_runtime_protocol::domain::action::{
+use agent_runtime_protocol_core::action::{
     AgentAction, AgentActionId, AgentPermissionAction, PermissionAnswer,
 };
-use agent_runtime_protocol::domain::schema::v0::{
+use agent_runtime_protocol_core::schema::v0::{
     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -1620,7 +1620,7 @@ mod elicitation {
         ElicitationFormMode, ElicitationRequestScope, ElicitationSchema, ElicitationSessionScope,
         ElicitationUrlMode, InitializeRequest, SessionId,
     };
-    use agent_runtime_protocol::domain::action::{ElicitationAnswer, ElicitationRequestId};
+    use agent_runtime_protocol_core::action::{ElicitationAnswer, ElicitationRequestId};
     use std::collections::BTreeMap;
 
     fn live_machine() -> SessionMachine<u32> {
@@ -1824,7 +1824,7 @@ mod elicitation {
 
         let content = BTreeMap::from([(
             "strategy".to_owned(),
-            agent_runtime_protocol::domain::action::ElicitationContentValue::Text(
+            agent_runtime_protocol_core::action::ElicitationContentValue::Text(
                 "balanced".to_owned(),
             ),
         )]);

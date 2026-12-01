@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_runtime_protocol::domain::tool_approval::{ToolApprovalNotice, ToolApprovalStatus};
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_runtime_protocol_core::tool_approval::{ToolApprovalNotice, ToolApprovalStatus};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 

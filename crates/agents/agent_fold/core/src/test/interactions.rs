@@ -1,6 +1,6 @@
 //! Shared live-request lifecycle, preserving each protocol's answer shape.
 
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
 use serde_json::{Value, json};
 
 use super::util::parse_log;

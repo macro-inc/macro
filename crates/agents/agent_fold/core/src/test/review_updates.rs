@@ -2,7 +2,7 @@
 use super::util::parse_log;
 use crate::lifecycle::LifecycleFold;
 use crate::model::{FoldEvent, TurnState};
-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
+use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
 
 #[test]
 fn review_updates_project_each_reviews_newest_revision_without_touching_the_turn() {

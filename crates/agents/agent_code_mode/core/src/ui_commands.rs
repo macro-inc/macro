@@ -14,7 +14,7 @@
 //! Phase one is fire and forget: `sent` means a connection of that person
 //! took the frame, not that the pane opened.
 
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use agent_session_core::model::{AgentSessionId, TurnPrompter, UiClientId};
 use ai_toolset::actor::ToolActor;
 use async_trait::async_trait;

@@ -1,6 +1,6 @@
 use crate::model::AgentSessionId;
-use agent_runtime_protocol::domain::action::ActionError;
-use agent_runtime_protocol::domain::ports::TransportError;
+use agent_runtime_protocol_core::action::ActionError;
+use agent_runtime_protocol_core::ports::TransportError;
 #[cfg(feature = "admission")]
 pub use ai_admission::AiAdmissionError;
 use model_owner::OwnerType;

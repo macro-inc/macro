@@ -1040,7 +1040,7 @@ async fn a_program_prompted_turn_cannot_decide_but_the_owners_can() {
         ])
         .await;
     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
         user: Some(f.actions.owner.clone()),
         kind: agent_session_core::model::PrompterKind::Program,
         client: None,
@@ -1073,7 +1073,7 @@ async fn a_system_turn_cannot_approve_even_with_owner_credentials() {
         ])
         .await;
     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
         user: Some(f.actions.owner.clone()),
         kind: agent_session_core::model::PrompterKind::System,
         client: None,
@@ -1263,7 +1263,7 @@ async fn a_chat_submit_waits_until_the_review_is_approvable() {
         ])
         .await;
     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
         user: Some(f.actions.owner.clone()),
         kind: agent_session_core::model::PrompterKind::User,
         client: None,
@@ -1666,7 +1666,7 @@ async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it
     };
     let prompted_by = |kind| {
         *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
-            action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+            action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
             user: Some(f.actions.owner.clone()),
             kind,
             client: None,

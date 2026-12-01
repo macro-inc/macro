@@ -1,7 +1,7 @@
 //! Persistent session interactions; completing an execution never closes a review.
 //! A view (`views`) is the stateless kind: presented the same way, never saved.
 use super::{CodeModeError, ExecutionId, ExecutionStore};
-use agent_runtime_protocol::domain::notification::{
+use agent_runtime_protocol_core::notification::{
     DecisionOutcome, DecisionVia, ItemStatus, NotificationEvent, ReviewItemOutcome, ReviewOutcome,
     ReviewSettlement,
 };
@@ -106,7 +106,7 @@ pub struct CreateReview {
 }
 
 /// Persisted review item state shared with typed system notifications.
-pub use agent_runtime_protocol::domain::notification::ItemStatus as ReviewItemStatus;
+pub use agent_runtime_protocol_core::notification::ItemStatus as ReviewItemStatus;
 
 /// Why a submit was refused before anything started. The card shows it, so
 /// it speaks to the owner; `DecideReview` adds what the agent should do.

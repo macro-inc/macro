@@ -1,6 +1,6 @@
 use super::*;
 use crate::model::Message;
-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
+use agent_runtime_protocol_core::schema::v0::SystemEvent;
 
 #[test]
 fn seeded_frames_remain_ordered_when_the_clock_has_not_advanced() {

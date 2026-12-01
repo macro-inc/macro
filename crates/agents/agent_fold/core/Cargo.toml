@@ -10,7 +10,7 @@ openapi = ["dep:utoipa"]
 
 [dependencies]
 agent-client-protocol = { workspace = true }
-agent_runtime_protocol = { workspace = true }
+agent_runtime_protocol_core = { workspace = true }
 agent_session_id = { workspace = true }
 chrono = { workspace = true }
 dynamic_ui = { workspace = true }

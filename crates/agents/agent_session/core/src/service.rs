@@ -42,8 +42,8 @@ use agent_fold_core::model::{
 };
 use agent_fold_core::model_selection::model_selection;
 use agent_fold_core::ports::FoldedMessageRepo;
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, AgentSetModelAction};
-use agent_runtime_protocol::domain::schema::v0::{
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId, AgentSetModelAction};
+use agent_runtime_protocol_core::schema::v0::{
     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
 use dashmap::DashMap;

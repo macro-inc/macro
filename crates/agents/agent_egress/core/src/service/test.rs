@@ -1497,7 +1497,7 @@ fn prompted_by(prompter: Option<MacroUserIdStr<'static>>) -> StubSessions {
     };
     grant.prompter = Some(crate::model::TurnPrompter {
         kind: agent_session_core::model::PrompterKind::User,
-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
         user: prompter,
         client: None,
     });
@@ -1519,7 +1519,7 @@ struct RecordingApprovals {
     withdrawn: Mutex<Vec<serde_json::Value>>,
     held_in_process: Mutex<Vec<crate::approval::InProcessCall>>,
     /// How an in-process hold is answered; nobody answering expires it.
-    answer: Mutex<Option<agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus>>,
+    answer: Mutex<Option<agent_runtime_protocol_core::tool_approval::ToolApprovalStatus>>,
 }
 
 impl OwnerApprovals for RecordingApprovals {
@@ -1546,14 +1546,13 @@ impl OwnerApprovals for RecordingApprovals {
     async fn hold_in_process(
         &self,
         call: crate::approval::InProcessCall,
-    ) -> Result<agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus, EgressError>
-    {
+    ) -> Result<agent_runtime_protocol_core::tool_approval::ToolApprovalStatus, EgressError> {
         self.held_in_process.lock().unwrap().push(call);
         Ok(self
             .answer
             .lock()
             .unwrap()
-            .unwrap_or(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Expired))
+            .unwrap_or(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Expired))
     }
 }
 

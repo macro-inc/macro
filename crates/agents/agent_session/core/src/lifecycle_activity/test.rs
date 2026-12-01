@@ -89,7 +89,7 @@ fn prompts_leave_own_work_alone_and_deleting_a_session_purges_it() {
     let started = AgentSessionLifecycleEvent::TurnStarted(TurnStartedMetadata {
         identity: identity.clone(),
         turn: TurnId(0),
-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
         actor: Some(owner),
         announcement_message_id: None,
     });

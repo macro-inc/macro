@@ -13,7 +13,7 @@
 #[cfg(test)]
 mod test;
 
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use bots::domain::models::BotId;
 use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroAgentSessionLifecycleTopic;

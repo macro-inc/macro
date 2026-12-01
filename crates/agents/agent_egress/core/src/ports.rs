@@ -7,7 +7,7 @@
 //! last touches a socket, which is what lets the decisions above it be tested
 //! exhaustively without one.
 
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
 
 use crate::approval::{StandingApproval, ToolApproval, ToolApprovalId};
 use crate::error::EgressError;

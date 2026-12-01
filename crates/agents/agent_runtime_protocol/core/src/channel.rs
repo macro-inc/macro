@@ -56,9 +56,10 @@ impl<Tx, Rx> Channel<Tx, Rx> {
 /// outgoing send becoming ready. The inbound task races its `recv` only
 /// against its caller going away, when nothing would read the message.
 ///
-/// Not exposed outside this crate: outbound adapters adapt to [`Channel`],
-/// they don't hand pumps to callers.
-pub(crate) fn pump<T, Tx, Rx>(transport: T) -> Channel<Tx, Rx>
+/// For the protocol's outbound adapters only: they adapt to [`Channel`] and
+/// don't hand pumps to their callers.
+#[doc(hidden)]
+pub fn pump<T, Tx, Rx>(transport: T) -> Channel<Tx, Rx>
 where
     T: Transport<Tx, Rx>,
     Tx: Send + 'static,

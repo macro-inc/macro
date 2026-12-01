@@ -17,7 +17,7 @@
 //! the label the live view showed; wording that differed between the two
 //! would make a finished turn look like it changed.
 
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 

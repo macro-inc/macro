@@ -4,7 +4,7 @@
 use agent_client_protocol::schema::v1::{
     SessionConfigKind, SessionConfigOption, SessionConfigSelectOptions,
 };
-use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
+use agent_runtime_protocol_core::action::MODEL_CONFIG_ID;
 
 use crate::model::ModelOption;
 

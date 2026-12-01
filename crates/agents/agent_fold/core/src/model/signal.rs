@@ -1,6 +1,6 @@
 //! Turn-level facts derived from the fold, for whoever drives a session.
 
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use serde::{Deserialize, Serialize};
 
 use super::{ElicitationRequestId, ProjectedSegment, StopReason, TurnPhase};

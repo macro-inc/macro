@@ -1,6 +1,6 @@
 //! Transport-independent routine commands and sanitized results.
 
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use bots::domain::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
@@ -96,7 +96,7 @@ pub struct PromptRoutineSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<trigger_context::TriggerContext>,
     /// Record none of this prompt's turn on traces (see
-    /// [`agent_runtime_protocol::domain::action::AgentPromptAction::withhold_content`]):
+    /// [`agent_runtime_protocol_core::action::AgentPromptAction::withhold_content`]):
     /// for a prompt that carries what must not be kept outside the session.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub withhold_content: bool,

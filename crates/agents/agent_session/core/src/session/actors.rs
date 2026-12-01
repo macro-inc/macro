@@ -16,8 +16,8 @@ use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use agent_client_protocol::RawJsonRpcMessage;
 use agent_client_protocol::schema::v1::{McpServer, SessionId};
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_runtime_protocol::domain::schema::v0::{
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
+use agent_runtime_protocol_core::schema::v0::{
     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -27,7 +27,7 @@ use tracing::Instrument as _;
 
 use crate::error::{AgentSessionError, Result};
 use crate::model::{AgentSessionId, AgentSessionLog, Message};
-use agent_runtime_protocol::domain::ports::{TransportReceiver, TransportSender};
+use agent_runtime_protocol_core::ports::{TransportReceiver, TransportSender};
 
 use crate::ports::{
     AgentConnector, AgentSessionLogWriter, AgentSessionRepo, SessionToolCatalog,
@@ -710,10 +710,8 @@ where
             .append(AgentSessionLog {
                 agent_session_id: self.machine.id(),
                 user_id: from,
-                content: if agent_runtime_protocol::domain::notification::input_from_runtime(
-                    &message,
-                )
-                .is_some_and(|input| input.system_turn)
+                content: if agent_runtime_protocol_core::notification::input_from_runtime(&message)
+                    .is_some_and(|input| input.system_turn)
                 {
                     Message::Notification(message.clone())
                 } else {
