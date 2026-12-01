@@ -853,7 +853,7 @@ also start with, with `Customize`, inline rename, reorder by drag handle or arro
 keys (up/down buttons on touch), delete, `Add stage`, and `Reset to defaults`,
 editable by the role set as `edit_stages_role`)
 
-`Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
+`Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its first section, **New conversations** (behind `enable-conversation-defaults`), has a Chat and a Code row, each with the unified agent/model picker: picking saves at once (`Default updated`), the row says where the agent runs (`Runs on <runtime>`) or why the default can't start, and **Reset** clears it. An unsaved row shows what a fresh account starts on and says new conversations use the last agent. See [AI chat](ai-chat.md) for how composers use it. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
 Profile, Behavior, Runtime, Connections, Channels, Share. Connections is a radio pair:
 `Use my connected apps` (default; the agent gets whatever the person running it has
 connected) or `Specific apps`, which reveals a `Search connectors` box over the whole

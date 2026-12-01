@@ -113,11 +113,8 @@ function DefaultRow(
   const save = async (agent: RosterAgent | undefined, model?: string) => {
     try {
       const value = agent
-        ? {
-            agentId: agent.id,
-            // The agent's own default is saved as such, so it follows the agent.
-            model: model && model !== agent.defaultModel ? model : undefined,
-          }
+        ? // Picking only an agent saves its own default, which then follows it.
+          { agentId: agent.id, model }
         : undefined;
       if (!(await props.defaults.save(props.mode, value))) return;
       toast.success(t('agentControls.defaultUpdated'));

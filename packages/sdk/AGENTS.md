@@ -60,6 +60,9 @@ enforced by the ordinary backend APIs.
   `harnesses.directory()` lists teammates' hosts and `Harness.requestAccess()`
   asks for one. Granting takes the owner's own session, so the server refuses
   `Harness.access.grant` and `resolve` from any SDK credential.
+  `agents.conversationDefaults()` / `setConversationDefaults()` read and
+  replace where new chat and coding conversations start (`/agent-defaults`),
+  as `Agent` handles; an `undefined` agent is Macro's own agent.
   `agents.list()` reads storage agent records, which built-in personas lack;
   `agents.coding()` reads the harness `GET /coding-agents` listing (Cursor
   included) that the `ListCodingAgents` tool serves. `routines.create` takes

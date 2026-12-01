@@ -768,10 +768,12 @@ export function NewChatPage(props: {
     if (!agent) return false;
     const mode = agentsMode();
     const model = composerModelOverride();
+    // A model picked here is saved as picked. Otherwise the agent's own
+    // default is saved as such, so the default follows the agent's.
     const value = {
       agentId: agent.id,
-      // The agent's own default is saved as such, so it follows the agent.
-      model: model && model !== agent.defaultModel ? model : undefined,
+      model:
+        modelOverride() ?? (model !== agent.defaultModel ? model : undefined),
     };
     return saveDefault(mode, value, conversationDefaults.defaults()[mode]);
   };
