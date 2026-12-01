@@ -7,6 +7,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import NotionIcon from '@icon/mcp-notion.svg';
 import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
 import { Telemetry } from '@macro-inc/observability';
+import { rateLimit } from '@service-cognition/database-syncs';
 import type { DatabaseSync } from '@service-cognition/generated/schemas/databaseSync';
 import type { DatabaseSyncFailure } from '@service-cognition/generated/schemas/databaseSyncFailure';
 import type { DatabaseSyncSource } from '@service-cognition/generated/schemas/databaseSyncSource';
@@ -95,7 +96,7 @@ export function SyncDialog(props: {
         span.setAttr('database.id', forDatabase);
         span.setAttr('database_sync.id', id);
         span.setAttr('database_sync.source', source.kind);
-        const created = await createTableSync(forDatabase, id, source);
+        const created = await createTableSync(forDatabase, id, source, span);
         if (created.isErr()) span.error('Could not create a synced table');
         return created;
       }
@@ -103,7 +104,16 @@ export function SyncDialog(props: {
     if (disposed) return;
     setPendingKey(undefined);
     if (result.isErr()) {
-      toast.failure(t('databaseSyncs.createFailed'));
+      const limited = rateLimit(result.error);
+      toast.failure(
+        limited === undefined
+          ? t('databaseSyncs.createFailed')
+          : limited.retryAfterSeconds === undefined
+            ? t('databaseSyncs.sourceBusy')
+            : t('databaseSyncs.sourceBusyFor', {
+                count: limited.retryAfterSeconds,
+              })
+      );
       return;
     }
     delete attemptIds[key];

@@ -9,14 +9,27 @@ import { Dialog } from '@ui/components/Dialog';
 import type { ManagedDialogProps } from '@ui/components/ImperativeDialog';
 import { Panel } from '@ui/components/Panel';
 import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
-import { v7 as uuidv7 } from 'uuid';
 import { SyncSourceOptions } from '../component/SyncSourceOptions';
 import { syncSourceKey, syncSourceName } from '../core/database-syncs';
 import {
   createSyncedDatabase,
-  type SyncedDatabaseAttempt,
+  keepSyncedDatabaseAttempt,
+  type SyncedDatabaseFailure,
+  syncedDatabaseAttempt,
   useDatabaseSyncSources,
 } from '../queries/database-syncs';
+
+/** What to tell the user about a create that did not finish. */
+function createFailureMessage(failure: SyncedDatabaseFailure): string {
+  if (failure.rateLimited) {
+    return failure.retryAfterSeconds === undefined
+      ? t('databaseSyncs.sourceBusy')
+      : t('databaseSyncs.sourceBusyFor', { count: failure.retryAfterSeconds });
+  }
+  return failure.step === 'sync'
+    ? t('databaseSyncs.syncAddFailed')
+    : t('databaseSyncs.createDatabaseFailed');
+}
 
 /** Pick a source and create a database whose table mirrors it. */
 export function SyncedDatabaseDialog(
@@ -29,9 +42,7 @@ export function SyncedDatabaseDialog(
   const sources = useDatabaseSyncSources();
   const { openSettings } = useSettingsState();
   const [pendingKey, setPendingKey] = createSignal<string>();
-  const [failed, setFailed] = createSignal(false);
-  /** One attempt per source until its create succeeds, so a retry finishes the first one. */
-  const attempts: Record<string, SyncedDatabaseAttempt> = {};
+  const [failed, setFailed] = createSignal<SyncedDatabaseFailure>();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -47,31 +58,31 @@ export function SyncedDatabaseDialog(
   async function create(source: DatabaseSyncSource) {
     if (pendingKey()) return;
     const key = syncSourceKey(source);
-    attempts[key] ??= { syncId: uuidv7() };
-    const attempt = attempts[key];
-    const id = attempt.syncId;
+    const attempt = syncedDatabaseAttempt(key);
     setPendingKey(key);
-    setFailed(false);
+    setFailed(undefined);
     const result = await Telemetry.span(
       'database.sync.create_database',
       async (span) => {
-        span.setAttr('database_sync.id', id);
+        span.setAttr('database.id', attempt.databaseId);
+        span.setAttr('database_sync.id', attempt.syncId);
         span.setAttr('database_sync.source', source.kind);
         const created = await createSyncedDatabase(
           attempt,
           source,
           syncSourceName(source, loadedSources()),
-          props.createdFrom
+          props.createdFrom,
+          span
         );
         if (created.isErr()) span.error('Could not create a synced database');
-        else span.setAttr('database.id', created.value.databaseId);
         return created;
       }
     );
+    keepSyncedDatabaseAttempt(key, result.isErr() ? attempt : undefined);
     if (disposed) return;
     setPendingKey(undefined);
     if (result.isErr()) {
-      setFailed(true);
+      setFailed(result.error);
       return;
     }
     props.onOpenChange(false);
@@ -123,9 +134,11 @@ export function SyncedDatabaseDialog(
               </Match>
             </Switch>
             <Show when={failed()}>
-              <p class="text-sm text-failure" role="alert">
-                {t('databaseSyncs.createDatabaseFailed')}
-              </p>
+              {(failure) => (
+                <p class="text-sm text-failure" role="alert">
+                  {createFailureMessage(failure())}
+                </p>
+              )}
             </Show>
             <div class="flex justify-end">
               <Button

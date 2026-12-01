@@ -32,19 +32,19 @@ export default {
     'This table could not be written. It will try again on its schedule.',
   failureInternal: 'Something went wrong. It will try again on its schedule.',
   skippedRows: {
-    one: '{{count}} row could not be written to this table. Each sync tries it again.',
+    one: '{{count}} row could not be written to this table. Later syncs try it again.',
     other:
-      '{{count}} rows could not be written to this table. Each sync tries them again.',
+      '{{count}} rows could not be written to this table. Later syncs try them again.',
   },
   stillReading:
-    'The last sync stopped before reading the whole source. The next one picks up where it stopped, and no rows are removed until it has read everything.',
+    'The last sync did not read the whole source. A later sync continues, or may start a fresh scan; no rows are removed until one reads everything.',
   detachedColumns: {
     one: '{{count}} column stopped syncing because it was deleted or its type changed: {{columns}}.',
     other:
       '{{count}} columns stopped syncing because they were deleted or their type changed: {{columns}}.',
   },
   syncNow: 'Sync now',
-  syncRequested: 'Sync started',
+  syncRequested: 'Sync queued',
   syncNowFailed: 'Could not start a sync.',
   stopSyncing: 'Stop syncing',
   stopSyncingHint: 'The table and its rows stay',
@@ -66,5 +66,12 @@ export default {
   pickerDescription:
     'Creates a database whose table mirrors the source. Edits made in Macro are overwritten when the source row changes.',
   createDatabaseFailed: 'Could not create the synced database.',
+  syncAddFailed:
+    'The database was created, but adding its sync failed. Try again to finish it.',
+  sourceBusy: 'The source is busy. Try again shortly.',
+  sourceBusyFor: {
+    one: 'The source is busy. Try again in {{count}} second.',
+    other: 'The source is busy. Try again in {{count}} seconds.',
+  },
   cancel: 'Cancel',
 };

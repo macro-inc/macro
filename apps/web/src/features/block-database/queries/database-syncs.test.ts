@@ -1,8 +1,14 @@
+import { ThrownResultError } from '@core/util/result';
 import type { DatabaseSync } from '@service-cognition/generated/schemas/databaseSync';
 import { describe, expect, it, vi } from 'vitest';
-import { type AwaitedRun, syncListPollInterval } from './database-syncs';
+import {
+  type AwaitedRun,
+  sourcesRetryDelay,
+  syncListPollInterval,
+} from './database-syncs';
 
-vi.mock('@service-cognition/database-syncs', () => ({
+vi.mock('@service-cognition/database-syncs', async (original) => ({
+  ...(await original<object>()),
   databaseSyncsClient: {},
 }));
 
@@ -57,6 +63,17 @@ describe('syncListPollInterval', () => {
     expect(awaited.size).toBe(0);
   });
 
+  it('forgets a run asked of a sync no longer listed once its wait is over', () => {
+    const awaited = new Map<string, AwaitedRun>([
+      ['stopped-sync', { before: '[]', until: 60_000 }],
+    ]);
+
+    expect(syncListPollInterval([synced], awaited, 1_000)).toBe(false);
+    expect(awaited.size).toBe(1);
+    expect(syncListPollInterval([synced], awaited, 60_000)).toBe(false);
+    expect(awaited.size).toBe(0);
+  });
+
   it('reads a list with a sync that has not run yet', () => {
     expect(
       syncListPollInterval(
@@ -65,5 +82,23 @@ describe('syncListPollInterval', () => {
         0
       )
     ).toBe(3000);
+  });
+});
+
+describe('sourcesRetryDelay', () => {
+  it('waits as long as a rate limit asked', () => {
+    const limited = new ThrownResultError([
+      { code: 'RATE_LIMITED', message: 'busy', retryAfterSeconds: 30 } as never,
+    ]);
+
+    expect(sourcesRetryDelay(0, limited)).toBe(30_000);
+  });
+
+  it('backs off briefly otherwise', () => {
+    const failed = new ThrownResultError([
+      { code: 'SERVER_ERROR', message: 'failed' } as never,
+    ]);
+
+    expect(sourcesRetryDelay(0, failed)).toBe(1_000);
   });
 });
