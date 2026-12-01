@@ -14,7 +14,9 @@ vi.mock('../primitives/reply-composer', () => ({
     throw new Error('Controller boundary reached');
   },
 }));
-vi.mock('@ui', () => ({}));
+vi.mock('@ui', () => ({
+  cn: (...classes: unknown[]) => classes.filter(Boolean).join(' '),
+}));
 vi.mock(
   '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder',
   () => ({})

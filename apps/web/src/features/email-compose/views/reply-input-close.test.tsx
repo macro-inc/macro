@@ -204,6 +204,45 @@ it('keeps the mobile reply open when saving its working copy fails', async () =>
   expect(context.drafts.deleteDraft).not.toHaveBeenCalled();
 });
 
+it('leaves a phone reply from Back while its draft is still loading', () => {
+  const context = createComposeContext();
+  context.drafts.readDraft = () => new Promise(() => {});
+  const state = mount('draft', 'Unsent reply', context);
+
+  expect(screen.getByRole('status', { name: 'Loading draft' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
+
+  expect(state.onClose).toHaveBeenCalledOnce();
+  expect(context.drafts.deleteDraft).not.toHaveBeenCalled();
+});
+
+it('opens a phone reply draft from Retry after its load failed', async () => {
+  const context = createComposeContext();
+  let attempts = 0;
+  context.drafts.readDraft = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('cache worker timeout: read');
+    return {
+      draft: message('draft', {
+        is_draft: true,
+        body_text: 'Unsent reply',
+        subject: '',
+      }),
+      persistence: 'committed',
+    };
+  };
+  const state = mount('draft', 'Unsent reply', context);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  // The loaded composer's Back asks what to do with the unsent text.
+  fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
+  expect(screen.getByRole('button', { name: 'Save Draft' })).toBeTruthy();
+  expect(state.onClose).not.toHaveBeenCalled();
+});
+
 it.each([undefined, 'saved-draft'])(
   'discards an empty reply and clears the preview (identity: %s)',
   async (draftId) => {

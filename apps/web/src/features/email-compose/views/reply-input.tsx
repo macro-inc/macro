@@ -1,3 +1,4 @@
+import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { EmailAttachmentPill } from '@app/features/email-message/components/attachment-pill';
 import { reloadApp } from '@app/observability/reload';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
@@ -35,6 +36,7 @@ import { MessageOperationRecovery } from '../../email-message/views/message-oper
 import { createAttachmentViewer } from '../components/attachment-viewer';
 import { CreateEventButton } from '../components/create-event-button';
 import { DraftBackMenu } from '../components/draft-back-menu';
+import { DraftLoadError } from '../components/draft-load-error';
 import { DraftSyncStatus } from '../components/draft-sync-status';
 import { EmailDateSelector } from '../components/email-date-selector';
 import {
@@ -118,17 +120,20 @@ export function ReplyInputView(props: ReplyInputViewProps) {
   return (
     <Show
       when={!saved.loading}
-      fallback={<div role="status">Loading draft…</div>}
+      fallback={
+        <PendingReply mobileCompose={props.mobileCompose}>
+          <ReplyDraftSkeleton mobile={!!props.mobileCompose} />
+        </PendingReply>
+      }
     >
       <Show
         when={!saved.error}
         fallback={
-          <div role="alert">
-            Unable to load local draft.{' '}
-            <button onClick={() => fireAndForget(refetch(), 'email-compose')}>
-              Retry
-            </button>
-          </div>
+          <PendingReply mobileCompose={props.mobileCompose}>
+            <DraftLoadError
+              onRetry={() => fireAndForget(refetch(), 'email-compose')}
+            />
+          </PendingReply>
         }
       >
         <LoadedReplyInputView
@@ -141,6 +146,69 @@ export function ReplyInputView(props: ReplyInputViewProps) {
         />
       </Show>
     </Show>
+  );
+}
+
+/**
+ * The reply before its saved draft is ready. The full-screen phone composer
+ * keeps its toolbar, so Back still leaves while the draft loads or fails to.
+ */
+function PendingReply(props: {
+  mobileCompose: ReplyInputViewProps['mobileCompose'];
+  children: JSX.Element;
+}) {
+  return (
+    <Show when={props.mobileCompose} fallback={props.children}>
+      {(mobileCompose) => (
+        <div class="flex h-full flex-col">
+          <MobileReplyToolbar
+            onBack={mobileCompose().onClose}
+            attachRef={() => {}}
+            onSend={() => {}}
+            sendLabel="Send"
+            sendDisabled
+            sending={false}
+            editingDisabled
+          />
+          {props.children}
+        </div>
+      )}
+    </Show>
+  );
+}
+
+/** Shimmer where the reply's recipients and text appear once its draft loads. */
+function ReplyDraftSkeleton(props: { mobile: boolean }) {
+  return (
+    <ListSkeleton.Root label="Loading draft">
+      <Show
+        when={props.mobile}
+        fallback={
+          <div class="flex flex-col pb-[62px]">
+            <div class="mb-4 flex h-11 items-center">
+              <ListSkeleton.Bar class="w-40" />
+            </div>
+            <div class="flex h-8 items-center">
+              <ListSkeleton.Bar class="w-2/3" />
+            </div>
+          </div>
+        }
+      >
+        <div class="flex flex-col gap-6">
+          <div class="flex flex-col px-5 pt-1">
+            <div class="flex min-h-16 items-center border-b border-edge-muted/70">
+              <ListSkeleton.Bar class="w-40" />
+            </div>
+            <div class="flex min-h-14 items-center border-b border-edge-muted/70">
+              <ListSkeleton.Bar class="w-48" />
+            </div>
+          </div>
+          <div class="px-4">
+            <ListSkeleton.Bar class="w-2/3" />
+          </div>
+        </div>
+      </Show>
+    </ListSkeleton.Root>
   );
 }
 
