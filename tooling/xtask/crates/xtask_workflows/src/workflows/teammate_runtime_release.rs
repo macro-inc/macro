@@ -53,8 +53,6 @@ const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("!packages/**/CLAUDE.md"),
     xtask_paths::repo_glob!("!packages/**/README.md"),
     xtask_paths::repo_glob!("!packages/**/DESIGN.md"),
-    xtask_paths::repo_glob!("!packages/**/ARCHITECTURE.md"),
-    xtask_paths::repo_glob!("!packages/**/ENGINEERING.md"),
     xtask_paths::repo_glob!("!packages/**/PROMPTS.md"),
 ];
 

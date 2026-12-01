@@ -24,8 +24,6 @@ let
     "CLAUDE.md"
     "README.md"
     "DESIGN.md"
-    "ARCHITECTURE.md"
-    "ENGINEERING.md"
     "PROMPTS.md"
   ];
   # `root`'s files without its node_modules or its docs.

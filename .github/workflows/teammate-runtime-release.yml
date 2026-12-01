@@ -25,8 +25,6 @@ on:
       - '!packages/**/CLAUDE.md'
       - '!packages/**/README.md'
       - '!packages/**/DESIGN.md'
-      - '!packages/**/ARCHITECTURE.md'
-      - '!packages/**/ENGINEERING.md'
       - '!packages/**/PROMPTS.md'
   workflow_dispatch: {}
 permissions:
