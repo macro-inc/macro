@@ -33,7 +33,7 @@ fn live_kb() -> u64 {
     memory_kb("VmRSS")
 }
 
-/// `joinBalanced` in `apps/web/src/lib/queries/soup/graphql/filter-ast.ts`: an ID
+/// `joinBalanced` in `apps/web/src/lib/queries/soup/graphql/ast.ts`: an ID
 /// list too deep as a chain is sent as a balanced tree of `or` nodes.
 fn balanced(ids: &[(String, String)]) -> serde_json::Value {
     if let [(id, _)] = ids {
@@ -43,7 +43,7 @@ fn balanced(ids: &[(String, String)]) -> serde_json::Value {
     serde_json::json!({ "or": { "left": balanced(left), "right": balanced(right) } })
 }
 
-/// The filters `channelsByIdsSoupInput` compiles: every other entity type
+/// The filters `channelsByIdsQueryArgs` compiles: every other entity type
 /// excluded, and the IDs `or`ed together.
 fn by_ids_filters(ids: &[(String, String)]) -> serde_json::Value {
     let chain = balanced(ids);
