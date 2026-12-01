@@ -455,7 +455,22 @@ async fn a_malformed_source_link_never_reaches_the_logs(pool: PgPool) {
     let malformed = format!("https://[{SENTINEL}/notes");
     let (syncs, databases, sync) = granola_sync(&pool, vec![meeting("Kickoff", &malformed)]).await;
 
-    // The mapper keeps the link out of the row.
+    // The mapper keeps the link out of the row. Run twice: a callsite first
+    // met by another test, under no subscriber, is registered by the first
+    // run and heard from in the second.
+    assert!(syncs.run_due().await.unwrap());
+    tracing::callsite::rebuild_interest_cache();
+    syncs
+        .sync_now(
+            EntityAccessReceipt::dangerously_assert_authenticated_user(
+                sync.created_by.clone(),
+                &sync.database_id.to_string(),
+                EntityType::Database,
+            ),
+            sync.id,
+        )
+        .await
+        .unwrap();
     assert!(syncs.run_due().await.unwrap());
     // And a write that does carry it, refused by the table, is not logged
     // with it.

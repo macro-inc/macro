@@ -399,11 +399,22 @@ impl DatabaseSyncsRepo for FakeRepo {
         if let Some(sync) = syncs.iter_mut().find(|sync| sync.id == sync_id) {
             sync.columns = run.columns.clone();
             sync.detached_columns = run.detached_columns.clone();
+            // What the ledger still lacks, as the store counts it.
+            let skipped_rows = self
+                .rows
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(owner, mapping)| {
+                    *owner == sync_id
+                        && (mapping.refused_at.is_some() || mapping.fingerprint.is_none())
+                })
+                .count() as u32;
             sync.status = match run.failure {
                 Some(failure) => SyncStatus::Failed { failure },
-                None if run.skipped_rows == 0 && run.read_complete => SyncStatus::Synced,
+                None if skipped_rows == 0 && run.read_complete => SyncStatus::Synced,
                 None => SyncStatus::Partial {
-                    skipped_rows: run.skipped_rows,
+                    skipped_rows,
                     read_complete: run.read_complete,
                 },
             };
@@ -432,6 +443,9 @@ pub(crate) struct FakeTables {
     pub(crate) after_apply: Arc<Mutex<Option<Hook>>>,
     /// Fails the next batch, as a process stop would.
     pub(crate) fail_next_apply: Arc<Mutex<bool>>,
+    /// Refuses this many table creates, as when another table took the
+    /// name first; the refusal quotes the name.
+    pub(crate) taken_names: Arc<Mutex<usize>>,
 }
 
 impl FakeTables {
@@ -469,6 +483,12 @@ impl FakeTables {
         match op {
             DatabaseOp::Table { table, change } => match change {
                 TableChange::Create { name } => {
+                    let mut taken = self.taken_names.lock().unwrap();
+                    if *taken > 0 {
+                        *taken -= 1;
+                        return Err(refuse(None, &format!("a table named {name} exists")));
+                    }
+                    drop(taken);
                     tables.push(SyncTable {
                         id: *table,
                         name: name.clone(),
@@ -775,6 +795,8 @@ pub(crate) struct FakeNotion {
     pub(crate) gone_rows: Arc<Mutex<HashSet<NotionId>>>,
     /// Rows whose references fail with a transient error.
     pub(crate) failing_rows: Arc<Mutex<HashSet<NotionId>>>,
+    /// Rows whose references Notion rate limits.
+    pub(crate) limited_rows: Arc<Mutex<HashSet<NotionId>>>,
     /// Whether the row query answers with a list the client cannot read.
     pub(crate) malformed: Arc<Mutex<bool>>,
     /// Query cursors Notion fails with a transient error.
@@ -924,6 +946,11 @@ impl NotionApi for FakeNotion {
         }
         if self.gone_rows.lock().unwrap().contains(page) {
             return Err(NotionError::NotFound);
+        }
+        if self.limited_rows.lock().unwrap().contains(page) {
+            return Err(NotionError::RateLimited {
+                retry_after: Some(Duration::from_secs(20)),
+            });
         }
         if self.failing_rows.lock().unwrap().contains(page) {
             return Err(NotionError::Upstream {

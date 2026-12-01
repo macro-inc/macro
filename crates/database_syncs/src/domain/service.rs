@@ -60,6 +60,10 @@ const DISCOVERY_PAGES: usize = 20;
 /// inside it, so every run reads at least one row.
 const ROW_BUDGET: Duration = Duration::from_secs(READ_BUDGET.as_secs() / 3);
 
+/// Times a synced table's create picks its name again after another table
+/// took it first.
+const TABLE_NAME_ATTEMPTS: u8 = 3;
+
 /// How long a run reads Notion's user directory before it treats people as
 /// unknown and leaves their cells as they are.
 const DIRECTORY_BUDGET: Duration = Duration::from_secs(60);
@@ -429,36 +433,46 @@ where
             user_id: creator.clone(),
             acting_bot: None,
         };
-        let database = self
-            .tables
-            .database(database_id)
-            .await
-            .map_err(database_error)?
-            .ok_or(DatabaseSyncError::NotFound)?;
         let table = table_id(sync.id);
-
-        let columns = match database.tables.iter().find(|existing| existing.id == table) {
-            Some(existing) => reconcile(table, &[], &[], &existing.columns, &wanted).columns,
-            None => {
-                let taken = database
-                    .tables
-                    .iter()
-                    .map(|existing| existing.name.to_lowercase())
-                    .collect();
-                let changes = reconcile(table, &[], &[], &[], &wanted);
-                let ops = std::iter::once(DatabaseOp::Table {
-                    table,
-                    change: TableChange::Create {
-                        name: unique_name(&name, &taken),
-                    },
-                })
-                .chain(changes.ops)
+        let mut attempts = 0;
+        let columns = loop {
+            let database = self
+                .tables
+                .database(database_id)
+                .await
+                .map_err(database_error)?
+                .ok_or(DatabaseSyncError::NotFound)?;
+            if let Some(existing) = database.tables.iter().find(|existing| existing.id == table) {
+                break reconcile(table, &[], &[], &existing.columns, &wanted).columns;
+            }
+            let taken = database
+                .tables
+                .iter()
+                .map(|existing| existing.name.to_lowercase())
                 .collect();
-                self.tables
-                    .apply(receipt.clone(), viewer.clone(), ops)
-                    .await
-                    .map_err(database_error)?;
-                changes.columns
+            let changes = reconcile(table, &[], &[], &[], &wanted);
+            let ops = std::iter::once(DatabaseOp::Table {
+                table,
+                change: TableChange::Create {
+                    name: unique_name(&name, &taken),
+                },
+            })
+            .chain(changes.ops)
+            .collect();
+            match self
+                .tables
+                .apply(receipt.clone(), viewer.clone(), ops)
+                .await
+            {
+                Ok(_) => break changes.columns,
+                // Another table took the name between the read and the write:
+                // read again and pick another.
+                Err(DatabaseError::InvalidOp(refusal))
+                    if refusal.op == 0 && attempts < TABLE_NAME_ATTEMPTS =>
+                {
+                    attempts += 1;
+                }
+                Err(error) => return Err(database_error(error)),
             }
         };
 
@@ -679,10 +693,11 @@ async fn notion_data_sources<Api: NotionApi>(
 /// every request short, so a read stops on time and says where the next
 /// resumes, down to the rows of the page it stopped in. A row's cut-off
 /// references get [`ROW_BUDGET`]; a row that outlasts it is given up as
-/// unread for this scan (its cells stay, and the scan deletes nothing). The
-/// first row of a run gets its full row budget even past the deadline, so
-/// every run moves forward. A transient failure after rows were read keeps
-/// them: the read stops there, as at the deadline. It is clean when every
+/// unread for this scan (its cells stay, and the scan deletes nothing), as
+/// is a row whose references keep failing. The first row of a run gets its
+/// full row budget even past the deadline, so every run moves forward. A
+/// failed query page, or a rate limit, after rows were read keeps them: the
+/// read stops there, as at the deadline. It is clean when every
 /// row it was given could be read.
 async fn notion_rows<Api: NotionApi>(
     api: &Api,
@@ -781,7 +796,22 @@ async fn notion_rows<Api: NotionApi>(
                             readable = false;
                             break 'references;
                         }
-                        Ok(Err(error)) => transient!(error),
+                        // Notion asks to slow down: the read stops here (or,
+                        // before any row, fails) and resumes at this row.
+                        Ok(Err(error @ NotionError::RateLimited { .. })) => transient!(error),
+                        // This row's listing keeps failing: the row is
+                        // unread for this scan, the rows after it are not
+                        // held back.
+                        Ok(Err(error)) if transient(&error) => {
+                            tracing::warn!(
+                                page = %row.id,
+                                error_class = <&'static str>::from(error.class()),
+                                "a Notion row's references could not be read; it stays as it is"
+                            );
+                            readable = false;
+                            break 'references;
+                        }
+                        Ok(Err(error)) => return Err(notion_error(error)),
                         // The row outlasted its own budget: given up for
                         // this scan.
                         Err(_) if tokio::time::Instant::now() >= row_deadline => {
