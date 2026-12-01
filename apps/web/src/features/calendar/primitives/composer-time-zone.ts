@@ -128,17 +128,30 @@ export function inTimeZoneKeepingMoments<
 }
 
 /**
- * The composer's zone as its control shows it: the abbreviation (EST), with
- * the place named once the zone is not the device's and `namesPlace` is on.
+ * A zone's abbreviation (`short`, such as EST) with its place named beside it
+ * once the zone is not the device's and `namesPlace` is on: away from the
+ * device's zone, times no longer match the grid.
  */
-export function composerTimeZoneLabel(
+export function namedTimeZoneLabel(
+  short: string,
   timeZone: string,
   namesPlace: boolean
 ): string {
-  const short = shortTimeZoneLabel(timeZone, formatLocale());
   if (!namesPlace || !isAwayFromDevice(timeZone)) return short;
   return t('calendar.timeZoneAway', {
     place: timeZonePlace(timeZone),
     zone: short,
   });
+}
+
+/** The composer's zone as its control shows it. */
+export function composerTimeZoneLabel(
+  timeZone: string,
+  namesPlace: boolean
+): string {
+  return namedTimeZoneLabel(
+    shortTimeZoneLabel(timeZone, formatLocale()),
+    timeZone,
+    namesPlace
+  );
 }
