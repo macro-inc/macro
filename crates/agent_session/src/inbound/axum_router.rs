@@ -2614,7 +2614,7 @@ pub async fn create_agent_session_handler<
         is_managed,
         owner_user_id,
         harness_id,
-        on_team_agent_computer,
+        team_agent_computer,
         managed_profile,
         ..
     } = state
@@ -2642,13 +2642,17 @@ pub async fn create_agent_session_handler<
     {
         return Err(CreateSessionApiError::NotYourBot);
     }
-    // Nothing runs on an agent teammate's computer but the agent itself.
-    if on_team_agent_computer {
-        return Err(AgentSessionError::TeamAgentComputer.into());
-    }
-
     validate_workspace(&workspace)?;
     let owner = resolve_owner(&caller.authorization, request.owner, state.non_user_owners)?;
+    // Nothing runs on an agent teammate's computer but the teammate's own
+    // sessions, on its own coding agent.
+    if let Some(computer) = &team_agent_computer
+        && !owner
+            .as_user()
+            .is_some_and(|owner| computer.allows(owner_user_id.as_ref(), owner))
+    {
+        return Err(AgentSessionError::TeamAgentComputer.into());
+    }
 
     let thread = request
         .thread

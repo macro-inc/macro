@@ -62,7 +62,7 @@ fn managed_facts(selected_channels: bool) -> BotFacts {
         owner_user_id: Some(MacroUserIdStr::try_from(OWNER.to_owned()).unwrap()),
         owner_team_id: None,
         harness_id: None,
-        on_team_agent_computer: false,
+        team_agent_computer: None,
         managed_profile: Some(super::ManagedAgentProfile {
             model: "persona-model".to_owned(),
             harness: "in-memory".to_owned(),
@@ -282,21 +282,35 @@ async fn an_unmanaged_system_bot_selects_nothing() {
     assert!(matches!(error, ManagedPersonaError::UnmanagedSystemBot));
 }
 
-/// An agent teammate is a member people message: not even its own team may
-/// start a session on its computer.
-#[tokio::test]
-async fn no_one_starts_a_session_on_an_agent_teammates_computer() {
+const AGENT: &str = "macro|agent@example.com";
+
+fn on_agent_computer(bot_owner: &str) -> Directory {
     let mut facts = external_facts(false);
+    facts.owner_user_id = Some(user(bot_owner));
     facts.harness_id = Some(harness_id::HarnessId::TEST_A);
-    facts.on_team_agent_computer = true;
-    let directory = Directory {
+    facts.team_agent_computer = Some(super::TeamAgentComputer { agent: user(AGENT) });
+    Directory {
         facts,
         team_members: Vec::new(),
         channel_members: Vec::new(),
-    };
+    }
+}
 
-    let error = persona_for_owner(&directory, BotId::TEST_A, &owner(OWNER))
+/// An agent teammate is a member people message: no one else starts a
+/// session on its computer, not even on a persona they own there.
+#[tokio::test]
+async fn no_one_else_starts_a_session_on_an_agent_teammates_computer() {
+    let error = persona_for_owner(&on_agent_computer(OWNER), BotId::TEST_A, &owner(OWNER))
         .await
-        .expect_err("an agent teammate's computer runs only the agent");
+        .expect_err("an agent teammate's computer runs only the teammate's sessions");
     assert!(matches!(error, ManagedPersonaError::TeamAgentComputer));
+}
+
+/// The teammate starts its own workers on its own coding agent there.
+#[tokio::test]
+async fn the_teammate_starts_sessions_on_its_own_coder_on_its_computer() {
+    assert!(matches!(
+        persona_for_owner(&on_agent_computer(AGENT), BotId::TEST_A, &owner(AGENT)).await,
+        Ok(SelectedPersona::External { .. })
+    ));
 }

@@ -31,6 +31,11 @@ read it before changing behaviour.
 - `src/outbound/pg/agents.rs`: `ComputerAgents`, also alone as
   `PgComputerAgents`, which implements harnesses' `ComputerTeamAgents` so
   harness listings mark an agent teammate's computer.
+- An agent teammate's computer gets no team coding agent at enrollment. Once
+  its macrod says its sessions run apart from the teammate
+  (`Operator::macrod_isolates_sessions`, span `computer.teammate_coder`), a
+  Large or XL one (`ComputerSize::runs_teammate_coder`) gets the teammate's own,
+  once (`default_agent_id`): `TeammateCoder` says what happened.
 - `src/outbound/`: Postgres repo, `FirecrackerFleet` (the Firecracker host
   agent, `crates/firecracker_host_api`), dev-only `DockerFleet`,
   `ConfiguredFleet` (one host's fleet) and `HostFleets` (the `ports::Fleets`

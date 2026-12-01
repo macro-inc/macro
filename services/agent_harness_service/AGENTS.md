@@ -256,6 +256,11 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   buyer sees. `HostedHarnesses::revoke` revokes the harness, then deletes every
   agent bound to any harness the computer had (`HarnessAgentDeletion`); computer
   harnesses keep their agents bound when deleted, so a retry still finds them.
+  On an agent teammate's Large or XL computer whose macrod lists
+  `isolated-sessions`, `ComputerPresence` asks the operator
+  (`macrod_isolates_sessions`) for the teammate's own `<first name>'s Coder`,
+  created through bots' trusted `TeammateCoders` as the teammate, with no team;
+  only the teammate starts sessions on it.
 - Computer lifecycle and gateway adapters carry canonical `ComputerId` and
   `HarnessId`; unwrap only at the harness/storage boundary.
 - `src/computers/claude.rs`: Claude sign-in on Macro computers. All routes
