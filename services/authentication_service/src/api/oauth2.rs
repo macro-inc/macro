@@ -291,10 +291,7 @@ async fn verify_pending_link_owner(
             })
         } else {
             tracing::error!(error=?error, "unable to load pending account link");
-            error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "unable to load pending account link",
-            )
+            pending_link_unavailable_response(state)
         }
     })?;
 
@@ -375,6 +372,23 @@ fn lapsed_link_response(state: &AccountLinkState) -> Option<Response> {
         state.provider,
         LinkFailure::Lapsed,
     )
+}
+
+/// The pending link could not be read: the browser goes back to the app,
+/// which says the connect failed and to try again.
+fn pending_link_unavailable_response(state: &AccountLinkState) -> Response {
+    link_failure_response(
+        state.original_url.as_deref(),
+        &state.link_id,
+        state.provider,
+        LinkFailure::Failed,
+    )
+    .unwrap_or_else(|| {
+        error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unable to load pending account link",
+        )
+    })
 }
 
 /// Sends the administrator's browser back to the app with the result of a

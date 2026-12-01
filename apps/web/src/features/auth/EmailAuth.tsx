@@ -174,6 +174,8 @@ const LINK_EXPIRED_ERROR = 'expired';
  * Microsoft account. Nothing was connected.
  */
 const IDENTITY_CONFLICT_ERROR = 'identity_conflict';
+/** Anything else that stopped the connect; the person can try again. */
+const LINK_FAILED_ERROR = 'failed';
 
 const KNOWN_LINK_ERRORS = [
   ADMIN_CONSENT_REQUIRED_ERROR,
@@ -181,6 +183,7 @@ const KNOWN_LINK_ERRORS = [
   GMAIL_NOT_GRANTED_ERROR,
   LINK_EXPIRED_ERROR,
   IDENTITY_CONFLICT_ERROR,
+  LINK_FAILED_ERROR,
 ];
 
 const stringParam = (value: string | string[] | undefined) =>
@@ -324,13 +327,14 @@ function EmailLinkCallback(
  * announced: init also succeeds when the account chooser returned an inbox the
  * user already had, which a plain add reports as already connected.
  *
- * A consent screen that ended without a usable grant arrives with
- * `email_link_error` instead: a cancel says nothing was connected, a tenant
- * that needs admin approval gets the dialog with the approval link, a Google
- * consent that left out the email permissions gets a prompt that stays until
- * dismissed and retries the same request, a consent whose attempt expired or
- * was replaced by a newer connect offers to connect again, and anything else
- * gets a toast.
+ * A consent screen that ended without a usable grant, or a link that failed
+ * after it, arrives with `email_link_error` instead: a cancel says nothing was
+ * connected, a tenant that needs admin approval gets the dialog with the
+ * approval link, a Google consent that left out the email permissions gets a
+ * prompt that stays until dismissed and retries the same request, a consent
+ * whose attempt expired or was replaced by a newer connect offers to connect
+ * again, an address connected through a different Microsoft account says so,
+ * and anything else gets a toast.
  * An administrator who approved the tenant arrives with `email_link_notice`.
  *
  * Web consent navigates the page; desktop returns from the system browser via
@@ -496,8 +500,9 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
     }
   };
 
-  // The consent screen ended without a grant. The pending link is already
-  // released server-side; this only explains the outcome and hands off.
+  // The consent screen ended without a grant, or the link failed after it.
+  // The pending link is already released server-side; this only explains the
+  // outcome and hands off.
   const handleConsentFailure = (error: string) => {
     if (error === CONSENT_CANCELLED_ERROR) {
       announceConsentCancelled();
@@ -525,6 +530,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       return;
     }
     if (error !== ADMIN_CONSENT_REQUIRED_ERROR) {
+      trackOutcome('failed');
       toast.failure('Failed to connect your account. Please try again.');
       navigateAfterLink();
       return;

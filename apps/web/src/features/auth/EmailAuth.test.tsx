@@ -412,6 +412,10 @@ describe('consent that ended without a grant', () => {
     };
     render(() => <EmailLinkCallback />);
     await waitFor(() => expect(mocks.failure).toHaveBeenCalledOnce());
+    expect(mocks.track).toHaveBeenCalledExactlyOnceWith(
+      'email_link_callback_result',
+      { outcome: 'failed' }
+    );
     expect(mocks.navigate).toHaveBeenCalledWith('/calendar/week', {
       replace: true,
     });

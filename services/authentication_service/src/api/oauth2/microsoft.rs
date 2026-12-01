@@ -46,8 +46,8 @@ pub(in crate::api::oauth2) async fn handler(
 /// consent.
 fn link_failure(error: &MicrosoftAuthError) -> LinkFailure {
     match error {
-        // Expired, already used, or released by a newer connect while this
-        // callback ran.
+        // The attempt could not be claimed or completed: it expired, was
+        // already used, or a newer connect released it while this callback ran.
         MicrosoftAuthError::InvalidAttempt => LinkFailure::Lapsed,
         // Microsoft's consent has no per-permission choice: a grant without
         // the mailbox permissions comes from the organization's policy.

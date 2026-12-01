@@ -313,8 +313,9 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   (`LinkFailure` in `src/api/oauth2.rs`): an attempt gone before or while the
   callback ran is `expired`, Outlook's `MissingPermissions` is
   `admin_consent_required`, `OwnershipConflict` is `identity_conflict`, and
-  anything else is `failed`. Only a link without a usable return URL, and
-  GitHub, keep the error body.
+  anything else (a failed code exchange, a database error reading the attempt)
+  is `failed`. Only a link without a usable return URL, a state naming another
+  user's attempt (403), and GitHub keep the error body.
 - Gmail and Outlook connects share one cap on pending attempts:
   `PENDING_INBOX_LINK_CAP` (5 in 24 h, every provider's rows, refused ones
   not counted), checked by `macro_db_client::in_progress_user_link::begin_inbox_link`

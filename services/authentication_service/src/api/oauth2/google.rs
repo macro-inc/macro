@@ -167,7 +167,7 @@ async fn link_user(
         .map_err(|_| {
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("unable to normalize email {}", user_info.email),
+                "unable to normalize the Google account's email".to_owned(),
             )
         })?;
 
