@@ -206,8 +206,7 @@ async fn seed_and_search(
                     .0
             }
         };
-        if matches!(search, Search::Unified)
-            && case.terms.is_empty()
+        if case.terms.is_empty()
             && let Some(hit) = hits.iter().find(|hit| hit.highlight.content.is_empty())
         {
             failures.push(format!(
