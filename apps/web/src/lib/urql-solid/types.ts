@@ -77,6 +77,16 @@ export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
    * still reads every page it set out to.
    */
   signal?: AbortSignal;
+  /**
+   * `first-page` reads the first page again, and of the loaded pages after
+   * it only those that no longer start where the page before them now ends,
+   * stopping at one without its rows. A failed Load More keeps its error.
+   * With keyset cursors a new row on the first page moves every later start,
+   * so this reads less than `chain` only when the first page ends where it
+   * did. A whole-chain refetch never joins one. Defaults to `chain`, every
+   * loaded page.
+   */
+  scope?: 'chain' | 'first-page';
 };
 
 /** TanStack-style high-level status for an urql query. */

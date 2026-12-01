@@ -6,9 +6,11 @@ import {
   type DocumentTypeFilterId,
 } from '../filters/configs/document-type-query';
 import {
-  bothTargetAsts,
-  compileToAst,
+  bothGraphqlFilterTrees,
+  compileGraphqlFilterTrees,
   defineQueryFilters,
+  type GraphqlFilterTrees,
+  NIL_UUID,
   type Query,
   type QueryState,
   queryStateFrom,
@@ -38,6 +40,7 @@ import {
 } from './search-operators';
 import {
   compileSearchQuery,
+  SEARCH_INDEX_SEEDS,
   searchIndexesFilters,
   TAG_SEARCH_TYPES,
 } from './search-query';
@@ -129,6 +132,11 @@ export type SearchOperatorFilters = {
   /** The operators ask for something no item the client lists can be. */
   matchesNothing: boolean;
   /**
+   * A `type:` operator (or the search's scope) chose the types, not the
+   * other operators alone.
+   */
+  typeChosen: boolean;
+  /**
    * A name reaches nothing while its kind is still loading: the view waits
    * for the names rather than listing, or saying it found nothing.
    */
@@ -141,7 +149,7 @@ export type SearchOperatorFilters = {
   labelsMail: boolean;
   /**
    * Tag groups beyond the one `state.tags` holds, each matched by any of its
-   * tags, which every item must also meet (`searchOperatorTagAst`).
+   * tags, which every item must also meet (`searchOperatorTagFilterTrees`).
    */
   moreTagGroups: SearchFiltersState['tags'][];
   /**
@@ -181,8 +189,6 @@ function documentTypes(groups: SearchOperatorGroup[]): DocumentTypeFilterId[] {
     );
   });
 }
-
-type TargetAstMap = ReturnType<typeof compileToAst>;
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
@@ -417,6 +423,7 @@ export function searchOperatorFilters(
     state,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
+    typeChosen: read.types !== undefined,
     // What already matches nothing needs no names to say so.
     namesPending: namesPending && !matchesNothing,
     labelsMail,
@@ -454,21 +461,21 @@ function tagFilters(tags: SearchOperatorTag[]): SearchFiltersState['tags'] {
 }
 
 /**
- * The tag groups `searchOperatorQuery` can't hold, compiled to join the
- * query it compiles (`bothTargetAsts`): each group matched by any of its
- * tags, every group required. Empty when there are none.
+ * The tag groups `searchOperatorQuery` can't hold, as GraphQL filter trees to
+ * join the query it compiles with `bothGraphqlFilterTrees`: each group matched
+ * by any of its tags, every group required. Empty when there are none.
  */
-export function searchOperatorTagAst({
+export function searchOperatorTagFilterTrees({
   matchesNothing,
   moreTagGroups,
-}: SearchOperatorFilters): TargetAstMap {
+}: SearchOperatorFilters): GraphqlFilterTrees {
   if (matchesNothing) return {};
-  let joined: TargetAstMap = {};
+  let joined: GraphqlFilterTrees = {};
   for (const tags of moreTagGroups) {
-    const { propf } = compileToAst(
+    const { propf } = compileGraphqlFilterTrees(
       queryStateFrom({ include: { tagFilters: tags } })
     );
-    if (propf) joined = bothTargetAsts(joined, { propf });
+    if (propf) joined = bothGraphqlFilterTrees(joined, { propf });
   }
   return joined;
 }
@@ -483,6 +490,7 @@ export function searchOperatorQuery({
   state,
   indexes: searched,
   matchesNothing,
+  typeChosen,
   namesPending,
   labelsMail,
   documentTypes,
@@ -499,17 +507,26 @@ export function searchOperatorQuery({
   // One type's compile keeps the feed to it. Several (`in:#` reads channels
   // and calls) are kept to their targets together, or the feed pages through
   // every other kind for rows the view then drops.
+  const several = indexes && (indexes.length > 1 || state.type === 'all');
   const include = {
-    ...(indexes && (indexes.length > 1 || state.type === 'all')
-      ? searchIndexesFilters(indexes)
-      : {}),
+    ...(several ? searchIndexesFilters(indexes) : {}),
     ...query.include,
   };
+  // Calendar events list beside other types only when `type:` names them
+  // (all of them leaves no indexes): a tag alone keeps them out of the feed.
+  const typesCalendar =
+    typeChosen && (indexes === undefined || indexes.includes('calendar'));
+  const exclude = typesCalendar
+    ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
+    : query.exclude;
   // A tag narrows every kind that carries tags, as on the service, while a
   // type's own compile keeps tags to the types whose facets offer them.
   if (state.tags.length) {
     include.tagFilters = state.tags;
     if (state.tagMode === 'all') include.tagFilterMode = 'all';
+    // The feed's calendar leg checks a tag by reading every item's
+    // properties, so a tag keeps calendar events out of the feed.
+    include.calendarEventId = [NIL_UUID];
   }
   if (state.email.inboxIds?.length) include.emailLinkId = state.email.inboxIds;
   if (state.channels.in.length) include.channelId = state.channels.in;
@@ -549,7 +566,7 @@ export function searchOperatorQuery({
       : fileTypes;
   return {
     include,
-    exclude: query.exclude,
+    exclude,
     ...(documentWhere ? { documentWhere } : {}),
   };
 }

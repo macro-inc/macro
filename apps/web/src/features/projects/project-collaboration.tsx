@@ -38,9 +38,9 @@ export function ProjectDiscussion(props: {
   let scrolled: ReturnType<typeof targetRequest> | undefined;
   // The inline conversation highlights the linked message but leaves bringing
   // it into view to its owner, as a document's discussion does: once per link
-  // or re-aim, after the description above it has laid out, waiting at most
-  // ten seconds for it. A reader who scrolls first keeps their place. A
-  // composed sheet scrolls its own thread.
+  // or re-aim, after the description above it has laid out, however long that
+  // takes. A reader who scrolls first keeps their place. A composed sheet
+  // scrolls its own thread.
   createEffect(
     on([targetRequest, scrollReady], ([request, ready]) => {
       if (props.children || !container || !request.id) return;
@@ -55,7 +55,6 @@ export function ProjectDiscussion(props: {
         return;
       }
       const stopWaiting = () => {
-        clearTimeout(timer);
         for (const type of USER_SCROLL_EVENTS)
           window.removeEventListener(type, settleWaiting, true);
       };
@@ -63,7 +62,6 @@ export function ProjectDiscussion(props: {
         settle();
         stopWaiting();
       };
-      const timer = setTimeout(settleWaiting, 10_000);
       for (const type of USER_SCROLL_EVENTS)
         window.addEventListener(type, settleWaiting, {
           capture: true,

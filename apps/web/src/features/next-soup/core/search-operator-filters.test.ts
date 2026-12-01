@@ -1,12 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import type * as FeatureFlags from '@core/constant/featureFlags';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const flags = vi.hoisted(() => ({ calendarSearch: true }));
+
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<typeof FeatureFlags>()),
+  isCalendarSearchUiEnabled: () => flags.calendarSearch,
+}));
+
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
-  bothTargetAsts,
-  compileToAst,
+  bothGraphqlFilterTrees,
+  compileGraphqlFilterTrees,
+  graphqlFiltersFromTrees,
   NIL_UUID,
+  type Query,
   queryStateFrom,
 } from '../filters/filter-store';
+import { getViewPreset } from '../sidebar/soup-filter-presets';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -14,29 +26,36 @@ import {
   searchNameMatchIndexes,
   searchOperatorFilters,
   searchOperatorQuery,
-  searchOperatorTagAst,
+  searchOperatorTagFilterTrees,
   searchResultIndexes,
   searchServiceText,
   withSearchOperatorQuery,
 } from './search-operator-filters';
 import {
   readSearchOperators,
+  SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   searchQueryParts,
   splitSearchTerms,
 } from './search-operators';
 import { searchIndexesFilters } from './search-query';
 
-/** Whether an item holding the tag options `held` meets a tag filter AST. */
-function holdsTags(ast: unknown, held: string[]): boolean {
-  const node = ast as {
-    '&'?: unknown[];
-    '|'?: unknown[];
-    l?: { v: { so: string } };
+type Pair = { left: unknown; right: unknown };
+
+/** Whether an item holding the tag options `held` meets a tag filter tree. */
+function holdsTags(tree: unknown, held: string[]): boolean {
+  const node = tree as {
+    and?: Pair;
+    or?: Pair;
+    literal?: { value: { selectOption: string } };
   };
-  if (node['&']) return node['&'].every((child) => holdsTags(child, held));
-  if (node['|']) return node['|'].some((child) => holdsTags(child, held));
-  return node.l !== undefined && held.includes(node.l.v.so);
+  if (node.and)
+    return holdsTags(node.and.left, held) && holdsTags(node.and.right, held);
+  if (node.or)
+    return holdsTags(node.or.left, held) || holdsTags(node.or.right, held);
+  return (
+    node.literal !== undefined && held.includes(node.literal.value.selectOption)
+  );
 }
 
 const LOOKUP: SearchOperatorLookup = {
@@ -60,11 +79,96 @@ const compile = (query: string, bindings: SearchOperatorBinding[] = []) =>
     LOOKUP
   );
 
+/** The feed request a query's filters compile to. */
+const feedOf = (query: Query) =>
+  compileGraphqlFilterTrees(queryStateFrom(query));
+
+/** The Search view's own filters, as its preset sets them. */
+const searchPreset = () =>
+  queryStateFrom(getViewPreset('search')?.filters ?? {});
+
+/** Whether a target's tree holds the NIL id outside a `not`, which shuts it;
+ * an excluded NIL id leaves the target open. */
+const pinned = (tree: unknown, negated = false): boolean => {
+  if (!tree || typeof tree !== 'object') return false;
+  const node = tree as { op?: string; operand?: unknown; expr?: unknown };
+  if (node.op === 'not') return pinned(node.operand, !negated);
+  if (node.op === 'leaf')
+    return !negated && JSON.stringify(node.expr).includes(NIL_UUID);
+  return Object.values(node).some((child) => pinned(child, negated));
+};
+
 describe('searchOperatorQuery', () => {
+  afterEach(() => {
+    flags.calendarSearch = true;
+  });
+
+  it('lists calendar events for type:calendar alone, and only them', () => {
+    const feed = feedOf(searchOperatorQuery(compile('type:calendar')));
+    expect(pinned(feed.calf)).toBe(false);
+    for (const target of ['df', 'ef', 'cf', 'pf', 'chanf', 'callf'] as const)
+      expect(pinned(feed[target])).toBe(true);
+
+    // Beside another type, both stay open and the rest stay shut.
+    const both = feedOf(
+      searchOperatorQuery(compile('type:calendar OR type:task'))
+    );
+    expect(pinned(both.calf)).toBe(false);
+    expect(pinned(both.df)).toBe(false);
+    expect(pinned(both.chanf)).toBe(true);
+
+    // Naming every type names calendar too.
+    const every = feedOf(
+      searchOperatorQuery(
+        compile(
+          SEARCH_OPERATOR_TYPES.map((type) => `type:${type}`).join(' OR ')
+        )
+      )
+    );
+    expect(pinned(every.calf)).toBe(false);
+
+    // The Search view's own filters give way.
+    const view = compileGraphqlFilterTrees(
+      withSearchOperatorQuery(
+        searchPreset(),
+        searchOperatorQuery(compile('type:calendar'))
+      )
+    );
+    expect(pinned(view.calf)).toBe(false);
+  });
+
+  it('keeps calendar events out unless type: names them, and beside a tag', () => {
+    for (const query of [
+      'type:task',
+      'tag:finance',
+      'type:task OR type:doc',
+      'type:calendar tag:finance',
+      'type:calendar OR type:task tag:finance',
+    ])
+      expect(pinned(feedOf(searchOperatorQuery(compile(query))).calf)).toBe(
+        true
+      );
+  });
+
+  it('leaves calendar events out while calendar search is off', () => {
+    flags.calendarSearch = false;
+    for (const query of ['type:calendar', 'type:calendar OR type:task']) {
+      const operators = searchOperatorQuery(compile(query));
+      expect(pinned(feedOf(operators).calf)).toBe(true);
+      expect(
+        pinned(
+          compileGraphqlFilterTrees(
+            withSearchOperatorQuery(searchPreset(), operators)
+          ).calf
+        )
+      ).toBe(true);
+    }
+  });
+
   it('keeps the feed to the types the operators leave, as one type does', () => {
     // `in:#` alone reads channels and calls: the feed is asked for those
     // only, so the channel lists rather than a page of other kinds.
-    const targets = compileToAst(
+    const targets = compileGraphqlFilterTrees(
       queryStateFrom(searchOperatorQuery(compile('in:#launch')))
     );
     const open = (target: keyof typeof targets) =>
@@ -75,7 +179,7 @@ describe('searchOperatorQuery', () => {
       expect(open(target)).toBe(false);
 
     // Tasks and docs share their target, which stays open.
-    const work = compileToAst(
+    const work = compileGraphqlFilterTrees(
       queryStateFrom(searchOperatorQuery(compile('type:task OR type:doc')))
     );
     expect(JSON.stringify(work.df ?? {})).not.toContain(NIL_UUID);
@@ -136,18 +240,20 @@ describe('searchOperatorFilters', () => {
       'legal-1',
     ]);
 
-    const feed = bothTargetAsts(
-      compileToAst(queryStateFrom(searchOperatorQuery(grouped))),
-      searchOperatorTagAst(grouped)
+    const feed = graphqlFiltersFromTrees(
+      bothGraphqlFilterTrees(
+        compileGraphqlFilterTrees(queryStateFrom(searchOperatorQuery(grouped))),
+        searchOperatorTagFilterTrees(grouped)
+      )
     );
-    const listed = (held: string[]) => holdsTags(feed.propf, held);
+    const listed = (held: string[]) => holdsTags(feed.propertiesFilter, held);
     expect(listed(['finance-1', 'q3-1'])).toBe(true);
     expect(listed(['legal-1', 'q3-1'])).toBe(true);
     expect(listed(['q3-1'])).toBe(false);
     expect(listed(['finance-1', 'legal-1'])).toBe(false);
 
     const oneList = compile('tag:finance tag:legal');
-    expect(searchOperatorTagAst(oneList)).toEqual({});
+    expect(searchOperatorTagFilterTrees(oneList)).toEqual({});
   });
 
   it('keeps every condition, whichever types are left', () => {
@@ -668,5 +774,29 @@ describe('searchFiltersOperatorText', () => {
       NAMES
     );
     expect(channels.text).toBe('type:channel');
+  });
+});
+
+describe('searchOperatorTagFilterTrees', () => {
+  it.each([
+    'tag:finance OR tag:legal tag:q3',
+    'tag:finance tag:legal',
+    'tag:finance OR tag:legal tag:q3 OR tag:legal tag:finance',
+    'type:task tag:q3 OR tag:finance tag:legal',
+    'tag:travel tag:q3',
+  ])('joins the tag groups of %s to their recorded filters', (text) => {
+    // The JSON is pinned: live lists key on it.
+    const operators = compile(text);
+    const query = queryStateFrom(searchOperatorQuery(operators));
+    expect(
+      JSON.stringify(
+        graphqlFiltersFromTrees(
+          bothGraphqlFilterTrees(
+            compileGraphqlFilterTrees(query),
+            searchOperatorTagFilterTrees(operators)
+          )
+        )
+      )
+    ).toMatchSnapshot();
   });
 });

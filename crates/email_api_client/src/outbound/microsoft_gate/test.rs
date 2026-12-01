@@ -307,3 +307,78 @@ async fn an_import_request_defers_once_its_wait_runs_out() {
     assert_eq!(waiting, 0, "a request that stops waiting leaves its place");
     cleanup(&live, mailbox).await;
 }
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn a_queued_live_request_waits_for_room_in_its_own_line() {
+    let (live, mailbox) = fixture().await;
+    let queued = RedisMicrosoftRequestGate::new(live.connection.clone(), RequestBudget::LiveQueued);
+    let first = live.acquire(mailbox).await.unwrap();
+    let second = live.acquire(mailbox).await.unwrap();
+    live.acquire(mailbox).await.unwrap();
+    assert_eq!(
+        refusal(live.acquire(mailbox).await),
+        (GateLimit::Concurrency, Duration::from_secs(1)),
+        "a plain live request is still refused at once"
+    );
+
+    let mut waiting = tokio::spawn({
+        let queued = queued.clone();
+        async move { queued.acquire(mailbox).await }
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "a full mailbox holds the queued request instead of refusing it"
+    );
+    let places: u32 = redis::cmd("ZCARD")
+        .arg(&keys(mailbox)[5])
+        .query_async(&mut live.connection.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        places, 1,
+        "the request waits in its own line, not the import's"
+    );
+    live.finish(mailbox, first, None).await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "the last slot is left to live work"
+    );
+    live.finish(mailbox, second, None).await;
+    let admitted = tokio::time::timeout(Duration::from_secs(5), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(admitted.is_ok());
+    cleanup(&live, mailbox).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn queued_live_requests_leave_the_last_slot_to_live_work() {
+    let (live, mailbox) = fixture().await;
+    let queued = RedisMicrosoftRequestGate::new(live.connection.clone(), RequestBudget::LiveQueued);
+    queued.acquire(mailbox).await.unwrap();
+    queued.acquire(mailbox).await.unwrap();
+
+    let mut waiting = tokio::spawn({
+        let queued = queued.clone();
+        async move { queued.acquire(mailbox).await }
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "a third queued request waits"
+    );
+    assert!(
+        live.acquire(mailbox).await.is_ok(),
+        "a plain live request still finds the slot the queued ones leave"
+    );
+    waiting.abort();
+    cleanup(&live, mailbox).await;
+}

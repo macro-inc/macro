@@ -17,5 +17,6 @@ export const ImportSource = {
   notion: 'notion',
   slack: 'slack',
   hubspot: 'hubspot',
+  asana: 'asana',
   clickup: 'clickup',
 } as const;

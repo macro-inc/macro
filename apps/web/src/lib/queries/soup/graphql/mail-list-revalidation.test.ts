@@ -19,8 +19,9 @@ function thread(attachments: unknown[]): SoupPatch {
   } as unknown as SoupPatch;
 }
 
+/** A mounted list whose email filter reads `tree`. */
 function registerList(
-  ef: unknown,
+  tree: unknown,
   options: { cacheMaintained?: () => boolean } = {}
 ) {
   const refresh = vi.fn(async () => {});
@@ -28,25 +29,25 @@ function registerList(
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh,
-      body: () => ({ ef }),
+      input: () => ({ initial: { filters: { emailFilter: { tree } } } }),
       ...options,
     })
   );
   return refresh;
 }
 
-const PDFS = {
-  '&': [{ l: { Importance: true } }, { l: { Attachment: 'pdf' } }],
-};
+const important = { literal: { importance: true } };
+const attachment = (kind: string) => ({ literal: { attachment: kind } });
+const PDFS = { and: { left: important, right: attachment('pdf') } };
 
 describe('revalidateMailAttachmentListsForSoupUpdates', () => {
   it('refreshes lists filtered by attachment kind when a thread with attachments arrives', async () => {
     const pdfs = registerList(PDFS);
     const either = registerList({
-      '|': [{ l: { Attachment: 'pdf' } }, { l: { Attachment: 'document' } }],
+      or: { left: attachment('pdf'), right: attachment('document') },
     });
-    const unfiltered = registerList({ l: { Importance: true } });
-    const negated = registerList({ '!': { l: { Attachment: 'image' } } });
+    const unfiltered = registerList(important);
+    const negated = registerList({ not: attachment('image') });
 
     await revalidateMailAttachmentListsForSoupUpdates(
       [thread([{ mimeType: 'application/pdf' }])],
@@ -107,16 +108,16 @@ describe('revalidateMailFolderLists', () => {
       registerActiveGraphqlSoupQuery({
         isEnabled: () => true,
         refresh,
-        body: () => ({ emailView }),
+        input: () => ({ initial: { emailView } }),
       })
     );
     return refresh;
   }
 
   it('reads Spam and Trash again and leaves other mail lists alone', async () => {
-    const spam = registerView('spam');
-    const trash = registerView('trash');
-    const all = registerView('all');
+    const spam = registerView('SPAM');
+    const trash = registerView('TRASH');
+    const all = registerView('ALL');
 
     await revalidateMailFolderLists();
 

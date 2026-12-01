@@ -6351,6 +6351,8 @@
           "hubspot_company",
           "hubspot_contact",
           "hubspot_deal",
+          "asana_task",
+          "asana_project",
           "clickup_workspace",
           "clickup_space",
           "clickup_folder",
@@ -6454,7 +6456,15 @@
       "ImportSource": {
         "type": "string",
         "description": "External systems items can be imported from.",
-        "enum": ["linear", "jira", "notion", "slack", "hubspot", "clickup"]
+        "enum": [
+          "linear",
+          "jira",
+          "notion",
+          "slack",
+          "hubspot",
+          "asana",
+          "clickup"
+        ]
       },
       "ImportState": {
         "type": "object",

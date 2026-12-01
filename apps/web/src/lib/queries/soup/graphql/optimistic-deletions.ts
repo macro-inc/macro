@@ -23,7 +23,7 @@ import {
   queryAccountSession,
 } from '../../auth/account-scope';
 import { queryClient } from '../../client';
-import type { SoupAstItemsData } from '../items';
+import type { SoupItemsData } from '../items';
 import { soupEntityKey } from './entity-input';
 import { graphqlSoupKeys } from './keys';
 
@@ -332,10 +332,10 @@ export function withoutPendingSoupEntities<T extends { id: string }>(
 
 /** Apply typed deletions after reconciliation; ID-only selectors remain available for Done. */
 export function withoutPendingGraphqlSoupDeletes(
-  data: SoupAstItemsData | undefined,
+  data: SoupItemsData | undefined,
   deletedKeys: ReadonlySet<string>,
   identity: 'entity' | 'id' = 'entity'
-): SoupAstItemsData | undefined {
+): SoupItemsData | undefined {
   const keyOf =
     identity === 'entity'
       ? soupEntityKey

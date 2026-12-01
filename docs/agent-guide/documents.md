@@ -2588,7 +2588,7 @@ kill switch removes contact results and disables their search while leaving
 companies and Macro users available; existing contact mentions still work.
 Override locally with `VITE_DISABLE_CRM_CONTACT_SEARCH=true`. Results include cached companies even if they are
 absent from the first 500 companies of the company suggestion feed, a GraphQL
-Soup page (`QUICK_ACCESS_CRM_COMPANIES_ARGS`); that page remains a fallback. Cache
+Soup page (`QUICK_ACCESS_CRM_COMPANIES_INPUT`); that page remains a fallback. Cache
 search covers synchronized companies, not the entire CRM.
 
 To verify, search for a cached company absent from that GraphQL page, select it, and
@@ -2925,9 +2925,10 @@ another Home item with its caches cold. The first click should reach the comment
 even when its messages arrive before the editor or loading content interrupts
 the initial scroll. Repeat the click after scrolling away. Wheel, touch,
 keyboard input, or dragging the scrollbar during navigation should take control
-immediately; later background refreshes must not pull the reader back. If the
-editor never becomes ready, its pending comment jump expires after ten seconds;
-subsequent recovery must not revive it without a new navigation.
+immediately; later background refreshes must not pull the reader back. A
+comment jump waits for the editor and its messages however long they take: if
+the reader has not scrolled, typed or pressed meanwhile, the page still lands on
+the comment when it renders.
 
 A document row keeps pointing at its newest comment notification until that
 notification is done, so on desktop the row opens the document at that comment.

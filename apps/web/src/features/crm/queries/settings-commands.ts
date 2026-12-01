@@ -7,7 +7,7 @@ import type { PatchTeamCrmSettingsResponse } from '@service-auth/generated/schem
 import { invalidateCachedCrmContacts } from '@service-storage/crm-contacts';
 import { useMutation } from '@tanstack/solid-query';
 import type { CrmQueryDependencies } from './dependencies';
-import { listCanIncludeCrm } from './list-refresh';
+import { inputCanIncludeCrm } from './list-refresh';
 export function usePatchTeamCrmSettingsMutation(
   deps: CrmQueryDependencies & {
     patch: typeof patchTeamCrmSettings;
@@ -24,7 +24,7 @@ export function usePatchTeamCrmSettingsMutation(
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
           // Enabling or disabling CRM changes every CRM list, and the cache
           // dropped its contacts.
-          refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrm }),
+          refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrm }),
         ]);
         deps.invalidateTeams();
         deps.feedback.success(data.enabled ? 'CRM enabled' : 'CRM disabled');
