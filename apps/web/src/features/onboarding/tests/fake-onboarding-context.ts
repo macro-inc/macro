@@ -373,7 +373,10 @@ export function createFakeOnboarding(
       call('joinDomainTeam');
       fail('joinTeam');
       update((draft) => {
-        if (draft.domainTeam) draft.teams = [{ name: draft.domainTeam.name }];
+        if (draft.domainTeam)
+          draft.teams = [
+            { name: draft.domainTeam.name, ownerId: FAKE_INVITER_ID },
+          ];
         draft.domainTeam = null;
       });
     },

@@ -336,9 +336,10 @@ export function createAppOnboardingContext(): OnboardingContext {
       await onboardingTeams().replace();
     },
     joinDomainTeam: () =>
-      Telemetry.span('onboarding.join_domain_team', () =>
-        joinDomainTeam.mutateAsync()
-      ),
+      Telemetry.span('onboarding.join_domain_team', async () => {
+        await joinDomainTeam.mutateAsync();
+        await onboardingTeams().replace();
+      }),
     copyTeamInviteLink: async () => {
       const url = linkUrl(teamInviteLinkToken());
       // Start the write inside the click; Safari drops it after an await.
