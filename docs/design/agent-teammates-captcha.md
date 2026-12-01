@@ -11,6 +11,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
   │  checks the tab first: no check / unsupported → answers at once, nothing else runs
   │  takes the browser lease (the owner's take-over beats it)
   │  starts a solver run ─ relay /brain/captcha/runs ─ harness → runId (6 min, 16 calls, 2 solves)
+  │  tells whoever waits on the running task it is working through a human check
   └─ one bounded `opencode run`, its only tools the captcha MCP server; every call below sends
      `x-macro-solver-run: <runId>`
        model: Kimi K3 ─ relay /brain/fireworks/v1/chat/completions ─ harness ─ Fireworks
@@ -18,8 +19,15 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
                       ─ relay /brain/captcha/solve ─ harness ─ CapSolver createTask / getTaskResult
                       ─ token into the widget's field, its callback run (`data-callback`, or for a
                         widget rendered from script the one in `___grecaptcha_cfg`), the page looked at again
-  ← observed outcome + `next` (+ the owner's screen link when it's theirs to do)
+  │  ends the run ─ relay /brain/captcha/runs/<runId>/end {observed} ─ harness keeps it on the run
+  ← observed outcome + `next` (+ the owner's screen link when it's theirs to do),
+    after telling whoever waits on the task how it went
 ```
+
+- **Never silent.** The solver run blocks for minutes, so once the harness has started it,
+  `solveCaptcha` itself posts a line to the running task's conversation and one with how it went
+  after. They go through the task's report path as milestones that skip its ten-minute rule but
+  never repeat the last line posted; a refused start says nothing.
 
 - **Keys stay in the harness.** `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are only in the harness
   service's config. The agent's computer holds its own Macro key, and only its relay process has
@@ -33,7 +41,12 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
   not evidence, since the solver runs it itself. `injected` means the token is in the form (and the
   callback ran) but the challenge is still shown, so the agent submits it. Of two attempts in a
   run, the better outcome is the one reported. The result comes from the MCP server's record of what it
-  did, never from the model's words.
+  did, never from the model's words. Ending the run sends that outcome's kind (and, for `solved`,
+  its evidence) as `{"observed": {"outcome", "evidence"?}}`; the harness keeps it on the run row
+  (`agent_captcha_runs.observed_outcome` / `observed_evidence`) and on its `captcha_gateway.end_run`
+  span, so a solve CapSolver answered `solved` whose page stayed challenged shows up as `injected`
+  or `stillChallenged` there. A kind the harness can't read (a newer agent's) still ends the
+  run, kept as `unknown` with the kind as its evidence. A failed end only delays the next run.
 - **The owner as fallback.** A Cloudflare interstitial, hCaptcha, DataDome, AWS WAF, GeeTest,
   Arkose, PerimeterX and image puzzles come back `unsupported`. Those and every failure tell the
   agent to stop, not retry, and tell its owner that a person has to complete the check in its browser: **Take over** its screen

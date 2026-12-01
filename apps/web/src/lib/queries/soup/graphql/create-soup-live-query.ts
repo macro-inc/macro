@@ -71,6 +71,7 @@ import {
   requestPolicyFor,
 } from './by-id-read';
 import { soupCacheTelemetry } from './cache-activity-telemetry';
+import { CHANNEL_LIST_LIVE_ROW, type ChannelListRow } from './channel-list-row';
 import { createByIdRead } from './create-by-id-read';
 import { createPredicateQuery } from './create-predicate-query';
 import type { SoupEntityRef } from './entity-input';
@@ -93,9 +94,13 @@ import {
   soupReconciliationBaseline,
   unreconciledServerRecords,
 } from './reconciliation';
+import { serverSnapshot, shareServerRows } from './server-snapshot';
 
 /** A Soup query declaration. The source owns page cursors and cache baselines. */
 export type SoupLiveQueryInput = Omit<SoupInitialInput, 'expand'>;
+
+/** A record a Soup live query shows: selected, or a shaped channel-list row. */
+export type SoupLiveRecord = GraphqlSoupItem | ChannelListRow;
 
 export type SoupProjection = 'channel-list' | 'preview' | 'mail-folder';
 
@@ -121,6 +126,11 @@ export type SoupLiveQueryOptions = {
    * mounted within it reads the cached page and does not fetch it again.
    */
   staleTime?: number;
+  /**
+   * Read a later page again from the cursor the page before it now ends at,
+   * once a read moves that page's last row (`repairContinuations`).
+   */
+  repairContinuations?: boolean;
   /** Runs as a write without the cache reads this list again, for state
    * that read replaces. */
   beforeNetworkRevalidation?: () => void;
@@ -343,7 +353,7 @@ export function createSoupLiveQuery(
     baselineKeys: ReadonlySet<string>;
     displayedKeys: ReadonlySet<string>;
     withoutEmail: boolean;
-    records: GraphqlSoupItem[];
+    records: SoupLiveRecord[];
     mail?: {
       nextCursor: string | null;
       revision: CacheRevision;
@@ -582,10 +592,13 @@ export function createSoupLiveQuery(
     const soupPages = pages.filter(hasSoupPage);
     return {
       pageParams,
-      // Accessors keep raw payloads outside deep store reconciliation. Rows from
-      // live urql pages retain their field subscriptions; baselines are snapshots.
+      // Read when called, not here: the observer caches this selection by page,
+      // and a page keeps its object through in-place updates. Snapshots are
+      // immutable and keep each unchanged row's object across results.
       records: () =>
-        soupPages.flatMap<GraphqlSoupItem>((page) => page.user.soup.items),
+        soupPages.flatMap<GraphqlSoupItem>(
+          (page) => serverSnapshot(page).user.soup.items
+        ),
       baseline: () =>
         soupPages.flatMap<GraphqlSoupItem>(
           (page) => querySnapshot(page).user.soup.items
@@ -679,6 +692,7 @@ export function createSoupLiveQuery(
         answeredFresh()
       ),
       keepPreviousData: queryOptions.keepPreviousData ?? false,
+      repairContinuations: queryOptions.repairContinuations ?? false,
       onResult: (result, page) => {
         byId.settlePage(chain, result, page.pageIndex, page.pageParam);
         const metadata = normalizedCacheResultMetadata(result);
@@ -887,6 +901,10 @@ export function createSoupLiveQuery(
       select: queryOptions.projection
         ? projectionSelections[queryOptions.projection]
         : soupItemSelection,
+      row:
+        queryOptions.projection === 'channel-list'
+          ? CHANNEL_LIST_LIVE_ROW
+          : undefined,
       source: {
         filters: withoutEmail
           ? {
@@ -901,7 +919,7 @@ export function createSoupLiveQuery(
       },
     };
   });
-  const live = createPredicateQuery<GraphqlSoupItem>({
+  const live = createPredicateQuery<SoupLiveRecord>({
     host: getGraphqlSoupCacheHost,
     query: () => {
       const definition = localSource();
@@ -915,6 +933,7 @@ export function createSoupLiveQuery(
       return {
         source: { ...definition.source, baseline: definition.source.baseline },
         select: definition.select,
+        ...(definition.row ? { row: definition.row } : {}),
       };
     },
   });
@@ -958,14 +977,21 @@ export function createSoupLiveQuery(
     );
   };
   const fetchedRecords = () =>
-    replacedDirectPages() ? undefined : query.data?.records();
+    replacedDirectPages() ? undefined : fetchedRows();
   const liveRecords = createMemo(
     () => liveMaterialized()?.records ?? [],
     undefined,
     { equals: arrayEquals }
   );
+  // A patched row is a new record object: keep the set while its keys hold.
   const maintainedDisplayedKeys = createMemo(
-    () => new Set(liveRecords().map(soupItemKey))
+    () => new Set(liveRecords().map(soupItemKey)),
+    undefined,
+    {
+      equals: (previous, next) =>
+        previous.size === next.size &&
+        [...next].every((key) => previous.has(key)),
+    }
   );
   maintainedProjection = createMemo<LocalProjection | undefined>((previous) => {
     const snapshot = live.data();
@@ -1295,9 +1321,9 @@ export function createSoupLiveQuery(
   const networkIsAuthoritative = (): boolean =>
     !displayLocalProjection()?.mail?.optimistic &&
     (hasUnpersistedPages(firstPageInput()) ||
-      // Once the maintained view has caught up, keep its row stores visible.
-      // Switching from network objects on the first edit would strand readers
-      // holding the original row and replace identities during the interaction.
+      // Once the maintained view has caught up, keep its rows visible: switching
+      // back to network rows on the first edit would replace every row's object
+      // during the interaction.
       ((!maintainedQueryAvailable() ||
         live.data()?.revision !== currentCacheRevision()) &&
         !offline() &&
@@ -1306,11 +1332,16 @@ export function createSoupLiveQuery(
         networkAuthorityRevision() !== undefined &&
         networkAuthorityRevision() === currentCacheRevision()));
 
+  // Server rows as immutable values, each keeping its object while unchanged.
+  const fetchedRows = createMemo((previous: GraphqlSoupItem[] | undefined) => {
+    const records = query.data?.records();
+    return records && shareServerRows(records, previous);
+  });
   // An overlay covers only the server rows that existed when it was evaluated.
   // New server pages must render immediately, even if the next evaluation stalls
   // or fails. Preserve covered decisions and local additions, then append new
   // rows in server-page order until a successful reconciliation orders the union.
-  const displayData = createMemo((): GraphqlSoupItem[] | undefined => {
+  const displayData = createMemo((): SoupLiveRecord[] | undefined => {
     const local = displayLocalProjection();
     if (networkIsAuthoritative()) {
       const fetched = fetchedRecords();
@@ -1386,7 +1417,7 @@ export function createSoupLiveQuery(
             catchUp.generation === pagingGeneration &&
             query.hasNextPage &&
             !offline() &&
-            (query.data?.records().length ?? 0) < catchUp.rows
+            (fetchedRows()?.length ?? 0) < catchUp.rows
           ) {
             const pages = query.data?.pageParams.length ?? 0;
             inStepPageIndex = pages;
@@ -1444,6 +1475,12 @@ export function createSoupLiveQuery(
     return local.records.length === 0 && !offline() && !options().networkPaused;
   };
   usePending('soup.network', isLoading);
+  // One overlaid row per record and pending appearance, so an update keeps the
+  // object of every row it left alone.
+  const appearanceRows = new WeakMap<
+    object,
+    { appearance: string; row: SoupLiveRecord }
+  >();
   return {
     cacheMaintained,
     /** The first page input and projection this list reads now. */
@@ -1480,14 +1517,20 @@ export function createSoupLiveQuery(
             const appearance =
               type &&
               pendingAppearance(type, record.id, Boolean(activeQueryError()));
-            return appearance ? { ...record, appearance } : record;
+            if (!appearance) return record;
+            const key = JSON.stringify(appearance);
+            const cached = appearanceRows.get(record);
+            if (cached?.appearance === key) return cached.row;
+            const row = { ...record, appearance };
+            appearanceRows.set(record, { appearance: key, row });
+            return row;
           }),
           pendingDeleteKeys(),
           soupItemKey
         )
       );
     }),
-    fetchedRecords: () => query.data?.records() ?? [],
+    fetchedRecords: () => fetchedRows() ?? [],
     fetchedStamps: (): ReadonlyMap<string, SoupItemStampFieldsFragment> =>
       query.data?.stamps() ?? NO_STAMPS,
     cachedMail,
@@ -1572,7 +1615,10 @@ export function createSoupLiveQuery(
         const selected = await readSoupPage(host, {
           page: result,
           select: mailItemSelection,
-          baseline: reconcile ? definition.records : local.records,
+          // A Mail view reads selected records; only channel lists shape rows.
+          baseline: reconcile
+            ? definition.records
+            : (local.records as GraphqlSoupItem[]),
           keys,
           mailView,
         });

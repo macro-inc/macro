@@ -64,6 +64,9 @@ export type SoupAstItemsQueryArgs = {
 
 export type SoupApiItemFilter = (item: SoupApiItem) => boolean;
 
+/** A Soup view's membership test for a mapped row, on GraphQL views. */
+export type SoupEntityFilter = (entity: EntityData) => boolean;
+
 export interface SoupItemsQueryOptions {
   networkPaused?: boolean;
   keepPreviousData?: boolean;
@@ -75,6 +78,11 @@ export interface SoupItemsQueryOptions {
   graphqlCacheFirstEntities?: readonly SoupEntityRef[];
   /** Seed mixed lists from indexed non-email members; keep the full server query. */
   graphqlLocalReconciliation?: 'without-email';
+  /**
+   * Read a later page again when the page before it no longer ends where its
+   * cursor starts, so rows pushed across a page boundary stay listed.
+   */
+  graphqlRepairContinuations?: boolean;
   meta?: {
     /** Keep view-specific REST previews out of the shared entity normalizer. */
     normalize?: boolean;
@@ -128,8 +136,13 @@ export type SoupAstItemsData = {
   /** Descending page coverage, independent of optimistic/local row membership. */
   oldestFetchedTimestamp?: number;
   groups: GroupMeta[] | undefined;
-  /** Raw API item pool. Only present when query is grouped. */
+  /** Raw REST item pool. Only present when a REST query is grouped. */
   itemsById?: SoupAstItemsGroupedPage['items'];
+  /**
+   * Every displayable GraphQL row's entity by row id (listed or not), for
+   * grouped views and cached Mail: the GraphQL counterpart of `itemsById`.
+   */
+  entitiesById?: Record<string, EntityData>;
 };
 
 type RestSoupAstItemsMeta = SoupItemsQueryOptions['meta'];
@@ -427,6 +440,7 @@ export function useSoupAstItemsQuery(
       localReconciliation: options?.().graphqlLocalReconciliation,
       showSupportedForeignEntities: options?.().showSupportedForeignEntities,
       staleTime: graphqlStaleTime(options?.().staleTime),
+      repairContinuations: options?.().graphqlRepairContinuations,
       insertFilter: insertFilter(),
       // As the registry refresh below does: a read of the flat list replaces
       // pages the caller loaded beside it.

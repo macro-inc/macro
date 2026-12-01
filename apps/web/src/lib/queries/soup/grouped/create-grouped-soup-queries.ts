@@ -12,8 +12,10 @@ import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
 import type {
   SoupApiItemFilter,
   SoupAstBody,
+  SoupAstItemsData,
   SoupAstItemsGroupedPage,
   SoupAstItemsQueryTransport,
+  SoupEntityFilter,
   SoupParams,
 } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
@@ -41,12 +43,15 @@ import { createGraphqlGroupedSoupQueries } from './graphql/create-graphql-groupe
 
 type InitialGroupPage = {
   cachedMail?: boolean;
-  items: SoupAstItemsGroupedPage['items'];
+  /** REST rows, by id. */
+  items?: SoupAstItemsGroupedPage['items'];
+  /** GraphQL rows, already mapped by the parent projection. */
+  entitiesById?: SoupAstItemsData['entitiesById'];
   groups: GroupMeta[];
 };
 
 export type GroupQueryPage = {
-  items: InitialGroupPage['items'];
+  items: SoupAstItemsGroupedPage['items'];
   group: GroupMeta;
 };
 
@@ -73,6 +78,8 @@ export type CreateGroupedSoupQueriesArgs = {
       /** Gates optimistic cache inserts only — fetched rows never run through it. */
       insertFilter?: SoupApiItemFilter;
     };
+    /** The view filter for GraphQL group readers, which hold entities. */
+    entityFilter?: SoupEntityFilter;
   }>;
 };
 
@@ -177,10 +184,10 @@ export function createGroupedSoupQueries(args: CreateGroupedSoupQueriesArgs) {
   };
 
   const makeInitialPage = (
-    initialGroupedPage: InitialGroupPage,
+    initialGroupedPage: { items: GroupQueryPage['items'] },
     group: GroupMeta
   ): GroupQueryPage => {
-    const groupItems: InitialGroupPage['items'] = {};
+    const groupItems: GroupQueryPage['items'] = {};
     for (const id of group.itemIds) {
       const item = initialGroupedPage.items[id];
       if (item) groupItems[id] = item;
@@ -190,11 +197,13 @@ export function createGroupedSoupQueries(args: CreateGroupedSoupQueriesArgs) {
 
   const configs = createMemo(() => {
     const field = args.groupByField();
-    const initialGroupedPage = args.initialPage();
+    const initialPage = args.initialPage();
+    const items = initialPage?.items;
 
-    if (usesGraphql() || !field || !initialGroupedPage) {
+    if (usesGraphql() || !field || !initialPage || !items) {
       return [];
     }
+    const initialGroupedPage = { ...initialPage, items };
 
     const options = args.queryOptions();
     const soupParams = args.soupParams();
@@ -245,7 +254,7 @@ export function createGroupedSoupQueries(args: CreateGroupedSoupQueriesArgs) {
     groupedPaging: args.groupedPaging,
     initialPage: args.initialPage,
     enabled: () => usesGraphql() && args.queryOptions().enabled === true,
-    itemFilter: () => args.queryOptions().meta?.itemFilter,
+    entityFilter: () => args.queryOptions().entityFilter,
   });
 
   const [groupDataVersion, setGroupDataVersion] = createSignal(0);
@@ -280,11 +289,12 @@ export function createGroupedSoupQueries(args: CreateGroupedSoupQueriesArgs) {
 
   const resetRestToInitialPage = (initialGroupedPage = args.initialPage()) => {
     const field = args.groupByField();
-    if (!field || !initialGroupedPage) return;
+    const items = initialGroupedPage?.items;
+    if (!field || !initialGroupedPage || !items) return;
 
     batch(() => {
       for (const group of initialGroupedPage.groups) {
-        const initialPage = makeInitialPage(initialGroupedPage, group);
+        const initialPage = makeInitialPage({ items }, group);
         const queryKey = soupKeys.groupedGroup({
           params: args.soupParams(),
           body: args.soupBody(),

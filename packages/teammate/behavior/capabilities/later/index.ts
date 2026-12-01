@@ -47,6 +47,8 @@ export type LaterContext = {
   readonly jobs: JobStore;
   readonly post: Post;
   readonly clock: Clock;
+  /** The running agent's boot id, from its boot record; undefined when there is none to read. */
+  readonly agentBoot: () => Promise<string | undefined>;
 };
 
 /** The span of a job's hand-over; the run that does it is `agent.task`, its child. */
@@ -238,7 +240,9 @@ const report = async (
   taskId: string,
   kind: Report['kind'],
   text: string,
-  outcome?: 'done' | 'failed'
+  outcome?: 'done' | 'failed',
+  /** Posted even inside the ten minutes since the last update: a line said by code around a long step. */
+  always = false
 ): Promise<{ readonly delivery: Delivery['status'] }> => {
   const line = text.trim();
   if (line === '') throw new Error('text: empty');
@@ -270,7 +274,14 @@ const report = async (
                 Temporal.Instant.from(since)
               ) > 0
           );
-    decided.post = shouldPost(kind, line, earlier, clock.now());
+    // A line said by code skips the ten-minute rule, but never repeats the
+    // last line posted word for word (a solve retried in a loop, say).
+    const lastPosted = earlier
+      .filter(({ delivery }) => delivery.status === 'posted')
+      .at(-1);
+    decided.post = always
+      ? !(lastPosted?.kind === kind && lastPosted.text === line)
+      : shouldPost(kind, line, earlier, clock.now());
     return reported(
       digest,
       {
@@ -331,6 +342,31 @@ export const finishTask = (
   }
 ): Promise<{ readonly delivery: Delivery['status'] }> =>
   report(context, taskId, 'final', text, outcome);
+
+/**
+ * Tells whoever waits on the task under way a line from a function it called,
+ * not from the run's own words: a long step (a CAPTCHA solve) says when it
+ * starts and how it went, so the wait is never silent. It is a milestone that
+ * skips the ten-minute rule (the rule is for the run's own updates), though
+ * never a repeat of the last line posted. One task runs at a time, so the
+ * running agent's one is the caller's; with none (a shell), there is nobody to
+ * tell and `delivery` is "none".
+ */
+export const tellRunningTask = async (
+  context: Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'>,
+  text: string
+): Promise<{ readonly delivery: Delivery['status'] }> => {
+  const bootId = await context.agentBoot();
+  if (bootId === undefined) return { delivery: 'none' };
+  const { digests } = await context.jobs.list();
+  // A run of an earlier boot was cut off by a restart, though it stays on
+  // record as running until this boot settles it: it is nobody's now.
+  const running = digests.find(
+    (digest) => digest.status === 'running' && digest.run?.bootId === bootId
+  );
+  if (running === undefined) return { delivery: 'none' };
+  return report(context, running.id, 'milestone', text, undefined, true);
+};
 
 /**
  * Resumes a blocked task you name with a person's answer. Use it when more

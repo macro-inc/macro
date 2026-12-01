@@ -57,6 +57,12 @@ spans** table, set to prod, shows both SLIs: the rules then read Mimir's span
 metrics instead of CloudWatch. A rule whose queries find nothing stays quiet,
 so a switch made too early silently stops its alerts.
 
+Mimir keeps a copy of the load balancer counts (cluster README, "CloudWatch
+metrics"). After adding a service, moving its target group or changing a
+latency bound, run
+`nix run .#backfill-alb -- --service <name>` in `infra/k8s/observability/cluster`
+once the change is deployed: until then the copy has no history for it.
+
 ## Turning the rules off
 
 Set `alertRules = false` in `objectives.nix` and render. That deletes them
