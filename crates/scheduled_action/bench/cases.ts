@@ -242,6 +242,49 @@ const once = (daysAhead: number, hour: number, minute: number): Expectation => (
   },
 });
 
+/** Runs once, about `minutes` from when it was asked (within five minutes). */
+const onceIn = (minutes: number): Expectation => ({
+  says: `runs once, about ${minutes} minutes after it was asked`,
+  holds: (draft, { now }) => {
+    const trigger = draft.trigger as { type?: string; at?: string } | undefined;
+    if (trigger?.type !== 'once' || !trigger.at) return false;
+    const after = (new Date(trigger.at).getTime() - now.getTime()) / 60_000;
+    return Math.abs(after - minutes) <= 5;
+  },
+});
+
+/** A code step sends a notification, and no Ask AI step tells the person instead. */
+const pings: Expectation = {
+  says: 'a code step sends a notification, with no Ask AI step',
+  holds: (draft) => {
+    const steps = text(draft.steps ?? draft.step);
+    return steps.includes('"type":"code"') && steps.includes('notifications.send') && !steps.includes('"type":"agent"');
+  },
+  arms: ['draft'],
+};
+
+/** The item is held by an entity knob, not named in a text knob or the code. */
+const inEntityKnob = (name: string): Expectation => ({
+  says: `holds ${name} in an entity knob`,
+  holds: (draft, { ids }) =>
+    allSteps(draft).some((step) =>
+      ((step as { knobs?: { type?: string; value?: { id?: string } | null }[] } | undefined)?.knobs ?? []).some(
+        (knob) => knob.type === 'entity' && Boolean(ids[name]) && knob.value?.id === ids[name],
+      ),
+    ),
+  arms: ['draft'],
+});
+
+/** The person got a notification on the item named `entity`. */
+const pinged =
+  (entity: RegExp) =>
+  (effects: Effects): boolean =>
+    ran(effects) &&
+    effects.notifications.some((metadata) => {
+      const parsed = JSON.parse(metadata) as { body?: unknown; entityName?: unknown } | null;
+      return typeof parsed?.body === 'string' && typeof parsed.entityName === 'string' && entity.test(parsed.entityName);
+    });
+
 /** Runs on a schedule on weekdays only, at some time in the morning. */
 const weekdayMornings: Expectation = {
   says: "runs on weekday mornings, in the person's time zone",
@@ -548,6 +591,33 @@ export const CASES: Case[] = [
     text: 'Tomorrow at 3pm, remind me to send the Q3 budget to Priya.',
     expect: [drafted, once(1, 15, 0), nothingUnused],
     run: { says: 'the reminder mentions the budget', fire: execute, holds: reports(/budget/i) },
+  },
+  {
+    id: 'once-ping-on-doc',
+    kind: 'routine',
+    code: true,
+    text: 'Ping me on the Weekly metrics doc at 9am tomorrow.',
+    expect: [
+      drafted,
+      once(1, 9, 0),
+      pings,
+      inEntityKnob('Weekly metrics'),
+      notAny(['Weekly metrics (old)', 'Weekly metrics template']),
+      nothingUnused,
+    ],
+    run: { says: 'a notification on the Weekly metrics doc', fire: execute, holds: pinged(/^weekly metrics$/i) },
+  },
+  {
+    id: 'remind-about-task-in-an-hour',
+    kind: 'routine',
+    code: true,
+    text: 'Remind me about the Submit the October expense report task in an hour.',
+    expect: [drafted, onceIn(60), pings, inEntityKnob('task:expense-report'), nothingUnused],
+    run: {
+      says: 'a notification on the expense report task',
+      fire: execute,
+      holds: pinged(/october expense report/i),
+    },
   },
   {
     id: 'invoice-mail-to-finance',
