@@ -39,7 +39,7 @@ patterns in older code.
 | --- | --- |
 | `CODING.md` | Coding rules for every language; read before writing code. |
 | `AGENTS.md` in a directory | Scope, map, checks, and gotchas for that subtree; a sibling `CLAUDE.md` symlinks to it. |
-| `.agents/skills/` | Task workflows. Cursor loads this directory. `.claude/skills` and `.pi/skills` symlink here. |
+| `.agents/skills/` | Task workflows, and `<topic>-pattern` skills that say how a shared pattern is done here. Cursor loads this directory. `.claude/skills` and `.pi/skills` symlink here. |
 | `.agents/rules/` | Path-scoped conventions, loaded when you touch matching files. `.claude/rules` and `.cursor/rules` symlink here. |
 | `.agents/agents/` | Subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`). `.claude/agents` symlinks here. |
 | `.agents/templates/` | Templates for new rules and `AGENTS.md` files. |
@@ -51,6 +51,18 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 
 | Task | Guide |
 | --- | --- |
+| Rust crate layout: domain, inbound, outbound, ports | `hexagonal-pattern` skill |
+| Postgres tables, queries, repos, migrations, the `.sqlx` cache | `postgres-pattern` skill, [Database development](docs/development/database.md) |
+| SQS queues, Kafka events, workers, DLQs | `queues-pattern` skill |
+| Authentication, entity access, receipts, grants | `permissions-pattern` skill |
+| Config values, secrets, service URLs, queue names | `config-pattern` skill |
+| HTTP endpoints and clients; GraphQL fields | `http-pattern`, `graphql-pattern` skills |
+| Live updates, websockets, subscriptions | `realtime-pattern` skill |
+| Redis: rate limits, caches, streams | `redis-pattern` skill |
+| Workers, schedules, leases, outboxes; Lambdas; Cloudflare Workers | `background-jobs-pattern`, `lambda-pattern`, `cloudflare-worker-pattern` skills |
+| AI tools | `ai-tool-pattern` skill |
+| Writing or fixing tests | `testing-pattern` skill |
+| Web queries, mutations, GraphQL documents, the normalized cache | `web-data-pattern` skill |
 | Reusing database storage or separating it from an app entity | [Database core skill](.agents/skills/database-core/SKILL.md) |
 | Adding collaborative markdown to a feature | [Collab surface core skill](.agents/skills/collab-surface-core/SKILL.md) |
 | Editing frontend or backend code that adds a flow, view, or hot path, or tracing one | `instrumentation` skill |
@@ -58,7 +70,6 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | Finding why agent sessions are slow, costly, or wrong | `agent-session-analysis` skill |
 | Adding, reading or removing a feature flag (web or backend) | `feature-flags` skill |
 | Rust code, builds, or tests | [Rust development](docs/development/rust.md) |
-| SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
 | Reviewing a diff before a push: query cost, migration locks | `review` skill |
 | Web frontend | [Web agent guide](apps/web/AGENTS.md) |
 | Writing TypeScript unit tests (`.test.ts` / `.test.tsx`) | `writing-typescript-unit-tests` skill, [web testing rule](.agents/rules/web/testing.md) |

@@ -13,10 +13,11 @@ touches, in order, with the existing code to copy.
 | A GraphQL field, query, mutation, or subscription | [add-graphql-field.md](add-graphql-field.md) |
 | A notification kind | [add-notification-kind.md](add-notification-kind.md) |
 | A Kafka topic, event, or consumer | [add-kafka-event.md](add-kafka-event.md) |
+| An SQS queue, worker, or scheduled job | [`queues-pattern`](../../.agents/skills/queues-pattern/SKILL.md) and [`background-jobs-pattern`](../../.agents/skills/background-jobs-pattern/SKILL.md) skills |
 | GitHub App webhook subscriptions and permissions | [GitHub registration guide](../../crates/github/README.md) |
 | A bot that searches and posts to channels through the SDK | [bots.md](bots.md) |
-| A MacroDB table, column, or query | [database guide](../development/database.md) |
-| An AI tool | [`create-ai-tool` skill](../../.agents/skills/create-ai-tool/SKILL.md) |
+| A MacroDB table, column, or query | [database guide](../development/database.md), [`postgres-pattern` skill](../../.agents/skills/postgres-pattern/SKILL.md) |
+| An AI tool | [`ai-tool-pattern` skill](../../.agents/skills/ai-tool-pattern/SKILL.md) |
 | A backend endpoint to the TypeScript SDK | [`add-sdk-endpoint` skill](../../.agents/skills/add-sdk-endpoint/SKILL.md) |
 | A feature flag (web or backend) | [`feature-flags` skill](../../.agents/skills/feature-flags/SKILL.md) |
 | A view's feature tour | [`add-tour` skill](../../.agents/skills/add-tour/SKILL.md) |
