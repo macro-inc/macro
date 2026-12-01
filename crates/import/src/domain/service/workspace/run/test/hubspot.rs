@@ -348,6 +348,7 @@ impl CrmImportWriter for Crm {
         }
         let id = Uuid::now_v7();
         self.contacts.lock().unwrap().push((id, contact.clone()));
+        self.crash(&contact.name)?;
         Ok(id)
     }
     async fn create_deal_pipeline(
@@ -371,6 +372,7 @@ impl CrmImportWriter for Crm {
             .lock()
             .unwrap()
             .push((id, name.into(), stages.to_vec()));
+        self.crash(name)?;
         Ok(id)
     }
     async fn deal_entries(

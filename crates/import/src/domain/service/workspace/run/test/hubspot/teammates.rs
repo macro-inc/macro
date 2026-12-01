@@ -115,3 +115,76 @@ async fn a_pipeline_a_teammate_finishes_during_the_write_takes_its_deals(pool: P
         "{entries:?}"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_teammate_taking_over_a_stopped_write_reuses_the_record_it_made(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-stopped-holder", team).await;
+    let owner = teammate(&pool, "hubspot-takeover", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-takeover@example.com");
+    // A teammate's write claimed the pipeline, made it in CRM and recorded
+    // it, then stopped before marking the row imported; its lease lapsed.
+    let theirs = plan(&pool, inventory.clone(), crm.clone(), &mate).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    repo.transition_run(
+        &mate,
+        ImportSource::Hubspot,
+        &[RunStatus::Ready],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    repo.take_run(
+        &mate,
+        Uuid::now_v7(),
+        LEASE,
+        &NotionJob::Write {
+            review_id: theirs.review,
+        },
+    )
+    .await
+    .unwrap();
+    let holder = row_id(&pool, &mate, "pipeline:default").await;
+    repo.claim_importing(&mate, &[holder], &[holder], Some(team))
+        .await
+        .unwrap();
+    let pipeline = crm
+        .create_deal_pipeline(&mate, "Sales Pipeline", &[])
+        .await
+        .unwrap();
+    repo.record_written(
+        &mate,
+        &[WrittenObject::own(holder, WrittenKind::CrmRecord, pipeline)],
+    )
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
+        mate.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    // The takeover files everything under that one pipeline.
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let pipelines = crm.pipelines.lock().unwrap().clone();
+    assert_eq!(pipelines.len(), 1, "{pipelines:?}");
+    let row = repo
+        .get(&owner, row_id(&pool, &owner, "pipeline:default").await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.entity_id, Some(pipeline.to_string()));
+    assert!(
+        crm.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, p, _)| *p == pipeline)
+    );
+}

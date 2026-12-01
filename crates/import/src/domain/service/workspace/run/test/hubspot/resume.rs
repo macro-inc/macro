@@ -26,6 +26,76 @@ async fn records_made_before_a_stop_are_found_again_not_duplicated(pool: PgPool)
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn records_without_a_natural_key_made_before_a_stop_are_not_made_again(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-keyless", team).await;
+    let crm = crm_for(team, &[&owner]);
+    // CRM makes these, then the process stops before the ledger records them.
+    // None has a natural key to find it again by: a pipeline, a company with
+    // no domain, a contact with no address.
+    crm.crash_after_create.lock().unwrap().extend([
+        "Sales Pipeline".to_owned(),
+        "No domain".to_owned(),
+        "Person 21".to_owned(),
+    ]);
+    let inventory = portal("hubspot-keyless@example.com");
+
+    let report = import(&pool, inventory.clone(), crm.clone(), &owner).await;
+    assert!(!report.failures.is_empty());
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+
+    let pipelines = crm.pipelines.lock().unwrap().clone();
+    assert_eq!(pipelines.len(), 1, "{pipelines:?}");
+    let companies = crm.companies.lock().unwrap().clone();
+    assert_eq!(
+        companies
+            .iter()
+            .filter(|(_, name, _)| name == "No domain")
+            .count(),
+        1,
+        "{companies:?}"
+    );
+    let contacts = crm.contacts.lock().unwrap().clone();
+    assert_eq!(
+        contacts
+            .iter()
+            .filter(|(_, contact)| contact.name == "Person 21")
+            .count(),
+        1,
+        "{contacts:?}"
+    );
+    // Each ledger row points at the one record.
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    for (key, id) in [
+        ("pipeline:default", pipelines[0].0),
+        (
+            "company:13",
+            companies
+                .iter()
+                .find(|(_, name, _)| name == "No domain")
+                .unwrap()
+                .0,
+        ),
+        (
+            "contact:21",
+            contacts
+                .iter()
+                .find(|(_, contact)| contact.name == "Person 21")
+                .unwrap()
+                .0,
+        ),
+    ] {
+        let row = repo
+            .get(&owner, row_id(&pool, &owner, key).await)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.entity_id, Some(id.to_string()), "{key}");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_record_a_stopped_write_recorded_is_reused(pool: PgPool) {
     let team = Uuid::now_v7();
     let owner = teammate(&pool, "hubspot-marker", team).await;
