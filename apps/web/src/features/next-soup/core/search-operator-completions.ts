@@ -10,6 +10,7 @@ import {
 } from '@core/util/trailing-name';
 import { match } from 'ts-pattern';
 import {
+  readSearchOperators,
   SEARCH_OPERATOR_CALL_STATUSES,
   SEARCH_OPERATOR_NAMES,
   SEARCH_OPERATOR_PRIORITIES,
@@ -17,6 +18,8 @@ import {
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorName,
   type SearchOperatorScope,
+  type SearchOperatorType,
+  splitSearchTerms,
 } from './search-operators';
 
 /**
@@ -206,6 +209,30 @@ const listed = (
       insert: `${name}:${value}`,
     }));
 
+/**
+ * The kinds the `type:` operators before the token being typed narrow the
+ * search to, or undefined when they name none. Each `type:` must hold, so
+ * the kinds are those every one names.
+ */
+function kindsNamed(text: string): ReadonlySet<SearchOperatorType> | undefined {
+  const token = searchTokenAtEnd(text) ?? '';
+  const before = text.slice(0, text.length - token.length);
+  const named = readSearchOperators(splitSearchTerms(before))
+    .groups.filter((group) => group.name === 'type')
+    .map(
+      (group) =>
+        new Set(
+          group.values.flatMap((value) =>
+            value.kind === 'type' ? [value.type] : []
+          )
+        )
+    );
+  if (named.length === 0) return undefined;
+  return named.reduce(
+    (kinds, next) => new Set([...kinds].filter((kind) => next.has(kind)))
+  );
+}
+
 /** Every row for what is typed at the end of `text`, the typed token too. */
 function offeredRows(
   text: string,
@@ -268,6 +295,11 @@ function offeredRows(
       ];
     }
     const { name, value } = typing;
+    // Statuses and priorities apply to some kinds only: those the search is
+    // narrowed to by `type:`, or all of them.
+    const kinds = kindsNamed(text);
+    const narrowedTo = (kind: SearchOperatorType) =>
+      kinds === undefined || kinds.has(kind);
     // A whole `me` is the searcher; nobody else is offered in its place.
     const people = (): SearchOperatorCompletion[] =>
       value.toLowerCase() === 'me'
@@ -295,11 +327,20 @@ function offeredRows(
       .with('status', () =>
         listed(
           name,
-          [...SEARCH_OPERATOR_TASK_STATUSES, ...SEARCH_OPERATOR_CALL_STATUSES],
+          [
+            ...(narrowedTo('task') ? SEARCH_OPERATOR_TASK_STATUSES : []),
+            ...(narrowedTo('call') ? SEARCH_OPERATOR_CALL_STATUSES : []),
+          ],
           value
         )
       )
-      .with('priority', () => listed(name, SEARCH_OPERATOR_PRIORITIES, value))
+      .with('priority', () =>
+        listed(
+          name,
+          narrowedTo('task') ? SEARCH_OPERATOR_PRIORITIES : [],
+          value
+        )
+      )
       .with('assignee', 'author', 'from', people)
       .with('tag', () =>
         values.tags

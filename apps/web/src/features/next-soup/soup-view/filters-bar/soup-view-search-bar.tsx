@@ -259,9 +259,14 @@ export function SearchbarInput(
       ? createSearchPeopleValues(personTyped)
       : createSearchOperatorValues(personTyped);
   });
-  const [dismissedFor, setDismissedFor] = createSignal<string>();
+  // The text whose rows were closed, and whether by leaving them (an arrow
+  // past them) rather than Escape: rows left come back when focus does.
+  const [dismissed, setDismissed] = createSignal<{
+    text: string;
+    byLeaving: boolean;
+  }>();
   const operatorRows = createMemo(() =>
-    operatorValues && focused() && dismissedFor() !== fieldText()
+    operatorValues && focused() && dismissed()?.text !== fieldText()
       ? searchOperatorCompletions(fieldText(), operatorValues(), props.scope)
       : []
   );
@@ -413,8 +418,8 @@ export function SearchbarInput(
       selection.insertText(row.kind === 'name' ? row.insert : `${row.insert} `);
     });
   };
-  const dismissRows = () => {
-    setDismissedFor(fieldText());
+  const dismissRows = (byLeaving = false) => {
+    setDismissed({ text: fieldText(), byLeaving });
     setActiveRow({ text: '', index: -1 });
   };
   // The row Enter and Tab take: the highlighted one, or the first while an
@@ -437,7 +442,7 @@ export function SearchbarInput(
   // host that owns the arrows (find in a channel) keeps the keyboard in the
   // field, and the rows with it.
   const leaveRows = () => {
-    if (!props.keys) dismissRows();
+    if (!props.keys) dismissRows(true);
     return false;
   };
   /** Does what `event` does to the open rows; false when they don't take it. */
@@ -465,7 +470,7 @@ export function SearchbarInput(
       case 'Tab': {
         const row = rowToTake();
         if (!row) {
-          dismissRows();
+          dismissRows(true);
           return false;
         }
         pickOperator(row);
@@ -556,9 +561,10 @@ export function SearchbarInput(
       data-search-bar-wrapper
       data-no-focus-restore
       onFocusIn={() => {
-        // Focus coming back from outside offers the rows again, even for
-        // text whose rows were closed.
-        if (!focused()) setDismissedFor(undefined);
+        // Focus coming back from outside offers the rows the keyboard left
+        // again. Rows closed with Escape stay closed: a dialog hands focus
+        // back to the field after its own keys move it.
+        if (!focused() && dismissed()?.byLeaving) setDismissed(undefined);
         setFocused(true);
       }}
       onFocusOut={(event) => {

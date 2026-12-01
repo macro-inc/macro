@@ -145,6 +145,25 @@ describe('searchOperatorCompletions', () => {
     ]);
   });
 
+  it('offers the statuses and priorities of the kinds type: narrows to', () => {
+    expect(inserts('type:task status:')).toEqual([
+      'status:not_started',
+      'status:in_progress',
+      'status:in_review',
+      'status:completed',
+      'status:canceled',
+    ]);
+    expect(inserts('budget type:call status:')).toEqual([
+      'status:missed',
+      'status:attended',
+      'status:unattended',
+    ]);
+    expect(inserts('type:call priority:')).toEqual([]);
+    expect(inserts('type:task priority:h')).toEqual(['priority:high']);
+    expect(inserts('type:task type:call status:')).toEqual([]);
+    expect(inserts('status:').length).toBe(8);
+  });
+
   it('offers nothing once the operator is whole, whatever its case', () => {
     expect(inserts('type:task')).toEqual([]);
     expect(inserts('assignee:me')).toEqual([]);

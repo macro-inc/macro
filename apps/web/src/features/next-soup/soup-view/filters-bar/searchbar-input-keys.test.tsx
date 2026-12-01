@@ -341,3 +341,41 @@ it('binds a channel picked from several of one name', async () => {
     channelIds: ['team'],
   });
 });
+
+// Rows closed with Escape stay closed when focus comes back, as a dialog
+// hands it back after its own keys move it; rows the keyboard left come back.
+it('keeps rows closed with Escape, and offers rows left again, when focus returns', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'type:'
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  const outside = document.createElement('button');
+  document.body.append(outside);
+  onTestFinished(() => outside.remove());
+  await waitFor(() =>
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(1)
+  );
+
+  press({ key: 'Escape' });
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+  outside.focus();
+  field.focus();
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+  editor.update(
+    () => {
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().clear();
+      const node = $createTextNode('type:task st');
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().append(node);
+      node.select();
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  expect(document.activeElement).not.toBe(field);
+  field.focus();
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
+});
