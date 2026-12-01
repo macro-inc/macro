@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run\n            SET status = 'failed',\n                error = 'discovery was interrupted — try again',\n                error_kind = 'interrupted',\n                updated_at = NOW()\n            WHERE user_id = $1 AND status IN ('running', 'importing') AND source NOT IN ('notion', 'linear', 'jira', 'hubspot', 'clickup')\n              AND updated_at < NOW() - ($2::double precision * interval '1 second')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "299966a4bd4cc4416cbbf825a9121a265e709189cefd2be3ef94c7c685ad8f1d"
+}
