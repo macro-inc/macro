@@ -1789,8 +1789,15 @@ edited on its page or through the SDK.
 
 Opens a dialog with a focused `Search...` textbox and bubble-style category radios
 (All / Command / Agents / Files / Tasks / Projects / Channels / People). Type a name, press Enter to open
-the top hit. Also exposes commands: `Create`, `Change theme`, `MCP setup`. Keys: Tab cycles
-category, Esc closes. The category strip and footer have transparent backgrounds.
+the top hit. The top hit is selected only when its names hold every typed word
+(`meeting notes` in a chat title); a row the cache matched letter by letter, and
+any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leave
+**Search for** selected, so Enter searches. `#launch` lists channels named like
+`launch`, from All or Channels. Also exposes commands: `Create`, `Change theme`,
+`MCP setup`. Keys: Tab cycles category, Esc closes; the menu opens on All again,
+except that a category shortcut opens it on its category. The field is one line:
+Enter and Shift+Enter never add a line, rows or not. The category strip and
+footer have transparent backgrounds.
 
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
 (word count does not matter) turns the menu into the shared Universal Input composer. The current
