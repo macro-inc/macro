@@ -35,7 +35,7 @@ the due-date notification after it.
   `system_properties`, `kafka_util`, `macro_event_broker`.
 - Used by: `services/agent_harness_service` (composes the consumer, the
   sweeper, `CurrentTasks` over documents and properties, `OwnerZones` over the
-  primary calendar, and the routines handler), `scheduled_action` (the handler).
+  calendar's time zone resolver, and the routines handler), `scheduled_action` (the handler).
 
 ## Checks
 
@@ -45,7 +45,8 @@ the due-date notification after it.
 ## Gotchas
 
 - A whole-day date fires at 9:00 (`WHOLE_DAY_FIRE_HOUR`) on the day it shows
-  as in its owner's primary-calendar zone. Without one, at 9:00 in the zone it
+  as in its owner's zone (their default time zone setting, else their primary
+  calendar's). Without one, at 9:00 in the zone it
   was picked in, read from the instant being that zone's 00:00 or 23:59:59.999
   (how the web app stores whole-day dates), else UTC. Only the sweep reads the
   zone: a whole-day row first wakes at the earliest any zone's 9:00 can be
