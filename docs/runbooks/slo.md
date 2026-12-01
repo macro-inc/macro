@@ -31,7 +31,7 @@ windows end three minutes ago, as CloudWatch publishes a minute or two late.
    row: the burn-rate graph shows when it started and whether it is
    availability or latency.
 2. Open the service page (the alert's `apm_url`) for which endpoints fail or
-   slow down, and their traces.
+   slow down, and open its **Traces** row for their traces.
 3. Open **Deploys** on the **On call** home dashboard: a burn that starts
    with a deploy is most often that deploy. Roll it back first, investigate
    after.

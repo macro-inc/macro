@@ -546,6 +546,9 @@ let
     }
     {
       title = "ECS service (CloudWatch)";
+      # Numbered last: its panels had no ids before the other rows were
+      # collapsed, and the ids after it stay what saved links hold.
+      lateIds = true;
       collapsed = true;
       lines = [
         (split 8 (
@@ -716,14 +719,18 @@ in
     })
   ];
   # Every panel waits for the variables it uses, and a variable for those it
-  # reads. `service` doesn't read `env`, so the two load together and the
-  # panels wait for two lookups, not three. All load once with the page, not
-  # again on every time range change; the lists are of the range the page
-  # opened with.
-  templating.list = map (v: v // lib.optionalAttrs (v.type == "query") { refresh = 1; }) [
-    l.envVariable
-    (l.queryVariable "service" "Service"
-      ''label_values(${calls}{deployment_environment!~"ci|local"}, service)''
+  # reads. Only `endpoint`, whose routes come and go with the range, looks up
+  # again when the time range changes; the environments, services and the
+  # workload name load once with the page, so a range change waits on one
+  # lookup, not three.
+  templating.list = [
+    (l.envVariable // { refresh = 1; })
+    (
+      l.queryVariable "service" "Service"
+        ''label_values(${calls}{deployment_environment="$env"}, service)''
+      // {
+        refresh = 1;
+      }
     )
     (
       l.queryVariable "endpoint" "Endpoint"
@@ -735,6 +742,7 @@ in
       // {
         regex = ''/n="([^"]+)"/'';
         hide = 2;
+        refresh = 1;
       }
     )
     {

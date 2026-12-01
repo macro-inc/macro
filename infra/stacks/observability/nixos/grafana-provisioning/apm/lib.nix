@@ -282,7 +282,9 @@ rec {
     };
   };
 
-  # Placement: rows of lines of cells, each cell { x, w, h, panel }.
+  # Placement: rows of lines of cells, each cell { x, w, h, panel }. A row is
+  # { title, lines, collapsed ? false, lateIds ? false }: a collapsed one
+  # queries its panels only once opened.
   at = x: w: h: panel: {
     inherit
       x
@@ -295,30 +297,53 @@ rec {
     h: panels: lib.imap0 (i: at (i * (24 / lib.length panels)) (24 / lib.length panels) h) panels;
   whole = h: panel: [ (at 0 24 h panel) ];
 
-  # Give each panel an id, in order, a collapsed row's panels right after it.
+  # Give each panel an id in reading order: a row, then the panels it holds.
+  # Panels marked `lateId` are numbered after all others, so adding them
+  # leaves the ids that links (`viewPanel`) may hold where they were.
   number =
     panels:
-    (lib.foldl'
-      (
-        acc: panel:
-        let
-          inner = lib.imap1 (i: p: p // { id = acc.next + 1 + i; }) (panel.panels or [ ]);
-        in
-        {
-          next = acc.next + 1 + lib.length inner;
-          panels = acc.panels ++ [
-            (
-              panel
+    let
+      lateOf = p: p.lateId or false;
+      flat = lib.concatMap (p: [ (lateOf p) ] ++ map lateOf (p.panels or [ ])) panels;
+      early = lib.count (late: !late) flat;
+      ids =
+        (lib.foldl'
+          (
+            acc: late:
+            if late then
+              acc
               // {
-                id = acc.next + 1;
+                late = acc.late + 1;
+                ids = acc.ids ++ [ (early + acc.late + 1) ];
               }
-              // lib.optionalAttrs (panel ? panels) { panels = inner; }
-            )
-          ];
-        }
-      )
+            else
+              acc
+              // {
+                early = acc.early + 1;
+                ids = acc.ids ++ [ (acc.early + 1) ];
+              }
+          )
+          {
+            early = 0;
+            late = 0;
+            ids = [ ];
+          }
+          flat
+        ).ids;
+      withId = i: p: removeAttrs p [ "lateId" ] // { id = lib.elemAt ids i; };
+    in
+    (lib.foldl'
+      (acc: p: {
+        i = acc.i + 1 + lib.length (p.panels or [ ]);
+        panels = acc.panels ++ [
+          (
+            withId acc.i p
+            // lib.optionalAttrs (p ? panels) { panels = lib.imap0 (j: withId (acc.i + 1 + j)) p.panels; }
+          )
+        ];
+      })
       {
-        next = 0;
+        i = 0;
         panels = [ ];
       }
       panels
@@ -378,7 +403,8 @@ rec {
             y = if row.collapsed or false then y + 1 else placed.y;
             panels =
               if row.collapsed or false then
-                panels ++ [ (header // { panels = placed.panels; }) ]
+                panels
+                ++ [ (header // { panels = map (p: p // { lateId = row.lateIds or false; }) placed.panels; }) ]
               else
                 panels ++ [ (header // { panels = [ ]; }) ] ++ placed.panels;
           }
