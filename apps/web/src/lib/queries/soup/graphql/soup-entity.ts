@@ -28,15 +28,18 @@ import {
   mapGraphqlProperties,
   normalizeChannelType,
 } from '@queries/soup/graphql/record-fields';
+import type { EnrichedGithubPullRequest } from '@service-auth/generated/schemas';
 import { emailThreadSortTs } from '@service-storage/email-thread-sort';
 import type {
   GithubPullRequest,
   SoupCalendarEventTime,
   SoupProperty,
+  StoredGithubPullRequest,
 } from '@service-storage/generated/schemas';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { match, P } from 'ts-pattern';
+import { applyCachedPullRequestUpdate } from './pr-update';
 import {
   calendarReminderTimestamp,
   finishSoupEntity,
@@ -618,13 +621,12 @@ function foreignEntity(
 ): GithubPullRequestEntity {
   // `authorLogin`/`authorId`/`labels` are enrichment-only fields the backend
   // returns but that aren't on the base generated schema yet.
-  const metadata = record.sourceMetadata as unknown as GithubPullRequest & {
-    authorLogin?: string | null;
-    authorId?: number | null;
-    labels?: GithubPullRequestLabel[] | null;
-    description?: string | null;
-    head?: { name?: string | null } | null;
-  };
+  const updated = applyCachedPullRequestUpdate(record);
+  const metadata = updated.sourceMetadata as unknown as GithubPullRequest &
+    EnrichedGithubPullRequest &
+    Pick<StoredGithubPullRequest, 'reviewDecision' | 'head'> & {
+      labels?: GithubPullRequestLabel[] | null;
+    };
   const status: GithubPullRequestEntity['metadata']['status'] = match(
     metadata.status
   )
@@ -636,7 +638,7 @@ function foreignEntity(
     name: metadata.name ?? metadata.displayName,
     ownerId: record.storedForId,
     createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
+    updatedAt: updated.updatedAt,
     foreignSource: 'github_pull_request',
     foreignId: record.foreignEntityId,
     storedForId: record.storedForId,
@@ -657,6 +659,33 @@ function foreignEntity(
       authorId: metadata.authorId ?? undefined,
       description: metadata.description ?? undefined,
       headBranch: metadata.head?.name ?? undefined,
+      ...(Object.hasOwn(metadata, 'draft')
+        ? { draft: metadata.draft ?? undefined }
+        : {}),
+      ...(Object.hasOwn(metadata, 'requestedReviewerGithubUserIds')
+        ? {
+            requestedReviewerGithubUserIds:
+              metadata.requestedReviewerGithubUserIds ?? [],
+          }
+        : {}),
+      ...(Object.hasOwn(metadata, 'reviews')
+        ? { reviews: metadata.reviews ?? [] }
+        : {}),
+      ...(Object.hasOwn(metadata, 'reviewDecision')
+        ? { reviewDecision: metadata.reviewDecision ?? undefined }
+        : {}),
+      ...(Object.hasOwn(metadata, 'mergedBy')
+        ? { mergedBy: metadata.mergedBy }
+        : {}),
+      ...(Object.hasOwn(metadata, 'closedBy')
+        ? { closedBy: metadata.closedBy }
+        : {}),
+      ...(Object.hasOwn(metadata, 'mergedAt')
+        ? { mergedAt: metadata.mergedAt }
+        : {}),
+      ...(Object.hasOwn(metadata, 'closedAt')
+        ? { closedAt: metadata.closedAt }
+        : {}),
     },
   };
 }

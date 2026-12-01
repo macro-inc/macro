@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { openExternalUrl } from '@core/util/url';
+import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
 import { storageServiceClient } from '@service-storage/client';
@@ -15,7 +16,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err } from 'neverthrow';
 import { Suspense } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MagicChipPullRequest } from './MagicChipPullRequest';
 
 vi.mock('@queries/agent-session/list-sync', () => ({
@@ -39,6 +40,12 @@ vi.mock('@core/util/url', async (importOriginal) => ({
   openExternalUrl: vi.fn(),
 }));
 
+beforeEach(() => {
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    authenticated: true,
+  });
+});
 afterEach(() => {
   cleanup();
   queryClient.clear();

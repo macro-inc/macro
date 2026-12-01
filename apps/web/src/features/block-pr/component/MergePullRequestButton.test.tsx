@@ -28,6 +28,11 @@ const mocks = vi.hoisted(() => ({
   failure: vi.fn(),
 }));
 
+vi.mock('@queries/auth/account-scope', () => ({
+  currentQueryAccount: () => ({ userId: 'viewer', session: 1 }),
+  isCurrentQueryAccount: (captured: { userId: string; session: number }) =>
+    captured.userId === 'viewer' && captured.session === 1,
+}));
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
   return {

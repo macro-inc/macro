@@ -126,16 +126,15 @@ Description screenshots hosted on GitHub (including `blob/…?raw=true` links)
 render in the body, in the browser and the desktop app; they must not show
 "This image could not be found."
 
-PR metadata changes should update an already loaded Reviews list row and the
-linked agent session's PR status without reloading the page. To verify, keep
-both rows visible and change the PR in GitHub; check the status after the
-webhook arrives. Include a team-owned PR and a PR also stored for your personal
-account. In the network panel, confirm the update arrives on the Soup GraphQL
-subscription without triggering a refetch of every Soup list. Replaying an
-unchanged webhook should not produce another Soup update. The PR detail's
-separate diff and discussion requests are outside this subscription behavior.
-The `github_pull_request_updated` push also marks that source record's detail
-and mergeability queries stale. Active details refetch; inactive details do not.
+PR metadata changes update loaded Reviews list rows, board cards, and linked
+agent-session PR status through the Soup GraphQL subscription, without refetching
+all lists. This includes check runs, submitted reviews, head pushes
+(`pull_request.synchronize`), merge, close, and reopen. GraphQL Soup owns list
+membership and pending-page reconciliation. The existing
+`github_pull_request_updated` gateway message keeps matching cached REST PR
+records current and refreshes matching PR details and mergeability batches;
+unrelated lists and details stay untouched.
+
 Detail and mergeability reads coalesce independently, so slow mergeability never
 holds up live checks. Each running read has at most one pending refresh; pushes
 received during a trailing read queue one more read rather than losing that
@@ -146,6 +145,24 @@ The same push refreshes the linked PR title and additions/deletions in an agent
 session's Changes header, across mounted captures of that PR only. Those statistics
 have no timer: a 30-second stale time, window focus, and connection recovery cover
 missed updates. Existing mergeability and agent-review polling are unchanged.
+
+Reviews items include the latest review per reviewer, the aggregate review
+decision, and requested reviewers' stable GitHub IDs (compare with the linked
+viewer's GitHub ID). Visible list rows share the board's batched live
+mergeability lookup. A known conflict appears as a **Conflicts** pill on the
+list row. `hasConflicts` stays unknown until GitHub answers and has no
+conflicting-file list. Merge/close actors and times live in existing PR metadata;
+older PRs have no actor name until one is received. Only a confirmed reopen
+clears the four closing fields; sparse comment updates retain the last known
+status and attribution. There is no historical backfill.
+
+To verify, keep a list row, board card, and PR detail open and change the PR in
+GitHub. Include a team-owned PR and a PR also stored for your personal account.
+In the network panel, confirm a Soup subscription update and no blanket list
+refetch. Check a failing check run, review submission, new head commit, merge,
+close, and reopen. Replaying unchanged metadata should not produce another Soup
+update. Diff and discussion requests remain separate. Commit-status (`status`)
+events are not handled by this sync path.
 
 Opening a pull request from Home clears its loaded unread notifications immediately,
 including desktop previews, keyboard activation, j/k navigation, and phone taps.

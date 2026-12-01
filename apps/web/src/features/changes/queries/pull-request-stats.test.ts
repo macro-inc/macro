@@ -9,6 +9,11 @@ import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pullRequestStatsQueryOptions } from './pull-request-stats';
 
+vi.mock('@queries/auth/account-scope', () => ({
+  currentQueryAccount: () => ({ userId: 'viewer', session: 1 }),
+  isCurrentQueryAccount: (captured: { userId: string; session: number }) =>
+    captured.userId === 'viewer' && captured.session === 1,
+}));
 vi.mock('@service-auth/client', () => ({
   authServiceClient: { enrichGithubPullRequests: vi.fn() },
 }));
