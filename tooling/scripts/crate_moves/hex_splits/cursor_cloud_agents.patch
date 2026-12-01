@@ -810,6 +810,18 @@ index e0333310c3e..0ce64bac305 100644
  
  fn native_result(run: &str, branch: &str) -> NativeRecord {
      native_result_in_repository(run, branch, "github.com/macro-inc/macro")
+diff --git a/crates/agents/cursor_cloud_agents/core/src/testing.rs b/crates/agents/cursor_cloud_agents/core/src/testing.rs
+index 5dbd0452692..854e6cea5b1 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/testing.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/testing.rs
+@@ -42,7 +42,6 @@ pub fn fixture_sse(name: &str) -> String {
+ }
+ 
+ /// Load original complete SSE records without decoding their payloads.
+-#[cfg(test)]
+ #[must_use]
+ pub fn fixture_records(name: &str) -> Vec<NativeRecord> {
+     crate::replay::records(&fixture_sse(name))
 diff --git a/crates/agents/cursor_cloud_agents/inbound/Cargo.toml b/crates/agents/cursor_cloud_agents/inbound/Cargo.toml
 index 681eb77da80..f810a74ca14 100644
 --- a/crates/agents/cursor_cloud_agents/inbound/Cargo.toml
@@ -839,7 +851,7 @@ index b6eda633183..c23ce936588 100644
  
 diff --git a/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs
 new file mode 100644
-index 00000000000..7b23d9defe0
+index 00000000000..89d3c96c2d6
 --- /dev/null
 +++ b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs
 @@ -0,0 +1,382 @@
@@ -856,7 +868,7 @@ index 00000000000..7b23d9defe0
 +use cursor_cloud_agents_core::journal::{CursorJournal, JournalInput};
 +use cursor_cloud_agents_core::memory_journal::MemoryJournal;
 +use cursor_cloud_agents_core::model::{CursorAgentId, CursorRunId, RunListing, RunStatus};
-+use cursor_cloud_agents_core::ports::NoArtifactStore;
++use cursor_cloud_agents_core::ports::{NoArtifactStore, SessionNotifier as _};
 +use cursor_cloud_agents_core::service::CursorSessionService;
 +use cursor_cloud_agents_core::testing::{CursorCall, FakeCursor, FixedChooser, RecordingNotifier};
 +

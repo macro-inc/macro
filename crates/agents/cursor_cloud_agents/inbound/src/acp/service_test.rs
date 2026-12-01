@@ -11,7 +11,7 @@ use cursor_cloud_agents_core::event::{CursorEvent, InteractionUpdate, ToolCallEv
 use cursor_cloud_agents_core::journal::{CursorJournal, JournalInput};
 use cursor_cloud_agents_core::memory_journal::MemoryJournal;
 use cursor_cloud_agents_core::model::{CursorAgentId, CursorRunId, RunListing, RunStatus};
-use cursor_cloud_agents_core::ports::NoArtifactStore;
+use cursor_cloud_agents_core::ports::{NoArtifactStore, SessionNotifier as _};
 use cursor_cloud_agents_core::service::CursorSessionService;
 use cursor_cloud_agents_core::testing::{CursorCall, FakeCursor, FixedChooser, RecordingNotifier};
 

@@ -42,7 +42,6 @@ pub fn fixture_sse(name: &str) -> String {
 }
 
 /// Load original complete SSE records without decoding their payloads.
-#[cfg(test)]
 #[must_use]
 pub fn fixture_records(name: &str) -> Vec<NativeRecord> {
     crate::replay::records(&fixture_sse(name))
