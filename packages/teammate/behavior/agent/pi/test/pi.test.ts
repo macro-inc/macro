@@ -519,7 +519,7 @@ test('every tool runs without asking: the model writes, edits and reads a file a
   expect(readFileSync(join(root, 'notes.txt'), 'utf8')).toBe('two\n');
 });
 
-test("a guard refuses a call before it runs, by Claude Code's name for it, and the model reads why", async () => {
+test('a guard refuses a call before it runs, by the name the model called it, and the model reads why', async () => {
   const seen: unknown[] = [];
   const { agent, faux, spans } = await rig({
     guards: [
@@ -527,7 +527,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
         name: 'no-marker',
         check: (call) => {
           seen.push({ tool: call.tool, input: call.input });
-          return call.tool === 'Bash' ? 'not this one' : undefined;
+          return call.tool === 'bash' ? 'not this one' : undefined;
         },
       },
     ],
@@ -546,7 +546,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
     reply: 'true: no-marker: not this one',
   });
   expect(existsSync(join(root, 'marker'))).toBe(false);
-  expect(seen).toEqual([{ tool: 'Bash', input: { command: 'touch marker' } }]);
+  expect(seen).toEqual([{ tool: 'bash', input: { command: 'touch marker' } }]);
   expect(
     spans.find(({ name }) => name === 'execute_tool bash')?.fields
   ).toMatchObject({
@@ -554,7 +554,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
   });
 });
 
-test('a write is shown to the guards as Write with an absolute file_path', async () => {
+test('a write is shown to the guards with an absolute path', async () => {
   const seen: unknown[] = [];
   const { agent, faux } = await rig({
     guards: [
@@ -579,8 +579,8 @@ test('a write is shown to the guards as Write with an absolute file_path', async
   await agent.wake(wake());
   expect(seen).toEqual([
     {
-      tool: 'Write',
-      input: { content: 'hi', file_path: join(root, 'notes.md') },
+      tool: 'write',
+      input: { content: 'hi', path: join(root, 'notes.md') },
     },
   ]);
   expect(readFileSync(join(root, 'notes.md'), 'utf8')).toBe('hi');
