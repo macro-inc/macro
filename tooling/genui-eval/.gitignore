@@ -1,0 +1,3 @@
+# Full transcripts and the dumped interface are large; summary.md and views.json are committed.
+results/*/*/
+results/*/interface.json
