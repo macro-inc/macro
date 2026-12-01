@@ -5,6 +5,7 @@ import {
   $getRoot,
   getNearestEditorFromDOMNode,
   type LexicalEditor,
+  type ParagraphNode,
 } from 'lexical';
 import { type ComponentProps, createSignal } from 'solid-js';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -233,7 +234,7 @@ it('takes the highlighted suggestion, or the first, on Tab', async () => {
   editor.update(
     () => {
       const node = $createTextNode('priority:');
-      $getRoot().getFirstChildOrThrow().append(node);
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().append(node);
       node.select();
     },
     { discrete: true }
@@ -265,7 +266,7 @@ it('leaves a plain word or a whole operator as typed on Enter', async () => {
   editor.update(
     () => {
       const node = $createTextNode(' st');
-      $getRoot().getFirstChildOrThrow().append(node);
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().append(node);
       node.select();
     },
     { discrete: true }

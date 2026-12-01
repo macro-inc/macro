@@ -304,9 +304,7 @@ test('ArrowDown past the last suggestion in Search for goes on to the results', 
   await expect(rows.getByRole('option', { selected: true })).toHaveText(
     'type:calendar'
   );
-  await expect(results.getByRole('option', { selected: true })).toHaveCount(
-    0
-  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
 
   await page.keyboard.press('ArrowDown');
   await expect(rows).toHaveCount(0);
