@@ -3,6 +3,11 @@
 -- worker. A sync goes with its table, its database entity, and the user who
 -- created it, whose access its writes use; deleting a sync leaves its table
 -- and rows as they are.
+--
+-- The foreign keys lock their existing parents (database_entities,
+-- database_tables, "User") until commit; wait for them only briefly.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE database_syncs (
     id UUID PRIMARY KEY,
     database_id UUID NOT NULL REFERENCES database_entities(database_id) ON DELETE CASCADE,
