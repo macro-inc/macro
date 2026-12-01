@@ -9,6 +9,7 @@ client = ["dep:tracing"]
 default = ["client", "inbound", "outbound"]
 inbound = ["dep:tracing"]
 outbound = ["dep:tracing"]
+test-utils = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -24,7 +25,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["fs", "io-util", "process", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "sync", "time"] }
 tracing = { workspace = true, optional = true }
 uuid = { workspace = true }
 

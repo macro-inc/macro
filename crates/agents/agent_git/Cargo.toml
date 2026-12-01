@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-client = ["agent_git_core/client", "agent_git_outbound?/client"]
+client = ["agent_git_core/client", "dep:agent_git_outbound", "agent_git_outbound/client"]
 default = [
   "client",
   "inbound",

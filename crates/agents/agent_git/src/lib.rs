@@ -8,7 +8,7 @@
 
 pub use agent_git_core::api;
 
-#[cfg(all(feature = "client", any(feature = "outbound")))]
+#[cfg(feature = "client")]
 pub use agent_git_outbound::client;
 
 /// The domain: models, ports and services. No I/O (`agent_git_core`).

@@ -152,6 +152,13 @@ impl GitHold {
             _held: Box::new(held),
         }
     }
+
+    /// [`GitHold::new`], for adapter tests in other crates.
+    #[cfg(any(test, feature = "test-utils"))]
+    #[doc(hidden)]
+    pub fn for_test(held: impl Send + 'static) -> Self {
+        Self::new(held)
+    }
 }
 
 /// A repo the caller has been authorized for, at an access level.
@@ -175,6 +182,17 @@ impl AuthorizedRepo {
             access,
             max_input_size,
         }
+    }
+
+    /// [`AuthorizedRepo::new`], for adapter tests in other crates.
+    #[cfg(any(test, feature = "test-utils"))]
+    #[doc(hidden)]
+    pub fn for_test(
+        agent_user_id: MacroUserIdStr<'static>,
+        access: GitAccess,
+        max_input_size: Option<u64>,
+    ) -> Self {
+        Self::new(agent_user_id, access, max_input_size)
     }
 
     /// The repo.

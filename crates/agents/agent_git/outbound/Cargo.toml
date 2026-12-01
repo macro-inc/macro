@@ -44,6 +44,7 @@ urlencoding = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+agent_git_core = { workspace = true, default-features = false, features = ["outbound", "test-utils"] }
 bytes = { workspace = true }
 macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
 rand = { workspace = true }

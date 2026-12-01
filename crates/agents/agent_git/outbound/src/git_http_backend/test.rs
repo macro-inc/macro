@@ -83,13 +83,13 @@ async fn git_enforces_remaining_input_bytes_before_publishing_objects() {
         .await
         .stdout;
     assert!(pack.len() > 1024);
-    let repo = AuthorizedRepo::new(agent.clone(), GitAccess::Push, Some(1024));
+    let repo = AuthorizedRepo::for_test(agent.clone(), GitAccess::Push, Some(1024));
     let response = GitHttpBackend::new(
         directories.clone(),
         TaskTracker::new(),
         GIT_REQUEST_DEADLINE,
     )
-    .serve(&repo, push(oid.trim(), pack), GitHold::new(()))
+    .serve(&repo, push(oid.trim(), pack), GitHold::for_test(()))
     .await
     .unwrap();
     let report = drain(response.body).await;
@@ -142,13 +142,13 @@ async fn git_fsck_refuses_a_commit_without_an_author() {
     let pack = git(source.path(), &["pack-objects", "--stdout"], oid.as_bytes())
         .await
         .stdout;
-    let repo = AuthorizedRepo::new(agent.clone(), GitAccess::Push, Some(1024 * 1024));
+    let repo = AuthorizedRepo::for_test(agent.clone(), GitAccess::Push, Some(1024 * 1024));
     let response = GitHttpBackend::new(
         directories.clone(),
         TaskTracker::new(),
         GIT_REQUEST_DEADLINE,
     )
-    .serve(&repo, push(oid.trim(), pack), GitHold::new(()))
+    .serve(&repo, push(oid.trim(), pack), GitHold::for_test(()))
     .await
     .unwrap();
     let report = drain(response.body).await;
@@ -175,7 +175,7 @@ async fn shutdown_tracker_waits_for_the_request_pump() {
     let (finish, finished) = tokio::sync::oneshot::channel();
     let response = backend
         .serve(
-            &AuthorizedRepo::new(agent, GitAccess::Read, None),
+            &AuthorizedRepo::for_test(agent, GitAccess::Read, None),
             GitRequest {
                 endpoint: GitEndpoint::Rpc(GitService::UploadPack),
                 content_type: Some("application/x-git-upload-pack-request".to_owned()),
@@ -186,7 +186,7 @@ async fn shutdown_tracker_waits_for_the_request_pump() {
                     Ok(Bytes::from_static(b"0000"))
                 })),
             },
-            GitHold::new(()),
+            GitHold::for_test(()),
         )
         .await
         .unwrap();
@@ -208,7 +208,7 @@ async fn completed_git_process_cancels_an_unfinished_input_pump() {
     let backend = GitHttpBackend::new(directories, tasks.clone(), GIT_REQUEST_DEADLINE);
     let response = backend
         .serve(
-            &AuthorizedRepo::new(agent, GitAccess::Read, None),
+            &AuthorizedRepo::for_test(agent, GitAccess::Read, None),
             GitRequest {
                 endpoint: GitEndpoint::InfoRefs(GitService::UploadPack),
                 content_type: None,
@@ -216,7 +216,7 @@ async fn completed_git_process_cancels_an_unfinished_input_pump() {
                 git_protocol: None,
                 body: Box::pin(futures::stream::pending()),
             },
-            GitHold::new(()),
+            GitHold::for_test(()),
         )
         .await
         .unwrap();
@@ -242,7 +242,7 @@ async fn a_request_that_outlives_its_deadline_is_killed_and_its_pumps_end() {
     let served = tokio::time::timeout(std::time::Duration::from_secs(10), async {
         let response = backend
             .serve(
-                &AuthorizedRepo::new(agent, GitAccess::Push, Some(1024)),
+                &AuthorizedRepo::for_test(agent, GitAccess::Push, Some(1024)),
                 GitRequest {
                     endpoint: GitEndpoint::Rpc(GitService::ReceivePack),
                     content_type: Some("application/x-git-receive-pack-request".to_owned()),
@@ -250,7 +250,7 @@ async fn a_request_that_outlives_its_deadline_is_killed_and_its_pumps_end() {
                     git_protocol: None,
                     body: Box::pin(futures::stream::pending()),
                 },
-                GitHold::new(()),
+                GitHold::for_test(()),
             )
             .await;
         if let Ok(response) = response {
@@ -278,7 +278,7 @@ async fn the_hold_is_released_by_the_deadline_even_while_the_response_is_unread(
     let (held, released) = tokio::sync::oneshot::channel::<()>();
     let response = backend
         .serve(
-            &AuthorizedRepo::new(agent, GitAccess::Push, Some(1024)),
+            &AuthorizedRepo::for_test(agent, GitAccess::Push, Some(1024)),
             GitRequest {
                 endpoint: GitEndpoint::Rpc(GitService::ReceivePack),
                 content_type: Some("application/x-git-receive-pack-request".to_owned()),
@@ -286,7 +286,7 @@ async fn the_hold_is_released_by_the_deadline_even_while_the_response_is_unread(
                 git_protocol: None,
                 body: Box::pin(futures::stream::pending()),
             },
-            GitHold::new(held),
+            GitHold::for_test(held),
         )
         .await
         .expect("git starts and sends its headers");
@@ -309,7 +309,7 @@ async fn the_hold_outlives_a_dropped_response_until_git_exits() {
     let (held, mut released) = tokio::sync::oneshot::channel::<()>();
     let response = backend
         .serve(
-            &AuthorizedRepo::new(agent, GitAccess::Read, None),
+            &AuthorizedRepo::for_test(agent, GitAccess::Read, None),
             GitRequest {
                 endpoint: GitEndpoint::Rpc(GitService::UploadPack),
                 content_type: Some("application/x-git-upload-pack-request".to_owned()),
@@ -320,7 +320,7 @@ async fn the_hold_outlives_a_dropped_response_until_git_exits() {
                     Ok(Bytes::from_static(b"0000"))
                 })),
             },
-            GitHold::new(held),
+            GitHold::for_test(held),
         )
         .await
         .expect("git starts and sends its headers");
@@ -387,7 +387,7 @@ async fn the_deadline_kills_every_git_process_of_a_fetch_whose_client_stopped_re
     let (held, released) = tokio::sync::oneshot::channel::<()>();
     let response = backend
         .serve(
-            &AuthorizedRepo::new(agent, GitAccess::Read, None),
+            &AuthorizedRepo::for_test(agent, GitAccess::Read, None),
             GitRequest {
                 endpoint: GitEndpoint::Rpc(GitService::UploadPack),
                 content_type: Some("application/x-git-upload-pack-request".to_owned()),
@@ -395,7 +395,7 @@ async fn the_deadline_kills_every_git_process_of_a_fetch_whose_client_stopped_re
                 git_protocol: None,
                 body: Box::pin(futures::stream::iter([Ok(Bytes::from(body))])),
             },
-            GitHold::new(held),
+            GitHold::for_test(held),
         )
         .await
         .expect("git starts and sends its headers");
