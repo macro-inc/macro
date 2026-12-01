@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 use std::sync::Mutex;
 
 use chrono::{TimeZone, Utc};
@@ -9,18 +10,18 @@ use crate::model::SkillDocumentMetadata;
 
 use super::*;
 
-struct FakeSearcher {
+pub struct FakeSearcher {
     results: Mutex<Option<Result<Vec<SkillSummary>, SkillError>>>,
 }
 
 impl FakeSearcher {
-    fn returning(results: Vec<SkillSummary>) -> Self {
+    pub fn returning(results: Vec<SkillSummary>) -> Self {
         Self {
             results: Mutex::new(Some(Ok(results))),
         }
     }
 
-    fn failing() -> Self {
+    pub fn failing() -> Self {
         Self {
             results: Mutex::new(Some(Err(SkillError::SearchFailed(anyhow::anyhow!(
                 "search service unavailable"
@@ -28,7 +29,7 @@ impl FakeSearcher {
         }
     }
 
-    fn unused() -> Self {
+    pub fn unused() -> Self {
         Self {
             results: Mutex::new(None),
         }
@@ -50,18 +51,18 @@ impl SkillSearcher for FakeSearcher {
     }
 }
 
-struct FakeLister {
+pub struct FakeLister {
     results: Mutex<Option<Result<Vec<SkillSummary>, SkillError>>>,
 }
 
 impl FakeLister {
-    fn returning(results: Vec<SkillSummary>) -> Self {
+    pub fn returning(results: Vec<SkillSummary>) -> Self {
         Self {
             results: Mutex::new(Some(Ok(results))),
         }
     }
 
-    fn failing() -> Self {
+    pub fn failing() -> Self {
         Self {
             results: Mutex::new(Some(Err(SkillError::ListFailed(anyhow::anyhow!(
                 "soup service unavailable"
@@ -69,7 +70,7 @@ impl FakeLister {
         }
     }
 
-    fn unused() -> Self {
+    pub fn unused() -> Self {
         Self {
             results: Mutex::new(None),
         }
@@ -90,11 +91,11 @@ impl SkillLister for FakeLister {
     }
 }
 
-fn user() -> MacroUserIdStr<'static> {
+pub fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|user@example.com".to_string()).unwrap()
 }
 
-fn skill(id: u128, name: &str, updated_at_secs: Option<i64>) -> SkillSummary {
+pub fn skill(id: u128, name: &str, updated_at_secs: Option<i64>) -> SkillSummary {
     SkillSummary {
         document_id: uuid::Uuid::from_u128(id),
         name: name.to_string(),
@@ -251,7 +252,7 @@ fn discovery_service(
     SkillServiceImpl::new(searcher, lister, FakeReader::unused())
 }
 
-struct FakeReader {
+pub struct FakeReader {
     allowed: bool,
     document: Option<SkillDocumentMetadata>,
     content: Mutex<Option<Result<String, SkillError>>>,
@@ -259,7 +260,7 @@ struct FakeReader {
 }
 
 impl FakeReader {
-    fn unused() -> Self {
+    pub fn unused() -> Self {
         Self {
             allowed: false,
             document: None,
@@ -268,7 +269,7 @@ impl FakeReader {
         }
     }
 
-    fn skill() -> Self {
+    pub fn skill() -> Self {
         Self {
             allowed: true,
             document: Some(SkillDocumentMetadata {
@@ -435,57 +436,6 @@ async fn missing_documents_and_content_failures_are_propagated() {
         service.read_skill(&user(), uuid::Uuid::from_u128(1)).await,
         Err(SkillError::ReadFailed(_))
     ));
-}
-
-#[cfg(feature = "ai_tools")]
-#[tokio::test]
-async fn discovery_and_reading_work_through_json_tool_dispatch() {
-    use ai_toolset::{RequestContext, ToolSet};
-    use skills_inbound::toolset::{SkillToolContext, skill_toolset};
-
-    let id = uuid::Uuid::from_u128(1);
-    let service = SkillServiceImpl::new(
-        FakeSearcher::unused(),
-        FakeLister::returning(vec![skill(1, "Review code", Some(100))]),
-        FakeReader::skill(),
-    );
-    let context = SkillToolContext::new(service);
-    let tools = skill_toolset();
-    let listed = tools
-        .try_tool_call(
-            context.clone(),
-            RequestContext::new(user()),
-            "ListSkills",
-            &serde_json::json!({}),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(listed["results"][0]["documentId"], id.to_string());
-    let args = serde_json::json!({"documentId": listed["results"][0]["documentId"]});
-    let read = tools
-        .try_tool_call(
-            context.clone(),
-            RequestContext::new(user()),
-            "ReadSkill",
-            &args,
-        )
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(read["name"], "Review code");
-    assert_eq!(read["content"], "# Review\n\nFollow every step.\n");
-    assert!(
-        tools
-            .try_tool_call(
-                context,
-                RequestContext::new(user()),
-                "ReadSkill",
-                &serde_json::json!({"documentId":"invalid"})
-            )
-            .await
-            .is_err()
-    );
 }
 
 #[tokio::test]

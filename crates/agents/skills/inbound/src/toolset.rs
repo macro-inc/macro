@@ -3,6 +3,9 @@
 //! Exposes skill discovery and reading to every agent harness through
 //! `SearchSkills`, `ListSkills`, and `ReadSkill`.
 
+#[cfg(test)]
+mod test;
+
 mod list_skills;
 mod read_skill;
 mod search_skills;

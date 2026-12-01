@@ -32,6 +32,7 @@ utoipa = { workspace = true, features = ["chrono"], optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+skills_core = { workspace = true, default-features = false, features = ["test-support"] }
 async-trait = { workspace = true }
 axum = { workspace = true }
 macro_user_id = { workspace = true }

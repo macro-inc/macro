@@ -1,7 +1,8 @@
 //! Domain service implementation for skills.
 
-#[cfg(test)]
-mod test;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test;
 
 use macro_user_id::user_id::MacroUserIdStr;
 
