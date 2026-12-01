@@ -19,10 +19,17 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`) and the
   internal release route (`DELETE /internal/agent-mailboxes/user/{agent}`).
 - `src/wire.rs`: route bodies and error codes.
+- `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
+  (publish `mail.received`, then wake the computer).
+- `src/inbound/webhook.rs`: the provider's signed webhook
+  (`/email/agent-mailbox/webhooks/deadsimple`).
+- `src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
+  (`tooling/scripts/register-deadsimple-webhook.sh`).
 
 ## Scope
 
-- Owns: `agent_mailboxes`, `agent_mailbox_sends`, the provider adapter.
+- Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_messages` (the mailbox index and the wake outbox),
+  the provider adapter.
 - Not here: when an agent is removed → `crates/team_agents` (calls release
   through authentication_service's `outbound/agent_mailboxes.rs`); the fake
   provider → `crates/agent_mailbox_fake_vendor`.
@@ -38,6 +45,10 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `cargo test -p agent_mailbox --all-features` (`SQLX_OFFLINE` unset, migrated DB).
 
 ## Gotchas
+
+- The webhook body is a hint: read only the ids from it and read the message
+  back. Never let anything from mail into the `mail.received` event or a wake
+  text; the screen in `arrivals::screen` runs before any model.
 
 - The mailbox is always the caller's own row. Never add a route or tool that
   takes a mailbox id; the service checks the mailbox the provider reports for
