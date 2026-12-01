@@ -65,6 +65,7 @@ vi.mock('@core/constant/SettingsState', () => ({
 vi.mock('@core/email-link/return-layout', () => ({
   readInboxLinkReturn: mocks.restore,
   consumeInboxLinkReturn: mocks.restore,
+  markInboxLinkHandled: vi.fn(),
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('@core/mobile/isNativeMobilePlatform', () => ({

@@ -266,6 +266,8 @@ struct ReadQuery {
     /// CRM companies stay in only when no operator was read: none can meet
     /// one.
     include_crm: bool,
+    /// `from:me` (true) or `-from:me` (false), as either reader read it.
+    from_me: Option<bool>,
 }
 
 /// Reads the operators that choose kinds and name tasks, tags, inboxes and
@@ -299,10 +301,26 @@ fn read_query(
         clock,
     )?;
     let include_crm = include_crm && email_query.is_none();
+    // Alone, a sender or an `in:` name searches the mail it reaches, as
+    // Mail's operators do: channels and calls need a word to match.
+    if terms.is_empty() && filters.should_include_emails && typed.reaches_mail_alone() {
+        filters.should_include_channels = false;
+        filters.should_include_call_records = false;
+    }
     let reads_conditions = typed.operators > 0 || !excluded_terms.is_empty();
     if reads_conditions && terms.is_empty() && reaches_beyond_email(filters, include_crm) {
         return Err(SearchError::OperatorsNeedAWord);
     }
+    let from_me = match (
+        conditions.from_me,
+        email_query.as_ref().and_then(|query| query.from_me),
+    ) {
+        (Some(typed), Some(mail)) if typed != mail => {
+            filters.should_include_emails = false;
+            None
+        }
+        (typed, mail) => typed.or(mail),
+    };
     Ok(ReadQuery {
         terms,
         excluded_terms,
@@ -310,6 +328,7 @@ fn read_query(
         typed,
         conditions,
         include_crm,
+        from_me,
     })
 }
 
@@ -759,8 +778,10 @@ async fn search_unified_sources(
                 property_filters: typed_property_filters,
                 excluded_sub_types,
                 names_senders,
+                from_me: _,
             },
         include_crm,
+        from_me,
     } = read;
     let mut property_filter_args = property_filter_args;
     property_filter_args.extend(typed_property_filters);
@@ -902,7 +923,13 @@ async fn search_unified_sources(
                     user_organization_id,
                     should_include_chats,
                 ),
-                email_search(ctx, &user_id, &email_filters, should_include_emails),
+                email_search(
+                    ctx,
+                    &user_id,
+                    &email_filters,
+                    should_include_emails,
+                    from_me
+                ),
                 project_filters.filter_to_search_args(
                     ctx,
                     user_id.as_ref(),

@@ -89,6 +89,20 @@ fn people_operators_name_their_part_of_the_message() {
 }
 
 #[test]
+fn from_me_is_mail_from_the_callers_own_inboxes_not_the_word_me() {
+    let query = read("from:me budget");
+    assert_eq!(query.from_me, Some(true));
+    assert!(query.filters.text_matches.is_empty());
+    assert_eq!(query.terms, ["budget"]);
+    assert_eq!(query.operators, 1);
+
+    assert_eq!(read("-from:me").from_me, Some(false));
+    assert_eq!(read("From:Me").from_me, Some(true));
+    assert!(read("from:me -from:me").contradiction);
+    assert_eq!(read("from:meg").from_me, None);
+}
+
+#[test]
 fn a_minus_leaves_out_an_operator_a_word_or_a_phrase() {
     let query = read(r#"-from:ana -lunch -"team lunch" - e-mail --force"#);
 

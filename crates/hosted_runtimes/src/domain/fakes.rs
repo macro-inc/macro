@@ -31,6 +31,8 @@ mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
 mod moves;
 mod overcommit;
+mod runtime_updates;
+pub use runtime_updates::StoredRuntimeUpdate;
 #[cfg(test)]
 mod test;
 mod usage;
@@ -137,6 +139,12 @@ pub struct FakeRepo {
     pub moves: Mutex<Vec<crate::domain::moves::ComputerMove>>,
     /// Image upgrades.
     pub image_upgrades: Mutex<Vec<StoredUpgrade>>,
+    /// Runtime update requests, in the order recorded.
+    pub runtime_updates: Mutex<Vec<StoredRuntimeUpdate>>,
+    /// While set, runtime update stamps fail as storage would.
+    pub fail_runtime_update_stamps: AtomicBool,
+    /// Notified after each runtime update progress stamp is written.
+    pub runtime_update_stamped: tokio::sync::Notify,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
