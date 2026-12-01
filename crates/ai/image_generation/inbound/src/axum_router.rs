@@ -1,12 +1,5 @@
 //! HTTP adapter for generating an image as the authenticated caller.
 
-use crate::domain::{
-    models::{
-        GenerateImageError, ImageAspectRatio, ImageGenerationError, ImageReference,
-        NewGeneratedImage, ReadImageError, StoredGeneratedImage,
-    },
-    ports::ImageGenerationService,
-};
 use ai_billing::inbound::admission::admission_status;
 use axum::{
     Json, Router,
@@ -16,6 +9,13 @@ use axum::{
     routing::post,
 };
 use entity_registry::{CreationPrincipalExtractor, NonUserOwners};
+use image_generation_core::{
+    models::{
+        GenerateImageError, ImageAspectRatio, ImageGenerationError, ImageReference,
+        NewGeneratedImage, ReadImageError, StoredGeneratedImage,
+    },
+    ports::ImageGenerationService,
+};
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

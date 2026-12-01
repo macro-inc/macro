@@ -8,8 +8,8 @@ use anyhow::Context as _;
 use base64::Engine as _;
 use serde::Deserialize;
 
-use crate::domain::models::{GeneratedImage, ImageGenerationError, ImageGenerationRequest};
-use crate::domain::ports::ImageGenerator;
+use image_generation_core::models::{GeneratedImage, ImageGenerationError, ImageGenerationRequest};
+use image_generation_core::ports::ImageGenerator;
 
 #[cfg(test)]
 mod test;

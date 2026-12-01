@@ -1,8 +1,8 @@
 use super::*;
-use crate::domain::models::{ImageAspectRatio, StoredImage};
 use ai_billing::{AiAdmissionError, DenyReason};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
+use image_generation_core::models::{ImageAspectRatio, StoredImage};
 use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
 use model_owner::CreationPrincipal;
 use model_user::UserContext;

@@ -1,5 +1,5 @@
 //! Image markup composition through the Lexical service.
-use crate::domain::{
+use image_generation_core::{
     models::{ComposeImageError, StoredImage},
     ports::ImageMarkdownComposer,
 };

@@ -1,10 +1,10 @@
 //! AI toolset for generating and saving images.
 mod generate_image;
 
-use crate::domain::ports::ImageGenerationService;
 use ai_toolset::AsyncToolCollection;
 use bot_id::BotId;
 use generate_image::GenerateImage;
+use image_generation_core::ports::ImageGenerationService;
 use std::sync::Arc;
 use uuid::Uuid;
 

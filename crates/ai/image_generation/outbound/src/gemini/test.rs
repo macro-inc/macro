@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::models::{ImageAspectRatio, ReferenceImage};
+use image_generation_core::models::{ImageAspectRatio, ReferenceImage};
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 

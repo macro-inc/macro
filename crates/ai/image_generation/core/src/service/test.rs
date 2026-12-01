@@ -1,9 +1,9 @@
 use super::*;
-use crate::domain::models::{
+use crate::models::{
     GeneratedImage, ImageAspectRatio, ImageReference, ReadImageError, ReferenceImage,
     SaveImageError, StoredImage,
 };
-use crate::domain::ports::UnconfiguredImageGenerator;
+use crate::ports::UnconfiguredImageGenerator;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -101,15 +101,15 @@ impl ImageMarkdownComposer for RecordingComposer {
         image: &StoredImage,
         width: u32,
         height: u32,
-    ) -> Result<String, crate::domain::models::ComposeImageError> {
+    ) -> Result<String, crate::models::ComposeImageError> {
         self.calls
             .lock()
             .unwrap()
             .push((image.id, image.url.clone(), width, height));
         if self.fail {
-            return Err(crate::domain::models::ComposeImageError(
-                rootcause::report!("lexical unavailable"),
-            ));
+            return Err(crate::models::ComposeImageError(rootcause::report!(
+                "lexical unavailable"
+            )));
         }
         Ok("markup returned by Lexical".to_string())
     }

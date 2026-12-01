@@ -517,6 +517,9 @@ members = [
   "crates/ai/dictation/core",
   "crates/ai/dictation/inbound",
   "crates/ai/dictation/outbound",
+  "crates/ai/image_generation/core",
+  "crates/ai/image_generation/inbound",
+  "crates/ai/image_generation/outbound",
 ]
 
 [workspace.dependencies]
@@ -1190,6 +1193,9 @@ hosted_runtimes = { path = "crates/agents/hosted_runtimes", default-features = f
 id_newtype = { path = "crates/types/id_newtype" }
 illustrator_engine = { path = "crates/engines/illustrator_engine" }
 image_generation = { path = "crates/ai/image_generation" }
+image_generation_core = { path = "crates/ai/image_generation/core", default-features = false }
+image_generation_inbound = { path = "crates/ai/image_generation/inbound", default-features = false }
+image_generation_outbound = { path = "crates/ai/image_generation/outbound", default-features = false }
 image_proxy_service_url = { path = "crates/platform/service_urls/image_proxy_service_url" }
 import = { path = "crates/integrations/import" }
 import_asana = { path = "crates/integrations/import_asana" }

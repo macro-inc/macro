@@ -1,5 +1,5 @@
 //! Saves generated images through the static file service client.
-use crate::domain::{
+use image_generation_core::{
     models::{NewStaticImage, SaveImageError, StoredImage},
     ports::ImageStore,
 };

@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::models::{ImageGenerationError, ReadImageError, SaveImageError};
 use ai_toolset::schema::generate_validated_input_schema;
+use image_generation_core::models::{ImageGenerationError, ReadImageError, SaveImageError};
 
 #[test]
 fn schema_is_valid_and_optional_fields_default() {
@@ -169,7 +169,7 @@ fn response_omits_an_absent_note() {
 #[test]
 fn response_forwards_markup_from_the_service() {
     let response = GenerateImageResponse::from(StoredGeneratedImage {
-        static_file: crate::domain::models::StoredImage {
+        static_file: image_generation_core::models::StoredImage {
             id: uuid::Uuid::from_u128(123),
             url: "https://static.example/file/image".to_string(),
         },

@@ -8,8 +8,8 @@ use entity_kind::EntityType;
 use model_owner::CreationPrincipal;
 use non_empty::NonEmpty;
 
-use crate::domain::models::{ImageReference, ReadImageError, ReferenceImage};
-use crate::domain::ports::ImageReferenceReader;
+use image_generation_core::models::{ImageReference, ReadImageError, ReferenceImage};
+use image_generation_core::ports::ImageReferenceReader;
 
 #[cfg(test)]
 mod test;

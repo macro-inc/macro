@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::ImageGenerationToolContext;
-use crate::domain::{
+use image_generation_core::{
     models::{
         GenerateImageError, ImageAspectRatio, ImageReference, NewGeneratedImage,
         StoredGeneratedImage,

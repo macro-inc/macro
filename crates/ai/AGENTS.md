@@ -25,6 +25,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`dictation/outbound`](dictation/outbound/AGENTS.md) (package `dictation_outbound`) | Part of `dictation`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `embedding` |  |
 | [`image_generation`](image_generation/AGENTS.md) | Belongs to AI tools: generates images from a prompt (with up to three reference images), stores them as static files, and exposes the flow through an AI toolset … |
+| [`image_generation/core`](image_generation/core/AGENTS.md) (package `image_generation_core`) | Part of `image_generation`: the domain: models, ports and services. No I/O. |
+| [`image_generation/inbound`](image_generation/inbound/AGENTS.md) (package `image_generation_inbound`) | Part of `image_generation`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`image_generation/outbound`](image_generation/outbound/AGENTS.md) (package `image_generation_outbound`) | Part of `image_generation`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`jev_classifier`](jev_classifier/AGENTS.md) | Belongs to automations: yes/no classification of arbitrary JSON against a list of questions, backed by a System One decision model (TypeSafe's Jev or Cloudflare Workers … |
 | [`mcp_toolset`](mcp_toolset/AGENTS.md) | Part of agent sessions / AI tooling. |
 | [`memory`](memory/AGENTS.md) | Owns composed AI memory: private explicit preferences, privacy-reviewed professional profiles, and daily activity rolled into calendar weeks, months, and a long-term … |
