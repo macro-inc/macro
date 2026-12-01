@@ -11290,6 +11290,12 @@ export interface ImportFromGoogleDrive {
  * Where a Google Drive import stands and what the agent should do next.
  */
 export interface GoogleDriveImportResponse {
+  /**
+   * Whether the Google Drive import is available to this user. `false`
+   * while it is not rolled out to them: nothing was read, and `message`
+   * says to use the connector-based import instead.
+   */
+  available: boolean;
   report: NotionImportReport;
   /**
    * Guidance on presenting or approving the current plan.

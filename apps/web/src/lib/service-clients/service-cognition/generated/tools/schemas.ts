@@ -11321,6 +11321,7 @@ export const ImportFromGoogleDrive = z.object({
 });
 
 export const GoogleDriveImportResponse = z.object({
+  available: z.boolean(),
   report: z.object({
     warnings: z.array(z.string()).optional(),
     details: z
