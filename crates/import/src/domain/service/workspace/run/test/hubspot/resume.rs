@@ -294,12 +294,15 @@ async fn a_contact_whose_address_moved_to_another_contact_after_a_stop_is_still_
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_write_whose_team_changed_since_the_plan_writes_nothing(pool: PgPool) {
+/// CRM refusing a write for a team change (detected when the write's
+/// request team no longer matches the user's) writes nothing. Binding the
+/// reviewed plan itself to its team is a separate follow-up.
+async fn a_write_crm_refuses_for_a_team_change_writes_nothing(pool: PgPool) {
     let team = Uuid::now_v7();
     let owner = teammate(&pool, "hubspot-moved-team", team).await;
     let crm = crm_for(team, &[&owner]);
     let inventory = portal("hubspot-moved-team@example.com");
-    // The user moved to another team after planning.
+    // CRM refuses every request as a team change.
     crm.team_changed
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
