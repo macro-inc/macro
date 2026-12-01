@@ -1,0 +1,15 @@
+-- One user's provider cost per UTC day. The cost expression is usage.sql's,
+-- with the same fallback prices; change the two together. Every row counts,
+-- `count_usage` or not. Index: ai_usage_user_id_created_at_idx.
+SELECT (usage.created_at AT TIME ZONE 'UTC')::date AS "day!",
+       SUM(COALESCE(
+           usage.total::float8,
+           usage.input_tokens::float8 / 1000000.0 * $4
+               + usage.output_tokens::float8 / 1000000.0 * $5
+               + usage.cache_read_input_tokens::float8 / 1000000.0 * $6
+               + usage.cache_write_input_tokens::float8 / 1000000.0 * $7
+       ))::float8 AS "usd!"
+FROM ai_usage AS usage
+WHERE usage.user_id = $1 AND usage.created_at >= $2 AND usage.created_at < $3
+GROUP BY 1
+ORDER BY 1

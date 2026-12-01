@@ -5,7 +5,8 @@ use super::financial::FundingPeriod;
 use super::ledger::SettlementPolicy;
 use super::models::{
     AllowanceDecision, AllowanceStore, AutoReloadThresholds, BillingPeriod, BillingSettings,
-    CreditPurchase, CreditReloadKind, CreditReloadStatus, Entitlement, OpenPeriodStart,
+    CreditPurchase, CreditReloadKind, CreditReloadStatus, DailyUsageCost, Entitlement,
+    OpenPeriodStart,
     OverageChargeStatus, PeriodAllowance, PeriodLedger, Result, SeatAllowance, SeatGeneration,
     SeatUsage, SubscriptionScope, UsageSnapshot, UserPlan,
 };
@@ -103,6 +104,20 @@ pub trait UsageReader: Send + Sync + 'static {
         users: &[MacroUserIdStr<'static>],
         period: BillingPeriod,
     ) -> impl Future<Output = Result<Vec<SeatUsage>>> + Send;
+}
+
+/// A user's AI usage cost per day, for showing what an account spends rather
+/// than for charging it.
+pub trait DailyUsageCostReader: Send + Sync + 'static {
+    /// Each UTC day in `period` with usage, oldest first, priced with
+    /// [`UsageReader`]'s cost expression. Every row counts, `count_usage` or
+    /// not: an agent teammate's own API key pays for its calls, and those
+    /// are never counted against an allowance but still cost Macro.
+    fn daily_usage_cost_cents(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        period: BillingPeriod,
+    ) -> impl Future<Output = Result<Vec<DailyUsageCost>>> + Send;
 }
 
 /// A charge reserved in the ledger that still has to be collected.

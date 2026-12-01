@@ -6,7 +6,10 @@ mod test;
 use crate::domain::plan_change::{
     PlanChange, PlanUsageSegment, RecordedPlanChange, meter_plan_usage,
 };
-use crate::domain::{BillingError, BillingPeriod, PlanTier, Result, SeatUsage, UsageReader};
+use crate::domain::{
+    BillingError, BillingPeriod, DailyUsageCost, DailyUsageCostReader, PlanTier, Result,
+    SeatUsage, UsageReader, cost_cents,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -119,6 +122,42 @@ impl UsageReader for PgUsageReader {
             });
         }
         Ok(result)
+    }
+}
+
+impl DailyUsageCostReader for PgUsageReader {
+    #[tracing::instrument(
+        name = "ai_billing.daily_usage_cost",
+        skip_all,
+        fields(days = tracing::field::Empty),
+        err
+    )]
+    async fn daily_usage_cost_cents(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        period: BillingPeriod,
+    ) -> Result<Vec<DailyUsageCost>> {
+        let rows = sqlx::query_file!(
+            "src/outbound/pg_usage_reader/daily_cost.sql",
+            user.as_ref(),
+            period.start,
+            period.end,
+            FALLBACK_PRICE_PER_MILLION_IN,
+            FALLBACK_PRICE_PER_MILLION_OUT,
+            FALLBACK_PRICE_PER_MILLION_CACHE_READ,
+            FALLBACK_PRICE_PER_MILLION_CACHE_WRITE,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| BillingError::Storage(e.into()))?;
+        tracing::Span::current().record("days", rows.len());
+        Ok(rows
+            .into_iter()
+            .map(|row| DailyUsageCost {
+                day: row.day,
+                cost_cents: cost_cents(row.usd),
+            })
+            .collect())
     }
 }
 

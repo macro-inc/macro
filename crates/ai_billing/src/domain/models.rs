@@ -439,6 +439,16 @@ pub struct SeatUsage {
     pub chargeable_cost_cents: Option<i64>,
 }
 
+/// One UTC day of a user's AI usage at provider cost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DailyUsageCost {
+    /// The UTC day.
+    pub day: chrono::NaiveDate,
+    /// Usage that day in cents at provider cost, priced as
+    /// [`super::ports::UsageReader`] prices it and rounded up per day.
+    pub cost_cents: i64,
+}
+
 /// A user's resolved plan and payer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entitlement {
