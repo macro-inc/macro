@@ -262,10 +262,7 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
         span.record("workspace_id", tracing::field::display(workspace.id));
 
         let objects: List<WireObject> = read.request(AttioRead::Objects).await?;
-        let mut deals_active = objects
-            .data
-            .iter()
-            .any(|object| object.api_slug.as_deref() == Some(Object::Deals.slug()));
+        let mut deals_active = lists_deals(&objects);
 
         let members: List<WireMember> = read.request(AttioRead::WorkspaceMembers).await?;
         let members: Vec<Member> = members.data.into_iter().map(Member::from).collect();
@@ -274,7 +271,16 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
         if deals_active {
             match read.stages().await? {
                 Some(found) => stages = found,
-                None => deals_active = false,
+                // Only a fresh listing without deals shows they were turned
+                // off; otherwise the stages are missing and the deals cannot
+                // be planned with them.
+                None => {
+                    let objects: List<WireObject> = read.request(AttioRead::Objects).await?;
+                    if lists_deals(&objects) {
+                        return Err(AttioError::DealStagesNotFound);
+                    }
+                    deals_active = false;
+                }
             }
         }
         if !deals_active {
@@ -345,6 +351,14 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
     }
 }
 
+/// Whether an object listing includes deals.
+fn lists_deals(objects: &List<WireObject>) -> bool {
+    objects
+        .data
+        .iter()
+        .any(|object| object.api_slug.as_deref() == Some(Object::Deals.slug()))
+}
+
 /// One inventory read through one connection.
 struct Read<S> {
     session: Session<S>,
@@ -369,8 +383,9 @@ impl<S: ApiConnectionsService> Read<S> {
     }
 
     /// The deals `stage` statuses in Attio's order, or `None` when Attio
-    /// answers that deals or their stage attribute are not found (404), as a
-    /// workspace with deals turned off does.
+    /// answers that deals or their stage attribute are not found (404). That
+    /// alone does not say deals are off: a missing attribute and a proxy
+    /// answer 404 too.
     async fn stages(&self) -> Result<Option<Vec<Stage>>, AttioError> {
         match self
             .request::<List<WireStatus>>(AttioRead::DealStages)

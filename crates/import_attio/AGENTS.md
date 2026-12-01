@@ -61,8 +61,11 @@ belong to `import`; credentials belong to `connectors`.
   retry_after` reads; the shared transport retries a bounded number of times
   and the read ends in `Unavailable`.
 - Errors: 401 is `NeedsReauth`, 403 (`auth_error`) is `MissingScope` with the
-  scope the read's reference page names, 404 on the deal stages means deals
-  are off (a warning; companies and people still import). `Upstream`'s
+  scope the read's reference page names, 404 on the deal stages is read again
+  against a fresh `GET /v2/objects`: deals gone from it means deals are off (a
+  warning; companies and people still import), deals still listed fails the
+  read with `DealStagesNotFound`, since a missing attribute or a proxy also
+  answers 404. `Upstream`'s
   `Display` omits Attio's text.
 - A field the docs mark required is required in `wire.rs` (`values`, member
   `email_address`, status flags); never `#[serde(default)]` one. Values with

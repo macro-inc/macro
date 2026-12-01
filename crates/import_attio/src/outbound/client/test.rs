@@ -401,12 +401,30 @@ async fn without_deals_companies_and_people_still_read_and_deals_are_never_asked
 }
 
 #[tokio::test(start_paused = true)]
-async fn deal_stages_not_found_reads_as_deals_turned_off() {
+async fn deal_stages_not_found_while_deals_are_still_listed_fails_the_read() {
+    let (_, service) = connected(vec![
+        ok("self"),
+        ok("objects"),
+        ok("workspace_members"),
+        answer(StatusCode::NOT_FOUND, fixture("not_found")),
+        ok("objects"),
+    ]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, AttioError::DealStagesNotFound), "{error:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn deal_stages_not_found_and_deals_gone_from_a_fresh_listing_read_as_deals_off() {
     let (fake, service) = connected(vec![
         ok("self"),
         ok("objects"),
         ok("workspace_members"),
         answer(StatusCode::NOT_FOUND, fixture("not_found")),
+        ok("objects_without_deals"),
         ok("attributes_companies"),
         ok("attributes_people"),
         ok("records_companies"),
@@ -419,7 +437,7 @@ async fn deal_stages_not_found_reads_as_deals_turned_off() {
 
     assert!(inventory.deals.is_empty());
     assert_eq!(inventory.warnings.len(), 1);
-    assert_eq!(fake.api_calls().len(), 8);
+    assert_eq!(fake.api_calls().len(), 9);
 }
 
 #[tokio::test(start_paused = true)]

@@ -1055,7 +1055,9 @@ fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind 
         AttioError::MissingScope(_) => RunErrorKind::Forbidden,
         AttioError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
         AttioError::Upstream { status: 403, .. } => RunErrorKind::Forbidden,
-        AttioError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
+        AttioError::Upstream { status: 404, .. } | AttioError::DealStagesNotFound => {
+            RunErrorKind::NotFound
+        }
         AttioError::Unavailable | AttioError::Upstream { status: 429, .. } => {
             RunErrorKind::RateLimited
         }

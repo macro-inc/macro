@@ -227,6 +227,10 @@ pub enum AttioError {
     /// The connection's grant lacks a scope a read needs.
     #[error("The Attio connection may not read with the {0} scope")]
     MissingScope(Scope),
+    /// Attio's object listing has deals but their stage statuses are not
+    /// found, so the deals cannot be imported with their stages.
+    #[error("Attio's deal stages were not found while deals are turned on")]
+    DealStagesNotFound,
     /// Attio kept refusing for rate limits or failing after every retry.
     #[error("Attio is rate limiting or unavailable; try again later")]
     Unavailable,
