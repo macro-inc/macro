@@ -31,6 +31,7 @@ import {
   reportProgress,
   request,
   resumeJob,
+  tellRunningTask,
 } from '../index.ts';
 
 const start = '2026-01-05T10:00:00Z';
@@ -146,6 +147,7 @@ const area = (
     commits: { soon: (change: Change) => void asked.push(change) },
     asked,
     boot: { bootId: 'boot-2' },
+    agentBoot: async () => 'boot-2',
     slot: { busy: false },
     seen: new Map<string, string>(),
     tasks,
@@ -290,6 +292,72 @@ test('a blocker is always posted, a milestone at most every ten minutes, and the
   ]);
   // A blocker followed by a final word is past.
   expect(digest.blocker).toBeUndefined();
+});
+
+test('a line said for the running task is posted even right after a milestone, but never twice in a row; with no task running nobody is told', async () => {
+  const context = area();
+  expect(await tellRunningTask(context, 'Working on it.')).toEqual({
+    delivery: 'none',
+  });
+  await context.work.start({
+    task: 't',
+    label: 'l',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (now) =>
+    now === undefined ? undefined : claim(now, 'boot-2', context.clock.now())
+  );
+  expect(
+    await reportProgress(context, {
+      taskId: 'j1',
+      kind: 'milestone',
+      text: 'opened the page',
+    })
+  ).toEqual({ delivery: 'posted' });
+  context.clock.advance(60_000);
+  expect(
+    await tellRunningTask(
+      context,
+      'Working through a human check on shop.example; this takes a few minutes.'
+    )
+  ).toEqual({ delivery: 'posted' });
+  expect(
+    await tellRunningTask(
+      context,
+      'Working through a human check on shop.example; this takes a few minutes.'
+    )
+  ).toEqual({ delivery: 'coalesced' });
+  expect(
+    context.posted.map(({ channelId, text }) => [channelId, text])
+  ).toEqual([
+    ['dm1', 'On it.'],
+    ['dm1', 'opened the page'],
+    [
+      'dm1',
+      'Working through a human check on shop.example; this takes a few minutes.',
+    ],
+  ]);
+});
+
+test('a run left running by an earlier boot is not told a line: a restart cut it off', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'l',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (now) =>
+    now === undefined ? undefined : claim(now, 'boot-1', context.clock.now())
+  );
+  expect(
+    await tellRunningTask(
+      context,
+      'Working through a human check on shop.example; this takes a few minutes.'
+    )
+  ).toEqual({ delivery: 'none' });
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
 });
 
 test('a report to a job that does not exist is refused', async () => {
@@ -615,7 +683,8 @@ test('the acknowledgement leaves a receipt under the wake that handed the job ov
       reply: async (channelId) => ({ channelId, messageId: 'ack2' }),
     },
     wakeReceipts,
-    freeLock
+    freeLock,
+    'run/boot/record.json'
   ).decorations;
   await work.start({ task: 'x', label: 'y', channelId: 'dm1', ack: 'On it.' });
   expect(await wakeReceipts.of('w1')).toEqual([

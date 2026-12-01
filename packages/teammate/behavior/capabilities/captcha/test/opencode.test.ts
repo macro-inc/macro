@@ -12,7 +12,9 @@ import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { passthrough } from '../../../agent/claude.ts';
 import { shell } from '../../../context/index.ts';
 import { startRelay } from '../../../context/relay.ts';
+import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
+import { jobStore } from '../../jobs/store.ts';
 import { solveCaptcha } from '../index.ts';
 import { withCurrentPage } from '../page.ts';
 import { standInRunId, startFixture } from './fixture.ts';
@@ -95,6 +97,17 @@ test.skipIf(!available)(
         macro: () =>
           Promise.reject(new Error('no screen link is needed when solved')),
         trace: passthrough,
+        // No task is running: nobody is told.
+        jobs: jobStore({
+          disk: memoryDisk(),
+          join,
+          directory: 'state/jobs',
+          locks: 'run/jobs',
+          lock: async () => ({ release: () => {} }),
+        }),
+        clock: fixedClock('2026-01-05T10:00:00Z'),
+        post: () => Promise.reject(new Error('no task is running')),
+        agentBoot: async () => 'boot-1',
       },
       { reason: 'signing in to the shop' }
     );
