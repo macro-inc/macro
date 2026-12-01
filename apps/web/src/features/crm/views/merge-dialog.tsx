@@ -6,6 +6,7 @@ import {
   createBrowserOfflineSignal,
   deviceLooksOffline,
 } from '@core/util/connectivity';
+import { deferredGate } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import GlobeIcon from '@icon/system/regular/globe.svg';
@@ -55,13 +56,25 @@ export type MergeDialogProps = {
   /** The records the merge starts with; one means "merge with…". */
   records: MergeCandidate[];
   onMerged: (merge: { survivor: MergeRecord; merged: MergeRecord[] }) => void;
-  /** Closed while the merge waits for the connection; it still runs. */
+  /** Closed while the merge waits to be sent; it still runs. */
   onClosedWhileHeld?: () => void;
   /** Why a merge closed while it waited didn't finish, once it answers. */
   onClosedMergeFailed: (message: string) => void;
+  /**
+   * Once the dialog has closed, focus goes back to a record's row: the one
+   * that stays after a merge, else the one the merge was opened from. Answers
+   * whether it took focus.
+   */
+  returnFocus?: (recordId: string) => boolean;
 };
 
 type Step = 'pick' | 'keep' | 'review';
+
+/**
+ * How long a merge held while online waits before the dialog says so and can
+ * be closed. A merge behind another queued write goes within moments.
+ */
+const HELD_ONLINE_NOTICE_MS = 2000;
 
 type ReviewState =
   | { t: 'loading' }
@@ -221,8 +234,14 @@ export function MergeDialog(props: MergeDialogProps) {
   const [attempted, setAttempted] = createSignal<MergeSharingChoice>();
   const [notice, setNotice] = createSignal<string>();
   const [pending, setPending] = createSignal(false);
-  // A merge confirmed offline waits for the connection, then runs once. The
-  // dialog can close meanwhile; the answer still reaches the person.
+  // A merge the mutation queue holds (offline, during a cache owner handoff,
+  // behind other queued writes) is sent later and runs once. The dialog can
+  // close meanwhile; the answer still reaches the person.
+  const [held, setHeld] = createSignal(false);
+  const heldAWhile = deferredGate(
+    () => pending() && held(),
+    HELD_ONLINE_NOTICE_MS
+  );
   const browserOffline = createBrowserOfflineSignal();
   // The browser's events only prompt a fresh look; the native monitor decides
   // when it knows, as deviceLooksOffline does.
@@ -230,8 +249,11 @@ export function MergeDialog(props: MergeDialogProps) {
     browserOffline();
     return deviceLooksOffline();
   };
-  const waiting = () => pending() && offline();
+  const waiting = () => pending() && (offline() || heldAWhile());
+  const waitingNotice = () =>
+    offline() ? t('crm.mergeWaitingForConnection') : t('crm.mergeHeld');
   let closedWhileWaiting = false;
+  let mergedInto: string | undefined;
   let reviewGeneration = 0;
   let shell: HTMLDivElement | undefined;
   let confirmButton: HTMLButtonElement | undefined;
@@ -281,8 +303,8 @@ export function MergeDialog(props: MergeDialogProps) {
     setStep(next);
     focusStep();
   };
-  // Back online with the merge still held: Close gives way to the disabled
-  // Back, so focus waits on the dialog again.
+  // Back online before the merge was held for long: Close gives way to the
+  // disabled Back, so focus waits on the dialog again.
   createEffect(
     on(
       waiting,
@@ -340,19 +362,24 @@ export function MergeDialog(props: MergeDialogProps) {
     const current = review();
     if (current.t !== 'ready' || pending()) return;
     closedWhileWaiting = false;
+    setHeld(false);
     setPending(true);
     setNotice(undefined);
     // The confirm is disabled while it runs, so focus waits on the dialog.
     focusSoon(() => shell);
     const sharingRules = attempted() ?? sharing();
-    const answer = await commands.commit({
-      survivorId: current.survivor.id,
-      sourceIds: current.sources.map((source) => source.id),
-      revision: current.review.revision,
-      requestKey: current.requestKey,
-      sharingRules,
-    });
+    const answer = await commands.commit(
+      {
+        survivorId: current.survivor.id,
+        sourceIds: current.sources.map((source) => source.id),
+        revision: current.review.revision,
+        requestKey: current.requestKey,
+        sharingRules,
+      },
+      () => setHeld(true)
+    );
     setPending(false);
+    setHeld(false);
     // Closed while it waited for the connection: the host announces the
     // answer, as it announces every finished merge.
     if (closedWhileWaiting) {
@@ -365,6 +392,7 @@ export function MergeDialog(props: MergeDialogProps) {
       return;
     }
     if (answer.ok) {
+      mergedInto = current.survivor.id;
       props.onOpenChange(false);
       props.onMerged({ survivor: current.survivor, merged: current.sources });
       return;
@@ -425,6 +453,13 @@ export function MergeDialog(props: MergeDialogProps) {
     <Dialog
       open={props.open}
       onOpenChange={(open) => !open && close()}
+      // The control that opened the merge, a menu item or a toolbar button,
+      // may be gone by now, and focus would fall to the page.
+      onCloseAutoFocus={(event) => {
+        if (isMobile()) return;
+        const target = mergedInto ?? props.records[0]?.id;
+        if (target && props.returnFocus?.(target)) event.preventDefault();
+      }}
       position="center"
       visibleScrim
       class="w-140"
@@ -502,9 +537,7 @@ export function MergeDialog(props: MergeDialogProps) {
                   </ActionDialogShell.Description>
                 </Show>
               </ActionDialogShell.Header>
-              <Show
-                when={waiting() ? t('crm.mergeWaitingForConnection') : notice()}
-              >
+              <Show when={waiting() ? waitingNotice() : notice()}>
                 {(text) => (
                   <p class="text-sm text-ink-muted" role="status">
                     {text()}

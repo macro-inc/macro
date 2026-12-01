@@ -5,9 +5,16 @@ import {
   mergeCandidates,
   openMerge,
   recordMerge,
+  useReturnFocusToRow,
 } from './crm-merge';
 
 const access = vi.hoisted(() => ({ allowed: true }));
+const split = vi.hoisted(() => ({
+  panel: undefined as HTMLElement | undefined,
+}));
+vi.mock('@components/app/split-layout/layoutUtils', () => ({
+  useSplitPanel: () => ({ panelRef: () => split.panel }),
+}));
 vi.mock('@queries/team/teams', () => ({ useIsTeamAdmin: () => () => true }));
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => access.allowed,
@@ -91,11 +98,16 @@ it('names the row menu’s merge for one record or several', () => {
 
 it('hands the merge to the layout’s dialog, which keeps it while closing', () => {
   const onMerged = vi.fn();
+  const returnFocus = vi.fn();
   const selection = mergeCandidates([company('a'), company('b')])!;
 
-  openMerge(selection, onMerged);
+  openMerge(selection, { onMerged, returnFocus });
   expect(recordMerge.open()).toBe(true);
-  expect(recordMerge.request()).toEqual({ ...selection, onMerged });
+  expect(recordMerge.request()).toEqual({
+    ...selection,
+    onMerged,
+    returnFocus,
+  });
 
   recordMerge.close();
   expect(recordMerge.open()).toBe(false);
@@ -112,4 +124,26 @@ it('opens nothing once CRM access is denied', () => {
   access.allowed = false;
   openMerge(mergeCandidates([person('a'), person('b')])!);
   expect(recordMerge.open()).toBe(false);
+});
+
+it('puts focus back on a record’s row, and the keyboard on its list, when the list has it', () => {
+  const panel = document.createElement('div');
+  panel.tabIndex = -1;
+  document.body.append(panel);
+  split.panel = panel;
+  const set = vi.fn();
+  const list = {
+    items: { get: (id: string) => (id === 'kept' ? { id } : undefined) },
+    focus: { set },
+  };
+  const returnFocus = useReturnFocusToRow();
+
+  expect(returnFocus(list, 'gone')).toBe(false);
+  expect(set).not.toHaveBeenCalled();
+  expect(document.activeElement).not.toBe(panel);
+
+  expect(returnFocus(list, 'kept')).toBe(true);
+  expect(set).toHaveBeenCalledWith('kept');
+  expect(document.activeElement).toBe(panel);
+  panel.remove();
 });

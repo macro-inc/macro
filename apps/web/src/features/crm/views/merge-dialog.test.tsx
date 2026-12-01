@@ -1,5 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { createSignal, type JSX, type ParentProps } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  type JSX,
+  on,
+  type ParentProps,
+} from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type {
   MergeCandidate,
@@ -47,6 +53,8 @@ const fixture = vi.hoisted(() => ({
   retry: vi.fn(async () => {}),
   teamFailed: false,
   teamRefetch: vi.fn(async () => {}),
+  /** Whether each close's focus went where the dialog put it. */
+  closeFocusTaken: [] as boolean[],
 }));
 
 // Records belong to the viewer's current team unless a test names another.
@@ -203,9 +211,27 @@ vi.mock('@ui', async () => {
       <button type="button" {...props} />
     ),
     Checkbox,
-    Dialog: (props: ParentProps<{ open: boolean }>) => (
-      <div role="dialog">{props.open && props.children}</div>
-    ),
+    Dialog: (
+      props: ParentProps<{
+        open: boolean;
+        onCloseAutoFocus?: (event: Event) => void;
+      }>
+    ) => {
+      // As Kobalte does once the content has gone: a handler that puts focus
+      // somewhere itself cancels the default.
+      createEffect(
+        on(
+          () => props.open,
+          (now, was) => {
+            if (!was || now) return;
+            const event = new Event('closeautofocus', { cancelable: true });
+            props.onCloseAutoFocus?.(event);
+            fixture.closeFocusTaken.push(event.defaultPrevented);
+          }
+        )
+      );
+      return <div role="dialog">{props.open && props.children}</div>;
+    },
     Input: (props: JSX.InputHTMLAttributes<HTMLInputElement>) => (
       <input {...props} />
     ),
@@ -281,8 +307,10 @@ beforeEach(() => {
   fixture.teamFailed = false;
   fixture.teamRefetch.mockClear();
   fixture.commandsFor = undefined;
+  fixture.closeFocusTaken = [];
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   setOnline(true);
 });
@@ -360,7 +388,8 @@ it('reviews the merge into the company kept and commits that review', async () =
       sourceIds: ['old'],
       revision: 'rev-1',
       sharingRules: 'keep',
-    })
+    }),
+    expect.any(Function)
   );
   expect(onMerged).toHaveBeenCalledWith({
     survivor: KEPT,
@@ -395,7 +424,8 @@ it('stops sharing when keeping it would not fit, and keeping can’t be chosen',
   fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
   await vi.waitFor(() => expect(commit).toHaveBeenCalled());
   expect(commit).toHaveBeenCalledWith(
-    expect.objectContaining({ sharingRules: 'stop' })
+    expect.objectContaining({ sharingRules: 'stop' }),
+    expect.any(Function)
   );
 });
 
@@ -571,7 +601,8 @@ it('commits the review it shows, even when an earlier review answers last', asyn
       survivorId: 'old',
       sourceIds: ['kept'],
       revision: 'rev-old',
-    })
+    }),
+    expect.any(Function)
   );
 });
 
@@ -852,7 +883,8 @@ it('reviews a merge of people: their addresses, what moves, and who stays', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Merge 2 people' }));
   await vi.waitFor(() => expect(onMerged).toHaveBeenCalled());
   expect(commit).toHaveBeenCalledWith(
-    expect.objectContaining({ survivorId: 'pat', sourceIds: ['pat-l'] })
+    expect.objectContaining({ survivorId: 'pat', sourceIds: ['pat-l'] }),
+    expect.any(Function)
   );
 });
 
@@ -1471,4 +1503,153 @@ it('returns focus to the search when Show more runs out of pages', async () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Search people'))
   );
   expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+});
+
+/** The dialog as the app shows it: it goes away once the merge closes it. */
+function openClosable(
+  records: MergeCandidate[],
+  returnFocus: (recordId: string) => boolean
+) {
+  const [shown, setShown] = createSignal(true);
+  render(() => (
+    <MergeDialog
+      open={shown()}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        setShown(next);
+      }}
+      recordType="company"
+      records={records}
+      onMerged={onMerged}
+      onClosedWhileHeld={onClosedWhileHeld}
+      onClosedMergeFailed={onClosedMergeFailed}
+      returnFocus={returnFocus}
+    />
+  ));
+}
+
+it('after a merge, puts focus on the row of the company kept, not the one it was opened from', async () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: review() })),
+    commit: vi.fn(async () => ({
+      ok: true as const,
+      value: { survivorId: 'kept', mergedIds: ['old'] },
+    })),
+  };
+  const returnFocus = vi.fn(() => true);
+  // Opened from Old Co's row, which the merge takes away.
+  openClosable([OLD, KEPT], returnFocus);
+  await reviewKeeping('Kept Co');
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+
+  await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(returnFocus).toHaveBeenCalledExactlyOnceWith('kept');
+  expect(fixture.closeFocusTaken).toEqual([true]);
+});
+
+it('closed without merging, puts focus back on the row it was opened from', () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: review() })),
+    commit: vi.fn(),
+  };
+  const returnFocus = vi.fn(() => true);
+  openClosable([OLD], returnFocus);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(returnFocus).toHaveBeenCalledExactlyOnceWith('old');
+  expect(fixture.closeFocusTaken).toEqual([true]);
+});
+
+it('leaves focus to the dialog when the row isn’t there to take it', () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: review() })),
+    commit: vi.fn(),
+  };
+  openClosable([OLD], () => false);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(fixture.closeFocusTaken).toEqual([false]);
+});
+
+it('says so once a merge held online has waited a while, and closes; the merge still runs once', async () => {
+  let held!: () => void;
+  let answer!: (value: {
+    ok: true;
+    value: { survivorId: string; mergedIds: string[] };
+  }) => void;
+  const commit = vi.fn(
+    (_input: unknown, onHeld?: () => void) =>
+      new Promise<{
+        ok: true;
+        value: { survivorId: string; mergedIds: string[] };
+      }>((resolve) => {
+        held = onHeld!;
+        answer = resolve;
+      })
+  );
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: review() })),
+    commit,
+  };
+  open();
+  await reviewKeeping('Kept Co');
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  held();
+
+  vi.advanceTimersByTime(1999);
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Back' }).hasAttribute('disabled')
+  ).toBe(true);
+
+  vi.advanceTimersByTime(1);
+  screen.getByText(
+    'Sending the merge is taking longer than usual. It finishes on its own, and you can close this.'
+  );
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onClosedWhileHeld).toHaveBeenCalledOnce();
+  vi.useRealTimers();
+
+  answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
+  await vi.waitFor(() =>
+    expect(onMerged).toHaveBeenCalledWith({ survivor: KEPT, merged: [OLD] })
+  );
+  expect(commit).toHaveBeenCalledOnce();
+  expect(onOpenChange).toHaveBeenCalledOnce();
+});
+
+it('says nothing about a merge held only for a moment', async () => {
+  let held!: () => void;
+  let answer!: (value: {
+    ok: true;
+    value: { survivorId: string; mergedIds: string[] };
+  }) => void;
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: review() })),
+    commit: vi.fn(
+      (_input: unknown, onHeld?: () => void) =>
+        new Promise<{
+          ok: true;
+          value: { survivorId: string; mergedIds: string[] };
+        }>((resolve) => {
+          held = onHeld!;
+          answer = resolve;
+        })
+    ),
+  };
+  open();
+  await reviewKeeping('Kept Co');
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  held();
+  vi.advanceTimersByTime(1500);
+  answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalledOnce());
+  vi.advanceTimersByTime(1000);
+
+  expect(screen.queryByText(/taking longer than usual/)).toBeNull();
+  expect(onClosedWhileHeld).not.toHaveBeenCalled();
 });
