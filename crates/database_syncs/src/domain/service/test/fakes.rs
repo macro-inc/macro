@@ -24,13 +24,13 @@ use uuid::Uuid;
 
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
-    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncId, SyncScan,
-    SyncSource, SyncStatus,
+    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceClaim, SourceKind, SyncId,
+    SyncScan, SyncSource, SyncStatus,
 };
 use crate::domain::plan::RowMapping;
 use crate::domain::ports::{
-    DatabaseSyncsRepo, GranolaMeetings, SourceClaim, SyncDatabase, SyncFence, SyncTable,
-    SyncTables, TeamDirectory, WrittenRow,
+    DatabaseSyncsRepo, GranolaMeetings, SyncDatabase, SyncFence, SyncTable, SyncTables,
+    TeamDirectory, WrittenRow,
 };
 
 /// The lease every fake claim hands out.
@@ -48,6 +48,10 @@ impl std::fmt::Debug for Hook {
 
 /// A cell value the fake databases service refuses.
 pub(crate) const REFUSED: &str = "refused by the databases service";
+
+/// A create's claim: its sync id, database, source, and owner (Granola's
+/// creator).
+pub(crate) type FakeClaim = (SyncId, DatabaseId, SyncSource, Option<String>);
 
 /// Syncs, the rows they wrote, and every run's end.
 #[derive(Debug, Clone, Default)]
@@ -67,8 +71,12 @@ pub(crate) struct FakeRepo {
     /// A sync another attempt stores under the same id just before this
     /// one does.
     pub(crate) racing_sync: Arc<Mutex<Option<NewSyncRecord>>>,
-    /// The slot a create holds from its source lookup to its store.
-    pub(crate) source_slot: Arc<tokio::sync::Mutex<()>>,
+    /// Creates claimed and not yet stored: id, database, source, and owner
+    /// (Granola's creator).
+    pub(crate) claims: Arc<Mutex<Vec<FakeClaim>>>,
+    /// Fails the next finished claim before it stores anything, as a process
+    /// stop after the table commits would.
+    pub(crate) fail_next_finish: Arc<Mutex<bool>>,
     /// Times rows were refused at, one second apart.
     pub(crate) clock: Arc<Mutex<i64>>,
 }
@@ -163,14 +171,6 @@ impl FakeRepo {
 }
 
 impl DatabaseSyncsRepo for FakeRepo {
-    async fn insert_sync(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
-        if let Some(racing) = self.racing_sync.lock().unwrap().take() {
-            self.store(racing);
-        }
-        self.store(sync);
-        Ok(())
-    }
-
     async fn sync(&self, sync_id: SyncId) -> Result<Option<DatabaseSync>, rootcause::Report> {
         Ok(self
             .syncs
@@ -190,24 +190,49 @@ impl DatabaseSyncsRepo for FakeRepo {
         Ok(self.live_source_sync(database_id, source, creator))
     }
 
-    type SourceClaim = FakeSourceClaim;
-
     async fn claim_source(
         &self,
         database_id: DatabaseId,
         source: &SyncSource,
         creator: &MacroUserIdStr<'static>,
-    ) -> Result<FakeSourceClaim, rootcause::Report> {
-        // One slot for every source keeps the fake simple; parallel creates of
-        // different sources only wait on each other.
-        let held = self.source_slot.clone().lock_owned().await;
-        Ok(FakeSourceClaim {
-            repo: self.clone(),
-            database_id,
-            source: source.clone(),
-            creator: creator.clone(),
-            _held: held,
-        })
+        sync_id: SyncId,
+    ) -> Result<SourceClaim, rootcause::Report> {
+        if let Some(live) = self.live_source_sync(database_id, source, creator) {
+            return Ok(SourceClaim::Live(live));
+        }
+        let owner = matches!(source, SyncSource::GranolaMeetings).then(|| creator.to_string());
+        let mut claims = self.claims.lock().unwrap();
+        let slot =
+            |claim: &&FakeClaim| claim.1 == database_id && &claim.2 == source && claim.3 == owner;
+        if let Some(pending) = claims.iter().find(slot) {
+            return Ok(SourceClaim::Pending(pending.0));
+        }
+        if self.tombstones.lock().unwrap().contains(&sync_id)
+            || claims.iter().any(|claim| claim.0 == sync_id)
+        {
+            return Ok(SourceClaim::IdTaken);
+        }
+        claims.push((sync_id, database_id, source.clone(), owner));
+        Ok(SourceClaim::Pending(sync_id))
+    }
+
+    async fn finish_claim(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
+        if std::mem::take(&mut *self.fail_next_finish.lock().unwrap()) {
+            return Err(rootcause::report!("the process stopped"));
+        }
+        if let Some(racing) = self.racing_sync.lock().unwrap().take() {
+            self.store(racing);
+        }
+        let mut claims = self.claims.lock().unwrap();
+        let claimed = claims.iter().any(|claim| {
+            claim.0 == sync.id && claim.1 == sync.database_id && claim.2 == sync.source
+        });
+        claims.retain(|claim| claim.0 != sync.id);
+        drop(claims);
+        if claimed {
+            self.store(sync);
+        }
+        Ok(())
     }
 
     async fn database_syncs(
@@ -524,8 +549,16 @@ pub(crate) struct FakeTables {
     /// Refuses this many table creates, as when another table took the
     /// name first; the refusal quotes the name.
     pub(crate) taken_names: Arc<Mutex<usize>>,
-    /// Holds the next batch until notified, as a slow write would.
-    pub(crate) hold_next_apply: Arc<Mutex<Option<Arc<tokio::sync::Notify>>>>,
+    /// Holds the next batch, as a slow write would: says when it is
+    /// reached, then waits to be released.
+    pub(crate) hold_next_apply: Arc<Mutex<Option<HeldApply>>>,
+}
+
+/// Where [`FakeTables::hold_next_apply`] stops a batch.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HeldApply {
+    pub(crate) reached: Arc<tokio::sync::Notify>,
+    pub(crate) release: Arc<tokio::sync::Notify>,
 }
 
 impl FakeTables {
@@ -569,6 +602,10 @@ impl FakeTables {
                         return Err(refuse(None, &format!("a table named {name} exists")));
                     }
                     drop(taken);
+                    // As the databases service refuses an id in use.
+                    if tables.iter().any(|existing| existing.id == *table) {
+                        return Err(refuse(None, "a table with this id exists"));
+                    }
                     tables.push(SyncTable {
                         id: *table,
                         name: name.clone(),
@@ -743,8 +780,9 @@ impl SyncTables for FakeTables {
     ) -> Result<Vec<OpResult>, DatabaseError> {
         let database_id: DatabaseId = receipt.entity().entity_id.parse().unwrap();
         let held = self.hold_next_apply.lock().unwrap().take();
-        if let Some(release) = held {
-            release.notified().await;
+        if let Some(held) = held {
+            held.reached.notify_one();
+            held.release.notified().await;
         }
         if std::mem::take(&mut *self.fail_next_apply.lock().unwrap()) {
             return Err(DatabaseError::Repo(rootcause::report!(
@@ -1091,30 +1129,5 @@ impl TeamDirectory for FakeTeam {
         _user: &MacroUserIdStr<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, rootcause::Report> {
         Ok(self.members.clone())
-    }
-}
-
-/// A held [`FakeRepo`] source slot.
-pub(crate) struct FakeSourceClaim {
-    repo: FakeRepo,
-    database_id: DatabaseId,
-    source: SyncSource,
-    creator: MacroUserIdStr<'static>,
-    _held: tokio::sync::OwnedMutexGuard<()>,
-}
-
-impl SourceClaim for FakeSourceClaim {
-    async fn live_sync(&mut self) -> Result<Option<DatabaseSync>, rootcause::Report> {
-        Ok(self
-            .repo
-            .live_source_sync(self.database_id, &self.source, &self.creator))
-    }
-
-    async fn id_deleted(&mut self, sync_id: SyncId) -> Result<bool, rootcause::Report> {
-        Ok(self.repo.tombstones.lock().unwrap().contains(&sync_id))
-    }
-
-    async fn insert_sync(self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
-        self.repo.insert_sync(sync).await
     }
 }

@@ -428,6 +428,10 @@ where
             }
         }
         if finished.is_none() {
+            // A failed run recorded its outcome already.
+            if !failed {
+                span.record("outcome", "lease_lost");
+            }
             span.in_scope(|| {
                 tracing::warn!(sync_id = %sync.id, "a database sync run outlived its lease");
             });

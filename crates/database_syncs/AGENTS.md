@@ -90,21 +90,26 @@ minutes and Notion every 30.
   writes outside a table write (`reserve_rows`, `park_rows`, `forget_rows`,
   `mark_seen`, `settle_rows`, `defer_rows`) and `finish` check the lease the same way.
 - A deleted sync's id goes to `database_sync_tombstones`, so a create of it
-  still in flight cannot store it again; `insert_sync` and `delete_sync` both
-  take the id's advisory lock first, so the tombstone check never reads a
-  stale snapshot. A synced table whose sync could not
-  be stored stays; a retry under the same id takes it up.
+  still in flight cannot store it again; `claim_source`, `finish_claim` and
+  `delete_sync` take the id's advisory lock first, so the tombstone check
+  never reads a stale snapshot.
 - A database keeps one live sync per source: a Notion data source by its
   canonical id (`NotionId` normalizes case and dashes), Granola per creator
   (it is their meetings). `create_sync` answers the live sync of the source
-  under any id. It reads the source first, then holds `claim_source` (a
-  transaction-scoped advisory lock on the database and source key) across the
-  lookup, the tombstone check, the table write and the insert, so a parallel
-  create waits and answers the winner without making a table. `IdTaken` means
-  the id is someone else's or was deleted with no live replacement, refused
-  before any table is made. The service enforces this; no unique index backs
-  it yet (it would 500 the old writer during a rollout or rollback; follow-up
-  adds it once this code is everywhere).
+  under any id. Otherwise it stores a claim in `database_sync_claims` under
+  its id before any table is made (`claim_source`), makes the table, then
+  stores the sync and ends the claim in one transaction (`finish_claim`).
+  The table's id derives from the sync id, so a create that finds another's
+  claim finishes it under that id: a create cut off between the table and
+  the sync leaves its claim and table to the next create, never a second
+  table. A Notion claim finished by another editor stores that editor as
+  creator. Both steps are short transactions under a transaction-scoped
+  advisory lock on the database and source key; no connection is held
+  across the table write. `IdTaken` means the id is someone else's or was
+  deleted with no claim or live sync of the source, refused before any
+  table is made. No unique index on `database_syncs` backs the rule yet (it
+  would 500 the old writer during a rollout or rollback; a follow-up adds it
+  once this code is everywhere).
 - `claim_due` starts a scan (new `scan_generation`) whenever the sync has no
   `read_cursor`, so an interrupted scan never shares a generation.
 - People Notion's directory does not place (guests, no email, or a 403) leave

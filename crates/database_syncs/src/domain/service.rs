@@ -25,11 +25,10 @@ use models_databases::{DatabaseId, DatabaseOp, TableChange};
 use crate::domain::columns::{WantedColumn, reconcile, unique_name};
 use crate::domain::models::{
     AvailableSources, DatabaseSync, DatabaseSyncError, GranolaAvailability, NewSync, NewSyncRecord,
-    NotionAvailability, NotionDataSourceSummary, SourceKind, SyncId, SyncSource,
+    NotionAvailability, NotionDataSourceSummary, SourceClaim, SourceKind, SyncId, SyncSource,
 };
 use crate::domain::ports::{
-    DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SourceClaim, SyncTables,
-    TeamDirectory,
+    DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SyncTables, TeamDirectory,
 };
 use crate::domain::source::{
     GRANOLA_TABLE_NAME, NotionColumns, SourceItem, granola_columns, granola_item, table_id,
@@ -207,6 +206,34 @@ fn database_error(error: DatabaseError) -> DatabaseSyncError {
     }
 }
 
+/// Whether `stored` syncs `source` into the database: a Notion data source
+/// for any editor, Granola meetings only for their creator.
+fn same_source(
+    stored: &DatabaseSync,
+    database_id: DatabaseId,
+    source: &SyncSource,
+    creator: &MacroUserIdStr<'static>,
+) -> bool {
+    let creators_own = match source {
+        SyncSource::GranolaMeetings => &stored.created_by == creator,
+        SyncSource::NotionDataSource { .. } => true,
+    };
+    stored.database_id == database_id && &stored.source == source && creators_own
+}
+
+/// How a create was answered, for its span.
+#[derive(Debug, Clone, Copy, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+enum CreateOutcome {
+    /// With the sync an earlier attempt under the same id made.
+    Retried,
+    /// With the source's sync under another id: live, or claimed by another
+    /// create and finished by this one.
+    Deduplicated,
+    /// With a new sync under the requested id.
+    Created,
+}
+
 /// When a sync of this kind runs next.
 fn cadence(kind: SourceKind) -> Duration {
     match kind {
@@ -225,14 +252,14 @@ where
     Notion: NotionConnections,
     Team: TeamDirectory,
 {
-    /// The sync a retried create already made: one with the same id, source
-    /// and creator (and database, when one is named). Another sync under the
-    /// id refuses the create.
+    /// The sync a retried create already made: one with the same id, of the
+    /// same source of the same database. Another sync under the id refuses
+    /// the create.
     async fn retried(
         &self,
         sync: &NewSync,
         creator: &MacroUserIdStr<'static>,
-        database_id: Option<DatabaseId>,
+        database_id: DatabaseId,
     ) -> Result<Option<DatabaseSync>, DatabaseSyncError> {
         let Some(existing) = self
             .repository
@@ -243,8 +270,7 @@ where
             return Ok(None);
         };
 
-        let same_database = database_id.is_none_or(|id| id == existing.database_id);
-        if existing.source == sync.source && &existing.created_by == creator && same_database {
+        if same_source(&existing, database_id, &sync.source, creator) {
             Ok(Some(existing))
         } else {
             Err(DatabaseSyncError::IdTaken)
@@ -441,7 +467,6 @@ where
         sync: NewSync,
         name: String,
         wanted: Vec<WantedColumn>,
-        claim: Repository::SourceClaim,
     ) -> Result<DatabaseSync, DatabaseSyncError> {
         let database_id = receipt_database_id(&receipt)?;
         let viewer = Viewer {
@@ -493,11 +518,10 @@ where
 
         let sync_id = sync.id;
         let source = sync.source.clone();
-        // A table made here whose sync cannot be stored stays: a retry under
-        // the same id takes it up, and nothing here guesses whether the
-        // store failed before or after it committed.
-        claim
-            .insert_sync(NewSyncRecord {
+        // A table made here whose sync cannot be stored stays, and so does
+        // the claim: the next create of the source takes both up.
+        self.repository
+            .finish_claim(NewSyncRecord {
                 id: sync.id,
                 database_id,
                 table_id: table,
@@ -508,25 +532,78 @@ where
             .await
             .map_err(DatabaseSyncError::Repository)?;
 
-        // The store keeps the first sync under the id: a parallel attempt's
-        // may have won, so answer only one made for this database, source and
-        // creator.
-        let Some(stored) = self
+        // Another create may have finished the claim first, with its own
+        // creator, which for Notion may be another editor.
+        match self
             .repository
             .sync(sync_id)
             .await
             .map_err(DatabaseSyncError::Repository)?
-        else {
-            // Not stored: the id was deleted, meanwhile or before.
-            return Err(DatabaseSyncError::IdTaken);
-        };
-        if stored.database_id != database_id
-            || stored.source != source
-            || &stored.created_by != creator
         {
-            return Err(DatabaseSyncError::IdTaken);
+            Some(stored) if same_source(&stored, database_id, &source, creator) => Ok(stored),
+            Some(_) => Err(DatabaseSyncError::IdTaken),
+            // Not stored: the id was deleted, meanwhile or before.
+            None => self
+                .source_sync(database_id, &source, creator)
+                .await?
+                .ok_or(DatabaseSyncError::IdTaken),
         }
-        Ok(stored)
+    }
+
+    /// Answer a create, and how.
+    async fn create(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        sync: NewSync,
+    ) -> Result<(DatabaseSync, CreateOutcome), DatabaseSyncError> {
+        let database_id = receipt_database_id(&receipt)?;
+        let Some(creator) = receipt.acting_user_id().cloned() else {
+            return Err(DatabaseSyncError::Forbidden(
+                "only a signed-in person can sync a table",
+            ));
+        };
+        if let Some(existing) = self.retried(&sync, &creator, database_id).await? {
+            return Ok((existing, CreateOutcome::Retried));
+        }
+        // A database keeps one live sync per source (for Granola, per
+        // creator): a create for a source it already mirrors, under any id,
+        // answers that sync.
+        if let Some(existing) = self
+            .source_sync(database_id, &sync.source, &creator)
+            .await?
+        {
+            return Ok((existing, CreateOutcome::Deduplicated));
+        }
+
+        // The claim is stored before any table is made, and whichever create
+        // of the source comes next finishes it, under its id and so its
+        // table: a create that stops after making its table leaves the table
+        // for the next one, never a second table beside it. No step holds a
+        // connection past its own short transaction.
+        let claimed = match self
+            .repository
+            .claim_source(database_id, &sync.source, &creator, sync.id)
+            .await
+            .map_err(DatabaseSyncError::Repository)?
+        {
+            SourceClaim::Live(existing) => return Ok((existing, CreateOutcome::Deduplicated)),
+            SourceClaim::IdTaken => return Err(DatabaseSyncError::IdTaken),
+            SourceClaim::Pending(claimed) => claimed,
+        };
+        let (name, wanted) = self.source_columns(&creator, claimed, &sync.source).await?;
+        let claimed_sync = NewSync {
+            id: claimed,
+            source: sync.source,
+        };
+        let made = self
+            .create_table(receipt, &creator, claimed_sync, name, wanted)
+            .await?;
+        let outcome = if made.id == sync.id {
+            CreateOutcome::Created
+        } else {
+            CreateOutcome::Deduplicated
+        };
+        Ok((made, outcome))
     }
 }
 
@@ -540,56 +617,26 @@ where
     Notion: NotionConnections,
     Team: TeamDirectory,
 {
-    #[tracing::instrument(skip(self, receipt), fields(sync_id = %sync.id, source = sync.source.kind().as_ref()), err)]
+    #[tracing::instrument(
+        skip(self, receipt),
+        fields(
+            sync_id = %sync.id,
+            source = sync.source.kind().as_ref(),
+            resolved_sync_id = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+        ),
+        err
+    )]
     async fn create_sync(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         sync: NewSync,
     ) -> Result<DatabaseSync, DatabaseSyncError> {
-        let database_id = receipt_database_id(&receipt)?;
-        let Some(creator) = receipt.acting_user_id().cloned() else {
-            return Err(DatabaseSyncError::Forbidden(
-                "only a signed-in person can sync a table",
-            ));
-        };
-        if let Some(existing) = self.retried(&sync, &creator, Some(database_id)).await? {
-            return Ok(existing);
-        }
-        // A database keeps one live sync per source (for Granola, per
-        // creator): a create for a source it already mirrors, under any id,
-        // answers that sync.
-        if let Some(existing) = self
-            .source_sync(database_id, &sync.source, &creator)
-            .await?
-        {
-            return Ok(existing);
-        }
-
-        let (name, wanted) = self.source_columns(&creator, sync.id, &sync.source).await?;
-        // Held from here until the sync is stored: a parallel create of the
-        // source waits, then answers this one's sync without making a table.
-        let mut claim = self
-            .repository
-            .claim_source(database_id, &sync.source, &creator)
-            .await
-            .map_err(DatabaseSyncError::Repository)?;
-        if let Some(existing) = claim
-            .live_sync()
-            .await
-            .map_err(DatabaseSyncError::Repository)?
-        {
-            return Ok(existing);
-        }
-        // A deleted id is never stored again: refuse before making a table.
-        if claim
-            .id_deleted(sync.id)
-            .await
-            .map_err(DatabaseSyncError::Repository)?
-        {
-            return Err(DatabaseSyncError::IdTaken);
-        }
-        self.create_table(receipt, &creator, sync, name, wanted, claim)
-            .await
+        let (answered, outcome) = self.create(receipt, sync).await?;
+        let span = tracing::Span::current();
+        span.record("resolved_sync_id", tracing::field::display(answered.id));
+        span.record("outcome", outcome.as_ref());
+        Ok(answered)
     }
 
     #[tracing::instrument(skip(self, receipt), err)]

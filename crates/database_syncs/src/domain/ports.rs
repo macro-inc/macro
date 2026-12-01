@@ -11,7 +11,7 @@ use models_databases::{DatabaseId, DatabaseOp, OpResult, RowId, TableId};
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
     AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedRun, NewSync,
-    NewSyncRecord, SourceKind, SyncId, SyncSource, SyncStatus,
+    NewSyncRecord, SourceClaim, SourceKind, SyncId, SyncSource, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 
@@ -62,38 +62,8 @@ pub trait DatabaseSyncsService: Send + Sync + 'static {
     fn run_due(&self) -> impl Future<Output = Result<bool, DatabaseSyncError>> + Send;
 }
 
-/// A database's slot for one source, held from the lookup until a new sync
-/// is stored; dropping it releases the slot and stores nothing.
-pub trait SourceClaim: Send {
-    /// The database's live sync of the source, seen under the claim.
-    fn live_sync(
-        &mut self,
-    ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
-
-    /// Whether a sync under `sync_id` was deleted. The id stays locked until
-    /// the claim ends, so a delete of it cannot slip in before the store.
-    fn id_deleted(
-        &mut self,
-        sync_id: SyncId,
-    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
-
-    /// Store the new sync as [`DatabaseSyncsRepo::insert_sync`] does, and
-    /// release the slot.
-    fn insert_sync(
-        self,
-        sync: NewSyncRecord,
-    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
-}
-
 /// Where syncs and the rows they wrote are kept.
 pub trait DatabaseSyncsRepo: Send + Sync + 'static {
-    /// Store a new sync, due at once. A sync already stored under its id, or
-    /// one deleted under it, is left as it is, and this one is not stored.
-    fn insert_sync(
-        &self,
-        sync: NewSyncRecord,
-    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
-
     /// The sync with this id, of any database.
     fn sync(
         &self,
@@ -110,18 +80,25 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         creator: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
 
-    /// Hold the database's slot for `source` (for `creator`, when it is
-    /// Granola) until the claim stores a sync or is dropped, so parallel
-    /// creates of one source run one at a time.
+    /// Claim the database's slot for `source` (for `creator`, when it is
+    /// Granola) for a new sync under `sync_id`, unless the source has a live
+    /// sync or a create already holds the slot. A claim is stored, so it
+    /// outlives the request that took it.
     fn claim_source(
         &self,
         database_id: DatabaseId,
         source: &SyncSource,
         creator: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<Self::SourceClaim, rootcause::Report>> + Send;
+        sync_id: SyncId,
+    ) -> impl Future<Output = Result<SourceClaim, rootcause::Report>> + Send;
 
-    /// A held slot for one source of one database.
-    type SourceClaim: SourceClaim;
+    /// Store the sync of a pending claim, due at once, and end the claim.
+    /// Nothing is stored when the claim has ended, its id is stored, or a
+    /// sync under it was deleted.
+    fn finish_claim(
+        &self,
+        sync: NewSyncRecord,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
 
     /// A database's syncs, oldest first.
     fn database_syncs(

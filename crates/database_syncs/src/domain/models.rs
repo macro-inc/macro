@@ -260,6 +260,19 @@ pub struct NewSyncRecord {
     pub columns: Vec<SyncedColumn>,
 }
 
+/// Where a database's slot for one source stands once a create claims it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SourceClaim {
+    /// The source already has a live sync.
+    Live(DatabaseSync),
+    /// A create of the source holds the slot under this sync id, perhaps
+    /// this one: whoever comes next finishes it, under its id and table.
+    Pending(SyncId),
+    /// No create holds the slot, and the create's id names a deleted sync or
+    /// another source's claim.
+    IdTaken,
+}
+
 /// A Notion data source the creator's connection can read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[schema(as = DatabaseSyncNotionDataSource)]

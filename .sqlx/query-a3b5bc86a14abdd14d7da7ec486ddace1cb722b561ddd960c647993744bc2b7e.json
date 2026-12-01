@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT sync_id FROM database_sync_claims\n            WHERE database_id = $1 AND source = $2 AND source_config = $3\n                AND COALESCE(owner, '') = $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sync_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a3b5bc86a14abdd14d7da7ec486ddace1cb722b561ddd960c647993744bc2b7e"
+}

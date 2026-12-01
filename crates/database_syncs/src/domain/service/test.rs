@@ -2,7 +2,6 @@ mod fakes;
 mod notion_reads;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::time::Duration;
 
 use call::domain::imports::ImportedCallRecord;
@@ -1013,29 +1012,59 @@ fn tasks_source(properties: Vec<NotionPropertySchema>) -> NotionDataSource {
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn parallel_creates_of_one_source_make_one_table_and_answer_one_sync() {
+#[tokio::test]
+async fn a_create_finishes_the_table_another_create_claimed_and_is_still_making() {
     let (service, repository, tables, _, _, _) = service();
-    let release = Arc::new(tokio::sync::Notify::new());
+    let held = fakes::HeldApply::default();
     // The first create stops inside its table write until released.
-    *tables.hold_next_apply.lock().unwrap() = Some(release.clone());
+    *tables.hold_next_apply.lock().unwrap() = Some(held.clone());
     let second = NewSync {
         id: Uuid::from_u128(32),
         source: SyncSource::GranolaMeetings,
     };
 
-    let (first, second, ()) = tokio::join!(
+    let (first, second) = tokio::join!(
         service.create_sync(alice_edits(DATABASE), granola_sync()),
-        service.create_sync(alice_edits(DATABASE), second),
         async {
-            // Paused time advances only once both creates wait.
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            release.notify_one();
+            held.reached.notified().await;
+            let second = service.create_sync(alice_edits(DATABASE), second).await;
+            held.release.notify_one();
+            second
         },
     );
 
     let (first, second) = (first.unwrap(), second.unwrap());
     assert_eq!(first, second);
+    assert_eq!(second.id, SYNC);
+    assert_eq!(tables.batches.lock().unwrap().len(), 1);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
+    assert!(repository.claims.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_create_that_stopped_after_making_its_table_is_finished_by_the_next_one() {
+    let (service, repository, tables, _, _, _) = service();
+    // The table commits, then the store fails, as when the process stops
+    // between the two.
+    *repository.fail_next_finish.lock().unwrap() = true;
+    let stopped = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await;
+    assert!(stopped.is_err(), "{stopped:?}");
+
+    let next = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(32),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(next.id, SYNC);
+    assert_eq!(next.table_id, crate::domain::source::table_id(SYNC));
     assert_eq!(tables.batches.lock().unwrap().len(), 1);
     assert_eq!(repository.syncs.lock().unwrap().len(), 1);
 }

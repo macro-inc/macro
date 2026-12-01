@@ -640,6 +640,9 @@ async fn a_sync_delete_waits_for_a_write_still_committing_and_nothing_lands_afte
     );
 }
 
+/// Said when a held write is reached, then awaited for its release.
+type HeldWrite = (Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>);
+
 /// The databases service's tables, with the next table write held once it
 /// has committed, as a create cut off between its two commits would be.
 #[derive(Clone)]
@@ -647,7 +650,7 @@ struct CutOff<Tables> {
     tables: Tables,
     /// Said once the held write has committed; the write then waits for the
     /// release.
-    held: Arc<Mutex<Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>>>,
+    held: Arc<Mutex<Option<HeldWrite>>>,
 }
 
 impl<Tables: SyncTables + Clone> SyncTables for CutOff<Tables> {
@@ -664,8 +667,10 @@ impl<Tables: SyncTables + Clone> SyncTables for CutOff<Tables> {
         database_id: DatabaseId,
         table_id: TableId,
         rows: &[models_databases::RowId],
-    ) -> Result<std::collections::HashSet<models_databases::RowId>, databases::domain::models::DatabaseError>
-    {
+    ) -> Result<
+        std::collections::HashSet<models_databases::RowId>,
+        databases::domain::models::DatabaseError,
+    > {
         self.tables.existing_rows(database_id, table_id, rows).await
     }
 
@@ -734,12 +739,12 @@ async fn cut_off_syncs(
         PgSyncsRepo::new(pool.clone()),
         tables.clone(),
         EntityAccessCreators::new(entity_access.clone()),
-        ImportedGranolaMeetings::new(
-            Arc::new(Meetings(Mutex::new(vec![]))),
-            Arc::new(Connected),
-        ),
+        ImportedGranolaMeetings::new(Arc::new(Meetings(Mutex::new(vec![]))), Arc::new(Connected)),
         NoNotion,
-        TeamRoster::new(entity_access, Arc::new(TeamRepositoryImpl::new(pool.clone()))),
+        TeamRoster::new(
+            entity_access,
+            Arc::new(TeamRepositoryImpl::new(pool.clone())),
+        ),
     ));
     let database = databases
         .create_database(databases::domain::models::CreateDatabase {
@@ -766,10 +771,12 @@ fn edits(
 
 async fn table_count(databases: &Databases, database: DatabaseId) -> usize {
     databases
-        .get_database(EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_internal_user(
-            &database.to_string(),
-            EntityType::Database,
-        ))
+        .get_database(
+            EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_internal_user(
+                &database.to_string(),
+                EntityType::Database,
+            ),
+        )
         .await
         .unwrap()
         .tables
