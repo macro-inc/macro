@@ -65,9 +65,7 @@ function ImportDialogBody(props: {
   onClose(): void;
 }): JSX.Element {
   const context = useConnectorImport();
-  const connections = context.createConnections(() =>
-    props.config.providers.map((provider) => provider.appSlug)
-  );
+  const connections = context.createConnections();
   const [connecting, setConnecting] = createSignal<string>();
   const [handingOff, setHandingOff] = createSignal(false);
 

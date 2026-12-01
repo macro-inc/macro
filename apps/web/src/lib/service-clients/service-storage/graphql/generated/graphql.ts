@@ -1410,9 +1410,11 @@ export type GraphqlCrmCompanyExpr =
 /** GraphQL input representing the crm company literal. */
 export type GraphqlCrmCompanyLiteral =
   {   /** The hidden option. */
-  hidden: boolean; id?: never; }
+  hidden: boolean; id?: never; search?: never; }
   |  { hidden?: never;   /** The id option. */
-  id: string | number; };
+  id: string | number; search?: never; }
+  |  { hidden?: never; id?: never;   /** Text the company's name or a domain contains, case-insensitively. */
+  search: string; };
 
 /** The two operands of a recursive `CrmContactFilterExpr` binary expression. */
 export type GraphqlCrmContactBinaryExpr = {

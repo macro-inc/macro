@@ -427,6 +427,15 @@ tools/HTTP/GraphQL surfaces over them.
   1` (joined plainly, a later page hash-joined a scan of the whole directory)
   and the page's view times one `MATERIALIZED` read (a per-company seek sorted
   the viewer's whole history for every company under a custom plan).
+- A company search (`CrmCompanyLiteral::Search`, the listings' `search`
+  parameter) keeps the companies whose name (their own, else a domain's
+  directory name) or any domain contains the text, case-insensitively, in every
+  branch of `list_companies_for_soup.sql` and `list_companies_by_name.sql`, so
+  it pages in the list's sort like People's `crmContactSearch`. A rare match
+  reads the team in index order with a domain probe per company, under the same
+  15-second timeout as the name page: on Postgres 14, 108-180 ms for no match on
+  a 20k-company team, 15-22 ms for a common term, 5-23 ms on a 1k team, and the
+  unsearched list unchanged. Keep the predicate text identical in both files.
 
 - Company names/logos live in the global `crm_domain_directory`. Only the
   email pubsub workers carry a real `CompanyMetadataResolver`, using public

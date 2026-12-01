@@ -221,6 +221,10 @@ address, pipeline entry, task reference and discussion message.
 Desktop `Search companies` and `Search people` start as outlined icon buttons
 and expand into the shared Email/Tasks search bar. Command-F expands and focuses
 the field; Close or Escape clears the query and returns to the icon.
+Both searches narrow the list on the server after a short typing pause and keep
+its sort and paging: Companies match a company's name (its own, else a domain's
+directory name) or any of its domains, People a contact's name or email. Neither
+uses the search service, so a new company is found at once.
 
 On touch devices, CRM uses the same scrollable pill tabs as Tasks in the top
 header: Companies, People, Sales Tasks, Sales Email, Sales Notes, Sales Calls, available pipelines, and
@@ -593,7 +597,13 @@ record or list you open drops. On touch, a Customers record URL carrying that
 search opens the record's own page, which scrolls to the message the same way
 (on phones, a company's opens its Discussion sheet at it), and each new `seek`
 scrolls to it again. A merged record's old link does the same on the record
-that stays, also when another split already shows that record.
+that stays, also when another split already shows that record. A message that
+reaches a record shown on another tab (a split already showing it, handed a link
+or a Notifications row, or a phone's record page that is already open) brings it
+back to Overview, which holds the Discussion, at that message. A company or
+contact row whose newest outstanding notification is a Discussion one opens at its message
+from any list, on touch too, and a desktop shift-click on it hands the message
+to a split that already shows the record.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion

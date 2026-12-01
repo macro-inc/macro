@@ -122,6 +122,15 @@ hotkey leaves it to the button; after a mouse click it focuses the list again
 (`host.focus()`), so Enter opens the highlighted row. The sidebar opens Companies,
 People and lists with `apply(config, { keepSort: true })`, so applying a saved or
 default view is the only navigation that replaces the sort.
+The Companies search box (`primitives/company-search.ts`) sets the
+`crmCompanySearch` query filter after a short pause, as People sets
+`crmContactSearch`; the workspace's `searchText` is that box, so the Soup view's
+search service never runs for companies and results keep the list's sort and
+paging. Saved views and entries with an older `searchText` restore into the restored
+tab's own search (`crmContactSearch` on People, else `crmCompanySearch`).
+A server that predates the listing's search refuses the filter (`refusesCompanySearch`);
+the box then falls back to the search service until the workspace remounts, so a
+web release that goes live before its backend still searches.
 CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.

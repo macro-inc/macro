@@ -267,6 +267,7 @@ async fn soup_listing_uses_name_override(pool: PgPool) -> anyhow::Result<()> {
             "macro|owner@example.com",
             &[],
             None,
+            None,
             crate::domain::companies_repo::CrmCompanyListSort::UpdatedAt,
             None,
             10,

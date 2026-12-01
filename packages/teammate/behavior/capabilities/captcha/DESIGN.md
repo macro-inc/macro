@@ -39,5 +39,11 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
 - **One driver.** The solver holds the browser lease for the run, so the agent's own browser steps
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
   beats both, and the MCP server checks it again before it touches the page.
+- **Never silent.** The run blocks for minutes, so once the harness has started it, `solveCaptcha`
+  tells whoever waits on the task under way a line, and one with how it went after (also when the
+  run throws). It goes through `tellRunningTask` in `later`, the one place this area depends on
+  another: the running agent's task (its boot id from the boot record, so a run a restart cut off is
+  nobody's), as milestones that skip the ten-minute rule but never repeat the last line posted. A
+  refused start says nothing: nobody waited. No task running (a shell): nobody is told.
 - **Spans:** `captcha.solve_captcha` and `captcha.solve`, with the kind, host, outcome, evidence
   and CapSolver task id. Never the token, site key, path or query.

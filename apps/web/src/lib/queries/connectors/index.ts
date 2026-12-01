@@ -13,10 +13,8 @@ export {
   type Connector,
   type ConnectorStatus,
   GITHUB_CONNECTOR_KEY,
-  type ImportEligibility,
   readConnectors,
   useConnectors,
-  useImportEligibility,
 } from './connectors';
 export {
   useAddConnectorServerMutation,

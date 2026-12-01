@@ -608,18 +608,18 @@ not know. So a new source's rollout flag (`enable-attio-import`,
 is the rollback baseline, and rolling back to such a build after the new
 source's rows exist breaks the run list for those users.
 
+An Attio plan runs the reader's connection check (`StagingCheck`) as the last
+step before staging, after the team-copy lookups: a connection turned off or
+switched to another account since the read fails the plan instead of staging
+the old workspace (HubSpot has no check yet).
+
 A CRM import still being rolled out waits on the same per-source flag gate
 as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
 and `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
 the source, so a run adopted after its flag went off reads nothing. The CRM
 tools answer it with `not_rolled_out_message`, calm and without a retry. The
-same key gates the web catalog row (`ImportProvider.flag`) and the
-connectors listing (`Importable::with_flagged`).
-
-An Attio plan runs the reader's connection check (`StagingCheck`) as the last
-step before staging, after the team-copy lookups: a connection turned off or
-switched to another account since the read fails the plan instead of staging
-the old workspace (HubSpot has no check yet).
+same key gates the web catalog row (`ImportProvider.flag`); the connectors
+listing's `importAvailable` does not read rollout flags.
 
 Plans are fully decided when staged: deals with no company or no live pipeline
 are `skip` with a reason; everything Macro CRM cannot hold is a typed

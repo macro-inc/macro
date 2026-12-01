@@ -947,13 +947,7 @@ pub async fn build(
         composed.catalog.clone(),
         authorization_state.clone(),
     )
-    .with_importable(importable_apps()?);
-    // Imports still being rolled out show as importable only where their
-    // flag is on (`Importable::with_flagged`).
-    let connectors_state = match side_effect_clients.feature_flags.clone() {
-        Some(flags) => connectors_state.with_import_flags(Arc::new(flags)),
-        None => connectors_state,
-    }
+    .with_importable(importable_apps()?)
     .with_connected_hook(connectors::inbound::each_of(
         std::iter::once(integration_analytics.hook(IntegrationChange::Connected))
             .chain(
@@ -1049,6 +1043,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
         ("clickup", ImportSurface::Api),
+        ("attio", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),
         ("airtable_oauth", ImportSurface::Mcp),
@@ -1070,17 +1065,5 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
             surface,
         );
     }
-    // Attio's import reads its REST API and shows only where its rollout
-    // flag is on.
-    let attio = import::domain::models::ImportSource::Attio;
-    importable = importable.with_flagged(
-        attio
-            .connector()
-            .context("the Attio import's app slug is not an app slug")?,
-        ImportSurface::Api,
-        attio
-            .rollout_flag()
-            .context("the Attio import has a rollout flag")?,
-    );
     Ok(importable)
 }
