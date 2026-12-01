@@ -13,10 +13,23 @@ import type { Source } from '@macro-inc/muppet/core/event';
 import type { Started } from '@macro-inc/muppet/utilities/boot';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import {
+  chatOrigin,
+  handedBy,
+  jobOrigin,
+  type OriginStore,
+  type Principals,
+  type Seals,
+  type WakeOrigins,
+} from '../../agent/origin.ts';
 import type { Trace } from '../../agent/trace.ts';
 import type { Conversation, Incoming } from '../../capabilities/chat/entry.ts';
 import type { History } from '../../capabilities/chat/history.ts';
-import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
+import {
+  rescueTask,
+  sendersOf,
+  threadOf,
+} from '../../capabilities/chat/prompt.ts';
 import type {
   Change,
   Committer,
@@ -89,6 +102,11 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
   readonly tasks: JobTasks;
   /** What was done to each job's Macro task. */
   readonly synced: Map<string, Synced>;
+  /** Who handed each job over, sealed, and how to check a seal. */
+  readonly jobOrigins: Pick<OriginStore, 'read' | 'remove'>;
+  readonly seals: Pick<Seals, 'verify'>;
+  /** Where a job's run is told its origin ahead: its event says nothing of the job. */
+  readonly origins: Pick<WakeOrigins, 'expect' | 'forget'>;
 };
 
 /** How a run's wake ended, for the job. */
@@ -178,7 +196,8 @@ const lineFor = (
  * one that got through; a final word that didn't is tried once more; a run
  * that gave none and isn't waiting on a person has one said for it
  * ("stopped before finishing" for a run that ended in order). Then the slot
- * is free.
+ * is free, and who handed over a job that will never run again is forgotten
+ * (it names a person).
  */
 export const settle = async (
   context: Runner,
@@ -187,7 +206,7 @@ export const settle = async (
 ): Promise<Digest | undefined> => {
   const { clock, schedules, boot } = context;
   await schedules.remove(quietName(jobId));
-  return close(context, jobId, (digest) => {
+  const after = await close(context, jobId, (digest) => {
     if (digest.status !== 'running' || digest.run?.bootId !== boot.bootId)
       return undefined;
     const outcome = endingOf(digest, woke);
@@ -197,6 +216,9 @@ export const settle = async (
       ...(say === undefined ? {} : { say }),
     };
   });
+  if (after !== undefined && finished(after))
+    await context.jobOrigins.remove(jobId);
+  return after;
 };
 
 /** One run of a job: claimed, woken for, watched for going quiet, and settled however it ends. */
@@ -223,11 +245,23 @@ const runJob = async (
         )
       );
       await scheduleQuietCheck(context, job.id, quietAfter);
+      // The run's origin: whoever handed the job over, as the runtime sealed
+      // it for this job and request.
+      context.origins.expect(
+        asked,
+        await jobOrigin(
+          job,
+          await context.jobOrigins.read(job.id),
+          context.seals
+        )
+      );
       const woke = await context
         .wake(asked)
         .catch(
           (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
-        );
+        )
+        // A wake that never started leaves nothing told ahead behind.
+        .finally(() => context.origins.forget(asked));
       recordOutcome(span, 'agent.schedule', woke);
       const after = await settle(context, job.id, wokeAs(woke));
       span.set('agent.job.status', after?.status ?? 'missing');
@@ -464,18 +498,28 @@ export const rescue = async (
   {
     work,
     history,
+    principals,
   }: Pick<LaterContext, 'work'> & {
     readonly history: Pick<History, 'answered'>;
+    readonly principals: Pick<Principals, 'of'>;
   }
 ): Promise<void> => {
   const last = conversation.messages.at(-1);
   if (last === undefined) return;
-  await work.start({
-    task: rescueTask(conversation, 'failed'),
-    label: rescueLabel,
-    channelId: conversation.channelId,
-    root: threadOf(last),
-  });
+  // Its weight is the conversation's: who Macro says sent it.
+  await work.start(
+    {
+      task: rescueTask(
+        conversation,
+        'failed',
+        await sendersOf(conversation.messages, principals)
+      ),
+      label: rescueLabel,
+      channelId: conversation.channelId,
+      root: threadOf(last),
+    },
+    handedBy(await chatOrigin(conversation, principals))
+  );
   await history.answered(
     conversation.channelId,
     conversation.messages.map(({ id }) => id)
@@ -603,6 +647,7 @@ export const laterHandlers = (
         readonly history: Pick<History, 'answered'>;
         readonly config: { readonly me: string };
         readonly startup: { pending?: Pick<Started, 'bootId'> };
+        readonly principals: Pick<Principals, 'of'>;
       }
   >()
     .use(chat)

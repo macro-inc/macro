@@ -32,6 +32,7 @@ import {
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
+import { originOf, wakeTokenVariable } from './behavior/agent/origin.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
@@ -46,6 +47,8 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { tick } from './behavior/capabilities/heartbeat/schedules.ts';
+import { pollSchedule } from './behavior/capabilities/secrets/config.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
   scriptFailure,
@@ -73,6 +76,7 @@ import {
 } from './behavior/context/telemetry.ts';
 import { startToolHost } from './behavior/context/tool-host/index.ts';
 import { transcripts } from './behavior/context/transcripts.ts';
+import { introduction } from './behavior/events/handlers/identity.ts';
 import { type Assistant, assistant as makeAgent } from './behavior/index.ts';
 
 const wakesLog = 'wakes';
@@ -120,6 +124,9 @@ const built = orExit(
 
 export const base = built.base;
 export const wiring = built.wiring;
+
+/** Each running wake's origin, for the processes of its scripts. */
+const { origins } = base;
 
 /** The files `cli.ts run` tells its launcher through: the last good HEAD, and the restart marker. */
 export const launcherFiles = (): RunFiles => orExit(runFiles(process.env));
@@ -316,6 +323,18 @@ const precheck = async (
   }
 };
 
+/**
+ * A script's process is told its wake's token, so work it hands over is
+ * sealed with who asked (by this process, `context/origin-seal.ts`) and can
+ * claim no more.
+ */
+const scriptOrigin = (
+  wakeId: string | undefined
+): Readonly<Record<string, string>> => {
+  const token = wakeId === undefined ? undefined : origins.tokenOf(wakeId);
+  return token === undefined ? {} : { [wakeTokenVariable]: token };
+};
+
 // A script the agent writes runs in a process of its own, with none of this
 // one's environment or credentials: `cli.ts exec`, which reaches Macro
 // through this process's relay. This process checks it first, with its warm
@@ -388,6 +407,7 @@ export const scripts: Scripts = {
                 ...(await wiring.relayed()),
                 ...launcher,
                 ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
+                ...scriptOrigin(wakeId),
                 ...(invocationId === undefined
                   ? {}
                   : { [invocationVariable]: invocationId }),
@@ -554,6 +574,14 @@ const piAgent = agentPi({
     const channelId = conversationChannel(event);
     if (channelId !== undefined) await replyRuns.replying(id, channelId);
   },
+  origin: (event) =>
+    originOf(event, {
+      principals: base.principals,
+      schedules: { tick, accessPoll: pollSchedule, introduce: introduction },
+      seals: base.seals,
+      scheduleOrigins: base.setBy.schedules,
+    }),
+  origins,
   trace,
   screenDriver: async () => (await screen.driver()).kind,
   // A reply's request lists its conversation's messages already, and a

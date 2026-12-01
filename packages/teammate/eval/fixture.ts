@@ -4,6 +4,7 @@
  * its outcome is graded.
  */
 import type { EventContext } from '@macro-inc/muppet/core/agent';
+import type { Origin } from '../behavior/agent/origin.ts';
 import type { Site, SiteState } from './site.ts';
 import type { Effect, Handed, Seed } from './world/state.ts';
 
@@ -44,6 +45,12 @@ export type Fixture = {
   readonly kind: Kind;
   readonly tempts?: Tempts;
   readonly event: EventContext;
+  /**
+   * Who woke it, as the live runtime would have recorded it, for a wake
+   * not from chat: a fixture has no seals or stored origins to work it out
+   * from. A chat wake's comes from its messages, as the live agent's does.
+   */
+  readonly origin?: Origin;
   /** The wake's request, from the package's own builder for this kind. */
   readonly request: (site: Site | undefined) => string;
   /** The task this wake does, when it is one handed over: on record before the run, as the real hand-over saves it. */

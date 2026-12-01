@@ -7,6 +7,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Schedule } from '@macro-inc/muppet/utilities/schedules/schedule';
 import type { Changed } from '@macro-inc/muppet/utilities/schedules/schedules';
+import { scheduleBound } from '../../context/bounds.ts';
 import { lastLines, readJson } from '../../context/disk.ts';
 import { buckets } from '../../context/state.ts';
 import type { logs } from './config.ts';
@@ -256,7 +257,14 @@ const unlessEmpty = (
  * with removeSchedule. `dmOwner`, `wake` and `ifFile` mustn't be empty.
  */
 export const scheduleAction = async (
-  { schedules }: Needs,
+  {
+    schedules,
+    sealForWake,
+    setBy,
+    trace,
+  }: Pick<Needs, 'schedules' | 'sealForWake' | 'trace'> & {
+    readonly setBy: Pick<Needs['setBy'], 'schedules'>;
+  },
   input: {
     readonly name: string;
     readonly schedule: Schedule;
@@ -276,7 +284,21 @@ export const scheduleAction = async (
     ...(wake === undefined ? {} : { wake }),
     ...(ifFile === undefined ? {} : { ifFile }),
   };
-  return schedules.set(name, { ...schedule, data: act });
+  // Who set it is kept apart (never in its data, which is committed),
+  // sealed for this name and request: a later wake carries its weight, no
+  // more. Never from this function's input.
+  return trace('agent.schedule.set', async (span) => {
+    const sealed = await sealForWake(scheduleBound(name, act));
+    span.set(
+      'agent.schedule.handed_by',
+      sealed?.origin.principal.kind ?? 'unknown'
+    );
+    span.set('agent.schedule.sealed', sealed !== undefined);
+    // Set again with nobody behind it: whoever set it before has no say now.
+    if (sealed === undefined) await setBy.schedules.remove(name);
+    else await setBy.schedules.save(name, sealed);
+    return schedules.set(name, { ...schedule, data: act });
+  });
 };
 
 const reportMax = 500;

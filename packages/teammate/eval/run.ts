@@ -10,8 +10,10 @@ import type { AgentState, Woke } from '@macro-inc/muppet/core/agent';
 import { systemPromptFor } from '@macro-inc/muppet/runtimes/pieces';
 import type { Guard } from '../behavior/agent/guard.ts';
 import { guards as realGuards } from '../behavior/agent/guards/index.ts';
+import { originOf, principals } from '../behavior/agent/origin.ts';
 import { profile } from '../behavior/agent/profile.ts';
 import type { Trace } from '../behavior/agent/trace.ts';
+import { tick } from '../behavior/capabilities/heartbeat/schedules.ts';
 import { starterPrinciples } from '../behavior/capabilities/identity/principles.ts';
 import {
   givenName,
@@ -20,7 +22,10 @@ import {
 import tasksText from '../behavior/capabilities/later/handed.md' with {
   type: 'text',
 };
+import { pollSchedule } from '../behavior/capabilities/secrets/config.ts';
 import { noIdentity } from '../behavior/context/identity.ts';
+import { seals } from '../behavior/context/seals.ts';
+import { introduction } from '../behavior/events/handlers/identity.ts';
 import { charter } from '../behavior/prompt/charter.ts';
 import { fill } from '../behavior/prompt/fill.ts';
 import { type Arm, emptyMeter, type Meter } from './arms.ts';
@@ -338,6 +343,26 @@ export const runOnce = async (
       meter,
       runDirectory,
       models: options.models,
+      // As the live agent: the seed's owner is the owner, nobody is an agent.
+      origin: async (event) =>
+        fixture.origin ??
+        originOf(event, {
+          principals: principals({
+            owner: () => fixture.seed.owner,
+            me: fixture.seed.me,
+            isAgent: async () => false,
+            clock: { now: () => Temporal.Now.instant() },
+            failed: () => undefined,
+          }),
+          schedules: {
+            tick,
+            accessPoll: pollSchedule,
+            introduce: introduction,
+          },
+          // Nothing in a fixture was set earlier: no seals, no stored origins.
+          seals: seals(undefined),
+          scheduleOrigins: { read: async () => undefined },
+        }),
     });
     const state = { code: built.code };
     const started = Date.now();

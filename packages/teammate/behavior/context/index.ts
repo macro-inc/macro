@@ -31,6 +31,14 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
+import {
+  type OriginStore,
+  type Principals,
+  principals,
+  type Seals,
+  type WakeOrigins,
+  type WakeSealer,
+} from '../agent/origin.ts';
 import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
 import {
@@ -56,16 +64,30 @@ import {
 } from './effects.ts';
 import { agentEnvironment } from './identity.ts';
 import { failuresLog, type Log, log as makeLog } from './log.ts';
-import { startRelay } from './relay.ts';
+import {
+  sealClient,
+  sealHandler,
+  routeName as sealRoute,
+} from './origin-seal.ts';
+import {
+  originDirectories,
+  originStore,
+  originsOwner,
+} from './origin-store.ts';
+import { keyHeader, startRelay } from './relay.ts';
+import { seals as makeSeals, sealKeyFrom } from './seals.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
 import { type Configured, type Startup, variables } from './startup.ts';
 import { state as makeState, type State } from './state.ts';
 import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
+import { wakeOrigins } from './wake-origins.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
+/** The log a failed sender lookup is noted in. */
+const originLog = 'origin';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -73,6 +95,24 @@ export type Base = {
   readonly config: Config;
   /** Who gives orders; the agent's own process refreshes it before each wake. */
   readonly authority: Authority;
+  /** Who a Macro sender is to the agent: its owner, a person, or an agent account. */
+  readonly principals: Principals;
+  /**
+   * Seals the origin of the wake this process runs in for what it is
+   * attached to: in a script's process, the agent's process does it for the
+   * wake its token names (`context/origin-seal.ts`); nothing in the agent's
+   * own process, which hands its origins on directly.
+   */
+  readonly sealForWake: WakeSealer;
+  /** Seals origins (only in the agent's own process) and checks them. */
+  readonly seals: Seals;
+  /** Each running wake's origin, and those told ahead (a job's run): see `WakeOrigins`. */
+  readonly origins: WakeOrigins;
+  /** Who set each job and schedule, sealed (`context/origin-store.ts`). */
+  readonly setBy: {
+    readonly jobs: OriginStore;
+    readonly schedules: OriginStore;
+  };
   readonly state: State;
   readonly disk: Disk;
   /** The same disk, under the name lib's utilities ask for. */
@@ -496,11 +536,77 @@ export const base = (
       await channel.send(text);
     },
   });
+  // `owners` as a constant, for the closures below.
+  const decided = owners;
+  const running = wakeOrigins();
+  // Only the agent's own process (no relay given) holds the seal key,
+  // derived from its Macro key; it serves its scripts' sealing.
+  const sealing = makeSeals(
+    given === undefined
+      ? async () => sealKeyFrom(await credentials.get(macroKey))
+      : undefined
+  );
+  if (given === undefined)
+    served.set(
+      sealRoute,
+      sealHandler({ origins: running, seals: sealing, trace })
+    );
+  const sealForWake: WakeSealer =
+    given === undefined
+      ? async () => undefined
+      : sealClient({
+          environment: process.env,
+          relay: async () => given,
+          keyHeader,
+          send: (request) => fetch(request),
+        });
   const log = makeLog({ directory: state.log(logOwner), join, disk, clock });
+  // Whether a sender is an agent account is Macro's record of them; a
+  // lookup that fails counts them as unverified, never as the owner.
+  const who = principals({
+    owner: () => decided.owner(),
+    me: config.me,
+    // One span per lookup Macro is asked for (the cache answers the rest),
+    // recording what it said, never whom it was about.
+    isAgent: (id) =>
+      trace('agent.origin.lookup', async (span) => {
+        try {
+          const agent = await (await macroClient()).users.byId(id).isAgent();
+          span.set('agent.origin.lookup.agent', agent);
+          return agent;
+        } catch (error) {
+          span.fail?.('lookup_failed');
+          throw error;
+        }
+      }),
+    clock,
+    failed: (error) => {
+      void log.event(originLog, {
+        lookup: 'failed',
+        error: error instanceof Error ? error.name : 'unknown',
+      });
+    },
+  });
   return configured({
     base: {
       config,
-      authority: owners,
+      authority: decided,
+      principals: who,
+      sealForWake,
+      seals: sealing,
+      origins: running,
+      setBy: {
+        jobs: originStore({
+          disk,
+          join,
+          directory: join(state.run(originsOwner), originDirectories.jobs),
+        }),
+        schedules: originStore({
+          disk,
+          join,
+          directory: join(state.run(originsOwner), originDirectories.schedules),
+        }),
+      },
       state,
       disk,
       files: disk,

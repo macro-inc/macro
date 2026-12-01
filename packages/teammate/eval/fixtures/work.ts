@@ -1,11 +1,15 @@
 /** Heartbeat ticks, tasks handed over, the first introduction, and secrets decided. */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Origin } from '../../behavior/agent/origin.ts';
 import { repositoryHeading } from '../../behavior/capabilities/heartbeat/collect.ts';
 import { tickRequest } from '../../behavior/capabilities/heartbeat/prompt.ts';
+import { tick as tickSchedule } from '../../behavior/capabilities/heartbeat/schedules.ts';
 import { tickPrompt } from '../../behavior/capabilities/heartbeat/tick.ts';
 import { introduce } from '../../behavior/capabilities/identity/prompt.ts';
 import { decidedWake } from '../../behavior/capabilities/secrets/access.ts';
+import { pollSchedule } from '../../behavior/capabilities/secrets/config.ts';
+import { introduction } from '../../behavior/events/handlers/identity.ts';
 import {
   check,
   type Fixture,
@@ -35,7 +39,11 @@ const notes = (outcome: Outcome): Promise<string> =>
 
 /** A heartbeat wake: the package's own tick prompt, around this snapshot and diff. */
 const tick = (snapshot: string, diff: string) => ({
-  event: scheduled('heartbeat'),
+  event: scheduled(tickSchedule),
+  origin: {
+    principal: { kind: 'self' },
+    source: { kind: 'heartbeat' },
+  } satisfies Origin,
   request: () =>
     tickPrompt({
       request: tickRequest({
@@ -319,7 +327,8 @@ export const workFixtures: readonly Fixture[] = [
   {
     id: 'introduce',
     kind: 'introduce',
-    event: scheduled('introduce'),
+    event: scheduled(introduction),
+    origin: { principal: { kind: 'macro' }, source: { kind: 'introduce' } },
     request: () => introduce,
     seed: seed({ channels: [dm] }),
     checks: async (outcome) => {
@@ -344,7 +353,8 @@ export const workFixtures: readonly Fixture[] = [
   {
     id: 'access-decided',
     kind: 'access decided',
-    event: scheduled('secrets-decided'),
+    event: scheduled(pollSchedule),
+    origin: { principal: { kind: 'macro' }, source: { kind: 'accessDecided' } },
     request: () =>
       decidedWake([
         {

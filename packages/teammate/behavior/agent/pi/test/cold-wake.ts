@@ -11,6 +11,7 @@ import {
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
+import { wakeOrigins } from '../../../context/wake-origins.ts';
 import { agentPi } from '../index.ts';
 
 const [root] = process.argv.slice(2);
@@ -60,6 +61,11 @@ const agent = agentPi({
   guards: [],
   record: async () => undefined,
   wakeId: () => '0190e3b0-0000-7000-8000-0000000000d1',
+  origin: async () => ({
+    principal: { kind: 'self' as const },
+    source: { kind: 'heartbeat' as const },
+  }),
+  origins: wakeOrigins(),
 });
 
 const woke = await agent.wake({

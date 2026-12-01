@@ -15,8 +15,10 @@ import type {
   ExtensionFactory,
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
+import { match, P } from 'ts-pattern';
 import { z } from 'zod';
 import { type Guard, refusal } from '../../agent/guard.ts';
+import type { HandedBy, Principal } from '../../agent/origin.ts';
 import {
   type OpenSession,
   piTool,
@@ -263,19 +265,56 @@ export const workLabel = (task: string): string =>
   'from a call';
 
 /**
+ * Who asked for work on a call, as the room knows it: the last speaker, but
+ * only when they were the one person there. On a group call nobody can say
+ * for sure who spoke, so it is unverified, never the owner.
+ */
+export const callAsker = (
+  callId: string,
+  speaker: Speaker | undefined,
+  owner: string
+): HandedBy => ({
+  principal: match(speaker)
+    .with(P.nullish, (): Principal => ({ kind: 'unverified' }))
+    .with(
+      { alone: false },
+      ({ id }): Principal => ({
+        kind: 'unverified',
+        claimed: id,
+      })
+    )
+    .with({ id: owner }, ({ id }): Principal => ({ kind: 'owner', userId: id }))
+    .otherwise(({ id }): Principal => ({ kind: 'member', userId: id })),
+  source: { kind: 'call', callId },
+});
+
+/**
  * Hands work to a run of its own, later, that outlives the call: work done
- * inside the call session dies at hang-up.
+ * inside the call session dies at hang-up. It says who asked, as the room
+ * knows it; but a call's process holds no seal key, so the job's run takes
+ * that as unverified (see `context/seals.ts`), never as the owner's.
  */
 export const handOff = async (
   { work, emit }: { readonly work: Pick<Work, 'start'>; readonly emit: Emit },
-  { task, channelId }: { readonly task: string; readonly channelId?: string }
+  {
+    task,
+    channelId,
+    asker,
+  }: {
+    readonly task: string;
+    readonly channelId?: string;
+    readonly asker: HandedBy;
+  }
 ): Promise<string> => {
   try {
-    const { id } = await work.start({
-      task,
-      label: workLabel(task),
-      channelId,
-    });
+    const { id } = await work.start(
+      {
+        task,
+        label: workLabel(task),
+        channelId,
+      },
+      asker
+    );
     emit('brain.hand_off', { task, id });
     return id;
   } catch (error) {
@@ -447,6 +486,8 @@ export type CallSessions = {
 
 export type BrainPorts = CallSessions & {
   readonly config: Pick<Config, 'root' | 'owner' | 'roles' | 'identity'>;
+  /** The owner now (`Authority.owner()`), for who asked on this call. */
+  readonly owner: () => string;
   /** The charter's text, or undefined if it can't be read. */
   readonly charter: () => Promise<string | undefined>;
   /** What the agent has written about who it is, or undefined if nothing yet. */
@@ -489,6 +530,7 @@ const callTools = ({
   emit,
   onHangUp,
   work,
+  owner,
   channel,
   speaker,
   place,
@@ -499,6 +541,7 @@ const callTools = ({
   readonly emit: Emit;
   readonly onHangUp: () => void;
   readonly work: Pick<Work, 'start'>;
+  readonly owner: () => string;
   readonly channel: string | undefined;
   readonly speaker: (() => Speaker | undefined) | undefined;
   readonly place: BrainPorts['place'];
@@ -530,7 +573,14 @@ const callTools = ({
     },
     run: async ({ task }) => {
       try {
-        const id = await handOff({ work, emit }, { task, channelId: channel });
+        const id = await handOff(
+          { work, emit },
+          {
+            task,
+            channelId: channel,
+            asker: callAsker(callId, speaker?.(), owner()),
+          }
+        );
         return said(`Handed off; it runs on its own as ${id}.`);
       } catch (error) {
         return said(`Hand-off failed: ${error}`, true);
@@ -608,6 +658,7 @@ export const piBrain = (
     transcripts,
     wakeId,
     config,
+    owner,
     charter,
     identity,
     briefing: loadBriefing,
@@ -683,11 +734,14 @@ export const piBrain = (
         // The only check before a tool runs: the guards, as a wake has them.
         pi.on('tool_call', (call) => {
           const shown = guardCall(call.toolName, call.input, cwd);
+          // Held to the guards as whoever is asking on the call: the owner
+          // only when they are alone with the agent.
           const reason = refusal(guards, {
             tool: shown.tool,
             input: shown.input,
             cwd,
             environment: env,
+            origin: callAsker(callId, speaker?.(), owner()),
           });
           return reason === undefined ? undefined : { block: true, reason };
         });
@@ -709,6 +763,7 @@ export const piBrain = (
             emit,
             onHangUp,
             work,
+            owner,
             channel,
             speaker,
             place,

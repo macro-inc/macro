@@ -68,6 +68,9 @@ const screened = async (incoming: Incoming) => {
     relevanceScreen: async () => ({ threshold: 0.6, questions: {} }),
     config: { identity: { name: 'Pip' } },
     trace,
+    principals: {
+      of: async (id) => ({ kind: 'member', userId: id }),
+    },
   });
   return exporter
     .getFinishedSpans()

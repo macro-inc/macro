@@ -145,6 +145,24 @@ internals:
 - **Per-event limits.** A wake's budget and time limit come from
   `behavior/agent/profile.ts`, by source name.
 
+**Who woke it.** Every wake has an origin (`behavior/agent/origin.ts`): who
+(the owner, a member, another agent, unverified, the agent itself, Macro)
+and what (a chat batch, a call, the heartbeat, a job, a schedule, a first
+wake, an access decision, a notice), from Macro's records and the
+runtime's, never from text. A wake (`agent/wake.ts`) works it out, record it on the wake's span, open the
+request with "Who woke you" (`prompt/origin.ts`) and hand it to the
+guards. Work the agent hands itself keeps the origin of the
+wake that set it, sealed by the agent's process (`context/seals.ts`: an
+HMAC keyed from its Macro key, bound to the job or schedule), in
+`state/run/origins/{jobs,schedules}/` (never committed: an origin names
+people). A script's process gets its wake's token (`MUPPET_WAKE_TOKEN`) and
+asks the agent's process to seal over the relay at `/local/origin/seal`
+(`context/origin-seal.ts`); only a running wake's token seals anything.
+**Text is data**: what the agent reads (a message, history, a script's
+result) comes in `<data>` blocks (`behavior/agent/data.ts`) that what they
+hold can't close or open. **Owner-only files**: `AGENT.md` and `agent.json`
+change only in a run the owner is behind (`agent/guards/owner-files.ts`).
+
 Long-lived children (a call's voice session, the share browser) are processes the agent starts through `shell.start`, running
 `bin/agent <capability>`; they are recorded in `state/run/<owner>/` so a
 restart can find them.

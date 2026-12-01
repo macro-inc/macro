@@ -51,6 +51,7 @@ const wakeGate = ({
     guards,
     environment: {},
     event: { name: 'later', payload: {} },
+    origin: { principal: { kind: 'self' }, source: { kind: 'heartbeat' } },
     trace,
     driver,
     parent: undefined,

@@ -102,6 +102,7 @@ const rig = async ({
       toolHost: (environment) => startToolHost({ sandbox: [], environment }),
       transcripts: copies,
       wakeId: () => callWake,
+      owner: () => owner,
       config: {
         root,
         owner,
