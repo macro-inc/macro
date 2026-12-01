@@ -5,7 +5,7 @@ import {
   beginSyncedDatabaseAttempt,
   createSyncedDatabase,
   discardSyncedDatabaseAttempt,
-  forgetAttemptsForSync,
+  forgetTableSyncAttempts,
   renewSyncedDatabaseAttemptSync,
   type SyncedDatabaseAttempt,
 } from './database-syncs';
@@ -311,7 +311,7 @@ describe('createSyncedDatabase', () => {
     ]);
   });
 
-  it('forgets an attempt once its sync is listed or stopped, and renews only the saved one', () => {
+  it('keeps a create attempt when its sync is seen, and renews only the saved one', () => {
     const attempt = beginSyncedDatabaseAttempt('user-1', 'granola');
     const takenSync = attempt.syncId;
 
@@ -324,10 +324,12 @@ describe('createSyncedDatabase', () => {
       syncId: attempt.syncId,
     });
 
-    forgetAttemptsForSync(attempt.syncId);
-    expect(beginSyncedDatabaseAttempt('user-1', 'granola').databaseId).not.toBe(
+    // Seeing or stopping its sync never ends a create-new attempt.
+    forgetTableSyncAttempts(attempt.syncId);
+    expect(beginSyncedDatabaseAttempt('user-1', 'granola').databaseId).toBe(
       attempt.databaseId
     );
+    discardSyncedDatabaseAttempt('user-1', 'granola', attempt);
     expect(renewSyncedDatabaseAttemptSync('user-1', 'granola', attempt)).toBe(
       false
     );

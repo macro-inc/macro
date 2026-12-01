@@ -926,7 +926,9 @@ the empty "Table 1" it came with. The client chooses the database's and the
 sync's ids once per attempt (kept in session storage), and both creates answer
 a repeat with what the first one made, so a retry after a lost response or a
 failed step finishes the same database. The ids are saved per user before the
-first request and forgotten once the create finishes. If adding the sync
+first request and forgotten only once the create finishes in the picker
+(seeing the sync in the database's Synced tables does not end it; the retry
+replays both ids and finishes). If adding the sync
 fails, the dialog says the database was created and offers a retry, or
 **Start over with a new database** (the first one stays); nothing is deleted.
 If the earlier database was since trashed or filed, the dialog says so and the

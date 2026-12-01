@@ -62,7 +62,12 @@ vi.mock('@service-cognition/database-syncs', async (original) => ({
         granola: { connected: true },
         notion: { connected: false, dataSources: [] },
       }),
-    list: () => okAsync([...world.made]),
+    list: (databaseId: string) =>
+      okAsync(
+        world.made.filter(
+          (sync) => (sync as { databaseId: string }).databaseId === databaseId
+        )
+      ),
     delete: (_databaseId: string, syncId: string) => {
       world.made = world.made.filter(
         (sync) => (sync as { id: string }).id !== syncId
@@ -72,6 +77,10 @@ vi.mock('@service-cognition/database-syncs', async (original) => ({
     },
     create: (databaseId: string, request: { id: string }) => {
       world.syncCreates.push({ databaseId, id: request.id });
+      const existing = world.made.find(
+        (made) => (made as { id: string }).id === request.id
+      );
+      if (existing) return okAsync(existing);
       if (world.stopped.has(request.id)) {
         return errAsync([
           { code: 'SYNC_ID_TAKEN', message: 'The sync id is taken' },
@@ -269,5 +278,42 @@ describe('sync pickers while a choice is pending', () => {
       lostId,
       expect.not.stringMatching(lostId),
     ]);
+  });
+
+  it('finishes the same database after its lost-response sync was seen in Synced tables', async () => {
+    world.lostResponses = 1;
+    const first = picker();
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(1));
+    first.unmount();
+    const made = world.syncCreates[0];
+
+    // The user opens the new database's Synced tables, which lists the sync.
+    const existing = render(() => (
+      <QueryClientProvider client={queryClient}>
+        <SyncDialog
+          detail={
+            {
+              database: { id: made?.databaseId, name: 'Granola meetings' },
+              tables: [],
+            } as unknown as DatabaseDetail
+          }
+          onTableAdded={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>
+    ));
+    await screen.findByRole('button', { name: 'Stop syncing' });
+    existing.unmount();
+
+    picker();
+    await chooseGranola();
+    await waitFor(() => expect(world.databaseCreates).toHaveLength(2));
+    await waitFor(() => expect(world.syncCreates).toHaveLength(2));
+
+    expect(world.databaseCreates[1]).toBe(world.databaseCreates[0]);
+    expect(world.syncCreates[1]).toEqual(made);
+    expect(world.made).toHaveLength(1);
+    await waitFor(() => expect(storedAttempts()).toEqual([]));
   });
 });

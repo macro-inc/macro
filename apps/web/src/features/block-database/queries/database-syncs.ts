@@ -106,8 +106,8 @@ function databaseSyncsQueryOptions(databaseId: string) {
       const syncs = await throwOnErr(() =>
         databaseSyncsClient.list(databaseId)
       );
-      // A listed sync was made, so an attempt that made it is done.
-      for (const sync of syncs) forgetAttemptsForSync(sync.id);
+      // A listed sync was made, so an add-table attempt that made it is done.
+      for (const sync of syncs) forgetTableSyncAttempts(sync.id);
       return syncs;
     },
   });
@@ -316,19 +316,21 @@ export function finishTableSyncAttempt(
 }
 
 /**
- * Forget every saved attempt that made the sync `syncId`: the sync exists
- * (a list shows it) or was stopped, so its id must never be sent again.
+ * Forget a saved add-table attempt that made the sync `syncId`: the sync
+ * exists (a list shows it) or was stopped, so its id must never be sent
+ * again. A create-new attempt is left alone: its retry replays the same
+ * database and sync, which finishes it.
  */
-export function forgetAttemptsForSync(syncId: string) {
+export function forgetTableSyncAttempts(syncId: string) {
   try {
     for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
       const storageKey = sessionStorage.key(index);
-      if (storageKey === null) continue;
-      const made = storageKey.startsWith(TABLE_SYNC_ATTEMPT_STORAGE_PREFIX)
-        ? readStorage(storageKey) === syncId
-        : storageKey.startsWith(ATTEMPT_STORAGE_PREFIX) &&
-          storedAttempt(storageKey)?.syncId === syncId;
-      if (made) sessionStorage.removeItem(storageKey);
+      if (
+        storageKey?.startsWith(TABLE_SYNC_ATTEMPT_STORAGE_PREFIX) &&
+        readStorage(storageKey) === syncId
+      ) {
+        sessionStorage.removeItem(storageKey);
+      }
     }
   } catch {
     // No storage: nothing kept.
@@ -490,7 +492,7 @@ export function runTableSync(databaseId: string, syncId: string) {
 export function deleteTableSync(databaseId: string, syncId: string) {
   return databaseSyncsClient.delete(databaseId, syncId).map(() => {
     awaitedRuns.delete(syncId);
-    forgetAttemptsForSync(syncId);
+    forgetTableSyncAttempts(syncId);
     updateList(databaseId, (syncs) =>
       syncs.filter((sync) => sync.id !== syncId)
     );
