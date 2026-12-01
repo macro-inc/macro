@@ -33,7 +33,7 @@ mod release_channels;
 pub use release_channels::{ChannelResult, ReleaseChannels};
 
 mod runtime_releases;
-pub use runtime_releases::RuntimeReleaseCatalog;
+pub use runtime_releases::{BundleUrls, RuntimeReleaseCatalog};
 
 mod usage;
 pub use usage::UsageHistory;

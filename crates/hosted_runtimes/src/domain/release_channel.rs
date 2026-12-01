@@ -343,6 +343,9 @@ pub struct ReleaseChannel {
     pub settings: ChannelSettings,
     /// Set while it is paused.
     pub pause: Option<ChannelPause>,
+    /// When it was last unpaused: what it paused for before is not a reason
+    /// to pause again.
+    pub resumed_at: Option<DateTime<Utc>>,
     /// When the target was last set (its creation before any).
     pub set_at: DateTime<Utc>,
     /// When anything about it last changed.

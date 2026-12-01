@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE release_channel\n            SET follow_newest = $2, batch_percents = $3, pause_on_rollback = $4,\n                max_unavailable_ms = $5, is_default = $6, updated_at = $7\n            WHERE channel = $1\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, set_at, updated_at\n            ",
+  "query": "\n            INSERT INTO release_channel\n                (channel, major, follow_newest, batch_percents, pause_on_rollback,\n                 max_unavailable_ms, is_default, set_at, updated_at)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -65,11 +65,16 @@
       },
       {
         "ordinal": 12,
-        "name": "set_at",
+        "name": "resumed_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 13,
+        "name": "set_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
@@ -77,6 +82,7 @@
     "parameters": {
       "Left": [
         "Text",
+        "Int2",
         "Bool",
         "Int2Array",
         "Bool",
@@ -98,9 +104,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "bd06fad0e1681e101c1cd446a49ca02376decf666656c34abe72cb43fb0dff76"
+  "hash": "e05cc01922bce15de1e75e929653d7e90b9337046102ff66e8b6b73ea14e86a9"
 }

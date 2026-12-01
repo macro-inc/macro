@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_runtime_update\n            SET outcome = $3, source_url = NULL, lease_holder = NULL, finished_at = now()\n            WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf7f9834ba2805bd638f494c452192c671ad014005140138789fbdf184f687bd"
+}

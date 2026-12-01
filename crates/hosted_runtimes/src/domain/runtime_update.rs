@@ -8,6 +8,8 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::release_channel::ChannelName;
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 
 /// How long after an update's restart an online report still ends its
 /// downtime. The guest transaction ends within its `RuntimeMaxSec` (800 s),
@@ -143,6 +145,8 @@ pub struct RuntimeUpdate {
     pub deadline: DateTime<Utc>,
     /// Whether a previous lease may already have reached the guest.
     pub attempted: bool,
+    /// The release rollout that started it, if one did.
+    pub rollout: Option<RolloutBatch>,
 }
 
 /// Runtime update request storage.
@@ -156,6 +160,39 @@ pub trait RuntimeUpdates: Send + Sync {
         computer: ComputerId,
         bundle: &RuntimeBundle,
     ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
+
+    /// Record `starts`, in order, as updates of `scope`'s rollout, each as
+    /// [`Self::request_runtime_update`] does, in one transaction that
+    /// serializes the starts of one channel, so concurrent passes cannot
+    /// overfill a batch. Nothing starts unless the channel is unpaused and
+    /// rolls `scope.version` (its candidate, or with none its target). A
+    /// start stops being recorded once the rollout has `max_in_flight`
+    /// unsettled updates; a computer new to the rollout is skipped once
+    /// `through` of the channel's current computers have updates of it. A
+    /// computer no longer on the channel is skipped.
+    /// Returns the computers started.
+    fn request_rollout_updates(
+        &self,
+        scope: &RolloutScope,
+        through: u32,
+        max_in_flight: u32,
+        starts: &[RolloutStart],
+    ) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
+
+    /// Every update of the rollout of `version` on `channel`, oldest first.
+    fn rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+    ) -> impl Future<Output = Result<Vec<RolloutAttempt>, Self::Err>> + Send;
+
+    /// One computer's updates in the rollout of `version` on `channel`.
+    fn computer_rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+        computer: ComputerId,
+    ) -> impl Future<Output = Result<Vec<RolloutAttempt>, Self::Err>> + Send;
 
     /// Read the terminal state by id. `None` means it is still pending.
     fn runtime_update_outcome(
@@ -198,6 +235,15 @@ pub trait RuntimeUpdates: Send + Sync {
         computer: ComputerId,
         at: DateTime<Utc>,
     ) -> impl Future<Output = Result<Option<RuntimeUpdateDowntime>, Self::Err>> + Send;
+
+    /// Publish `refused` for a request whose computer was not running at its
+    /// claim, marked as deferred (no try of the guest), only under the lease
+    /// that holds it.
+    fn defer_runtime_update(
+        &self,
+        holder: Uuid,
+        id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Publish a terminal outcome only under the lease that ran the request.
     fn finish_runtime_update(

@@ -13,12 +13,17 @@ use crate::domain::release_channel::{
     ChannelName, ChannelPause, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
     ReleaseChannelError, check_release_version,
 };
+use crate::domain::release_rollout::ChannelComputer;
 
 /// A computer's channel and last applied runtime release.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ComputerRuntime {
     pub channel: Option<ChannelName>,
     pub version: Option<Version>,
+    /// An update could start on it now.
+    pub ready: bool,
+    /// Since when it is held for operator recovery.
+    pub held_since: Option<DateTime<Utc>>,
 }
 
 /// Channels by name, and the computers that exist.
@@ -100,6 +105,7 @@ impl ReleaseChannels for FakeReleaseChannels {
             candidate: None,
             settings: channel.settings,
             pause: None,
+            resumed_at: None,
             set_at: now,
             updated_at: now,
         };
@@ -215,6 +221,7 @@ impl ReleaseChannels for FakeReleaseChannels {
             if channel.pause.take().is_none() {
                 return false;
             }
+            channel.resumed_at = Some(now);
             channel.updated_at = now;
             true
         })
@@ -235,6 +242,44 @@ impl ReleaseChannels for FakeReleaseChannels {
             .get_mut(&computer)
             .ok_or(ReleaseChannelError::UnknownComputer(computer))?;
         Ok(std::mem::replace(&mut runtime.channel, channel.cloned()))
+    }
+
+    /// Every computer here is an agent computer.
+    async fn channel_computers(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+    ) -> FakeResult<Vec<ChannelComputer>> {
+        let mut computers: Vec<ChannelComputer> = self
+            .computers
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, runtime)| match &runtime.channel {
+                Some(channel) => channel == name,
+                None => is_default,
+            })
+            .map(|(id, runtime)| ChannelComputer {
+                id: *id,
+                runtime_version: runtime.version.clone(),
+                ready: runtime.ready,
+                held_since: runtime.held_since,
+            })
+            .collect();
+        computers.sort_by_key(|computer| computer.id.as_uuid());
+        Ok(computers)
+    }
+
+    /// Always: the fake does not know the rollout's updates, so every pass
+    /// reads the channel.
+    async fn rollout_pending(
+        &self,
+        _name: &ChannelName,
+        _is_default: bool,
+        _version: &Version,
+        _resumed_at: Option<DateTime<Utc>>,
+    ) -> FakeResult<bool> {
+        Ok(true)
     }
 
     async fn record_runtime_version(

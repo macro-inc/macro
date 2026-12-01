@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT computer.id, computer.runtime_version,\n                       (computer.state->'phase'->>'phase' = 'running'\n                        AND computer.hibernated_at IS NULL\n                        AND host.endpoint IS NOT NULL) AS \"ready!\",\n                       (\n                           SELECT max(CASE WHEN held.outcome = 'needs_operator'\n                                           THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')\n                                           ELSE held.deadline_at + interval '30 minutes' END)\n                           FROM agent_runtime_update held\n                           WHERE held.computer_id = computer.id\n                             AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)\n                                  OR (held.outcome IS NULL\n                                      AND held.deadline_at < now() - interval '30 minutes'))\n                       ) AS held_since\n                FROM hosted_runtime computer\n                JOIN hosted_runtime_host host ON host.id = computer.host_id\n                WHERE computer.runtime_channel = $1\n                  AND computer.agent_user_id IS NOT NULL\n                  AND computer.state->'phase'->>'phase' <> 'destroying'\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "runtime_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "ready!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "held_since",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "8dd6a883eaaf34f74b2bd48d927d0536093340550ff549e89c844ae788874ed6"
+}

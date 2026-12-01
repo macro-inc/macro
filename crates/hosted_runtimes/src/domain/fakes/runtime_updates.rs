@@ -6,6 +6,8 @@ use uuid::Uuid;
 
 use super::{FakeError, FakeRepo, now};
 use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::release_channel::ChannelName;
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 use crate::domain::runtime_update::{
     BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
     RuntimeUpdateProgress, RuntimeUpdates,
@@ -34,6 +36,14 @@ pub struct StoredRuntimeUpdate {
     pub restarted_at: Option<DateTime<Utc>>,
     /// When the agent reported online again.
     pub back_online_at: Option<DateTime<Utc>>,
+    /// The rollout that started it, if one did.
+    pub rollout: Option<RolloutBatch>,
+    /// When it reached its outcome.
+    pub finished_at: Option<DateTime<Utc>>,
+    /// Refused because its computer was not running at the claim.
+    pub deferred: bool,
+    /// A `needs_operator` hold an image upgrade cleared.
+    pub cleared: bool,
 }
 
 impl StoredRuntimeUpdate {
@@ -50,6 +60,22 @@ impl StoredRuntimeUpdate {
             fenced_at: None,
             restarted_at: None,
             back_online_at: None,
+            rollout: None,
+            finished_at: None,
+            deferred: false,
+            cleared: false,
+        }
+    }
+}
+
+impl StoredRuntimeUpdate {
+    /// Holds its computer, as Postgres's unique index on unsettled rows:
+    /// while it runs, or while a `needs_operator` hold is not cleared.
+    fn holds(&self) -> bool {
+        match self.outcome {
+            None => true,
+            Some(RuntimeUpdateOutcome::NeedsOperator) => !self.cleared,
+            Some(_) => false,
         }
     }
 }
@@ -82,13 +108,113 @@ impl RuntimeUpdates for FakeRepo {
         let mut updates = self.runtime_updates.lock().unwrap();
         if updates
             .iter()
-            .any(|update| update.computer == computer && update.outcome.is_none())
+            .any(|update| update.computer == computer && update.holds())
         {
             return Ok(None);
         }
         let id = Uuid::now_v7();
         updates.push(StoredRuntimeUpdate::pending(id, computer, bundle.clone()));
         Ok(Some(id))
+    }
+
+    /// As Postgres, except that it does not know the channel: it never
+    /// refuses a paused channel or one that rolls another release, and it
+    /// counts every computer the rollout holds against `through`.
+    async fn request_rollout_updates(
+        &self,
+        scope: &RolloutScope,
+        through: u32,
+        max_in_flight: u32,
+        starts: &[RolloutStart],
+    ) -> Result<Vec<ComputerId>, FakeError> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        let mut started = Vec::new();
+        for start in starts {
+            let of_rollout: Vec<&StoredRuntimeUpdate> = updates
+                .iter()
+                .filter(|update| {
+                    update.rollout.as_ref().is_some_and(|tagged| {
+                        tagged.channel == scope.channel && tagged.version == scope.version
+                    })
+                })
+                .collect();
+            let in_flight = of_rollout
+                .iter()
+                .filter(|update| update.outcome.is_none())
+                .count();
+            if in_flight >= usize::try_from(max_in_flight).unwrap_or(usize::MAX) {
+                break;
+            }
+            let mut computers: Vec<ComputerId> =
+                of_rollout.iter().map(|update| update.computer).collect();
+            computers.sort_by_key(|id| id.as_uuid());
+            computers.dedup();
+            let new = !computers.contains(&start.computer);
+            let full = computers.len() >= usize::try_from(through).unwrap_or(usize::MAX);
+            let unsettled = updates
+                .iter()
+                .any(|update| update.computer == start.computer && update.holds());
+            if (new && full) || unsettled || !start.bundle.valid() {
+                continue;
+            }
+            let mut update =
+                StoredRuntimeUpdate::pending(Uuid::now_v7(), start.computer, start.bundle.clone());
+            update.rollout = Some(RolloutBatch {
+                channel: scope.channel.clone(),
+                version: scope.version.clone(),
+                batch: start.batch,
+            });
+            updates.push(update);
+            started.push(start.computer);
+        }
+        Ok(started)
+    }
+
+    async fn rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+    ) -> Result<Vec<RolloutAttempt>, FakeError> {
+        let updates = self.runtime_updates.lock().unwrap();
+        let superseded = |update: &StoredRuntimeUpdate| {
+            updates.iter().any(|later| {
+                later.computer == update.computer
+                    && later.id > update.id
+                    && later.outcome == Some(RuntimeUpdateOutcome::Applied)
+            })
+        };
+        let mut attempts: Vec<RolloutAttempt> = updates
+            .iter()
+            .filter_map(|update| {
+                let rollout = update.rollout.as_ref()?;
+                (rollout.channel == *channel && rollout.version == *version).then_some(
+                    RolloutAttempt {
+                        id: update.id,
+                        computer: update.computer,
+                        batch: rollout.batch,
+                        outcome: update.outcome,
+                        finished_at: update.finished_at,
+                        fenced_at: update.fenced_at,
+                        back_online_at: update.back_online_at,
+                        deferred: update.deferred,
+                        superseded: superseded(update),
+                    },
+                )
+            })
+            .collect();
+        attempts.sort_by_key(|attempt| attempt.id);
+        Ok(attempts)
+    }
+
+    async fn computer_rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+        computer: ComputerId,
+    ) -> Result<Vec<RolloutAttempt>, FakeError> {
+        let mut attempts = self.rollout_attempts(channel, version).await?;
+        attempts.retain(|attempt| attempt.computer == computer);
+        Ok(attempts)
     }
 
     async fn runtime_update_outcome(
@@ -123,6 +249,7 @@ impl RuntimeUpdates for FakeRepo {
             bundle: update.bundle.clone(),
             deadline: update.deadline,
             attempted: false,
+            rollout: update.rollout.clone(),
         }))
     }
 
@@ -207,6 +334,17 @@ impl RuntimeUpdates for FakeRepo {
         }))
     }
 
+    async fn defer_runtime_update(&self, holder: Uuid, id: Uuid) -> Result<bool, FakeError> {
+        Ok(self
+            .leased_runtime_update(holder, id, |update| {
+                update.outcome = Some(RuntimeUpdateOutcome::Refused);
+                update.deferred = true;
+                update.lease_holder = None;
+                update.finished_at = Some(now());
+            })
+            .is_some())
+    }
+
     async fn finish_runtime_update(
         &self,
         holder: Uuid,
@@ -217,6 +355,7 @@ impl RuntimeUpdates for FakeRepo {
             .leased_runtime_update(holder, id, |update| {
                 update.outcome = Some(outcome);
                 update.lease_holder = None;
+                update.finished_at = Some(now());
             })
             .is_some())
     }

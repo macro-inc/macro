@@ -47,6 +47,7 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
                 is_default: true,
             },
             pause: None,
+            resumed_at: None,
             set_at: now(),
             updated_at: now(),
         }
@@ -284,7 +285,9 @@ async fn a_pause_keeps_its_first_reason_and_pages_once(pool: PgPool) {
 
     // Unpausing clears the page too, so the next pause pages again.
     assert!(channels.unpause(&stable, second).await.unwrap());
-    assert_eq!(channels.get(&stable).await.unwrap().unwrap().pause, None);
+    let resumed = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(resumed.pause, None);
+    assert_eq!(resumed.resumed_at, Some(second));
     assert!(channels.pause(&stable, &rolled_back, second).await.unwrap());
     assert!(
         channels

@@ -13,6 +13,7 @@ use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelPause, ChannelSettings, MaxUnavailableMs, NewReleaseChannel,
     PauseReason, ReleaseChannel, ReleaseChannelError, RuntimeMajor, check_release_version,
 };
+use crate::domain::release_rollout::{ChannelComputer, MAX_GUEST_REFUSALS};
 use crate::domain::runtime_release::parse_version;
 
 /// The unique index that allows one default channel.
@@ -52,6 +53,7 @@ struct ChannelRow {
     paused_at: Option<DateTime<Utc>>,
     pause_reason: Option<String>,
     paused_notified_at: Option<DateTime<Utc>>,
+    resumed_at: Option<DateTime<Utc>>,
     set_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -116,10 +118,19 @@ impl TryFrom<ChannelRow> for ReleaseChannel {
                 is_default: row.is_default,
             },
             pause,
+            resumed_at: row.resumed_at,
             set_at: row.set_at,
             updated_at: row.updated_at,
         })
     }
+}
+
+/// A channel computer as selected.
+struct ChannelComputerRow {
+    id: uuid::Uuid,
+    runtime_version: Option<String>,
+    ready: bool,
+    held_since: Option<DateTime<Utc>>,
 }
 
 /// The settings as stored.
@@ -176,7 +187,7 @@ impl ReleaseChannels for PgReleaseChannels {
             r#"
             SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                   paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                   paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
             ORDER BY channel
             "#,
@@ -195,7 +206,7 @@ impl ReleaseChannels for PgReleaseChannels {
             r#"
             SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                   paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                   paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
             WHERE channel = $1
             "#,
@@ -215,7 +226,7 @@ impl ReleaseChannels for PgReleaseChannels {
             r#"
             SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                   paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                   paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
             WHERE is_default
             "#,
@@ -244,7 +255,7 @@ impl ReleaseChannels for PgReleaseChannels {
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                      paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
             channel.name.as_str(),
             major,
@@ -284,7 +295,7 @@ impl ReleaseChannels for PgReleaseChannels {
             WHERE channel = $1
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                      paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
             name.as_str(),
             settings.follow_newest,
@@ -335,7 +346,7 @@ impl ReleaseChannels for PgReleaseChannels {
             WHERE channel = $1
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                      paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
             name.as_str(),
             version.to_string(),
@@ -438,7 +449,8 @@ impl ReleaseChannels for PgReleaseChannels {
         let unpaused = sqlx::query!(
             r#"
             UPDATE release_channel
-            SET paused_at = NULL, pause_reason = NULL, paused_notified_at = NULL, updated_at = $2
+            SET paused_at = NULL, pause_reason = NULL, paused_notified_at = NULL,
+                resumed_at = $2, updated_at = $2
             WHERE channel = $1 AND paused_at IS NOT NULL
             "#,
             name.as_str(),
@@ -489,6 +501,247 @@ impl ReleaseChannels for PgReleaseChannels {
                 _ => Err(storage(error)),
             },
         }
+    }
+
+    #[tracing::instrument(name = "release_channel.computers", skip_all, fields(channel = %name, is_default, computers = tracing::field::Empty), err)]
+    async fn channel_computers(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+    ) -> PgResult<Vec<ChannelComputer>> {
+        // Two statements, so a named channel's plan reads the
+        // runtime_channel index; the default channel has most of the fleet.
+        // Held: a needs_operator hold not cleared, or an update the update
+        // pass has not settled 30 minutes past its deadline (it expires one
+        // at the deadline; held since then). A stuck update that later
+        // settles as needs_operator keeps the time it was first held, so one
+        // incident pages once.
+        let rows = if is_default {
+            // The fleet-wide read's cost estimate crosses the JIT threshold,
+            // and compiling it costs ten times the read itself.
+            let mut tx = self.pool.begin().await.map_err(storage)?;
+            sqlx::query!("SET LOCAL jit = off")
+                .execute(&mut *tx)
+                .await
+                .map_err(storage)?;
+            let rows = sqlx::query_as!(
+                ChannelComputerRow,
+                r#"
+                SELECT computer.id, computer.runtime_version,
+                       (computer.state->'phase'->>'phase' = 'running'
+                        AND computer.hibernated_at IS NULL
+                        AND host.endpoint IS NOT NULL) AS "ready!",
+                       (
+                           SELECT max(CASE WHEN held.outcome = 'needs_operator'
+                                           THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
+                                           ELSE held.deadline_at + interval '30 minutes' END)
+                           FROM agent_runtime_update held
+                           WHERE held.computer_id = computer.id
+                             AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
+                                  OR (held.outcome IS NULL
+                                      AND held.deadline_at < now() - interval '30 minutes'))
+                       ) AS held_since
+                FROM hosted_runtime computer
+                JOIN hosted_runtime_host host ON host.id = computer.host_id
+                WHERE computer.agent_user_id IS NOT NULL
+                  AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
+                  AND computer.state->'phase'->>'phase' <> 'destroying'
+                "#,
+                name.as_str(),
+            )
+            .fetch_all(&mut *tx)
+            .await;
+            tx.commit().await.map_err(storage)?;
+            rows
+        } else {
+            sqlx::query_as!(
+                ChannelComputerRow,
+                r#"
+                SELECT computer.id, computer.runtime_version,
+                       (computer.state->'phase'->>'phase' = 'running'
+                        AND computer.hibernated_at IS NULL
+                        AND host.endpoint IS NOT NULL) AS "ready!",
+                       (
+                           SELECT max(CASE WHEN held.outcome = 'needs_operator'
+                                           THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
+                                           ELSE held.deadline_at + interval '30 minutes' END)
+                           FROM agent_runtime_update held
+                           WHERE held.computer_id = computer.id
+                             AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
+                                  OR (held.outcome IS NULL
+                                      AND held.deadline_at < now() - interval '30 minutes'))
+                       ) AS held_since
+                FROM hosted_runtime computer
+                JOIN hosted_runtime_host host ON host.id = computer.host_id
+                WHERE computer.runtime_channel = $1
+                  AND computer.agent_user_id IS NOT NULL
+                  AND computer.state->'phase'->>'phase' <> 'destroying'
+                "#,
+                name.as_str(),
+            )
+            .fetch_all(&self.pool)
+            .await
+        }
+        .map_err(storage)?;
+        tracing::Span::current().record("computers", rows.len());
+        rows.into_iter()
+            .map(|row| {
+                Ok(ChannelComputer {
+                    id: ComputerId::new_from_uuid(row.id),
+                    runtime_version: stored_version(row.runtime_version)?,
+                    ready: row.ready,
+                    held_since: row.held_since,
+                })
+            })
+            .collect()
+    }
+
+    #[tracing::instrument(name = "release_channel.rollout_pending", skip_all, fields(channel = %name, is_default, %version, pending = tracing::field::Empty), err)]
+    async fn rollout_pending(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+        version: &Version,
+        resumed_at: Option<DateTime<Utc>>,
+    ) -> PgResult<bool> {
+        // Stops at the first computer with work, so it reads the whole
+        // channel only when there is none: in the steady state, and then
+        // instead of the computers' and attempts' rows.
+        let version = version.to_string();
+        let refusals = i64::try_from(MAX_GUEST_REFUSALS).unwrap_or(i64::MAX);
+        // Its cost estimate, inflated by the per-computer skip check, crosses
+        // the JIT threshold, and compiling costs far more than the check.
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        sqlx::query!("SET LOCAL jit = off")
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
+        let pending = if is_default {
+            sqlx::query_scalar!(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM hosted_runtime computer
+                    JOIN hosted_runtime_host host ON host.id = computer.host_id
+                    WHERE computer.agent_user_id IS NOT NULL
+                      AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
+                      AND computer.state->'phase'->>'phase' = 'running'
+                      AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
+                      AND computer.runtime_version IS DISTINCT FROM $2
+                      AND NOT EXISTS (
+                          -- Skipped for the release, as the rollout skips it:
+                          -- its latest try was incompatible, or its last $3
+                          -- tries (deferrals aside) were refusals before the
+                          -- fence.
+                          SELECT 1 FROM (
+                              SELECT tried.id, tried.outcome, tried.fenced_at
+                              FROM agent_runtime_update tried
+                              WHERE tried.computer_id = computer.id AND tried.channel = $1
+                                AND tried.release_version = $2 AND tried.outcome IS NOT NULL
+                                AND tried.deferred_at IS NULL
+                              ORDER BY tried.id DESC LIMIT $3
+                          ) latest
+                          HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
+                              OR count(*) FILTER (
+                                  WHERE latest.outcome = 'refused' AND latest.fenced_at IS NULL
+                              ) >= $3
+                      )
+                ) OR EXISTS (
+                    SELECT 1 FROM agent_runtime_update
+                    WHERE channel = $1 AND release_version = $2 AND outcome IS NULL
+                ) OR EXISTS (
+                    -- A computer newly held since the channel resumed.
+                    SELECT 1 FROM agent_runtime_update held
+                    JOIN hosted_runtime computer ON computer.id = held.computer_id
+                    WHERE computer.agent_user_id IS NOT NULL
+                      AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
+                      AND computer.state->'phase'->>'phase' <> 'destroying'
+                      AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)
+                      -- A member of this rollout, as the planner counts one.
+                      AND (computer.runtime_version IS DISTINCT FROM $2
+                           OR EXISTS (SELECT 1 FROM agent_runtime_update attempt
+                                      WHERE attempt.computer_id = computer.id
+                                        AND attempt.channel = $1 AND attempt.release_version = $2))
+                      AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL
+                            AND LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
+                                > COALESCE($4::timestamptz, '-infinity'))
+                           OR (held.outcome IS NULL
+                               AND held.deadline_at < now() - interval '30 minutes'
+                               AND held.deadline_at + interval '30 minutes'
+                                   > COALESCE($4::timestamptz, '-infinity')))
+                ) AS "pending!"
+                "#,
+                name.as_str(),
+                version,
+                refusals,
+                resumed_at,
+            )
+            .fetch_one(&mut *tx)
+            .await
+        } else {
+            sqlx::query_scalar!(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM hosted_runtime computer
+                    JOIN hosted_runtime_host host ON host.id = computer.host_id
+                    WHERE computer.runtime_channel = $1
+                      AND computer.agent_user_id IS NOT NULL
+                      AND computer.state->'phase'->>'phase' = 'running'
+                      AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
+                      AND computer.runtime_version IS DISTINCT FROM $2
+                      AND NOT EXISTS (
+                          -- Skipped for the release, as the rollout skips it:
+                          -- its latest try was incompatible, or its last $3
+                          -- tries (deferrals aside) were refusals before the
+                          -- fence.
+                          SELECT 1 FROM (
+                              SELECT tried.id, tried.outcome, tried.fenced_at
+                              FROM agent_runtime_update tried
+                              WHERE tried.computer_id = computer.id AND tried.channel = $1
+                                AND tried.release_version = $2 AND tried.outcome IS NOT NULL
+                                AND tried.deferred_at IS NULL
+                              ORDER BY tried.id DESC LIMIT $3
+                          ) latest
+                          HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
+                              OR count(*) FILTER (
+                                  WHERE latest.outcome = 'refused' AND latest.fenced_at IS NULL
+                              ) >= $3
+                      )
+                ) OR EXISTS (
+                    SELECT 1 FROM agent_runtime_update
+                    WHERE channel = $1 AND release_version = $2 AND outcome IS NULL
+                ) OR EXISTS (
+                    -- A computer newly held since the channel resumed.
+                    SELECT 1 FROM agent_runtime_update held
+                    JOIN hosted_runtime computer ON computer.id = held.computer_id
+                    WHERE computer.runtime_channel = $1 AND computer.agent_user_id IS NOT NULL
+                      AND computer.state->'phase'->>'phase' <> 'destroying'
+                      AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)
+                      -- A member of this rollout, as the planner counts one.
+                      AND (computer.runtime_version IS DISTINCT FROM $2
+                           OR EXISTS (SELECT 1 FROM agent_runtime_update attempt
+                                      WHERE attempt.computer_id = computer.id
+                                        AND attempt.channel = $1 AND attempt.release_version = $2))
+                      AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL
+                            AND LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
+                                > COALESCE($4::timestamptz, '-infinity'))
+                           OR (held.outcome IS NULL
+                               AND held.deadline_at < now() - interval '30 minutes'
+                               AND held.deadline_at + interval '30 minutes'
+                                   > COALESCE($4::timestamptz, '-infinity')))
+                ) AS "pending!"
+                "#,
+                name.as_str(),
+                version,
+                refusals,
+                resumed_at,
+            )
+            .fetch_one(&mut *tx)
+            .await
+        }
+        .map_err(storage)?;
+        tx.commit().await.map_err(storage)?;
+        tracing::Span::current().record("pending", pending);
+        Ok(pending)
     }
 
     #[tracing::instrument(name = "release_channel.record_runtime_version", skip_all, fields(computer_id = %computer, version = %version), err)]
