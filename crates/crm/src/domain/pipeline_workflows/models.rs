@@ -291,7 +291,7 @@ pub enum ImportedPipelineOverview {
     /// The pipeline, as it is now.
     Live {
         /// The pipeline with its fields.
-        overview: PipelineOverview,
+        overview: Box<PipelineOverview>,
         /// False when this call made it, true when an earlier call did.
         replayed: bool,
     },

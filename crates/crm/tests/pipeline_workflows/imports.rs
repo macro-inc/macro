@@ -42,7 +42,7 @@ fn deals() -> NewPipeline {
 
 fn live(imported: ImportedPipelineOverview) -> (PipelineOverview, bool) {
     match imported {
-        ImportedPipelineOverview::Live { overview, replayed } => (overview, replayed),
+        ImportedPipelineOverview::Live { overview, replayed } => (*overview, replayed),
         ImportedPipelineOverview::Unavailable => panic!("the pipeline is unavailable"),
     }
 }

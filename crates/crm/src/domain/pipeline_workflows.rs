@@ -906,7 +906,7 @@ where
         tracing::Span::current().record("replayed", replayed);
         let view = self.receipt::<ViewAccessLevel>(viewer, id).await?;
         Ok(ImportedPipelineOverview::Live {
-            overview: self.overview(&view).await?,
+            overview: Box::new(self.overview(&view).await?),
             replayed,
         })
     }

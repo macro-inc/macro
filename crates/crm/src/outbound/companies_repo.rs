@@ -1131,6 +1131,10 @@ impl CompaniesRepositoryImpl {
     /// Inserts a `manually_created` contact for the team. With
     /// `file_by_domain`, the contact goes under the company for its email
     /// domain when [`Self::company_for_manual_contact`] names one.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the team-contact creates' parameters plus the import mark"
+    )]
     async fn insert_manual_contact(
         &self,
         team_id: &uuid::Uuid,

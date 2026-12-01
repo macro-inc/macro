@@ -216,7 +216,7 @@ pub enum ImportedPipeline {
     /// The pipeline, with the creator's grant on it.
     Live {
         /// The pipeline.
-        pipeline: AccessiblePipeline,
+        pipeline: Box<AccessiblePipeline>,
         /// False when this call made it, true when an earlier call did.
         replayed: bool,
     },
@@ -757,7 +757,7 @@ impl<R: PipelineRepo, D, A: AccessiblePipelines, S> PipelineServiceImpl<R, D, A,
             .get(&id)
             .ok_or(PipelineError::NotFound)?;
         Ok(ImportedPipeline::Live {
-            pipeline: AccessiblePipeline { pipeline, grant },
+            pipeline: Box::new(AccessiblePipeline { pipeline, grant }),
             replayed: true,
         })
     }
@@ -932,10 +932,10 @@ where
             .pop()
             .ok_or(PipelineError::NotFound)?;
         Ok(ImportedPipeline::Live {
-            pipeline: AccessiblePipeline {
+            pipeline: Box::new(AccessiblePipeline {
                 pipeline,
                 grant: AccessLevel::Owner,
-            },
+            }),
             replayed: false,
         })
     }
