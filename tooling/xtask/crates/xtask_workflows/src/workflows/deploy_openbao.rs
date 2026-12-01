@@ -62,7 +62,6 @@ pub fn deploy_openbao() -> Workflow {
         ))
         .permissions(Permissions {
             contents: Some(Level::Read),
-            id_token: Some(Level::Write),
             ..Default::default()
         })
         .add_job("preview", preview_job())
@@ -143,17 +142,23 @@ fn up_job() -> Job {
 /// Checkout, the infra dependencies, Docker (the stack builds the OpenBao
 /// image) and Pulumi, then OIDC credentials for `role`.
 fn pulumi_setup(job: Job, role: String) -> Job {
-    job.add_step(steps::checkout(false, false))
-        .add_step(steps::setup_bun_pinned())
-        .add_step(
-            Step::new("Install infra dependencies")
-                .run("bun install --frozen-lockfile")
-                .shell("bash")
-                .working_directory("infra"),
-        )
-        .add_step(DockerSetupBuildxAction::new("Set up Docker Buildx"))
-        .add_step(PulumiActions::new("Install Pulumi"))
-        .add_step(credentials(role))
+    // Only these jobs mint an OIDC token, so only they ask for one.
+    job.permissions(Permissions {
+        contents: Some(Level::Read),
+        id_token: Some(Level::Write),
+        ..Default::default()
+    })
+    .add_step(steps::checkout(false, false))
+    .add_step(steps::setup_bun_pinned())
+    .add_step(
+        Step::new("Install infra dependencies")
+            .run("bun install --frozen-lockfile")
+            .shell("bash")
+            .working_directory("infra"),
+    )
+    .add_step(DockerSetupBuildxAction::new("Set up Docker Buildx"))
+    .add_step(PulumiActions::new("Install Pulumi"))
+    .add_step(credentials(role))
 }
 
 /// One hour, the most a chained session gets: the stack's provider assumes

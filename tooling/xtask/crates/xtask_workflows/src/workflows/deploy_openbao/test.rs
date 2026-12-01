@@ -25,8 +25,14 @@ fn started_by_hand_with_oidc_and_no_aws_key() {
             .collect::<Vec<_>>(),
         vec!["workflow_dispatch"]
     );
-    assert_eq!(root["permissions"]["id-token"].as_str(), Some("write"));
+    assert!(root["permissions"]["id-token"].is_null());
     assert_eq!(root["permissions"]["contents"].as_str(), Some("read"));
+    for job in ["preview", "up"] {
+        assert_eq!(
+            root["jobs"][job]["permissions"]["id-token"].as_str(),
+            Some("write")
+        );
+    }
     let text = serde_yaml::to_string(&root).expect("yaml");
     assert!(
         !text.contains("AWS_ACCESS_KEY"),
