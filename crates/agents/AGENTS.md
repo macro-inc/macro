@@ -70,6 +70,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`routines/inbound`](routines/inbound/AGENTS.md) (package `routines_inbound`) | Part of `routines`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`routines/outbound`](routines/outbound/AGENTS.md) (package `routines_outbound`) | Part of `routines`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`scheduled_action`](scheduled_action/AGENTS.md) | Serves agent sessions' automations ("routines"): the reusable domain and adapters for scheduled and event-triggered agent automations — cron-style schedules plus … |
+| [`scheduled_action/core`](scheduled_action/core/AGENTS.md) (package `scheduled_action_core`) | Part of `scheduled_action`: the domain: models, ports and services. No I/O. |
+| [`scheduled_action/inbound`](scheduled_action/inbound/AGENTS.md) (package `scheduled_action_inbound`) | Part of `scheduled_action`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`scheduled_action/outbound`](scheduled_action/outbound/AGENTS.md) (package `scheduled_action_outbound`) | Part of `scheduled_action`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`skills`](skills/AGENTS.md) | Part of the agent sessions feature. |
 | [`suggestion_generation`](suggestion_generation/AGENTS.md) | Generations for Suggestions and routine suggestions: runs of hidden agent sessions, at onboarding, in each person's night and when they ask for fresh suggestions, that … |
 | [`suggestions`](suggestions/AGENTS.md) | Suggestions: each person's feed of proactive suggestions (a prompt to run, a note about specific items, or a routine suggestion), written and managed by hidden … |

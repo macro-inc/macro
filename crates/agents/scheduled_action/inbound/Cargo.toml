@@ -1,0 +1,52 @@
+[package]
+name = "scheduled_action_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+local_auth = ["macro_authorization/local_auth", "scheduled_action_core/local_auth"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_correlation = { workspace = true }
+agent_session = { workspace = true, features = ["admission"] }
+ai_billing = { workspace = true }
+anyhow = { workspace = true }
+axum = { workspace = true }
+bots = { workspace = true, default-features = true, features = ["outbound"] }
+call = { workspace = true, features = ["outbound"] }
+channels = { workspace = true, default-features = true, features = ["sqlx"] }
+chrono-tz = { workspace = true }
+documents = { workspace = true, features = ["outbound", "ports"] }
+email = { workspace = true, features = ["outbound"] }
+entity_access = { workspace = true, features = ["inbound"] }
+entity_kind = { workspace = true }
+entity_registry = { workspace = true, features = ["axum"] }
+github = { workspace = true, features = ["installation_claims"] }
+kafka_util = { workspace = true }
+macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
+macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
+model_owner = { workspace = true }
+properties = { workspace = true, features = ["outbound"] }
+rdkafka = { workspace = true }
+rootcause = { workspace = true }
+routine_program = { workspace = true, features = ["schema"] }
+scheduled_action_core = { workspace = true, default-features = false }
+serde = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+suggestions = { workspace = true }
+task_date_firings = { workspace = true }
+tokio = { workspace = true, features = ["signal"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+chrono = { workspace = true }
+serde_json = { workspace = true }
+tower = { workspace = true }

@@ -522,6 +522,9 @@ members = [
   "crates/agents/routines/core",
   "crates/agents/routines/inbound",
   "crates/agents/routines/outbound",
+  "crates/agents/scheduled_action/core",
+  "crates/agents/scheduled_action/inbound",
+  "crates/agents/scheduled_action/outbound",
 ]
 
 [workspace.dependencies]
@@ -1341,6 +1344,9 @@ s3_client = { path = "crates/aws/s3_client" }
 s3_key = { path = "crates/types/s3_key" }
 saved_views = { path = "crates/databases/saved_views" }
 scheduled_action = { path = "crates/agents/scheduled_action" }
+scheduled_action_core = { path = "crates/agents/scheduled_action/core", default-features = false }
+scheduled_action_inbound = { path = "crates/agents/scheduled_action/inbound", default-features = false }
+scheduled_action_outbound = { path = "crates/agents/scheduled_action/outbound", default-features = false }
 scheduled_action_service_url = { path = "crates/platform/service_urls/scheduled_action_service_url" }
 search_cursor_types = { path = "crates/types/search_cursor_types" }
 search_processing_service_url = { path = "crates/platform/service_urls/search_processing_service_url" }
