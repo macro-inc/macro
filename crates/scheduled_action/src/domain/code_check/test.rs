@@ -28,16 +28,33 @@ impl RoutineCode for Checker {
         if self.unavailable {
             return Err(CodeUnavailable("checker is down".into()));
         }
-        let steps = program.code_steps();
+        // The routine's own code steps, then each sub-routine's.
+        let mut steps: Vec<(Option<routine_program::SubRoutineId>, usize, routine_program::CodeStep)> =
+            program
+                .code_steps()
+                .into_iter()
+                .enumerate()
+                .map(|(index, step)| (None, index, step.clone()))
+                .collect();
+        for definition in &program.sub_routines {
+            steps.extend(
+                definition
+                    .program()
+                    .code_steps()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, step)| (Some(definition.id.clone()), index, step.clone())),
+            );
+        }
         self.checked
             .lock()
             .unwrap()
-            .push(steps.iter().map(|step| step.source.clone()).collect());
+            .push(steps.iter().map(|(_, _, step)| step.source.clone()).collect());
         Ok(steps
-            .iter()
-            .enumerate()
-            .filter(|(_, step)| step.source.contains("bad"))
-            .map(|(index, step)| StepProblems {
+            .into_iter()
+            .filter(|(_, _, step)| step.source.contains("bad"))
+            .map(|(sub_routine, index, step)| StepProblems {
+                sub_routine,
                 index,
                 title: step.title.clone(),
                 problems: vec![

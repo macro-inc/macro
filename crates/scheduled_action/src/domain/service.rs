@@ -1077,29 +1077,40 @@ fn check_problem(error: anyhow::Error) -> Result<String> {
     }
 }
 
-/// Failing code steps by their place among `task`'s steps; the checker
-/// counts code steps alone.
+/// Failing code steps by their place among the steps of `task` or of the
+/// sub-routine they belong to; the checker counts code steps alone.
 pub(crate) fn step_positions(
     task: &serde_json::Value,
     failing: Vec<StepProblems>,
 ) -> Vec<CheckedStepProblems> {
-    let positions: Vec<usize> = routine_program::RoutineProgram::from_task(task)
-        .map(|program| {
-            program
-                .steps
-                .iter()
-                .enumerate()
-                .filter(|(_, step)| matches!(step, routine_program::Step::Code(_)))
-                .map(|(index, _)| index)
-                .collect()
-        })
-        .unwrap_or_default();
+    use routine_program::Step;
+    let code_positions = |steps: &[Step]| -> Vec<usize> {
+        steps
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| matches!(step, Step::Code(_)))
+            .map(|(index, _)| index)
+            .collect()
+    };
+    let program = routine_program::RoutineProgram::from_task(task).ok();
     failing
         .into_iter()
-        .map(|step| CheckedStepProblems {
-            index: positions.get(step.index).copied().unwrap_or(step.index),
-            title: step.title,
-            problems: step.problems,
+        .map(|step| {
+            let steps = program.as_ref().and_then(|program| match &step.sub_routine {
+                None => Some(program.steps.as_slice()),
+                Some(id) => program
+                    .sub_routines
+                    .iter()
+                    .find(|definition| definition.id == *id)
+                    .map(|definition| definition.steps.as_slice()),
+            });
+            let positions = steps.map(code_positions).unwrap_or_default();
+            CheckedStepProblems {
+                index: positions.get(step.index).copied().unwrap_or(step.index),
+                sub_routine: step.sub_routine.map(String::from),
+                title: step.title,
+                problems: step.problems,
+            }
         })
         .collect()
 }

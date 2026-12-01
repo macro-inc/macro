@@ -228,7 +228,12 @@ pub struct CreatedItem {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckedStepProblems {
-    /// Its place among the routine's steps, from zero.
+    /// The sub-routine whose step it is, by id; absent for the routine's
+    /// own steps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub sub_routine: Option<String>,
+    /// Its place among the steps of its routine or sub-routine, from zero.
     pub index: usize,
     /// Its title.
     pub title: String,

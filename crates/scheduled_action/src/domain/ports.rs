@@ -1053,7 +1053,10 @@ pub trait RoutineCode: Send + Sync + 'static {
 /// A code step that doesn't type-check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepProblems {
-    /// Which code step, counted in program order from zero.
+    /// The sub-routine the step belongs to; none for the routine's own.
+    pub sub_routine: Option<routine_program::SubRoutineId>,
+    /// Which code step of its routine or sub-routine, counted in order from
+    /// zero.
     pub index: usize,
     /// Its title.
     pub title: String,

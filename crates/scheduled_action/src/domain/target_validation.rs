@@ -45,22 +45,24 @@ pub struct ModelOnlyTargets;
 impl TaskTargetValidator for ModelOnlyTargets {
     async fn validate_task(&self, task: &Value, _owner: &MacroUserIdStr<'static>) -> Result<()> {
         let program = parse_program(task)?;
-        // Agents and required apps need the session domain to authorize them.
-        let agent = program.agent_steps().into_iter().any(|step| {
-            matches!(
-                ResolvedTaskTarget::of(step),
-                Ok(ResolvedTaskTarget::Agent { .. })
-            )
-        });
-        if agent || !program.mcp_servers.is_empty() {
-            return Err(TargetValidationError::SessionsUnavailable.into());
-        }
-        let items = program
-            .code_steps()
-            .iter()
-            .any(|step| step.entities().next().is_some());
-        if items {
-            return Err(TargetValidationError::ItemsUnavailable.into());
+        for program in with_sub_routines(&program) {
+            // Agents and required apps need the session domain to authorize them.
+            let agent = program.agent_steps().into_iter().any(|step| {
+                matches!(
+                    ResolvedTaskTarget::of(step),
+                    Ok(ResolvedTaskTarget::Agent { .. })
+                )
+            });
+            if agent || !program.mcp_servers.is_empty() {
+                return Err(TargetValidationError::SessionsUnavailable.into());
+            }
+            let items = program
+                .code_steps()
+                .iter()
+                .any(|step| step.entities().next().is_some());
+            if items {
+                return Err(TargetValidationError::ItemsUnavailable.into());
+            }
         }
         Ok(())
     }
@@ -113,6 +115,40 @@ impl<Sessions> TargetValidation<Sessions> {
 impl<Sessions: RoutineSessions> TaskTargetValidator for TargetValidation<Sessions> {
     async fn validate_task(&self, task: &Value, owner: &MacroUserIdStr<'static>) -> Result<()> {
         let program = parse_program(task)?;
+        // A sub-routine's agents, apps and items are checked now, as a
+        // routine's are, so a spawn doesn't fail on them later.
+        let mut unusable = self.validate_program(&program, owner).await?;
+        for definition in &program.sub_routines {
+            let problems = self.validate_program(&definition.program(), owner).await?;
+            unusable.extend(
+                problems
+                    .into_iter()
+                    .map(|problem| format!("sub-routine `{}`: {problem}", definition.id)),
+            );
+        }
+        if !unusable.is_empty() {
+            return Err(TargetValidationError::UnusableItems(unusable).into());
+        }
+        Ok(())
+    }
+
+    async fn unusable_knobs(
+        &self,
+        task: &Value,
+        owner: &MacroUserIdStr<'static>,
+    ) -> Result<Vec<UnusableKnob>> {
+        self.unusable_knobs_of(task, owner).await
+    }
+}
+
+impl<Sessions: RoutineSessions> TargetValidation<Sessions> {
+    /// Authorizes one program's agents and apps, and lists the problems with
+    /// the items its entity knobs name.
+    async fn validate_program(
+        &self,
+        program: &RoutineProgram,
+        owner: &MacroUserIdStr<'static>,
+    ) -> Result<Vec<String>> {
         for step in program.agent_steps() {
             let (bot_id, model) = ResolvedTaskTarget::of(step)?.session_target();
             self.sessions
@@ -126,7 +162,7 @@ impl<Sessions: RoutineSessions> TaskTargetValidator for TargetValidation<Session
         }
         let steps = program.code_steps();
         if !steps.iter().any(|step| step.entities().next().is_some()) {
-            return Ok(());
+            return Ok(Vec::new());
         }
         let Some(entities) = &self.entities else {
             return Err(TargetValidationError::ItemsUnavailable.into());
@@ -134,16 +170,10 @@ impl<Sessions: RoutineSessions> TaskTargetValidator for TargetValidation<Session
         let unusable = unusable_items(entities.as_ref(), owner, &steps)
             .await
             .map_err(|error| anyhow::anyhow!("could not check a routine's items: {error}"))?;
-        if !unusable.is_empty() {
-            return Err(TargetValidationError::UnusableItems(
-                unusable.iter().map(|item| item.save_problem()).collect(),
-            )
-            .into());
-        }
-        Ok(())
+        Ok(unusable.iter().map(|item| item.save_problem()).collect())
     }
 
-    async fn unusable_knobs(
+    async fn unusable_knobs_of(
         &self,
         task: &Value,
         owner: &MacroUserIdStr<'static>,
@@ -168,15 +198,30 @@ impl<Sessions: RoutineSessions> TaskTargetValidator for TargetValidation<Session
     }
 }
 
-/// A stored task's program, checked structurally, each agent step with a target.
+/// A stored task's program, checked structurally, each agent step with a
+/// target, its sub-routines' too.
 pub(super) fn parse_program(task: &Value) -> Result<RoutineProgram, TargetValidationError> {
     let program =
         RoutineProgram::from_task(task).map_err(|_| TargetValidationError::InvalidTask)?;
     program.validate()?;
-    for step in program.agent_steps() {
-        ResolvedTaskTarget::of(step).map_err(|_| TargetValidationError::InvalidTask)?;
+    for program in with_sub_routines(&program) {
+        for step in program.agent_steps() {
+            ResolvedTaskTarget::of(step).map_err(|_| TargetValidationError::InvalidTask)?;
+        }
     }
     Ok(program)
+}
+
+/// `program`, then each of its sub-routines as a program of its own.
+fn with_sub_routines(program: &RoutineProgram) -> Vec<RoutineProgram> {
+    std::iter::once(program.clone())
+        .chain(
+            program
+                .sub_routines
+                .iter()
+                .map(routine_program::SubRoutineDefinition::program),
+        )
+        .collect()
 }
 
 /// The raw JSON preserves absent versus explicit null without changing stored contracts.
