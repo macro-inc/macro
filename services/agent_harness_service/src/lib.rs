@@ -1121,11 +1121,10 @@ pub async fn run() -> anyhow::Result<()> {
     .with_admission(admission.clone())
     .with_agent_keys(Arc::clone(&agent_keys))
     .with_dev_commands(enable_dev_commands);
-    if gemini_4_key.is_some() {
-        inmem_manager = inmem_manager.with_gemini_4_replays(Arc::new(
-            agent_inmem::outbound::gemini_replay::PgGemini4ReplayStore(pool.clone()),
-        ));
-    }
+    // Every Gemini model replays its thought signatures through this store.
+    inmem_manager = inmem_manager.with_gemini_replays(Arc::new(
+        agent_inmem::outbound::gemini_replay::PgGeminiReplayStore(pool.clone()),
+    ));
     let inmem_manager = Arc::new(inmem_manager);
     let inmem = InMemRuntime {
         manager: Arc::clone(&inmem_manager),

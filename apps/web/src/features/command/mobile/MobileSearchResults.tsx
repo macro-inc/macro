@@ -14,6 +14,7 @@ import { createSoupRowStore } from '@app/features/soup/collection/row-store';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { MobileTopEdgeFade } from '@components/app/mobile/MobileEdgeFade';
+import { MobileViewsRow } from '@components/app/mobile/MobileViewsRow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
@@ -40,9 +41,11 @@ import {
   createMemo,
   createSignal,
   For,
+  Match,
   on,
   Show,
   Suspense,
+  Switch,
 } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
@@ -53,7 +56,10 @@ import {
   type EntitySearchCategory,
   useEntitySearch,
 } from '../queries/entity-search';
-import { createMobileFullTextSearch } from '../queries/mobile-full-text-search';
+import {
+  createMobileCategoryFullTextSearch,
+  createMobileFullTextSearch,
+} from '../queries/mobile-full-text-search';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
@@ -64,6 +70,7 @@ import {
   MobileSearchSuggestionRows,
 } from './MobileSearchStarters';
 import type { MobileSearchSession } from './mobileSearchState';
+import { useTypedSearch } from './use-typed-search';
 
 /**
  * The name results a query's operators leave: `type:` alone narrows them to
@@ -233,13 +240,22 @@ function MobileNameResults(props: {
       onPointerDown={restoration.cancel}
       class="flex h-full min-h-0 flex-col px-3 touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)"
     >
-      <Show when={state.query().trim() && props.query().trim()}>
+      <Show
+        when={
+          state.query().trim() &&
+          props.query().trim() &&
+          category() !== 'projects'
+        }
+      >
         <div
           data-keep-keyboard
           onPointerDown={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}
         >
-          <CommandMenuListItem class="min-h-11" onClick={state.searchFullText}>
+          <CommandMenuListItem
+            class="min-h-11"
+            onClick={() => state.searchFullText(category())}
+          >
             <span class="truncate">
               {t('commandMenu.searchFullTextFor', {
                 query: state.query().trim(),
@@ -288,14 +304,19 @@ function MobileFullTextResults(props: {
   session: MobileSearchSession;
   accountId: string;
   operatorLookup: Accessor<SearchOperatorLookup>;
+  /** The field reads search operators; otherwise its pills pick a category. */
+  typedSearch: boolean;
 }) {
   const state = props.session;
-  const category = () => 'all' as const;
-  const search = createMobileFullTextSearch(
-    state.query,
-    props.operatorLookup,
-    state.bindings
-  );
+  const typedSearch = props.typedSearch;
+  const category = () => (typedSearch ? 'all' : state.category());
+  const search = typedSearch
+    ? createMobileFullTextSearch(
+        state.query,
+        props.operatorLookup,
+        state.bindings
+      )
+    : createMobileCategoryFullTextSearch(state.query, state.category);
   usePending('search.full-text', search.isSettling);
   const hasAuthoritativeError = () =>
     !!search.error() && !isTransientRequestError(search.error());
@@ -461,7 +482,13 @@ export function MobileSearchResults() {
   const parts = createMemo(() =>
     searchQueryParts(session.query(), session.bindings())
   );
-  const names = createMemo(() => nameSearch(parts()));
+  const typedSearch = useTypedSearch();
+  // Without typed search the query is all words, in the pills' category.
+  const names = createMemo(() =>
+    typedSearch()
+      ? nameSearch(parts())
+      : { query: session.query(), category: session.category() }
+  );
   const operatorLookup = createSearchOperatorLookup(createTagOptions());
   const suggestions = createMobileSearchSuggestions(
     session.query,
@@ -479,11 +506,16 @@ export function MobileSearchResults() {
       }}
     >
       <Show when={!universalInputEnabled() || !session.universalInputActive()}>
-        <MobileSearchStarters
-          query={session.query}
-          setQuery={session.setQuery}
-          bindings={session.bindings}
-        />
+        <Show
+          when={typedSearch()}
+          fallback={<MobileViewsRow session={session} />}
+        >
+          <MobileSearchStarters
+            query={session.query}
+            setQuery={session.setQuery}
+            bindings={session.bindings}
+          />
+        </Show>
         <Show when={authenticated() === true ? accountId() : undefined} keyed>
           {(id) => (
             <Suspense
@@ -497,30 +529,39 @@ export function MobileSearchResults() {
               }
             >
               <Show
-                when={!suggestions.showing()}
+                when={!typedSearch() || !suggestions.showing()}
                 fallback={
                   <MobileSearchSuggestionRows suggestions={suggestions} />
                 }
               >
-                <Show
-                  when={session.mode() !== 'full-text' && names()}
-                  fallback={
+                <Switch>
+                  <Match when={session.mode() !== 'full-text' && names()}>
+                    {(search) => (
+                      <MobileNameResults
+                        session={session}
+                        accountId={id}
+                        query={() => search().query}
+                        category={() => search().category}
+                      />
+                    )}
+                  </Match>
+                  <Match when={typedSearch()}>
                     <MobileFullTextResults
                       session={session}
                       accountId={id}
                       operatorLookup={operatorLookup}
+                      typedSearch
                     />
-                  }
-                >
-                  {(search) => (
-                    <MobileNameResults
+                  </Match>
+                  <Match when={!typedSearch()}>
+                    <MobileFullTextResults
                       session={session}
                       accountId={id}
-                      query={() => search().query}
-                      category={() => search().category}
+                      operatorLookup={operatorLookup}
+                      typedSearch={false}
                     />
-                  )}
-                </Show>
+                  </Match>
+                </Switch>
               </Show>
             </Suspense>
           )}

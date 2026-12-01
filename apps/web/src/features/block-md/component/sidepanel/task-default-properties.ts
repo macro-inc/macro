@@ -1,18 +1,10 @@
-import { useCanUseCrm } from '@app/features/crm/can-use-crm';
+import { useCrmRecordDefaultProperties } from '@app/features/crm/crm-record-properties';
 import {
   buildStartDateDefaultProperty,
-  buildTaskCrmDefaultProperties,
   buildTaskProjectDefaultProperty,
 } from '@entity/extractors-property';
-import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import type { Accessor } from 'solid-js';
-
-/** Companies and Contacts lead a task's list rows, so setting one doesn't move its row. */
-export const TASK_CRM_PROPERTY_ORDER: readonly string[] = [
-  SYSTEM_PROPERTY_IDS.COMPANIES,
-  SYSTEM_PROPERTY_IDS.CONTACTS,
-];
 
 /**
  * The rows a task's Properties panel shows before they hold a value: Project,
@@ -22,10 +14,10 @@ export const TASK_CRM_PROPERTY_ORDER: readonly string[] = [
 export function useTaskDefaultProperties(
   withStartDate: Accessor<boolean>
 ): Accessor<Property[]> {
-  const canUseCrm = useCanUseCrm();
+  const crmRecordProperties = useCrmRecordDefaultProperties();
   return () => [
     buildTaskProjectDefaultProperty(),
     ...(withStartDate() ? [buildStartDateDefaultProperty()] : []),
-    ...(canUseCrm() ? buildTaskCrmDefaultProperties() : []),
+    ...crmRecordProperties(),
   ];
 }

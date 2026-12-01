@@ -1,10 +1,10 @@
-//! Typed GraphQL inbound adapter for CRM records: the pipeline rows that
-//! reference a company or contact, composed onto their Soup entities, and the
-//! pipeline rows that name a project, composed onto it.
+//! Typed GraphQL inbound adapter for CRM record creation and pipeline entries,
+//! and the pipeline rows that name a project, composed onto it.
 #![deny(missing_docs)]
 
 mod context;
 mod loaders;
+mod mutations;
 mod objects;
 
 #[cfg(test)]
@@ -15,6 +15,7 @@ pub use loaders::{
     CrmRecord, PipelineEntriesLoader, ProjectPipelineRowsLoader, load_pipeline_entries,
     load_project_pipeline_rows, pipeline_entries_loader, project_pipeline_rows_loader,
 };
+pub use mutations::{CrmMutationContext, CrmMutationRoot};
 pub use objects::{
     GraphqlCrmPipeline, GraphqlCrmPipelineCell, GraphqlCrmPipelineColumn, GraphqlCrmPipelineEntry,
     GraphqlCrmPipelineRecordType, GraphqlCrmPipelineRowReference, GraphqlCrmPipelineSharing,

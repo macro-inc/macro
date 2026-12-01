@@ -1,4 +1,4 @@
-# The agent teammate (packages/starter-agent on packages/muppet): one agent
+# The agent teammate (packages/starter-agent on @macro-inc/teammate and packages/muppet): one agent
 # per computer. `macrod enroll` writes the agent's environment to
 # `agentEnvironment` when the enrollment carries an agent and rewrites it on
 # re-enrollment; without an agent the file is absent and nothing runs.

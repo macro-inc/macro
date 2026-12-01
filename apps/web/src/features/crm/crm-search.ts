@@ -13,8 +13,14 @@ import { useInfiniteQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { crmCompanySearchQueryOptions } from './queries/company-search';
 import { useQuickAccessCrmCompaniesQuery as createSuggestions } from './queries/company-suggestions';
+import { useQuickAccessCrmContactsQuery as createContactSuggestions } from './queries/contact-quick-access';
 export function useQuickAccessCrmCompaniesQuery() {
   return createSuggestions(useSoupAstItemsQuery, crmAccessAllowed);
+}
+
+/** Quick Access feed of visible contacts across the viewer's CRM-enabled teams. */
+export function useQuickAccessCrmContactsQuery() {
+  return createContactSuggestions(useSoupAstItemsQuery, crmAccessAllowed);
 }
 
 /** Companies the search service matches by name or domain, beyond the

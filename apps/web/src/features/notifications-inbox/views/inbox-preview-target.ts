@@ -14,13 +14,12 @@ import { rowChannelName, rowEntity } from '../primitives/row-entity';
 
 /**
  * What the preview pane can show inline; calendar events show through the
- * view's calendar route, and projects open in their own view.
+ * view's calendar route.
  */
 const previewSelection = (
   entity: EntityData
 ): PreviewPanelSelection | undefined =>
   entity.type === 'calendar_event' ||
-  entity.type === 'initiative' ||
   entity.type === 'harness' ||
   entity.type === 'team'
     ? undefined

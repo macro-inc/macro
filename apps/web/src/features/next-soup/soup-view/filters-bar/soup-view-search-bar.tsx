@@ -4,6 +4,7 @@ import {
   searchOperatorBeingTyped,
   searchOperatorCompletions,
   searchOperatorTypedWhole,
+  searchPersonValueContinued,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
 import type {
@@ -13,6 +14,7 @@ import type {
 import { useSoup } from '@app/features/next-soup/soup-context';
 import { registerSearchSplit } from '@app/features/next-soup/soup-view/search-controllers';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
+import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
@@ -25,14 +27,20 @@ import { cn, Hotkey } from '@ui';
 import {
   $getRoot,
   $getSelection,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
   $selectAll,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
+  FORMAT_TEXT_COMMAND,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
+  type LexicalNode,
+  PASTE_COMMAND,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from 'lexical';
 import {
   batch,
@@ -112,6 +120,36 @@ export const searchTextOf = (markdown: string) =>
  */
 const queryMarkdown = (query: string) => query.replaceAll('@', '\\@');
 
+/**
+ * Inserts what a paste or drop carries as words on one line, its formatting
+ * and line breaks left behind.
+ */
+function $insertPlainText(data: DataTransfer | null) {
+  const carried = data?.getData('text/plain') || data?.getData('text/uri-list');
+  const text = carried?.replace(/\s+/g, ' ');
+  if (!text) return;
+  if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
+  const selection = $getSelection();
+  if ($isRangeSelection(selection)) selection.insertText(text);
+}
+
+/**
+ * The words of nodes the editor would insert, on one line: inline content
+ * runs on as it reads (bold `bud` then `get` is `budget`), and blocks are
+ * apart by a space.
+ */
+function $plainWordsOf(nodes: readonly LexicalNode[]): string {
+  let text = '';
+  let afterBlock = false;
+  for (const node of nodes) {
+    const block = $isElementNode(node) && !node.isInline();
+    if (text && (block || afterBlock)) text += ' ';
+    text += node.getTextContent();
+    afterBlock = block;
+  }
+  return text.replace(/\s+/g, ' ');
+}
+
 /** Split-owned history, focus shortcuts and navigation around the shared search input. */
 export function SoupSearchbar(props: SoupSearchbarProps) {
   const {
@@ -123,6 +161,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     queryFilters,
     provideOperatorLookup,
     tagFilter,
+    typedSearch,
   } = useSoupView();
   provideOperatorLookup(createSearchOperatorLookup(tagFilter));
   onCleanup(() => provideOperatorLookup(undefined));
@@ -134,6 +173,11 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       ? persisted
       : searchText() || props.initialValue || '';
   if (searchText() !== initialValue) setSearchText(initialValue);
+  // The field's own markup, so going Back to this entry brings its pills back.
+  const [fieldMarkdown, setFieldMarkdown] = useEntryState<string>(
+    'search.markdown',
+    { default: '' }
+  );
   let controls: EditorControls | undefined;
   const hotkey = registerHotkey({
     hotkey: 'cmd+f',
@@ -157,6 +201,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
           batch(() => {
             setSearchBindings(bindings ?? []);
             controls?.setMarkdown(queryMarkdown(query));
+            setFieldMarkdown(queryMarkdown(query));
             controls?.getLexical().update(() => $getRoot().selectEnd());
             controls?.blur();
             setSearchText(query);
@@ -173,14 +218,25 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       })
     );
   });
-  return (
+  // The field reads operators from its first render, so it mounts again if
+  // typed search turns on or off while it is open.
+  const field = (operators: boolean) => (
     <SearchbarInput
       {...props}
-      operators
-      floatingSuggestions
+      operators={operators}
+      floatingSuggestions={operators}
       bindings={searchBindings()}
+      onBind={(binding) =>
+        // A channel picked again for the same token replaces the one before.
+        setSearchBindings([
+          ...searchBindings().filter((bound) => bound.token !== binding.token),
+          binding,
+        ])
+      }
       value={searchText()}
-      initialValue={initialValue}
+      initialValue={untrack(searchText)}
+      initialMarkdown={untrack(fieldMarkdown)}
+      onMarkdownChange={setFieldMarkdown}
       onChange={setSearchText}
       onPauseChange={setSearchPaused}
       shortcut={hotkey.hotkey()}
@@ -188,6 +244,11 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
         controls = value;
       }}
     />
+  );
+  return (
+    <Show when={typedSearch()} fallback={field(false)}>
+      {field(true)}
+    </Show>
   );
 }
 
@@ -206,12 +267,29 @@ export function SearchbarInput(
     bindings?: readonly SearchOperatorBinding[];
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
+    /**
+     * Keeps what a picked row's token stands for, for a host that keeps
+     * bindings: a channel picked from several of one name is that one.
+     */
+    onBind?: (binding: SearchOperatorBinding) => void;
     keys?: SearchbarKeys;
+    /** The field's markup as it was last kept, pills included. */
+    initialMarkdown?: string;
+    /** The field's markup as it changes, for a host that keeps it. */
+    onMarkdownChange?: (markdown: string) => void;
   }
 ) {
-  // Keep rich editor markup separate from the plain query acknowledged by the host.
+  // Keep rich editor markup separate from the plain query acknowledged by the
+  // host. A field opened again gets back its own markup, pills included,
+  // while that still reads as the query the host kept.
   const [markdown, setMarkdown] = createSignal(
-    untrack(() => queryMarkdown(props.initialValue ?? props.value))
+    untrack(() => {
+      const query = props.initialValue ?? props.value;
+      const kept = props.initialMarkdown;
+      return kept && searchTextOf(kept).trim() === searchTextOf(query).trim()
+        ? kept
+        : queryMarkdown(query);
+    })
   );
   let acknowledgedQuery = searchTextOf(props.value).trim();
 
@@ -222,6 +300,12 @@ export function SearchbarInput(
   );
   const [focused, setFocused] = createSignal(false);
   const personTyped = () => {
+    // A value going on past a space is looked up by its own first word, and
+    // the words after it are matched against the people found.
+    const continued = props.operators
+      ? searchPersonValueContinued(fieldText())
+      : undefined;
+    if (continued) return continued.value;
     const typed = typing();
     if (!typed) return undefined;
     // A plain word may start someone's name, offered as from them or
@@ -238,10 +322,20 @@ export function SearchbarInput(
       ? createSearchPeopleValues(personTyped)
       : createSearchOperatorValues(personTyped);
   });
-  const [dismissedFor, setDismissedFor] = createSignal<string>();
+  // The text whose rows were closed, and whether by leaving them (an arrow
+  // past them) rather than Escape: rows left come back when focus does.
+  const [dismissed, setDismissed] = createSignal<{
+    text: string;
+    byLeaving: boolean;
+  }>();
   const operatorRows = createMemo(() =>
-    operatorValues && focused() && dismissedFor() !== fieldText()
-      ? searchOperatorCompletions(fieldText(), operatorValues(), props.scope)
+    operatorValues && focused() && dismissed()?.text !== fieldText()
+      ? searchOperatorCompletions(
+          fieldText(),
+          operatorValues(),
+          props.scope,
+          !!props.onBind
+        )
       : []
   );
   // The active row belongs to the text it was chosen for; typing resets it.
@@ -256,6 +350,7 @@ export function SearchbarInput(
   const listId = createUniqueId();
   const publish = (value: string) => {
     setMarkdown(value);
+    props.onMarkdownChange?.(value);
     if (editor.controls.isInlineMenuOpen()) return;
     const text = searchTextOf(value).trim();
     acknowledgedQuery = text;
@@ -268,7 +363,9 @@ export function SearchbarInput(
         const query = searchTextOf(value).trim();
         if (query === acknowledgedQuery) return;
         acknowledgedQuery = query;
+        // Written from outside, the field holds no pills a host should keep.
         setMarkdown(queryMarkdown(value));
+        props.onMarkdownChange?.(queryMarkdown(value));
       }
     )
   );
@@ -276,6 +373,8 @@ export function SearchbarInput(
     .namespace('soup-search-bar')
     .singleLine()
     .withMentions({ sources: ['users'], disableMentionTracking: true })
+    // A search offers people, not snippets: `;` types a semicolon.
+    .withoutSnippets()
     .withHistory({ timeGap: 400 })
     .onChange(publish)
     .onEnter((event) => {
@@ -302,11 +401,70 @@ export function SearchbarInput(
       return true;
     })
     .onTab(() => false)
-    .use(
-      searchOperatorHighlights(
-        () => props.bindings ?? [],
-        () => props.scope
+    // The field holds a plain query: formatting pasted or dropped from a
+    // document, or set with Cmd/Ctrl+B, would reach the search as Markdown.
+    // A paste goes in as its plain text, on one line, where the cursor is.
+    .use((lex) =>
+      lex.registerCommand(
+        PASTE_COMMAND,
+        (event) => {
+          event.preventDefault();
+          if (event instanceof ClipboardEvent) {
+            $insertPlainText(event.clipboardData);
+          } else if (event instanceof InputEvent) {
+            $insertPlainText(event.dataTransfer);
+          }
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
       )
+    )
+    // A drop is placed by the editor, which moves the selection to where it
+    // lands (and takes a range moved within the field away) first. A drop
+    // from outside an editor goes in there as its plain text, or the link it
+    // carries, on one line; one from an editor, or with only formatted text,
+    // goes in as the words of the nodes the editor would insert.
+    .use((lex) =>
+      lex.registerCommand(
+        CONTROLLED_TEXT_INSERTION_COMMAND,
+        (input) => {
+          if (typeof input === 'string' || !input.dataTransfer) return false;
+          const data = input.dataTransfer;
+          if (data.types.includes('application/x-lexical-editor')) return false;
+          if (!data.getData('text/plain') && !data.getData('text/uri-list'))
+            return false;
+          $insertPlainText(input.dataTransfer);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+        ({ nodes, selection }) => {
+          if (!$isRangeSelection(selection)) return false;
+          const text = $plainWordsOf(nodes);
+          if (text) selection.insertText(text);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        FORMAT_TEXT_COMMAND,
+        () => true,
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      untrack(() => props.operators)
+        ? searchOperatorHighlights(
+            () => props.bindings ?? [],
+            () => props.scope
+          )(lex)
+        : () => {}
     )
     .use((lex) =>
       lex.registerCommand(
@@ -357,7 +515,13 @@ export function SearchbarInput(
       )
     );
   const pickOperator = (row: SearchOperatorCompletion) => {
-    const typed = searchTokenAtEnd(fieldText()) ?? '';
+    if (row.kind === 'channel' && row.channel.detail) {
+      props.onBind?.({ token: row.insert, channelIds: [row.channel.id] });
+    }
+    const typed =
+      'replaces' in row && row.replaces
+        ? row.replaces
+        : (searchTokenAtEnd(fieldText()) ?? '');
     editor.controls.getLexical().update(() => {
       $getRoot().selectEnd();
       const selection = $getSelection();
@@ -384,8 +548,8 @@ export function SearchbarInput(
       selection.insertText(row.kind === 'name' ? row.insert : `${row.insert} `);
     });
   };
-  const dismissRows = () => {
-    setDismissedFor(fieldText());
+  const dismissRows = (byLeaving = false) => {
+    setDismissed({ text: fieldText(), byLeaving });
     setActiveRow({ text: '', index: -1 });
   };
   // The row Enter and Tab take: the highlighted one, or the first while an
@@ -395,6 +559,8 @@ export function SearchbarInput(
     const rows = operatorRows();
     const highlighted = rows[activeIndex()];
     if (highlighted) return highlighted;
+    // A person's name going on past a space is that operator's value.
+    if (rows[0]?.kind === 'person' && rows[0].replaces) return rows[0];
     const typed = typing();
     if (!typed || 'prefix' in typed || !operatorValues) return undefined;
     if (searchOperatorTypedWhole(fieldText(), operatorValues())) {
@@ -406,7 +572,7 @@ export function SearchbarInput(
   // host that owns the arrows (find in a channel) keeps the keyboard in the
   // field, and the rows with it.
   const leaveRows = () => {
-    if (!props.keys) dismissRows();
+    if (!props.keys) dismissRows(true);
     return false;
   };
   /** Does what `event` does to the open rows; false when they don't take it. */
@@ -434,7 +600,7 @@ export function SearchbarInput(
       case 'Tab': {
         const row = rowToTake();
         if (!row) {
-          dismissRows();
+          dismissRows(true);
           return false;
         }
         pickOperator(row);
@@ -525,9 +691,10 @@ export function SearchbarInput(
       data-search-bar-wrapper
       data-no-focus-restore
       onFocusIn={() => {
-        // Focus coming back from outside offers the rows again, even for
-        // text whose rows were closed.
-        if (!focused()) setDismissedFor(undefined);
+        // Focus coming back from outside offers the rows the keyboard left
+        // again. Rows closed with Escape stay closed: a dialog hands focus
+        // back to the field after its own keys move it.
+        if (!focused() && dismissed()?.byLeaving) setDismissed(undefined);
         setFocused(true);
       }}
       onFocusOut={(event) => {
@@ -580,13 +747,21 @@ export function SearchbarInput(
             type="button"
             aria-label="Clear search"
             class="ml-auto size-4 mobile:size-6 shrink-0 hover:opacity-60"
+            // A press keeps focus where it is, and the click (by mouse or
+            // keyboard) clears the field and puts the cursor in it.
             onMouseDown={(event) => {
               event.preventDefault();
               event.stopPropagation();
+            }}
+            onClick={() => {
               setMarkdown('');
+              props.onMarkdownChange?.('');
               acknowledgedQuery = '';
               props.onChange('');
-              props.onDismiss?.();
+              // The editor's own focus moves only its selection, and an
+              // emptied field has none, so the field itself takes focus.
+              if (props.onDismiss) props.onDismiss();
+              else editor.controls.getLexical().getRootElement()?.focus();
             }}
           >
             <XIcon class="size-4 mobile:size-6" />
