@@ -1262,6 +1262,21 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                       <ResponsiveTaskListHeader class="shrink-0" />
                     </Show>
                     {props.listHeader}
+                    {/* The Search view keeps its last results while the next
+                        search loads, so this says they are on their way. */}
+                    <Show
+                      when={
+                        currentView() === 'search' && isSearchServiceLoading()
+                      }
+                    >
+                      <div
+                        role="status"
+                        class="flex shrink-0 items-center gap-2 px-3 py-2 text-xs text-ink-muted"
+                      >
+                        <Spinner class="size-3 animate-spin" />
+                        {t('searchResults.searching')}
+                      </div>
+                    </Show>
                     <SwipableRowProvider
                       container={localEntityListRef}
                       canSwipeLeft={(entityId) => {
@@ -1509,7 +1524,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                               <Show
                                 when={
                                   i() === rows().length - 1 &&
-                                  (isSearchServiceLoading() ||
+                                  ((currentView() !== 'search' &&
+                                    isSearchServiceLoading()) ||
                                     source.isFetchingNextPage())
                                 }
                               >

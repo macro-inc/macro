@@ -47,6 +47,12 @@ export type CreateSearchStateOptions = {
   disableLocalSearch?: Accessor<boolean>;
   hideLocalResults?: Accessor<boolean>;
   searchPaused?: Accessor<boolean>;
+  /**
+   * Keeps the last search's service results while the next one waits or
+   * loads, so the list doesn't drop to the few name matches, or to nothing,
+   * for a moment that reads as a final answer.
+   */
+  keepRowsWhileSearching?: Accessor<boolean>;
 };
 
 export function soupSearchMatchType(query: string): SoupSearchMatchType {
@@ -168,19 +174,19 @@ export function createSearchState(options: CreateSearchStateOptions) {
     return [...channels, ...nonChannels];
   });
 
-  const serviceSearchResults = createMemo<EntityData[]>(() => {
-    if (
-      isServiceDisabled() ||
+  const serviceSearchResults = createMemo<EntityData[]>((previous) => {
+    if (isServiceDisabled()) return [];
+
+    const waiting =
       !isServiceDebounceSettled() ||
-      !searchQuery.isSuccess ||
-      searchQuery.isPlaceholderData
-    )
-      return [];
+      searchQuery.isPending ||
+      searchQuery.isPlaceholderData ||
+      (searchQuery.isFetching && !searchQuery.isFetchingNextPage);
+    if (waiting) return options.keepRowsWhileSearching?.() ? previous : [];
 
-    if (searchQuery.isFetching && !searchQuery.isFetchingNextPage) return [];
-
+    if (!searchQuery.isSuccess) return [];
     return searchQuery.data ?? [];
-  });
+  }, []);
 
   trackSettledSearches(options.surface, queryEnabled, () => {
     const query = serviceText();
