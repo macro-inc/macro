@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 async-trait = { workspace = true }
-jev_classifier = { workspace = true, features = ["batches"] }
+jev_classifier_core = { workspace = true, features = ["batches"] }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }
 schemars = { workspace = true }
