@@ -403,7 +403,10 @@ pub async fn release<Service: AgentMailboxUseCases, Auth: MacroAuthorizationServ
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn get_existing_mailbox<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+pub async fn get_existing_mailbox<
+    Service: AgentMailboxUseCases,
+    Auth: MacroAuthorizationService,
+>(
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     State(state): State<AgentMailboxRouterState<Service, Auth>>,
     Path(user_id): Path<String>,

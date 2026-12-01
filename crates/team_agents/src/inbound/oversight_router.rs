@@ -23,8 +23,8 @@ use serde::Deserialize;
 use super::axum_router::AgentPath;
 use crate::domain::models::TeamAgentError;
 use crate::domain::oversight::{
-    CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailPage,
-    TeamAgentMailbox, TeamAgentOversight,
+    CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailPage, TeamAgentMailbox,
+    TeamAgentOversight,
 };
 
 /// Router state.

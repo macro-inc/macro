@@ -448,7 +448,15 @@ async fn the_read_only_views_never_make_a_mailbox() {
     assert!(page.messages.is_empty());
     assert!(matches!(message, Err(AgentMailboxError::NotFound)));
     assert!(service.provider.lock().created.is_empty());
-    assert!(service.repository.state.lock().unwrap().mailboxes.is_empty());
+    assert!(
+        service
+            .repository
+            .state
+            .lock()
+            .unwrap()
+            .mailboxes
+            .is_empty()
+    );
 
     let made = service.address(&ada).await.unwrap();
     service.provider.lock().messages.extend([

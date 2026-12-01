@@ -6,9 +6,8 @@ use super::ledger::SettlementPolicy;
 use super::models::{
     AllowanceDecision, AllowanceStore, AutoReloadThresholds, BillingPeriod, BillingSettings,
     CreditPurchase, CreditReloadKind, CreditReloadStatus, DailyUsageCost, Entitlement,
-    OpenPeriodStart,
-    OverageChargeStatus, PeriodAllowance, PeriodLedger, Result, SeatAllowance, SeatGeneration,
-    SeatUsage, SubscriptionScope, UsageSnapshot, UserPlan,
+    OpenPeriodStart, OverageChargeStatus, PeriodAllowance, PeriodLedger, Result, SeatAllowance,
+    SeatGeneration, SeatUsage, SubscriptionScope, UsageSnapshot, UserPlan,
 };
 use super::policy::UsageAllocation;
 use ai_usage::domain::financial::{

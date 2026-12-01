@@ -39,7 +39,10 @@ impl TeamAgentRepository for OneAgent {
     async fn remove_seat(&self, _: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
         unreachable!("oversight never removes")
     }
-    async fn get(&self, user_id: &MacroUserIdStr<'_>) -> Result<Option<TeamAgentRecord>, Self::Err> {
+    async fn get(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Option<TeamAgentRecord>, Self::Err> {
         if user_id.as_ref() != AGENT {
             return Ok(None);
         }
@@ -98,7 +101,10 @@ fn ada_mail() -> TeamAgentMail {
 }
 
 impl AgentMailboxReader for Mailbox {
-    async fn mailbox(&self, agent: &MacroUserIdStr<'_>) -> Result<TeamAgentMailbox, TeamAgentError> {
+    async fn mailbox(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<TeamAgentMailbox, TeamAgentError> {
         self.reads.lock().unwrap().push(format!("mailbox {agent}"));
         Ok(TeamAgentMailbox {
             address: Some("ada@example.net".to_owned()),
@@ -181,9 +187,7 @@ async fn an_admin_reads_their_agents_mail_with_one_line_previews() {
         .mail_message(receipt(TEAM), &agent, "msg-1")
         .await
         .unwrap();
-    let missing = oversight
-        .mail_message(receipt(TEAM), &agent, "msg-2")
-        .await;
+    let missing = oversight.mail_message(receipt(TEAM), &agent, "msg-2").await;
 
     assert_eq!(mailbox.address.as_deref(), Some("ada@example.net"));
     assert_eq!(page.next_cursor.as_deref(), Some("next"));
@@ -203,7 +207,11 @@ async fn another_teams_admin_reads_nothing() {
 
     let other_team = oversight.mailbox(receipt(OTHER_TEAM), &user(AGENT)).await;
     let other_team_mail = oversight
-        .mail(receipt(OTHER_TEAM), &user(AGENT), MailPageRequest::default())
+        .mail(
+            receipt(OTHER_TEAM),
+            &user(AGENT),
+            MailPageRequest::default(),
+        )
         .await;
     let other_team_message = oversight
         .mail_message(receipt(OTHER_TEAM), &user(AGENT), "msg-1")
@@ -259,7 +267,10 @@ async fn costs_cover_every_day_of_the_utc_month_asked_for() {
     assert_eq!(costs.month, "2026-11");
     assert_eq!(costs.currency, CostCurrency::Usd);
     assert_eq!(costs.days.len(), 30);
-    assert_eq!(costs.days[0].date, NaiveDate::from_ymd_opt(2026, 11, 1).unwrap());
+    assert_eq!(
+        costs.days[0].date,
+        NaiveDate::from_ymd_opt(2026, 11, 1).unwrap()
+    );
     assert_eq!(costs.days[0].model_cost_cents, 0);
     assert_eq!(costs.days[1].model_cost_cents, 125);
     assert_eq!(costs.days[29].model_cost_cents, 7);
@@ -267,7 +278,12 @@ async fn costs_cover_every_day_of_the_utc_month_asked_for() {
     assert_eq!(costs.total_cost_cents, 132);
     assert_eq!(costs.computer_cost_cents, None);
     assert_eq!(costs.computer_minutes, None);
-    assert!(costs.days.iter().all(|day| day.computer_cost_cents.is_none()));
+    assert!(
+        costs
+            .days
+            .iter()
+            .all(|day| day.computer_cost_cents.is_none())
+    );
 }
 
 #[test]
@@ -281,7 +297,14 @@ fn a_month_is_four_digit_year_and_two_digit_month() {
         CostMonth::parse("2026-12").unwrap().bounds().1,
         Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap()
     );
-    for invalid in ["2026-13", "2026-1", "2026-00", "26-11", "2026-11-01", "november"] {
+    for invalid in [
+        "2026-13",
+        "2026-1",
+        "2026-00",
+        "26-11",
+        "2026-11-01",
+        "november",
+    ] {
         assert!(
             matches!(CostMonth::parse(invalid), Err(TeamAgentError::InvalidMonth)),
             "{invalid}"

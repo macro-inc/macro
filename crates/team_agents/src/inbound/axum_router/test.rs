@@ -7,7 +7,9 @@ use crate::domain::{
     },
     voice::AgentVoice,
 };
-use crate::inbound::oversight_router::{TeamAgentOversightRouterState, team_agent_oversight_router};
+use crate::inbound::oversight_router::{
+    TeamAgentOversightRouterState, team_agent_oversight_router,
+};
 use axum::{
     body::Body,
     http::{Request, header},

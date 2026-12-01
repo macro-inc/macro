@@ -7,8 +7,8 @@ use crate::domain::plan_change::{
     PlanChange, PlanUsageSegment, RecordedPlanChange, meter_plan_usage,
 };
 use crate::domain::{
-    BillingError, BillingPeriod, DailyUsageCost, DailyUsageCostReader, PlanTier, Result,
-    SeatUsage, UsageReader, cost_cents,
+    BillingError, BillingPeriod, DailyUsageCost, DailyUsageCostReader, PlanTier, Result, SeatUsage,
+    UsageReader, cost_cents,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
