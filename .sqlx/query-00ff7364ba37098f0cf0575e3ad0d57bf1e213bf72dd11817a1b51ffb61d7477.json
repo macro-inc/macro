@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT * FROM granola_sync_connections WHERE id = $1",
+  "query": "SELECT id, namespace, user_id, scope, enabled, endpoint_id, signing_secret,\n                started_at, last_synced_at, last_error FROM granola_sync_connections WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -10,12 +10,12 @@
       },
       {
         "ordinal": 1,
-        "name": "user_id",
-        "type_info": "Text"
+        "name": "namespace",
+        "type_info": "Uuid"
       },
       {
         "ordinal": 2,
-        "name": "account_id",
+        "name": "user_id",
         "type_info": "Text"
       },
       {
@@ -52,11 +52,6 @@
         "ordinal": 9,
         "name": "last_error",
         "type_info": "Text"
-      },
-      {
-        "ordinal": 10,
-        "name": "namespace",
-        "type_info": "Uuid"
       }
     ],
     "parameters": {
@@ -74,9 +69,8 @@
       true,
       false,
       true,
-      true,
-      false
+      true
     ]
   },
-  "hash": "d7f1bfb8a488778d846925b591111f3aad09be1bc51227df3db14c460f4a8300"
+  "hash": "00ff7364ba37098f0cf0575e3ad0d57bf1e213bf72dd11817a1b51ffb61d7477"
 }
