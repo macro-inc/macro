@@ -1,6 +1,6 @@
 //! Conversion from call records into their Soup wire shape.
 
-use call_core::models::{CallRecord, CallRecordParticipant};
+use crate::models::{CallRecord, CallRecordParticipant};
 use item_filters::CallStatus;
 use soup_types::call_record::{SoupCallRecord, SoupCallRecordGuest, SoupCallRecordParticipant};
 
