@@ -127,7 +127,7 @@ the namespace from the authenticated team's identity, never a caller-supplied
 provider path. The bootstrap script provisions mounts and JWT roles idempotently.
 
 Macro-issued JWTs use a dedicated audience, short expiry, and a team claim bound
-by the namespace's JWT role. They are ES256, signed by an asymmetric KMS key
+by the namespace's JWT role. They are ES256, signed (`crates/openbao_jwt_signer`) by an asymmetric KMS key
 only the document storage service's role may use; no private signing key exists
 outside KMS, and the JWT mounts trust only its public key. Value-role policy allows only the required KV/TOTP
 paths; the separate lifecycle role permits exact-team namespace read/delete.

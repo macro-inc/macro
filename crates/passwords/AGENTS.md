@@ -12,8 +12,6 @@ means this is a Macro-managed team vault.
 - `src/domain/service.rs`: human membership, grants, administrator policy and retry recovery.
 - `src/domain/ports.rs`: provider, metadata, lock and per-user rollout ports.
 - `src/outbound/openbao.rs`: team JWT login, KV v2 CAS/history, TOTP.
-- `src/outbound/openbao/signer.rs`: the ES256 `JwtSigner` seam; `KmsJwtSigner` in
-  deployed and local stacks, `LocalJwtSigner` in tests only.
 - `src/outbound/postgres.rs`: metadata index, durable intents and transaction-scoped locks.
 - `src/outbound/postgres/update_record.sql`: guarded update that locks the row by
   primary key and updates it by ctid (a Tid Scan; no team-wide index scan under
@@ -94,12 +92,12 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   response bodies in Debug, Display, error sources or tracing.
 - Team namespace is `team-{uuid}`, KV mount `passwords`, TOTP mount `totp`;
   JWT role `macro/passwords-service` binds issuer, audience, subject and team ID.
-- Login JWTs are ES256, signed through `JwtSigner`. `KmsJwtSigner` hashes the
-  signing input locally, sends only the SHA-256 digest (`MessageType::Digest`),
-  and converts KMS's DER signature to JWS `r || s`. There is no fallback signer
-  and no private key in config: `PASSWORDS_JWT_KMS_KEY_ID` is a key ARN, an alias
-  only locally. One `Sign` per real login (`passwords.jwt.sign` span), so the
-  token cache bounds KMS calls to about one per active team per 40 seconds.
+- Login JWTs are ES256, signed through `crates/openbao_jwt_signer`'s `JwtSigner`:
+  `KmsJwtSigner` in deployed and local stacks, `LocalJwtSigner` in tests only.
+  There is no fallback signer and no private key in config:
+  `PASSWORDS_JWT_KMS_KEY_ID` is a key ARN, an alias only locally. One `Sign` per
+  real login (`openbao.jwt.sign` span), so the token cache bounds KMS calls to
+  about one per active team per 40 seconds.
 - Value calls reuse a team's service token (`outbound/openbao/token_cache.rs`): one
   login per team per lease (clamped to 60 s), single-flight (waiters get the
   failed login's error), refreshed 20 s before the lease ends. Idle slots are LRU-evicted past
