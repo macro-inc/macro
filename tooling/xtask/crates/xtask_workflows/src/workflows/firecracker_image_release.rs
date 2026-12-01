@@ -19,8 +19,7 @@
 
 use gh_workflow::expr::typed::github;
 use gh_workflow::{
-    Concurrency, Event, Job, Level, Permissions, Push, Schedule, Step, Workflow,
-    WorkflowDispatch,
+    Concurrency, Event, Job, Level, Permissions, Push, Schedule, Step, Workflow, WorkflowDispatch,
 };
 use xtask_paths::RepoGlob;
 
