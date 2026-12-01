@@ -142,3 +142,38 @@ async fn an_internal_failure_hides_its_cause() {
     assert_eq!(error_code(&response).as_deref(), Some("INTERNAL"));
     assert_eq!(response.errors[0].message, "task create failed");
 }
+
+#[tokio::test]
+async fn one_request_creates_at_most_one_task() {
+    let harness = harness();
+    let first = Uuid::now_v7();
+    harness
+        .primary_soup_service
+        .set_raw_response(vec![soup_task(first)]);
+    let creation = Arc::new(RecordingTaskCreation::default());
+    let viewer = MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap();
+    let mutation = format!(
+        r#"mutation {{
+            a: createTask(input: {{ id: "{first}", name: "One" }}) {{ id }}
+            b: createTask(input: {{ id: "{}", name: "Two" }}) {{ id }}
+        }}"#,
+        Uuid::now_v7()
+    );
+
+    let response = harness
+        .schema
+        .execute(
+            harness
+                .request(&mutation, authenticated_parts())
+                .data(viewer)
+                .data(TaskCreationContext::new(Arc::clone(&creation))),
+        )
+        .await;
+
+    assert_eq!(error_code(&response).as_deref(), Some("INVALID"));
+    let creates = creation.creates.lock().unwrap();
+    let [task] = creates.as_slice() else {
+        panic!("expected one create, got {creates:?}");
+    };
+    assert_eq!(task.id, first);
+}

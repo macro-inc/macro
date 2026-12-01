@@ -4,7 +4,15 @@
 //! committed task share one cache identity, and resending the create (a retry
 //! whose answer was lost) returns the task the first send made.
 
-use std::{future::Future, marker::PhantomData, pin::Pin, sync::Arc};
+use std::{
+    future::Future,
+    marker::PhantomData,
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use async_graphql::{Context, ErrorExtensions, ID, InputObject, Object};
 use graphql_common::require_authenticated_user;
@@ -64,14 +72,21 @@ pub trait TaskCreation: Send + Sync {
 }
 
 /// Request-scoped task creation, inserted by the host for authenticated
-/// HTTP requests.
+/// HTTP requests. One request creates at most one task, as one REST create
+/// does: aliased `createTask` fields after the first are refused.
 #[derive(Clone)]
-pub struct TaskCreationContext(Arc<dyn TaskCreation>);
+pub struct TaskCreationContext {
+    creation: Arc<dyn TaskCreation>,
+    used: Arc<AtomicBool>,
+}
 
 impl TaskCreationContext {
     /// Wrap the host's task creation for one request.
     pub fn new(creation: impl TaskCreation + 'static) -> Self {
-        Self(Arc::new(creation))
+        Self {
+            creation: Arc::new(creation),
+            used: Arc::default(),
+        }
     }
 }
 
@@ -180,14 +195,16 @@ impl<E: SoupEntityEdges> TaskMutationRoot<E> {
         input: CreateTaskInput,
     ) -> async_graphql::Result<GraphqlSoupDocument<E>> {
         let user = require_authenticated_user(ctx)?;
+        let creation = ctx.data::<TaskCreationContext>()?;
+        if creation.used.swap(true, Ordering::Relaxed) {
+            return Err(error(TaskCreationError::Invalid(
+                "a request may create at most one task".into(),
+            )));
+        }
         let task = input.into_task().map_err(error)?;
         tracing::Span::current().record("property_count", task.property_values.len());
         let id = task.id;
-        ctx.data::<TaskCreationContext>()?
-            .0
-            .create_task(task)
-            .await
-            .map_err(error)?;
+        creation.creation.create_task(task).await.map_err(error)?;
         let entity = EntityType::Document.with_entity_string(id.to_string());
         match resolve_soup_entity::<E>(ctx, user, entity).await? {
             Some(GraphqlSoupEntity::Document(document)) => Ok(document),
