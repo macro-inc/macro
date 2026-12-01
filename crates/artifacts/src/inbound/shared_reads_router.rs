@@ -1,16 +1,17 @@
 //! `/artifacts/{document_id}/shared`: the Access tab's shared reads, the
 //! owner's approvals, and the stored answers pages read.
 //!
-//! Approving, revoking and refreshing are a person's decisions: any program
-//! (an agent's code, a routine, an artifact's page) is refused, whatever its
-//! access. Serving answers the same contract to a viewer here and to a
+//! Previewing, approving, revoking and refreshing are a person's decisions:
+//! any program (an agent's code, a routine, an artifact's page) is refused,
+//! whatever its access. Serving answers the same contract to a viewer here and to a
 //! public-link visitor through [`served_read_response`].
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{FromRef, Path, Request, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::FromRequestParts;
+use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -303,15 +304,31 @@ pub async fn served_read_response<T: SharedReadsApi>(
     }
 }
 
-/// Approving, revoking and refreshing are a person's decisions.
-fn require_person(
-    caller: &MacroAuthorizationExtractor<impl MacroAuthorizationService, UserOnly>,
-    headers: &HeaderMap,
-) -> Result<(), ArtifactError> {
-    if is_program_run(caller.authorization.attribution(), headers) {
-        return Err(ArtifactError::NotArtifactOwner);
+/// Refuses any program (an agent's code, a routine run, an artifact's page)
+/// whatever its access. Approving, revoking and refreshing are a person's
+/// decisions, and a preview shows rows read with the owner's own access
+/// before anyone agreed to share them, so a page the owner opens must not
+/// read it.
+async fn person_only<Auth: MacroAuthorizationService>(
+    State(authorization): State<MacroAuthorizationState<Auth>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let (mut parts, body) = request.into_parts();
+    let caller =
+        match MacroAuthorizationExtractor::<Auth, UserOnly>::from_request_parts(
+            &mut parts,
+            &authorization,
+        )
+        .await
+        {
+            Ok(caller) => caller,
+            Err(rejection) => return rejection.into_response(),
+        };
+    if is_program_run(caller.authorization.attribution(), &parts.headers) {
+        return ArtifactError::NotArtifactOwner.into_response();
     }
-    Ok(())
+    next.run(Request::from_parts(parts, body)).await
 }
 
 async fn load_artifact_document<T, D, Svc, Auth>(
@@ -466,8 +483,6 @@ async fn approve_shared_read_handler<T, D, Svc, Auth>(
     State(state): State<SharedReadsRouterState<T, D, Svc, Auth>>,
     Path(path): Path<ReadPath>,
     access: DocumentAccessExtractor<OwnerAccessLevel, Svc, Auth>,
-    caller: MacroAuthorizationExtractor<Auth, UserOnly>,
-    headers: HeaderMap,
     Json(request): Json<ApproveSharedReadRequest>,
 ) -> Result<Json<SharedReadResponse>, ArtifactError>
 where
@@ -475,7 +490,6 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    require_person(&caller, &headers)?;
     let state = state
         .service
         .approve(
@@ -511,15 +525,12 @@ async fn revoke_shared_read_handler<T, D, Svc, Auth>(
     State(state): State<SharedReadsRouterState<T, D, Svc, Auth>>,
     Path(path): Path<ReadPath>,
     access: DocumentAccessExtractor<OwnerAccessLevel, Svc, Auth>,
-    caller: MacroAuthorizationExtractor<Auth, UserOnly>,
-    headers: HeaderMap,
 ) -> Result<StatusCode, ArtifactError>
 where
     T: SharedReadsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    require_person(&caller, &headers)?;
     state
         .service
         .revoke(&access.entity_access_receipt, &path.name, Utc::now())
@@ -550,15 +561,12 @@ async fn refresh_shared_read_handler<T, D, Svc, Auth>(
     State(state): State<SharedReadsRouterState<T, D, Svc, Auth>>,
     Path(path): Path<ReadPath>,
     access: DocumentAccessExtractor<OwnerAccessLevel, Svc, Auth>,
-    caller: MacroAuthorizationExtractor<Auth, UserOnly>,
-    headers: HeaderMap,
 ) -> Result<Json<SharedReadResponse>, ArtifactError>
 where
     T: SharedReadsApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    require_person(&caller, &headers)?;
     let state = state
         .service
         .refresh(&access.entity_access_receipt, &path.name, Utc::now())
@@ -641,15 +649,9 @@ where
     Auth: MacroAuthorizationService,
     S: Clone + Send + Sync + 'static,
 {
-    let document_routes = Router::new()
-        .route(
-            "/{document_id}/shared",
-            get(list_shared_reads_handler::<T, D, Svc, Auth>),
-        )
-        .route(
-            "/{document_id}/shared/{name}",
-            get(get_shared_read_handler::<T, D, Svc, Auth>),
-        )
+    // The owner's decisions and the preview they read first: a person's, in
+    // the app, never a program's.
+    let owner_routes = Router::new()
         .route(
             "/{document_id}/shared/{name}/preview",
             get(preview_shared_read_handler::<T, D, Svc, Auth>),
@@ -667,6 +669,20 @@ where
             post(refresh_shared_read_handler::<T, D, Svc, Auth>),
         )
         .route_layer(middleware::from_fn_with_state(
+            state.authorization_state.clone(),
+            person_only::<Auth>,
+        ));
+    let document_routes = Router::new()
+        .route(
+            "/{document_id}/shared",
+            get(list_shared_reads_handler::<T, D, Svc, Auth>),
+        )
+        .route(
+            "/{document_id}/shared/{name}",
+            get(get_shared_read_handler::<T, D, Svc, Auth>),
+        )
+        .merge(owner_routes)
+        .route_layer(middleware::from_fn_with_state(
             state.clone(),
             load_artifact_document::<T, D, Svc, Auth>,
         ));
@@ -679,3 +695,6 @@ where
         .merge(document_routes)
         .with_state(state)
 }
+
+#[cfg(test)]
+mod test;

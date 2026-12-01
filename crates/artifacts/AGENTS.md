@@ -68,6 +68,7 @@ its own inside Macro's frame document. Hosted by
 - Never record a content token: spans carry the viewer hash.
 - Shared reads never run a query for a reader: serving reads the stored
   answer only. Never record an answer's rows in a span.
-- Approving, revoking and refreshing are person-only (`is_program_run`) and
-  need the recorded owner, not an Owner grant: an Owner receipt can come from
+- Previewing, approving, revoking and refreshing are person-only
+  (`person_only` in `shared_reads_router.rs`, `is_program_run`); the last
+  three also need the recorded owner, not an Owner grant: an Owner receipt can come from
   a share or a folder.

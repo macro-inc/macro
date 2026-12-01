@@ -341,7 +341,7 @@ artifact_shared_results              the stored answer, the only thing served
 | --- | --- | --- |
 | `GET /artifacts/{id}/shared` | view | Every read declared or served, its state, the owner and how many people see it. |
 | `GET /artifacts/{id}/shared/{name}` | view (or a verified visitor) | The stored answer. |
-| `GET /artifacts/{id}/shared/{name}/preview` | recorded owner | The declared query's answer today and who gains it. |
+| `GET /artifacts/{id}/shared/{name}/preview` | Owner, in person | The declared query's answer today and who gains it. |
 | `POST /artifacts/{id}/shared/{name}/approve` | recorded owner, in person | Share it, frozen or kept up to date. |
 | `POST /artifacts/{id}/shared/{name}/revoke` | recorded owner, in person | Stop sharing it. |
 | `POST /artifacts/{id}/shared/{name}/refresh` | recorded owner, in person | Re-run it now. |
