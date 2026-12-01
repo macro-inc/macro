@@ -98,12 +98,19 @@ where
     Upgrades: CodeUpgrades,
 {
     /// A run that starts with an agent opens its transcript now, so the owner
-    /// can follow it from the moment it starts.
+    /// can follow it from the moment it starts. A run whose code steps alone
+    /// use the routine's apps checks now that each is still connected, as
+    /// preparing its agent would, so a disconnected app fails the run the same
+    /// way rather than dropping out of what its code can reach.
     async fn prepare(&self, action: &ScheduledAction, handle: &mut ExecutionHandle) -> Result<()> {
         let program = program(action)?;
         if let Some(agent) = program.leading_agent() {
             self.agents
                 .prepare(action, agent, &program.mcp_servers, handle)
+                .await?;
+        } else if program.agent_steps().is_empty() && !program.mcp_servers.is_empty() {
+            self.agents
+                .require_apps(action.owner_user()?, &program.mcp_servers)
                 .await?;
         }
         Ok(())

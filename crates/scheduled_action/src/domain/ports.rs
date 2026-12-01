@@ -950,6 +950,15 @@ pub trait RoutineAgents: Send + Sync + 'static {
         handle: &mut ExecutionHandle,
     ) -> impl Future<Output = Result<()>> + Send;
 
+    /// Check `owner` still has every one of `apps` connected, as preparing
+    /// an Ask AI step does, for a run whose code steps alone use them.
+    /// Refuses with `RoutineSessionError::AppNotConnected` otherwise.
+    fn require_apps(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        apps: &[AgentMcpServer],
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// Deliver `prompt` once to the prepared session, with the structured
     /// account of what fired the routine when there is one, and wait for its
     /// outcome. Never replay the prompt after an ambiguous failure.

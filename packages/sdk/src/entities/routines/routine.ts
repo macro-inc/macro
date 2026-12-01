@@ -235,8 +235,8 @@ interface RoutineCommonOptions {
   /**
    * Apps outside Macro (Stripe, Linear, GitHub, Notion…) the routine's steps
    * use: its code steps through `apps` (`Routine.connectedApps`), and its Ask
-   * AI step as tools. The owner must have each connected: saving checks, and
-   * a run reaches only connected ones. An update that omits `apps` is
+   * AI step as tools. The owner must have each connected: saving and every
+   * run check. An update that omits `apps` is
    * refused while the routine requires some; pass `[]` to remove them.
    */
   apps?: readonly RoutineApp[];
