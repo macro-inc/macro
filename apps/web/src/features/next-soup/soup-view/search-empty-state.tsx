@@ -2,6 +2,7 @@ import { DOCS_BASE } from '@app/constants/docs-links';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
 import { EmptyStatePanel } from '@ui';
 import { createMemo } from 'solid-js';
+import { match } from 'ts-pattern';
 import {
   searchOperatorFix,
   searchWaitReason,
@@ -44,10 +45,17 @@ export function SearchEmptyState() {
     const operator = unmatched();
     if (operator) return `No ${operator.kind} named “${operator.name}”.`;
     if (!soup.searchAwaitingInput()) return SEARCH_HINT;
-    return searchWaitReason(soup.searchText(), soup.searchBindings()) ===
-      'left-out'
-      ? 'Words after a minus are left out. Add a word to search for.'
-      : 'Finish the filter, or add a word to search for.';
+    return match(searchWaitReason(soup.searchText(), soup.searchBindings()))
+      .with(
+        'left-out',
+        () => 'Words after a minus are left out. Add a word to search for.'
+      )
+      .with('sender', () => 'A search by sender needs a word to search for.')
+      .with(
+        'unfinished',
+        () => 'Finish the filter, or add a word to search for.'
+      )
+      .exhaustive();
   };
 
   const fixAction = () => {

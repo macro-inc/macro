@@ -51,6 +51,15 @@ describe('unmatchedSearchOperator', () => {
     expect(unmatchedSearchOperator('budget', LOOKUP)).toBeUndefined();
   });
 
+  it('reads the query whole, so in:# beside email names a label', () => {
+    expect(
+      unmatchedSearchOperator('type:email in:#receipts budget', LOOKUP)
+    ).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('budget in:#receipts', LOOKUP)
+    ).toMatchObject({ kind: 'channel', name: 'receipts' });
+  });
+
   it('reads a bound token as what it stands for', () => {
     expect(
       unmatchedSearchOperator('in:#general budget', LOOKUP, [
@@ -87,6 +96,9 @@ describe('searchWaitReason', () => {
     expect(searchWaitReason('-budget', [])).toBe('left-out');
     expect(searchWaitReason('type:task -budget', [])).toBe('left-out');
     expect(searchWaitReason('status:', [])).toBe('unfinished');
+    expect(searchWaitReason('type:channel from:ana@example.com', [])).toBe(
+      'sender'
+    );
   });
 });
 

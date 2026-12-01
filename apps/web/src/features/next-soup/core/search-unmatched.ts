@@ -12,6 +12,7 @@ import {
   isUnfinishedSearchOperator,
   readSearchOperators,
   type SearchOperatorBinding,
+  type SearchOperatorGroup,
   type SearchOperatorName,
   searchQueryParts,
   splitSearchTerms,
@@ -65,56 +66,108 @@ function tokensOf(text: string): Token[] {
   return tokens;
 }
 
-/** A name operator's value, when `term` names something `lookup` can't reach. */
-function unreachedName(
-  term: string,
+/** The kind of name a group's operator takes, and what reaches it. */
+function namedKind(
+  group: SearchOperatorGroup,
   lookup: SearchOperatorLookup
-): { kind: NamedKind; name: string } | undefined {
-  for (const group of readSearchOperators([term]).groups) {
-    const kind = NAMED_KINDS[group.name];
-    if (!kind) continue;
-    const reach = match(kind)
-      .with('tag', () => lookup.tags)
-      .with('channel', () => lookup.channels)
-      .with('inbox', () => lookup.inboxes)
-      .exhaustive();
-    for (const value of group.values) {
-      if (value.kind === 'name' && reach(value.name).length === 0) {
-        return { kind, name: value.name };
+): { kind: NamedKind; reach: (name: string) => unknown[] } | undefined {
+  const kind = NAMED_KINDS[group.name];
+  if (!kind) return undefined;
+  const reach = match(kind)
+    .with('tag', () => lookup.tags)
+    .with('channel', () => lookup.channels)
+    .with('inbox', () => lookup.inboxes)
+    .exhaustive();
+  return { kind, reach };
+}
+
+/**
+ * Which of `tokens` each group was read from, as the reader keeps a group's
+ * terms together and the groups in order.
+ */
+function groupTokens(
+  tokens: readonly Token[],
+  groups: readonly SearchOperatorGroup[]
+): Token[][] {
+  let from = 0;
+  return groups.map((group) => {
+    for (let at = from; at + group.terms.length <= tokens.length; at++) {
+      if (
+        group.terms.every((term, offset) => tokens[at + offset]?.term === term)
+      ) {
+        from = at + group.terms.length;
+        return tokens.slice(at, from);
       }
     }
-  }
-  return undefined;
+    return [];
+  });
 }
+
+/** Whether `term`, read on its own, names `name`. */
+const namesAlone = (term: string, name: string) =>
+  readSearchOperators([term]).groups.some((group) =>
+    group.values.some(
+      (value) =>
+        value.kind === 'name' && value.name.toLowerCase() === name.toLowerCase()
+    )
+  );
 
 /**
  * The first operator in `text` that names nothing: a tag, channel or inbox
  * no name reaches, or a person or inbox written by a name rather than an
- * address, which the search leaves out. Tokens bound to ids name what they
- * stand for, and a value on its way to `me` names nothing yet.
+ * address, which the search leaves out. The query is read whole, as the
+ * search reads it (with `type:email`, `in:#` names a label, not a channel),
+ * and tokens bound to ids name what they stand for. A value on its way to
+ * `me` names nothing yet.
  */
 export function unmatchedSearchOperator(
   text: string,
   lookup: SearchOperatorLookup,
   bindings: readonly SearchOperatorBinding[] = []
 ): UnmatchedSearchOperator | undefined {
+  const tokens = tokensOf(text);
+  const read = readSearchOperators(
+    tokens.map(({ term }) => term),
+    true,
+    bindings
+  );
+  const found: UnmatchedSearchOperator[] = [];
+  const tokensOfGroups = groupTokens(tokens, read.groups);
+  for (const [index, group] of read.groups.entries()) {
+    const named = namedKind(group, lookup);
+    if (!named) continue;
+    for (const value of group.values) {
+      if (value.kind !== 'name' || named.reach(value.name).length > 0) continue;
+      const token = tokensOfGroups[index]?.find(({ term }) =>
+        namesAlone(term, value.name)
+      );
+      if (token) {
+        found.push({
+          kind: named.kind,
+          name: value.name,
+          start: token.start,
+          end: token.end,
+        });
+        break;
+      }
+    }
+  }
   const bound = new Set(
     bindings.map(
       (binding) => splitSearchTerms(binding.token)[0] ?? binding.token
     )
   );
-  for (const { term, start, end } of tokensOf(text)) {
+  for (const { term, start, end } of tokens) {
     if (bound.has(term)) continue;
-    const named = unreachedName(term, lookup);
-    if (named) return { ...named, start, end };
     const value = ADDRESS_VALUE.exec(term);
     if (!value || !isUnfinishedSearchOperator(term)) continue;
     const name = value[2] ?? '';
     if ('me'.startsWith(name.toLowerCase())) continue;
     const kind = value[1]?.toLowerCase() === 'inbox' ? 'inbox' : 'person';
-    return { kind, name, start, end };
+    found.push({ kind, name, start, end });
+    break;
   }
-  return undefined;
+  return found.sort((a, b) => a.start - b.start)[0];
 }
 
 /** Edits between `a` and `b`, by character: added, taken away or changed. */
@@ -175,18 +228,20 @@ export function closestName(
 
 /**
  * Why a typed search goes unsent: words a minus leaves out need a word
- * beside them, and an operator still being typed names nothing yet.
+ * beside them, a search by sender needs a word to search for, and an
+ * operator still being typed names nothing yet.
  */
-export type SearchWait = 'left-out' | 'unfinished';
+export type SearchWait = 'left-out' | 'sender' | 'unfinished';
 
 /** Why `text`, which the Search view leaves unsent, waits. */
 export function searchWaitReason(
   text: string,
   bindings: readonly SearchOperatorBinding[]
 ): SearchWait {
-  return searchQueryParts(text, bindings).waitsForWord
-    ? 'left-out'
-    : 'unfinished';
+  const parts = searchQueryParts(text, bindings);
+  if (parts.waitsForWord) return 'left-out';
+  if (parts.read.groups.some((group) => group.name === 'from')) return 'sender';
+  return 'unfinished';
 }
 
 /** The search with an unmatched operator's name changed for a known one. */
