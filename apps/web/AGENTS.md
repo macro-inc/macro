@@ -1355,7 +1355,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   A socket authenticated as another account has its notifications dropped and is
   terminated to reconnect, at most three times in a row until the account
   changes; a check that fails or takes five seconds releases them, so a server
-  hiccup never silences notifications (`graphql.websocket.identity_check`,
+  hiccup never silences notifications. A socket replaced before its verdict
+  drops what it held, which may be another account's; those stay in the inbox
+  and lose only their banner (`graphql.websocket.identity_check`,
   `notification.identity_gate`). Only notification listeners are gated: the
   normalized cache and the socket's other subscriptions are not. DSS records
   the opaque `viewer.id` on the `graphql.websocket.upgrade` span.

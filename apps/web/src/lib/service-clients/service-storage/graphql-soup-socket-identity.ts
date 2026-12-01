@@ -24,7 +24,7 @@ export type SocketIdentityDelivery = 'delivered' | 'held' | 'dropped';
  */
 export type HeldDelivery = () => void;
 
-type Outcome = 'verified' | 'mismatch' | 'failed' | 'timed_out' | 'superseded';
+type Outcome = 'verified' | 'mismatch' | 'failed' | 'timed_out';
 
 type Checking = {
   kind: 'checking';
@@ -65,7 +65,8 @@ export type SocketIdentityGate = {
  * On a mismatch the gate drops what it held and everything until the next
  * check, and terminates the socket so graphql-ws reconnects with the current
  * credentials. A check that fails or takes too long releases what it held: a
- * server hiccup must never silence notifications.
+ * server hiccup must never silence notifications. A socket replaced before its
+ * verdict drops what it held, since nothing says whose it was.
  */
 export function createGraphqlSoupSocketIdentityGate({
   signedInUserId,
@@ -164,13 +165,22 @@ export function createGraphqlSoupSocketIdentityGate({
     fireAndForget(runCheck(check), 'graphql-soup-socket-identity');
   };
 
+  /** End a check without a verdict, dropping what it held. */
+  const abandon = (check: Checking, outcome: 'superseded' | 'disposed') => {
+    check.abort.abort();
+    check.span.setAttr('websocket.identity.outcome', outcome);
+    check.span.setAttr('websocket.identity.dropped', check.held.length);
+    check.span.end();
+  };
+
   return {
     connected() {
       if (state.kind === 'disposed') return;
-      // The socket this check was for is gone without a verdict. Its held
-      // notifications are released rather than kept for the new socket's
-      // verdict, which says nothing about the socket they came from.
-      if (state.kind === 'checking') finish(state, 'superseded');
+      // The socket this check was for is gone without a verdict, so its held
+      // notifications may be another account's. They are dropped: the new
+      // socket's verdict says nothing about the socket they came from, and
+      // they stay in the inbox; only their banner is lost.
+      if (state.kind === 'checking') abandon(state, 'superseded');
       socketOpen = true;
       startCheck([]);
     },
@@ -226,12 +236,7 @@ export function createGraphqlSoupSocketIdentityGate({
     },
 
     dispose() {
-      if (state.kind === 'checking') {
-        state.abort.abort();
-        state.span.setAttr('websocket.identity.outcome', 'disposed');
-        state.span.setAttr('websocket.identity.dropped', state.held.length);
-        state.span.end();
-      }
+      if (state.kind === 'checking') abandon(state, 'disposed');
       state = { kind: 'disposed' };
     },
   };

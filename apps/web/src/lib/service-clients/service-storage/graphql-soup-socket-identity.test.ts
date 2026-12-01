@@ -169,19 +169,31 @@ describe('GraphQL websocket identity gate', () => {
 
     gate.connected();
     expect(answers[0]?.signal.aborted).toBe(true);
-    // The replaced socket's notification is released rather than stranded.
-    expect(shown).toEqual(['first-socket']);
 
     notify('second-socket');
     answers[0]?.resolve('macro|old@example.com');
     await vi.advanceTimersByTimeAsync(0);
     expect(terminate).not.toHaveBeenCalled();
-    expect(shown).toEqual(['first-socket']);
+    expect(shown).toEqual([]);
 
     answers[1]?.resolve('macro|old@example.com');
     await vi.advanceTimersByTimeAsync(0);
     expect(terminate).toHaveBeenCalledTimes(1);
-    expect(shown).toEqual(['first-socket']);
+    expect(shown).toEqual([]);
+  });
+
+  it('drops what a replaced socket held, even when the new socket verifies', async () => {
+    const { gate, answers, shown, notify } = createHarness();
+    gate.connected();
+    notify('maybe-old-account');
+
+    // The socket closes and reconnects before its check has a verdict.
+    gate.connected();
+    notify('new-socket');
+    answers[1]?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shown).toEqual(['new-socket']);
   });
 
   it('drops held notifications when the session ends, and checks nothing after', async () => {
