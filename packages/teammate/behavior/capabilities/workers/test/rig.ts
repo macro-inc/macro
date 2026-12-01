@@ -7,6 +7,7 @@ import type {
   Answer,
   Coding,
   Observed,
+  OwnCoder,
   Pending,
   TaskFacts,
   Turn,
@@ -48,12 +49,12 @@ export const rig = (start = '2026-12-01T20:00:00Z') => {
   const waiting: Waiting[] = [];
   const comments: { taskId: string; text: string }[] = [];
   const watch = { on: false };
-  /** The agent's own coding agent on its computer, when it has one. */
-  const computer: { coder: string | undefined } = { coder: undefined };
+  /** The agent's own coding agent on its computer. */
+  const computer: { coder: OwnCoder } = { coder: { kind: 'none' } };
   let ids = 0;
   const failures: {
     /** The next create throws after (`made`) or before (`lost`) making the session, or is refused. */
-    create: 'made' | 'lost' | 'refused' | undefined;
+    create: 'made' | 'made-5xx' | 'lost' | 'refused' | undefined;
     /** Every existence check throws. */
     exists: boolean;
     adopt: boolean;
@@ -92,6 +93,8 @@ export const rig = (start = '2026-12-01T20:00:00Z') => {
         told: [],
       });
       if (failing === 'made') throw new Error('socket hang up');
+      if (failing === 'made-5xx')
+        throw Object.assign(new Error('timed out'), { status: 504 });
     },
     exists: async (id) => {
       if (failures.exists) throw new Error('unreachable');
