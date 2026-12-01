@@ -69,6 +69,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
 | Per agent: 1 unexpired run, 20 runs an hour, 100 a day (`budgetExceeded`). So the calls-per-hour bound is 20 × 16 = 320, and at most 2 calls run at once | harness `solver_runs`, in Postgres |
 | Per agent: 1 concurrent solve, 20 an hour, 100 a day, counted from the solve rows, so every replica and deploy shares them; 120 s of polling per solve | harness `captcha_gateway`, in Postgres |
 | Idempotent by `solveId` across replicas: a finished solve replays its answer, one still running answers 409 `solve_in_progress`, another agent's id 409 `solve_id_taken`. Each attempt sends a fresh id | harness `captcha_gateway`, in Postgres |
+| `POST /brain/captcha/recognize`, for the fallback solver that clicks or drags on the page itself: CapSolver reads one image (a reCAPTCHA tile grid, a slider or rotate puzzle, text) per `recognizeId`, 6 a run, 1 running per agent, idempotent like a solve and bound to its run; it never ends the run, but a run its last solve ended refuses it (`solver_run_ended`) | harness `captcha_gateway` (`recognitions.rs`), in Postgres |
 | Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, reasoning off (`reasoning_effort: none`), 5 minutes per call | harness `fireworks_gateway` |
 | The harness holds every `/brain/*` call while the owner drives the agent's screen | agent screen (pending: lands with the screen take-over work) |
 

@@ -687,7 +687,8 @@ request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
 processing says the page updates by itself. Its receipt cases: one that can't be
-read offers Try again, and a cancellation whose answer was lost reads
+read offers Try again, one whose link names no booking says it isn't valid
+without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
@@ -994,6 +995,10 @@ same suite's `swipe-done.browser.e2e.ts` swipes a row in the real
 `NotificationsView` at phone width and checks it folds over frames before the
 feed takes it, the row below slides up without a jump, Undo restores it, and
 reduced motion skips the fold.
+
+Its `keyboard-done.browser.e2e.ts` presses `e` again and again on rows and on
+an unfolded notification, with and without a preview, and checks each press
+completes the next one and the arrows go on from it, not from the top.
 
 Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that
