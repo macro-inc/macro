@@ -130,12 +130,22 @@ export function runDays(
 ): RunDay[] {
   const days = new Map<string, RunDay>();
   for (const record of records) {
-    const started = record.startedAt ? new Date(record.startedAt) : now;
-    const date = Number.isNaN(started.getTime()) ? now : started;
+    const date = startDay(record, now);
     const key = date.toDateString();
     const day = days.get(key);
     if (day) day.records.push(record);
     else days.set(key, { key, day: dayName(date, now), records: [record] });
   }
   return [...days.values()];
+}
+
+/** When a run started, for grouping by day; a run still starting is today's. */
+function startDay(record: HistoryRecord, now: Date): Date {
+  const started = record.startedAt ? new Date(record.startedAt) : now;
+  return Number.isNaN(started.getTime()) ? now : started;
+}
+
+/** The key of the day a run is listed under, as `runDays` keys it. */
+export function runDayKey(record: HistoryRecord, now = new Date()): string {
+  return startDay(record, now).toDateString();
 }

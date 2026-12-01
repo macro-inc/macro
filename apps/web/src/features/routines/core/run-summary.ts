@@ -7,7 +7,12 @@ import type {
   HistoryStep,
 } from './history';
 import type { StepDraft } from './routine-steps';
-import { type RunOutcome, runOutcome, stepAtPath } from './step-history';
+import {
+  type RunOutcome,
+  runDayKey,
+  runOutcome,
+  stepAtPath,
+} from './step-history';
 
 /** A call that didn't go through: it failed, was refused or never ended. */
 export function isProblemCall(call: HistoryCall): boolean {
@@ -418,6 +423,26 @@ export function foldSkips(
     }
   }
   return entries;
+}
+
+/**
+ * How many runs to fold for a page of the first `shown`: on through the skips
+ * the page stops in, so the page edge never changes a fold's runs or key, but
+ * only within that day, where folds end.
+ */
+export function foldReach(
+  records: readonly HistoryRecord[],
+  shown: number,
+  now = new Date()
+): number {
+  const last = records[shown - 1];
+  if (!last?.skipped) return shown;
+  const day = runDayKey(last, now);
+  const continuesFold = (record: HistoryRecord | undefined) =>
+    record ? Boolean(record.skipped) && runDayKey(record, now) === day : false;
+  let end = shown;
+  while (continuesFold(records[end])) end += 1;
+  return end;
 }
 
 /** The run shown before anyone chooses one: the newest that wasn't skipped, else the newest. */
