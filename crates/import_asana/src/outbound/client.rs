@@ -11,7 +11,7 @@ use http::Method;
 use import_tracker::domain::model::{
     Comment, Group, GroupKind, Inventory, Issue, ObjectId, TrackerConnections, TrackerError, User,
 };
-use import_tracker::outbound::connection::{Connections, Session};
+use import_tracker::outbound::connection::{Connections, RateLimitHeaders, Session};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -210,11 +210,11 @@ impl<S: ApiConnectionsService> AsanaConnections<S> {
     /// Space calls on each account to stay under the free plan's 150
     /// requests a minute (https://developers.asana.com/docs/rate-limits).
     pub fn new(service: Arc<S>) -> Self {
-        Self(Connections::new(
-            service,
-            ASANA_APP,
-            Duration::from_millis(400),
-        ))
+        // Asana says when to retry with `Retry-After` alone.
+        Self(
+            Connections::new(service, ASANA_APP, Duration::from_millis(400))
+                .with_rate_limit_headers(RateLimitHeaders::RetryAfterOnly),
+        )
     }
 }
 

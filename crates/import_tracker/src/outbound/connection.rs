@@ -73,6 +73,8 @@ pub enum RateLimitHeaders {
     /// (ClickUp). Read on every answer: a window with nothing remaining holds
     /// the account until it resets, before the next request is refused.
     UnixSeconds,
+    /// No reset headers: only `Retry-After`, then the backoff (Asana).
+    RetryAfterOnly,
 }
 
 impl RateLimitHeaders {
@@ -94,6 +96,7 @@ impl RateLimitHeaders {
             Self::UnixSeconds => {
                 header("x-ratelimit-reset").and_then(|seconds| until(Duration::from_secs(seconds)))
             }
+            Self::RetryAfterOnly => None,
         }
     }
 
@@ -101,7 +104,7 @@ impl RateLimitHeaders {
     /// resets when it has no requests left.
     fn exhausted(self, headers: &HeaderMap) -> Option<Duration> {
         match self {
-            Self::LinearMillis => None,
+            Self::LinearMillis | Self::RetryAfterOnly => None,
             Self::UnixSeconds => {
                 let remaining = headers
                     .get("x-ratelimit-remaining")?

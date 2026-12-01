@@ -422,3 +422,33 @@ async fn a_final_rate_limit_without_a_reset_holds_its_backoff() {
     session.read(Method::GET, url, None).await.unwrap();
     assert_eq!(Instant::now() - gave_up, Duration::from_secs(16));
 }
+
+/// With `RetryAfterOnly` (Asana), a 429 without `Retry-After` waits its
+/// backoff: Linear's reset headers on it are not read.
+#[tokio::test(start_paused = true)]
+async fn retry_after_only_ignores_linear_reset_headers() {
+    let reset = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+        + 3_600_000;
+    let mut limited = support::answer(StatusCode::TOO_MANY_REQUESTS, json!({}));
+    limited.headers.insert(
+        "x-ratelimit-requests-reset",
+        reset.to_string().parse().unwrap(),
+    );
+    let (_, service) = support::connected("asana", vec![limited, support::ok(json!({"ok":true}))]);
+    let connections = Connections::new(service, "asana", Duration::ZERO)
+        .with_rate_limit_headers(RateLimitHeaders::RetryAfterOnly);
+    let session = connections.open(&support::user()).await.unwrap();
+    let started = Instant::now();
+    session
+        .read(
+            Method::GET,
+            "https://app.asana.com/api/1.0/workspaces",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(Instant::now() - started, Duration::from_secs(1));
+}
