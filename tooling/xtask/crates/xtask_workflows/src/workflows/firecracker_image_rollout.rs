@@ -3,9 +3,11 @@
 //! (`workflow_dispatch`). Development only: `environment` accepts only `dev`,
 //! checked before anything else runs.
 //!
-//! 1. `validate`: the inputs. The image version is immutable
-//!    (`<name>/<YYYY-MM-DD><letter>`, never a branch or `latest`), built from a
-//!    full commit SHA on `main` at or after the agent trace wiring (#12046).
+//! 1. `validate`: the inputs. The image version is immutable (a release,
+//!    `<name>/<major.minor.patch>` from `Firecracker image release`, or
+//!    `<name>/<YYYY-MM-DD><letter>`; never a branch or `latest`), built from
+//!    a full commit SHA on `main` at or after the agent trace wiring (#12046).
+//!    A released version reuses the files its release published.
 //! 2. `build`: build a portable `image-upgrade` from the workflow's commit
 //!    and record its checksum. Build `.#macro-box-firecracker` at the image
 //!    commit and publish the compressed files and digests to the cache bucket.
@@ -77,7 +79,7 @@ pub fn firecracker_image_rollout() -> Workflow {
                 .add_input(
                     "image_version",
                     WorkflowInput::string()
-                        .description("Immutable image version, e.g. macro-box/2026-11-24a")
+                        .description("Immutable image version: a release such as macro-box/1.4.2, or a dated build such as macro-box/2026-11-24a")
                         .required(true),
                 )
                 .add_input(
