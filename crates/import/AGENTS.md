@@ -717,6 +717,14 @@ earlier plan's. A Doc or file row's copy has generations: the first is
 `Uuid::new_v5(ledger row, "drive-document")`, later ones
 `Uuid::new_v5(ledger row, "drive-document:N")`, each recorded as a
 `WrittenKind::Document` marker (object `generation:N`) before it is created.
+That marker is the generation's reservation (`reserve_drive_copy`, fenced on
+the attempt like a publish, run then ledger row): a generation reserved
+before belongs to an earlier attempt that may still create it, so the write
+takes the next generation and removes the earlier one only after its own
+publish. An adopter therefore never creates under an id a superseded writer
+can still create; a superseded writer that already reserved may still
+create its Pending copy, which the adopter's cleanup removes when it comes
+first (otherwise it stays an unreachable Pending leftover).
 `DriveImportWriter::prepare_target` reads the latest generation, never
 removes: a live, ready document the user owns is settled without reading
 Drive; a markdown copy whose snapshot is stored but never published is
