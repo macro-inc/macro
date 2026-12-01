@@ -167,7 +167,12 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
       <CollapsibleSection.Root
         open={open()}
         onOpenChange={setOpen}
-        class={cn('flex min-h-0 flex-col', open() ? 'max-h-[45%]' : 'shrink-0')}
+        // Folded, the section is at most five rows and keeps its own height;
+        // expanded, it scrolls inside a cap so the lists below stay reachable.
+        class={cn(
+          'flex min-h-0 flex-col',
+          open() && expanded() ? 'max-h-[60%]' : 'shrink-0'
+        )}
         data-personified-agents=""
       >
         <CollapsibleSection.Header>
@@ -192,7 +197,7 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
         </CollapsibleSection.Header>
         <CollapsibleSection.Content class="flex min-h-0 flex-col">
           <ViewSidebar.Nav
-            class="min-h-0 overflow-auto"
+            class="min-h-0 shrink overflow-auto"
             aria-label={t('agentWork.yourAgents')}
             aria-busy={props.loading}
           >
