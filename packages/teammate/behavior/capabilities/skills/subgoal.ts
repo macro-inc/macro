@@ -78,11 +78,24 @@ export const secretField =
 
 type Handback = { readonly reason: SubgoalReason; readonly detail: string };
 
+/**
+ * Keys it may press: named ones (Enter, Tab, ArrowDown), alone or with
+ * modifiers, never a printable character, so it can't type a password or a
+ * code one key at a time.
+ */
+const namedKey =
+  /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:Enter|Tab|Escape|Backspace|Delete|Space|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/;
+
 /** Why a choice can't run on this page, if it can't. */
 export const refused = (
   choice: Choice,
   snapshot: string
 ): Handback | undefined => {
+  if (choice.act === 'press' && !namedKey.test(choice.key))
+    return {
+      reason: 'unsure',
+      detail: `it chose to press "${choice.key}"; only named keys are pressed, text goes in with fill`,
+    };
   if (!('ref' in choice)) return undefined;
   const line = lineOf(snapshot, choice.ref);
   if (line === undefined)
@@ -205,12 +218,16 @@ export const claudeSubgoal =
       } catch (error) {
         failures += 1;
         recent.push(`${recentLine(choice)} (failed)`);
+        const why = error instanceof Error ? error.message : String(error);
         if (failures >= failuresAllowed)
-          return result(
-            'handed_back',
-            'failing',
-            error instanceof Error ? error.message : String(error)
-          );
+          return result('handed_back', 'failing', why);
+        // The action may have happened before the step failed: decide the
+        // next one from the page as it is now, never the one before.
+        try {
+          page = await ports.step({ kind: 'snapshot' });
+        } catch {
+          return result('handed_back', 'failing', why);
+        }
         continue;
       }
       recent.push(recentLine(choice));

@@ -21,14 +21,18 @@ describe('mail', () => {
       '482913'
     );
     expect(codeIn('Your code: AB12CD')).toBe('AB12CD');
+    expect(codeIn('Your code: AB12CD\nCopyright 2026')).toBe('AB12CD');
+    expect(codeIn('Use 482913 to finish signing up')).toBe('482913');
     expect(codeIn('Hello there')).toBeUndefined();
   });
 
-  test('finds the confirmation link before any other', () => {
+  test('finds the confirmation link, never a footer link', () => {
     expect(
       linkIn('See https://site.test/pricing or https://site.test/confirm?t=1.')
-    ).toBe('https://site.test/confirm?t=1.');
-    expect(linkIn('https://site.test/a')).toBe('https://site.test/a');
+    ).toBe('https://site.test/confirm?t=1');
+    expect(
+      linkIn('Your code is 482913. https://site.test/about')
+    ).toBeUndefined();
     expect(linkIn('no links')).toBeUndefined();
   });
 });
@@ -182,7 +186,7 @@ describe('the real kit', () => {
       ask: async () => '{"ref":"e2"}',
       vault: {
         copy: async () => undefined,
-        find: async () => undefined,
+        usable: async () => true,
         newLogin: async () => ({
           teamId: 't',
           itemId: 'i',
@@ -201,12 +205,13 @@ describe('the real kit', () => {
 
   test('reads only mail since the time asked, from the sender asked', async () => {
     const s = kit(
+      // Newest first, as the mailbox lists it.
       mail([
         {
-          id: 'old',
+          id: 'new',
           from: 'Linear <no-reply@linear.test>',
-          at: '2026-12-01T11:00:00Z',
-          text: 'Your code is 111111',
+          at: '2026-12-01T12:02:00Z',
+          text: 'Your code is 333333',
         },
         {
           id: 'other',
@@ -215,10 +220,10 @@ describe('the real kit', () => {
           text: 'Your code is 222222',
         },
         {
-          id: 'new',
+          id: 'old',
           from: 'Linear <no-reply@linear.test>',
-          at: '2026-12-01T12:02:00Z',
-          text: 'Your code is 333333',
+          at: '2026-12-01T11:00:00Z',
+          text: 'Your code is 111111',
         },
       ])
     );
@@ -252,7 +257,7 @@ describe('the real kit', () => {
           copy: async (secret) => {
             copied.push('code' in secret ? 'code' : secret.field);
           },
-          find: async () => undefined,
+          usable: async () => true,
           newLogin: async () => item,
         },
         mailbox: mail([]),
@@ -266,7 +271,9 @@ describe('the real kit', () => {
       'the password field'
     );
     expect(copied).toEqual(['password']);
+    // Found on one snapshot, checked on a second, then pasted.
     expect(taken).toEqual([
+      { kind: 'snapshot' },
       { kind: 'snapshot' },
       { kind: 'paste', target: { ref: 'e2' } },
     ]);
@@ -284,5 +291,146 @@ describe('the real kit', () => {
       await kit(mail([]), slept).mailbox.code({ since: '2026-12-01T12:00:00Z' })
     ).toBeUndefined();
     expect(slept.length).toBe(11);
+  });
+});
+
+describe('the fixes a review asked for', () => {
+  const item = {
+    teamId: 't',
+    itemId: 'i',
+    name: 'Site',
+    kind: 'login' as const,
+  };
+  const ports = (step: (action: Step) => Promise<Stepped>, mailbox: Mailbox) =>
+    realKit({
+      step,
+      subgoal: async () => {
+        throw new Error('not here');
+      },
+      captcha: async () => true,
+      ask: async () => '{"ref":"e2"}',
+      vault: {
+        copy: async () => undefined,
+        usable: async () => true,
+        newLogin: async () => item,
+      },
+      mailbox,
+      clock: {
+        now: () => Temporal.Instant.from('2026-12-01T12:00:00Z'),
+        sleep: async () => undefined,
+      },
+    });
+  const none: Mailbox = {
+    info: async () => ({ address: 'a@agents.test', notice: undefined }),
+    list: async () => ({ messages: [], nextCursor: undefined }),
+    read: async () => {
+      throw new Error('none');
+    },
+    send: async () => ({ id: 's' }),
+    reply: async () => ({ id: 's' }),
+  };
+
+  test('never pastes into a ref once the page has moved', async () => {
+    const taken: Step[] = [];
+    const pages = [page('https://a.test/'), page('https://a.test/other')];
+    const s = ports(async (action) => {
+      taken.push(action);
+      return pages.shift() ?? page('https://a.test/other');
+    }, none);
+    await expect(
+      s.paste({ item, field: 'password' }, 'the password field')
+    ).rejects.toThrow('the page changed before the field could be filled');
+    expect(taken.map((step) => step.kind)).toEqual(['snapshot', 'snapshot']);
+  });
+
+  test('pages back through the mailbox until mail is older than asked', async () => {
+    const message = (id: string, at: string, text: string) => ({
+      id,
+      at,
+      text,
+    });
+    const first = Array.from({ length: 20 }, (_, n) =>
+      message(`new-${n}`, '2026-12-01T12:05:00Z', 'Newsletter')
+    );
+    const second = [
+      message('code', '2026-12-01T12:01:00Z', 'Your code is 777777'),
+      message('old', '2026-12-01T11:00:00Z', 'Your code is 111111'),
+    ];
+    const all = [...first, ...second];
+    const listed: (string | undefined)[] = [];
+    const mailbox: Mailbox = {
+      ...none,
+      list: async ({ cursor }) => {
+        listed.push(cursor);
+        const batch = cursor === undefined ? first : second;
+        return {
+          messages: batch.map(({ id }) => ({
+            id,
+            direction: 'inbound',
+            untrusted: { from: 'Site', to: [], cc: [], subject: 'Hi' },
+          })),
+          nextCursor: cursor === undefined ? 'page-2' : undefined,
+        };
+      },
+      read: async (id) => {
+        const found = all.find((one) => one.id === id);
+        if (found === undefined) throw new Error('no such message');
+        return {
+          id,
+          direction: 'inbound',
+          threadId: undefined,
+          at: found.at,
+          untrusted: {
+            from: 'Site',
+            to: [],
+            cc: [],
+            subject: 'Hi',
+            text: found.text,
+          },
+        };
+      },
+    };
+    const s = ports(async () => page('https://a.test/'), mailbox);
+    expect(await s.mailbox.code({ since: '2026-12-01T12:00:00Z' })).toBe(
+      '777777'
+    );
+    expect(listed).toEqual([undefined, 'page-2']);
+  });
+
+  test('presses only named keys, and decides again from a fresh page after a failed step', async () => {
+    expect(refused({ act: 'press', key: 'a' }, snapshot)?.reason).toBe(
+      'unsure'
+    );
+    expect(refused({ act: 'press', key: 'Enter' }, snapshot)).toBeUndefined();
+    expect(
+      refused({ act: 'press', key: 'Shift+Tab' }, snapshot)
+    ).toBeUndefined();
+    const taken: Step[] = [];
+    let failedOnce = false;
+    const answers = [
+      '{"act":"click","ref":"e3"}',
+      '{"act":"done","detail":"there"}',
+    ];
+    const subgoal = claudeSubgoal({
+      step: async (action) => {
+        taken.push(action);
+        if (action.kind === 'click' && !failedOnce) {
+          failedOnce = true;
+          throw new Error('the page went away');
+        }
+        return page(
+          taken.length > 2 ? 'https://a.test/after' : 'https://a.test/'
+        );
+      },
+      ask: async () => answers.shift() ?? '',
+    });
+    const result = await subgoal({ goal: 'Continue' });
+    expect(taken.map((step) => step.kind)).toEqual([
+      'snapshot',
+      'click',
+      'snapshot',
+    ]);
+    expect(result).toMatchObject({ status: 'done' });
+    expect(result.page.url).toBe('https://a.test/after');
   });
 });

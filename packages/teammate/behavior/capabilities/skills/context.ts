@@ -65,9 +65,15 @@ export const skillsContext = (
           ? copySecretCode(areas.secrets, { item: secret.item })
           : copySecret(areas.secrets, secret));
       },
-      find: async (name) =>
-        (await searchSecrets(areas.secrets, { query: name, limit: 5 })).find(
-          (hit) => hit.access === 'usable'
+      // The item itself, by team and id, among every item of its name.
+      usable: async (item) =>
+        (
+          await searchSecrets(areas.secrets, { query: item.name, limit: 100 })
+        ).some(
+          (hit) =>
+            hit.teamId === item.teamId &&
+            hit.itemId === item.itemId &&
+            hit.access === 'usable'
         ),
       newLogin: async ({ name, url, username }) =>
         (

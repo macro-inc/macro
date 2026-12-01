@@ -37,8 +37,9 @@ export type KitPorts = {
 /** How many times to look for mail that should come, and how far apart. */
 export const mailLooks = 12;
 export const mailEveryMs = 10_000;
-/** Newest messages to look through each time. */
-const mailListed = 10;
+/** Messages listed per page, and the most pages looked through each time. */
+const mailListed = 20;
+const mostMailPages = 5;
 /** How long finding a field may take. */
 const locateTimeoutMs = 30_000;
 
@@ -66,33 +67,46 @@ export const locatedRef = (
   }
 };
 
-/** A verification code in a message: a 4 to 8 digit number, or a 6 to 8 character code, near the word "code". */
-export const codeIn = (text: string): string | undefined => {
-  const near = text
-    .split('\n')
-    .filter((line) => /code|verif|one-time|otp|passcode/i.test(line));
-  const candidates = [...near, text];
-  for (const block of candidates) {
-    const digits = /\b(\d{4,8})\b/.exec(block);
-    if (digits?.[1] !== undefined) return digits[1];
-  }
-  const mixed = near
-    .map((line) => /\b([A-Z0-9]{6,8})\b/.exec(line)?.[1])
-    .find((code) => code !== undefined && /\d/.test(code));
-  return mixed;
+/** Lines that name a code: where a code is looked for first. */
+const codeLine = /code|verif|one-time|otp|passcode/i;
+const digitsCode = /\b(\d{4,8})\b/;
+const mixedCode = /\b([A-Z0-9]{6,8})\b/;
+
+/** A code on one line: a 4 to 8 digit number, or a 6 to 8 character code with a digit in it. */
+const codeOn = (line: string): string | undefined => {
+  const digits = digitsCode.exec(line)?.[1];
+  if (digits !== undefined) return digits;
+  const mixed = mixedCode.exec(line)?.[1];
+  return mixed !== undefined && /\d/.test(mixed) ? mixed : undefined;
 };
 
-/** The confirmation or sign-in link in a message: the first one that says so, else the first link. */
-export const linkIn = (text: string): string | undefined => {
-  const links = text.match(/https?:\/\/[^\s<>()"']+/g) ?? [];
-  return (
-    links.find((link) =>
-      /confirm|verif|activat|magic|login|log-in|signin|sign-in|token|invite/i.test(
-        link
-      )
-    ) ?? links[0]
-  );
+/**
+ * A verification code in a message: on a line that names a code first,
+ * in either form, and only then a 4 to 8 digit number anywhere (a footer's
+ * year must not win over a labelled code).
+ */
+export const codeIn = (text: string): string | undefined => {
+  const labelled = text
+    .split('\n')
+    .filter((line) => codeLine.test(line))
+    .map(codeOn)
+    .find((code) => code !== undefined);
+  return labelled ?? digitsCode.exec(text)?.[1];
 };
+
+/** Words in a link that make it a confirmation or sign-in link. */
+const confirmation =
+  /confirm|verif|activat|magic|login|log-in|signin|sign-in|token|invite/i;
+
+/**
+ * The confirmation or sign-in link in a message, without the sentence's
+ * closing punctuation; none when no link says it is one (a footer's link
+ * is never taken for it).
+ */
+export const linkIn = (text: string): string | undefined =>
+  (text.match(/https?:\/\/[^\s<>()"']+/g) ?? [])
+    .map((link) => link.replace(/[.,;:!?]+$/, ''))
+    .find((link) => confirmation.test(link));
 
 const fromMatches = (from: string, query: MailQuery): boolean =>
   query.from === undefined ||
@@ -108,8 +122,14 @@ const atOrAfter = (at: string | undefined, since: string): boolean =>
 export const realKit = (ports: KitPorts): Kit => {
   const { step, mailbox, clock } = ports;
 
-  /** The ref of the field `where` describes on the current page; the run fails when there is none. */
-  const locate = async (where: string): Promise<string> => {
+  /** The ref of the field `where` describes on the current page, with its line; the run fails when there is none. */
+  const locate = async (
+    where: string
+  ): Promise<{
+    readonly ref: string;
+    readonly line: string;
+    readonly url: string;
+  }> => {
     const page = await step({ kind: 'snapshot' });
     const snapshot = page.snapshot ?? '';
     const answer = await ports.ask(`Find: ${where}\n\n${snapshot}`, {
@@ -117,28 +137,68 @@ export const realKit = (ports: KitPorts): Kit => {
       timeoutMs: locateTimeoutMs,
     });
     const found = locatedRef(answer, snapshot);
-    if (found === undefined)
+    const line = found === undefined ? undefined : lineOf(snapshot, found);
+    if (found === undefined || line === undefined)
       throw stop(
         failed(`nothing on the page fits "${where}"`, evidenceOf(page))
       );
-    return found;
+    return { ref: found, line, url: page.url };
   };
 
-  /** The newest matching inbound mail since the query's time that `read` finds something in, looking a while. */
+  /**
+   * The ref, once the page is checked to be the one it was found on: a
+   * secret is never pasted into whatever a ref means after the page moved.
+   */
+  const still = async (
+    found: Awaited<ReturnType<typeof locate>>
+  ): Promise<string> => {
+    const page = await step({ kind: 'snapshot' });
+    if (
+      page.url !== found.url ||
+      lineOf(page.snapshot ?? '', found.ref) !== found.line
+    )
+      throw stop(
+        failed(
+          'the page changed before the field could be filled',
+          evidenceOf(page)
+        )
+      );
+    return found.ref;
+  };
+
+  /**
+   * The newest matching inbound mail since the query's time that `read`
+   * finds something in, looking a while. Each look pages back, newest first,
+   * until it reaches mail older than the query's time.
+   */
   const lookFor = async (
     query: MailQuery,
     read: (text: string) => string | undefined
   ): Promise<string | undefined> => {
     for (let look = 0; look < mailLooks; look += 1) {
       if (look > 0) await clock.sleep(mailEveryMs);
-      const { messages } = await mailbox.list({ limit: mailListed });
-      for (const message of messages) {
-        if (message.direction !== 'inbound') continue;
-        if (!fromMatches(message.untrusted.from, query)) continue;
-        const full = await mailbox.read(message.id);
-        if (!atOrAfter(full.at, query.since)) continue;
-        const found = read(`${full.untrusted.subject}\n${full.untrusted.text}`);
-        if (found !== undefined) return found;
+      let cursor: string | undefined;
+      for (let page = 0; page < mostMailPages; page += 1) {
+        const listed = await mailbox.list({
+          limit: mailListed,
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        let older = false;
+        for (const message of listed.messages) {
+          if (message.direction !== 'inbound') continue;
+          if (!fromMatches(message.untrusted.from, query)) continue;
+          const full = await mailbox.read(message.id);
+          if (!atOrAfter(full.at, query.since)) {
+            older = true;
+            break;
+          }
+          const found = read(
+            `${full.untrusted.subject}\n${full.untrusted.text}`
+          );
+          if (found !== undefined) return found;
+        }
+        if (older || listed.nextCursor === undefined) break;
+        cursor = listed.nextCursor;
       }
     }
     return undefined;
@@ -150,15 +210,16 @@ export const realKit = (ports: KitPorts): Kit => {
     page: () => step({ kind: 'snapshot' }),
     captcha: ports.captcha,
     paste: async (secret, where) => {
-      const ref = await locate(where);
+      const found = await locate(where);
       await ports.vault.copy(secret);
+      const ref = await still(found);
       return step({ kind: 'paste', target: { ref } });
     },
     enter: async (value, where) => {
-      const ref = await locate(where);
+      const ref = (await locate(where)).ref;
       return step({ kind: 'fill', target: { ref }, text: value });
     },
-    vault: { find: ports.vault.find, newLogin: ports.vault.newLogin },
+    vault: { usable: ports.vault.usable, newLogin: ports.vault.newLogin },
     mailbox: {
       address: async () => (await mailbox.info()).address,
       code: (query) => lookFor(query, codeIn),
