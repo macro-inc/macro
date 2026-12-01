@@ -32,7 +32,9 @@ guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
 ## Checks
 
 From `infra/`: `bun run check` (or `bun run test:openbao`), `bunx biome check
-stacks/openbao`; `pulumi preview --stack macro-inc/dev` from this directory.
+stacks/openbao`. Previews and deploys run only from `deploy-openbao.yml`: the
+OpenBao-account provider reads the `openbao` AWS profile that workflow writes
+from its OIDC session, and nothing outside it can assume into that account.
 Run each `*.test.ts` in its own `bun test` process, as `test:openbao` does: they
 set Pulumi mocks and module mocks globally.
 
@@ -70,12 +72,14 @@ set Pulumi mocks and module mocks globally.
   settles before init (ALB matchers stop at 499). The account vault's asks for
   `standbyok=true` only, and its groups use EC2 health, so an uninitialized or
   sealed node leaves rotation without being replaced.
-- The JWT key lives in the OpenBao AWS account behind the provider that assumes
-  `openbao:deployRoleArn`; never create it with the default (main-account)
+- The JWT key lives in the OpenBao AWS account behind the `openbaoAccount`
+  provider (the `openbao` profile); never create it with the default (main-account)
   provider. Only the document storage task role may `kms:Sign` with it, and only
   `ECDSA_SHA_256`; the OpenBao account's root administers it without signing.
   Never grant another principal. It is `protect` + `retainOnDelete` because every
-  namespace trusts its public key.
+  namespace trusts its public key. The DSS role's identity half lives in
+  `infra/stacks/openbao-ci`, applied by hand; never add an `aws.iam.RolePolicy`
+  or any other write to the DSS role here, because CI deploys this stack.
 - The `openbao` Doppler project has a dev config only and is created by hand.
   Don't add it to `doppler-projects`, which would also create `prd`.
 - The stack is not in `services-config.json`; deploys are manual.

@@ -187,6 +187,12 @@ export class EditorConfigBuilder implements EditorBuilder {
     return this;
   }
 
+  /** Leave out the snippets (`;`) menu that mentions otherwise bring. */
+  withoutSnippets(): this {
+    this.state.snippets = false;
+    return this;
+  }
+
   /**
    * Enable the agent commands (`/`) typeahead menu — for agent composers.
    * Lists skills, pull requests, and commands advertised over ACP;

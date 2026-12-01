@@ -18,6 +18,11 @@ sends the text as typed, which the search service still parses. A tag or a
 Command K category opens Search on that filter. The rest of this section
 describes the flag on.
 
+Whether or not typed search is on, the field's x clears it and leaves the
+cursor in it, and going Back to a search restores the field as it was, @mention
+pills included. In this field, find in a channel and Command K's **Search
+for**, `;` types a semicolon: the field offers people but no snippets menu.
+
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
@@ -185,8 +190,15 @@ for uncached older mail. No new backfill or server name-search fallback is added
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).
 
-Category/mode changes keep the same input mounted and focused. Return inserts
-a newline and keeps the keyboard open; the Search bar expands with the text.
+Category changes and **Search full text for** keep the same input mounted and
+focused. The keyboard's key reads Search (`enterkeyhint="search"`): Return runs
+the full-text search, as **Search full text for** does, and drops the keyboard to
+show the results, as Mail's field does. With typed search
+(`enable-search-operators`), an operator still being typed at the end (`after:`,
+`from:`) gets a space first, so its suggestion rows give way to the results. Return is read from the line break it would insert, which an input
+method's committing Return never inserts. While Universal Input's form shows,
+the field is its editor: the key reads Return and inserts a newline, and the
+Search bar expands with the text.
 When **enable-universal-input** is on, 34 characters (regardless of word count) reveal
 Universal Input's suggested form above the bar. The editor stays mounted while
 classification and extraction update the form. Shorter edits keep the form until
