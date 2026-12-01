@@ -63,25 +63,22 @@ async fn the_restart_is_stamped_before_the_update_finishes_so_the_online_report_
     .await;
     let id = computer_with_a_pending_update(&operator).await;
 
-    let (pass, downtime) = tokio::join!(
-        operator.advance_runtime_update(macro_env::Environment::Develop),
-        async {
-            // The guest holds the update open until the agent is back.
-            while operator.repo.runtime_updates.lock().unwrap()[0]
-                .restarted_at
-                .is_none()
-            {
-                operator.repo.runtime_update_stamped.notified().await;
-            }
-            let downtime = operator
-                .repo
-                .runtime_update_back_online(id, now())
-                .await
-                .unwrap();
-            release.send(()).unwrap();
-            downtime
+    let (pass, downtime) = tokio::join!(operator.advance_runtime_update(), async {
+        // The guest holds the update open until the agent is back.
+        while operator.repo.runtime_updates.lock().unwrap()[0]
+            .restarted_at
+            .is_none()
+        {
+            operator.repo.runtime_update_stamped.notified().await;
         }
-    );
+        let downtime = operator
+            .repo
+            .runtime_update_back_online(id, now())
+            .await
+            .unwrap();
+        release.send(()).unwrap();
+        downtime
+    });
 
     pass.unwrap();
     assert_eq!(
@@ -129,10 +126,7 @@ async fn stamps_that_cannot_be_written_do_not_fail_the_update() {
         .fail_runtime_update_stamps
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
-    operator
-        .advance_runtime_update(macro_env::Environment::Develop)
-        .await
-        .unwrap();
+    operator.advance_runtime_update().await.unwrap();
 
     let stored = operator.repo.runtime_updates.lock().unwrap()[0].clone();
     assert_eq!(stored.outcome, Some(RuntimeUpdateOutcome::Applied));

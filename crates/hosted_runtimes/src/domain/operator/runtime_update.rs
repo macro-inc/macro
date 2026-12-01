@@ -27,15 +27,9 @@ where
     Time: Clock,
     SetupNotifier: SetupNotices,
 {
-    /// Advance one manual request in development.
+    /// Advance one recorded request: the CLI's, or a release rollout's.
     #[tracing::instrument(name = "computer.runtime_update.pass", skip_all, err)]
-    pub async fn advance_runtime_update(
-        &self,
-        environment: macro_env::Environment,
-    ) -> Result<(), ComputerError> {
-        if !matches!(environment, macro_env::Environment::Develop) {
-            return Ok(());
-        }
+    pub async fn advance_runtime_update(&self) -> Result<(), ComputerError> {
         let hosts = self.driven_hosts().await?;
         if hosts.is_empty() {
             return Ok(());

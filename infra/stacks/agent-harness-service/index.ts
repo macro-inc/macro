@@ -73,6 +73,12 @@ const sessionChangesBucket = createBucket({
 
 export const agentSessionChangesBucketArn = sessionChangesBucket.arn;
 
+// ── Teammate runtime releases ────────────────────────────────────────────────
+// The Nix cache bucket, which CI's Teammate runtime release workflow writes
+// release records and bundles to under `agent-runtime-bundles/`, in every
+// environment. Doppler's TEAMMATE_RUNTIME_BUCKET names the same bucket.
+const TEAMMATE_RUNTIME_BUCKET = 'macro-nix-cache';
+
 // ── AI tools infra ───────────────────────────────────────────────────────────
 
 const aiTools = getAiToolsInfra();
@@ -210,6 +216,7 @@ const service = new AgentHarnessService(
       sessionChangesBucket.arn,
       githubPullRequestPatchBucketArn,
     ],
+    teammateRuntimeBucket: TEAMMATE_RUNTIME_BUCKET,
     containerEnvVars: [
       { name: 'DENO_BINARY', value: '/usr/local/bin/deno' },
       {
