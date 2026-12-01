@@ -22,6 +22,10 @@ export const Settings = z.object({
   budgetUsdPerRun: z.number().positive().optional(),
   /** The most the owner's day may spend, in USD; no wake starts past it until the next day. 50 if unset. */
   budgetUsdPerDay: z.number().positive().optional(),
+  /** The most connected-app calls one wake may make; 200 if unset (`behavior/capabilities/mcp/config.ts`). */
+  mcpCallsPerWake: z.number().int().positive().optional(),
+  /** The most connected-app calls the owner's day may make; 2000 if unset. */
+  mcpCallsPerDay: z.number().int().positive().optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

@@ -100,7 +100,9 @@ of this repository, a pull of its remote's `main` with `--rebase`, and a push.
 What a run may spend is capped, per run and per day of its owner, by
 `budgetUsdPerRun` and `budgetUsdPerDay` in `agent.json` (5 and 50 USD unless
 set). Once a day's runs reach the daily cap nothing wakes until the next day,
-and the owner is told once.
+and the owner is told once. Calls to the apps and MCP servers the owner
+connected (the `mcp` capability) are capped the same way, by
+`mcpCallsPerWake` and `mcpCallsPerDay` (200 and 2000 unless set).
 
 Each call the agent is on is a process of its own (`bin/agent joinCall`), so
 a call outlives a restart of the agent.
