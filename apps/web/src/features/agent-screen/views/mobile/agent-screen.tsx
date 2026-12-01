@@ -132,15 +132,23 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
           <span class="flex min-w-0 grow items-center gap-1.5 text-sm">
             <Show when={driver() && live()}>
               <Show
-                when={session.store.server?.agentHeld}
+                when={
+                  session.store.server?.agentHeld &&
+                  session.store.server.agentFrozen
+                }
                 fallback={<CursorIcon class="size-4 shrink-0" />}
               >
                 <PauseIcon class="size-4 shrink-0" />
               </Show>
               <span class="truncate">
                 {agentWhileDriven(
-                  session.store.server?.agentHeld ?? false,
-                  props.model.agentName()
+                  {
+                    agentHeld: session.store.server?.agentHeld ?? false,
+                    agentFrozen: session.store.server?.agentFrozen ?? false,
+                  },
+                  session.drivingMe(),
+                  props.model.agentName(),
+                  true
                 )}
               </span>
             </Show>

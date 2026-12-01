@@ -69,10 +69,11 @@ for (const theme of ['light', 'dark'] as const) {
       const errors = await open(page, `state=drive&width=600&theme=${theme}`);
       const pill = page.locator('[data-screen-driving-pill]');
       await expect(pill).toBeVisible();
-      await expect(pill).toContainText('Eve is paused · tools held');
+      // The agent keeps running; only its use of the computer waits.
+      await expect(pill).toContainText(
+        'You’re driving · Eve waits to use the computer'
+      );
       await expect(pill).toContainText('Hold Esc to hand back');
-      // The header pill says who drives; this one doesn't repeat it.
-      await expect(pill).not.toContainText('You’re driving');
       // Amber text that reads: at least 4.5:1 on its background.
       expect(await pill.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
       await expect(page.getByRole('status')).toHaveText('You’re driving');
@@ -123,6 +124,15 @@ for (const theme of ['light', 'dark'] as const) {
         .press('Enter');
       await expect(confirmation).not.toBeVisible();
       await expect(page.getByRole('status')).toHaveText('Live');
+    });
+
+    test('driving an agent too old to wait: the pill says it is paused', async ({
+      page,
+    }) => {
+      await open(page, `state=drive&width=600&frozen&theme=${theme}`);
+      const pill = page.locator('[data-screen-driving-pill]');
+      await expect(pill).toContainText('Eve is paused while you drive');
+      await expect(pill).not.toContainText('waits');
     });
 
     test('driving in a narrow split keeps the pill on one line', async ({
@@ -414,7 +424,10 @@ for (const theme of ['light', 'dark'] as const) {
           .boundingBox())!;
         expect(stage.height).toBeGreaterThan(400);
         if (state === 'drive') {
-          const strip = page.getByText('Eve is paused · tools held');
+          // The phone's line is short: the agent's wait goes without saying.
+          const strip = page.locator('span.truncate', {
+            hasText: 'You’re driving',
+          });
           await expect(strip).toBeVisible();
           expect(await strip.evaluate(textContrast)).toBeGreaterThanOrEqual(
             4.5

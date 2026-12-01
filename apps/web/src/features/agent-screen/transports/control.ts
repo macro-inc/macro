@@ -37,6 +37,8 @@ const serverMessageSchema = z.discriminatedUnion('type', [
       })
       .nullable(),
     agentHeld: lenient('agentHeld', z.boolean(), false),
+    // Older harnesses don't send it: they froze every held agent.
+    agentFrozen: lenient('agentFrozen', z.boolean().default(true), true),
     // Older harnesses don't send it: never waking.
     waking: lenient('waking', z.boolean().default(false), false),
     transport: z.enum(['vnc']),

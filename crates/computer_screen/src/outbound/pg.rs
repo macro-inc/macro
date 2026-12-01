@@ -58,6 +58,7 @@ struct LeaseRow {
     user_id: String,
     driver_name: Option<String>,
     agent_user_id: Option<String>,
+    agent_frozen: bool,
     started_at: DateTime<Utc>,
     expires_at: DateTime<Utc>,
 }
@@ -74,6 +75,7 @@ impl TryFrom<LeaseRow> for Lease {
                 name: row.driver_name,
             },
             agent_user_id: row.agent_user_id.map(user_id).transpose()?,
+            agent_frozen: row.agent_frozen,
             started_at: row.started_at,
             expires_at: row.expires_at,
         })
@@ -324,13 +326,19 @@ impl ScreenRepo for PgScreenRepo {
                     user_id = EXCLUDED.user_id,
                     driver_name = EXCLUDED.driver_name,
                     agent_user_id = EXCLUDED.agent_user_id,
+                    -- A new drive is frozen until the agent says it pauses
+                    -- only its computer use; one that goes on keeps its own.
+                    agent_frozen = CASE
+                        WHEN lease.user_id = EXCLUDED.user_id AND lease.expires_at > clock_timestamp() THEN lease.agent_frozen
+                        ELSE true
+                    END,
                     started_at = CASE
                         WHEN lease.user_id = EXCLUDED.user_id AND lease.expires_at > clock_timestamp() THEN lease.started_at
                         ELSE clock_timestamp()
                     END,
                     expires_at = clock_timestamp() + make_interval(secs => $7)
                 WHERE lease.user_id = EXCLUDED.user_id OR lease.expires_at <= clock_timestamp()
-                RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
+                RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
                 "#,
                 grant.computer_id.as_uuid(),
                 grant.harness_id.as_uuid(),
@@ -447,7 +455,7 @@ impl ScreenRepo for PgScreenRepo {
             UPDATE computer_screen_driver_leases
             SET expires_at = clock_timestamp() + make_interval(secs => $3)
             WHERE computer_id = $1 AND session_id = $2 AND expires_at > clock_timestamp()
-            RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
+            RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
             "#,
             computer.as_uuid(),
             session.as_uuid(),
@@ -455,6 +463,33 @@ impl ScreenRepo for PgScreenRepo {
         )
         .fetch_optional(&self.pool)
         .await?;
+        row.map(Lease::try_from).transpose()
+    }
+
+    #[tracing::instrument(skip_all, fields(computer.id = %computer), err)]
+    async fn pauses_computer_use(
+        &self,
+        computer: ComputerId,
+        started_at: DateTime<Utc>,
+    ) -> Result<Option<Lease>, PgScreenError> {
+        let mut tx = self.pool.begin().await?;
+        let row = sqlx::query_as!(
+            LeaseRow,
+            r#"
+            UPDATE computer_screen_driver_leases
+            SET agent_frozen = false
+            WHERE computer_id = $1 AND started_at = $2
+            RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
+            "#,
+            computer.as_uuid(),
+            started_at,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if row.is_some() {
+            notify(&mut tx, computer).await?;
+        }
+        tx.commit().await?;
         row.map(Lease::try_from).transpose()
     }
 
@@ -498,7 +533,7 @@ impl ScreenRepo for PgScreenRepo {
                     r#"
                     DELETE FROM computer_screen_driver_leases
                     WHERE computer_id = $1 AND user_id = $2
-                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
+                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
                     "#,
                     computer.as_uuid(),
                     user_id.as_ref(),
@@ -513,7 +548,7 @@ impl ScreenRepo for PgScreenRepo {
                     r#"
                     DELETE FROM computer_screen_driver_leases
                     WHERE computer_id = $1 AND expires_at <= clock_timestamp()
-                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
+                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
                     "#,
                     computer.as_uuid(),
                 )
@@ -527,7 +562,7 @@ impl ScreenRepo for PgScreenRepo {
                     r#"
                     DELETE FROM computer_screen_driver_leases
                     WHERE computer_id = $1 AND started_at = $2
-                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
+                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
                     "#,
                     computer.as_uuid(),
                     started_at,
@@ -542,7 +577,7 @@ impl ScreenRepo for PgScreenRepo {
                     r#"
                     DELETE FROM computer_screen_driver_leases
                     WHERE computer_id = $1 AND session_id = $2
-                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
+                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
                     "#,
                     computer.as_uuid(),
                     session_id.as_uuid(),
@@ -603,7 +638,7 @@ impl ScreenRepo for PgScreenRepo {
         let row = sqlx::query_as!(
             LeaseRow,
             r#"
-            SELECT computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
+            SELECT computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
             FROM computer_screen_driver_leases
             WHERE computer_id = $1
             "#,
@@ -624,7 +659,7 @@ impl ScreenRepo for PgScreenRepo {
         let row = sqlx::query_as!(
             LeaseRow,
             r#"
-            SELECT computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
+            SELECT computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at
             FROM computer_screen_driver_leases
             WHERE agent_user_id = $1
             ORDER BY started_at

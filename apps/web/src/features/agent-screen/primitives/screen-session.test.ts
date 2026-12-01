@@ -92,6 +92,7 @@ describe('createScreenSession', () => {
       connections[0].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -197,6 +198,7 @@ describe('createScreenSession', () => {
       connections[0].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -213,6 +215,7 @@ describe('createScreenSession', () => {
       connections[1].handlers.onState({
         driver: { name: 'Bob', isYou: false },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 2,
@@ -251,6 +254,7 @@ describe('createScreenSession', () => {
       const drivenByAlice = {
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc' as const,
         viewers: 1,
@@ -304,6 +308,7 @@ describe('createScreenSession', () => {
       const state = {
         driver: null,
         agentHeld: false,
+        agentFrozen: true,
         transport: 'vnc' as const,
         viewers: 1,
       };
@@ -396,6 +401,7 @@ describe('createScreenSession', () => {
       connections[0].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -409,6 +415,7 @@ describe('createScreenSession', () => {
       connections[1].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -420,6 +427,7 @@ describe('createScreenSession', () => {
       connections[1].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -452,6 +460,7 @@ describe('createScreenSession', () => {
       connections[0].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 2,
@@ -489,6 +498,7 @@ describe('createScreenSession', () => {
           handlers.onState({
             driver: null,
             agentHeld: false,
+            agentFrozen: true,
             waking: true,
             transport: 'vnc',
             viewers: 1,
@@ -527,6 +537,7 @@ describe('createScreenSession', () => {
     const drivenByAlice = {
       driver: { name: 'Alice', isYou: true },
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -587,6 +598,7 @@ describe('createScreenSession', () => {
       connections[0].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 2,
@@ -618,6 +630,7 @@ describe('createScreenSession', () => {
       connections[0].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -629,6 +642,7 @@ describe('createScreenSession', () => {
       connections[1].handlers.onState({
         driver: null,
         agentHeld: false,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -734,6 +748,7 @@ describe('createScreenSession', () => {
     const drivenByAlice = {
       driver: { name: 'Alice', isYou: true },
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -822,6 +837,7 @@ describe('createScreenSession', () => {
       late?.onState({
         driver: null,
         agentHeld: false,
+        agentFrozen: true,
         waking: true,
         transport: 'vnc',
         viewers: 3,
@@ -843,6 +859,7 @@ describe('createScreenSession', () => {
     ) => ({
       driver,
       agentHeld: driver !== null,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -905,6 +922,7 @@ describe('createScreenSession', () => {
     const state = (drivingHere: boolean) => ({
       driver: alice,
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -967,6 +985,7 @@ describe('createScreenSession', () => {
       connections[0].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -991,6 +1010,7 @@ describe('createScreenSession', () => {
       connections[1].handlers.onState({
         driver: null,
         agentHeld: false,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -1101,6 +1121,7 @@ describe('createScreenSession', () => {
     ) => ({
       driver,
       agentHeld: driver !== null,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -1182,6 +1203,7 @@ describe('createScreenSession', () => {
       connections[0].handlers.onState({
         driver: { name: 'Alice', isYou: true },
         agentHeld: true,
+        agentFrozen: true,
         waking: false,
         transport: 'vnc',
         viewers: 1,
@@ -1204,6 +1226,7 @@ describe('createScreenSession', () => {
     const state = (leaseId: string, drivingHere: boolean) => ({
       driver: { name: 'Alice', isYou: true },
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -1254,6 +1277,7 @@ describe('createScreenSession', () => {
     const state = (driver: { name: string; isYou: boolean } | null) => ({
       driver,
       agentHeld: driver !== null,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -1903,6 +1927,7 @@ describe('createScreenSession', () => {
     const lease = {
       driver: { name: 'Alice', isYou: true },
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -1959,6 +1984,7 @@ describe('createScreenSession', () => {
     const lease = {
       driver: { name: 'Alice', isYou: true },
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -2003,6 +2029,7 @@ describe('createScreenSession', () => {
     const lease = {
       driver: { name: 'Alice', isYou: true },
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,
@@ -2194,6 +2221,7 @@ describe('createScreenSession', () => {
     const lease = {
       driver: { name: 'Alice', isYou: true },
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc' as const,
       viewers: 1,

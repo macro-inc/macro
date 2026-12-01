@@ -13,7 +13,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::broadcast;
 
 use super::models::{
-    Access, Caller, DriveEnd, DriveId, EndReason, IssuedTicket, Lease, Mode, NoticeClaim,
+    Access, Caller, DriveEnd, DriveId, EndReason, IssuedTicket, Lease, Mode, NoticeClaim, Paused,
     PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawFailed,
     ThawSettled, Thawed, TicketRequest, TicketSecret,
 };
@@ -341,7 +341,22 @@ where
         let span = tracing::Span::current();
         match &outcome {
             TakeOver::Taken(lease) => {
-                if self.signal.driving(lease).await.is_err() {
+                let paused = self.signal.driving(lease).await;
+                if paused == Ok(Paused::ComputerUse) {
+                    // Recorded so every viewer says what the agent does
+                    // meanwhile: it keeps running, off the computer.
+                    span.record("screen.take_over", "taken");
+                    let recorded = self
+                        .repo
+                        .pauses_computer_use(lease.computer_id, lease.started_at)
+                        .await
+                        .map_err(ScreenError::internal)?;
+                    return Ok(match recorded {
+                        Some(recorded) => TakeOver::Taken(recorded),
+                        None => TakeOver::Taken(lease.clone()),
+                    });
+                }
+                if paused.is_err() {
                     // The same driver moving to another tab keeps a drive
                     // the agent already heard of: it ends as a hand-back.
                     // A new drive never started.

@@ -189,6 +189,10 @@ pub struct Lease {
     pub driver: Driver,
     /// The agent held while it lasts, if the computer runs one.
     pub agent_user_id: Option<MacroUserIdStr<'static>>,
+    /// The drive froze the agent whole (its runtime can't pause only its
+    /// computer use); false when it pauses its own computer use and keeps
+    /// running.
+    pub agent_frozen: bool,
     /// When this driver took over.
     pub started_at: DateTime<Utc>,
     /// When it lapses without input.
@@ -495,6 +499,15 @@ pub enum ThawFailed {
     /// The guest didn't answer, or couldn't thaw.
     #[error("the agent couldn't be thawed")]
     Failed,
+}
+
+/// How a take-over paused the agent on a computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paused {
+    /// Its runtime pauses its own computer use and keeps running.
+    ComputerUse,
+    /// It was frozen whole (an older runtime), or there was no agent to pause.
+    Frozen,
 }
 
 /// The agent on a computer couldn't be frozen for a take-over.

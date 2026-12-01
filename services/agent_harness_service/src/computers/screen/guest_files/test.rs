@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::Mutex;
 
 use chrono::Utc;
-use computer_screen::domain::models::{Driver, SessionId};
+use computer_screen::domain::models::{Driver, Paused, SessionId};
 use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -136,6 +136,7 @@ fn lease() -> Lease {
             name: None,
         },
         agent_user_id: None,
+        agent_frozen: true,
         started_at: Utc::now(),
         expires_at: Utc::now(),
     }
@@ -178,7 +179,7 @@ async fn a_take_over_freezes_the_agent_for_its_drive() {
 
     let (files, _) = files(&helper, &running(), &tasks);
 
-    assert_eq!(files.driving(&lease).await, Ok(()));
+    assert_eq!(files.driving(&lease).await, Ok(Paused::Frozen));
     assert_eq!(
         helper.asked(),
         [format!("freeze {}", lease.drive_id().as_str())]
@@ -194,7 +195,7 @@ async fn an_agent_that_keeps_the_gate_is_told_before_the_take_over_counts_and_ne
 
     let (files, _) = files(&helper, &running(), &tasks);
 
-    assert_eq!(files.driving(&lease).await, Ok(()));
+    assert_eq!(files.driving(&lease).await, Ok(Paused::ComputerUse));
     assert!(helper.asked().is_empty(), "nothing was frozen");
     let told = helper.told.lock().unwrap().clone();
     let drive = lease.drive_id();
@@ -225,7 +226,7 @@ async fn an_agent_without_the_gate_is_told_and_frozen_as_before() {
         let lease = lease();
         let (files, _) = files(&helper, &running(), &tasks);
 
-        assert_eq!(files.driving(&lease).await, Ok(()), "{tell:?}");
+        assert_eq!(files.driving(&lease).await, Ok(Paused::Frozen), "{tell:?}");
         assert_eq!(
             helper.asked(),
             [format!("freeze {}", lease.drive_id().as_str())],
@@ -255,7 +256,7 @@ async fn a_computer_without_a_running_agent_has_nothing_to_freeze() {
     let tasks = TaskTracker::new();
     let (files, _) = files(&helper, &running(), &tasks);
 
-    assert_eq!(files.driving(&lease()).await, Ok(()));
+    assert_eq!(files.driving(&lease()).await, Ok(Paused::Frozen));
 }
 
 #[tokio::test]

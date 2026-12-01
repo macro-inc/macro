@@ -20,8 +20,9 @@ use super::{
 };
 use crate::domain::models::{
     Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim,
-    NoticeName, OwedThaw, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId,
-    Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret, Transport,
+    NoticeName, OwedThaw, Paused, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant,
+    SessionId, Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret,
+    Transport,
 };
 use crate::domain::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
 use crate::outbound::lease_changes::PgLeaseChanges;
@@ -31,25 +32,29 @@ const COMPUTER: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(0xC0));
 
 /// What the guest was told, in order; with `.1` set, its agent can't be
 /// frozen; `.2` is how its next thaws fail (none: they work; `NotRunning`:
-/// no computer runs); thaws on the computers in `.3` always fail.
+/// no computer runs); thaws on the computers in `.3` always fail; with `.4`
+/// set, its agent pauses only its computer use instead of being frozen.
 #[derive(Clone, Default)]
 struct RecordedSignal(
     Arc<Mutex<Vec<String>>>,
     Arc<AtomicBool>,
     Arc<Mutex<Option<ThawFailed>>>,
     Arc<Mutex<HashSet<ComputerId>>>,
+    Arc<AtomicBool>,
 );
 
 impl DriverSignal for RecordedSignal {
-    async fn driving(&self, lease: &Lease) -> Result<(), AgentNotPaused> {
+    async fn driving(&self, lease: &Lease) -> Result<Paused, AgentNotPaused> {
         self.0
             .lock()
             .unwrap()
             .push(format!("driving {}", lease.driver.user_id));
         if self.1.load(Ordering::SeqCst) {
             Err(AgentNotPaused)
+        } else if self.4.load(Ordering::SeqCst) {
+            Ok(Paused::ComputerUse)
         } else {
-            Ok(())
+            Ok(Paused::Frozen)
         }
     }
 
@@ -157,6 +162,14 @@ impl ScreenRepo for ObservedRepo {
         release: Release,
     ) -> Result<Option<Lease>, PgScreenError> {
         self.inner.release(computer, release).await
+    }
+
+    async fn pauses_computer_use(
+        &self,
+        computer: ComputerId,
+        started_at: DateTime<Utc>,
+    ) -> Result<Option<Lease>, PgScreenError> {
+        self.inner.pauses_computer_use(computer, started_at).await
     }
 
     async fn lease(&self, computer: ComputerId) -> Result<Option<Lease>, PgScreenError> {
@@ -392,6 +405,32 @@ async fn a_ticket_is_stored_hashed_and_redeems_once(pool: PgPool) {
             .unwrap(),
         None
     );
+}
+
+/// An agent that pauses only its computer use is recorded so, for every
+/// viewer, and a new drive starts out frozen until its agent says so.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_drive_records_whether_the_agent_was_frozen(pool: PgPool) {
+    let (service, signal, _) = service(pool).await;
+    let driver = grant(Mode::Drive);
+    let session = service.open_session(&driver).await.unwrap();
+
+    signal.4.store(true, Ordering::SeqCst);
+    let TakeOver::Taken(lease) = service.take_over(&driver, session).await.unwrap() else {
+        panic!("not taken");
+    };
+    assert!(!lease.agent_frozen);
+    assert!(!service.lease(COMPUTER).await.unwrap().unwrap().agent_frozen);
+
+    service
+        .hand_back(COMPUTER, driver.user_id.clone(), None, None)
+        .await
+        .unwrap();
+    signal.4.store(false, Ordering::SeqCst);
+    let TakeOver::Taken(lease) = service.take_over(&driver, session).await.unwrap() else {
+        panic!("not taken");
+    };
+    assert!(lease.agent_frozen);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

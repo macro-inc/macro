@@ -13,6 +13,7 @@ describe('parseServerMessage', () => {
           type: 'state',
           driver: { name: null, isYou: true },
           agentHeld: true,
+          agentFrozen: true,
           waking: false,
           transport: 'vnc',
           viewers: 2,
@@ -22,13 +23,15 @@ describe('parseServerMessage', () => {
       type: 'state',
       driver: { name: null, isYou: true },
       agentHeld: true,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc',
       viewers: 2,
     });
 
     // A field the viewer can do without arrives wrong: it falls back, the
-    // driver still comes through.
+    // driver still comes through. An older harness sends no agentFrozen: it
+    // froze every held agent.
     expect(
       parseServerMessage(
         JSON.stringify({
@@ -43,6 +46,7 @@ describe('parseServerMessage', () => {
       type: 'state',
       driver: { name: null, isYou: true },
       agentHeld: false,
+      agentFrozen: true,
       waking: false,
       transport: 'vnc',
       viewers: 0,

@@ -72,7 +72,11 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
         <CursorIcon class="size-3.5 shrink-0" />
         <span class="min-w-0 truncate">
           {agentWhileDriven(
-            session.store.server?.agentHeld ?? false,
+            {
+              agentHeld: session.store.server?.agentHeld ?? false,
+              agentFrozen: session.store.server?.agentFrozen ?? false,
+            },
+            session.drivingMe(),
             props.model.agentName()
           )}
         </span>
