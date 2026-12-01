@@ -352,6 +352,14 @@ export const storageExcluded = [
   'pinArtifactToRail',
   'revokeArtifactConsent',
   'unpinArtifactFromRail',
+  // Sharing a read is the artifact owner's decision in person, in Macro's
+  // own dialog; the routes refuse any program. The preview feeds that
+  // dialog, and the database's share dialog lists the artifacts sharing it.
+  'approveArtifactSharedRead',
+  'listArtifactsExposingDatabase',
+  'previewArtifactSharedRead',
+  'refreshArtifactSharedRead',
+  'revokeArtifactSharedRead',
   // Superseded in the SDK by createCrmPipelineWithFields, which also takes
   // stages and fields.
   'createCrmPipeline',

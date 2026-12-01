@@ -12,8 +12,8 @@ use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
 use crate::domain::approval::{StandingApproval, ToolApproval, ToolApprovalId};
 use crate::domain::error::EgressError;
 use crate::domain::model::{
-    AgentSessionId, McpDestination, McpResolution, ProxyRequest, ProxyResponse, RepoSlug,
-    SessionGrant, SessionToken, UpstreamCall,
+    AgentSessionId, McpCaller, McpDestination, McpResolution, ProxyRequest, ProxyResponse,
+    RepoSlug, SessionGrant, SessionToken, UpstreamCall,
 };
 use connectors::Selection;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -208,14 +208,16 @@ pub trait ToolApprovalAnnouncer: Send + Sync + 'static {
 }
 
 /// An independently authenticated MCP exchange. Implementations must never reuse
-/// an upstream session opened with another account's credentials.
+/// an upstream session opened with another account's credentials, or for
+/// another caller.
 // Object-safe because the composition root supplies an Arc<dyn ActorMcpTransport>.
 #[async_trait::async_trait]
 pub trait ActorMcpTransport: Send + Sync {
-    /// List tools or call a tool, returning the MCP result payload.
+    /// List tools or call a tool for `caller`, returning the MCP result
+    /// payload.
     async fn exchange(
         &self,
-        session: AgentSessionId,
+        caller: McpCaller,
         actor: MacroUserIdStr<'static>,
         upstream: UpstreamCall,
         request: serde_json::Value,

@@ -20,13 +20,19 @@ pub const CODE_STEPS: &str = include_str!("code_steps.md");
 /// receives. The SDK's own declarations come from the checker. A step
 /// checked with the rest of its routine (see [`RoutineProgram::check_files`])
 /// sees `steps` typed with the outputs of the steps before it.
-pub const STEP_CONTEXT: &str = r#"import type { Macro } from '@macro-inc/sdk';
+pub const STEP_CONTEXT: &str = r#"import type { Macro, RoutineApps } from '@macro-inc/sdk';
 
 declare global {
   /** What a routine code step's `main` receives. */
-  interface RoutineStepContext<Steps, Knobs> {
+  interface RoutineStepContext<Steps, Knobs, Apps extends string = string> {
     /** Macro's SDK, acting as the routine's owner. */
     macro: Macro;
+    /**
+     * The apps outside Macro this routine lists (its `apps`), reached in its
+     * owner's accounts: `(await apps.get('stripe')).call(tool, args)`. Only
+     * the apps it lists, and only those its owner has connected.
+     */
+    apps: RoutineApps<Apps>;
     /** This run. */
     run: RoutineRunInfo;
     /** The routine this step belongs to. */
@@ -43,7 +49,7 @@ declare global {
   }
 
   /** A code step's argument, when it is checked on its own. */
-  type StepContext = RoutineStepContext<Record<string, unknown>, Record<string, unknown>>;
+  type StepContext = RoutineStepContext<Record<string, unknown>, Record<string, unknown>, string>;
 
   interface RoutineRunInfo {
     /** Unique to this run. */
@@ -171,9 +177,13 @@ impl RoutineProgram {
     }
 
     /// Every code step's check file, in program order. Each declares
-    /// `steps` with the outputs of the steps before it.
+    /// `steps` with the outputs of the steps before it, and `apps` with the
+    /// apps the routine lists, so code reaches no other.
     pub fn check_files(&self) -> Vec<CheckFile> {
-        let mut walk = Walk::default();
+        let mut walk = Walk {
+            apps: apps(self),
+            ..Walk::default()
+        };
         walk.steps(&self.steps);
         walk.files
     }
@@ -258,6 +268,8 @@ struct Walk {
     /// The code steps a step at the current position can read, by id and
     /// file, in order.
     visible: Vec<(StepId, String)>,
+    /// The TypeScript type of the apps the routine lists.
+    apps: String,
 }
 
 impl Walk {
@@ -272,9 +284,10 @@ impl Walk {
                         source.push('\n');
                     }
                     source.push_str(&format!(
-                        "type StepContext = RoutineStepContext<{}, {}>;\n",
+                        "type StepContext = RoutineStepContext<{}, {}, {}>;\n",
                         self.outputs(),
-                        knobs(code)
+                        knobs(code),
+                        self.apps
                     ));
                     // The runner calls the module's `main` export with the
                     // context; a step without it, or one taking something
@@ -308,6 +321,20 @@ impl Walk {
             .collect();
         format!("{{ {} }}", fields.join("; "))
     }
+}
+
+/// The union of the slugs of the apps `program` lists, as TypeScript string
+/// literals; `never` when it lists none, so code can name no app.
+fn apps(program: &RoutineProgram) -> String {
+    if program.mcp_servers.is_empty() {
+        return "never".to_owned();
+    }
+    program
+        .mcp_servers
+        .iter()
+        .map(|app| serde_json::Value::String(app.app_slug.clone()).to_string())
+        .collect::<Vec<_>>()
+        .join(" | ")
 }
 
 /// The TypeScript object type of a step's knobs. Their values aren't in it,

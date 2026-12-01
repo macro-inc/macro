@@ -86,4 +86,5 @@ export default {
   refusalNotShared: 'Nothing is shared by that name.',
   refusalCancelled: 'Cancelled.',
   refusalUnavailable: 'Macro couldn’t complete this request.',
+  shareWithCount: 'Share ({{count}})',
 };

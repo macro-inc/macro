@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO artifact_grants\n                (id, document_id, name, kind, target_id, database_id, config, approved_by, team_id, approved_at)\n            VALUES ($1, $2, $3, 'shared_read', $4, $5, $6, $7, $8, $9)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0f21b5ca3c1facae56d22b517fd4994acb32de47d8b3adf108635033a85b0f2d"
+}

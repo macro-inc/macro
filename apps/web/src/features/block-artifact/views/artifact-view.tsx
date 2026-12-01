@@ -4,9 +4,12 @@ import { toast } from '@core/component/Toast/Toast';
 import { useCanEdit } from '@core/signal/permissions';
 import { Show } from 'solid-js';
 import { ArtifactSurface } from '../components/artifact-surface';
+import { SharedReadsBar } from '../components/shared-reads-bar';
 import { VersionBanner } from '../components/version-banner';
 import type { ArtifactSelection } from '../primitives/create-artifact-selection';
+import { useArtifactShare } from '../primitives/use-artifact-share';
 import { useArtifact, useRestoreArtifactVersion } from '../queries/artifact';
+import { useSharedReads, waitingCount } from '../queries/shared-reads';
 
 /** The page of the version and scene the block shows, in Macro's frame. */
 export function ArtifactView(props: { selection: ArtifactSelection }) {
@@ -14,6 +17,10 @@ export function ArtifactView(props: { selection: ArtifactSelection }) {
   const canEdit = useCanEdit();
   const artifact = useArtifact(() => blockId);
   const restore = useRestoreArtifactVersion(() => blockId);
+  const sharedReads = useSharedReads(() => blockId);
+  const reviewSharedReads = useArtifactShare(blockId, true);
+  const waiting = () =>
+    waitingCount(sharedReads.isSuccess ? sharedReads.data : undefined);
 
   const current = () =>
     artifact.isSuccess ? artifact.data.current.number : undefined;
@@ -38,6 +45,9 @@ export function ArtifactView(props: { selection: ArtifactSelection }) {
 
   return (
     <div class="flex size-full min-h-0 flex-col">
+      <Show when={waiting() > 0}>
+        <SharedReadsBar count={waiting()} onReview={reviewSharedReads} />
+      </Show>
       <Show when={olderVersion()}>
         {(version) => (
           <VersionBanner

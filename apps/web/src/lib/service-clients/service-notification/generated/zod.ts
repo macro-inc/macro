@@ -2965,6 +2965,25 @@ export const listTypedNotificationsResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          artifactName: zod
+                            .string()
+                            .describe("The artifact's name."),
+                          reads: zod
+                            .array(zod.string())
+                            .describe('The names of the reads that wait.'),
+                        })
+                        .describe(
+                          "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do."
+                        ),
+                      tag: zod.enum(['artifact_shared_read_waiting']),
+                    })
+                    .describe(
+                      "Someone else added or changed shared reads on the user's artifact,\nwhich wait for the user to approve them."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -5372,6 +5391,25 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          artifactName: zod
+                            .string()
+                            .describe("The artifact's name."),
+                          reads: zod
+                            .array(zod.string())
+                            .describe('The names of the reads that wait.'),
+                        })
+                        .describe(
+                          "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do."
+                        ),
+                      tag: zod.enum(['artifact_shared_read_waiting']),
+                    })
+                    .describe(
+                      "Someone else added or changed shared reads on the user's artifact,\nwhich wait for the user to approve them."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -7729,6 +7767,25 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          artifactName: zod
+                            .string()
+                            .describe("The artifact's name."),
+                          reads: zod
+                            .array(zod.string())
+                            .describe('The names of the reads that wait.'),
+                        })
+                        .describe(
+                          "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do."
+                        ),
+                      tag: zod.enum(['artifact_shared_read_waiting']),
+                    })
+                    .describe(
+                      "Someone else added or changed shared reads on the user's artifact,\nwhich wait for the user to approve them."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -9992,6 +10049,23 @@ export const getTypedNotificationByIdResponse = zod
             })
             .describe(
               "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
+            ),
+          zod
+            .object({
+              content: zod
+                .object({
+                  artifactName: zod.string().describe("The artifact's name."),
+                  reads: zod
+                    .array(zod.string())
+                    .describe('The names of the reads that wait.'),
+                })
+                .describe(
+                  "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do."
+                ),
+              tag: zod.enum(['artifact_shared_read_waiting']),
+            })
+            .describe(
+              "Someone else added or changed shared reads on the user's artifact,\nwhich wait for the user to approve them."
             ),
         ])
         .describe(

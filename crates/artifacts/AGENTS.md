@@ -27,12 +27,18 @@ page's credential, viewer consent and rail pins. Hosted by
 - `src/domain/runtime_service.rs` (`ArtifactRuntimeApi` in
   `runtime_api.rs`, ports in `runtime_ports.rs`): the page credential,
   consent and rail pins; `src/inbound/runtime_router.rs` their routes.
+- `src/domain/shared_reads/`: shared reads (declared, approved by the
+  recorded owner, served from stored answers, refreshed as the approver);
+  `src/outbound/pg_shared_reads.rs`, `src/inbound/shared_reads_router.rs` and,
+  behind the `consumer` feature, `src/inbound/database_events.rs` (the
+  `macro.databases` consumer and the refresher).
 
 ## Scope
 
-- Owns: `artifact_versions`, `artifact_viewer_consents`,
-  `artifact_rail_pins`, files under `artifacts/<document_id>/` in the
-  document bucket, `/artifacts` routes, the content domain.
+- Owns: `artifact_versions`, `artifact_grants`, `artifact_shared_results`,
+  `artifact_viewer_consents`, `artifact_rail_pins`, files under
+  `artifacts/<document_id>/` in the document bucket, `/artifacts` routes, the
+  content domain, the `artifact-shared-reads` consumer group.
 - Not here: performing a page's requests → the web app's
   `features/block-artifact/bridge`; signing credentials → the authentication
   service (`AuthServiceClient::issue_artifact_credential`).
@@ -45,7 +51,8 @@ page's credential, viewer consent and rail pins. Hosted by
 
 - Depends on: `entity_access` receipts, `model_owner::CreationPrincipal`,
   `feature_flags` (`enable-artifacts`), `rate_limit` (credentials per artifact
-  and viewer), `code_mode_assets` (runtime 2).
+  and viewer), `code_mode_assets` (runtime 2); with `consumer`, `databases`
+  (its events only), `kafka_util` and `macro_event_broker`.
 - Used by: `services/document_storage_service` (its only host; its
   `outbound/artifacts.rs` adapts the documents domain to `ArtifactDocuments`).
 
@@ -60,8 +67,8 @@ page's credential, viewer consent and rail pins. Hosted by
 
 ## Checks
 
-- `cargo test -p artifacts --features inbound,outbound` (`DATABASE_URL` set,
-  `SQLX_OFFLINE` unset).
+- `cargo test -p artifacts --features inbound,outbound,consumer` (`DATABASE_URL`
+  set, `SQLX_OFFLINE` unset).
 
 ## Gotchas
 
@@ -77,3 +84,8 @@ page's credential, viewer consent and rail pins. Hosted by
   itself. Keep `person_in_app` on any route added there.
 - A new POST read in `agent_correlation::scope::POST_READS` also goes in the
   web bridge's `post-reads.json`; `domain/assets/test.rs` fails otherwise.
+- Shared reads never run a query for a reader: serving reads the stored
+  answer only. Never record an answer's rows in a span.
+- Approving, revoking and refreshing are person-only (`is_program_run`) and
+  need the recorded owner, not an Owner grant: an Owner receipt can come from
+  a share or a folder.

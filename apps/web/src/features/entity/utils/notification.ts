@@ -275,6 +275,7 @@ export function getNotificationActionText(n: Notification): string {
     .with('entity_access_requested', () => 'requested access')
     .with('entity_access_granted', () => 'granted access')
     .with('runtime_access_removed', () => 'removed access')
+    .with('artifact_shared_read_waiting', () => 'asked to share data')
     .with('commented_on_document', 'crm_discussion', () => 'commented')
     .with('channel_invite', () => 'invited')
     .with('channel_access_requested', () => 'asked to join')
@@ -364,6 +365,9 @@ export function extractMessageContent(notification: Notification): string {
     )
     .with({ tag: 'runtime_access_removed' }, (m) =>
       stoppedAgentsText(m.content.agents, m.content.runtimeName)
+    )
+    .with({ tag: 'artifact_shared_read_waiting' }, (m) =>
+      m.content.reads.join(', ')
     )
     .with({ tag: 'commented_on_document' }, (m) => m.content.text || '')
     .with({ tag: 'crm_discussion' }, (m) => m.content.text || '')

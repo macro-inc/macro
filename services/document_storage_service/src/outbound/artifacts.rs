@@ -79,6 +79,7 @@ impl ArtifactDocuments for DssArtifactDocuments {
         Ok(ArtifactDocument {
             document_id: document.document_id.clone(),
             name: document.document_name.clone(),
+            owner: principal.user().cloned(),
         })
     }
 
@@ -94,6 +95,7 @@ impl ArtifactDocuments for DssArtifactDocuments {
             return Ok(None);
         }
         Ok(Some(ArtifactDocument {
+            owner: document.owner.as_user().cloned(),
             document_id: document.document_id,
             name: document.document_name,
         }))

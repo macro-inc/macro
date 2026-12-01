@@ -216,4 +216,52 @@ describe('connected apps', () => {
       'https://agent.example.test/agent-sessions/0198a4cc-e138-7670-a308-a6b766602700/code-executions/0198a4cc-e138-7670-a308-a6b766602788/connected-apps/tools?query=linear%20issue',
     ]);
   });
+
+  test('a routine step gets the apps its routine lists and calls one by name', async () => {
+    const requests: Array<{ method: string; url: string; body: unknown }> = [];
+    globalThis.fetch = (async (input) => {
+      const request = input instanceof Request ? input : new Request(input);
+      const body: unknown =
+        request.method === 'POST' ? await request.clone().json() : undefined;
+      requests.push({ method: request.method, url: request.url, body });
+      if (request.url.endsWith('/connected-apps')) {
+        return Response.json([{ kind: 'app', key: 'stripe', name: 'Stripe' }]);
+      }
+      return Response.json({
+        isError: false,
+        content: [],
+        structuredContent: { charges: [] },
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'test-token',
+      hosts: { 'agent-harness': 'https://agent.example.test' },
+    });
+    const apps = macro.routines
+      .byId('0198a4cc-e138-7670-a308-a6b766602711')
+      .connectedApps<'stripe' | 'posthog'>();
+
+    const stripe = await apps.get('stripe');
+    const result = await stripe.call('list_charges', { limit: 5 });
+
+    expect(stripe.execution).toBeUndefined();
+    expect(result).toEqual({
+      isError: false,
+      content: [],
+      structuredContent: { charges: [] },
+    });
+    await expect(apps.get('posthog')).rejects.toThrow(
+      "The routine's owner hasn't connected posthog; connected: stripe.",
+    );
+    const base =
+      'https://agent.example.test/routines/0198a4cc-e138-7670-a308-a6b766602711/connected-apps';
+    expect(requests.slice(0, 2)).toEqual([
+      { method: 'GET', url: base, body: undefined },
+      {
+        method: 'POST',
+        url: `${base}/stripe/calls`,
+        body: { tool: 'list_charges', arguments: { limit: 5 } },
+      },
+    ]);
+  });
 });

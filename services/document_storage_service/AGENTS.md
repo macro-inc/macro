@@ -18,7 +18,13 @@ threads, pins, recents, notifications, folders, activity.
   artifact content host (`ArtifactContentUrl`) to its content router before
   CORS, auth or any route; `src/outbound/artifacts.rs` adapts the documents
   domain, the authentication service (page credentials) and document access
-  (rail pins) for it, and the runtime routes are merged into `/artifacts`. See `docs/architecture/artifacts.md`.
+  (rail pins) for it, and the runtime routes (`runtime_router`) are merged
+  into `/artifacts`. Shared reads mount beside it (`shared_reads_router`);
+  `src/outbound/artifact_shared_reads.rs` adapts the databases SQL service,
+  entity access and the notification ingress for them, and `src/server.rs`
+  runs their `artifact-shared-reads` consumer of `macro.databases` and their
+  refresher (`artifacts::inbound::database_events`) on the consumer tracker.
+  See `docs/architecture/artifacts.md` and `crates/artifacts/AGENTS.md`.
 - `src/api.rs`: route module list — `documents`, `items`, `entity`,
   `folders_query`, `graphql_soup`, `threads`, `annotations`, `history`,
   `pins`, `recents`, `notification`, `instructions`, `internal`.

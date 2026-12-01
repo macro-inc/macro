@@ -4833,6 +4833,190 @@ export const claudeSignOut = async (
 };
 
 /**
+ * @summary List the apps the routine declares that its owner has connected. Only the
+routine's own code step, while it runs or in a dry run, may ask.
+ */
+export type listRoutineConnectedAppsResponse200 = {
+  data: ConnectedApp[];
+  status: 200;
+};
+
+export type listRoutineConnectedAppsResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type listRoutineConnectedAppsResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type listRoutineConnectedAppsResponseSuccess =
+  listRoutineConnectedAppsResponse200 & {
+    headers: Headers;
+  };
+export type listRoutineConnectedAppsResponseError = (
+  | listRoutineConnectedAppsResponse403
+  | listRoutineConnectedAppsResponse404
+) & {
+  headers: Headers;
+};
+
+export type listRoutineConnectedAppsResponse =
+  | listRoutineConnectedAppsResponseSuccess
+  | listRoutineConnectedAppsResponseError;
+
+export const getListRoutineConnectedAppsUrl = (routineId: string) => {
+  return `/routines/${routineId}/connected-apps`;
+};
+
+export const listRoutineConnectedApps = async (
+  routineId: string,
+  options?: RequestInit
+): Promise<listRoutineConnectedAppsResponse> => {
+  const res = await fetch(getListRoutineConnectedAppsUrl(routineId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listRoutineConnectedAppsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listRoutineConnectedAppsResponse;
+};
+
+/**
+ * @summary Call one tool of one of the routine's apps, in its owner's account.
+ */
+export type callRoutineAppToolResponse200 = {
+  data: ConnectedToolResult;
+  status: 200;
+};
+
+export type callRoutineAppToolResponse400 = {
+  data: void;
+  status: 400;
+};
+
+export type callRoutineAppToolResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type callRoutineAppToolResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type callRoutineAppToolResponseSuccess =
+  callRoutineAppToolResponse200 & {
+    headers: Headers;
+  };
+export type callRoutineAppToolResponseError = (
+  | callRoutineAppToolResponse400
+  | callRoutineAppToolResponse403
+  | callRoutineAppToolResponse404
+) & {
+  headers: Headers;
+};
+
+export type callRoutineAppToolResponse =
+  | callRoutineAppToolResponseSuccess
+  | callRoutineAppToolResponseError;
+
+export const getCallRoutineAppToolUrl = (routineId: string, key: string) => {
+  return `/routines/${routineId}/connected-apps/${key}/calls`;
+};
+
+export const callRoutineAppTool = async (
+  routineId: string,
+  key: string,
+  callConnectedTool: CallConnectedTool,
+  options?: RequestInit
+): Promise<callRoutineAppToolResponse> => {
+  const res = await fetch(getCallRoutineAppToolUrl(routineId, key), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(callConnectedTool),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: callRoutineAppToolResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as callRoutineAppToolResponse;
+};
+
+/**
+ * @summary List the tools one of the routine's apps serves.
+ */
+export type listRoutineAppToolsResponse200 = {
+  data: ConnectedTool[];
+  status: 200;
+};
+
+export type listRoutineAppToolsResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type listRoutineAppToolsResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type listRoutineAppToolsResponseSuccess =
+  listRoutineAppToolsResponse200 & {
+    headers: Headers;
+  };
+export type listRoutineAppToolsResponseError = (
+  | listRoutineAppToolsResponse403
+  | listRoutineAppToolsResponse404
+) & {
+  headers: Headers;
+};
+
+export type listRoutineAppToolsResponse =
+  | listRoutineAppToolsResponseSuccess
+  | listRoutineAppToolsResponseError;
+
+export const getListRoutineAppToolsUrl = (routineId: string, key: string) => {
+  return `/routines/${routineId}/connected-apps/${key}/tools`;
+};
+
+export const listRoutineAppTools = async (
+  routineId: string,
+  key: string,
+  options?: RequestInit
+): Promise<listRoutineAppToolsResponse> => {
+  const res = await fetch(getListRoutineAppToolsUrl(routineId, key), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listRoutineAppToolsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listRoutineAppToolsResponse;
+};
+
+/**
  * @summary Classify a draft for the authenticated user.
  */
 export type classifyResponse200 = {

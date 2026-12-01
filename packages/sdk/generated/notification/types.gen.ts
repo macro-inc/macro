@@ -206,6 +206,22 @@ export type ApiUserNotification = Entity & {
 };
 
 /**
+ * An editor of the recipient's artifact, or an agent, added or changed
+ * shared reads that wait for the recipient, its owner, to approve them.
+ * Nothing is shared until they do.
+ */
+export type ArtifactSharedReadWaitingMetadata = {
+    /**
+     * The artifact's name.
+     */
+    artifactName: string;
+    /**
+     * The names of the reads that wait.
+     */
+    reads: Array<string>;
+};
+
+/**
  * Request body for bulk-fetching notifications by event item IDs.
  */
 export type BulkGetByEventItemIdsRequest = {
@@ -1553,6 +1569,13 @@ export type NotifEvent = {
      */
     content: RuntimeAccessRemovedMetadata;
     tag: 'runtime_access_removed';
+} | {
+    /**
+     * Someone else added or changed shared reads on the user's artifact,
+     * which wait for the user to approve them.
+     */
+    content: ArtifactSharedReadWaitingMetadata;
+    tag: 'artifact_shared_read_waiting';
 };
 
 /**

@@ -13,23 +13,23 @@ pub use metadata::{
     AgentProvider, AgentSessionMentionedMetadata, AgentSessionNotificationRef,
     AgentSessionOriginParent, AgentSessionSettledMetadata, AgentSessionWaitingForInputMetadata,
     AgentSignInExpiryMetadata, AgentSignInExpiryStage, AiResponseMetadata,
-    CalendarEventJoinRequestMetadata, CalendarEventReminderMetadata, CallStartedMetadata,
-    ChannelAccessRequestedMetadata, ChannelInviteMetadata, ChannelMentionMetadata,
-    ChannelMessageReactionMetadata, ChannelMessageSendMetadata, ChannelReplyMetadata, ChannelType,
-    ColleagueJoinedMacro, CommentedOnDocumentMetadata, CommonChannelMetadata, ComputerSetupAgent,
-    ComputerSetupMetadata, ComputerSetupOutcome, CrmDiscussionMetadata, CrmDiscussionReason,
-    CrmEmailSharingChangeReason, CrmEmailSharingChangedMetadata, DocumentMentionMetadata,
-    EntityAccessGrantedMetadata, EntityAccessRequestedMetadata, ExternalChatMessageMetadata,
-    GithubPrCheckRun, GithubPrCheckRunState, GithubPrComment, GithubPrCommentKind,
-    GithubPrEventAction, GithubPrEventStatus, GithubPrMention, GithubPrMentionLocation,
-    GithubPrNotificationCommon, GithubPrReview, GithubPrReviewState, GithubPrStatusChanged,
-    GithubReviewRequested, InboxReauthRequiredMetadata, InitiativeDiscussionMetadata,
-    InitiativeDiscussionReason, InviteToTeamMetadata, InviteePlan, ItemSharedMetadata,
-    MentionedInDocumentCommentMetadata, NewEmailMetadata, NotificationDocumentSubType,
-    NotificationTitle, PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata,
-    ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel,
-    RoutineRunFinishedMetadata, RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent,
-    TaskAssignedMetadata,
+    ArtifactSharedReadWaitingMetadata, CalendarEventJoinRequestMetadata,
+    CalendarEventReminderMetadata, CallStartedMetadata, ChannelAccessRequestedMetadata,
+    ChannelInviteMetadata, ChannelMentionMetadata, ChannelMessageReactionMetadata,
+    ChannelMessageSendMetadata, ChannelReplyMetadata, ChannelType, ColleagueJoinedMacro,
+    CommentedOnDocumentMetadata, CommonChannelMetadata, ComputerSetupAgent, ComputerSetupMetadata,
+    ComputerSetupOutcome, CrmDiscussionMetadata, CrmDiscussionReason, CrmEmailSharingChangeReason,
+    CrmEmailSharingChangedMetadata, DocumentMentionMetadata, EntityAccessGrantedMetadata,
+    EntityAccessRequestedMetadata, ExternalChatMessageMetadata, GithubPrCheckRun,
+    GithubPrCheckRunState, GithubPrComment, GithubPrCommentKind, GithubPrEventAction,
+    GithubPrEventStatus, GithubPrMention, GithubPrMentionLocation, GithubPrNotificationCommon,
+    GithubPrReview, GithubPrReviewState, GithubPrStatusChanged, GithubReviewRequested,
+    InboxReauthRequiredMetadata, InitiativeDiscussionMetadata, InitiativeDiscussionReason,
+    InviteToTeamMetadata, InviteePlan, ItemSharedMetadata, MentionedInDocumentCommentMetadata,
+    NewEmailMetadata, NotificationDocumentSubType, NotificationTitle,
+    PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata, ReminderMetadata,
+    RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel, RoutineRunFinishedMetadata,
+    RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
 };
 pub use unsubscribe::UserUnsubscribe;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -315,6 +315,9 @@ define_notif_event!(
         /// A runtime's owner removed the user's access to it, and agents of
         /// theirs living there stopped.
         RuntimeAccessRemoved(RuntimeAccessRemovedMetadata),
+        /// Someone else added or changed shared reads on the user's artifact,
+        /// which wait for the user to approve them.
+        ArtifactSharedReadWaiting(ArtifactSharedReadWaitingMetadata),
     }
 );
 
@@ -392,6 +395,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::ComputerSetup(m) => m.format_title(sender_id),
             NotifEvent::Ping(m) => m.format_title(sender_id),
             NotifEvent::RuntimeAccessRemoved(m) => m.format_title(sender_id),
+            NotifEvent::ArtifactSharedReadWaiting(m) => m.format_title(sender_id),
             NotifEvent::AgentSessionWaitingForInput(m) => m.format_title(sender_id),
             NotifEvent::AgentSessionMentioned(m) => m.format_title(sender_id),
         }
@@ -468,6 +472,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::ComputerSetup(m) => m.format_body(sender_id),
             NotifEvent::Ping(m) => m.format_body(sender_id),
             NotifEvent::RuntimeAccessRemoved(m) => m.format_body(sender_id),
+            NotifEvent::ArtifactSharedReadWaiting(m) => m.format_body(sender_id),
             NotifEvent::AgentSessionWaitingForInput(m) => m.format_body(sender_id),
             NotifEvent::AgentSessionMentioned(m) => m.format_body(sender_id),
         }
