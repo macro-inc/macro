@@ -216,7 +216,9 @@ const report = async (
   taskId: string,
   kind: Report['kind'],
   text: string,
-  outcome?: 'done' | 'failed'
+  outcome?: 'done' | 'failed',
+  /** Posted even inside the ten minutes since the last update: a line said by code around a long step. */
+  always = false
 ): Promise<{ readonly delivery: Delivery['status'] }> => {
   const line = text.trim();
   if (line === '') throw new Error('text: empty');
@@ -248,7 +250,7 @@ const report = async (
                 Temporal.Instant.from(since)
               ) > 0
           );
-    decided.post = shouldPost(kind, line, earlier, clock.now());
+    decided.post = always || shouldPost(kind, line, earlier, clock.now());
     return reported(
       digest,
       {
@@ -309,6 +311,34 @@ export const finishTask = (
   }
 ): Promise<{ readonly delivery: Delivery['status'] }> =>
   report(context, taskId, 'final', text, outcome);
+
+/**
+ * Tells whoever waits on the task under way a line from a function it called,
+ * not from the run's own words: a long step (a CAPTCHA solve) says when it
+ * starts and how it went, so the wait is never silent. It is a milestone that
+ * is always posted: the ten-minute rule is for the run's own updates. One
+ * task runs at a time, so the one running is the caller's; with none (a
+ * shell), there is nobody to tell and `delivery` is "none".
+ */
+export const tellRunningTask = async (
+  context: Pick<LaterContext, 'jobs' | 'post' | 'clock'>,
+  text: string
+): Promise<{ readonly delivery: Delivery['status'] }> => {
+  const { digests } = await context.jobs.list();
+  // A run cut off by a restart may still be on record as running until the
+  // new boot settles it: the latest to start is the one under way.
+  const running = digests
+    .filter((digest) => digest.status === 'running')
+    .sort((a, b) =>
+      Temporal.Instant.compare(
+        Temporal.Instant.from(a.run?.startedAt ?? a.queuedAt),
+        Temporal.Instant.from(b.run?.startedAt ?? b.queuedAt)
+      )
+    )
+    .at(-1);
+  if (running === undefined) return { delivery: 'none' };
+  return report(context, running.id, 'milestone', text, undefined, true);
+};
 
 /**
  * Resumes a blocked task you name with a person's answer. Use it when more

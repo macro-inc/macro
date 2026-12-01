@@ -28,6 +28,7 @@ import {
   reportProgress,
   request,
   resumeJob,
+  tellRunningTask,
 } from '../index.ts';
 
 const start = '2026-01-05T10:00:00Z';
@@ -270,6 +271,46 @@ test('a blocker is always posted, a milestone at most every ten minutes, and the
   ]);
   // A blocker followed by a final word is past.
   expect(digest.blocker).toBeUndefined();
+});
+
+test('a line said for the running task is posted even right after a milestone; with no task running nobody is told', async () => {
+  const context = area();
+  expect(await tellRunningTask(context, 'Working on it.')).toEqual({
+    delivery: 'none',
+  });
+  await context.work.start({
+    task: 't',
+    label: 'l',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (now) =>
+    now === undefined ? undefined : claim(now, 'boot-2', context.clock.now())
+  );
+  expect(
+    await reportProgress(context, {
+      taskId: 'j1',
+      kind: 'milestone',
+      text: 'opened the page',
+    })
+  ).toEqual({ delivery: 'posted' });
+  context.clock.advance(60_000);
+  expect(
+    await tellRunningTask(
+      context,
+      'Working through a human check on shop.example; this takes a few minutes.'
+    )
+  ).toEqual({ delivery: 'posted' });
+  expect(
+    context.posted.map(({ channelId, text }) => [channelId, text])
+  ).toEqual([
+    ['dm1', 'On it.'],
+    ['dm1', 'opened the page'],
+    [
+      'dm1',
+      'Working through a human check on shop.example; this takes a few minutes.',
+    ],
+  ]);
 });
 
 test('a report to a job that does not exist is refused', async () => {
