@@ -1549,13 +1549,17 @@ pub async fn run() -> anyhow::Result<()> {
             }
         });
     }
-    // Every /brain/* route authenticates through this one, held while a
-    // person drives the agent's computer.
-    let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
+    // Every /brain/* route authenticates agents' keys through this one. A
+    // take-over pauses only the agent's computer use (its runtime refuses
+    // desktop and browser steps meanwhile), so only the routes that drive
+    // the computer, CAPTCHA solving and its model, are held while a person
+    // drives: replies, calls (speech) and everything else keep running.
+    let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> = Arc::new(
+        anthropic_gateway::brain::PgBrainAuthenticator::new(pool.clone()),
+    );
+    let computer_brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
         Arc::new(anthropic_gateway::brain::HeldBrains::new(
-            Arc::new(anthropic_gateway::brain::PgBrainAuthenticator::new(
-                pool.clone(),
-            )),
+            Arc::clone(&brains),
             Arc::clone(&screens),
             service_shutdown.clone(),
         ));
@@ -1583,7 +1587,7 @@ pub async fn run() -> anyhow::Result<()> {
         speech_gateway::DEEPGRAM_MODELS_URL,
     )?);
     let brain_access = anthropic_gateway::brain::BrainAccess {
-        brains: brains.clone(),
+        brains: computer_brains,
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
     };

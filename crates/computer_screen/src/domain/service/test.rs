@@ -57,8 +57,11 @@ impl DriverSignal for RecordedSignal {
         self.0.lock().unwrap().push("renewed".to_owned());
     }
 
-    async fn released(&self, _computer: ComputerId, _drive: DriveId) {
-        self.0.lock().unwrap().push("released".to_owned());
+    async fn released(&self, _lease: &Lease, note: Option<String>) {
+        self.0.lock().unwrap().push(match note {
+            Some(note) => format!("released {note}"),
+            None => "released".to_owned(),
+        });
     }
 
     async fn running(&self, computers: &[ComputerId]) -> Result<HashSet<ComputerId>, ThawFailed> {
@@ -451,7 +454,8 @@ async fn the_agent_waits_for_the_hand_back(pool: PgPool) {
         *signal.0.lock().unwrap(),
         vec![
             "driving macro|alice@example.com".to_owned(),
-            "released".to_owned()
+            // The hand-back's note reaches the agent's computer too.
+            "released done".to_owned()
         ]
     );
     let notices = service.claim_notices(&agent()).await.unwrap();

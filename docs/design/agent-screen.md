@@ -70,7 +70,18 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   and goes in only while that drive is still the socket's. The lease lapses two minutes
   after the driver's last input or when their access is revoked. Every take-over is an audit row, ended by hand
   back or lapse.
-- **Pausing the agent:** a take-over first freezes the agent's unit
+- **Pausing the agent's computer use:** before a take-over counts, the
+  harness writes the drive into the agent's home (`state/screen-drive.json`,
+  `state/screen-driver`). An agent whose runtime keeps the gate
+  (`state/screen-gate`) refuses its own desktop and browser steps while a
+  person drives and gets the take-over and hand-back as replayable events
+  (`computer.controlTaken`, `computer.controlReturned`); replies, calls,
+  mail and jobs keep running, and only the brain routes that drive the
+  computer (CAPTCHA solving) are held. On hand-back it is woken to look at
+  the screen again only if a step was refused. Its Bash can still reach the
+  display until a broker holds the display's X socket (a follow-up).
+- **Freezing an older agent:** an agent without the gate is frozen whole: a
+  take-over first freezes the agent's unit
   (`systemctl freeze`, through a root-owned helper on a socket in a directory
   only the harness's exec user may enter and the agent's sandbox hides), so a
   step already under way stops too, whichever account its Claude uses. When

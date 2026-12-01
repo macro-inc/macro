@@ -1,15 +1,24 @@
-//! Advisory files the harness keeps in the agent's home on its computer,
-//! written over the fleet's exec as `macro`: whether a person drives the
-//! screen (`state/screen-driver`, `human`) and the computer's harness id
-//! (`state/harness-id`). The agent can read both but they decide nothing:
-//! the hold on its brain is enforced here, and the agent is frozen while a
-//! person drives: [`GuestFiles`] asks the guest's root-owned pause helper
-//! (`nix/macro-box/files/macro-agent-pause`) to freeze its unit for a drive
-//! before the take-over starts, keeps it frozen on each renewal (the guest
-//! thaws it on its own otherwise), and thaws it for that drive after; the
-//! guest fences every request by drive, so a late thaw never undoes a newer
-//! freeze. The driver file never names the person: who drives reaches the
-//! agent by name, in its runtime notices.
+//! Files the harness keeps in the agent's home on its computer, written over
+//! the fleet's exec as `macro`: whether a person drives the screen
+//! (`state/screen-driver`, `human:<driveId>:<takenAtMs>`), the latest drive
+//! (`state/screen-drive.json`: the driver's display name, when, and on
+//! hand-back the note) and the computer's harness id (`state/harness-id`).
+//!
+//! A take-over pauses only the agent's computer use. Before it counts,
+//! [`GuestFiles`] writes the two drive files on its path; an agent whose
+//! runtime keeps the gate (`state/screen-gate`, written by
+//! `packages/teammate/behavior/capabilities/screen`) refuses its own desktop
+//! and browser steps while a person drives, reacts to the take-over and
+//! hand-back as events, and keeps running otherwise. Its Bash can still
+//! reach the display past that gate until the display is reached only
+//! through a broker (a follow-up).
+//!
+//! An agent without the gate (an older runtime) is frozen whole, as before:
+//! the guest's root-owned pause helper (`nix/macro-box/files/macro-agent-pause`)
+//! freezes its unit for a drive before the take-over starts, keeps it frozen
+//! on each renewal (the guest thaws it on its own otherwise), and thaws it
+//! for that drive after; the guest fences every request by drive, so a late
+//! thaw never undoes a newer freeze.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -31,9 +40,7 @@ use super::tunnel::{GuestExec, ScreenWaker, TunnelError};
 
 /// The agent's state directory, under its home.
 const STATE_DIRECTORY: &str = "agent/state";
-/// Says a person drives, while one does.
-const SCREEN_DRIVER_FILE: &str = "screen-driver";
-/// What the driver file says.
+/// What the driver file (`screen-driver`) starts with.
 const DRIVER_CONTENTS: &str = "human";
 /// The computer's harness id.
 const HARNESS_ID_FILE: &str = "harness-id";
@@ -47,12 +54,26 @@ const CONCURRENT_WRITES: usize = 8;
 /// that. A guest without the agent's state directory (a computer that is
 /// not an agent's) is left alone.
 const WRITE_SCRIPT: &str = r#"dir=$(dirname "$1"); [ -d "$dir" ] || exit 0; [ "$(cat "$1" 2>/dev/null)" = "$2" ] && exit 0; printf '%s\n' "$2" > "$1.tmp" && mv -f "$1.tmp" "$1""#;
-const REMOVE_SCRIPT: &str = r#"rm -f "$1""#;
+/// Tell the agent in `$1` (its state directory) that a person drives: the
+/// record `$3` (`screen-drive.json`), then the advisory `$2`
+/// (`screen-driver`), each atomically. Says `gated` when the agent's
+/// runtime keeps the gate (`screen-gate`), `told` when it doesn't, and
+/// `absent` for a guest without the directory (not an agent's computer).
+const TELL_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || { echo absent; exit 0; }; printf '%s
+' "$3" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json" && printf '%s
+' "$2" > "$dir/screen-driver.tmp" && mv -f "$dir/screen-driver.tmp" "$dir/screen-driver" || exit 1; if [ -s "$dir/screen-gate" ]; then echo gated; else echo told; fi"#;
+/// Tell the agent in `$1` the drive ended: its record `$2` (with the
+/// hand-back), then remove the advisory.
+const RELEASE_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || exit 0; printf '%s
+' "$2" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json"; rm -f "$dir/screen-driver""#;
 /// Ask the pause helper to `$1` (freeze, keep or thaw) the agent for drive
 /// `$2`. A computer with no helper can't freeze anything: a freeze fails on
 /// an agent's computer (an image from before the helper) and is idle on any
 /// other, and a keep or thaw there has nothing to do.
-const PAUSE_SCRIPT: &str = r#"sock=/run/macro-agent-pause/sock; if [ -S "$sock" ]; then printf '%s %s\n' "$1" "$2" | socat -t 25 - "UNIX-CONNECT:$sock"; elif [ "$1" = freeze ] && [ -d "$3" ]; then echo failed; else echo idle; fi"#;
+///
+/// An agent that keeps the gate (`screen-gate` in `$3`) was never frozen,
+/// so a keep for it has nothing to do.
+const PAUSE_SCRIPT: &str = r#"sock=/run/macro-agent-pause/sock; if [ "$1" = keep ] && [ -s "$3/screen-gate" ]; then echo idle; exit 0; fi; if [ -S "$sock" ]; then printf '%s %s\n' "$1" "$2" | socat -t 25 - "UNIX-CONNECT:$sock"; elif [ "$1" = freeze ] && [ -d "$3" ]; then echo failed; else echo idle; fi"#;
 /// How long a freeze or thaw may take: systemd freezes a cgroup within a
 /// few seconds.
 const PAUSE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -74,11 +95,91 @@ fn path(file: &str) -> String {
     format!("{}/{STATE_DIRECTORY}/{file}", GUEST_USER.home)
 }
 
-/// One change to a computer's driver file.
-#[derive(Debug, Clone, Copy)]
+/// One change to a computer's driver files.
+#[derive(Debug, Clone)]
 enum DriverChange {
-    Driving(ComputerId),
-    Released(ComputerId),
+    /// A person drives: the advisory and the record to write.
+    Driving {
+        computer: ComputerId,
+        advisory: String,
+        record: String,
+    },
+    /// The drive ended: the record with its hand-back.
+    Released {
+        computer: ComputerId,
+        record: String,
+    },
+}
+
+impl DriverChange {
+    fn computer(&self) -> ComputerId {
+        match self {
+            Self::Driving { computer, .. } | Self::Released { computer, .. } => *computer,
+        }
+    }
+}
+
+/// The latest drive, as the agent reads it in `screen-drive.json`
+/// (`packages/teammate/behavior/capabilities/screen/control.ts`). The
+/// driver's display name only, never their id: the take-over notice names
+/// them to the agent already.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DriveRecord<'a> {
+    drive_id: &'a str,
+    driver: RecordDriver<'a>,
+    taken_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    returned_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<&'a str>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct RecordDriver<'a> {
+    name: Option<&'a str>,
+}
+
+/// `lease`'s drive as the agent reads it; with `returned` once it ended.
+fn drive_record(
+    lease: &Lease,
+    returned: Option<(chrono::DateTime<chrono::Utc>, Option<&str>)>,
+) -> String {
+    let drive = lease.drive_id();
+    let record = DriveRecord {
+        drive_id: drive.as_str(),
+        driver: RecordDriver {
+            name: lease.driver.name.as_deref(),
+        },
+        taken_at: lease
+            .started_at
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        returned_at: returned.map(|(at, _)| at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
+        note: returned.and_then(|(_, note)| note),
+    };
+    serde_json::to_string(&record).unwrap_or_default()
+}
+
+/// The advisory for `lease`'s drive: `human:<driveId>:<takenAtMs>`.
+fn advisory(lease: &Lease) -> String {
+    format!(
+        "{DRIVER_CONTENTS}:{}:{}",
+        lease.drive_id().as_str(),
+        lease.started_at.timestamp_millis()
+    )
+}
+
+/// What telling the agent of a take-over found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Told {
+    /// Its runtime keeps the gate: it pauses its own computer use.
+    Gated,
+    /// Told, but its runtime doesn't keep the gate: it must be frozen.
+    Ungated,
+    /// Not an agent's computer.
+    Absent,
+    /// It couldn't be told (a failed or slow exec).
+    Failed,
 }
 
 /// The driver file, kept by one tracked worker off the request path (a
@@ -172,9 +273,7 @@ impl GuestFiles {
         let Some(changes) = &self.changes else {
             return;
         };
-        let computer = match change {
-            DriverChange::Driving(computer) | DriverChange::Released(computer) => computer,
-        };
+        let computer = change.computer();
         changes
             .latest
             .lock()
@@ -186,32 +285,86 @@ impl GuestFiles {
 
 /// One write, in its own span.
 async fn write_change(exec: &dyn GuestExec, change: DriverChange) {
+    let state = path("");
+    let state = state.trim_end_matches('/');
     match change {
-        DriverChange::Driving(computer) => {
+        DriverChange::Driving {
+            computer,
+            advisory,
+            record,
+        } => {
             let span = tracing::info_span!("computer.screen.driver_file", computer.id = %computer, screen.driver_file = "write");
             run(
                 exec,
                 computer,
-                &[
-                    WRITE_SCRIPT,
-                    path(SCREEN_DRIVER_FILE).as_str(),
-                    DRIVER_CONTENTS,
-                ],
+                &[TELL_SCRIPT, state, advisory.as_str(), record.as_str()],
             )
             .instrument(span)
             .await;
         }
-        DriverChange::Released(computer) => {
+        DriverChange::Released { computer, record } => {
             let span = tracing::info_span!("computer.screen.driver_file", computer.id = %computer, screen.driver_file = "remove");
-            run(
-                exec,
-                computer,
-                &[REMOVE_SCRIPT, path(SCREEN_DRIVER_FILE).as_str()],
-            )
-            .instrument(span)
-            .await;
+            run(exec, computer, &[RELEASE_SCRIPT, state, record.as_str()])
+                .instrument(span)
+                .await;
         }
     }
+}
+
+/// Tell `lease`'s agent a person drives, on the take-over's path: the files
+/// are in place before the drive counts.
+async fn tell(exec: &dyn GuestExec, lease: &Lease) -> Told {
+    let state = path("");
+    let advisory = advisory(lease);
+    let record = drive_record(lease, None);
+    let argv = [
+        "sh",
+        "-c",
+        TELL_SCRIPT,
+        "sh",
+        state.trim_end_matches('/'),
+        advisory.as_str(),
+        record.as_str(),
+    ];
+    let told = tokio::time::timeout(WRITE_TIMEOUT, async {
+        let mut process = exec
+            .exec(lease.computer_id, &argv)
+            .await
+            .map_err(|error| error.to_string())?;
+        drop(process.stdin);
+        let mut answer = String::new();
+        (&mut process.stdout)
+            .take(MAX_ANSWER_BYTES)
+            .read_to_string(&mut answer)
+            .await
+            .map_err(|error| error.to_string())?;
+        drop(process.stdout);
+        let code = process.exit.await?;
+        Ok::<_, String>((code, answer))
+    })
+    .await;
+    let told = match told {
+        Ok(Ok((0, answer))) => match answer.trim() {
+            "gated" => Told::Gated,
+            "told" => Told::Ungated,
+            "absent" => Told::Absent,
+            _ => Told::Failed,
+        },
+        Ok(Ok((code, _))) => {
+            tracing::warn!(code, "telling the agent of a take-over failed");
+            Told::Failed
+        }
+        Ok(Err(error)) => {
+            tracing::warn!(error = %error, "telling the agent of a take-over failed");
+            Told::Failed
+        }
+        Err(_) => {
+            tracing::warn!("telling the agent of a take-over timed out");
+            Told::Failed
+        }
+    };
+    tracing::Span::current().record("screen.told", tracing::field::debug(told));
+    told
 }
 
 /// Record the computer's harness id for the agent, if it changed.
@@ -393,13 +546,26 @@ impl DriverSignal for GuestFiles {
         let Some(guest) = &self.guest else {
             return Ok(());
         };
+        let span = tracing::info_span!("computer.screen.tell", computer.id = %computer, screen.told = tracing::field::Empty);
+        let told = tell(guest.exec.as_ref(), lease).instrument(span).await;
+        // An agent that keeps the gate pauses only its own computer use; any
+        // other is frozen whole, as before.
+        if told == Told::Gated {
+            return Ok(());
+        }
         let span = tracing::info_span!("computer.screen.freeze", computer.id = %computer, screen.pause = tracing::field::Empty);
         match ask_pause(guest.exec.as_ref(), computer, "freeze", &lease.drive_id())
             .instrument(span)
             .await
         {
             PauseAnswer::Frozen | PauseAnswer::Idle => {
-                self.queue(DriverChange::Driving(computer));
+                if told == Told::Failed {
+                    self.queue(DriverChange::Driving {
+                        computer,
+                        advisory: advisory(lease),
+                        record: drive_record(lease, None),
+                    });
+                }
                 Ok(())
             }
             PauseAnswer::Running
@@ -426,10 +592,15 @@ impl DriverSignal for GuestFiles {
         );
     }
 
-    async fn released(&self, computer: ComputerId, drive: DriveId) {
+    async fn released(&self, lease: &Lease, note: Option<String>) {
         let Some(guest) = self.guest.clone() else {
             return;
         };
+        let (computer, drive) = (lease.computer_id, lease.drive_id());
+        self.queue(DriverChange::Released {
+            computer,
+            record: drive_record(lease, Some((chrono::Utc::now(), note.as_deref()))),
+        });
         // Tried a few times here; `ScreenService::reap` retries until the
         // guest answers, and the guest's own timer thaws it regardless.
         self.tasks.spawn(
@@ -452,7 +623,6 @@ impl DriverSignal for GuestFiles {
             }
             .in_current_span(),
         );
-        self.queue(DriverChange::Released(computer));
     }
 
     async fn running(

@@ -17,6 +17,10 @@ const COMPUTER: ComputerId = ComputerId::new_from_uuid(uuid::Uuid::from_u128(0xC
 struct FakeHelper {
     answers: Mutex<HashMap<&'static str, &'static str>>,
     asked: Mutex<Vec<String>>,
+    /// What telling the agent answers (`TELL_SCRIPT`): empty fails.
+    tell: Mutex<&'static str>,
+    /// Each tell's advisory and record.
+    told: Mutex<Vec<(String, String)>>,
 }
 
 impl FakeHelper {
@@ -30,7 +34,15 @@ impl FakeHelper {
                 ("thaw", "running"),
             ])),
             asked: Mutex::new(Vec::new()),
+            tell: Mutex::new(""),
+            told: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Telling the agent of a take-over answers `answer`.
+    fn telling(self, answer: &'static str) -> Self {
+        *self.tell.lock().unwrap() = answer;
+        self
     }
 
     fn answer(&self, verb: &'static str, answer: &'static str) {
@@ -59,6 +71,12 @@ impl GuestExec for FakeHelper {
                     .get(verb)
                     .copied()
                     .unwrap_or("refused")
+            } else if argv.get(2) == Some(&TELL_SCRIPT) {
+                self.told.lock().unwrap().push((
+                    argv.get(5).copied().unwrap_or_default().to_owned(),
+                    argv.get(6).copied().unwrap_or_default().to_owned(),
+                ));
+                *self.tell.lock().unwrap()
             } else {
                 ""
             };
@@ -168,6 +186,55 @@ async fn a_take_over_freezes_the_agent_for_its_drive() {
 }
 
 #[tokio::test]
+async fn an_agent_that_keeps_the_gate_is_told_before_the_take_over_counts_and_never_frozen() {
+    let helper = Arc::new(FakeHelper::answering("frozen").telling("gated"));
+    let tasks = TaskTracker::new();
+    let mut lease = lease();
+    lease.driver.name = Some("Alex Rivera".to_owned());
+
+    let (files, _) = files(&helper, &running(), &tasks);
+
+    assert_eq!(files.driving(&lease).await, Ok(()));
+    assert!(helper.asked().is_empty(), "nothing was frozen");
+    let told = helper.told.lock().unwrap().clone();
+    let drive = lease.drive_id();
+    assert_eq!(
+        told,
+        [(
+            format!(
+                "human:{}:{}",
+                drive.as_str(),
+                lease.started_at.timestamp_millis()
+            ),
+            format!(
+                r#"{{"driveId":"{}","driver":{{"name":"Alex Rivera"}},"takenAt":"{}"}}"#,
+                drive.as_str(),
+                lease
+                    .started_at
+                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+            ),
+        )]
+    );
+}
+
+#[tokio::test]
+async fn an_agent_without_the_gate_is_told_and_frozen_as_before() {
+    for tell in ["told", ""] {
+        let helper = Arc::new(FakeHelper::answering("frozen").telling(tell));
+        let tasks = TaskTracker::new();
+        let lease = lease();
+        let (files, _) = files(&helper, &running(), &tasks);
+
+        assert_eq!(files.driving(&lease).await, Ok(()), "{tell:?}");
+        assert_eq!(
+            helper.asked(),
+            [format!("freeze {}", lease.drive_id().as_str())],
+            "{tell:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_agent_that_cannot_be_frozen_refuses_the_take_over() {
     for answer in ["failed", "running", "superseded", "something else"] {
         let helper = Arc::new(FakeHelper::answering(answer));
@@ -220,7 +287,7 @@ async fn a_hand_back_thaws_the_agent_for_its_drive() {
     let lease = lease();
     files.driving(&lease).await.unwrap();
 
-    files.released(COMPUTER, lease.drive_id()).await;
+    files.released(&lease, None).await;
     settle(&tasks, &shutdown).await;
 
     let drive = lease.drive_id();
@@ -253,7 +320,7 @@ async fn a_hand_back_on_a_sleeping_computer_is_never_execd_into() {
     let power = Arc::new(Power(Mutex::new(ComputerPower::NotRunning)));
     let (files, shutdown) = files(&helper, &power, &tasks);
 
-    files.released(COMPUTER, lease().drive_id()).await;
+    files.released(&lease(), None).await;
     settle(&tasks, &shutdown).await;
 
     assert!(helper.asked().is_empty());
@@ -311,6 +378,61 @@ async fn a_keep_that_finds_the_agent_frozen_reports_nothing() {
     settle(&tasks, &shutdown).await;
 
     assert!(unfrozen.try_recv().is_err());
+}
+
+/// The drive files as the agent's computer gets them: the record, then the
+/// advisory, whether its runtime keeps the gate, and on hand-back the record
+/// with the note and no advisory. A computer that isn't an agent's is left
+/// alone.
+#[tokio::test]
+async fn the_drive_files_land_where_the_agent_reads_them() {
+    let state = std::env::temp_dir().join(format!("drive-test-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&state).unwrap();
+    let tell = |state: &std::path::Path| {
+        std::process::Command::new("sh")
+            .args(["-c", TELL_SCRIPT, "sh"])
+            .arg(state)
+            .args(["human:d1:1", r#"{"driveId":"d1"}"#])
+            .output()
+            .unwrap()
+    };
+    let read = |file: &str| std::fs::read_to_string(state.join(file)).unwrap();
+
+    assert_eq!(String::from_utf8_lossy(&tell(&state).stdout).trim(), "told");
+    assert_eq!(read("screen-driver"), "human:d1:1\n");
+    assert_eq!(read("screen-drive.json"), "{\"driveId\":\"d1\"}\n");
+
+    std::fs::write(state.join("screen-gate"), "1\n").unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&tell(&state).stdout).trim(),
+        "gated"
+    );
+    // A gated agent was never frozen: a keep for it asks no helper.
+    let kept = std::process::Command::new("sh")
+        .args(["-c", PAUSE_SCRIPT, "sh", "keep", "d1"])
+        .arg(&state)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&kept.stdout).trim(), "idle");
+
+    let released = std::process::Command::new("sh")
+        .args(["-c", RELEASE_SCRIPT, "sh"])
+        .arg(&state)
+        .arg(r#"{"driveId":"d1","note":"done"}"#)
+        .status()
+        .unwrap();
+    assert!(released.success());
+    assert!(!state.join("screen-driver").exists());
+    assert_eq!(
+        read("screen-drive.json"),
+        "{\"driveId\":\"d1\",\"note\":\"done\"}\n"
+    );
+
+    assert_eq!(
+        String::from_utf8_lossy(&tell(&state.join("absent")).stdout).trim(),
+        "absent"
+    );
+    std::fs::remove_dir_all(&state).unwrap();
 }
 
 /// A computer whose image has no helper can't freeze an agent, and has

@@ -98,13 +98,14 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   agent's own account; a deleted creator falls back to the team owner; no
   provider, no one to follow or a failed load refuses with
   403). Agent git and agent MCP keys share the same check.
-  While a person drives the agent's computer, `HeldBrains` (around the one
-  `BrainAuthenticator` every `/brain/*` route shares) holds each request until
-  the hand-back, woken by `computer_screen`'s lease notifications, for at most
-  5 minutes (at once on shutdown), then answers 503 `overloaded_error` with
-  `Retry-After: 10`. The agent is also frozen while a person drives (see
-  `guest_files.rs` below), so the hold matters only to an agent that
-  restarted mid-drive. Take-over and hand-back notices (the driver by name,
+  A take-over pauses only the agent's computer use (see `guest_files.rs`
+  below): `/brain/anthropic` and speech keep answering, so replies and calls
+  go on. While a person drives, `HeldBrains` (around the authenticator of the
+  routes that drive the computer: `/brain/captcha/*` and
+  `/brain/fireworks/*`) holds each of those requests until the hand-back,
+  woken by `computer_screen`'s lease notifications, for at most 5 minutes (at
+  once on shutdown), then answers 503 `overloaded_error` with
+  `Retry-After: 10`. Take-over and hand-back notices (the driver by name,
   never their id) go only to the agent's main loop: a
   `/brain/anthropic/v1/messages` request marked `x-macro-agent-loop: main`
   (the starter agent's `behavior/agent/claude.ts` sets it through
@@ -393,8 +394,17 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Screens count as in use for hibernation (`in_use.rs`); relief reads that
   before it suspends, with no lock against a screen opening meanwhile, so a
   screen opened in that window sees the computer go off and wakes it when
-  opened again. `guest_files.rs`
-  freezes the agent for a drive before a take-over counts (`freeze <drive>`
+  opened again. Before a take-over counts, `guest_files.rs` tells the agent
+  (`TELL_SCRIPT`): `state/screen-drive.json` (drive id, the driver's display
+  name, when; on hand-back also when and the note) then `state/screen-driver`
+  (`human:<driveId>:<takenAtMs>`). An agent whose runtime keeps the gate
+  (`state/screen-gate`, `packages/teammate/behavior/capabilities/screen`)
+  refuses its own desktop and browser steps while a person drives, gets the
+  take-over and hand-back as events, and keeps running: it is not frozen.
+  Its Bash can still reach the display past the gate until the display is
+  reached only through a broker (a follow-up). Any other agent (an older
+  runtime) is frozen for the drive before the take-over counts, as before
+  (`freeze <drive>`
   through `socat` to the guest's root-owned `/run/macro-agent-pause/sock`,
   `nix/macro-box/files/macro-agent-pause`; `frozen`/`idle` let it start,
   anything else refuses it with `agentNotPausable`), sends `keep <drive>` on
@@ -410,10 +420,11 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   a newer drive froze it). A computer that isn't running is never exec'd
   into. An agent computer whose image has no helper fails a freeze and has
   nothing to keep or thaw (`idle`). A take-over whose access check fails answers
-  `takeOverUnavailable` and keeps the socket. It
-  keeps `/home/macro/agent/state/screen-driver` (`human` while someone
-  drives; only each computer's latest change, written a few computers at a
-  time by one worker, never on a request path) and `state/harness-id`
+  `takeOverUnavailable` and keeps the socket. A gated agent's `keep` asks no
+  helper (`idle`). The hand-back's files (and a take-over's, when telling
+  failed before a freeze) are written off the request path: only each
+  computer's latest change, a few computers at a time by one worker. It also
+  keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
   every minute (lapsed leases, owed thaws).
   Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.driver_file`/

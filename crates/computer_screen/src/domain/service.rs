@@ -367,9 +367,7 @@ where
                         .await
                         .map_err(ScreenError::internal)?;
                     // Thaw whatever part of the freeze took.
-                    self.signal
-                        .released(grant.computer_id, lease.drive_id())
-                        .await;
+                    self.signal.released(lease, None).await;
                     return Err(ScreenError::AgentNotPausable);
                 }
                 span.record("screen.take_over", "taken");
@@ -410,6 +408,7 @@ where
         note: Option<String>,
         drive: Option<DriveId>,
     ) -> Result<Option<Lease>, ScreenError> {
+        let note_for_agent = note.clone();
         let released = self
             .repo
             .release(
@@ -424,7 +423,7 @@ where
             .map_err(ScreenError::internal)?;
         tracing::Span::current().record("screen.handed_back", released.is_some());
         if let Some(lease) = &released {
-            self.signal.released(computer, lease.drive_id()).await;
+            self.signal.released(lease, note_for_agent).await;
         }
         Ok(released)
     }
@@ -656,7 +655,7 @@ where
         tracing::Span::current().record("screen.ended", released.is_some());
         if let Some(released) = &released {
             tracing::warn!("the agent couldn't be kept paused, so the drive ended");
-            self.signal.released(computer, released.drive_id()).await;
+            self.signal.released(released, None).await;
         }
         Ok(())
     }
@@ -734,9 +733,7 @@ where
             .await
             .map_err(ScreenError::internal)?;
         if let Some(released) = &released {
-            self.signal
-                .released(released.computer_id, released.drive_id())
-                .await;
+            self.signal.released(released, None).await;
             return Ok(None);
         }
         let replacement = self

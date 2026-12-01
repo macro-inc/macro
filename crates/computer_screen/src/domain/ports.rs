@@ -223,22 +223,26 @@ pub trait People: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<Person>, Self::Err>> + Send;
 }
 
-/// Tells the guest who drives, through a file the agent can read. Best
-/// effort and quick: a computer that can't be reached is logged, never an
-/// error, and the caller never waits on the guest.
+/// Tells the guest who drives, through files the agent reads: its runtime
+/// refuses desktop and browser steps while a person drives and reacts to the
+/// take-over and hand-back. An agent too old to (no `screen-gate`) is
+/// frozen instead. Apart from a take-over, best effort and quick: a computer
+/// that can't be reached is logged, never an error.
 pub trait DriverSignal: Send + Sync + 'static {
-    /// A person drives `lease`'s computer now: the agent on it is frozen
-    /// for that drive before this returns, or [`AgentNotPaused`] says it
-    /// couldn't be. A computer with no agent running has nothing to freeze.
-    /// The guest thaws it on its own unless [`Self::renewed`] keeps it.
+    /// A person drives `lease`'s computer now: before this returns, the
+    /// agent on it is told (and pauses its computer use), or, if it can't
+    /// be, is frozen for that drive; [`AgentNotPaused`] says neither took. A
+    /// computer with no agent running has nothing to pause. A frozen agent
+    /// is thawed by the guest on its own unless [`Self::renewed`] keeps it.
     fn driving(&self, lease: &Lease) -> impl Future<Output = Result<(), AgentNotPaused>> + Send;
 
-    /// The drive goes on: keep the agent frozen (off the caller's path).
+    /// The drive goes on: keep a frozen agent frozen (off the caller's path).
     fn renewed(&self, lease: &Lease) -> impl Future<Output = ()> + Send;
 
-    /// `drive` ended: thaw the agent, off the caller's path. A thaw for a
-    /// drive a newer one superseded leaves the newer freeze alone.
-    fn released(&self, computer: ComputerId, drive: DriveId) -> impl Future<Output = ()> + Send;
+    /// `lease`'s drive ended, with the driver's hand-back `note` if they
+    /// left one: tell the agent and thaw it, off the caller's path. A thaw
+    /// for a drive a newer one superseded leaves the newer freeze alone.
+    fn released(&self, lease: &Lease, note: Option<String>) -> impl Future<Output = ()> + Send;
 
     /// Which of `computers` run now (a sleeping one is never exec'd into).
     fn running(
