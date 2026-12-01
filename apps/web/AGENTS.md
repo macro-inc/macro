@@ -160,7 +160,8 @@ Use `crmAccessAllowed` for navigation and create entry points, and
 `crmAccessAuthority.allowed` for record data and `CrmContext.canAccess`; pending
 or failed proofs keep entry points visible while workspace content shows its
 loading or retry state. Fields that link a task to CRM records (the task
-composer's Customer / Contact pill, a task's Companies and Contacts rows) use
+composer's Customer / Contact pill, a task's or project's Companies and
+Contacts rows and pinned title pills, set or not) use
 `useCanUseCrm` (`features/crm/can-use-crm.ts`): signed in, in a team with CRM,
 and access proven (`crmAccessAuthority.provenAllowed`), so they stay hidden
 while a first proof is pending or after it fails, and a later re-check keeps
