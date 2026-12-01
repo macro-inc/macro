@@ -305,67 +305,73 @@ where
     let mut commits = tokio::time::interval(COMMIT_INTERVAL);
     commits.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut uncommitted = false;
-    let mut lost_group = pin!(lost_group(|| Ok(consumer.inner().assignment()?.count())));
-    let mut unassigned_for = None;
-    loop {
-        let message = tokio::select! {
-            biased;
-            () = shutdown.cancelled() => break,
-            stalled_for = &mut lost_group => {
-                tracing::error!(
-                    unassigned_for_s = stalled_for.as_secs(),
-                    group = EmailFocusGroup::GROUP_NAME,
-                    "email focus consumer lost its group; stopping the worker so it restarts"
-                );
-                unassigned_for = Some(stalled_for);
-                break;
-            }
-            _ = commits.tick(), if uncommitted => {
-                uncommitted = !commit_read(&consumer);
-                continue;
-            }
-            () = classifications.next_finished() => continue,
-            result = consumer.recv(), if classifications.has_room() => match result {
-                Ok(message) => message,
-                Err(error) => {
-                    tracing::error!(error = ?error, "kafka receive error");
+    let unassigned_for = {
+        let mut lost_group = pin!(lost_group(|| Ok(consumer.inner().assignment()?.count())));
+        loop {
+            let message = tokio::select! {
+                biased;
+                () = shutdown.cancelled() => break None,
+                _ = commits.tick(), if uncommitted => {
+                    uncommitted = !commit_read(&consumer);
                     continue;
                 }
-            },
-        };
-        uncommitted = true;
-        let span = kafka_util::consumer_span(message.inner(), EmailFocusGroup::GROUP_NAME);
-        let thread_id = match message.decode_payload() {
-            Ok(FocusEvent::EmailMacroEvent(event)) => thread_to_classify(&event.event().event),
-            Err(_) => {
-                // Decode errors can echo payload text; log only that it happened.
-                tracing::warn!(parent: &span, "undecodable email event skipped");
-                None
-            }
-        };
-        if let Some(thread_id) = thread_id {
-            let published_at_ms = message.inner().timestamp().to_millis();
-            classifications.submit(
-                thread_id,
-                classification(
-                    Arc::clone(&service),
+                () = classifications.next_finished() => continue,
+                result = consumer.recv(), if classifications.has_room() => match result {
+                    Ok(message) => message,
+                    Err(error) => {
+                        tracing::error!(error = ?error, "kafka receive error");
+                        continue;
+                    }
+                },
+                // After receiving, whose poll applies an assignment librdkafka
+                // has just handed over, so a rejoin at the limit counts.
+                unassigned_for = &mut lost_group => {
+                    tracing::error!(
+                        unassigned_for_s = unassigned_for.as_secs(),
+                        group = EmailFocusGroup::GROUP_NAME,
+                        "email focus consumer lost its group; stopping the worker so it restarts"
+                    );
+                    break Some(unassigned_for);
+                }
+            };
+            uncommitted = true;
+            let span = kafka_util::consumer_span(message.inner(), EmailFocusGroup::GROUP_NAME);
+            let thread_id = match message.decode_payload() {
+                Ok(FocusEvent::EmailMacroEvent(event)) => thread_to_classify(&event.event().event),
+                Err(_) => {
+                    // Decode errors can echo payload text; log only that it happened.
+                    tracing::warn!(parent: &span, "undecodable email event skipped");
+                    None
+                }
+            };
+            if let Some(thread_id) = thread_id {
+                let published_at_ms = message.inner().timestamp().to_millis();
+                classifications.submit(
                     thread_id,
-                    published_at_ms,
-                    metrics.clone(),
-                    span,
-                ),
-            );
+                    classification(
+                        Arc::clone(&service),
+                        thread_id,
+                        published_at_ms,
+                        metrics.clone(),
+                        span,
+                    ),
+                );
+            }
         }
-    }
+    };
     if uncommitted {
         commit_read(&consumer);
     }
     classifications.shutdown().await;
-    match unassigned_for {
-        Some(unassigned_for) => Err(rootcause::report!(
-            "the email focus consumer held no partition for {} s; stopping so the worker restarts",
-            unassigned_for.as_secs()
-        )),
-        None => Ok(()),
-    }
+    let Some(unassigned_for) = unassigned_for else {
+        return Ok(());
+    };
+    // Closing a client that lost its group waits on its broker threads, which
+    // can hang on the fault that cost it the group. The worker is stopping to
+    // restart, so close it on a thread the exiting process does not wait for.
+    std::thread::spawn(move || drop(consumer));
+    Err(rootcause::report!(
+        "the email focus consumer held no partition for {} s; stopping so the worker restarts",
+        unassigned_for.as_secs()
+    ))
 }
