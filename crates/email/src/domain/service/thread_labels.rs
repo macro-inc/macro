@@ -226,10 +226,12 @@ where
     }
 
     /// Trash and Restore for a Gmail thread. Gmail takes mail out of the inbox
-    /// as it gains TRASH, so taking TRASH away alone would leave restored mail
-    /// archived; Restore puts received mail back in the inbox first, as Not
-    /// spam does, and the user's own sent mail only leaves Trash. The number
-    /// of messages the TRASH write covers.
+    /// as it gains TRASH, so Trash files the thread under Trash and then takes
+    /// it out of the inbox, as Report spam does, which keeps Macro's copy in
+    /// step before Gmail's sync arrives; Restore puts received mail back in
+    /// the inbox before TRASH comes off, as Not spam does, and the user's own
+    /// sent mail only leaves Trash. Taking TRASH away alone would leave
+    /// restored mail archived. The number of messages the TRASH write covers.
     #[tracing::instrument(err, skip_all, fields(link_id = %link.id, %thread_id, trashed = trashed))]
     async fn set_gmail_thread_trash(
         &self,
@@ -241,21 +243,33 @@ where
         let trash = self
             .link_label_by_provider_id(link.id, system_labels::TRASH)
             .await?;
-        if !trashed {
-            let messages = self
-                .email_repo
-                .mailbox_action_messages(link.id, thread_id)
-                .await
-                .map_err(|e| EmailErr::RepoErr(anyhow::Error::from(e)))?;
-            if messages.iter().any(|message| {
-                message.is_present && message.in_trash && !message.is_draft && !message.is_sent
-            }) {
-                self.set_thread_inbox(link, thread_id, actor.clone(), true)
-                    .await?;
+        let messages = self
+            .email_repo
+            .mailbox_action_messages(link.id, thread_id)
+            .await
+            .map_err(|e| EmailErr::RepoErr(anyhow::Error::from(e)))?;
+        let present = || messages.iter().filter(|message| message.is_present);
+        if trashed {
+            let filed = self
+                .update_thread_labels_with_actor(
+                    link,
+                    thread_id,
+                    trash.id,
+                    true,
+                    Some(actor.clone()),
+                )
+                .await?;
+            if present().any(|message| message.in_inbox) {
+                self.set_thread_inbox(link, thread_id, actor, false).await?;
             }
+            return Ok(filed.successful_ids.len());
+        }
+        if present().any(|message| message.in_trash && !message.is_draft && !message.is_sent) {
+            self.set_thread_inbox(link, thread_id, actor.clone(), true)
+                .await?;
         }
         Ok(self
-            .update_thread_labels_with_actor(link, thread_id, trash.id, trashed, Some(actor))
+            .update_thread_labels_with_actor(link, thread_id, trash.id, false, Some(actor))
             .await?
             .successful_ids
             .len())

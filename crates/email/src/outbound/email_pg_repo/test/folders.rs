@@ -610,3 +610,85 @@ async fn gmail_restore_from_trash_keeps_own_sent_mail_out_of_the_inbox(
     );
     Ok(())
 }
+
+/// Trash takes the thread out of the inbox in Macro at once, as Gmail does
+/// at Gmail, so an Undo made before Gmail's sync arrives still has an INBOX
+/// write to send and brings the thread back to the inbox, not to Archived.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts(
+            "email_dynamic_query",
+            "email_outlook_threads",
+            "email_all_mail",
+            "email_folders"
+        )
+    )
+)]
+async fn gmail_trash_and_an_early_undo_move_the_thread_out_of_and_back_to_the_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use super::thread_archive::{RecordingEnqueuer, service_with_enqueuer};
+    use crate::domain::models::mailbox_action::MailboxAction;
+
+    let enqueuer = RecordingEnqueuer::default();
+    let service = service_with_enqueuer(pool.clone(), enqueuer.clone());
+    let owner = MacroUserIdStr::parse_from_str("macro|mail@example.com")?.into_owned();
+    let link = uuid::uuid!("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    let thread = uuid::uuid!("0b000000-0000-0000-0000-000000000101");
+    let message = uuid::uuid!("0c000000-0000-0000-0000-000000000101");
+    let write = |add: &[&str], remove: &[&str]| {
+        (
+            link,
+            vec![(message, "all-mail-message-1-1".to_string())],
+            add.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
+            remove.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
+        )
+    };
+    let state = async || -> anyhow::Result<(bool, Vec<String>)> {
+        let visible = service
+            .email_repo
+            .thread_by_id(thread)
+            .await?
+            .unwrap()
+            .inbox_visible;
+        let labels = service
+            .email_repo
+            .labels_by_message_ids(&[message], Some(&owner))
+            .await?;
+        let mut labels: Vec<_> = labels[&message]
+            .iter()
+            .map(|l| l.provider_label_id.clone())
+            .collect();
+        labels.sort_unstable();
+        Ok((visible, labels))
+    };
+    service
+        .email_repo
+        .insert_message_labels_batch(&[message], "INBOX", link)
+        .await?;
+    let mut tx = pool.begin().await?;
+    super::super::thread::update_thread_metadata(&mut tx, thread, link).await?;
+    tx.commit().await?;
+
+    service
+        .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(true))
+        .await?;
+    assert_eq!(state().await?, (false, vec!["TRASH".to_string()]));
+    assert_eq!(
+        *enqueuer.0.lock().unwrap(),
+        [write(&["TRASH"], &[]), write(&[], &["INBOX"])]
+    );
+
+    enqueuer.0.lock().unwrap().clear();
+    service
+        .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(false))
+        .await?;
+    assert_eq!(state().await?, (true, vec!["INBOX".to_string()]));
+    assert_eq!(
+        *enqueuer.0.lock().unwrap(),
+        [write(&["INBOX"], &[]), write(&[], &["TRASH"])]
+    );
+    Ok(())
+}
