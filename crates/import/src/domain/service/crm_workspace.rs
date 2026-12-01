@@ -263,21 +263,27 @@ where
         .instrument(tracing::info_span!("import.crm.plan.team_copies"))
         .await?;
         plan::link_existing(&mut rows, &copies)?;
-        // Last await before staging: what was read must still come from the
-        // user's connection (the read's own check ran before the lookups).
-        if let Some(check) = staging_check {
-            check
-                .still_current()
-                .instrument(tracing::info_span!("import.crm.plan.connection_check"))
-                .await?;
+        async {
+            super::lifecycle::prepare_replace(
+                &self.repo,
+                self.creator.as_ref(),
+                user,
+                self.workspace_source,
+                &rows,
+            )
+            .await?;
+            // Last await before the rows are staged: what was read must still
+            // come from the user's connection, after every ledger lookup.
+            if let Some(check) = staging_check {
+                check
+                    .still_current()
+                    .instrument(tracing::info_span!("import.crm.plan.connection_check"))
+                    .await?;
+            }
+            self.repo
+                .replace_plan(user, self.workspace_source, &rows)
+                .await
         }
-        super::lifecycle::replace_plan(
-            &self.repo,
-            self.creator.as_ref(),
-            user,
-            self.workspace_source,
-            &rows,
-        )
         .instrument(tracing::info_span!("import.crm.plan.stage"))
         .await?;
         self.notify(user).await;

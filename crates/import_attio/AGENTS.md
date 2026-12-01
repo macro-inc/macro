@@ -88,7 +88,7 @@ belong to `import`; credentials belong to `connectors`.
   (`NotConnected`) and on the same vendor account
   (`ApiHandle::uses_same_credential`, else `ConnectionChanged`). `read` also
   returns that check (`Read::connection`), which the import runs once more as
-  the last step before staging, after the team-copy lookups, so a plan is
+  the last step before staging, after every ledger lookup, so a plan is
   never staged from an account the user replaced mid-read. `inventory` is
   `read` without the check, for callers that stage nothing.
 - Warnings and span fields carry ids, slugs and counts only, never names,

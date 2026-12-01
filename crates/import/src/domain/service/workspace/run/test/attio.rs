@@ -474,3 +474,104 @@ async fn an_account_switch_after_the_read_never_reaches_review(pool: PgPool) {
         Some(0)
     );
 }
+
+/// Whose copy of a stand-in company the ledger already holds, so planning
+/// awaits a lifecycle read of it: a teammate's (read while looking up team
+/// copies) or the owner's own (read while preparing to replace the plan).
+#[derive(Clone, Copy, Debug)]
+enum HeldCopy {
+    Teammate,
+    Owner,
+}
+
+/// The user switches Attio to another account while planning awaits the
+/// lifecycle read of `held`'s copy, after Attio was read and checked.
+async fn switch_while_reading_a_held_copy(pool: PgPool, held: HeldCopy) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "standin-owner", team).await;
+    let other = teammate(&pool, "standin-teammate", team).await;
+    let (holder, team_id) = match held {
+        HeldCopy::Teammate => (&other, Some(team)),
+        HeldCopy::Owner => (&owner, None),
+    };
+    let held_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO import_entity (id, user_id, team_id, source, foreign_id, status, initiator, kind, entity_id, entity_type)
+         VALUES ($1, $2, $3, 'attio', $4, 'imported', 'chat', 'attio_company', $5, 'md')",
+        held_id,
+        holder.as_ref(),
+        team_id,
+        format!("{WORKSPACE}:companies:5c0c0000-0000-4000-8000-000000000001"),
+        Uuid::now_v7().to_string(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let standin = AttioStandin::new();
+    let fake = FakeConnectors::new()
+        .with_catalog_app("attio")
+        .with_connection(
+            &owner,
+            FakeConnection::app("attio")
+                .with_account("first")
+                .answering_with(move |call| {
+                    standin.respond(&call.method, &call.url, call.body.as_ref())
+                }),
+        );
+    let accounts = fake.accounts();
+    let switching = owner.clone();
+    let writer = Writer {
+        on_target_read: Some(Arc::new(move || {
+            accounts.switch(&switching, "attio", "second");
+        })),
+        ..Writer::default()
+    };
+    let tracker = TaskTracker::new();
+    let service = service(&pool, writer, CancellationToken::new(), tracker.clone())
+        .with_attio(Arc::new(AttioApi::new(Arc::new(fake.build()))))
+        .with_import_rollout(Arc::new(Rollout(true)))
+        .with_crm_writer(crm_for(team, &[&owner, &other]));
+
+    let _ = service
+        .prepare_workspace_import(&owner, ImportSource::Attio, None, Duration::from_secs(60))
+        .await;
+    tracker.close();
+    tracker.wait().await;
+    let report = service
+        .workspace_import_report(&owner, ImportSource::Attio)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        report.status,
+        Some(RunStatus::Failed),
+        "{held:?} {report:?}"
+    );
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::Interrupted),
+        "{held:?} {report:?}"
+    );
+    let staged: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT id FROM import_entity WHERE user_id = $1 AND source = 'attio'",
+        owner.as_ref()
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let held_only: Vec<Uuid> = match held {
+        HeldCopy::Teammate => Vec::new(),
+        HeldCopy::Owner => vec![held_id],
+    };
+    assert_eq!(staged, held_only, "{held:?}: nothing new staged");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_account_switch_during_the_team_copy_lookup_stages_nothing(pool: PgPool) {
+    switch_while_reading_a_held_copy(pool, HeldCopy::Teammate).await;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_account_switch_during_the_owners_ledger_lookup_stages_nothing(pool: PgPool) {
+    switch_while_reading_a_held_copy(pool, HeldCopy::Owner).await;
+}

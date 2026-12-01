@@ -609,9 +609,10 @@ is the rollback baseline, and rolling back to such a build after the new
 source's rows exist breaks the run list for those users.
 
 An Attio plan runs the reader's connection check (`StagingCheck`) as the last
-step before staging, after the team-copy lookups: a connection turned off or
-switched to another account since the read fails the plan instead of staging
-the old workspace (HubSpot has no check yet).
+step before staging: after the team-copy and owner-ledger lookups
+(`lifecycle::prepare_replace`), just before the repository stages the rows. A
+connection turned off or switched to another account since the read fails the
+plan instead of staging the old workspace (HubSpot has no check yet).
 
 A CRM import still being rolled out waits on the same per-source flag gate
 as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
