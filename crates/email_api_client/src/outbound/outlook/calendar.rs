@@ -763,7 +763,10 @@ impl CalendarMutationProvider for OutlookApiClientRepository {
         let token = AccessToken::new(token.to_owned());
         let patch = CalendarEventPatch {
             title: Some(draft.title.clone()),
-            description: draft.description.clone(),
+            // Given no body, Exchange writes a Teams meeting's block as text
+            // converted to HTML, without the markers a later description edit
+            // or replacement separates it by; an empty HTML body gets them.
+            description: Some(draft.description.clone().unwrap_or_default()),
             location: draft.location.clone(),
             time: Some(draft.time.clone()),
             attendees: Some(draft.attendees.clone()),
