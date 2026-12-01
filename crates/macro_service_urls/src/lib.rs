@@ -857,11 +857,22 @@ service_url! {
 }
 
 service_url! {
-    /// The Passwords vault (OpenBao), which the document storage service
-    /// calls. Its hosts resolve only inside the VPC; no browser calls it.
+    /// The Passwords vault (OpenBao), which the document storage service and
+    /// the team-vault provisioner call. Its hosts resolve only inside the VPC;
+    /// no browser calls it.
     pub struct OpenBaoServiceUrl {
         local: "http://localhost:8200",
         dev: "https://openbao-dev.macro-internal.com",
         prod: "https://openbao.macro-internal.com",
+    }
+}
+
+service_url! {
+    /// The internal team-vault provisioner, which only the document storage
+    /// service calls. Its hosts resolve only inside the VPC.
+    pub struct OpenBaoProvisionerServiceUrl {
+        local: "http://localhost:8104",
+        dev: "https://openbao-provisioner-dev.macro-internal.com",
+        prod: "https://openbao-provisioner.macro-internal.com",
     }
 }

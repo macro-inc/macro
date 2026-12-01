@@ -394,6 +394,29 @@ fn open_bao_service_url_honors_the_standard_override() {
     );
 }
 
+#[test]
+fn open_bao_provisioner_service_url_parses() {
+    assert_parses_for_all_environments(OpenBaoProvisionerServiceUrl::default_for_environment);
+}
+
+#[test]
+fn open_bao_provisioner_service_url_honors_the_standard_override() {
+    with_mock_override_env(
+        |name| {
+            assert_eq!(name, "OVERRIDE_OPEN_BAO_PROVISIONER_SERVICE_URL");
+            Ok("http://openbao-provisioner:8080".to_string())
+        },
+        || {
+            assert_eq!(
+                OpenBaoProvisionerServiceUrl::new_for_environment(Environment::Production)
+                    .unwrap()
+                    .as_str(),
+                "http://openbao-provisioner:8080"
+            );
+        },
+    );
+}
+
 crate::service_url! {
     #[derive(Debug, Clone)]
     pub struct TestServiceUrl {
