@@ -1,3 +1,4 @@
+import { statusError } from '@core/util/safeFetch';
 import type { dssFetch } from './client';
 import type { ApproveSharedReadRequest } from './generated/schemas/approveSharedReadRequest';
 import type { ArtifactResponse } from './generated/schemas/artifactResponse';
@@ -10,6 +11,20 @@ import type { SharedReadPreviewResponse } from './generated/schemas/sharedReadPr
 import type { SharedReadResponse } from './generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from './generated/schemas/sharedReadsResponse';
 import type { ViewArtifactRequest } from './generated/schemas/viewArtifactRequest';
+
+/**
+ * The message a shared read's preview, approval or refresh fails with when
+ * the query's answer is more than a shared read holds.
+ */
+export const SHARED_READ_TOO_LARGE = 'shared_read_too_large';
+
+/** A 422 from a shared read's owner routes: its answer is too large to share. */
+async function sharedReadError(response: Response) {
+  const fallback = statusError(response.status);
+  return response.status === 422
+    ? { ...fallback, message: SHARED_READ_TOO_LARGE }
+    : fallback;
+}
 
 /** The `/artifacts` routes the web app's artifact block uses. */
 export function createArtifactsClient(fetch: typeof dssFetch) {
@@ -53,7 +68,8 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
     /** What approving a read would share, and who gains it. Owner only. */
     async previewSharedRead(documentId: string, name: string) {
       return await fetch<SharedReadPreviewResponse>(
-        `${read(documentId, name)}/preview`
+        `${read(documentId, name)}/preview`,
+        { errorResponseHandler: sharedReadError }
       );
     },
     /** Share a declared read. Owner only. */
@@ -67,6 +83,7 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
         {
           method: 'POST',
           body: JSON.stringify(request),
+          errorResponseHandler: sharedReadError,
         }
       );
     },
@@ -82,6 +99,7 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
         `${read(documentId, name)}/refresh`,
         {
           method: 'POST',
+          errorResponseHandler: sharedReadError,
         }
       );
     },

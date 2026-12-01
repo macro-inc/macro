@@ -17,9 +17,9 @@ use crate::domain::models::{ArtifactVersion, Declares};
 use crate::domain::ports::{ArtifactDocument, ArtifactDocuments, ArtifactVersions, VersionSaved};
 use crate::domain::shared_reads::api::{SharedReadMaintenance, SharedReadReader, SharedReadsApi};
 use crate::domain::shared_reads::models::{
-    ExposingArtifact, Exposure, GrantConfig, Person, QueryRun, REFRESH_INTERVAL, REFRESH_LEASE,
-    REFRESH_RETRY, RevokeReason, ServedRead, SharedReadGrant, SharedReadPreview, SharedReadState,
-    SharedReadStatus, SharedReadsOverview, StoredAnswer,
+    AnswerTooLarge, ExposingArtifact, Exposure, GrantConfig, MAX_ANSWER_BYTES, Person, QueryRun,
+    REFRESH_INTERVAL, REFRESH_LEASE, REFRESH_RETRY, RevokeReason, ServedRead, SharedReadGrant,
+    SharedReadPreview, SharedReadState, SharedReadStatus, SharedReadsOverview, StoredAnswer,
 };
 use crate::domain::shared_reads::ports::{
     SharedQueries, SharedReadNotices, SharedReadPeople, SharedReadStore,
@@ -46,6 +46,19 @@ pub enum RefreshOutcome {
     Stopped(RevokeReason),
     /// It failed and will be tried again.
     Deferred,
+    /// The answer grew past `MAX_ANSWER_BYTES`: the one stored before keeps
+    /// serving, and it is tried again on the usual schedule. How many bytes
+    /// it was as JSON.
+    TooLarge(usize),
+}
+
+impl From<AnswerTooLarge> for ArtifactError {
+    fn from(error: AnswerTooLarge) -> Self {
+        ArtifactError::SharedReadTooLarge {
+            bytes: error.bytes,
+            limit: MAX_ANSWER_BYTES,
+        }
+    }
 }
 
 impl<Store, Versions, Documents, Queries, People, Notices>
@@ -158,7 +171,7 @@ where
         query: Uuid,
     ) -> Result<crate::domain::shared_reads::models::Answer, ArtifactError> {
         match self.queries.run(user, query).await? {
-            QueryRun::Answered(answer) => Ok(answer),
+            QueryRun::Answered(answer) => Ok(answer.within_limit()?),
             QueryRun::NoAccess => Err(ArtifactError::QueryUnavailable),
         }
     }
@@ -302,6 +315,20 @@ where
             }
             QueryRun::Answered(answer) => {
                 tracing::Span::current().record("row_count", answer.row_count);
+                let answer = match answer.within_limit() {
+                    Ok(answer) => answer,
+                    Err(AnswerTooLarge { bytes }) => {
+                        tracing::warn!(
+                            bytes,
+                            limit = MAX_ANSWER_BYTES,
+                            "a shared read's answer is too large to store; keeping the last one"
+                        );
+                        self.store
+                            .defer_refresh(grant.id, now + REFRESH_INTERVAL)
+                            .await?;
+                        return Ok(RefreshOutcome::TooLarge(bytes));
+                    }
+                };
                 let stored = StoredAnswer {
                     answer,
                     refreshed_at: now,
@@ -556,6 +583,7 @@ where
         }
         match self.try_refresh(&grant, now).await? {
             RefreshOutcome::Stopped(_) => Err(ArtifactError::QueryUnavailable),
+            RefreshOutcome::TooLarge(bytes) => Err(AnswerTooLarge { bytes }.into()),
             _ => {
                 let declared = self
                     .declares(&document.document_id)

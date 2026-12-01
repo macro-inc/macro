@@ -456,6 +456,7 @@ impl IntoResponse for ArtifactError {
             Self::InvalidPage(_) | Self::UnknownContent(_) | Self::NotYetSupported(_) => {
                 StatusCode::BAD_REQUEST
             }
+            Self::SharedReadTooLarge { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             Self::StaleBase { .. }
             | Self::DeclarationChanged(_)
             | Self::SharedReadWaiting { .. } => StatusCode::CONFLICT,

@@ -53,6 +53,8 @@ struct World {
     queries: HashMap<Uuid, Uuid>,
     /// What each query answers.
     answers_by_query: HashMap<Uuid, u64>,
+    /// Whether every answer is over `MAX_ANSWER_BYTES`.
+    oversized: bool,
     /// (user, database) → owner?
     database_grants: HashMap<(String, Uuid), bool>,
     /// User → team.
@@ -349,7 +351,14 @@ impl SharedQueries for FakeQueries {
         if self.target(user, query_id).await?.is_none() {
             return Ok(QueryRun::NoAccess);
         }
-        let rows = self.0.lock().unwrap().answers_by_query[&query_id];
+        let world = self.0.lock().unwrap();
+        let rows = world.answers_by_query[&query_id];
+        if world.oversized {
+            return Ok(QueryRun::Answered(Answer {
+                result: serde_json::json!({ "rows": "x".repeat(MAX_ANSWER_BYTES) }),
+                row_count: rows,
+            }));
+        }
         Ok(QueryRun::Answered(answer(rows)))
     }
 
@@ -698,6 +707,55 @@ async fn a_due_read_is_rerun_as_its_approver() {
         .unwrap();
     assert_eq!(served.answer, answer(7));
     assert_eq!(served.refreshed_at, later);
+}
+
+#[tokio::test]
+async fn an_answer_over_the_limit_is_never_stored() {
+    let (world, service) = world();
+    world.lock().unwrap().oversized = true;
+    let too_large = |result: Result<_, ArtifactError>| {
+        matches!(
+            result,
+            Err(ArtifactError::SharedReadTooLarge { bytes, limit })
+                if bytes > MAX_ANSWER_BYTES && limit == MAX_ANSWER_BYTES
+        )
+    };
+    assert!(too_large(
+        service
+            .preview(&owner_receipt(ava()), "quotas")
+            .await
+            .map(|_| ())
+    ));
+    assert!(too_large(
+        service
+            .approve(&owner_receipt(ava()), "quotas", QUOTAS, false, now())
+            .await
+            .map(|_| ())
+    ));
+    assert!(world.lock().unwrap().answers.is_empty());
+
+    // A read that grows past the limit keeps serving its last answer, and is
+    // tried again on the usual schedule rather than every few minutes.
+    world.lock().unwrap().oversized = false;
+    approved(&service, false).await;
+    world.lock().unwrap().oversized = true;
+    let later = now() + chrono::TimeDelta::minutes(1);
+    assert!(too_large(
+        service
+            .refresh(&owner_receipt(ava()), "quotas", later)
+            .await
+            .map(|_| ())
+    ));
+    assert_eq!(service.database_changed(SALES, later).await.unwrap(), 1);
+    assert_eq!(service.refresh_due(later, 10).await.unwrap(), 1);
+    let served = service
+        .serve(SharedReadReader::Viewer(&viewer(ben())), "quotas")
+        .await
+        .unwrap();
+    assert_eq!(served.answer, answer(6));
+    assert_eq!(served.refreshed_at, now());
+    let due = world.lock().unwrap().answers.values().next().unwrap().1;
+    assert_eq!(due, Some(later + REFRESH_INTERVAL));
 }
 
 #[tokio::test]

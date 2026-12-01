@@ -1,7 +1,9 @@
+import { ThrownResultError } from '@core/util/result';
+import { SHARED_READ_TOO_LARGE } from '@service-storage/artifacts';
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { describe, expect, it } from 'vitest';
-import { sharesData, waitingCount } from './shared-reads';
+import { isSharedReadTooLarge, sharesData, waitingCount } from './shared-reads';
 
 function read(
   name: string,
@@ -51,5 +53,23 @@ describe('shared reads', () => {
     expect(sharesData(overview(false, [read('quotas', 'waiting', null)]))).toBe(
       false
     );
+  });
+});
+
+describe('isSharedReadTooLarge', () => {
+  it('tells a too-large answer from any other refusal', () => {
+    expect(
+      isSharedReadTooLarge(
+        new ThrownResultError([
+          { code: 'HTTP_ERROR', message: SHARED_READ_TOO_LARGE },
+        ])
+      )
+    ).toBe(true);
+    expect(
+      isSharedReadTooLarge(
+        new ThrownResultError([{ code: 'FORBIDDEN', message: 'Forbidden' }])
+      )
+    ).toBe(false);
+    expect(isSharedReadTooLarge(new Error(SHARED_READ_TOO_LARGE))).toBe(false);
   });
 });

@@ -15,6 +15,12 @@ pub const REFRESH_RETRY: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
 /// How long a refresher holds a read before another replica may take it.
 pub const REFRESH_LEASE: chrono::TimeDelta = chrono::TimeDelta::minutes(2);
 
+/// The largest answer a shared read stores and serves, as JSON. Every
+/// reader and visitor is sent the whole answer, so a query that matches more
+/// is refused at preview and approval, and a refresh that grows past it keeps
+/// serving the answer stored before.
+pub const MAX_ANSWER_BYTES: usize = 2 * 1024 * 1024;
+
 /// The fixed configuration of an approved read, stored with its grant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +88,42 @@ pub struct Answer {
     pub result: serde_json::Value,
     /// How many rows it has.
     pub row_count: u64,
+}
+
+impl Answer {
+    /// How many bytes the answer is as JSON, as it is stored and served.
+    pub fn json_bytes(&self) -> usize {
+        struct Count(usize);
+        impl std::io::Write for Count {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0 += buf.len();
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut count = Count(0);
+        // Writing a `Value` into a sink that never fails cannot fail.
+        let _ = serde_json::to_writer(&mut count, &self.result);
+        count.0
+    }
+
+    /// The answer, unless it is over [`MAX_ANSWER_BYTES`].
+    pub fn within_limit(self) -> Result<Self, AnswerTooLarge> {
+        let bytes = self.json_bytes();
+        if bytes > MAX_ANSWER_BYTES {
+            return Err(AnswerTooLarge { bytes });
+        }
+        Ok(self)
+    }
+}
+
+/// An answer over [`MAX_ANSWER_BYTES`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AnswerTooLarge {
+    /// How many bytes it is as JSON.
+    pub bytes: usize,
 }
 
 /// A grant's stored answer.

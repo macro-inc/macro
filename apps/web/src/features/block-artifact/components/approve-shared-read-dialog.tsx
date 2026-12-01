@@ -9,6 +9,7 @@ import {
 } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import {
+  isSharedReadTooLarge,
   useSharedReadActions,
   useSharedReadPreview,
 } from '../queries/shared-reads';
@@ -47,7 +48,8 @@ function ApproveSharedReadDialog(
   );
   const actions = useSharedReadActions(() => props.documentId);
   const [frozen, setFrozen] = createSignal(false);
-  const [failed, setFailed] = createSignal(false);
+  /** Why approving failed: the answer is too large, or anything else. */
+  const [failed, setFailed] = createSignal<false | 'tooLarge' | 'other'>(false);
 
   const answer = (): Answer =>
     preview.isSuccess ? (preview.data.result as Answer) : {};
@@ -63,8 +65,8 @@ function ApproveSharedReadDialog(
         frozen: frozen(),
       });
       props.onOpenChange(false);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(isSharedReadTooLarge(error) ? 'tooLarge' : 'other');
     }
   };
 
@@ -80,7 +82,9 @@ function ApproveSharedReadDialog(
         <Switch>
           <Match when={preview.isError}>
             <p role="alert" class="text-failure-ink">
-              {t('artifactAccess.previewFailed')}
+              {isSharedReadTooLarge(preview.error)
+                ? t('artifactAccess.answerTooLarge')
+                : t('artifactAccess.previewFailed')}
             </p>
           </Match>
           <Match when={preview.isSuccess && preview.data}>
@@ -192,7 +196,9 @@ function ApproveSharedReadDialog(
         </Switch>
         <Show when={failed()}>
           <p role="alert" class="text-failure-ink">
-            {t('artifactAccess.actionFailed')}
+            {failed() === 'tooLarge'
+              ? t('artifactAccess.answerTooLarge')
+              : t('artifactAccess.actionFailed')}
           </p>
         </Show>
         <div class="flex justify-end gap-2">

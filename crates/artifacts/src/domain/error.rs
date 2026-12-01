@@ -65,6 +65,17 @@ pub enum ArtifactError {
         /// artifact, so nobody can.
         owner: Option<String>,
     },
+    /// The saved query's answer is over the most a shared read stores
+    /// (`MAX_ANSWER_BYTES`).
+    #[error(
+        "the saved query's answer is {bytes} bytes, more than a shared read holds ({limit} bytes); narrow the query"
+    )]
+    SharedReadTooLarge {
+        /// How many bytes the answer is as JSON.
+        bytes: usize,
+        /// The most a shared read holds.
+        limit: usize,
+    },
     /// No live approval serves this name and the current version does not
     /// declare it.
     #[error("{0:?} is not shared")]

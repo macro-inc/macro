@@ -67,7 +67,8 @@ its own inside Macro's frame document. Hosted by
 - The frame script's sandbox string must equal `PAGE_SANDBOX`; a test holds it.
 - Never record a content token: spans carry the viewer hash.
 - Shared reads never run a query for a reader: serving reads the stored
-  answer only. Never record an answer's rows in a span.
+  answer only. Never record an answer's rows in a span. Every answer goes
+  through `Answer::within_limit` before it is stored (`MAX_ANSWER_BYTES`).
 - Previewing, approving, revoking and refreshing are person-only
   (`person_only` in `shared_reads_router.rs`, `is_program_run`); the last
   three also need the recorded owner, not an Owner grant: an Owner receipt can come from

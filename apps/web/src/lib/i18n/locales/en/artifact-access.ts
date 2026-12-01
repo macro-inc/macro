@@ -54,6 +54,8 @@ export default {
   approveAction: 'Share',
   cancel: 'Cancel',
   previewFailed: 'This query can’t be shared: you need to own its database.',
+  answerTooLarge:
+    'This query’s answer is too large to share. Narrow it to fewer rows or columns.',
   exposingTitle: 'Artifacts sharing this database',
   exposingRow: '{{name}} shares {{reads}}',
 };

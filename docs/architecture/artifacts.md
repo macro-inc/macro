@@ -315,7 +315,9 @@ artifact_shared_results              the stored answer, the only thing served
   database, capped at view. Saved queries take no parameters, so nothing a
   page or an embed sets reaches the query. Frozen stores the answer once;
   kept up to date re-runs it. Approving again replaces the live grant
-  (`replaced`).
+  (`replaced`). An answer over `MAX_ANSWER_BYTES` (2 MiB of JSON) is never
+  stored: preview and approval answer 422, since every reader and visitor is
+  sent the whole answer.
 - **Exposure.** The preview counts, of the people the artifact is shared with
   now, those who cannot open the database (`get_users_by_entity` on both):
   advice for the dialog, not a limit.
@@ -337,9 +339,11 @@ artifact_shared_results              the stored answer, the only thing served
   LOCKED`) and re-runs each as its approver. A read stops (`access_lost`)
   when the approver can no longer read the query or view its database, and
   (`left_team`) when they left the team they were on at approval; a frozen
-  read is checked on the same schedule but never re-run. The consumer and
-  the refresher open a span per event and per round, never one around their
-  loops.
+  read is checked on the same schedule but never re-run. A refresh whose
+  answer grew past `MAX_ANSWER_BYTES` keeps serving the answer stored before
+  and is tried again an hour later; the owner's own refresh answers 422. The
+  consumer and the refresher open a span per event and per round, never one
+  around their loops.
 
 | Route | Access | Does |
 | --- | --- | --- |

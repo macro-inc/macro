@@ -4,8 +4,9 @@
  * over the document storage service's `/artifacts` routes.
  */
 
-import { throwOnErr } from '@core/util/result';
+import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
+import { SHARED_READ_TOO_LARGE } from '@service-storage/artifacts';
 import { storageServiceClient } from '@service-storage/client';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
@@ -36,6 +37,14 @@ export function waitingCount(overview: SharedReadsResponse | undefined) {
   return overview.reads.filter(
     (read) => read.status === 'waiting' || read.status === 'changed'
   ).length;
+}
+
+/** Whether a shared read failed because its answer is too large to share. */
+export function isSharedReadTooLarge(error: unknown): boolean {
+  return (
+    error instanceof ThrownResultError &&
+    error.errors.some((e) => e.message === SHARED_READ_TOO_LARGE)
+  );
 }
 
 /** Whether a read shares data now, so only the owner passes the artifact on. */
