@@ -3,6 +3,9 @@ use agent_client_protocol::JsonRpcNotification;
 use agent_client_protocol::schema::v1::SessionId;
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod test;
+
 /// A turn failure the person who prompted can act on, in their terms.
 ///
 /// A runtime attaches this to the `session/prompt` error as its `data`; the
@@ -37,6 +40,51 @@ impl FailureNotice {
     }
 }
 
+/// The longest runtime detail a failed turn's message carries, in characters.
+const MAX_FAILURE_DETAIL_CHARS: usize = 2_000;
+
+/// The text a failed prompt reads as: the error's message, followed by the
+/// detail the runtime put in its `data` when that is readable text.
+///
+/// ACP runtimes built on the Rust and Python SDKs (codex-acp, Hermes, our own
+/// in-memory agent) answer every failure with the generic JSON-RPC
+/// `-32603 "Internal error"` and carry the actual reason in `data`: a bare
+/// string, or an object's `details` or `message`. Without it the person sees
+/// only "Internal error" and has nothing to act on. A `data` that is a
+/// [`FailureNotice`] is shown as the notice instead, and anything else (a
+/// debugging payload with no text field) adds nothing.
+#[must_use]
+pub fn failure_message(message: &str, data: Option<&serde_json::Value>) -> String {
+    if FailureNotice::from_error_data(data).is_some() {
+        return message.to_owned();
+    }
+    let detail = data
+        .and_then(|data| match data {
+            serde_json::Value::String(text) => Some(text.as_str()),
+            serde_json::Value::Object(fields) => ["details", "message"]
+                .into_iter()
+                .find_map(|field| fields.get(field)?.as_str()),
+            _ => None,
+        })
+        .map(str::trim)
+        .filter(|detail| !detail.is_empty() && !message.contains(detail));
+    let Some(detail) = detail else {
+        return message.to_owned();
+    };
+    // A detail that already leads with the message ("Internal error: ...")
+    // stands alone rather than repeating it.
+    let stands_alone = message.trim().is_empty() || detail.starts_with(message);
+    let detail = match detail.char_indices().nth(MAX_FAILURE_DETAIL_CHARS) {
+        Some((end, _)) => format!("{}…", &detail[..end]),
+        None => detail.to_owned(),
+    };
+    if stands_alone {
+        detail
+    } else {
+        format!("{message}: {detail}")
+    }
+}
+
 /// The classes of actionable failure a runtime can report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -49,6 +97,9 @@ pub enum FailureNoticeKind {
     /// The provider ended the run in failure; its own page for the run is
     /// where any detail it kept lives.
     ProviderRunFailed,
+    /// The runtime accepted the prompt but never handed it to the agent;
+    /// the fix is to send it again.
+    PromptNotDelivered,
 }
 
 /// An external page where the person can act on a [`FailureNotice`].
@@ -72,6 +123,21 @@ pub struct TurnCompleteNotification {
     pub session_id: SessionId,
     /// The recorded terminal outcome.
     pub outcome: TurnOutcome,
+}
+
+/// The runtime session backing this ACP session was deliberately ended by
+/// the person or agent driving it, such as its terminal tab being closed.
+///
+/// An optional extension. A runtime sends it only for an explicit closure
+/// fact it observed, never for a disconnect, crash, timeout, or other loss it
+/// cannot attribute to a deliberate close. Receivers treat repeats as one
+/// fact; the ACP session may still be resumed by a later prompt.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonRpcNotification)]
+#[notification(method = "_session/closed")]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeSessionClosedNotification {
+    /// ACP session whose runtime session was closed.
+    pub session_id: SessionId,
 }
 
 /// Recorded terminal outcome of a reconstructed turn.

@@ -5,6 +5,24 @@ import {
 } from '@app/constants/list-views';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
 import {
+  NO_SEARCH_OPERATOR_NAMES,
+  type SearchOperatorLookup,
+  searchNameMatchIndexes,
+  searchOperatorFilters,
+  searchOperatorKnownNames,
+  searchOperatorQuery,
+  searchResultIndexes,
+  searchServiceText,
+  searchTagOperator,
+  withSearchOperatorQuery,
+} from '@app/features/next-soup/core/search-operator-filters';
+import {
+  type SearchOperatorBinding,
+  searchBindingsIn,
+  searchQueryParts,
+} from '@app/features/next-soup/core/search-operators';
+import { SEARCH_INDEX_SEEDS } from '@app/features/next-soup/core/search-query';
+import {
   createSoupState,
   type GroupMeta,
   type SortConfig,
@@ -14,7 +32,6 @@ import {
 } from '@app/features/next-soup/create-soup-state';
 import type { FilterContext } from '@app/features/next-soup/filters/configs/';
 import {
-  compileToAst,
   NIL_UUID,
   type QueryState,
 } from '@app/features/next-soup/filters/filter-store';
@@ -24,11 +41,19 @@ import {
   type Query,
   type QueryStore,
 } from '@app/features/next-soup/filters/filter-store/query-store';
+import { useFeaturedDocuments } from '@app/features/next-soup/queries/featured-documents';
 import {
   getViewPreset,
+  type SoupViewSortMethod,
   VIEW_TAB_PRESETS,
 } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { createSearchState } from '@app/features/next-soup/soup-view/create-search-state';
+import {
+  featuredDocumentIds,
+  featureSearchResults,
+  rankBestMatches,
+  withFeaturedDocumentData,
+} from '@app/features/next-soup/soup-view/featured-search-results';
 import {
   createTagFilter,
   type TagFilter,
@@ -37,11 +62,12 @@ import { dateBucket } from '@app/features/next-soup/soup-view/group-by-date';
 import { INBOX_FILTER_ENTRY_KEY } from '@app/features/next-soup/soup-view/inbox-filter-controllers';
 import { SORT_CONFIGS } from '@app/features/next-soup/soup-view/sort-options';
 import {
-  createSoupViewItemFilter,
+  createSoupViewEntityFilter,
   emailImportanceInsertFilter,
   entityMatchesReadFilter,
   type ReadFilter,
-  type SoupViewItemFilterSnapshot,
+  type SoupViewFilterSnapshot,
+  type SoupViewMembership,
 } from '@app/features/next-soup/soup-view/soup-view-item-filter';
 import { useSoupFilterPersistence } from '@app/features/next-soup/use-soup-filter-persistence';
 import { deduplicateEntities } from '@app/features/next-soup/utils';
@@ -54,6 +80,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import {
   ENABLE_FEATURED_SEARCH_RESULTS,
   enableInboxNotifiedSort,
+  enableSearchOperators,
   enableSupportedSoupForeignEntities,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -62,6 +89,7 @@ import {
   NATIVE_OFFLINE_ERROR_MESSAGE,
   nativeNetworkStatus,
 } from '@core/mobile/native-network-status';
+import { arrayEquals } from '@core/util/compareUtils';
 import {
   type EntityData,
   getPropertyOptionLabel,
@@ -74,17 +102,15 @@ import {
   localDraftEntities,
   localDraftMatchesFilters,
 } from '@queries/email/local-draft-source';
-import { invalidateUserNotifications } from '@queries/notification/user-notifications';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
 import type {
   GroupMeta as ApiGroupMeta,
   GroupByField,
 } from '@queries/soup/grouped/types';
-import type { SoupParams } from '@queries/soup/items';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
 import { useIsTeamAdmin } from '@queries/team/teams';
-import type { SoupApiItem } from '@service-storage/generated/schemas';
+import { createLazyMemo } from '@solid-primitives/memo';
 import { makePersisted } from '@solid-primitives/storage';
 import {
   type Accessor,
@@ -104,6 +130,8 @@ import {
 import { unwrap } from 'solid-js/store';
 import { applyDocumentTabScope } from './document-tab-scope';
 import { resolveInitialViewFilters } from './initial-view-filters';
+import { searchAwaitsInput } from './search-awaits-input';
+import { soupViewSoupInput } from './soup-view-input';
 
 type DataSource<T> = {
   data: Accessor<T[]>;
@@ -140,23 +168,25 @@ type SoupViewInitializeOptions = {
   /** Composed views can keep their own state without overwriting legacy tab preferences. */
   persistFilters?: boolean;
   /** A composed view may own its ordering independently of legacy tabs. */
-  sortMethod?: Accessor<NonNullable<SoupParams['sort_method']> | undefined>;
+  sortMethod?: Accessor<SoupViewSortMethod | undefined>;
   initialQuery?: Query;
   initialClientFilters?: SetPredicatesInput<string>;
   initialSearchText?: string;
+  /** What the opener's tokens in `initialSearchText` stand for, by id. */
+  initialSearchBindings?: SearchOperatorBinding[];
   /** Explicit navigation state (for example a shared view) wins over storage. */
   preferInitialFilters?: boolean;
   disableLocalSearch?: boolean;
   additionalEntities?: Accessor<EntityData[]>;
   /**
    * Extra gate applied to optimistic/websocket cache inserts on top of the
-   * active filters. The soup view's `itemFilter` reflects the active filters
+   * active filters. The soup view's filters reflect the active filters
    * (tab/search/tag), not the base query's scope, so a scoped view (e.g. a
    * folder's contents) passes this to reject inserts that fall outside its
    * scope — otherwise an entity created or opened elsewhere flashes into the
    * list until the server refetch corrects it.
    */
-  itemMembershipFilter?: (item: SoupApiItem) => boolean;
+  membership?: SoupViewMembership;
 };
 
 export type { ReadFilter };
@@ -170,10 +200,33 @@ export interface SoupViewContextValues {
   initialize: (options?: SoupViewInitializeOptions) => void;
   source: DataSource<EntityData>;
   searchText: Accessor<string>;
+  /** The Search view's field reads search operators (`type:`, `from:`). */
+  typedSearch: Accessor<boolean>;
+  /** Search has nothing to search for yet, such as an operator half typed. */
+  searchAwaitingInput: Accessor<boolean>;
   setSearchText: (value: string) => void;
+  /** What openers' tokens in the Search query stand for, by id. */
+  searchBindings: Accessor<SearchOperatorBinding[]>;
+  setSearchBindings: (bindings: SearchOperatorBinding[]) => void;
   searchPaused: Accessor<boolean>;
   setSearchPaused: Setter<boolean>;
   featuredIds: Accessor<string[]>;
+  /** Search's other matching chats, waiting behind one row under its best matches. */
+  moreChatCount: Accessor<number>;
+  /**
+   * Gives the view what typed operator names reach; the Search field, the
+   * only place they are typed, provides it while it is mounted.
+   */
+  provideOperatorLookup: (
+    lookup: Accessor<SearchOperatorLookup> | undefined
+  ) => void;
+  /** What typed operator names reach, while the Search field gives it. */
+  searchOperatorLookup: Accessor<SearchOperatorLookup | undefined>;
+  /** Puts the cursor at the end of the Search field, when it is mounted. */
+  focusSearchField: () => void;
+  /** Gives the view the Search field's focus, while the field is mounted. */
+  provideSearchFieldFocus: (focus: (() => void) | undefined) => void;
+  showMoreChats: () => void;
   items: Accessor<SoupEntity[]>;
   rows: Accessor<SoupRow[]>;
   isSearchServiceLoading: Accessor<boolean>;
@@ -297,11 +350,8 @@ const persistedPredicatesFor = (
 ): SetPredicatesInput<string> | undefined =>
   persistedPredicates()[view]?.[tabId];
 
-type ApiSortMethod = Exclude<
-  NonNullable<SoupParams['sort_method']>,
-  'frecency' | 'touched_by_me' | 'notified_at'
->;
-const VALID_API_SORT_METHODS: ApiSortMethod[] = [
+/** Sort state ids the server orders by; client-only sorts send created_at. */
+const VALID_API_SORT_METHODS: SoupViewSortMethod[] = [
   'viewed_at',
   'created_at',
   'updated_at',
@@ -327,7 +377,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     preferInitialFilters: props.preferInitialFilters,
     disableLocalSearch: props.disableLocalSearch,
     additionalEntities: props.additionalEntities,
-    itemMembershipFilter: props.itemMembershipFilter,
+    membership: props.membership,
     sortMethod: props.sortMethod,
     persistFilters: props.persistFilters,
   });
@@ -490,8 +540,29 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return true;
   };
 
+  const typedSearchFlag = useFeatureFlag(enableSearchOperators);
+  const typedSearch = () => typedSearchFlag().enabled;
   const tagFilter = createTagFilter(queryFilters);
-  const filterByTag = (optionId: string) => tagFilter.onChange([optionId]);
+  const filterByTag = (optionId: string) => {
+    if (activeListView() !== 'search' || !typedSearch()) {
+      tagFilter.onChange([optionId]);
+      return;
+    }
+    // The Search view's query holds its filters as typed operators. A tag
+    // outside the person's tag sets can't be filtered by, as elsewhere.
+    const label = tagFilter.optionsById().get(optionId)?.label;
+    const propertyId = tagFilter.defByOption().get(optionId);
+    if (!label || !propertyId) return;
+    const { text, bindings } = searchTagOperator({
+      label,
+      propertyId,
+      optionId,
+    });
+    batch(() => {
+      setSearchBindings([...searchBindings(), ...bindings]);
+      setSearchText([searchText().trim(), text].filter(Boolean).join(' '));
+    });
+  };
 
   const [searchPaused, setSearchPaused] = createSignal(false);
   const sourceSearchPaused = createMemo(
@@ -587,12 +658,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           persistedActiveTabs()[view] ??
           activeTab()
       );
+      // Typed search holds its filters as operators, as initialize keeps it.
+      const restoresFilters = view !== 'search' || !typedSearch();
       const query =
-        entryState && 'search.filters' in entryState
+        !restoresFilters || (entryState && 'search.filters' in entryState)
           ? undefined
           : persistedQueryFor(view, tabId);
       const predicates =
-        entryState && 'search.predicates' in entryState
+        !restoresFilters || (entryState && 'search.predicates' in entryState)
           ? undefined
           : persistedPredicatesFor(view, tabId);
 
@@ -668,27 +741,40 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       : method;
   };
 
-  const soupParams = createMemo(() => {
-    const sortId = soup.sort.active()[0]?.id ?? 'updated_at';
+  const soupSort = createMemo(() => {
+    const activeSort = soup.sort.active()[0];
+    const sortId = activeSort?.id ?? 'updated_at';
+    // Mail views use a smaller page size
+    const limit = activeListView() === 'mail' ? 30 : 100;
+
+    // The server pages names in the chosen direction, A to Z until the
+    // viewer reverses it; reversing a timestamp sort only reorders the rows
+    // already loaded.
+    const forcedSortMethod = presetSortMethod();
+    if (sortId === 'name' && !forcedSortMethod) {
+      return {
+        limit,
+        sortMethod: 'name' as const,
+        sortDirection: activeSort?.reversed
+          ? ('desc' as const)
+          : ('asc' as const),
+      };
+    }
 
     // Client-only sorts (priority, status) fall back to created_at for the API
-    const sortMethod = VALID_API_SORT_METHODS.includes(sortId as ApiSortMethod)
-      ? (sortId as ApiSortMethod)
-      : 'created_at';
+    const sortMethod =
+      VALID_API_SORT_METHODS.find((method) => method === sortId) ??
+      'created_at';
 
-    const view = activeListView();
     // The direction and any forced sort belong to what the tab means —
     // Reminders' Active list reads soonest-first, Recent reads by the
     // user's own touches — not to the sort method state, so the preset owns
     // them. Omitted when absent so the server default (desc) applies and
     // the query keys of every existing view stay byte-identical.
-    const sortDirection = activePreset()?.sortDirection;
-
     return {
-      // Mail views use a smaller page size
-      limit: view === 'mail' ? 30 : 100,
-      sort_method: presetSortMethod() ?? sortMethod,
-      ...(sortDirection ? { sort_direction: sortDirection } : {}),
+      limit,
+      sortMethod: forcedSortMethod ?? sortMethod,
+      sortDirection: activePreset()?.sortDirection,
     };
   });
 
@@ -787,24 +873,149 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return next;
   };
 
-  const soupBody = createMemo(() =>
-    compileToAst(applyViewFilters(queryFilters.state))
-  );
-
   const [searchText, setSearchText] = useEntryState<string>('search.text', {
     default: props.initialSearchText ?? '',
   });
 
+  // The Search view's query holds its filters as typed operators. The search
+  // service reads them beside a word; a query of operators alone, which it
+  // refuses, lists through this view's feed with the filters they set.
+  // An opener's tokens the field can't search by name stand for ids.
+  const [searchBindings, setSearchBindings] = useEntryState<
+    SearchOperatorBinding[]
+  >('search.bindings', { default: [] });
+  // A token edited or removed lets go of its ids for good.
+  createEffect(
+    on(searchText, (text) => {
+      const kept = searchBindingsIn(text, searchBindings());
+      if (kept.length !== searchBindings().length) setSearchBindings(kept);
+    })
+  );
+  const [operatorLookup, setOperatorLookup] = createSignal<
+    Accessor<SearchOperatorLookup> | undefined
+  >();
+  // A tag or channel name typed across words reads whole once the lookup
+  // knows it, and as typed until then.
+  const searchParts = createMemo(() => {
+    if (activeListView() !== 'search' || !typedSearch()) return undefined;
+    const lookup = operatorLookup();
+    return searchQueryParts(
+      searchText(),
+      searchBindings(),
+      undefined,
+      lookup ? searchOperatorKnownNames(lookup()) : undefined
+    );
+  });
+  const operatorNames = () => {
+    const lookup = operatorLookup();
+    return lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES;
+  };
+  // Words a minus leaves out need a word beside them, so until one is typed
+  // nothing goes to the service.
+  const serviceText = () => {
+    const parts = searchParts();
+    if (!parts) return searchText();
+    return parts.waitsForWord ? '' : searchServiceText(parts, operatorNames());
+  };
+  const provideOperatorLookup = (
+    lookup: Accessor<SearchOperatorLookup> | undefined
+  ) => setOperatorLookup(() => lookup);
+  let searchFieldFocus: (() => void) | undefined;
+  const provideSearchFieldFocus = (focus: (() => void) | undefined) => {
+    searchFieldFocus = focus;
+  };
+  const operatorFilters = createMemo(() => {
+    const parts = searchParts();
+    const lookup = operatorLookup();
+    if (!parts || parts.read.operators === 0 || !lookup) return undefined;
+    return searchOperatorFilters(parts.read, lookup());
+  });
+  // The feed can't check channel senders or call speakers, the only senders
+  // `from:` names here, so a sender alone waits for a word rather than
+  // listing every channel.
+  const listsOperators = () => {
+    const parts = searchParts();
+    return (
+      parts !== undefined &&
+      searchServiceText(parts, operatorNames()) === '' &&
+      operatorFilters() !== undefined &&
+      !parts.read.groups.some((group) => group.name === 'from')
+    );
+  };
+  // A name the operators give is still loading: the feed waits for it, and
+  // the view shows it loading rather than finding nothing.
+  const operatorNamesPending = () =>
+    listsOperators() && operatorFilters()?.namesPending === true;
+  // Bound tokens are left out of the service's text and go with the request
+  // as filters by id, which it joins with the operators it reads.
+  const boundFilters = createMemo(() => {
+    const parts = searchParts();
+    if (!parts || parts.bound.groups.length === 0) return undefined;
+    // Bound values are ids; only names typed beside them need the lookup.
+    const lookup = operatorLookup();
+    return searchOperatorFilters(
+      parts.bound,
+      lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES
+    );
+  });
+
+  const soupFilters = createMemo(() => {
+    const operators = listsOperators() ? operatorFilters() : undefined;
+    const state = operators
+      ? withSearchOperatorQuery(
+          queryFilters.state,
+          searchOperatorQuery(operators)
+        )
+      : queryFilters.state;
+    return { state: applyViewFilters(state), operators };
+  });
+  // Server-side filters change the result set without touching the client
+  // predicates or sort, so they release held row positions too.
+  soup.positions.scopeTo(soupFilters);
+
   const search = createSearchState({
     surface: () => activeListView() ?? 'soup',
     soup,
-    filters: () => applyViewFilters(queryFilters.state),
+    filters: () => {
+      const bound = boundFilters();
+      return applyViewFilters(
+        bound
+          ? withSearchOperatorQuery(
+              queryFilters.state,
+              searchOperatorQuery(bound)
+            )
+          : queryFilters.state
+      );
+    },
     assignees: assigneeFilter,
     disableLocalSearch: () => config().disableLocalSearch ?? false,
     searchPaused: sourceSearchPaused,
     searchText,
     setSearchText,
+    serviceText,
+    nameText: () => searchParts()?.nameText ?? searchText(),
+    leftOutWords: () => searchParts()?.leftOutWords ?? [],
+    operatorIndexes: () => {
+      const parts = searchParts();
+      const filters = operatorFilters();
+      return parts && filters
+        ? searchNameMatchIndexes(parts.read, filters.indexes)
+        : undefined;
+    },
   });
+
+  // Search lists nothing until there is something to search for.
+  const searchAwaitingInput = () =>
+    activeListView() === 'search' &&
+    searchAwaitsInput({
+      // Half-typed operators alone, or words a minus leaves out alone,
+      // search for nothing yet.
+      text: listsOperators() ? searchText() : serviceText(),
+      state: queryFilters.state,
+      activeFilterIds: soup.predicates.activeIds(),
+      assigneeCount: assigneeFilter().length,
+      preset: activePreset(),
+    });
 
   const initialize = (options: SoupViewInitializeOptions = {}) => {
     initializing = true;
@@ -847,15 +1058,44 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           },
           preferInitialFilters: options.preferInitialFilters,
         });
-        queryFilters.replace(filters.query ?? null);
-        soup.predicates.set(filters.predicates ?? {});
+        // Typed search holds its filters as operators, so only its preset
+        // applies: filters an older entry or session picked would be hidden
+        // from its field.
+        const preset =
+          view === 'search' && typedSearch()
+            ? getViewPreset('search')
+            : undefined;
+        queryFilters.replace(
+          preset ? (preset.filters ?? null) : (filters.query ?? null)
+        );
+        soup.predicates.set(
+          preset ? (preset.clientFilters ?? {}) : (filters.predicates ?? {})
+        );
         setSearchText(options.initialSearchText ?? '');
+        setSearchBindings(options.initialSearchBindings ?? []);
         setEnabled(true);
       });
     } finally {
       initializing = false;
     }
   };
+  // Typed search holds Search's filters in its field. When the flag turns it
+  // on after Search opened, the filters its filter row picked go: the field
+  // couldn't show them.
+  createEffect(
+    on(
+      typedSearch,
+      (typed) => {
+        if (!typed || !enabled() || activeListView() !== 'search') return;
+        const preset = getViewPreset('search');
+        batch(() => {
+          queryFilters.replace(preset?.filters ?? null);
+          soup.predicates.set(preset?.clientFilters ?? {});
+        });
+      },
+      { defer: true }
+    )
+  );
 
   const showSupportedForeignEntitiesFF = useFeatureFlag(
     enableSupportedSoupForeignEntities
@@ -893,44 +1133,49 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Everything else the cache membership filter needs, read at options time so
   // the options accessor tracks it. The filter itself is built at module scope
   // so the cached query never retains this provider's scope.
-  const itemFilterSnapshot = (
+  const filterSnapshot = (
     view: ListView | undefined
-  ): SoupViewItemFilterSnapshot => ({
+  ): SoupViewFilterSnapshot => ({
     view,
     tab: view === 'documents' ? activeTab() : undefined,
     userId: userId(),
     tagOptionIds: activeTagOptionIds(),
     tagFilterMode: activeTagFilterMode(),
-    membershipFilter: config().itemMembershipFilter,
+    membership: config().membership,
     testPredicates: soup.predicates.test,
     filterContext: getFilterContext(),
     readFilter: readFilter(),
     admittedIds,
   });
 
-  // The Soup query facade owns GraphQL eligibility and REST fallback. Its urql
-  // implementation keeps loaded pages subscribed to the normalized cache.
-  const itemsQuery = useSoupAstItemsQuery(
-    () => ({
-      params: soupParams(),
-      body: soupBody(),
-      groupBy: serverGroupByField(),
-    }),
+  // The Soup query facade owns GraphQL eligibility and its error state. Its
+  // urql implementation keeps loaded pages subscribed to the normalized cache.
+  const itemsQuery = useSoupItemsQuery(
+    () =>
+      soupViewSoupInput({
+        ...soupFilters(),
+        ...soupSort(),
+        groupBy: serverGroupByField(),
+      }),
     () => {
       const view = activeListView();
       // The clientFilters predicates can't separate signal from noise emails
       // (the email branch defers to the server), so importance tabs gate
-      // websocket inserts item-side or the insert lands in both tabs. The
+      // websocket inserts row-side or the insert lands in both tabs. The
       // importance is captured from the same filter state the query key
       // compiles from, so a cached tab keeps gating by its own membership
       // after a tab switch.
       const emailImportance = queryFilters.state.include.emailImportance;
       return {
-        enabled: enabled() && !search.isSearching(),
+        enabled:
+          enabled() &&
+          !search.isSearching() &&
+          !searchAwaitingInput() &&
+          !operatorNamesPending(),
         showSupportedForeignEntities: showSupportedForeignEntitiesFF().enabled,
         onBeforeGraphqlRefresh: () => groupQueries.resetToInitialPage(),
         meta: {
-          itemFilter: createSoupViewItemFilter(itemFilterSnapshot(view)),
+          itemFilter: createSoupViewEntityFilter(filterSnapshot(view)),
           insertFilter: emailImportanceInsertFilter(emailImportance),
         },
       };
@@ -938,9 +1183,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   );
 
   // Reading `.data` on a cold TanStack query suspends the nearest <Suspense>.
-  // Read loading first so REST fallback leaves the view shell rendered.
+  // Read loading first so a cold list leaves the view shell rendered.
+  // A disabled query's data read suspends too, so Search skips it while it
+  // waits for input or for the names its operators give.
   const itemsQueryData = () =>
-    itemsQuery.isLoading ? undefined : itemsQuery.data;
+    itemsQuery.isLoading || searchAwaitingInput() || operatorNamesPending()
+      ? undefined
+      : itemsQuery.data;
   const itemsQueryHasData = () =>
     itemsQueryData() !== undefined && !itemsQuery.isPlaceholderData;
   const itemsQueryError = () =>
@@ -961,9 +1210,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   const itemsSource = () => soupItemsSource;
 
-  const localDrafts = createLocalDraftSource(
-    () => itemsQuery.transport === 'graphql'
-  );
+  const featuredDocuments = ENABLE_FEATURED_SEARCH_RESULTS
+    ? useFeaturedDocuments(() =>
+        featuredDocumentIds(search.localFuzzyResults())
+      )
+    : () => [];
+
+  const localDrafts = createLocalDraftSource(() => true);
   const localDraftRows = () => {
     const filters = applyViewFilters(queryFilters.state);
     if (!search.isSearching() && filters.emailView !== 'drafts') return [];
@@ -978,6 +1231,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       const searching = search.isSearching();
 
       if (!searching) {
+        if (searchAwaitingInput()) return [];
         const data = itemsSource().data();
         const extras = [
           ...(config().additionalEntities?.() ?? []),
@@ -1016,7 +1270,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ];
       }
 
-      const local = search.localFuzzyResults();
+      const local = withFeaturedDocumentData(
+        search.localFuzzyResults(),
+        featuredDocuments()
+      );
       const service = search.serviceSearchResults();
 
       const needle = search.searchText().toLowerCase();
@@ -1089,9 +1346,36 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ? admittedByStatusFilter().ids
         : new Set<string>();
 
+    // The service resolved every name in the operators for its results; the
+    // lookup's names narrow only what the view lists itself.
+    const operators = operatorFilters();
+    const parts = searchParts();
+    const fromService = search.isSearching();
+    const operatorIndexes = fromService
+      ? parts && searchResultIndexes(parts.read)
+      : operators?.indexes;
+    if (
+      fromService
+        ? operatorIndexes?.length === 0
+        : operators?.matchesNothing || operatorNamesPending()
+    )
+      return [];
+    const operatorPredicates = (operatorIndexes ?? []).flatMap((id) =>
+      soup.predicates.available.filter((candidate) => candidate.id === id)
+    );
+
     const next = [];
     for (const entity of transformed) {
       if (!soup.predicates.test(entity, ctx)) {
+        continue;
+      }
+      // The types `type:` and the other operators leave are alternatives.
+      if (
+        operatorPredicates.length > 0 &&
+        !operatorPredicates.some((candidate) =>
+          candidate.predicate(entity, ctx)
+        )
+      ) {
         continue;
       }
       if (!entityMatchesReadFilter(entity, statusFilter, homeView, admitted)) {
@@ -1116,55 +1400,88 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       });
     }
 
-    return transformed;
+    if (search.isSearching()) return transformed;
+    return soup.positions.apply(transformed);
   };
 
-  const entities = () => {
-    const base = baseEntities();
-    if (!ENABLE_FEATURED_SEARCH_RESULTS || !search.isSearching()) return base;
+  // Search leads with its best few name matches and folds the other chats
+  // behind one row, unless it is narrowed to one kind; other views feature
+  // every name match.
+  const [chatsShownFor, setChatsShownFor] = createSignal<string>();
+  const featuredSearch = createLazyMemo(() => {
+    if (!ENABLE_FEATURED_SEARCH_RESULTS || !search.isSearching()) return;
+    const entities = baseEntities();
+    if (activeListView() !== 'search')
+      return {
+        ...featureSearchResults(entities, search.featuredIds()),
+        moreChats: [],
+      };
+    const shown = new Set(entities.map((entity) => entity.id));
+    const ranked = rankBestMatches(
+      search.localFuzzyResults().filter((entity) => shown.has(entity.id)),
+      search.localSearchText()
+    );
+    const fold =
+      chatsShownFor() !== search.localSearchText() &&
+      !soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) &&
+      operatorFilters()?.indexes?.length !== 1;
+    if (!fold)
+      return {
+        ...featureSearchResults(
+          entities,
+          [...ranked.best, ...ranked.moreChats],
+          [],
+          ranked.others
+        ),
+        moreChats: [],
+      };
+    return {
+      ...featureSearchResults(
+        entities,
+        ranked.best,
+        ranked.moreChats,
+        ranked.others
+      ),
+      moreChats: ranked.moreChats,
+    };
+  });
+  const moreChatCount = () => featuredSearch()?.moreChats.length ?? 0;
+  const showMoreChats = () => setChatsShownFor(search.localSearchText());
 
-    const featuredIds = search.featuredIds();
-    if (featuredIds.length === 0) return base;
-
-    const entityMap = new Map(base.map((e) => [e.id, e]));
-    const featuredIdSet = new Set(featuredIds);
-    const featured: SoupEntity[] = [];
-
-    for (const id of featuredIds) {
-      const e = entityMap.get(id);
-      if (e) featured.push(e);
+  const entities = () => featuredSearch()?.entities ?? baseEntities();
+  const featuredIds = createMemo(
+    () => featuredSearch()?.featuredIds ?? [],
+    [],
+    {
+      equals: arrayEquals,
     }
+  );
 
-    const rest = base.filter((e) => !featuredIdSet.has(e.id));
-
-    return [...featured, ...rest];
-  };
+  // Group readers test every row against this filter: rebuild it only when
+  // the view's filter state changes, not on every query option read.
+  const groupEntityFilter = createMemo(() =>
+    createSoupViewEntityFilter(filterSnapshot(activeListView()))
+  );
 
   const groupQueries = createGroupedSoupQueries({
     groupedPaging: () => itemsQuery.groupedPaging,
     initialPage: createMemo(() => {
       if (itemsSource().isPlaceholderData()) return;
 
-      const groups = itemsSource().data()?.groups;
-      const items = itemsSource().data()?.itemsById;
-      if (!groups || !items) return;
-      return { groups, items, cachedMail: itemsSource().data()?.cachedMail };
+      const data = itemsSource().data();
+      const groups = data?.groups;
+      const entitiesById = data?.entitiesById;
+      if (!groups || !entitiesById) return;
+      return { groups, entitiesById, cachedMail: data?.cachedMail };
     }),
-    groupByField: serverGroupByField,
-    soupParams,
-    soupBody,
-    transport: () => itemsQuery.transport,
-    queryOptions: () => {
-      const view = activeListView();
-      const emailImportance = queryFilters.state.include.emailImportance;
-      return {
-        enabled: enabled() && !search.isSearching(),
-        meta: {
-          itemFilter: createSoupViewItemFilter(itemFilterSnapshot(view)),
-          insertFilter: emailImportanceInsertFilter(emailImportance),
-        },
-      };
-    },
+    queryOptions: () => ({
+      enabled:
+        enabled() &&
+        !search.isSearching() &&
+        !searchAwaitingInput() &&
+        !operatorNamesPending(),
+      entityFilter: groupEntityFilter(),
+    }),
   });
 
   const groupQueryFor = (groupKey: string) => groupQueries.map().get(groupKey);
@@ -1230,6 +1547,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   };
 
   const builtRows = createMemo((): SoupRow[] => {
+    if (searchAwaitingInput()) return [];
     const field = groupByField();
     const groups = itemsSource().data()?.groups;
 
@@ -1327,6 +1645,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       for (const entity of all) {
         const ts =
           (bucketOnNotification ? entity.notifiedAt : undefined) ??
+          soup.positions.sortTs(entity.id) ??
           entity.sortTs ??
           entity.updatedAt ??
           entity.createdAt;
@@ -1497,8 +1816,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     initialize,
     source: {
       data: entities,
-      deferRowInteractions: () =>
-        !search.isSearching() && itemsQuery.transport === 'graphql',
+      deferRowInteractions: () => !search.isSearching(),
       cachedMail: () =>
         !search.isSearching() && itemsQueryData()?.cachedMail === true,
       error: () =>
@@ -1514,8 +1832,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
             (!itemsSource().error() &&
               !itemsSource().isPlaceholderData() &&
               entities().length > 0),
-      isLoading: () => itemsSource().isLoading(),
-      isFetching: () => itemsSource().isFetching() || searchQuery.isFetching,
+      isLoading: () => itemsSource().isLoading() || operatorNamesPending(),
+      isFetching: () =>
+        itemsSource().isFetching() ||
+        searchQuery.isFetching ||
+        operatorNamesPending(),
       isPlaceholderData: () =>
         itemsSource().isPlaceholderData() && !search.isSearching(),
       isFetchingNextPage: () =>
@@ -1549,7 +1870,6 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         void queryClient
           .invalidateQueries({ queryKey: soupKeys._def })
           .catch(() => undefined);
-        void invalidateUserNotifications().catch(() => undefined);
 
         // Only the visible list decides the outcome. It throws on refetch
         // failure, so pull-to-refresh can tell "nothing came back" apart from
@@ -1563,18 +1883,27 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           return;
         }
 
-        // This covers both transports: urql pages sit outside the TanStack
-        // invalidation above, and the REST refetch dedupes against it.
+        // urql pages sit outside the TanStack invalidation above.
         await itemsQuery.refresh();
       },
     },
     items,
     rows: soup.rows,
     searchText: search.searchText,
+    typedSearch,
+    searchAwaitingInput,
     setSearchText: search.setSearchText,
+    searchBindings,
+    setSearchBindings,
     searchPaused: sourceSearchPaused,
     setSearchPaused,
-    featuredIds: search.featuredIds,
+    featuredIds,
+    moreChatCount,
+    provideOperatorLookup,
+    searchOperatorLookup: () => operatorLookup()?.(),
+    focusSearchField: () => searchFieldFocus?.(),
+    provideSearchFieldFocus,
+    showMoreChats,
     isSearchServiceLoading: search.isSearchServiceLoading,
     isLocalSearchSettling: search.isLocalSearchSettling,
     queryFilters,

@@ -1,18 +1,50 @@
 import type { ChannelEntity } from '@entity';
-import { cleanup, render, screen } from '@solidjs/testing-library';
-import { createSignal, type JSX } from 'solid-js';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSignal, For, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   pass: (props: { children?: JSX.Element }) => props.children,
   channel: (): ChannelEntity | undefined => undefined,
+  find: vi.fn(),
+  touch: false,
+  closeFocusKept: false,
 }));
 
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => mocks.touch,
+}));
+vi.mock('@core/component/ContextMenu', () => ({
+  MenuItem: (props: { text: string; onClick: () => void }) => (
+    <button type="button" onClick={props.onClick}>
+      {props.text}
+    </button>
+  ),
+}));
+
+// The agent screen's DM button has its own tests (agent-screen/dm-screen-button).
+vi.mock('@app/features/agent-screen/dm-screen-button', () => ({
+  DmScreenButton: () => null,
+  useDmScreenHarnessId: () => () => undefined,
+}));
 vi.mock('@app/components/view-shell', () => ({
   ViewShell: { TopBar: mocks.pass },
+  useViewTabHotkeys: () => {},
 }));
 vi.mock('@app/features/chat/ChatWithAgentButton', () => ({
-  ChatWithAgentButton: () => null,
+  ChatWithAgentButton: (props: {
+    entity: { id: string; name: string; channelType: string };
+    label?: string;
+  }) => (
+    <button
+      type="button"
+      data-entity={`${props.entity.id}:${props.entity.name}:${props.entity.channelType}`}
+    >
+      {props.label}
+    </button>
+  ),
+  ChatWithAgentIcon: () => null,
+  openChatWithAgent: vi.fn(),
 }));
 vi.mock('@app/features/next-soup/actions', () => ({
   toSingleEntityActionListState: () => ({}),
@@ -26,10 +58,40 @@ vi.mock('@app/features/soup/SoupEntityActionsDropdown', () => ({
   SoupEntityActionsDropdown: (props: {
     entity: ChannelEntity;
     triggerProps?: { 'aria-label'?: string };
+    extraItems?: JSX.Element;
+    onCloseAutoFocus?: (event: Event) => void;
+  }) => {
+    // Choosing an item closes the menu, which then offers to refocus its trigger.
+    const close = () => {
+      const event = new Event('focusout', { cancelable: true });
+      props.onCloseAutoFocus?.(event);
+      mocks.closeFocusKept = event.defaultPrevented;
+    };
+    return (
+      <>
+        <button type="button" aria-label={props.triggerProps?.['aria-label']}>
+          {props.entity.id}
+        </button>
+        <div role="menu" aria-hidden="true" onClick={close}>
+          {props.extraItems}
+        </div>
+      </>
+    );
+  },
+}));
+vi.mock('@app/features/soup/SoupEntityActionsSheet', () => ({
+  SoupEntityActionsSheet: (props: {
+    extraActions: { id: string; label: string; onClick: () => void }[];
   }) => (
-    <button type="button" aria-label={props.triggerProps?.['aria-label']}>
-      {props.entity.id}
-    </button>
+    <div role="menu">
+      <For each={props.extraActions}>
+        {(action) => (
+          <button type="button" onClick={action.onClick}>
+            {action.label}
+          </button>
+        )}
+      </For>
+    </div>
   ),
 }));
 vi.mock('@channel/Attachments/ChannelAttachmentsTab', () => ({
@@ -51,9 +113,13 @@ vi.mock('@channel/Call/ChannelCallAutoJoin', () => ({
   ChannelCallAutoJoin: () => null,
 }));
 vi.mock('@channel/Call/ChannelCallButton', () => ({
-  ChannelCallButton: () => null,
+  ChannelCallButton: () => <button type="button">Call</button>,
 }));
 vi.mock('@channel/Call/ChannelCallTab', () => ({ ChannelCallTab: () => null }));
+vi.mock('../../Call/views/ActiveCallHeader', () => ({
+  ActiveCallHeader: () => null,
+  JoinableCallStatus: () => null,
+}));
 vi.mock('@channel/Call/use-call', () => ({
   useCall: () => ({ isInThisChannel: () => false }),
 }));
@@ -61,7 +127,7 @@ vi.mock('@channel/Calls/ChannelCallsTab', () => ({
   ChannelCallsTab: () => null,
 }));
 vi.mock('@channel/channel-invite-button', () => ({
-  ChannelInviteButton: () => null,
+  ChannelInviteButton: () => <button type="button">Invite</button>,
 }));
 vi.mock('@channel/components/ChannelTopIcon', () => ({
   ChannelTitleIcon: () => null,
@@ -74,7 +140,7 @@ vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({}),
 }));
 vi.mock(
-  '@components/app/split-layout/components/PriorityCollapseOverflowSensor',
+  '@app/components/priority-collapse/PriorityCollapseOverflowSensor',
   () => ({
     createPriorityCollapseController: () => ({
       setRow: () => {},
@@ -83,9 +149,12 @@ vi.mock(
     PriorityCollapseOverflowSensor: mocks.pass,
   })
 );
-vi.mock('@components/app/split-layout/layoutUtils', () => ({
+vi.mock('@app/components/priority-collapse/createPriorityCollapser', () => ({
   useRegisterPriorityCollapseItem: () => () => false,
+}));
+vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitDisplayName: () => {},
+  useSplitPanel: () => undefined,
   useSplitPanelOrThrow: () => ({ splitHotkeyScope: 'test-scope' }),
 }));
 vi.mock('@core/constant/allBlocks', () => ({
@@ -93,7 +162,12 @@ vi.mock('@core/constant/allBlocks', () => ({
   resolveBlockAlias: (type: string) => type,
 }));
 vi.mock('@core/context/channels', () => ({
-  useChannel: () => () => ({ agent_dm: false }),
+  useChannel: () => () => ({
+    id: 'channel-1',
+    name: 'Design',
+    channelType: 'private',
+    agentDm: null,
+  }),
   useChannelName: () => () => 'Design',
   useChannelType: () => () => 'private',
 }));
@@ -103,6 +177,7 @@ vi.mock('@queries/channel/channel-participants', () => ({
 vi.mock('../ChannelSurface', () => ({
   ChannelSurface: mocks.pass,
   ChannelMessages: () => null,
+  useChannelFind: () => mocks.find,
 }));
 vi.mock('../ChannelTabContext', () => ({
   ChannelTabProvider: mocks.pass,
@@ -136,7 +211,12 @@ const CHANNEL: ChannelEntity = {
 const [resolved, setResolved] = createSignal<ChannelEntity | undefined>();
 mocks.channel = resolved;
 
-beforeEach(() => setResolved(CHANNEL));
+beforeEach(() => {
+  setResolved(CHANNEL);
+  mocks.touch = false;
+  mocks.closeFocusKept = false;
+  mocks.find.mockClear();
+});
 afterEach(cleanup);
 
 /**
@@ -175,5 +255,49 @@ describe('channel top bar title menu', () => {
     setResolved(CHANNEL);
 
     expect(await screen.findByLabelText('Channel actions')).toBeTruthy();
+  });
+});
+
+/** The header's actions read Ask Macro, Invite, then Call, left to right. */
+describe('channel top bar actions', () => {
+  it('offers Ask Macro on this channel before Invite and Call', async () => {
+    render(() => <ChannelDetailTopBar channelId="channel-1" />);
+
+    const askMacro = await screen.findByRole('button', { name: 'Ask Macro' });
+    expect(askMacro.dataset.entity).toBe('channel-1:Design:private');
+
+    const order = ['Ask Macro', 'Invite', 'Call'].map((name) =>
+      screen.getByRole('button', { name })
+    );
+    for (const [before, after] of [
+      [order[0], order[1]],
+      [order[1], order[2]],
+    ]) {
+      expect(
+        before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+  });
+});
+
+/** Find in the channel is in its menu, the only way to it on touch. */
+describe('channel top bar find', () => {
+  it.each([
+    { device: 'desktop', touch: false },
+    { device: 'touch', touch: true },
+  ])('offers Find in channel in the $device menu', async ({ touch }) => {
+    mocks.touch = touch;
+    render(() => <ChannelDetailTopBar channelId="channel-1" />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Find in channel',
+        hidden: true,
+      })
+    );
+
+    expect(mocks.find).toHaveBeenCalledOnce();
+    // The desktop menu must not hand focus back to its trigger over the field.
+    expect(mocks.closeFocusKept).toBe(!touch);
   });
 });

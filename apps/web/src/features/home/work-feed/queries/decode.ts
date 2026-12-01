@@ -1,19 +1,12 @@
 import type { UnifiedNotification } from '@notifications/types';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '@queries/soup/transform-utils';
+import { attentionFeedEntity } from '@queries/attention-feed/attention-feed-entity';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import type {
   WorkFeedItemState as GraphqlWorkFeedItemState,
   WorkFeedItemType as GraphqlWorkFeedItemType,
   WorkFeedEntryFieldsFragment,
   WorkFeedScopeInput,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  type GraphqlSoupItem,
-  mapGraphqlNotification,
-  mapGraphqlSoupItem,
-} from '@service-storage/graphql-soup';
 import { match } from 'ts-pattern';
 import type {
   WorkFeedEntry,
@@ -63,21 +56,14 @@ export function decodeWorkFeedEntry(
 ): WorkFeedEntry | null {
   const { item } = entry;
   const notifications = stackNotifications(item);
-  // The stacks replace the entity's own notification edge, which would
-  // read every notification of a channel, including its threads'.
-  const soupItem = mapGraphqlSoupItem({
-    ...item.entity,
-    notifications: [],
-  } as GraphqlSoupItem);
-  if (!soupItem || !isDisplayableSoupItem(soupItem)) return null;
-
   const sortAt = toTimestamp(entry.sortAt);
   if (sortAt === undefined) return null;
-  const entity = mapApiSoupItemToEntity({
-    ...soupItem,
-    notified_at: item.attentionAt,
-    touched_at: entry.touchedAt,
+  // Mapping resolves the row's floors, so it runs only for a row kept.
+  const entity = attentionFeedEntity(item.entity, {
+    notifiedAt: item.attentionAt,
+    touchedAt: entry.touchedAt,
   });
+  if (!entity) return null;
   const primaryReason =
     entry.primaryReason === 'ATTENTION' ? 'attention' : 'own_work';
 
@@ -114,6 +100,7 @@ const toGraphqlItemType = (type: WorkFeedItemType): GraphqlWorkFeedItemType =>
     .with('calendar_event', () => 'CALENDAR_EVENT' as const)
     .with('pull_request', () => 'PULL_REQUEST' as const)
     .with('agent_session', () => 'AGENT_SESSION' as const)
+    .with('runtime', () => 'RUNTIME' as const)
     .exhaustive(() => {
       throw new Error(`Unknown work feed item type: ${type}`);
     });

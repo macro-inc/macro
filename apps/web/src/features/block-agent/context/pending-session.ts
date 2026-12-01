@@ -30,6 +30,7 @@ import {
   PromptTrace,
 } from '@core/agent-session/prompt-telemetry';
 import { markSessionCreated } from '@core/agent-session/recently-created';
+import { typedInClientId } from '@core/agent-session/ui-client';
 import {
   enableFirstPromptOnCreate,
   isFeatureEnabled,
@@ -169,6 +170,10 @@ export function startPendingSession(
     !options.speedOverride
       ? uuidv7()
       : undefined;
+  // The tab the prompt was typed in, sent with a prompt on the create as a
+  // control prompt carries it, so what the first turn opens
+  // (`macro.ui.open`) reaches this tab.
+  const promptClientId = typedInClientId();
   const [sessionId, setSessionId] = createSignal<string>();
   const [error, setError] = createSignal<string>();
   let navigation: AgentSession | undefined;
@@ -213,6 +218,7 @@ export function startPendingSession(
         ? {
             prompt,
             promptActionId,
+            ...(promptClientId ? { promptClientId } : {}),
             ...(options.attachments?.length
               ? { promptAttachments: options.attachments }
               : {}),
@@ -258,13 +264,9 @@ export function startPendingSession(
           });
           // A warm claim releases its server reservation before creation answers.
           replenishWarmAgentSession(result.value.session.ownerId);
-          fireAndForget(
-            refetchSoupEntity(created, 'agentSession', {
-              created: true,
-              refreshGraphql: true,
-            }),
-            'agent-session'
-          );
+          refetchSoupEntity(created, 'agentSession', {
+            refreshGraphql: true,
+          });
           // The create already starts the session on `modelOverride`, so only
           // an effort holds the block in preflight. Then adopt the session before
           // issuing the first prompt so that prompt is folded speculatively while

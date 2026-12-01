@@ -12,6 +12,7 @@ import {
   createSignal,
   For,
   onCleanup,
+  onMount,
   type ParentProps,
   Show,
   splitProps,
@@ -40,7 +41,10 @@ const TooltipContext = createContext<{
   close: () => void;
 }>();
 
-type TooltipRootProps = ComponentProps<typeof KobalteTooltip>;
+type TooltipRootProps = ComponentProps<typeof KobalteTooltip> & {
+  /** Only open when this measured element overflows horizontally. */
+  measureTarget?: () => HTMLElement | undefined;
+};
 
 function TooltipRoot(props: TooltipRootProps) {
   const [local, rest] = splitProps(props, [
@@ -49,16 +53,27 @@ function TooltipRoot(props: TooltipRootProps) {
     'open',
     'defaultOpen',
     'onOpenChange',
+    'measureTarget',
   ]);
   const [open, setOpen] = createSignal(local.defaultOpen ?? false);
+  const [mounted, setMounted] = createSignal(false);
+  onMount(() => setMounted(true));
+  const allowsOpen = () => {
+    if (!local.measureTarget) return true;
+    const target = local.measureTarget();
+    return !!target && target.scrollWidth > target.clientWidth;
+  };
   const enabled = () =>
     import.meta.env.MODE !== 'test' &&
     !local.disabled &&
     !isTouchDevice() &&
     tooltipsEnabled();
-  const visible = () => enabled() && (local.open ?? open());
+  const visible = () =>
+    enabled() &&
+    (local.open ?? open()) &&
+    (!local.measureTarget || (mounted() && allowsOpen()));
   const changeOpen = (value: boolean) => {
-    const next = value && enabled();
+    const next = value && enabled() && allowsOpen();
     setOpen(next);
     local.onOpenChange?.(next);
   };
@@ -103,19 +118,48 @@ function TooltipContent(props: ComponentProps<typeof KobalteTooltip.Content>) {
   const [local, rest] = splitProps(props, ['class', 'children']);
   return (
     <Show when={context?.visible()}>
-      <KobalteTooltip.Content
-        {...rest}
-        class={cn(
-          // Kobalte mutates inline pointer-events as its layer stack changes.
-          'pointer-events-none! z-tool-tip max-w-[calc(100vw-32px)]',
-          local.class
-        )}
-      >
-        <Surface class={tooltipClasses()} depth={3}>
-          {local.children}
-        </Surface>
-      </KobalteTooltip.Content>
+      {/* Kobalte wraps the content in a positioner of the same size, which
+          would otherwise take clicks meant for the controls under it. */}
+      <div class="contents [&>[data-popper-positioner]]:pointer-events-none">
+        <KobalteTooltip.Content
+          {...rest}
+          class={cn(
+            // Kobalte mutates inline pointer-events as its layer stack changes.
+            'pointer-events-none! z-tool-tip max-w-[calc(100vw-32px)]',
+            local.class
+          )}
+        >
+          <Surface class={tooltipClasses()} depth={3}>
+            {local.children}
+          </Surface>
+        </KobalteTooltip.Content>
+      </div>
     </Show>
+  );
+}
+
+/** Keep tooltips above a fullscreen surface instead of behind the browser's top layer. */
+function TooltipPortal(props: ComponentProps<typeof KobalteTooltip.Portal>) {
+  let marker!: HTMLSpanElement;
+  const [mount, setMount] = createSignal<HTMLElement>();
+  onMount(() => {
+    const sync = () => {
+      const element = document.fullscreenElement;
+      setMount(
+        element instanceof HTMLElement && element.contains(marker)
+          ? element
+          : undefined
+      );
+    };
+    sync();
+    document.addEventListener('fullscreenchange', sync);
+    onCleanup(() => document.removeEventListener('fullscreenchange', sync));
+  });
+  return (
+    <>
+      <span hidden ref={marker} />
+      <KobalteTooltip.Portal {...props} mount={props.mount ?? mount()} />
+    </>
   );
 }
 
@@ -159,7 +203,7 @@ function TooltipComponent(props: TooltipProps) {
       >
         {props.children}
       </TooltipTrigger>
-      <KobalteTooltip.Portal>
+      <TooltipPortal>
         <TooltipContent>
           <div class="flex items-center gap-2">
             <div class="text-xs">{props.label}</div>
@@ -189,14 +233,20 @@ function TooltipComponent(props: TooltipProps) {
             </Show>
           </div>
         </TooltipContent>
-      </KobalteTooltip.Portal>
+      </TooltipPortal>
     </TooltipRoot>
   );
 }
 
+/**
+ * Supplemental context on desktop hover or keyboard focus.
+ * @do Use compound parts to keep interactive controls as the trigger.
+ * @do Pass measureTarget to show a full label only while its text is truncated.
+ * @dont Put essential information only in a tooltip; touch devices do not show it.
+ */
 export const Tooltip = Object.assign(TooltipComponent, {
   Root: TooltipRoot,
   Trigger: TooltipTrigger,
-  Portal: KobalteTooltip.Portal,
+  Portal: TooltipPortal,
   Content: TooltipContent,
 });

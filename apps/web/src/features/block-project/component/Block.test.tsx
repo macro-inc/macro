@@ -24,7 +24,7 @@ vi.mock('@app/features/next-soup/filters/filter-store', () => ({
   defineQueryFilters: () => ({}),
 }));
 vi.mock('@app/features/next-soup/filters/query-filters', () => ({
-  soupItemMatchesProjectMembership: () => true,
+  entityMatchesProjectMembership: () => true,
 }));
 vi.mock('@app/features/next-soup/soup-context', () => ({
   SoupContextProvider: (props: ParentProps) => props.children,
@@ -91,7 +91,10 @@ vi.mock('./project-scoped-panel', () => ({
 vi.mock('./sidepanel/ProjectSidePanelSections', () => ({
   ProjectSidePanelSections: () => null,
 }));
-vi.mock('./TopBar', () => ({ TopBar: () => null }));
+vi.mock('../views/project-header', () => ({ ProjectHeader: () => null }));
+vi.mock('../views/mobile/project-header', () => ({
+  MobileProjectHeader: () => null,
+}));
 
 afterEach(() => {
   cleanup();

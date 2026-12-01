@@ -8,7 +8,9 @@ import {
   type RemoteParticipant,
   Room,
   RoomEvent,
+  type RoomOptions,
   Track,
+  VideoPreset,
 } from 'livekit-client';
 import { batch } from 'solid-js';
 import {
@@ -18,6 +20,8 @@ import {
 } from './CallSessionController';
 import { startReceiverStatsSampling } from './call-audio-receiver-stats';
 import { traceCallMedia } from './call-media-telemetry';
+import { createCallSounds } from './primitives/call-sounds';
+import { startCallSpeakerDetection } from './primitives/call-speaker-detection';
 
 type LivekitJsCallControllerState = {
   activeChannelId: string | null;
@@ -50,14 +54,83 @@ type LivekitJsCallControllerOptions = {
   bumpTrackVersion: () => void;
   bumpSpeakerVersion: () => void;
   setScreenSharing: (value: boolean) => void;
+  playSound: (event: 'join' | 'leave') => void;
 };
+
+/** Room options: the user's devices plus Macro's media quality settings. */
+function callRoomOptions(
+  microphoneCapture: AudioCaptureOptions,
+  preferences?: CallSessionConnectMetadata
+): RoomOptions {
+  return {
+    // Without these, every subscriber pulls each camera's top simulcast
+    // layer even into a thumbnail or a hidden tab, and every publisher
+    // encodes layers nobody watches. That spare traffic congests the link
+    // the visible speaker and everyone's audio share. Subscribe to the
+    // layer each tile shows, and stop encoding layers nobody subscribes to.
+    adaptiveStream: {
+      // Size layers by physical pixels, or Retina screens get a layer half
+      // the tile's real width and video looks soft. Capped at 2 so 3x
+      // phones don't ask for more than they can show.
+      pixelDensity: 2,
+    },
+    dynacast: true,
+    audioCaptureDefaults: {
+      ...microphoneCapture,
+      ...(preferences?.microphoneDeviceId
+        ? { deviceId: { exact: preferences.microphoneDeviceId } }
+        : {}),
+    },
+    videoCaptureDefaults: preferences?.cameraDeviceId
+      ? { deviceId: { exact: preferences.cameraDeviceId } }
+      : undefined,
+    audioOutput: preferences?.speakerDeviceId
+      ? { deviceId: preferences.speakerDeviceId }
+      : undefined,
+    publishDefaults: {
+      // Noise-suppressed audio has a near-silent noise floor, which makes
+      // Opus DTX (on by default) misread quiet speech onsets as silence and
+      // clip them. Always-on frames cost little at speech bitrates.
+      dtx: false,
+      // LiveKit's default share encoding is 15 fps at 2.5 Mbps, so scrolling
+      // and video in a share stutter. Its 1080p30 preset doubles both,
+      // keeping the bits per frame; the encoder keeps the resolution and
+      // drops frames when it runs short.
+      screenShareEncoding: {
+        maxBitrate: 5_000_000,
+        maxFramerate: 30,
+        priority: 'medium',
+      },
+      // The low layer would otherwise follow the top one up to 1.25 Mbps at
+      // 30 fps. It feeds thumbnails and viewers on weak links, so keep it
+      // at the old budget.
+      screenShareSimulcastLayers: [
+        new VideoPreset(1280, 720, 625_000, 15, 'medium'),
+      ],
+    },
+    // LiveKit's page-leave handling also disconnects on `beforeunload`,
+    // which fires when a navigation starts, before anything decides the
+    // page will unload. The desktop app's native layer cancels most page
+    // navigations and routes them in-app, and browsers keep the page for
+    // mailto:, downloads and declined leave prompts, so the call dropped
+    // while the user stayed. The controller disconnects on `pagehide`.
+    disconnectOnPageLeave: false,
+  };
+}
 
 export function createLivekitJsCallController(
   options: LivekitJsCallControllerOptions
 ) {
   let stopReceiverStatsSampling: (() => void) | null = null;
+  let stopSpeakerDetection: (() => void) | null = null;
+  let speakingParticipants: ReadonlySet<string> = new Set();
   let disposed = false;
   let connectGeneration = 0;
+  const sounds = createCallSounds({
+    room: options.room,
+    play: options.playSound,
+  });
+  window.addEventListener('pagehide', disconnectOnPageHide);
 
   function isCurrentRoom(room: Room) {
     return !disposed && options.room() === room;
@@ -66,6 +139,14 @@ export function createLivekitJsCallController(
   function stopReceiverStats() {
     stopReceiverStatsSampling?.();
     stopReceiverStatsSampling = null;
+  }
+
+  function stopSpeakers() {
+    stopSpeakerDetection?.();
+    stopSpeakerDetection = null;
+    if (speakingParticipants.size === 0) return;
+    speakingParticipants = new Set();
+    options.bumpSpeakerVersion();
   }
 
   function syncParticipantMap(room: Room) {
@@ -115,10 +196,6 @@ export function createLivekitJsCallController(
     room.on(RoomEvent.TrackUnmuted, bumpTrackVersion);
     room.on(RoomEvent.LocalTrackPublished, bumpTrackVersion);
 
-    room.on(RoomEvent.ActiveSpeakersChanged, () => {
-      if (isCurrentRoom(room)) options.bumpSpeakerVersion();
-    });
-
     room.on(RoomEvent.LocalTrackUnpublished, (pub: LocalTrackPublication) => {
       if (!isCurrentRoom(room)) return;
       if (pub.source === Track.Source.ScreenShare) {
@@ -140,6 +217,7 @@ export function createLivekitJsCallController(
         },
         Date.now()
       );
+      stopSpeakers();
       options.resetState();
     });
   }
@@ -150,6 +228,7 @@ export function createLivekitJsCallController(
 
     options.cancelPendingMediaSetup();
     stopReceiverStats();
+    stopSpeakers();
     options.destroyProcessors();
 
     options.setRoom(null);
@@ -219,31 +298,15 @@ export function createLivekitJsCallController(
       destroyRoom(existingRoom);
     }
 
-    const targetRoom = new Room({
-      audioCaptureDefaults: {
-        ...options.currentMicrophoneCaptureOptions(),
-        ...(preferences?.microphoneDeviceId
-          ? { deviceId: { exact: preferences.microphoneDeviceId } }
-          : {}),
-      },
-      videoCaptureDefaults: preferences?.cameraDeviceId
-        ? { deviceId: { exact: preferences.cameraDeviceId } }
-        : undefined,
-      audioOutput: preferences?.speakerDeviceId
-        ? { deviceId: preferences.speakerDeviceId }
-        : undefined,
-      publishDefaults: {
-        // Noise-suppressed audio has a near-silent noise floor, which makes
-        // Opus DTX (on by default) misread quiet speech onsets as silence and
-        // clip them. Always-on frames cost little at speech bitrates.
-        dtx: false,
-      },
-    });
+    const targetRoom = new Room(
+      callRoomOptions(options.currentMicrophoneCaptureOptions(), preferences)
+    );
     attachRoomListeners(targetRoom, {
       channelId: tokenResponse.channelId,
       callId: tokenResponse.callId,
     });
     options.setRoom(targetRoom);
+    sounds.attach(targetRoom, tokenResponse.callId);
     options.setActiveCall(tokenResponse.channelId, tokenResponse.callId);
 
     try {
@@ -259,6 +322,18 @@ export function createLivekitJsCallController(
 
     // Sync participants that were already in the room when we connected.
     syncParticipantMap(targetRoom);
+    sounds.joined(
+      targetRoom,
+      tokenResponse.callId,
+      preferences?.recovery === true
+    );
+
+    stopSpeakers();
+    stopSpeakerDetection = startCallSpeakerDetection(targetRoom, (speakers) => {
+      if (!isCurrentRoom(targetRoom)) return;
+      speakingParticipants = speakers;
+      options.bumpSpeakerVersion();
+    });
 
     // Sample receive-side decode stats for the life of the room; the sampler
     // flushes one summary analytics event when stopped at teardown.
@@ -320,12 +395,14 @@ export function createLivekitJsCallController(
     }
   }
 
-  async function disconnect() {
+  async function disconnect(intentional = true) {
     connectGeneration += 1;
+    if (!intentional) sounds.abandon();
     const room = options.room();
+    if (room) options.cancelPendingMediaSetup();
+    if (intentional) await sounds.leaving(room);
     if (!room) return;
 
-    options.cancelPendingMediaSetup();
     try {
       await room.disconnect();
     } finally {
@@ -337,13 +414,28 @@ export function createLivekitJsCallController(
     }
   }
 
-  function disconnectBeforeUnload() {
+  /**
+   * Ends the call only when the page really goes away (unload or the
+   * back-forward cache). Never `beforeunload`: see the Room options.
+   */
+  function disconnectOnPageHide(event: PageTransitionEvent) {
     connectGeneration += 1;
     const room = options.room();
     if (!room) return;
+    // LiveKit reports every client-side disconnect as CLIENT_INITIATED; this
+    // tells a page leave apart from a hangup in the call's trace.
+    Telemetry.recordSample(
+      'call.connection.page_leave',
+      {
+        'call.id': options.state().activeCallId ?? undefined,
+        'page.persisted': event.persisted,
+      },
+      Date.now()
+    );
 
     options.cancelPendingMediaSetup();
     stopReceiverStats();
+    stopSpeakers();
     room
       .disconnect()
       .catch((error) => Telemetry.error(error, { surface: 'livekit-call' }));
@@ -351,8 +443,10 @@ export function createLivekitJsCallController(
 
   function dispose() {
     disposed = true;
+    window.removeEventListener('pagehide', disconnectOnPageHide);
     options.cancelPendingMediaSetup();
     stopReceiverStats();
+    stopSpeakers();
     const room = options.room();
     if (!room) return;
 
@@ -365,7 +459,7 @@ export function createLivekitJsCallController(
   return {
     connect,
     disconnect,
-    disconnectBeforeUnload,
     dispose,
+    isSpeaking: (identity: string) => speakingParticipants.has(identity),
   };
 }

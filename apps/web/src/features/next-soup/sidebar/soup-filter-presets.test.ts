@@ -1,24 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  calendarUiEnabled: true,
   calendarSearchEnabled: true,
-  snippetsEnabled: true,
 }));
 
 vi.mock('@core/constant/featureFlags', () => ({
-  enableCalendarUi: { key: 'enable-calendar-ui' },
-  enableSnippets: { key: 'enable-snippets' },
   enableSupportedSoupForeignEntities: {
     key: 'enable-supported-soup-foreign-entities',
   },
   isCalendarSearchUiEnabled: () => mocks.calendarSearchEnabled,
   isFeatureEnabled: (flag: { key?: string }) => {
     switch (flag.key) {
-      case 'enable-calendar-ui':
-        return mocks.calendarUiEnabled;
-      case 'enable-snippets':
-        return mocks.snippetsEnabled;
       case 'enable-supported-soup-foreign-entities':
         return false;
       default:
@@ -28,31 +20,29 @@ vi.mock('@core/constant/featureFlags', () => ({
 }));
 
 afterEach(() => {
-  mocks.calendarUiEnabled = true;
   mocks.calendarSearchEnabled = true;
-  mocks.snippetsEnabled = true;
 });
 
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { parseSearchFilters } from '../core/search-filters';
 import { compileSearchQuery } from '../core/search-query';
-import { compileToAst, queryStateFrom } from '../filters/filter-store/compile';
+import {
+  compileGraphqlFilters,
+  compileGraphqlFilterTrees,
+  queryStateFrom,
+  soupInputFromTrees,
+} from '../filters/filter-store';
 import { VIEW_TAB_LISTS } from '../soup-view/tab-lists';
 import { getViewPreset, VIEW_TAB_PRESETS } from './soup-filter-presets';
 
-it.each([true, false])(
-  'preserves document exclusions with snippets enabled=%s',
-  (enabled) => {
-    mocks.snippetsEnabled = enabled;
-    const query = compileSearchQuery({
-      ...parseSearchFilters(''),
-      type: 'document-or-file',
-    });
-    expect(query.exclude?.subType).toContain('task');
-    expect(query.exclude?.subType?.includes('snippet') ?? false).toBe(!enabled);
-  }
-);
+it('preserves document exclusions without excluding snippets', () => {
+  const query = compileSearchQuery({
+    ...parseSearchFilters(''),
+    type: 'document-or-file',
+  });
+  expect(query.exclude?.subType).toContain('task');
+  expect(query.exclude?.subType?.includes('snippet') ?? false).toBe(false);
+});
 
 const mailTabs = Object.keys(VIEW_TAB_PRESETS.mail.tabs);
 
@@ -76,39 +66,47 @@ describe('mail view presets', () => {
   });
 });
 
+const SORT_METHODS = {
+  viewed_at: 'VIEWED_AT',
+  created_at: 'CREATED_AT',
+  updated_at: 'UPDATED_AT',
+  viewed_updated: 'VIEWED_UPDATED',
+  touched_by_me: 'TOUCHED_BY_ME',
+  notified_at: 'NOTIFIED_AT',
+  property: 'PROPERTY',
+  name: 'NAME',
+} as const;
+const DIRECTIONS = { asc: 'ASC', desc: 'DESC' } as const;
+
 describe('documents view GraphQL input contract', () => {
   const context = { userId: 'macro|phase-0@example.com', isTeamAdmin: false };
   const tabs = ['owned', 'shared', 'attachments', 'all'] as const;
 
-  it.each([true, false])(
-    'captures every production tab with snippets enabled=%s',
-    (snippetsEnabled) => {
-      mocks.snippetsEnabled = snippetsEnabled;
+  it('captures every production tab', () => {
+    const inputs = Object.fromEntries(
+      tabs.map((tab) => {
+        const preset = getViewPreset('documents', tab, context);
+        if (!preset) throw new Error(`missing documents/${tab} preset`);
 
-      const inputs = Object.fromEntries(
-        tabs.map((tab) => {
-          const preset = getViewPreset('documents', tab, context);
-          if (!preset) throw new Error(`missing documents/${tab} preset`);
-
-          return [
-            tab,
-            makeGraphqlSoupInput({
-              params: {
-                limit: 100,
-                sort_method: preset.sortMethod ?? 'updated_at',
-                ...(preset.sortDirection
-                  ? { sort_direction: preset.sortDirection }
-                  : {}),
+        return [
+          tab,
+          soupInputFromTrees(
+            compileGraphqlFilterTrees(queryStateFrom(preset.filters)),
+            {
+              limit: 100,
+              sort: {
+                method: SORT_METHODS[preset.sortMethod ?? 'updated_at'],
+                direction:
+                  preset.sortDirection && DIRECTIONS[preset.sortDirection],
               },
-              body: compileToAst(queryStateFrom(preset.filters)),
-            }),
-          ];
-        })
-      );
+            }
+          ),
+        ];
+      })
+    );
 
-      expect(inputs).toMatchSnapshot();
-    }
-  );
+    expect(inputs).toMatchSnapshot();
+  });
 });
 
 describe('task view presets', () => {
@@ -127,13 +125,19 @@ describe('task view presets', () => {
       or: ['task-not-started', 'task-in-progress', 'task-in-review'],
     });
     expect(preset?.groupBy).toBe(`property:${SYSTEM_PROPERTY_IDS.PRIORITY}`);
-    expect(compileToAst(queryStateFrom(preset?.filters ?? {})).df).toEqual({
-      '&': [
-        { l: { dst: 'task' } },
-        {
-          '|': [{ l: { o: 'user-1' } }, { l: { imp: true } }],
+    expect(
+      compileGraphqlFilters(queryStateFrom(preset?.filters ?? {}))
+        .documentFilter
+    ).toEqual({
+      and: {
+        left: { literal: { subType: 'TASK' } },
+        right: {
+          or: {
+            left: { literal: { owner: 'user-1' } },
+            right: { literal: { importance: true } },
+          },
         },
-      ],
+      },
     });
   });
 });
@@ -170,23 +174,17 @@ describe('calendar event scoping', () => {
 describe('inbox view presets', () => {
   it('opts the signal tab into alarmed calendar events', () => {
     const filters = getViewPreset('home', 'signal')?.filters;
-    const ast = compileToAst(queryStateFrom(filters!));
+    const { calendarEventFilter } = compileGraphqlFilters(
+      queryStateFrom(filters!)
+    );
 
     // Referencing `calf` lifts the nil-id exclusion; only events with a
     // not-done notification come back.
-    expect(ast.calf).toEqual({
-      '|': [{ l: { ns: 'unseen' } }, { l: { ns: 'seen' } }],
-    });
-  });
-
-  it('keeps calendar events nil-scoped when the calendar flag is off', () => {
-    mocks.calendarUiEnabled = false;
-
-    const filters = getViewPreset('home', 'signal')?.filters;
-    const ast = compileToAst(queryStateFrom(filters!));
-
-    expect(ast.calf).toEqual({
-      l: { id: '00000000-0000-0000-0000-000000000000' },
+    expect(calendarEventFilter).toEqual({
+      or: {
+        left: { literal: { notificationState: 'UNSEEN' } },
+        right: { literal: { notificationState: 'SEEN' } },
+      },
     });
   });
 });
@@ -244,10 +242,10 @@ describe('inbox view presets', () => {
     // The touched-by-me query rejects channel/email trees with a 400, so
     // even the NIL-id opt-in trees other views send must be absent.
     const filters = getViewPreset('recent')?.filters;
-    const ast = compileToAst(queryStateFrom(filters!));
-    expect(ast.chanf).toBeUndefined();
-    expect(ast.ef).toBeUndefined();
-    expect(ast.emailView).toBeUndefined();
+    const trees = compileGraphqlFilterTrees(queryStateFrom(filters!));
+    expect(trees.chanf).toBeUndefined();
+    expect(trees.ef).toBeUndefined();
+    expect(trees.emailView).toBeUndefined();
   });
 
   it('keeps documents, chats, and folders unrestricted', () => {
@@ -259,12 +257,12 @@ describe('inbox view presets', () => {
 
   it('excludes the types the touched feed can never return', () => {
     const filters = getViewPreset('recent')?.filters;
-    const ast = compileToAst(queryStateFrom(filters!));
+    const trees = compileGraphqlFilterTrees(queryStateFrom(filters!));
     // Calendar events, CRM companies, foreign entities, and channel threads
     // keep their match-nothing trees; the touched query ignores them.
-    expect(ast.calf).toBeDefined();
-    expect(ast.ccf).toBeDefined();
-    expect(ast.fef).toBeDefined();
-    expect(ast.cthf).toBeDefined();
+    expect(trees.calf).toBeDefined();
+    expect(trees.ccf).toBeDefined();
+    expect(trees.fef).toBeDefined();
+    expect(trees.cthf).toBeDefined();
   });
 });

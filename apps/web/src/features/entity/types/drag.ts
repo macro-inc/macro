@@ -35,11 +35,14 @@ const ENTITY_DRAG_TYPES = [
   'document',
   'email',
   'project',
+  'initiative',
   'call',
   'crm_company',
   'crm_contact',
   'routine',
   'calendar_event',
+  'database',
+  'form',
   'foreign',
 ] as const satisfies readonly EntityData['type'][];
 

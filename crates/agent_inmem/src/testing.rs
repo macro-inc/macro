@@ -24,6 +24,26 @@ impl TestAdmission {
     }
 }
 
+/// Funding that admits every turn and knows no keys.
+pub(crate) fn admitting_funding() -> agent_api_keys::domain::SessionFunding {
+    agent_api_keys::domain::SessionFunding::new(
+        std::sync::Arc::new(agent_api_keys::domain::NoAgentKeys),
+        std::sync::Arc::new(ai_billing::domain::DisabledAiAdmissionService),
+    )
+}
+
+/// What tests' turns run on: Macro usage, admitted by disabled admission.
+pub(crate) fn macro_funding() -> agent_api_keys::domain::TurnFunding {
+    let owner = MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id");
+    futures::executor::block_on(admitting_funding().fund_turn(
+        None,
+        &owner,
+        AiFeature::AgentSession,
+        "test-model",
+    ))
+    .expect("disabled admission admits every turn")
+}
+
 impl AiAdmissionService for TestAdmission {
     fn admit<'a>(
         &'a self,
@@ -91,6 +111,14 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         panic!("admission must not change settings")
     }
 
+    async fn purchase_credits(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: i64,
+    ) -> ai_billing::domain::Result<ai_billing::domain::CreditPurchase> {
+        panic!("admission must not purchase credits")
+    }
+
     async fn create_credit_checkout(
         &self,
         _: &MacroUserIdStr<'_>,
@@ -124,7 +152,12 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         panic!("admission must not handle invoices")
     }
 
-    async fn mark_credit_reload_invoice(&self, _: &str, _: bool) -> ai_billing::domain::Result<()> {
+    async fn mark_credit_reload_invoice(
+        &self,
+        _: &str,
+        _: Option<macro_uuid::Uuid>,
+        _: bool,
+    ) -> ai_billing::domain::Result<()> {
         panic!("admission must not handle invoices")
     }
 }
@@ -163,6 +196,10 @@ pub(crate) struct RecordedTurn {
     pub(crate) identity: Option<AgentIdentity>,
     /// The agent whose own key the turn ran on, if any.
     pub(crate) agent_key: Option<macro_uuid::Uuid>,
+    /// What the turn's usage is metered as.
+    pub(crate) feature: AiFeature,
+    /// Whether the turn came with Gemini replay history.
+    pub(crate) gemini: bool,
 }
 
 impl ScriptedEngine {
@@ -189,6 +226,7 @@ impl TurnEngine for ScriptedEngine {
             .expect("requests lock")
             .push(RecordedTurn {
                 purpose: request.purpose,
+                feature: request.feature,
                 model: request.model.clone(),
                 reasoning_effort: request.reasoning_effort,
                 speed: request.speed,
@@ -213,7 +251,8 @@ impl TurnEngine for ScriptedEngine {
                     .collect(),
                 instructions: request.instructions.clone(),
                 identity: request.identity.clone(),
-                agent_key: request.agent_key.as_ref().map(|key| key.bot_id),
+                agent_key: request.funding.agent_key().map(|key| key.bot_id),
+                gemini: request.gemini.is_some(),
             });
         let (parts, receiver) = mpsc::channel(64);
         let script = self.script.clone();

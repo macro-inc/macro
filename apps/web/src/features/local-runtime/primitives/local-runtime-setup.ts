@@ -1,5 +1,6 @@
+import { thrownResultErrorHasCode } from '@core/util/result';
 import type { MacrodDetectedAgent, MacrodStatus } from '@macro/tauri/macrod';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import {
@@ -42,15 +43,16 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
 
   const attempt = async <T>(
     step: SetupStep,
-    work: () => Promise<T>
+    parent: Span,
+    work: (span: Span) => Promise<T>
   ): Promise<Result<T, string>> => {
     setState({ kind: 'running', step });
     // Error messages can carry local paths, so the span records only the
     // outcome; the user sees the message.
-    const span = Telemetry.span(`local_runtime.setup.${step}`);
+    const span = parent.span(`local_runtime.setup.${step}`);
     const result = await span.run(
       async () =>
-        await ResultAsync.fromPromise(work(), (error) =>
+        await ResultAsync.fromPromise(work(span), (error) =>
           errorMessage(error, FALLBACK_ERRORS[step])
         )
     );
@@ -73,9 +75,10 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
   };
 
   const connect = async (
-    choices: SetupChoices
+    choices: SetupChoices,
+    parent: Span
   ): Promise<Result<MacrodStatus, string>> => {
-    const found = await attempt('detect', async () => {
+    const found = await attempt('detect', parent, async () => {
       const offered = await scan();
       return choices.agentId
         ? offered.find((agent) => agent.id === choices.agentId)
@@ -88,28 +91,36 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
       return err('no-agents');
     }
 
-    return await attempt('connect', async () => {
+    return await attempt('connect', parent, async (span) => {
       await caps.startDaemon({
         agent: agent.id,
         workspace: choices.workspace?.trim() || undefined,
-        scope: 'private',
-        allowPermissionBypass: choices.fullAccess,
       });
-      return await caps.waitForRunning((phase) =>
-        setState({ kind: 'running', step: 'connect', phase })
+      return await span.run(() =>
+        caps.waitForRunning((phase) =>
+          setState({ kind: 'running', step: 'connect', phase })
+        )
       );
     });
   };
 
-  const loadModel = async (harnessId: string): Promise<string> => {
+  const loadModel = async (
+    harnessId: string,
+    parent: Span
+  ): Promise<string> => {
     let lastError: unknown;
     for (let tries = 0; tries < MODEL_LOAD_ATTEMPTS; tries++) {
       if (tries > 0) await caps.sleep(MODEL_LOAD_INTERVAL_MS);
       const result = await ResultAsync.fromPromise(
-        caps.loadModels(harnessId),
+        parent.run(() => caps.loadModels(harnessId)),
         (error) => error
       );
       if (result.isErr()) {
+        // A refusal is final; only a runtime still coming online is worth
+        // waiting for.
+        if (thrownResultErrorHasCode(result.error, 'FORBIDDEN')) {
+          throw result.error;
+        }
         lastError = result.error;
         continue;
       }
@@ -119,31 +130,61 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
     throw lastError ?? new Error('Your agent did not report any models.');
   };
 
-  /** Reuse an agent already bound to this runtime, or create one. */
+  /**
+   * Reuse an agent already bound to this runtime, or create one; `undefined`
+   * when the runtime belongs to another account.
+   */
   const ensureAgent = async (
     status: MacrodStatus,
-    choices: SetupChoices
-  ): Promise<ReadyAgent> => {
+    choices: SetupChoices,
+    parent: Span
+  ): Promise<ReadyAgent | undefined> => {
     const harnessId = status.harnessId;
     if (!harnessId) throw new Error('This computer is not connected yet.');
-    const existing = (await caps.listAgents()).find(
+    // The daemon keeps the first pairing made on this computer, whoever is
+    // signed in now. Every call below would be refused (403) for a runtime
+    // the user can't use, so stop here instead of waiting out the retries.
+    if (!(await parent.run(() => caps.canUseRuntime(harnessId)))) {
+      parent.setAttr('local_runtime.runtime_usable', false);
+      return undefined;
+    }
+    // Bypass is a setting on the runtime itself; an agent can only choose it
+    // once the runtime allows it.
+    if (choices.fullAccess) {
+      await parent.run(() => caps.allowPermissionBypass(harnessId));
+    }
+    const existing = (await parent.run(() => caps.listAgents())).find(
       (agent) => agent.harnessId === harnessId
     );
     if (existing) return existing;
     const name = status.agentName ?? 'Local agent';
-    return await caps.createAgent({
-      name,
-      handle: agentHandle(name),
-      description: `Runs ${name} on this computer with your own login.`,
-      harnessId,
-      defaultModel: await loadModel(harnessId),
-      autoAcceptPermissions: choices.fullAccess,
-    });
+    const defaultModel = await loadModel(harnessId, parent);
+    return await parent.run(() =>
+      caps.createAgent({
+        name,
+        handle: agentHandle(name),
+        description: `Runs ${name} on this computer with your own login.`,
+        harnessId,
+        defaultModel,
+        autoAcceptPermissions: choices.fullAccess,
+      })
+    );
   };
 
-  const finish = async (status: MacrodStatus, choices: SetupChoices) => {
-    const agent = await attempt('agent', () => ensureAgent(status, choices));
+  const finish = async (
+    status: MacrodStatus,
+    choices: SetupChoices,
+    parent: Span
+  ) => {
+    const agent = await attempt('agent', parent, (span) =>
+      ensureAgent(status, choices, span)
+    );
     if (agent.isErr()) return;
+    if (!agent.value) {
+      // The setup span records the outcome as this state's kind.
+      setState({ kind: 'other-account' });
+      return;
+    }
     setState({
       kind: 'ready',
       agent: agent.value,
@@ -165,7 +206,7 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
     await span.run(async () => {
       const status: Result<MacrodStatus, string> = connected
         ? ok(connected)
-        : await connect(choices);
+        : await connect(choices, span);
       if (status.isOk()) {
         connected = status.value;
         if (status.value.harnessId) {
@@ -174,7 +215,7 @@ export function createLocalRuntimeSetup(caps: SetupCapabilities) {
         if (status.value.agentId) {
           span.setAttr('local_runtime.agent', status.value.agentId);
         }
-        await finish(status.value, choices);
+        await finish(status.value, choices, span);
       }
     });
     span.setAttr('local_runtime.outcome', state().kind);

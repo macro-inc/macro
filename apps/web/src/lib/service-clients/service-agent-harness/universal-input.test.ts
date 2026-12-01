@@ -4,7 +4,8 @@ import { err, ok } from 'neverthrow';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { universalInputClient } from './universal-input';
 
-vi.mock('@core/constant/servers', () => ({
+vi.mock('@core/constant/servers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/constant/servers')>()),
   SERVER_HOSTS: { 'agent-harness': 'https://harness.example.com' },
   SYNC_SERVICE_HOSTS: { worker: 'https://sync.example.com' },
 }));
@@ -61,6 +62,27 @@ it.each([
     expect(response.bodyUsed).toBe(false);
   }
 );
+
+it('reads a document search from a harness older than the author field', async () => {
+  vi.mocked(fetchWithToken).mockResolvedValue(
+    ok({
+      revision: 1,
+      intent: 'search',
+      suggestions: { type: 'document-or-file', query: 'frogs' },
+    })
+  );
+  const response = await universalInputClient.extract(
+    'find the frogs doc',
+    'search',
+    1,
+    []
+  );
+  expect(response.suggestions).toEqual({
+    type: 'document-or-file',
+    query: 'frogs',
+    author: [],
+  });
+});
 
 it('rejects malformed success payloads with a static error', async () => {
   vi.mocked(fetchWithToken).mockResolvedValue(

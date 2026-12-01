@@ -1,34 +1,89 @@
 import { parseSearchFilters } from '../../next-soup/core/search-filters';
-import { type Recipient, resolveRecipientTerms } from './recipients';
+import {
+  type SearchFilterNames,
+  searchFiltersOperatorText,
+} from '../../next-soup/core/search-operator-filters';
+import {
+  readSearchOperators,
+  type SearchOperatorBinding,
+  type SearchOperatorType,
+  searchQueryParts,
+  splitSearchTerms,
+} from '../../next-soup/core/search-operators';
+import type { InputFields } from './input';
+import {
+  type Recipient,
+  type RecipientChoices,
+  resolveRecipientTerms,
+} from './recipients';
 
-/** Resolve against the directory; ambiguous or missing identities cannot broaden a search. */
+/** Structured model terms already have boundaries; never split them again. */
+export function searchPeopleTerms(value: string): string[] {
+  const draft = parseSearchFilters(value);
+  if (draft.type === 'channels') return draft.channels.from;
+  if (draft.type === 'calls') return draft.calls.from;
+  if (draft.type === 'task')
+    return [...draft.task.assignees, ...draft.task.createdBy];
+  if (draft.type === 'document-or-file') return draft.task.createdBy;
+  return [];
+}
+
+const FIRST_PERSON = new Set(['me', 'my', 'mine', 'myself', 'i']);
+
+/**
+ * Resolve against the directory. A person's name no one was matched to stays
+ * a name, which the search resolves to the people it names; a missing channel
+ * or inbox holds the search, so it cannot broaden it.
+ */
 export function resolveSearchFilters(
   value: string,
-  people: Recipient[],
+  people: RecipientChoices,
   channels: Recipient[],
-  inboxes: { id: string; email_address: string }[] = []
+  inboxes: { id: string; email_address: string }[] = [],
+  viewerId?: string
 ) {
   const draft = parseSearchFilters(value);
   const unresolved: string[] = [];
-  const resolve = (terms: string[], options: Recipient[]) => {
+  const resolve = (
+    terms: string[],
+    options: RecipientChoices,
+    holds = true
+  ) => {
     const result = resolveRecipientTerms(terms, options, false);
-    unresolved.push(...result.unresolved);
+    if (holds) unresolved.push(...result.unresolved);
     return [
       ...result.recipients.map((recipient) => recipient.id),
       ...result.unresolved,
     ];
   };
+  // A first-person word is the viewer, as `assignee:me` is in Search. The
+  // extraction returns the word as the draft wrote it (my documents, tasks I
+  // created), since one provider only returns words the draft contains.
+  const isMe = (term: string) =>
+    Boolean(viewerId) && FIRST_PERSON.has(term.trim().toLowerCase());
+  // A person's name no one was matched to stays a name, which the search
+  // resolves to the people it names, as it does a typed one.
+  const resolvePeople = (terms: string[]) => [
+    ...new Set([
+      ...(terms.some(isMe) && viewerId ? [viewerId] : []),
+      ...resolve(
+        terms.filter((term) => !isMe(term)),
+        people,
+        false
+      ),
+    ]),
+  ];
   const state = { ...draft };
   if (draft.type === 'channels')
     state.channels = {
       in: resolve(draft.channels.in, channels),
-      from: resolve(draft.channels.from, people),
+      from: resolvePeople(draft.channels.from),
     };
   if (draft.type === 'calls')
     state.calls = {
       ...draft.calls,
       in: resolve(draft.calls.in, channels),
-      from: resolve(draft.calls.from, people),
+      from: resolvePeople(draft.calls.from),
     };
   if (draft.type === 'email' && draft.email.inboxIds)
     state.email = {
@@ -43,11 +98,138 @@ export function resolveSearchFilters(
         }))
       ),
     };
+  if (draft.type === 'document-or-file')
+    state.task = {
+      ...draft.task,
+      createdBy: resolvePeople(draft.task.createdBy),
+    };
   if (draft.type === 'task')
     state.task = {
       ...draft.task,
-      assignees: resolve(draft.task.assignees, people),
-      createdBy: resolve(draft.task.createdBy, people),
+      assignees: resolvePeople(draft.task.assignees),
+      createdBy: resolvePeople(draft.task.createdBy),
     };
   return { state, draft, unresolved: [...new Set(unresolved)] };
+}
+
+/** The draft's whole search as its Search for field shows it. */
+export type SearchDraftText = {
+  text: string;
+  /** What the text's tokens stand for, by id: a DM, a tag. */
+  bindings: SearchOperatorBinding[];
+  /** Names no one person or channel was matched to, which hold the search. */
+  unresolved: string[];
+};
+
+/** The bindings an edited Search for kept, as the draft stores them. */
+export function parseSearchBindings(value: string): SearchOperatorBinding[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? (parsed as SearchOperatorBinding[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The values typed text gives an operator that needs someone (`assignee:`,
+ * `author:`, or `from:` in a search of channels or calls, where it names a
+ * sender rather than Mail's) that name no one yet: an address still being
+ * typed (`assignee:pat@`). A name names the people it names in the
+ * directory, as the search service resolves it.
+ */
+export function unresolvedSearchPeople(text: string): string[] {
+  const terms = splitSearchTerms(text);
+  // As the reader decides: `from:` names a sender when `type:` names
+  // channels or calls and not email, by any name `type:` takes.
+  const types = readSearchOperators(terms)
+    .groups.filter((group) => group.name === 'type')
+    .flatMap((group) =>
+      group.values.flatMap((value): SearchOperatorType[] => {
+        if (value.kind === 'type') return [value.type];
+        return value.kind === 'file-type' ? ['doc'] : [];
+      })
+    );
+  const senders =
+    !types.includes('email') &&
+    (types.includes('channel') || types.includes('call'));
+  return terms.flatMap((term) => {
+    const parsed = /^(from|assignee|author):(.+)$/i.exec(term);
+    if (!parsed) return [];
+    const name = (parsed[1] ?? '').toLowerCase();
+    const value = (parsed[2] ?? '').replaceAll('"', '');
+    const address = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
+    if (value.toLowerCase() === 'me' || address || !value.includes('@'))
+      return [];
+    if (name === 'from' && !senders) return [];
+    return [value];
+  });
+}
+
+/**
+ * Whether the text names a sender or speaker with no word beside it, which
+ * lists nothing: the feed can't check who sent a message or spoke on a call.
+ */
+export function searchNeedsWord(
+  text: string,
+  bindings: readonly SearchOperatorBinding[] = []
+): boolean {
+  const parts = searchQueryParts(text, bindings);
+  return (
+    !parts.serviceText.trim() &&
+    parts.read.groups.some((group) => group.name === 'from')
+  );
+}
+
+/**
+ * The draft's whole search as Search for shows it. Until the field is
+ * edited, its extracted filters are written as operators before its words,
+ * tags and channels bound to the ids picked so a DM or an emoji-only tag
+ * still narrows it; an edit makes that text, and its bindings, the search.
+ */
+export function searchDraftText(
+  fields: Pick<InputFields, 'query' | 'searchFilters' | 'searchBindings'>,
+  lookups: {
+    people: RecipientChoices;
+    channels: Recipient[];
+    inboxes: { id: string; email_address: string }[];
+    names: SearchFilterNames;
+  }
+): SearchDraftText {
+  if (!fields.searchFilters) {
+    return {
+      text: fields.query,
+      bindings: parseSearchBindings(fields.searchBindings),
+      unresolved: unresolvedSearchPeople(fields.query),
+    };
+  }
+  const filters = resolveSearchFilters(
+    fields.searchFilters,
+    lookups.people,
+    lookups.channels,
+    lookups.inboxes,
+    lookups.names.userId
+  );
+  const operators = searchFiltersOperatorText(filters.state, lookups.names);
+  // A name no channel or inbox was matched to is written as typed, standing
+  // for no id.
+  const unmatched = new Set(filters.unresolved);
+  const text = [operators.text, fields.query.trim()].filter(Boolean).join(' ');
+  return {
+    text,
+    bindings: operators.bindings.filter((binding) => {
+      const ids =
+        'channelIds' in binding
+          ? binding.channelIds
+          : 'inboxIds' in binding
+            ? binding.inboxIds
+            : [];
+      return !ids.some((id) => unmatched.has(id));
+    }),
+    // The extracted words can hold an operator too, such as `from:Pat`.
+    unresolved: [
+      ...new Set([...filters.unresolved, ...unresolvedSearchPeople(text)]),
+    ],
+  };
 }

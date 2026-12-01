@@ -3,24 +3,23 @@ import {
   type ExtractLoadType,
   LoadErrors,
   loadResult,
+  type MimeType,
 } from '@core/block';
-import { toast } from '@core/component/Toast/Toast';
+import { ENABLE_VIDEO_BLOCK } from '@core/constant/featureFlags';
+import { lazy } from '@core/util/lazy';
 import { storageServiceClient } from '@service-storage/client';
 import { getPresignedUrl } from '@service-storage/util/presignedUrl';
 import { err, ok } from 'neverthrow';
-import { lazy } from 'solid-js';
-import {
-  isVideoPlaybackEnabled,
-  PLAYBACK_ENABLED_MIMES,
-  VIDEO_MIMES,
-} from './core/video';
+import { isVideoPlaybackEnabled, SUPPORTED_VIDEO_MIMES } from './core/video';
 
-export { PLAYBACK_ENABLED_MIMES, VIDEO_MIMES };
+const VIDEO_MIMES: Record<string, MimeType> = ENABLE_VIDEO_BLOCK
+  ? SUPPORTED_VIDEO_MIMES
+  : {};
 
 export const definition = defineBlock({
   name: 'video',
   description: 'block for video file types',
-  component: lazy(() => import('./component/Block')),
+  component: lazy(() => import('./video-block')),
   liveTrackingEnabled: false,
   accepted: VIDEO_MIMES,
   async load(source, intent) {
@@ -47,10 +46,6 @@ export const definition = defineBlock({
         videoUrl = await getPresignedUrl({
           documentId: documentMetadata.documentId,
           versionId: documentMetadata.documentVersionId,
-        });
-      } else {
-        toast.failure('Video playback is not supported for this file type', {
-          subtext: `File type: ${fileType}`,
         });
       }
 

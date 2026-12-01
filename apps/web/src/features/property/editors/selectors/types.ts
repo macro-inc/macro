@@ -1,10 +1,8 @@
 import type { IUser } from '@core/user';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
-import type { Accessor, JSX } from 'solid-js';
+import type { Accessor } from 'solid-js';
 
 export type SelectableOption = { id: string; label: string };
-
-export type PinnedOption = { id: string; label: string; icon?: JSX.Element };
 
 export type OptionSelectorConfig = {
   isMultiSelect: boolean;
@@ -13,10 +11,38 @@ export type OptionSelectorConfig = {
   canAddOption?: (query: string) => boolean;
 };
 
+/** One picker over several entity types, in its own wording. */
+export type EntityPickerOptions = {
+  entityTypes: EntityType[];
+  placeholder: string;
+  emptyMessage: string;
+};
+
+/** An entity a picker created, selected as a listed one would be. */
+export type CreatedEntity = {
+  id: string;
+  entity_type: EntityType;
+  name: string;
+};
+
+/** Lets a picker create the kind it lists, from the typed name or a composer. */
+export type EntityCreation = {
+  /** The row offered for a typed name no listed entity has. */
+  namedLabel: (name: string) => string;
+  /** The row offered while nothing is typed. */
+  label: () => string;
+  /** Creates one named `name`; undefined when it failed and said why. */
+  createNamed: (name: string) => Promise<CreatedEntity | undefined>;
+  /** Opens the full composer; the picker closes first. */
+  openComposer: () => void;
+};
+
 export type EntitySelectorConfig = {
   isMultiSelect: boolean;
   placeholder: string;
-  specificEntityType?: EntityType | null;
+  /** Replaces "No {entity type} found". */
+  emptyMessage?: string;
+  specificEntityType?: EntityType | EntityType[] | null;
   selfFilter?: { entityType: EntityType; blockId?: string };
   /** Entities already linked to the destination are not selectable again. */
   excludedIds?: Accessor<ReadonlySet<string>>;
@@ -28,7 +54,14 @@ export type EntitySelectorConfig = {
   /** When the query is a valid email that is not already in the pool,
    * offer it as an "Add {email}" row (calendar guests, share sheets). */
   allowCustomEmail?: boolean;
+  /** Show every row's checkbox, not only the checked one's. */
+  visibleCheckboxes?: boolean;
   /** Let the list fill a sized container, such as a sheet, instead of
    * capping it at the popover height. */
   fillHeight?: boolean;
+  /** What the search starts with, such as a key typed on the cell that
+   * opened the picker. */
+  initialSearch?: string;
+  /** Offers to create an entity at the end of the list. */
+  creation?: EntityCreation;
 };

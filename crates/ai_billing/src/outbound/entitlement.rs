@@ -1,7 +1,9 @@
 //! Resolves a user's plan and payer from their roles and team membership.
 
 use crate::domain::period::{PeriodBindingSource, SubscriptionPeriod};
-use crate::domain::{BillingError, Entitlement, EntitlementSource, PayerScope, PlanTier, Result};
+use crate::domain::{
+    BillingError, Entitlement, EntitlementSource, PayerScope, PlanTier, Result, UserPlan,
+};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -141,15 +143,25 @@ where
         {
             return Ok(None);
         }
-        let seats: Vec<_> = self
+        let mut seats = Vec::new();
+        for member in self
             .teams
             .get_team_members(&team_id)
             .await
             .map_err(entitlement_err)?
-            .into_iter()
-            .filter(|member| member.plan == teams::domain::model::SeatPlan::Premium)
-            .map(|member| member.user_id.into_owned())
-            .collect();
+        {
+            // An agent teammate's included seat is not on the subscription.
+            if member.plan != teams::domain::model::SeatPlan::Premium
+                || self
+                    .teams
+                    .is_seat_included(&team_id, &member.user_id)
+                    .await
+                    .map_err(entitlement_err)?
+            {
+                continue;
+            }
+            seats.push(member.user_id.into_owned());
+        }
         if seats.is_empty() || seats.len() as u64 > observation.quantity {
             return Ok(None);
         }
@@ -233,6 +245,26 @@ where
                     team_id: *team.id(),
                 }
             },
+        })
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn user_plan(&self, user: &MacroUserIdStr<'_>) -> Result<UserPlan> {
+        if let Some(seat) = self
+            .teams
+            .get_user_billed_seat(user)
+            .await
+            .map_err(entitlement_err)?
+        {
+            return Ok(UserPlan {
+                tier: PlanTier::from(seat.plan),
+                unlimited: seat.enterprise,
+            });
+        }
+        let tier = self.tier_of(user).await?;
+        Ok(UserPlan {
+            tier,
+            unlimited: false,
         })
     }
 

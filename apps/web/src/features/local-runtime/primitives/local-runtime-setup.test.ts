@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import type { MacrodStatus } from '@macro/tauri/macrod';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
@@ -33,6 +34,8 @@ function fakeCapabilities(
       onPhase('pairing');
       return RUNNING;
     },
+    allowPermissionBypass: async () => {},
+    canUseRuntime: async () => true,
     listAgents: async () => [],
     loadModels: async () => ({
       status: 'available',
@@ -59,13 +62,14 @@ function withSetup(caps: SetupCapabilities) {
 describe('createLocalRuntimeSetup', () => {
   it('starts the preferred agent and creates a Macro agent on its runtime', async () => {
     const startDaemon = vi.fn(async () => RUNNING);
+    const allowPermissionBypass = vi.fn(async () => {});
     const createAgent = vi.fn(async (agent: NewLocalAgent) => ({
       botId: 'bot-1',
       name: agent.name,
       handle: agent.handle,
     }));
     const { setup, dispose } = withSetup(
-      fakeCapabilities({ startDaemon, createAgent })
+      fakeCapabilities({ startDaemon, allowPermissionBypass, createAgent })
     );
 
     await setup.run({ workspace: ' /tmp/work ', fullAccess: true });
@@ -73,9 +77,8 @@ describe('createLocalRuntimeSetup', () => {
     expect(startDaemon).toHaveBeenCalledWith({
       agent: 'claude-code',
       workspace: '/tmp/work',
-      scope: 'private',
-      allowPermissionBypass: true,
     });
+    expect(allowPermissionBypass).toHaveBeenCalledWith('harness-1');
     expect(createAgent).toHaveBeenCalledWith({
       name: 'Claude Code',
       handle: 'claude-code',
@@ -190,6 +193,53 @@ describe('createLocalRuntimeSetup', () => {
     expect(second.setup.state().kind).toBe('ready');
     expect(startDaemon).toHaveBeenCalledTimes(2);
     second.dispose();
+    dispose();
+  });
+
+  it('stops at once on a runtime paired to another account', async () => {
+    const allowPermissionBypass = vi.fn(async () => {});
+    const loadModels = vi.fn();
+    const createAgent = vi.fn();
+    const canUseRuntime = vi.fn(async () => false);
+    const { setup, dispose } = withSetup(
+      fakeCapabilities({
+        allowPermissionBypass,
+        canUseRuntime,
+        loadModels,
+        createAgent,
+      })
+    );
+
+    await setup.adopt(RUNNING, { fullAccess: true });
+
+    expect(canUseRuntime).toHaveBeenCalledWith('harness-1');
+    expect(setup.state()).toEqual({ kind: 'other-account' });
+    expect(allowPermissionBypass).not.toHaveBeenCalled();
+    expect(loadModels).not.toHaveBeenCalled();
+    expect(createAgent).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('does not retry a refused model load', async () => {
+    const loadModels = vi.fn(async () => {
+      throw new ThrownResultError([
+        { code: 'FORBIDDEN', message: 'Forbidden' },
+      ]);
+    });
+    const createAgent = vi.fn();
+    const { setup, dispose } = withSetup(
+      fakeCapabilities({ loadModels, createAgent })
+    );
+
+    await setup.adopt(RUNNING, { fullAccess: false });
+
+    expect(loadModels).toHaveBeenCalledTimes(1);
+    expect(createAgent).not.toHaveBeenCalled();
+    expect(setup.state()).toEqual({
+      kind: 'failed',
+      step: 'agent',
+      message: 'Forbidden',
+    });
     dispose();
   });
 

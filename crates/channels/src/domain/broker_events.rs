@@ -61,7 +61,8 @@ pub struct ChannelUpdatedMetadata {
     pub actor: MacroUserIdStr<'static>,
     /// Stored channel name before the update.
     pub previous_name: Option<String>,
-    /// New channel name.
+    /// Stored channel name after the update; equal to `previous_name` when
+    /// the update was not a rename.
     pub channel_name: Option<String>,
 }
 
@@ -83,6 +84,11 @@ pub struct ChannelDeletedMetadata {
     pub channel_id: Uuid,
     /// Actor that deleted the channel.
     pub actor: ChannelSender<'static>,
+    /// Active participants just before the delete. The channel and its
+    /// memberships are gone by the time this is consumed, so consumers that
+    /// tell members about the delete cannot look them up.
+    #[serde(default)]
+    pub participant_user_ids: Vec<MacroUserIdStr<'static>>,
 }
 
 /// The channel-only shape of a posted message.
@@ -146,6 +152,22 @@ pub struct ChannelParticipantRemovedMetadata {
     pub removed_user_ids: Vec<MacroUserIdStr<'static>>,
 }
 
+/// Metadata for [`ChannelTopicEvent::AccessRequested`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct ChannelAccessRequestedMetadata {
+    /// Channel the requester asked to join.
+    pub channel_id: Uuid,
+    /// The attempt; channel participants read its current outcome by id.
+    pub request_id: Uuid,
+    /// Person asking to join.
+    pub requester_id: MacroUserIdStr<'static>,
+    /// The requester's profile name when they asked, if they had one. Absent
+    /// on events from before it was added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requester_name: Option<String>,
+}
+
 /// Events that can be published to [`MacroChannelsTopic`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event_type", content = "metadata")]
@@ -157,7 +179,9 @@ pub enum ChannelTopicEvent {
     /// A channel was created.
     #[serde(rename = "channel.created")]
     Created(ChannelCreatedMetadata),
-    /// A channel's metadata was updated (rename).
+    /// A channel's settings were patched (a rename, a team conversion, or an
+    /// auto-join change), or the bots in it changed; the names are equal when
+    /// it was not a rename.
     #[serde(rename = "channel.updated")]
     Updated(ChannelUpdatedMetadata),
     /// A channel was deleted.
@@ -169,6 +193,9 @@ pub enum ChannelTopicEvent {
     /// Participants were removed from a channel (admin removal or self-leave).
     #[serde(rename = "channel.participant_removed")]
     ParticipantRemoved(ChannelParticipantRemovedMetadata),
+    /// Someone outside a channel asked to join it.
+    #[serde(rename = "channel.access_requested")]
+    AccessRequested(ChannelAccessRequestedMetadata),
 }
 
 impl TopicEvent for ChannelTopicEvent {
@@ -219,6 +246,14 @@ impl ChannelMacroEvent {
         Self::new(
             metadata.channel_id,
             ChannelTopicEvent::ParticipantRemoved(metadata),
+        )
+    }
+
+    /// Build an access requested event keyed by the channel id.
+    pub fn access_requested(metadata: ChannelAccessRequestedMetadata) -> Self {
+        Self::new(
+            metadata.channel_id,
+            ChannelTopicEvent::AccessRequested(metadata),
         )
     }
 

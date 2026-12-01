@@ -15,6 +15,8 @@ export function ComposeRecipientInput(
       noPadding
       openOnFocus={props.openOnFocus ?? false}
       hideMenuOnEscape
+      showChipAddresses
+      markAlreadyAdded
       class={cn('bg-transparent [&_input]:ml-0!', props.class)}
     />
   );

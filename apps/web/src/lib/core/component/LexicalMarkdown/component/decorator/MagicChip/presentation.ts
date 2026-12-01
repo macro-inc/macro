@@ -129,7 +129,7 @@ function toolActivity(
       label: failed ? `${label} failed` : label,
       busy,
     }))
-    .with({ kind: 'macro' }, () => ({
+    .with({ kind: 'macro' }, { kind: 'view' }, () => ({
       label: failed ? `${label} failed` : busy ? `Using ${label}` : label,
       busy,
     }))
@@ -259,7 +259,7 @@ function partActivity(part: MessagePart): MagicChipActivity {
         busy: true,
       }))
       .with({ kind: 'elicitation', outcome: { kind: 'declined' } }, () => ({
-        label: 'Question declined',
+        label: 'Question skipped',
         busy: true,
       }))
       .with({ kind: 'elicitation', outcome: { kind: 'cancelled' } }, () => ({

@@ -26,6 +26,7 @@ export { makeCopyEntityIdAction } from './make-copy-entity-id-action';
 export { makeCopyLinkAction } from './make-copy-link-action';
 export { makeCreateReminderAction } from './make-create-reminder-action';
 export { makeDeleteAction } from './make-delete-action';
+export { makeDiscardDraftAction } from './make-discard-draft-action';
 export { makeDownloadAction } from './make-download-action';
 export { makeFavoriteAction } from './make-favorite-action';
 export { makeGithubLinkAction } from './make-github-link-action';
@@ -41,6 +42,7 @@ export {
 } from './make-mark-unread-action';
 export { makeMoveToProjectAction } from './make-move-to-project-action';
 export { makeMuteAction } from './make-mute-action';
+export { notificationSettingsMenuFor } from './make-notification-settings-action';
 export { makeRemoveFromProjectAction } from './make-remove-from-project-action';
 export { makeRenameAction } from './make-rename-action';
 export { makeSetCompanyPropertyAction } from './make-set-company-property-action';

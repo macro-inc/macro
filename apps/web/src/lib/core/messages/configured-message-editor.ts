@@ -32,7 +32,10 @@ export type MessageEditorOptions = {
   mentionSources?: MentionBucketId[];
   onMentionCreate?: (mention: ItemMention) => void;
   onMentionRemove?: (mention: ItemMention) => void;
-  users?: () => IUser[];
+  /** Undefined selects the personal directory; [] stays explicitly scoped empty. */
+  users?: () => IUser[] | undefined;
+  /** Decorate only the current window/scoped roster, for example with agents. */
+  transformUsers?: (users: readonly IUser[]) => IUser[];
   onChange?: (markdown: string) => void;
   onEnter?: (event: KeyboardEvent, markdown: string) => boolean;
   onPasteFilesAndDirs?: (
@@ -41,6 +44,8 @@ export type MessageEditorOptions = {
   ) => void;
   /** Shared slash actions a surface can't carry, e.g. tables in a WhatsApp group. */
   ignoreActionIds?: string[];
+  /** Offer prompt blocks; hosts that carry only plain text leave them out. */
+  promptBlocks?: boolean;
   /** Slash actions a surface adds beyond the shared set, e.g. a channel's `/poll`. */
   additionalActions?: Action[];
   /** Invoked when the user picks the "Image" slash action. Opens a file picker and hands files back. */
@@ -60,6 +65,7 @@ export function createConfiguredMessageEditor(options: MessageEditorOptions) {
       onCreate: options.onMentionCreate,
       onRemove: options.onMentionRemove,
       users: options.users,
+      transformUsers: options.transformUsers,
       sources: options.mentionSources,
       block: options.groupMentions ? 'channel' : undefined,
       disableMentionTracking: options.disableMentionTracking,
@@ -82,7 +88,7 @@ export function createConfiguredMessageEditor(options: MessageEditorOptions) {
     })
     .withLinks({ floatingMenu: true, autoLinkMatchMode: 'common-tlds' })
     .withHistory({ timeGap: 400 })
-    .withCode()
+    .withCode({ promptBlocks: options.promptBlocks })
     .withRestoreFocus()
     .withSelectionData();
   if (options.inlineMedia) editor.withMedia({ fileDrop: true });

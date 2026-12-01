@@ -111,6 +111,8 @@ async fn a_restarted_manager_reads_a_summary_in_place_of_the_turns_it_covered() 
     let id = AgentSessionId::new();
     sessions
         .create_session(CreateAgentSessionParams {
+            billing: Default::default(),
+            origin: trigger_context::TriggerOrigin::Unknown,
             purpose: agent_session::domain::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
@@ -148,7 +150,8 @@ async fn a_restarted_manager_reads_a_summary_in_place_of_the_turns_it_covered() 
         Arc::new(LogFrameSource::new(repo.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let transport = before
         .attach(on_model(None), None)
         .await

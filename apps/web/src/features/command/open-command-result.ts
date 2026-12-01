@@ -1,22 +1,28 @@
 import { openChatWithMessage } from '@app/features/chat/ChatWithAgentButton';
+import { searchTypeOperator } from '@app/features/next-soup/core/search-operator-filters';
 import { createGlobalSearchOpener } from '@app/features/next-soup/open-search';
 import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
+import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { ReferredFrom } from '@components/app/split-layout/layoutManager';
 import { toast } from '@core/component/Toast/Toast';
 import { itemToBlockName } from '@core/constant/allBlocks';
 import {
-  enableProjects,
+  enableSearchOperators,
+  isFeatureEnabled,
   USE_MACRO_PR_SUMMARY_BLOCK,
 } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { openExternalUrl } from '@core/util/url';
 import { isGithubPrEntity } from '@entity';
-import { useGetOrCreateDirectMessageMutation } from '@queries/channel/get-or-create-dm';
 import { projectRouteId } from '../projects/core/route';
-import { getCategorySearchFilters } from './category-search-filters';
+import { routineContent } from '../routines/routine-navigation';
+import {
+  categorySearchIndex,
+  getCategorySearchFilters,
+} from './category-search-filters';
 import {
   type CommandMenuItem,
   isAskAiItem,
@@ -31,28 +37,14 @@ export function createCommandResultOpener(
 ) {
   const { openWithSplit } = useSplitLayout();
   const navigateSearch = createGlobalSearchOpener(referredFrom);
-  const projectsFlag = useFeatureFlag(enableProjects);
-  const getOrCreateDirectMessage = useGetOrCreateDirectMessageMutation();
+  const openDm = useOpenDirectMessage();
   // A person without a conversation yet: open one, as the user card does.
   const openDirectMessage = async (
     recipientId: string,
     openInNewSplit: boolean
   ) => {
-    try {
-      const { channel_id } = await getOrCreateDirectMessage.mutateAsync({
-        recipient_id: recipientId,
-      });
-      openWithSplit(
-        { type: 'channel', id: channel_id },
-        {
-          referredFrom,
-          preferNewSplit: openInNewSplit,
-          reopen: 'latest',
-        }
-      );
-    } catch {
-      toast.failure(t('commandMenu.unableToOpenConversation'));
-    }
+    await openDm(recipientId, { referredFrom, preferNewSplit: openInNewSplit });
+    globalSplitManager()?.returnFocus();
   };
 
   const openEntity = (
@@ -103,12 +95,31 @@ export function createCommandResultOpener(
     // Fall back to the search preset (not `{}`) so uncategorized searches
     // keep the search view's baseline exclusions (foreign entities, CRM).
     const preset = getViewPreset('search');
-    const overrides = getCategorySearchFilters(item.category);
-    const filters = overrides?.filters ?? preset?.filters ?? {};
-    const clientFilters =
-      overrides?.clientFilters ?? preset?.clientFilters ?? {};
+    if (!isFeatureEnabled(enableSearchOperators)) {
+      const overrides = getCategorySearchFilters(item.category);
+      navigateSearch(
+        {
+          query: item.query,
+          filters: overrides?.filters ?? preset?.filters ?? {},
+          clientFilters:
+            overrides?.clientFilters ?? preset?.clientFilters ?? {},
+        },
+        openInNewSplit
+      );
+      return true;
+    }
+    // With typed search the category becomes a type: in the Search field,
+    // which shows the whole search.
+    const index = categorySearchIndex(item.category);
+    const query = [index && searchTypeOperator(index), item.query.trim()]
+      .filter(Boolean)
+      .join(' ');
     navigateSearch(
-      { query: item.query, filters, clientFilters },
+      {
+        query,
+        filters: preset?.filters ?? {},
+        clientFilters: preset?.clientFilters ?? {},
+      },
       openInNewSplit
     );
     return true;
@@ -116,15 +127,23 @@ export function createCommandResultOpener(
 
   return (item: CommandMenuItem, openInNewSplit = false): boolean => {
     const isProject = isEntityItem(item) && item.bucket === 'initiative';
-    if (isProject && !projectsFlag().enabled) return false;
     if (isProject) {
       openWithSplit(
         {
           type: 'component',
           id: projectRouteId({ id: item.id, section: 'overview' }),
         },
-        { preferNewSplit: openInNewSplit }
+        { referredFrom, preferNewSplit: openInNewSplit }
       );
+      return true;
+    }
+
+    if (isEntityItem(item) && item.bucket === 'routine') {
+      openWithSplit(routineContent(item.id), {
+        referredFrom,
+        preferNewSplit: openInNewSplit,
+        search: {},
+      });
       return true;
     }
 

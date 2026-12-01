@@ -4,6 +4,7 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { createMemo, createSignal, Show } from 'solid-js';
 import type { ItemListSource } from '../context/crm-sources';
+import { type CrmContact, contactEmails } from '../core/contact';
 import { RecordItemList } from './record-item-list';
 import { useCompanyEmailsQuery, useContactEmailsQuery } from './use-crm';
 
@@ -59,11 +60,16 @@ function RecentEmails(props: {
 
 /** The newest emails with one person, above the discussion. */
 export function ContactRecentEmails(props: {
-  email?: string;
+  contact?: CrmContact;
   onViewAll?: () => void;
 }) {
+  const emails = createMemo(
+    () => (props.contact ? contactEmails(props.contact) : []),
+    [],
+    { equals: (a, b) => a.join('\n') === b.join('\n') }
+  );
   const source = useContactEmailsQuery(
-    () => props.email,
+    emails,
     () => 'team',
     () => 'all'
   );
@@ -76,7 +82,9 @@ export function CompanyRecentEmails(props: {
   onViewAll?: () => void;
 }) {
   const domains = createMemo(
-    () => props.company?.domains.map((domain) => domain.domain) ?? []
+    () => props.company?.domains.map((domain) => domain.domain) ?? [],
+    [],
+    { equals: (a, b) => a.join('\n') === b.join('\n') }
   );
   const source = useCompanyEmailsQuery(
     domains,

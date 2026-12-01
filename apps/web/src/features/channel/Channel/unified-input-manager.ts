@@ -1,3 +1,7 @@
+import {
+  makePersistedState,
+  type PersistenceStorage,
+} from '@app/lib/persistence';
 import { createSignal } from 'solid-js';
 import type { MessageData } from '../Message';
 
@@ -25,6 +29,16 @@ export function createUnifiedInputManager(options?: {
   /** Binding restored from a history snapshot. */
   initialReplyTarget?: UnifiedReplyTargetSnapshot;
   /**
+   * Keeps the binding past this mount, for when the channel is opened again
+   * without a history snapshot. It restores only over no snapshot binding.
+   */
+  storage?: PersistenceStorage<UnifiedReplyTarget | undefined>;
+  /**
+   * The thread the input returns to when no reply is bound. Without one, the
+   * input is free to post to the channel itself.
+   */
+  defaultThreadId?: string;
+  /**
    * Called when a thread stops being the reply target — the reply closed, or
    * the binding moved to another thread — so the caller can clear anything
    * still pointing at it (e.g. a highlight set by the reply flag's navigate
@@ -32,9 +46,19 @@ export function createUnifiedInputManager(options?: {
    */
   onReplyThreadReleased?: (threadId: string) => void;
 }) {
-  const [replyTarget, setReplyTarget] = createSignal<
-    UnifiedReplyTarget | undefined
-  >(options?.initialReplyTarget);
+  const bindingState = createSignal<UnifiedReplyTarget | undefined>(
+    options?.initialReplyTarget
+  );
+  const [boundReplyTarget, setReplyTarget] = options?.storage
+    ? makePersistedState(bindingState, { storages: options.storage })
+    : bindingState;
+  const replyTarget = (): UnifiedReplyTarget | undefined => {
+    const bound = boundReplyTarget();
+    if (bound) return bound;
+    return options?.defaultThreadId
+      ? { threadId: options.defaultThreadId }
+      : undefined;
+  };
 
   const bindReply = (message: MessageData) => {
     const previous = replyTarget();

@@ -211,6 +211,7 @@ const taskSnapshot = z.object({
   markdown: z.string(),
   status: z.string().optional(),
   priority: z.string().optional(),
+  start: z.string().optional(),
   due: z.string().optional(),
   assignees: z.array(triggerPerson).optional(),
   project: projectRef.optional(),
@@ -285,7 +286,14 @@ const routineEvent = z.discriminatedUnion('event', [
   }),
   z.object({ event: z.literal('task_priority_changed'), task: taskSnapshot }),
   z.object({ event: z.literal('task_property_changed'), task: taskSnapshot }),
+  z.object({ event: z.literal('task_due'), task: taskSnapshot }),
+  z.object({ event: z.literal('task_starting'), task: taskSnapshot }),
   z.object({ event: z.literal('email_received'), email: emailSnapshot }),
+  z.object({
+    event: z.literal('email_labeled'),
+    email: emailSnapshot,
+    labels: z.array(z.string()),
+  }),
   z.object({
     event: z.literal('channel_created'),
     id: z.string().min(1),
@@ -347,6 +355,10 @@ const routineTrigger = z.discriminatedUnion('type', [
     timezone: z.string().min(1),
   }),
   z.object({
+    type: z.literal('once'),
+    at: z.string().min(1),
+  }),
+  z.object({
     type: z.literal('events'),
     events: z.array(z.string().min(1)),
     entity_ids: z.array(z.string().min(1)).optional(),
@@ -369,6 +381,7 @@ const triggerContextSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('follow_up'),
     addressed_by: z.enum(['mention', 'explicit_reply', 'inferred']),
+    confidence: z.number().int().min(0).max(100).optional(),
     discussion: discussionContext,
   }),
   z.object({
@@ -422,8 +435,22 @@ export const agentContextRequest = z
   .object({
     promptMarkdown: z.string(),
     instructions: z.string().optional(),
+    agent: z
+      .object({
+        id: z.string().min(1),
+        name: z.string(),
+        handle: z.string(),
+      })
+      .optional(),
     owner: person.optional(),
     sender: person.optional(),
+    currentTime: z
+      .object({
+        iso: z.string().min(1),
+        local: z.string().min(1),
+        timeZone: z.string().min(1).optional(),
+      })
+      .optional(),
     trigger: triggerContext.optional(),
     // LEGACY conversation fields; remove once every caller sends `trigger`.
     parent: messageParent.optional(),
@@ -451,7 +478,7 @@ export class AgentContextEndpoint extends OpenAPIRoute {
   schema = {
     summary: 'Compose an agent prompt with conversation context',
     description:
-      'Builds internal markdown naming the session owner and the prompt sender, and containing trusted session instructions and the trigger that called the agent - a mention or follow-up with its discussion, a task assignment, a composer request, a dispatch, or a routine firing - followed by the user prompt. The legacy conversation fields (parent, anchor, replyTarget, promptMessageId, thread, channel) are still accepted, but not together with trigger.',
+      'Builds internal markdown naming the session owner and the prompt sender, stating the current time in the user time zone, and containing trusted session instructions and the trigger that called the agent - a mention or follow-up with its discussion, a task assignment, a composer request, a dispatch, or a routine firing - followed by the user prompt. The legacy conversation fields (parent, anchor, replyTarget, promptMessageId, thread, channel) are still accepted, but not together with trigger.',
     request: {
       body: {
         content: {

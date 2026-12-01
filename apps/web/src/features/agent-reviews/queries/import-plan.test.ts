@@ -1,6 +1,7 @@
 import type { ImportEntity } from '@queries/import';
 import { describe, expect, it } from 'vitest';
-import { decodeImportDraft, decodePlanEntries } from './import-plan';
+import { importVolume } from '../core/import-plan';
+import { decodePlanEntries } from './import-plan';
 
 const row: ImportEntity = {
   id: 'roadmap',
@@ -128,34 +129,7 @@ describe('decodePlanEntries while planning', () => {
   });
 });
 
-describe('decodeImportDraft', () => {
-  it('reads the excluded and re-shared rows and rejects other drafts', () => {
-    expect(decodeImportDraft({ source: 'notion' })).toEqual({
-      source: 'notion',
-      excluded: [],
-      shared: [],
-      personal: [],
-    });
-    expect(
-      decodeImportDraft({
-        source: 'notion',
-        excluded: ['roadmap'],
-        shared: ['wiki'],
-        personal: ['q3'],
-      })
-    ).toEqual({
-      source: 'notion',
-      excluded: ['roadmap'],
-      shared: ['wiki'],
-      personal: ['q3'],
-    });
-    expect(decodeImportDraft({ subject: 'Hi' })).toBeUndefined();
-  });
-});
-
 it('decodes tracker tasks and projects while isolating review ids', () => {
-  expect(decodeImportDraft({ source: 'linear' })?.source).toBe('linear');
-  expect(decodeImportDraft({ source: 'jira' })?.source).toBe('jira');
   const decoded = decodePlanEntries(
     [
       { ...row, id: 'l', source: 'linear', kind: 'issue' },
@@ -171,5 +145,119 @@ it('decodes tracker tasks and projects while isolating review ids', () => {
     { id: 'j', kind: 'task' },
     { id: 'p', kind: 'project' },
     { id: 'e', kind: 'project' },
+  ]);
+});
+
+it('labels dependencies from current-review objects without reviving older titles', () => {
+  const entries = decodePlanEntries(
+    [
+      {
+        ...row,
+        id: 'page',
+        kind: 'page',
+        foreign_id: 'notion-page',
+        metadata: { title: 'Project', plan: { decision: 'copy' } },
+      },
+      {
+        ...row,
+        id: 'dependency',
+        metadata: {
+          title: 'Work',
+          plan: { decision: 'copy', dependencyOf: ['notion-page'] },
+        },
+      },
+      {
+        ...row,
+        id: 'inline-source',
+        metadata: {
+          title: 'Selected database',
+          plan: { decision: 'copy', inlineOn: ['notion-page'] },
+        },
+      },
+      {
+        ...row,
+        id: 'old-page',
+        kind: 'page',
+        foreign_id: 'notion-page',
+        review_id: 'older',
+        metadata: { title: 'Old project', plan: { decision: 'copy' } },
+      },
+    ],
+    'review'
+  );
+  expect(
+    entries.find((entry) => entry.id === 'dependency')?.linkedFrom
+  ).toEqual(['Project']);
+  expect(
+    entries.find((entry) => entry.id === 'inline-source')?.inlineOn
+  ).toEqual(['Project']);
+});
+
+it('decodes HubSpot pipelines, companies, contacts and deals', () => {
+  const kinds = decodePlanEntries(
+    [
+      { ...row, id: 'p', source: 'hubspot', kind: 'hubspot_pipeline' },
+      { ...row, id: 'c', source: 'hubspot', kind: 'hubspot_company' },
+      { ...row, id: 'n', source: 'hubspot', kind: 'hubspot_contact' },
+      { ...row, id: 'd', source: 'hubspot', kind: 'hubspot_deal' },
+    ],
+    'review'
+  ).map((entry) => [entry.id, entry.kind]);
+  expect(kinds).toEqual([
+    ['p', 'pipeline'],
+    ['c', 'company'],
+    ['n', 'contact'],
+    ['d', 'deal'],
+  ]);
+});
+
+it('decodes an Asana plan into tasks and projects in its totals', () => {
+  const entries = decodePlanEntries(
+    [
+      {
+        ...row,
+        id: 't',
+        source: 'asana',
+        kind: 'asana_task',
+        metadata: { title: 'Ship', plan: { decision: 'copy' } },
+      },
+      {
+        ...row,
+        id: 'p',
+        source: 'asana',
+        kind: 'asana_project',
+        metadata: { title: 'Launch', plan: { decision: 'copy' } },
+      },
+    ],
+    'review'
+  );
+  expect(entries.map(({ id, kind }) => [id, kind])).toEqual([
+    ['t', 'task'],
+    ['p', 'project'],
+  ]);
+  expect(importVolume(entries, [])).toMatchObject({
+    tasks: 1,
+    projects: 1,
+    documents: 0,
+  });
+});
+
+it('decodes ClickUp tasks and its four group kinds as projects', () => {
+  const decoded = decodePlanEntries(
+    [
+      { ...row, id: 't', source: 'clickup', kind: 'clickup_task' },
+      { ...row, id: 'w', source: 'clickup', kind: 'clickup_workspace' },
+      { ...row, id: 's', source: 'clickup', kind: 'clickup_space' },
+      { ...row, id: 'f', source: 'clickup', kind: 'clickup_folder' },
+      { ...row, id: 'l', source: 'clickup', kind: 'clickup_list' },
+    ],
+    'review'
+  );
+  expect(decoded.map(({ id, kind }) => ({ id, kind }))).toEqual([
+    { id: 't', kind: 'task' },
+    { id: 'w', kind: 'project' },
+    { id: 's', kind: 'project' },
+    { id: 'f', kind: 'project' },
+    { id: 'l', kind: 'project' },
   ]);
 });

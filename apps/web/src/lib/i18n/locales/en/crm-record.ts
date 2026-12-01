@@ -1,7 +1,6 @@
 export default {
   addPerson: 'Add person',
   emailTeam: 'Email team',
-  addToPipeline: 'Add to pipeline',
   email: 'Email',
   message: 'Message',
   addTask: 'Add task',
@@ -12,12 +11,8 @@ export default {
   company: 'Company',
   recentEmails: 'Recent emails',
   viewAll: 'View all',
-  addedToPipeline: 'Added to {{name}}',
-  alreadyInPipeline: 'Already in {{name}}',
-  couldNotAddToPipeline: 'Could not add to the pipeline',
-  noEditablePipelines: 'No pipelines you can edit',
-  loadingPipelines: 'Loading pipelines',
   noContactsToEmail: 'Add a person to email the team',
-  domainRequired: 'Add a domain before adding a person',
+  noEmailAddress: 'Add an email address first',
+  noCompany: 'This person has no company',
   unableToMessage: "Couldn't open a conversation",
 };

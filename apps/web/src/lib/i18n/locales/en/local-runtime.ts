@@ -21,11 +21,13 @@ export default {
   stepDetect: 'Find an agent',
   stepDetectDone: 'Found {{agent}}',
   stepConnect: 'Connect this computer',
-  stepConnectStarting: 'Starting the local runtime…',
+  stepConnectStarting: 'Starting Macro on this computer…',
   stepConnectInstalling: 'Installing the {{agent}} connector…',
   stepConnectPairing: 'Linking this computer to your account…',
   stepAgent: 'Create your agent',
   stepAgentDone: '@{{handle}} is ready',
+  otherAccount:
+    'This computer is connected to another Macro account. Sign in with that account to run agents here.',
   tryAgain: 'Try again',
   readyTitle: '@{{handle}} is ready',
   readyDescription:

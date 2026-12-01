@@ -489,9 +489,10 @@ async fn anchor(
                 anchor_id: anchor_id.to_string(),
             });
         }
-        // The lexical prompt composer has no design anchor kind yet, so a
-        // design pin reaches the agent as an unanchored thread on the design.
-        ThreadAnchor::Fig { .. } => return None,
+        // The lexical prompt composer has no design or video anchor kind yet,
+        // so a design pin or a video moment reaches the agent as an unanchored
+        // thread on its document.
+        ThreadAnchor::Fig { .. } | ThreadAnchor::Video { .. } => return None,
         ThreadAnchor::Markdown {
             mark_id,
             marked_text,
@@ -587,9 +588,10 @@ struct Selection<'a> {
     messages_omitted: bool,
 }
 
-/// Whether a message is live and says something.
+/// Whether a message is live and says something: text, or a shared file.
 fn readable(message: &Message) -> bool {
-    message.deleted_at.is_none() && !message.content.trim().is_empty()
+    let says_something = !message.content.trim().is_empty() || !message.attachments.is_empty();
+    message.deleted_at.is_none() && says_something
 }
 
 /// The prompt's discussion from its root through the prompt. Replies posted
@@ -607,7 +609,7 @@ fn prompt_thread<'a>(discussion: &'a MessageThread, prompt: &'a Message) -> Sele
             break;
         }
     }
-    if !reached_prompt && !prompt.content.trim().is_empty() {
+    if !reached_prompt && readable(prompt) {
         messages.push(prompt);
     }
 

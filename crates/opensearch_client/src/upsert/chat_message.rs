@@ -1,16 +1,20 @@
 use models_opensearch::SearchIndex;
 
-use crate::upsert::properties::IndexedProperty;
-use crate::{Result, date_format::EpochMillis, error::OpensearchClientError};
+use crate::upsert::properties::{IndexedProperty, PropertyUpdate};
+use crate::{
+    Result,
+    date_format::EpochMillis,
+    error::{OpensearchClientError, OpensearchOperation},
+};
 
 #[cfg(test)]
 mod test;
 
 /// Relation name for parent docs in the chats join field.
-const PARENT_RELATION: &str = "chat";
+pub(crate) const PARENT_RELATION: &str = "chat";
 
 /// Relation name for child (message) docs in the chats join field.
-const CHILD_RELATION: &str = "message";
+pub(crate) const CHILD_RELATION: &str = "message";
 
 /// The arguments for upserting a chat message into the opensearch index
 #[derive(Debug, serde::Serialize)]
@@ -97,18 +101,20 @@ pub(crate) async fn upsert_chat_message(
         .body(parent_body)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("upsert_chat_message_parent".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(
+                OpensearchOperation::UpsertChatMessageParent,
+                &err,
+            )
         })?;
 
     if !parent_response.status_code().is_success() {
         let status_code = parent_response.status_code();
         let body = parent_response.text().await.map_err(|err| {
-            OpensearchClientError::DeserializationFailed {
-                details: err.to_string(),
-                method: Some("upsert_chat_message_parent".to_string()),
-            }
+            OpensearchClientError::deserialization_failed(
+                OpensearchOperation::UpsertChatMessageParent,
+                &err,
+            )
         })?;
         tracing::error!(
             status_code=%status_code,
@@ -117,7 +123,7 @@ pub(crate) async fn upsert_chat_message(
         );
         return Err(OpensearchClientError::Unknown {
             details: body,
-            method: Some("upsert_chat_message_parent".to_string()),
+            operation: OpensearchOperation::UpsertChatMessageParent,
         });
     }
 
@@ -129,9 +135,8 @@ pub(crate) async fn upsert_chat_message(
         .body(child_body)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("upsert_chat_message_child".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(OpensearchOperation::UpsertChatMessageChild, &err)
         })?;
 
     let status_code = child_response.status_code();
@@ -141,10 +146,10 @@ pub(crate) async fn upsert_chat_message(
     }
 
     let body = child_response.text().await.map_err(|err| {
-        OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("upsert_chat_message_child".to_string()),
-        }
+        OpensearchClientError::deserialization_failed(
+            OpensearchOperation::UpsertChatMessageChild,
+            &err,
+        )
     })?;
 
     tracing::error!(
@@ -155,7 +160,7 @@ pub(crate) async fn upsert_chat_message(
 
     Err(OpensearchClientError::Unknown {
         details: body,
-        method: Some("upsert_chat_message_child".to_string()),
+        operation: OpensearchOperation::UpsertChatMessageChild,
     })
 }
 
@@ -182,9 +187,8 @@ pub(crate) async fn update_chat_metadata(
         .body(body)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("update_chat_metadata".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(OpensearchOperation::UpdateChatMetadata, &err)
         })?;
 
     let status_code = response.status_code();
@@ -197,14 +201,9 @@ pub(crate) async fn update_chat_metadata(
         return Ok(());
     }
 
-    let body =
-        response
-            .text()
-            .await
-            .map_err(|err| OpensearchClientError::DeserializationFailed {
-                details: err.to_string(),
-                method: Some("update_chat_metadata".to_string()),
-            })?;
+    let body = response.text().await.map_err(|err| {
+        OpensearchClientError::deserialization_failed(OpensearchOperation::UpdateChatMetadata, &err)
+    })?;
 
     tracing::error!(
         status_code=?status_code,
@@ -215,25 +214,26 @@ pub(crate) async fn update_chat_metadata(
 
     Err(OpensearchClientError::Unknown {
         details: body,
-        method: Some("update_chat_metadata".to_string()),
+        operation: OpensearchOperation::UpdateChatMetadata,
     })
 }
 
 /// Update only the denormalized `properties` on an existing parent chat doc,
 /// without touching messages. Used when a chat's properties change
-/// independently of its content. A missing doc (404) is treated as a no-op —
-/// the next message upsert will include the properties.
+/// independently of its content. A missing doc (404) changes nothing and is
+/// [`PropertyUpdate::NotIndexed`]: the next message upsert will include the
+/// properties.
 pub(crate) async fn update_chat_properties(
     client: &opensearch::OpenSearch,
     chat_id: &str,
     properties: &[IndexedProperty],
-) -> Result<()> {
+) -> Result<PropertyUpdate> {
     use serde_json::json;
 
     let properties_value =
         serde_json::to_value(properties).map_err(|err| OpensearchClientError::Unknown {
             details: err.to_string(),
-            method: Some("update_chat_properties".to_string()),
+            operation: OpensearchOperation::UpdateChatProperties,
         })?;
     let body = json!({ "doc": { "properties": properties_value } });
 
@@ -246,24 +246,21 @@ pub(crate) async fn update_chat_properties(
         .body(body)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("update_chat_properties".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(OpensearchOperation::UpdateChatProperties, &err)
         })?;
 
     let status_code = response.status_code();
     if status_code.is_success() {
         tracing::trace!(chat_id=%chat_id, "chat properties updated");
-        return Ok(());
+        return Ok(PropertyUpdate::Applied);
     }
-    let body =
-        response
-            .text()
-            .await
-            .map_err(|err| OpensearchClientError::DeserializationFailed {
-                details: err.to_string(),
-                method: Some("update_chat_properties".to_string()),
-            })?;
+    let body = response.text().await.map_err(|err| {
+        OpensearchClientError::deserialization_failed(
+            OpensearchOperation::UpdateChatProperties,
+            &err,
+        )
+    })?;
 
     // A *missing document* 404 is a no-op: the chat isn't indexed yet, so the
     // next message upsert will include its properties. A *missing index* 404
@@ -277,7 +274,7 @@ pub(crate) async fn update_chat_properties(
                 chat_id=%chat_id,
                 "chat not indexed yet; skipping property update"
             );
-            return Ok(());
+            return Ok(PropertyUpdate::NotIndexed);
         }
     }
 
@@ -290,6 +287,6 @@ pub(crate) async fn update_chat_properties(
 
     Err(OpensearchClientError::Unknown {
         details: body,
-        method: Some("update_chat_properties".to_string()),
+        operation: OpensearchOperation::UpdateChatProperties,
     })
 }

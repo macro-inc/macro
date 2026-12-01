@@ -1,15 +1,26 @@
-import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import { Property } from '@property';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
 import type { Property as PropertyType } from '@property/types';
 import { getEntityValues, hasValue } from '@property/utils';
-import { Layer } from '@ui';
+import { cn, Layer } from '@ui';
 import { type Accessor, Match, Show, Switch } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import { SYSTEM_PROPERTY_IDS } from '../constants';
+import { PropertyEmptyIcon } from '../extractors/PropertyEmpty';
+import { formatDate } from '../utils/formatting';
+import { UserFilterActions } from './UserFilterActions';
 
 /** Shared property cell for unified task and native project lists. */
 export function ListPropertyValue(props: {
   property: PropertyType;
   entityId: string;
+  class?: string;
+  /** Offers "Filter by <name>" for each person in the value's hover card. */
+  onFilterByUser?: (userId: string) => void;
+  /** Text shown with the date icon in place of the value, such as a range. */
+  valueText?: string;
+  /** The editor the cell opens instead of the property's own. */
+  editor?: typeof Property.PopoverEditor;
 }) {
   const context = usePropertiesContext();
   const isInlineType = () =>
@@ -31,7 +42,7 @@ export function ListPropertyValue(props: {
             <Layer depth={2}>
               <div
                 role="presentation"
-                class="list-property-cell w-full max-w-full min-w-0 overflow-hidden rounded-full text-left hover:bg-surface/50 @max-[840px]/u-list:hidden"
+                class="list-property-cell w-full max-w-full min-w-0 overflow-hidden rounded-full text-left hover:bg-button-tertiary-hover hover:text-ink @max-[840px]/u-list:hidden"
                 onClick={(event) => event.stopPropagation()}
               >
                 <Property.InlineEditor />
@@ -45,13 +56,20 @@ export function ListPropertyValue(props: {
 
   return (
     <Property.Root
-      class="min-w-0 max-w-full"
+      class="min-w-0 max-w-full @max-[840px]/u-list:w-full"
       property={props.property}
       canEdit={context.canEdit}
       onSave={context.saveHandler.saveProperty}
     >
       {(property) => (
-        <ListPropertyCell property={property} entityId={props.entityId} />
+        <ListPropertyCell
+          property={property}
+          entityId={props.entityId}
+          class={props.class}
+          onFilterByUser={props.onFilterByUser}
+          valueText={props.valueText}
+          editor={props.editor}
+        />
       )}
     </Property.Root>
   );
@@ -60,6 +78,10 @@ export function ListPropertyValue(props: {
 function ListPropertyCell(props: {
   property: Accessor<PropertyType>;
   entityId: string;
+  class?: string;
+  onFilterByUser?: (userId: string) => void;
+  valueText?: string;
+  editor?: typeof Property.PopoverEditor;
 }) {
   const context = usePropertiesContext();
   const isUserEntity = () =>
@@ -69,19 +91,74 @@ function ListPropertyCell(props: {
     if (!isUserEntity()) return 0;
     return getEntityValues(props.property()).length;
   };
-  const isEmpty = () => !hasValue(props.property());
+  const isEmpty = () => !hasValue(props.property()) && !props.valueText;
+  const label = () => {
+    const property = props.property();
+    if (props.valueText) return `${property.displayName}: ${props.valueText}`;
+    if (property.valueType === 'DATE' && property.value) {
+      return `${property.displayName}: ${formatDate(property.value)}`;
+    }
+    return undefined;
+  };
 
   return (
     <>
-      <Property.Tooltip property={props.property()}>
+      <Property.Tooltip
+        property={props.property()}
+        actions={
+          <Show when={props.onFilterByUser}>
+            {(onFilter) => (
+              <UserFilterActions
+                property={props.property()}
+                onFilter={onFilter()}
+              />
+            )}
+          </Show>
+        }
+      >
         <Layer depth={2}>
-          <Property.EditTrigger class="list-property-cell inline-flex w-full max-w-full min-w-0 items-center gap-1 overflow-hidden rounded-full px-2 py-1.5 text-left leading-tight hover:bg-surface/50 @max-[840px]/u-list:px-1">
+          <Property.Pill
+            aria-label={label()}
+            class={cn(
+              'list-property-cell inline-flex h-auto w-full max-w-full min-w-0 shrink items-center gap-1 overflow-hidden rounded-full border-0 px-2 py-1.5 text-left font-normal leading-tight touch:min-h-0 touch:min-w-0 @max-[840px]/u-list:p-1',
+              isUserEntity() && '@max-[840px]/u-list:justify-start',
+              props.class
+            )}
+          >
+            <span class="sr-only">
+              {props.property().displayName}
+              {isEmpty() ? '' : ': '}
+            </span>
             <Show
               when={!isEmpty()}
               fallback={
                 <>
-                  <CircleDashedEmpty class="size-3 shrink-0 opacity-50 @max-[840px]/u-list:size-4" />
-                  <span class="min-w-0 flex-1 truncate opacity-50 @max-[840px]/u-list:hidden">
+                  <Show
+                    when={
+                      props.property().valueType !== 'DATE' ||
+                      props.property().propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.DUE_DATE
+                    }
+                  >
+                    <PropertyEmptyIcon
+                      muted
+                      propertyDefinitionId={
+                        props.property().propertyDefinitionId
+                      }
+                      class={
+                        props.property().propertyDefinitionId ===
+                          SYSTEM_PROPERTY_IDS.PRIORITY ||
+                        props.property().propertyDefinitionId ===
+                          SYSTEM_PROPERTY_IDS.DUE_DATE
+                          ? 'text-ink-extra-muted @max-[840px]/u-list:size-4'
+                          : 'size-3.5 text-ink-extra-muted @max-[840px]/u-list:size-4'
+                      }
+                    />
+                  </Show>
+                  <span
+                    aria-hidden="true"
+                    class="min-w-0 flex-1 truncate opacity-50 @max-[840px]/u-list:hidden"
+                  >
                     {props.property().displayName}
                   </span>
                 </>
@@ -91,7 +168,7 @@ function ListPropertyCell(props: {
                 fallback={
                   <Property.Icon
                     property={props.property()}
-                    class="size-3 shrink-0 @max-[840px]/u-list:size-4"
+                    class="shrink-0 @max-[840px]/u-list:size-4"
                   />
                 }
               >
@@ -105,7 +182,7 @@ function ListPropertyCell(props: {
                   <div class="hidden @max-[840px]/u-list:flex">
                     <Property.UserStack
                       property={props.property()}
-                      maxUsers={1}
+                      maxUsers={userCount() === 2 ? 2 : 1}
                       avatarClass="@max-[840px]/u-list:size-5"
                     />
                   </div>
@@ -117,19 +194,34 @@ function ListPropertyCell(props: {
                   />
                 </Match>
               </Switch>
-              <Property.Text
-                property={props.property()}
-                resolveSingleEntity={
-                  props.property().specificEntityType === 'INITIATIVE'
+              <Show
+                when={props.valueText}
+                fallback={
+                  <Property.Text
+                    property={props.property()}
+                    hideIcon={
+                      props.property().specificEntityType === 'INITIATIVE'
+                    }
+                    resolveSingleEntity={
+                      props.property().specificEntityType === 'INITIATIVE'
+                    }
+                    class="min-w-0 max-w-full flex-1 @max-[840px]/u-list:sr-only"
+                  />
                 }
-                class="min-w-0 max-w-full flex-1 @max-[840px]/u-list:hidden"
-              />
+              >
+                {(text) => (
+                  <span class="min-w-0 max-w-full flex-1 truncate @max-[840px]/u-list:sr-only">
+                    {text()}
+                  </span>
+                )}
+              </Show>
             </Show>
             <Property.Caret class="@max-[840px]/u-list:hidden" />
-          </Property.EditTrigger>
+          </Property.Pill>
         </Layer>
       </Property.Tooltip>
-      <Property.PopoverEditor
+      <Dynamic
+        component={props.editor ?? Property.PopoverEditor}
         entitySelfFilter={{
           entityType: context.entityType,
           blockId: props.entityId,

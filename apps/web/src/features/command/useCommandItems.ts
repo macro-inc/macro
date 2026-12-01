@@ -1,7 +1,5 @@
 import { GO_TO_COMMAND_SCOPE, GO_TO_LEADER_KEY } from '@app/constants/hotkeys';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { inEnglish } from '@app/lib/i18n';
-import { enableProjects } from '@core/constant/featureFlags';
 import type {
   EntityItem,
   QuickAccessItem,
@@ -13,17 +11,18 @@ import {
   getActiveCommandsFromScope,
 } from '@core/hotkey/getCommands';
 import { activeScope, hotkeyScopeTree } from '@core/hotkey/state';
-import { TOKENS } from '@core/hotkey/tokens';
 import type { HotkeyCommand, ValidHotkey } from '@core/hotkey/types';
 import type { TimestampedItem } from '@core/util/freshSort';
 import { mergeSortedArrays } from '@core/util/list';
 import type { CrmContactEntity } from '@entity';
 import { type Accessor, createMemo } from 'solid-js';
+import { channelNameQuery } from './core/channel-name-query';
 import {
   type CreateProjectCommandItem,
   newProjectCommand,
 } from './project-items';
 import { useEntitySearch } from './queries/entity-search';
+import { sameRankInput } from './rank-command-search-items';
 import { getCommandLastUsedAt } from './recency';
 import { CommandState } from './state';
 import type { CategoryFilter, DisplayHotkeyStep } from './types';
@@ -39,7 +38,7 @@ type CommandItem = {
   data: HotkeyCommand;
   displayHotkey?: string;
   displayHotkeySequence?: DisplayHotkeyStep[];
-  /** Its keys run another command here, as Email's g t runs Sent. */
+  /** Its keys run another command here, as a focused view's go-to letter. */
   hideHotkey?: boolean;
 };
 
@@ -75,6 +74,7 @@ type CommandMenuItem =
   | CreateProjectCommandItem;
 
 export type PaginationControls = {
+  windowKey?: Accessor<string | undefined>;
   hasMore: Accessor<boolean>;
   isLoadingMore: Accessor<boolean>;
   loadMore: () => Promise<void>;
@@ -83,6 +83,8 @@ export type PaginationControls = {
 /** CRM contacts matching a typed query, beyond those Quick Access holds. */
 export type CommandContactSource = PaginationControls & {
   contacts: Accessor<CrmContactEntity[]>;
+  /** Exact personal-contact resolution for this bounded CRM window. */
+  users?: Accessor<UserItem[]>;
   isLoading: Accessor<boolean>;
   error: Accessor<Error | undefined>;
 };
@@ -260,19 +262,10 @@ function getSurfacedNestedCommands(commands: CommandWithInfo[]) {
 function useCommandsList(
   commandScopeCommands: Accessor<CommandWithInfo[]>
 ): () => CommandItem[] {
-  const projectsFlag = useFeatureFlag(enableProjects);
   const availableItems = (
     commands: CommandWithInfo[],
     options?: Parameters<typeof commandsToItems>[1]
-  ) =>
-    commandsToItems(
-      commands.filter(
-        (command) =>
-          command.hotkeyToken !== TOKENS.create.initiative ||
-          projectsFlag().enabled
-      ),
-      options
-    );
+  ) => commandsToItems(commands, options);
   const scopeId = activeScope() ?? '';
   const capturedCommands = getActiveCommandsFromScope(scopeId, {
     sortByScopeLevel: false,
@@ -287,8 +280,8 @@ function useCommandsList(
     limitToCurrentScope: true,
     ignoreInputFocused: true,
   });
-  // The command each go-to letter runs: a focused view's letter (Email's g t
-  // Sent) runs before the app's, which then shows no keys.
+  // The command each go-to letter runs: a focused view's letter runs before
+  // the app's, which then shows no keys.
   const goToKeyOwners = new Map<ValidHotkey, CommandWithInfo>();
   for (const command of [...goToCommands].sort(
     (a, b) => (b.handlerPriority ?? 0) - (a.handlerPriority ?? 0)
@@ -301,7 +294,6 @@ function useCommandsList(
     command.hotkeys?.find((key) => goToKeyOwners.get(key) === command);
 
   return createMemo(() => {
-    projectsFlag();
     // If we're in a command scope (multi-stage command), show those commands instead
     const scopeCommands = commandScopeCommands();
     if (scopeCommands.length > 0) {
@@ -380,20 +372,29 @@ export function useCommandItems(
     options?.searchActive?.() === true &&
     commandScopeCommands().length === 0 &&
     !CommandState.isEntityActionMode();
-  const entities = useEntitySearch(query, categoryFilter, {
+  // `#name` searches Channels for the name, from All as from Channels; the
+  // search row keeps the text as typed.
+  const channelName = () => {
+    const category = categoryFilter();
+    if (category !== 'all' && category !== 'channels') return undefined;
+    return channelNameQuery(query());
+  };
+  const nameQuery = () => channelName() ?? query();
+  const listCategory = (): CategoryFilter =>
+    channelName() === undefined ? categoryFilter() : 'channels';
+  const entities = useEntitySearch(nameQuery, listCategory, {
     enabled: entityEnabled,
     excludeEmails: true,
     contactDiscovery: options?.contactDiscovery,
   });
-  const projectsFlag = useFeatureFlag(enableProjects);
   const categoryItems = (): CommandMenuItem[] => {
     if (
       commandScopeCommands().length > 0 ||
       CommandState.isEntityActionMode() ||
-      categoryFilter() === 'commands'
+      listCategory() === 'commands'
     )
       return commands();
-    if (categoryFilter() === 'all')
+    if (listCategory() === 'all')
       return entities.withDiscovery(
         mergeSortedArrays<CommandMenuItem>(
           entities.cachedItems(),
@@ -404,11 +405,12 @@ export function useCommandItems(
     const items = entities.items();
     return [
       ...items,
-      ...(projectsFlag().enabled && categoryFilter() === 'projects'
-        ? [newProjectCommand]
-        : []),
+      ...(listCategory() === 'projects' ? [newProjectCommand] : []),
     ];
   };
+  const rankInput = createMemo(categoryItems, undefined, {
+    equals: sameRankInput,
+  });
   const rankItems = entities.rankItems;
 
   const shouldShowSearchRow = (q: string) => {
@@ -421,16 +423,15 @@ export function useCommandItems(
 
   const filteredItems = createMemo(() => {
     const q = query();
-    const items = categoryItems();
+    const ranked = rankItems(rankInput(), nameQuery());
 
     if (
       q.trim().length <= 3 &&
-      categoryFilter() === 'all' &&
+      listCategory() === 'all' &&
       commandScopeCommands().length === 0 &&
       !CommandState.isEntityActionMode()
     ) {
       const trimmedQuery = q.trim();
-      const ranked = rankItems(items, q);
       const topCommands = ranked.filter(isCommandItem).slice(0, 3);
 
       if (!trimmedQuery || topCommands.length > 0) {
@@ -447,8 +448,6 @@ export function useCommandItems(
       }
     }
 
-    const ranked = rankItems(items, q);
-
     if (shouldShowSearchRow(q)) {
       // With no direct results the menu would only offer search, so also
       // offer handing the query to AI.
@@ -464,6 +463,8 @@ export function useCommandItems(
   return {
     items: filteredItems,
     isLoadingEntities: entities.isLoadingEntities,
+    isSearchingEntities: entities.isSearchingEntities,
+    isSettling: entities.isSettling,
     pagination: entities.pagination,
   };
 }

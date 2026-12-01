@@ -16,13 +16,14 @@ pub use address_book::*;
 pub use auth::{AccessToken, TokenError, TokenFreshness};
 pub use changes::{ChangeBatch, ChangePage, InboxChanges, SyncCursor};
 pub use draft::*;
-pub use error::{EmailApiError, RateLimitOrigin, RateLimitRefusal};
+pub use error::{EmailApiError, GateLimit, RateLimitOrigin, RateLimitRefusal};
 pub use mailbox::{
-    CalendarPart, ContactPage, MessageWithCalendarParts, ProviderSubscription, ThreadListPage,
+    CalendarPart, ContactPage, MessageIdPage, MessageWithCalendarParts, ProviderSubscription,
+    ThreadListPage,
 };
 pub use mailbox_settings::*;
 pub use operation::ApiOperationKind;
-pub use permit::{MailboxLoad, RequestPermit};
+pub use permit::{IMPORT_CONCURRENT_REQUESTS, MailboxLoad, RequestPermit};
 pub use provider::*;
 #[cfg(feature = "ports")]
 pub use send::PreparedSendMessage;

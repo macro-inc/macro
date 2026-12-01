@@ -3,12 +3,13 @@ import {
   type PaidPlanTier,
   type PlanTier,
 } from '@app/features/paywall/plans';
+import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import { type Accessor, createSignal } from 'solid-js';
 import type {
   CompletionResult,
   OnboardingContext,
 } from '../context/onboarding-context';
-import type { CheckoutTerms } from '../core/checkout';
+import type { CheckoutHandoff, CheckoutTerms } from '../core/checkout';
 import { afterOnboardingTarget, sanitizeNext } from '../core/next-target';
 import { clearFlowProgress, readSavedNext, saveNext } from './flow-storage';
 
@@ -26,8 +27,8 @@ export function createFlowFinish(
   options: {
     next: Accessor<string | undefined>;
     onNavigate: (target: string) => void;
-    /** Leaves the app for hosted checkout. */
-    onRedirect: (url: string) => void;
+    /** Hands hosted checkout to the browser and says whether the page stays. */
+    onRedirect: (url: string) => CheckoutHandoff;
     /** Rollup stamped onto `onboarding_v4_completed`. */
     completionRollup?: () => {
       emails_connected: number;
@@ -94,15 +95,18 @@ export function createFlowFinish(
    */
   const startPremiumCheckout = async (
     tier: PaidPlanTier,
-    terms: CheckoutTerms = 'trial'
+    terms: CheckoutTerms = 'trial',
+    interval: BillingInterval = 'month'
   ) => {
     if (finishing()) return;
     setFinishing(true);
     try {
-      const url = await context.startCheckout(tier, terms);
-      // Leave `finishing` set: the page is navigating away, and re-enabling
-      // the buttons mid-unload invites a double checkout.
-      options.onRedirect(url);
+      const url = await context.startCheckout(tier, terms, interval);
+      // While the page unloads, leave `finishing` set: re-enabling the buttons
+      // mid-unload invites a double checkout. Checkout opened in the system
+      // browser leaves this page open, and someone who closes that browser
+      // must still be able to continue free or open checkout again.
+      if (options.onRedirect(url) === 'opened-in-browser') setFinishing(false);
     } catch (error) {
       context.notifyFailure(
         error instanceof Error
@@ -122,7 +126,7 @@ export function createFlowFinish(
     startPremiumCheckout,
     /** Finish after checkout confirmed payment, recording the tier Stripe returned. */
     finishPremium: (tier: PaidPlanTier = 'premium') => complete(tier, false),
-    /** Staff escape hatch: leave from any step, recorded server-side as skipped. */
+    /** Leave from any step, recorded server-side as skipped. */
     bypass: (step: string) =>
       leave({
         skipped: true,
