@@ -372,6 +372,9 @@ tools/HTTP/GraphQL surfaces over them.
   consent or enable sync. Assigned personal contacts under disabled parent sync
   retain their identity/company but receive no email-derived source/history writes.
   Legacy enable is a compatibility no-op; disable/purge is retired.
+  The legacy company `set_email_sync` write stores one attributed `edited`
+  activity event per actual flag transition inside its privacy transaction;
+  repeated writes keep the existing flag and add no history row.
 - Bound pipeline read- and write-guard waits, and contact population lock waits,
   with a transaction-local five-second timeout so waiters release pool
   connections needed by the holder's work.

@@ -31,7 +31,6 @@ axum = [
 ]
 # Merging records: one transaction across the owners of rows that name them.
 merge = [
-  "dep:activity",
   "dep:macro_event_broker",
   "dep:favorites",
   "dep:model-entity",
@@ -63,6 +62,7 @@ email_discovery = ["dep:sqlx", "ports"]
 # Read-only company/contact identity for other domains. Pulls only sqlx + ports.
 lookup = ["dep:messages", "dep:rootcause", "dep:sqlx", "ports"]
 outbound = [
+  "activity/outbound",
   "dep:feature_flags",
   "dep:opentelemetry",
   "dep:tracing-opentelemetry",
@@ -75,7 +75,7 @@ outbound = [
   "dep:unfurl",
   "ports",
 ]
-ports = ["dep:async-trait", "dep:bot_id", "dep:csv", "dep:databases", "dep:futures", "dep:models_databases", "dep:models_permissions", "dep:models_properties", "dep:macro_user_id", "dep:macro_uuid", "dep:rootcause", "dep:utoipa", "dep:properties", "entity_access/ports"]
+ports = ["dep:activity", "dep:async-trait", "dep:bot_id", "dep:csv", "dep:databases", "dep:futures", "dep:models_databases", "dep:models_permissions", "dep:models_properties", "dep:macro_user_id", "dep:macro_uuid", "dep:rootcause", "dep:utoipa", "dep:properties", "entity_access/ports"]
 # Read-only CRM search (name/domain). Pulls only sqlx + ports — no
 # unfurl/axum — so search consumers stay lightweight.
 search = ["dep:sqlx", "ports"]
@@ -105,7 +105,7 @@ entity_access = { path = "../entity_access", default-features = false }
 kafka_util = { path = "../kafka_util", optional = true }
 macro_event_broker = { path = "../macro_event_broker", default-features = false, optional = true }
 messages = { path = "../messages", default-features = false, features = ["ports"], optional = true }
-activity = { path = "../activity", default-features = false, features = ["outbound"], optional = true }
+activity = { path = "../activity", default-features = false, optional = true }
 favorites = { path = "../favorites", optional = true }
 model-entity = { workspace = true, optional = true }
 saved_views = { path = "../saved_views", optional = true }

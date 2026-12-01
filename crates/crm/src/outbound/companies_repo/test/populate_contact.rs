@@ -968,7 +968,13 @@ async fn email_sync_disable_then_re_enable_requires_eligible_backfill(
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
 
     // Phase 2: admin disables sync. Existing data stays put.
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync(
+        &team_id,
+        &company_id,
+        false,
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+    )
+    .await?;
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
     assert_eq!(count_sources_for_company(&pool, company_id).await?, 1);
 
@@ -992,7 +998,13 @@ async fn email_sync_disable_then_re_enable_requires_eligible_backfill(
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
 
     // Phase 4: unblocking schedules backfill without fabricating contact rows.
-    repo.set_email_sync(&team_id, &company_id, true).await?;
+    repo.set_email_sync(
+        &team_id,
+        &company_id,
+        true,
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+    )
+    .await?;
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(true));
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
     assert_eq!(count_sources_for_company(&pool, company_id).await?, 1);

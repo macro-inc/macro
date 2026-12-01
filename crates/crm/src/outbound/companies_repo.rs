@@ -2226,6 +2226,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         email_sync: bool,
+        attribution: activity::Attribution,
     ) -> Result<(), CrmError> {
         let mut tx = self
             .pool
@@ -2271,6 +2272,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             UPDATE crm_companies
             SET email_sync = $3
             WHERE id = $1 AND team_id = $2
+              AND email_sync IS DISTINCT FROM $3
             RETURNING id
             "#,
             company_id,
@@ -2281,8 +2283,20 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        // The company was checked under the privacy lock; an unchanged flag
+        // is a successful retry, not a new history event.
         if updated.is_none() {
-            return Err(CrmError::CompanyNotFoundForTeam);
+            let exists = sqlx::query_scalar!(
+                "SELECT EXISTS(SELECT 1 FROM crm_companies WHERE id = $1 AND team_id = $2)",
+                company_id,
+                team_id,
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            if !exists.unwrap_or(false) {
+                return Err(CrmError::CompanyNotFoundForTeam);
+            }
         }
 
         if email_sync {
@@ -2297,6 +2311,21 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         }
 
         Self::invalidate_email_previews(&mut tx, *team_id).await?;
+
+        if updated.is_some() {
+            let entry = activity::Activity::attributed(
+                Uuid::now_v7(),
+                0,
+                attribution,
+                activity::EntityType::CrmCompany,
+                company_id.to_string(),
+                activity::CommonAction::Edited,
+                Utc::now(),
+            );
+            activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[entry])
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
 
         tx.commit()
             .await

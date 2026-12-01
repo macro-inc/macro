@@ -26,6 +26,7 @@ struct StubRepo {
     company_searches: Arc<Mutex<Vec<Option<String>>>>,
     association_calls: Arc<Mutex<Vec<Option<(uuid::Uuid, bool)>>>>,
     association: Option<crate::domain::association::CrmRecordAssociation>,
+    sync_attributions: Arc<Mutex<Vec<activity::Attribution>>>,
     created_contact_emails: Arc<Mutex<Vec<String>>>,
     contact_detail_calls: Arc<Mutex<Vec<(uuid::Uuid, uuid::Uuid, bool)>>>,
 }
@@ -346,7 +347,9 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _company_id: &uuid::Uuid,
         _email_sync: bool,
+        attribution: activity::Attribution,
     ) -> Result<(), CrmError> {
+        self.sync_attributions.lock().unwrap().push(attribution);
         Ok(())
     }
 
@@ -1247,6 +1250,47 @@ async fn set_email_sync_requires_admin_role() {
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn email_sync_preserves_bot_delegation() {
+    let service = service();
+    let team_id = uuid::Uuid::now_v7();
+    let acting_user = MacroUserIdStr::parse_from_str("macro|user@example.com")
+        .unwrap()
+        .into_owned();
+    let bot = BotId::new_from_uuid(uuid::Uuid::from_u128(123));
+    let receipt = CrmCompanyReceipt::new(
+        EntityAccessReceipt::try_new_bot(
+            bot.into_storage_id(),
+            BotReceiptScope::User {
+                acting_user: acting_user.clone(),
+            },
+            Entity {
+                entity_id: uuid::Uuid::now_v7().to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access::domain::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        team_id,
+        TeamRole::Admin,
+    );
+
+    service.set_email_sync(&receipt, false).await.unwrap();
+    assert_eq!(
+        *service
+            .companies_repository
+            .sync_attributions
+            .lock()
+            .unwrap(),
+        vec![activity::Attribution::delegated(
+            activity::Actor::new_from_bot(bot),
+            acting_user,
+        )]
+    );
 }
 
 #[tokio::test]

@@ -545,6 +545,7 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         email_sync: bool,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Toggle `crm_companies.hidden` for `(company_id, team_id)`. The

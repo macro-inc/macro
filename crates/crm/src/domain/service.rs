@@ -1129,8 +1129,30 @@ where
         }
         let team_id = access.team_id();
         let company_id = access.company_id()?;
+        let attribution = match access.receipt().auth() {
+            entity_access::domain::models::EntityAccessAuth::Authenticated(user) => {
+                activity::Attribution::direct(activity::Actor::new_from_user(user.clone()))
+            }
+            entity_access::domain::models::EntityAccessAuth::Bot(bot) => {
+                let actor = activity::Actor::new_from_bot(bot.bot_id());
+                match bot.scope() {
+                    entity_access::domain::models::BotReceiptScope::User { acting_user } => {
+                        activity::Attribution::delegated(actor, acting_user.clone())
+                    }
+                    _ => activity::Attribution::direct(actor),
+                }
+            }
+            entity_access::domain::models::EntityAccessAuth::Internal => {
+                activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                ))
+            }
+            entity_access::domain::models::EntityAccessAuth::Unauthenticated => {
+                return Err(CrmError::AccessDenied);
+            }
+        };
         self.companies_repository
-            .set_email_sync(&team_id, &company_id, email_sync)
+            .set_email_sync(&team_id, &company_id, email_sync, attribution)
             .await
     }
 

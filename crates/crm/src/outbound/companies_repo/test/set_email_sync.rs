@@ -2,8 +2,52 @@ use super::helpers::*;
 use crate::domain::companies_repo::*;
 use crate::outbound::companies_repo::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_user_id::cowlike::CowLike;
 use sqlx::PgPool;
 use uuid::Uuid;
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn email_sync_emits_one_attributed_event_per_transition(pool: PgPool) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    seed_team(&pool, team_id, "macro|user@example.com").await?;
+    let company_id = insert_company(&pool, team_id, true, &["example.test"]).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+
+    let acting_user =
+        macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user@example.com")?
+            .into_owned();
+    for enabled in [false, false, true] {
+        repo.set_email_sync(
+            &team_id,
+            &company_id,
+            enabled,
+            activity::Attribution::delegated(
+                activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID),
+                acting_user.clone(),
+            ),
+        )
+        .await?;
+    }
+
+    let events = sqlx::query!(
+        r#"SELECT action, actor_id, subject_id FROM activity_events
+           WHERE entity_type = 'crm_company' AND entity_id = $1
+           ORDER BY occurred_at"#,
+        company_id.to_string(),
+    )
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(events.len(), 2);
+    assert!(events.iter().all(|event| event.action == "edited"));
+    assert!(events.iter().all(|event| event.actor_id
+        == activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID).as_ref()));
+    assert!(
+        events
+            .iter()
+            .all(|event| event.subject_id == "macro|user@example.com")
+    );
+    Ok(())
+}
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn set_email_sync_disable_preserves_contacts_and_sources(pool: PgPool) -> anyhow::Result<()> {
@@ -21,7 +65,13 @@ async fn set_email_sync_disable_preserves_contacts_and_sources(pool: PgPool) -> 
     let bob = insert_contact_with_source(&pool, company_id, "bob@acme.com", link_id).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync(
+        &team_id,
+        &company_id,
+        false,
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+    )
+    .await?;
 
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
     // Contacts + sources stay put; their hidden state is untouched.
@@ -43,7 +93,13 @@ async fn set_email_sync_enable_preserves_contacts(pool: PgPool) -> anyhow::Resul
     insert_contact_with_source(&pool, company_id, "alice@acme.com", link_id).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team_id, &company_id, true).await?;
+    repo.set_email_sync(
+        &team_id,
+        &company_id,
+        true,
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+    )
+    .await?;
 
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(true));
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
@@ -57,7 +113,16 @@ async fn set_email_sync_returns_not_found_for_unknown_company(pool: PgPool) -> a
     seed_team(&pool, team_id, "macro|owner@test.com").await?;
 
     let repo = CompaniesRepositoryImpl::new(pool);
-    let result = repo.set_email_sync(&team_id, &Uuid::now_v7(), false).await;
+    let result = repo
+        .set_email_sync(
+            &team_id,
+            &Uuid::now_v7(),
+            false,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+        )
+        .await;
 
     assert!(matches!(
         result,
@@ -80,7 +145,16 @@ async fn set_email_sync_isolates_companies_across_teams(pool: PgPool) -> anyhow:
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     // team_b mutating team_a's company must fail without touching the row.
-    let result = repo.set_email_sync(&team_b, &company_a, false).await;
+    let result = repo
+        .set_email_sync(
+            &team_b,
+            &company_a,
+            false,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+        )
+        .await;
     assert!(matches!(
         result,
         Err(crate::domain::model::CrmError::CompanyNotFoundForTeam)
@@ -106,7 +180,13 @@ async fn set_email_sync_disable_handles_multi_domain_company(pool: PgPool) -> an
     insert_contact_with_source(&pool, company_id, "bob@acme.io", link_id).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync(
+        &team_id,
+        &company_id,
+        false,
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+    )
+    .await?;
 
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
     assert_eq!(count_contacts(&pool, company_id).await?, 2);
@@ -133,7 +213,16 @@ async fn set_email_sync_enable_refuses_hidden_company(pool: PgPool) -> anyhow::R
         .await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    let result = repo.set_email_sync(&team_id, &company_id, true).await;
+    let result = repo
+        .set_email_sync(
+            &team_id,
+            &company_id,
+            true,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+        )
+        .await;
 
     assert!(matches!(
         result,
@@ -159,7 +248,13 @@ async fn set_email_sync_disable_allowed_on_hidden_company(pool: PgPool) -> anyho
         .await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync(
+        &team_id,
+        &company_id,
+        false,
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
+    )
+    .await?;
 
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
     assert_eq!(fetch_company_hidden(&pool, company_id).await?, Some(true));
