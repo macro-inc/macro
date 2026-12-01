@@ -141,3 +141,144 @@ fn a_body_that_is_not_a_json_object_is_refused() {
         assert_eq!(refused.kind, RejectionKind::InvalidRequest);
     }
 }
+
+fn gemini(call: &str, query: Option<&str>, body: serde_json::Value) -> Result<Checked, Rejection> {
+    check(
+        &Target::Google {
+            call: call.to_owned(),
+            query: query.map(str::to_owned),
+        },
+        &serde_json::to_vec(&body).unwrap(),
+        every_model,
+    )
+}
+
+#[test]
+fn a_gemini_request_goes_as_it_came() {
+    let body = json!({
+        "contents": [{ "role": "user", "parts": [{ "text": "hi", "thoughtSignature": "c2ln" }] }],
+        "tools": [{ "functionDeclarations": [{ "name": "bash" }] }],
+        "generationConfig": { "candidateCount": 1, "thinkingConfig": { "includeThoughts": true } },
+    });
+    let checked = gemini(
+        "gemini-4-hydrogen:streamGenerateContent",
+        Some("alt=sse"),
+        body.clone(),
+    )
+    .unwrap();
+    assert_eq!(checked.model, BrainModel::Gemini4Hydrogen);
+    assert_eq!(checked.operation, Operation::StreamGenerateContent);
+    assert!(checked.streaming);
+    assert_eq!(serde_json::Value::Object(checked.body), body);
+
+    let whole = gemini(
+        "gemini-4-neon:generateContent",
+        None,
+        json!({ "contents": [] }),
+    )
+    .unwrap();
+    assert_eq!(whole.operation, Operation::GenerateContent);
+    assert!(!whole.streaming);
+}
+
+#[test]
+fn gemini_requests_that_spend_off_the_meter_or_carry_a_key_are_refused() {
+    for (call, query, body) in [
+        ("gemini-4-neon:streamGenerateContent", None, json!({})),
+        (
+            "gemini-4-neon:streamGenerateContent",
+            Some("alt=sse&key=k"),
+            json!({}),
+        ),
+        ("gemini-4-neon:generateContent", Some("key=k"), json!({})),
+        ("gemini-4-neon:generateContent", Some("alt=sse"), json!({})),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "cachedContent": "cachedContents/1" }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "tools": [{ "googleSearch": {} }] }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "tools": [{ "functionDeclarations": [], "codeExecution": {} }] }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "generationConfig": { "candidateCount": 2 } }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "cached_content": "cachedContents/1" }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "generation_config": { "candidate_count": 4 } }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "generationConfig": { "thinkingConfig": { "includeThoughts": true } } }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "generation_config": { "thinking_config": { "include_thoughts": true } } }),
+        ),
+        (
+            "gemini-4-hydrogen:generateContent",
+            None,
+            json!({ "contents": [{ "role": "user", "parts": [{ "fileData": { "fileUri": "files/1" } }] }] }),
+        ),
+        (
+            "gemini-4-hydrogen:generateContent",
+            None,
+            json!({ "contents": [{ "role": "user", "parts": [{ "inline_data": { "mime_type": "audio/wav", "data": "AA" } }] }] }),
+        ),
+        (
+            "gemini-4-hydrogen:generateContent",
+            None,
+            json!({ "contents": [{ "role": "user", "parts": [{ "inlineData": { "data": "AA" } }] }] }),
+        ),
+    ] {
+        let refused = gemini(call, query, body.clone()).unwrap_err();
+        assert_eq!(
+            refused.kind,
+            RejectionKind::InvalidRequest,
+            "{call} {query:?} {body}"
+        );
+    }
+}
+
+#[test]
+fn gemini_paths_and_models_off_the_list_are_refused() {
+    let unknown = gemini("gemini-4-neon:countTokens", None, json!({})).unwrap_err();
+    assert_eq!(unknown.kind, RejectionKind::UnsupportedEndpoint);
+    let carbon = gemini("gemini-4-carbon:generateContent", None, json!({})).unwrap_err();
+    assert_eq!(carbon.kind, RejectionKind::ModelNotAllowed);
+    assert_eq!(
+        carbon.message,
+        "model `gemini-4-carbon` is not available on Macro credits; use one of: gemini-4-hydrogen, gemini-4-neon"
+    );
+}
+
+#[test]
+fn hydrogen_may_show_its_thoughts_and_any_model_may_see_an_image() {
+    let body = json!({
+        "contents": [{ "role": "user", "parts": [
+            { "text": "what is this?" },
+            { "inlineData": { "mimeType": "image/png", "data": "AA" } },
+        ] }],
+        "generationConfig": { "thinkingConfig": { "includeThoughts": true } },
+    });
+    gemini("gemini-4-hydrogen:generateContent", None, body.clone()).unwrap();
+    let neon = json!({ "contents": body["contents"].clone() });
+    gemini("gemini-4-neon:generateContent", None, neon).unwrap();
+}

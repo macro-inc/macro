@@ -670,6 +670,255 @@ async fn other_openai_paths_are_not_served() {
     assert!(rig.seen.lock().unwrap().is_empty());
 }
 
+const GEMINI_SSE: &str = "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"bash\",\"args\":{}},\"thoughtSignature\":\"c2ln\"}]}}],\"usageMetadata\":{\"promptTokenCount\":900,\"totalTokenCount\":900},\"responseId\":\"gem_1\"}\n\
+\n\
+data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":900,\"cachedContentTokenCount\":600,\"candidatesTokenCount\":20,\"thoughtsTokenCount\":30,\"totalTokenCount\":950},\"responseId\":\"gem_1\"}\n\
+\n";
+
+/// What the fake Gemini saw of one request.
+#[derive(Debug, Clone)]
+struct SeenGemini {
+    path: String,
+    query: Option<String>,
+    key: Option<String>,
+    authorization: Option<String>,
+    body: Value,
+}
+
+async fn fake_gemini() -> (String, Arc<Mutex<Vec<SeenGemini>>>) {
+    let seen = Arc::new(Mutex::new(Vec::<SeenGemini>::new()));
+    let recorded = seen.clone();
+    let app = Router::new().fallback(move |request: Request| {
+        let recorded = recorded.clone();
+        async move {
+            let (parts, body) = request.into_parts();
+            let body: Value =
+                serde_json::from_slice(&to_bytes(body, usize::MAX).await.unwrap()).unwrap();
+            let header = |name: &str| {
+                parts
+                    .headers
+                    .get(name)
+                    .map(|value| value.to_str().unwrap().to_owned())
+            };
+            let refuse = body["refuse"] == true;
+            recorded.lock().unwrap().push(SeenGemini {
+                path: parts.uri.path().to_owned(),
+                query: parts.uri.query().map(str::to_owned),
+                key: header("x-goog-api-key"),
+                authorization: header("authorization"),
+                body,
+            });
+            if refuse {
+                let mut response = Response::new(Body::from(
+                    r#"{"error":{"code":429,"message":"Quota exceeded for project macro-secret","status":"RESOURCE_EXHAUSTED"}}"#,
+                ));
+                *response.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+                response
+                    .headers_mut()
+                    .insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+                return response;
+            }
+            let pieces: Vec<Result<Bytes, std::io::Error>> = GEMINI_SSE
+                .as_bytes()
+                .chunks(31)
+                .map(|piece| Ok(Bytes::copy_from_slice(piece)))
+                .collect();
+            let mut response = Response::new(Body::from_stream(futures::stream::iter(pieces)));
+            response.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/event-stream"),
+            );
+            response
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{address}"), seen)
+}
+
+struct GeminiRig {
+    router: Router,
+    seen: Arc<Mutex<Vec<SeenGemini>>>,
+    usage: tokio::sync::mpsc::UnboundedReceiver<UsageEvent>,
+    settled: tokio::sync::mpsc::UnboundedReceiver<(bool, Vec<u32>)>,
+}
+
+async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig {
+    let (url, seen) = fake_gemini().await;
+    let (events, usage) = tokio::sync::mpsc::unbounded_channel();
+    let (finals, _) = tokio::sync::mpsc::unbounded_channel();
+    let (settled_sender, settled) = tokio::sync::mpsc::unbounded_channel();
+    let gateway = BrainGateway::new(
+        crate::outbound::google::GoogleWire::new(
+            &url,
+            "gemini-shared",
+            gemini_4_key.map(|key| (url.as_str(), key)),
+        )
+        .unwrap(),
+        Callers { refusal: None },
+        Arc::new(Notices {
+            pending: Mutex::new(pending),
+            claimed: Mutex::new(0),
+            settled: Mutex::new(Some(settled_sender)),
+        }),
+        Arc::new(Recorder {
+            events,
+            tracking: Arc::new(Tracking {
+                begins: Mutex::default(),
+                finals,
+            }),
+        }),
+        tokio_util::task::TaskTracker::new(),
+    );
+    GeminiRig {
+        router: google_router(gateway),
+        seen,
+        usage,
+        settled,
+    }
+}
+
+fn gemini_body() -> Value {
+    json!({
+        "contents": [
+            { "role": "user", "parts": [{ "text": "hi" }] },
+            { "role": "model", "parts": [{ "functionCall": { "name": "bash", "args": {} }, "thoughtSignature": "c2ln" }] },
+            { "role": "user", "parts": [{ "functionResponse": { "name": "bash", "response": { "ok": true } } }] },
+        ],
+        "tools": [{ "functionDeclarations": [{ "name": "bash" }] }],
+    })
+}
+
+fn gemini_request(path: &str, body: &Value) -> Request {
+    axum::http::Request::post(path)
+        .header("authorization", format!("Bearer {KEY}"))
+        .header(MAIN_LOOP_HEADER, "main")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_gemini_stream_runs_on_macros_key_keeps_its_signatures_and_bills_thoughts_as_output() {
+    let mut rig = gemini_rig(Some("gemini-4-key"), vec![3]).await;
+
+    let response = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+            &gemini_body(),
+        ))
+        .await
+        .unwrap();
+    let (status, _, body) = read(response).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, GEMINI_SSE.as_bytes());
+    let seen = rig.seen.lock().unwrap()[0].clone();
+    assert_eq!(
+        seen.path,
+        "/v1beta/models/gemini-4-neon:streamGenerateContent"
+    );
+    assert_eq!(seen.query.as_deref(), Some("alt=sse"));
+    assert_eq!(seen.key.as_deref(), Some("gemini-4-key"));
+    assert_eq!(seen.authorization, None);
+    // The history goes as it came, signatures and all, with the notice last
+    // in the user's function-response turn.
+    let mut expected = gemini_body();
+    expected["contents"][2]["parts"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "text": "<macro-runtime-notice>{\"id\":3}</macro-runtime-notice>" }));
+    assert_eq!(seen.body, expected);
+
+    let event = rig.usage.recv().await.unwrap();
+    assert_eq!(event.model, "gemini-4-neon");
+    assert_eq!(
+        event.amount,
+        UsageAmount::Tokens {
+            input: 300,
+            output: 50,
+            cache_read: 600,
+            cache_write: 0,
+        }
+    );
+    assert_eq!(rig.settled.recv().await.unwrap(), (true, vec![3]));
+}
+
+#[tokio::test]
+async fn hydrogen_runs_on_the_shared_key_and_neon_needs_the_gemini_4_catalog() {
+    let rig = gemini_rig(None, Vec::new()).await;
+
+    let hydrogen = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
+            &gemini_body(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(hydrogen.status(), StatusCode::OK);
+    read(hydrogen).await;
+    assert_eq!(
+        rig.seen.lock().unwrap()[0].key.as_deref(),
+        Some("gemini-shared")
+    );
+
+    let neon = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+            &gemini_body(),
+        ))
+        .await
+        .unwrap();
+    let (status, body) = error_of(neon).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["status"], "INVALID_ARGUMENT");
+    assert_eq!(body["error"]["code"], 400);
+    assert_eq!(
+        body["error"]["message"],
+        "model `gemini-4-neon` is not available on Macro credits; use one of: gemini-4-hydrogen"
+    );
+    assert_eq!(rig.seen.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_key_in_the_url_and_other_gemini_paths_are_refused() {
+    let rig = gemini_rig(Some("gemini-4-key"), Vec::new()).await;
+    for (path, status) in [
+        (
+            "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse&key=free-tier",
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/brain/google/v1beta/models/gemini-4-neon:generateContent?key=free-tier",
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent",
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/brain/google/v1beta/models/gemini-4-neon:countTokens",
+            StatusCode::NOT_FOUND,
+        ),
+        ("/brain/google/v1beta/cachedContents", StatusCode::NOT_FOUND),
+    ] {
+        let response = rig
+            .router
+            .clone()
+            .oneshot(gemini_request(path, &gemini_body()))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status, "{path}");
+    }
+    assert!(rig.seen.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn a_stream_that_breaks_gives_its_notices_back_and_journals_the_interruption() {
     let release = Arc::new(tokio::sync::Notify::new());
@@ -734,4 +983,39 @@ async fn usage_at_a_tier_with_no_price_is_journaled_but_never_billed_at_a_guess(
     let observed = rig.finals.recv().await.unwrap();
     assert!(matches!(observed.usage, UsageEvidence::Reported(_)));
     assert!(rig.usage.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn neons_refusals_keep_googles_words_inside_macro() {
+    let rig = gemini_rig(Some("gemini-4-key"), Vec::new()).await;
+    let mut body = gemini_body();
+    body["refuse"] = json!(true);
+
+    let neon = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+            &body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(neon.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(neon.headers()["retry-after"], "30");
+    let (_, error) = error_of(neon).await;
+    assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED");
+    assert!(!error.to_string().contains("macro-secret"));
+
+    let hydrogen = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
+            &body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(hydrogen.status(), StatusCode::TOO_MANY_REQUESTS);
+    let (_, error) = error_of(hydrogen).await;
+    assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED");
 }

@@ -4,7 +4,9 @@
 
 Part of agent teammates: the harness routes a teammate's brain (Pi, in
 `@macro-inc/teammate`) calls for providers other than Anthropic, on Macro
-credits. Today `/brain/openai/v1/responses`. `/brain/anthropic` is still
+credits: `/brain/openai/v1/responses` and
+`/brain/google/v1beta/models/{model}:generateContent|streamGenerateContent`.
+`/brain/anthropic` is still
 `services/agent_harness_service/src/anthropic_gateway.rs`.
 
 ## How it works
@@ -13,7 +15,8 @@ credits. Today `/brain/openai/v1/responses`. `/brain/anthropic` is still
 `x-macro-invocation` → `domain/service.rs` authorizes the agent
 (`BrainCallers`), holds the body to `domain/request.rs`'s policy, puts the
 agent's screen notices in a main-loop request (`domain/notices.rs`,
-`ScreenNotices`), forwards through `ProviderWire` (`outbound/openai.rs`), and
+`ScreenNotices`), forwards through `ProviderWire` (`outbound/openai.rs`,
+`outbound/google.rs`), and
 streams the answer back unchanged while `domain/metering.rs` reads its usage
 with `agent::PassthroughUsage` and prices it with `agent::price_call`.
 
@@ -48,6 +51,12 @@ with `agent::PassthroughUsage` and prices it with `agent::price_call`.
   reasoning items without `encrypted_content`, any `file_id`, `background`
   and hosted tools are refused: they reach state on Macro's shared OpenAI account or
   bill outside the token meter.
+- Gemini runs on Macro's paid keys only: a `key` query is refused, never
+  forwarded, and the only query is `alt=sse` on a stream. Gemini 4 Neon is
+  served only when the host passes the Gemini 4 key (`ENABLE_GEMINI_4_MODELS`
+  with `GOOGLE_GEMINI_FRONTIER_API_KEY`). `cachedContent`, Google's own tools
+  and `candidateCount > 1` are refused; the body otherwise goes unchanged, so
+  `thoughtSignature` parts reach Gemini as sent.
 - The caller's headers never go upstream, and no `traceparent` goes to a
   vendor.
 - A caller that hangs up mid-stream gives its notices back at once; the rest

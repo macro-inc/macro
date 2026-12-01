@@ -26,6 +26,9 @@ pub enum RejectionKind {
     /// The provider could not be reached, or its answer broke before it
     /// could be passed on: 503.
     UpstreamUnreachable,
+    /// The provider refused a call whose error text stays inside Macro: its
+    /// own status, with none of its words.
+    ProviderRefused(u16),
 }
 
 impl RejectionKind {
@@ -37,6 +40,7 @@ impl RejectionKind {
             Self::InvalidRequest | Self::ModelNotAllowed => 400,
             Self::UnsupportedEndpoint => 404,
             Self::AgentHeld | Self::Unavailable | Self::UpstreamUnreachable => 503,
+            Self::ProviderRefused(status) => status,
         }
     }
 
@@ -77,6 +81,15 @@ impl Rejection {
         RejectionKind::UpstreamUnreachable,
         "the provider could not be reached",
     );
+
+    /// The provider refused with `status`; its words stay inside Macro.
+    pub fn provider_refused(status: u16, retry_after: Option<Duration>) -> Self {
+        Self {
+            kind: RejectionKind::ProviderRefused(status),
+            message: Cow::Borrowed("the model's provider refused the request"),
+            retry_after,
+        }
+    }
 
     /// `requested` is not on Macro credits; `allowed` are.
     pub fn model_not_allowed(requested: &str, allowed: &[String]) -> Self {
