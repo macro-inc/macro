@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { createFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { sleep } from '@core/util/sleep';
@@ -15,33 +16,43 @@ import { FileDownloadButton } from './FileDownload';
 const READY_WAIT_MS = 2 * 60 * 1000;
 const FIRST_CHECK_MS = 2_000;
 const MAX_CHECK_INTERVAL_MS = 10_000;
+/** The viewer's own wait for the file when the person retries it. */
+const RETRY_LOAD_MS = 15_000;
 
 /**
  * Checks in rounds, while the panel is open, whether the preview became ready,
  * such as a Word document whose conversion finishes after the viewer gave up
  * waiting, and then loads it. A round never reloads over a download the
- * person started. Returns a stop for when they retry themselves; closing the
- * panel stops it too.
+ * person started. Returns what to call when they retry. A load, theirs or the
+ * rounds' own, checks for a while; the rounds resume after it with a fresh
+ * window, since the panel stays open when that load finds the file still
+ * pending. Closing the panel stops them.
  */
 function watchUntilReady(options: {
   documentId: string;
   downloading: () => boolean;
   reload: () => void;
 }) {
-  let active = true;
-  const stop = () => {
-    active = false;
+  let mounted = true;
+  let running = false;
+  let resumeAt = 0;
+  let deadline = Date.now() + READY_WAIT_MS;
+  onCleanup(() => {
+    mounted = false;
+  });
+  const pauseForLoad = () => {
+    resumeAt = Date.now() + RETRY_LOAD_MS;
+    deadline = resumeAt + READY_WAIT_MS;
   };
-  onCleanup(stop);
 
   const watch = async (span: Span) => {
     span.setAttr('document.id', options.documentId);
-    const deadline = Date.now() + READY_WAIT_MS;
     let interval = FIRST_CHECK_MS;
     let checks = 0;
-    while (active && Date.now() + interval <= deadline) {
+    while (mounted && Date.now() + interval <= deadline) {
       await sleep(interval);
-      if (!active) break;
+      if (!mounted) break;
+      if (Date.now() < resumeAt) continue;
       checks += 1;
       // One location request a round: a timeout of 0 makes no retries.
       const location = await ResultAsync.fromPromise(
@@ -55,17 +66,40 @@ function watchUntilReady(options: {
         location.isOk() &&
         location.value.content.state === 'ready' &&
         location.value.type === 'presignedUrl';
-      if (ready && active && !options.downloading()) {
+      if (
+        ready &&
+        mounted &&
+        Date.now() >= resumeAt &&
+        !options.downloading()
+      ) {
         span.setAttr('file.preview_ready', true);
-        stop();
+        pauseForLoad();
         options.reload();
       }
       interval = Math.min(interval * 2, MAX_CHECK_INTERVAL_MS);
     }
     span.setAttr('file.preview_checks', checks);
   };
-  fireAndForget(Telemetry.span('file.preview_wait', watch), 'preview-pending');
-  return stop;
+  const start = () => {
+    if (running) return;
+    running = true;
+    fireAndForget(
+      Telemetry.span('file.preview_wait', async (span) => {
+        try {
+          await watch(span);
+        } finally {
+          running = false;
+        }
+      }),
+      'preview-pending'
+    );
+  };
+  start();
+
+  return () => {
+    pauseForLoad();
+    start();
+  };
 }
 
 /**
@@ -87,31 +121,35 @@ export function PreviewPendingPanel(props: {
       ? exportedDocxDownloadSource(props.documentId, document.documentName)
       : undefined;
   });
-  const stopWatching = watchUntilReady({
+  const retried = watchUntilReady({
     documentId: untrack(() => props.documentId),
     downloading: () =>
       download.phase() !== 'idle' && download.phase() !== 'error',
     reload: () => props.onRetry(),
   });
   const retry = () => {
-    stopWatching();
+    retried();
     props.onRetry();
   };
 
   return (
     <EmptyStatePanel
       centered
-      title="The preview isn’t ready yet"
+      title={t('common.previewNotReady')}
       primaryActionContent={
         <Show when={wordDocument()}>
           <FileDownloadButton download={download} />
         </Show>
       }
       primaryAction={
-        wordDocument() ? undefined : { label: 'Try again', onClick: retry }
+        wordDocument()
+          ? undefined
+          : { label: t('common.tryAgain'), onClick: retry }
       }
       secondaryAction={
-        wordDocument() ? { label: 'Try again', onClick: retry } : undefined
+        wordDocument()
+          ? { label: t('common.tryAgain'), onClick: retry }
+          : undefined
       }
     />
   );

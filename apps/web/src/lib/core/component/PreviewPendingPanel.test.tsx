@@ -116,7 +116,8 @@ it('shows the preview once a later check finds it ready', async () => {
   });
   expect(retry).toHaveBeenCalledOnce();
 
-  await vi.advanceTimersByTimeAsync(60_000);
+  // The reload checks the file itself; the rounds wait for it.
+  await vi.advanceTimersByTimeAsync(14_000);
   expect(mocks.waitForReady).toHaveBeenCalledTimes(2);
 });
 
@@ -133,23 +134,32 @@ it('does not take a location that is ready but not a stored file as ready', asyn
   expect(retry).not.toHaveBeenCalled();
 });
 
-it('stops checking once the panel closes or the person retries', async () => {
+it('stops checking once the panel closes', async () => {
   mocks.waitForReady.mockResolvedValue(ready);
   const closed = vi.fn();
   render(() => <PreviewPendingPanel documentId="doc-1" onRetry={closed} />);
   cleanup();
+
   await vi.advanceTimersByTimeAsync(130_000);
   expect(mocks.waitForReady).not.toHaveBeenCalled();
   expect(closed).not.toHaveBeenCalled();
+});
 
-  const retried = vi.fn();
+it('leaves a retry’s own load to check, then checks again if the file is still pending', async () => {
+  const retry = vi.fn();
   const view = render(() => (
-    <PreviewPendingPanel documentId="doc-2" onRetry={retried} />
+    <PreviewPendingPanel documentId="doc-1" onRetry={retry} />
   ));
   fireEvent.click(view.getByRole('button', { name: 'Try again' }));
-  await vi.advanceTimersByTimeAsync(130_000);
+  expect(retry).toHaveBeenCalledOnce();
+
+  await vi.advanceTimersByTimeAsync(14_000);
   expect(mocks.waitForReady).not.toHaveBeenCalled();
-  expect(retried).toHaveBeenCalledOnce();
+
+  mocks.waitForReady.mockResolvedValue(ready);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(mocks.waitForReady).toHaveBeenCalled();
+  expect(retry).toHaveBeenCalledTimes(2);
 });
 
 it('waits for a download in progress before showing the preview', async () => {
