@@ -213,6 +213,8 @@ interface CreatePropertyModalProps {
    * typed name duplicates that property, and stays open while it settles.
    */
   onUseBuiltIn?: (propertyDefinitionId: string) => void | Promise<void>;
+  /** Built-in properties the opener already shows: named, but not offered. */
+  hiddenBuiltInIds?: string[];
 }
 
 /** What the dialog says when the server refuses a create. */
@@ -309,6 +311,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
   );
   const canUseBuiltIn = (propertyDefinitionId: string) =>
     offersBuiltIns() &&
+    !props.hiddenBuiltInIds?.includes(propertyDefinitionId) &&
     queryReadyGate(usableBuiltInsQuery) &&
     usableBuiltInsQuery.data.some(
       (item) => definitionOf(item).id === propertyDefinitionId

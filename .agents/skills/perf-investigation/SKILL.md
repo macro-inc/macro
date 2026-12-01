@@ -175,7 +175,10 @@ cover every ingested perf span (by `app.platform`, `os.type`, `resource_name`).
 with `@ui.long_animation_frame_blocking_ms` and `@ui.long_task_overlap_ms`:
 blocking close to the elapsed time means the main thread, not the network.
 `resource_name:app.runtime.sample` carries `@macro.memory.js_heap.used_bytes`,
-`@runtime.long_animation_frame.blocking_ms` and `@runtime.session_age_ms`;
+`@runtime.long_animation_frame.blocking_ms` and `@runtime.session_age_ms`; on
+the macOS desktop app it also carries process memory by role
+(`@macro.memory.{native,web_content,gpu,utility}.footprint_bytes`, check
+`@macro.memory.frontend.status`);
 bucket by session age with a histogram group:
 
 ```javascript

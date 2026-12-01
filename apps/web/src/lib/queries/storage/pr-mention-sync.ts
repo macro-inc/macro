@@ -1,8 +1,13 @@
+import { changesKeys } from '@app/features/changes/queries/keys';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { queryClient } from '@queries/client';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
 import { getForeignEntityResponse } from '@service-storage/generated/zod';
 import { pullRequestMentionKeys } from './keys';
-import { invalidateActivePrDetail } from './pr-detail-sync';
+import {
+  invalidateActivePrDetail,
+  invalidateActivePrQuery,
+} from './pr-detail-sync';
 
 export async function handlePullRequestUpdated(
   payload: unknown
@@ -33,13 +38,23 @@ export async function handlePullRequestUpdated(
     );
   }
   // Pushes carry a source record, not the typed PR columns or current people links.
-  await invalidateActivePrDetail(
-    queryClient,
-    entity.id,
-    entity.foreignEntityId
-  );
+  await Promise.all([
+    invalidateActivePrDetail(queryClient, entity.id, entity.foreignEntityId),
+    // A capture is part of the cache key, but a provider push refreshes all
+    // mounted captures of this PR, without touching other PR statistics.
+    invalidateActivePrQuery(
+      queryClient,
+      changesKeys
+        .pullRequestStats(entity.foreignEntityId.toLowerCase(), '')
+        .queryKey.slice(0, -1)
+    ),
+  ]);
 }
 
 export function invalidatePullRequestMentions(): void {
   queryClient.invalidateQueries({ queryKey: pullRequestMentionKeys._def });
+  fireAndForget(
+    invalidateActivePrQuery(queryClient, changesKeys.pullRequestStats._def),
+    'pr-stats-reconnect'
+  );
 }

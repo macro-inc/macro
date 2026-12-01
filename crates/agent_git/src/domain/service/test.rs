@@ -807,16 +807,21 @@ fn the_settings_name_the_agent_and_its_owner() {
 }
 
 #[test]
-fn the_identity_is_seeded_from_the_invite() {
+fn the_invite_description_is_seeded_as_data() {
     let files = WORKSPACE_TEMPLATE.render(&agent(), &seed()).unwrap();
-    let identity = files
+    let persona = files
         .iter()
-        .find(|file| file.path == "state/memory/identity/identity.md")
-        .expect("identity is seeded");
+        .find(|file| file.path == "config/persona.json")
+        .expect("the description is seeded");
 
     assert_eq!(
-        identity.contents,
-        "# Sam\n\nMy owner described me when they invited me.\n\n## What I do\n\nBooks venues.\n\n## How I work and talk\n\nWarm and direct.\n"
+        persona.contents,
+        "{\n  \"jobDescription\": \"Books venues.\",\n  \"personality\": \"Warm and direct.\"\n}\n"
+    );
+    assert!(
+        !files
+            .iter()
+            .any(|file| file.path.starts_with("state/memory/identity"))
     );
 }
 
@@ -827,11 +832,7 @@ fn an_invite_without_a_description_leaves_the_identity_to_the_owner() {
     persona.personality = String::new();
     let files = WORKSPACE_TEMPLATE.render(&agent(), &persona).unwrap();
 
-    assert!(
-        !files
-            .iter()
-            .any(|file| file.path == "state/memory/identity/identity.md")
-    );
+    assert!(!files.iter().any(|file| file.path == "config/persona.json"));
 }
 
 #[test]

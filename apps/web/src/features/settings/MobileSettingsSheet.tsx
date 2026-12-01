@@ -41,6 +41,8 @@ type MobileSettingsSheetProps = {
   macroComputers?: boolean;
   /** Whether search lists the Agent pings setting; see `searchSettings`. */
   agentNotifications?: boolean;
+  /** Whether search lists linked WhatsApp settings; see `searchSettings`. */
+  whatsappLinked?: boolean;
   name: string;
   email: string;
   avatar: JSX.Element;
@@ -60,6 +62,7 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       outlook: props.outlook,
       macroComputers: props.macroComputers,
       agentNotifications: props.agentNotifications,
+      whatsappLinked: props.whatsappLinked,
     })
   );
   let mainScrollTop = 0;

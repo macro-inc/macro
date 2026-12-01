@@ -27,8 +27,11 @@ The read is saved in the background; a failed request restores the dot so openin
 it again can retry. Marking read does not mark the notification done.
 
 Records lists Sales Tasks, Sales Email, Sales Notes and Sales Calls beside Companies
-and People. Members with CRM access receive its task-composer preset and the
-Customer / Contact pill when creating tasks. Global task creation uses the standard
+and People. Members with CRM access receive its task-composer preset. Members
+whose access is proven get the Customer / Contact pill when creating tasks, and
+empty **Companies** and **Contacts** rows in every task's Properties panel (see
+the Tasks guide); neither shows while the access check is pending or after it
+fails. Global task creation uses the standard
 composer; record-level New task still associates the new task with that record.
 Task creation opens immediately from the focused pane's registered preset,
 without fetching record details. Contact company prefills use already-loaded
@@ -556,9 +559,16 @@ message conversation as a document's Discussion: threaded replies, reactions,
 attachments, and edit/delete from the message menu. `@` suggests the team's
 members and agents. A message's copied link is the record URL
 `/app/company/<uuid>?comment_id=<message>` (or `/app/contact/…`); opening it, or
-a CRM discussion notification, scrolls to and highlights that message. On
-desktop the record opens in Customers with the message in the pane search
-`sN.crm-record.commentId`, which the next record or list you open drops.
+a CRM discussion notification, scrolls to and highlights that message. The
+scroll waits until the header and the Pipelines cards above the Discussion have
+loaded, so cards that arrive late don't push the message out of view, and gives
+up if they take more than ten seconds. On desktop the record opens in Customers
+with the message in the pane search `sN.crm-record.commentId`, which the next
+record or list you open drops. On touch, a Customers record URL carrying that
+search opens the record's own page, which scrolls to the message the same way
+(on phones, a company's opens its Discussion sheet at it), and each new `seek`
+scrolls to it again. A merged record's old link does the same on the record
+that stays, also when another split already shows that record.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion

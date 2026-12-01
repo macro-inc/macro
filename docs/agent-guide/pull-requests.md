@@ -158,6 +158,10 @@ separate viewer-authenticated snapshot, never a Macro preference or a new poll.
 Its action layer enables/disables GitHub auto-merge, or enqueues/dequeues when the
 base branch reports a merge queue. The redesign's adapter owns those controls;
 the legacy detail does not gain a second merge settings UI.
+The same push refreshes the linked PR title and additions/deletions in an agent
+session's Changes header, across mounted captures of that PR only. Those statistics
+have no timer: a 30-second stale time, window focus, and connection recovery cover
+missed updates. Existing mergeability and agent-review polling are unchanged.
 
 Opening a pull request from Home clears its loaded unread notifications immediately,
 including desktop previews, keyboard activation, j/k navigation, and phone taps.
