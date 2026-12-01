@@ -925,6 +925,82 @@ async fn a_deleted_sync_is_not_stored_again_by_a_create_still_in_flight() {
     assert!(repository.syncs.lock().unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn a_create_for_a_source_the_database_already_syncs_answers_that_sync() {
+    let (service, repository, tables, _, _, _) = service();
+    let first = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+
+    let again = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(30),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(again, first);
+    assert_eq!(tables.batches.lock().unwrap().len(), 1);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_retried_create_after_its_sync_was_stopped_and_replaced_answers_the_replacement() {
+    let (service, repository, tables, _, _, _) = service();
+    service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    assert!(repository.delete_sync(DATABASE, SYNC).await.unwrap());
+    let replacement = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(31),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    // The first create's response was lost; its retry comes in now.
+    let retried = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+
+    assert_eq!(retried, replacement);
+    assert_eq!(tables.batches.lock().unwrap().len(), 2);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_create_that_loses_the_source_to_a_parallel_create_answers_the_winner() {
+    let (service, repository, _, _, _, _) = service();
+    let winner = Uuid::from_u128(32);
+    *repository.racing_sync.lock().unwrap() = Some(NewSyncRecord {
+        id: winner,
+        database_id: DATABASE,
+        table_id: crate::domain::source::table_id(winner),
+        created_by: MacroUserIdStr::parse_from_str(ALICE).unwrap(),
+        source: SyncSource::GranolaMeetings,
+        columns: vec![],
+    });
+
+    let created = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+
+    assert_eq!(created.id, winner);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
+}
+
 fn notion_page(id: &str, title: &str, status: &str, owner: &str) -> NotionPage {
     NotionPage {
         id: NotionId::parse(id).unwrap(),

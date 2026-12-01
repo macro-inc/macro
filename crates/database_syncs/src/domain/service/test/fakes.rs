@@ -24,7 +24,8 @@ use uuid::Uuid;
 
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
-    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncId, SyncScan, SyncStatus,
+    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncId, SyncScan,
+    SyncSource, SyncStatus,
 };
 use crate::domain::plan::RowMapping;
 use crate::domain::ports::{
@@ -119,8 +120,10 @@ impl FakeRepo {
 
     fn store(&self, sync: NewSyncRecord) {
         let mut syncs = self.syncs.lock().unwrap();
-        if syncs.iter().any(|stored| stored.id == sync.id)
-            || self.tombstones.lock().unwrap().contains(&sync.id)
+        if syncs.iter().any(|stored| {
+            stored.id == sync.id
+                || (stored.database_id == sync.database_id && stored.source == sync.source)
+        }) || self.tombstones.lock().unwrap().contains(&sync.id)
         {
             return;
         }
@@ -156,6 +159,20 @@ impl DatabaseSyncsRepo for FakeRepo {
             .unwrap()
             .iter()
             .find(|sync| sync.id == sync_id)
+            .cloned())
+    }
+
+    async fn source_sync(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+    ) -> Result<Option<DatabaseSync>, rootcause::Report> {
+        Ok(self
+            .syncs
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|sync| sync.database_id == database_id && &sync.source == source)
             .cloned())
     }
 

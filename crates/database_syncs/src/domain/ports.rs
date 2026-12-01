@@ -11,7 +11,7 @@ use models_databases::{DatabaseId, DatabaseOp, OpResult, RowId, TableId};
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
     AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedRun, NewSync,
-    NewSyncRecord, SourceKind, SyncId, SyncStatus,
+    NewSyncRecord, SourceKind, SyncId, SyncSource, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 
@@ -65,7 +65,8 @@ pub trait DatabaseSyncsService: Send + Sync + 'static {
 /// Where syncs and the rows they wrote are kept.
 pub trait DatabaseSyncsRepo: Send + Sync + 'static {
     /// Store a new sync, due at once. A sync already stored under its id,
-    /// or one deleted under it, is left as it is.
+    /// one deleted under it, or another live sync of the same source in the
+    /// database is left as it is, and this one is not stored.
     fn insert_sync(
         &self,
         sync: NewSyncRecord,
@@ -75,6 +76,14 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
     fn sync(
         &self,
         sync_id: SyncId,
+    ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
+
+    /// The database's live sync of `source`, if it has one: a database keeps
+    /// at most one per source.
+    fn source_sync(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
     ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
 
     /// A database's syncs, oldest first.

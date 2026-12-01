@@ -217,7 +217,9 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                     due_traceparent)
             SELECT $1, $2, $3, $4, $5, $6, $7, $8
             WHERE NOT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1)
-            ON CONFLICT (id) DO NOTHING
+            -- The id, or the database's one live sync of the source
+            -- (database_syncs_database_source_key), is already taken.
+            ON CONFLICT DO NOTHING
             "#,
             sync.id,
             sync.database_id.as_uuid(),
@@ -246,6 +248,32 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             WHERE id = $1
             "#,
             sync_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .map(DatabaseSync::try_from)
+        .transpose()
+    }
+
+    #[tracing::instrument(skip(self, source), fields(source = source.kind().as_ref()), err)]
+    async fn source_sync(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+    ) -> Result<Option<DatabaseSync>, rootcause::Report> {
+        let (kind, config) = stored_source(source)?;
+        sqlx::query_as!(
+            SyncRow,
+            r#"
+            SELECT id, database_id, table_id, created_by, source, source_config, columns,
+                detached_columns, last_synced_at, last_failure, last_skipped_rows,
+                last_read_complete, created_at
+            FROM database_syncs
+            WHERE database_id = $1 AND source = $2 AND source_config = $3
+            "#,
+            database_id.as_uuid(),
+            kind.as_ref(),
+            config,
         )
         .fetch_optional(&self.pool)
         .await?

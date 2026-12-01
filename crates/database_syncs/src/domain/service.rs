@@ -250,6 +250,18 @@ where
         }
     }
 
+    /// The database's live sync of `source`, if any.
+    async fn source_sync(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+    ) -> Result<Option<DatabaseSync>, DatabaseSyncError> {
+        self.repository
+            .source_sync(database_id, source)
+            .await
+            .map_err(DatabaseSyncError::Repository)
+    }
+
     /// The user's Notion workspace.
     async fn notion_api(&self, user: &MacroUserIdStr<'static>) -> Result<Notion::Api, SourceError> {
         self.notion
@@ -496,13 +508,19 @@ where
         // The store keeps the first sync under the id: a parallel attempt's
         // may have won, so answer only one made for this database, source and
         // creator.
-        let stored = self
+        let Some(stored) = self
             .repository
             .sync(sync_id)
             .await
             .map_err(DatabaseSyncError::Repository)?
-            // Deleted under this id, meanwhile or before: not stored again.
-            .ok_or(DatabaseSyncError::IdTaken)?;
+        else {
+            // Not stored: a parallel create of the source won (answer its
+            // sync), or the id was deleted, meanwhile or before.
+            return self
+                .source_sync(database_id, &source)
+                .await?
+                .ok_or(DatabaseSyncError::IdTaken);
+        };
         if stored.database_id != database_id
             || stored.source != source
             || &stored.created_by != creator
@@ -536,6 +554,11 @@ where
             ));
         };
         if let Some(existing) = self.retried(&sync, &creator, Some(database_id)).await? {
+            return Ok(existing);
+        }
+        // A database keeps one live sync per source: a create for a source it
+        // already mirrors, under any id, answers that sync.
+        if let Some(existing) = self.source_sync(database_id, &sync.source).await? {
             return Ok(existing);
         }
 

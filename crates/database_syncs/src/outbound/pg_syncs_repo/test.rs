@@ -58,6 +58,22 @@ async fn insert_database(pool: &PgPool, owner: &str) -> (DatabaseId, TableId) {
     (DatabaseId::from_uuid(database), TableId::from_uuid(table))
 }
 
+/// Another table in the database.
+async fn insert_table(pool: &PgPool, database: DatabaseId) -> TableId {
+    let table = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO database_tables (id, database_id, name, position) VALUES ($1, $2, $3, $4)"#,
+        table,
+        database.as_uuid(),
+        table.to_string(),
+        format!("b{}", table.simple()),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    TableId::from_uuid(table)
+}
+
 fn new_sync(
     database_id: DatabaseId,
     table_id: TableId,
@@ -659,6 +675,45 @@ async fn a_deleted_sync_is_never_stored_again(pool: PgPool) {
     repository.insert_sync(new.clone()).await.unwrap();
 
     assert_eq!(repository.sync(new.id).await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_database_keeps_one_live_sync_per_source(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, first_table) = insert_database(&pool, ALICE).await;
+    let second_table = insert_table(&pool, database).await;
+    let third_table = insert_table(&pool, database).await;
+    let repository = PgSyncsRepo::new(pool);
+    let first = new_sync(database, first_table, ALICE, SyncSource::GranolaMeetings);
+    let second = new_sync(database, second_table, ALICE, SyncSource::GranolaMeetings);
+    let notion = new_sync(
+        database,
+        third_table,
+        ALICE,
+        SyncSource::NotionDataSource {
+            data_source_id: NotionId::parse("1a44be12-0953-4631-a1d6-7d4c2b1b4a2f").unwrap(),
+        },
+    );
+
+    repository.insert_sync(first.clone()).await.unwrap();
+    repository.insert_sync(second.clone()).await.unwrap();
+    repository.insert_sync(notion.clone()).await.unwrap();
+
+    assert_eq!(repository.sync(second.id).await.unwrap(), None);
+    assert_eq!(
+        repository
+            .source_sync(database, &SyncSource::GranolaMeetings)
+            .await
+            .unwrap()
+            .map(|sync| sync.id),
+        Some(first.id)
+    );
+    assert!(repository.sync(notion.id).await.unwrap().is_some());
+
+    // Once stopped, the source can be synced again under a new id.
+    assert!(repository.delete_sync(database, first.id).await.unwrap());
+    repository.insert_sync(second.clone()).await.unwrap();
+    assert!(repository.sync(second.id).await.unwrap().is_some());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
