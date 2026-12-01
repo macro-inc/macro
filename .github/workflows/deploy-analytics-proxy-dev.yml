@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   deploy:
-    runs-on: namespace-profile-linux-small
+    runs-on: namespace-profile-linux-small;job.priority=50
     defaults:
       run:
         working-directory: services/analytics-proxy

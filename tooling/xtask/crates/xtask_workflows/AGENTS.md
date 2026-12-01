@@ -44,6 +44,10 @@ to YAML, plus the files derived from them (`checks.lock`,
 - Long shell scripts go in `.sh` files via `include_str!`: rustfmt re-indents
   `\`-continued lines inside string literals on every run.
 - `checks.lock` diffs are check renames GitHub or our gate scripts will notice.
+- Give a new release or deploy job a `runners::JobPriority` (or
+  `with_environment_priority` when it reads an `environment` input) and add
+  its file to `PRIORITIZED` in `src/workflows/test.rs`; never prioritize
+  anything a pull request runs, or deploys queue behind PR CI again.
 
 ## Related
 

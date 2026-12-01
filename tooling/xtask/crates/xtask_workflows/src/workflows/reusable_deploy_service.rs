@@ -151,7 +151,7 @@ pub fn reusable_deploy_service() -> Workflow {
 fn setup() -> Job {
     Job::default()
         .name(format!("Check {} artifacts", service_name()))
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_environment_priority(input("environment")))
         .add_output(
             SETUP.outputs.has_binaries.name(),
             CHECK.outputs.has_binaries.read(),
@@ -190,7 +190,7 @@ fn build_job(name: &str, gate: &JobOutput<Flag>) -> Job {
         .name(name)
         .needs(vec![SETUP.to_string()])
         .cond(gate.read().is_set())
-        .runs_on(runners::Runner::Mid.to_string())
+        .runs_on(runners::Runner::Mid.with_environment_priority(input("environment")))
         .add_step(steps::checkout_v4_action().clean(false))
         .add_step(steps::setup_bun_pinned())
         .add_step(steps::mount_nix_cache_volume())
@@ -372,7 +372,7 @@ fn deploy() -> Job {
             CHECK_MIGRATIONS.to_string(),
         ])
         .cond((!failure()).and(!cancelled()))
-        .runs_on(runners::Runner::Small.to_string())
+        .runs_on(runners::Runner::Small.with_environment_priority(input("environment")))
         .add_env(("PULUMI_HOME", "/pulumi"))
         .add_step(steps::checkout_v4())
         .add_step(get_project_name())

@@ -252,7 +252,10 @@ What to do:
   names the runner label. `db-migrator` is the self-hosted in-VPC runner the
   migrations run on, since they must reach the databases: follow the
   [`db-migrator` runner runbook](../runbooks/db-migrator-runner.md). A
-  `namespace-profile-*` label means Namespace has no runner to give.
+  `namespace-profile-*` label means Namespace has no runner to give. Deploy
+  jobs carry `;job.priority=` (production `10`, dev `50`), so at the
+  workspace's concurrency limit they start ahead of PR CI, which has none; a
+  wait on such a label means other deploys or a Namespace outage hold it.
 - **Not deployed for hours**: check that `Deploy on Push` is enabled and
   whether a run is stuck in its queue.
 

@@ -66,7 +66,11 @@ pub fn deploy_sync_service() -> Workflow {
 fn deploy() -> Job {
     Job::default()
         .name("Deploy to Cloudflare")
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::SYNC_SERVICE_CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(vars::SYNC_SERVICE_CACHE_TAG)
+                .with_environment_priority(environment()),
+        )
         .add_step(steps::checkout(false, false))
         .add_step(steps::mount_wasm_cache_volume())
         .add_step(steps::setup_rust_light())

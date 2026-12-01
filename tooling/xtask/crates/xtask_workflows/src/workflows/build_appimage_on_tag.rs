@@ -51,7 +51,11 @@ pub fn build_appimage() -> Workflow {
 pub fn build_appimage_job(ref_expr: Expr<Str>) -> Job {
     Job::default()
         .name("Build AppImage")
-        .runs_on(runners::Runner::Mid.with_cache_tag("desktop-linux"))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag("desktop-linux")
+                .with_priority(runners::JobPriority::Production),
+        )
         .add_step(steps::checkout_ref(ref_expr.clone()))
         .add_step(steps::mount_nix_cache_volume())
         .add_step(steps::setup_nix())

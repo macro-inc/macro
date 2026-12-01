@@ -19,7 +19,7 @@ mod test;
 
 /// Frontend-only jobs share one small Namespace profile with a dedicated cache
 /// tag, so their Nix/Bun state lives on its own volume.
-fn web_runner() -> String {
+fn web_runner() -> runners::RunnerLabel {
     runners::Runner::Small.with_cache_tag(vars::WEB_CI_CACHE_TAG)
 }
 
@@ -28,7 +28,7 @@ fn web_runner() -> String {
 /// schema binaries (on its own cache tag), the app build compiles the browser wasm packages and runs
 /// Vite, typechecking runs the TS 7 compiler, and vitest runs about 1.9x faster
 /// on 16 cores than on the small profile's 8.
-fn mid_web_runner() -> String {
+fn mid_web_runner() -> runners::RunnerLabel {
     runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG)
 }
 

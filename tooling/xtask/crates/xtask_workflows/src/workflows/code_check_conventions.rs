@@ -29,7 +29,7 @@ pub const PATHS: &[RepoGlob<'static>] = &[
 
 /// ast-grep is fetched with bunx, so this shares the `web-ci` bun cache volume
 /// the way the infra checks do.
-fn conventions_runner() -> String {
+fn conventions_runner() -> runners::RunnerLabel {
     runners::Runner::Small.with_cache_tag(vars::WEB_CI_CACHE_TAG)
 }
 

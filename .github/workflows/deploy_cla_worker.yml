@@ -12,7 +12,7 @@ on:
 jobs:
   deploy:
     name: Deploy to Cloudflare
-    runs-on: namespace-profile-linux-small
+    runs-on: namespace-profile-linux-small;job.priority=10
     permissions:
       contents: read
     steps:
