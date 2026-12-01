@@ -19,7 +19,8 @@
 -- was read is complete: the local midnight after the oldest call read, or
 -- after an hour past the oldest run read, or that point itself when the
 -- midnight is past the window's end. Ask AI turns are then read from that
--- start, newest run first, up to the call budget in all; when they run out,
+-- start, newest run first, up to the call budget in all (every row of their
+-- sessions counts, stamped or not); when they run out,
 -- the start moves the same way to an hour past the start of the run being
 -- read. A start is never past the window's end. Every row carries the
 -- start used; a 'window' row carries it when nothing was spent. A family with more
@@ -129,11 +130,14 @@ WITH children AS MATERIALIZED (
         ) AS cut
     ) AS cuts
 ), turns AS MATERIALIZED (
-    -- One range of the session index per run, newest run first, its turns
-    -- up to 30 seconds after it ended, stopping at the call budget. The
-    -- bounds are written on (session, time) so only the session index can
-    -- serve them, whatever the statistics; OFFSET 0 keeps the planner from
-    -- walking that index across every session.
+    -- One range of the session index per run, newest run first, its rows
+    -- up to 30 seconds after it ended, stopping at the call budget. Every
+    -- row read counts toward it, stamped or not, so a session full of
+    -- another routine's stamped rows can't make the read unbounded; only
+    -- the unstamped ones are its Ask AI turns. The bounds are written on
+    -- (session, time) so only the session index can serve them, whatever
+    -- the statistics; OFFSET 0 keeps the planner from walking that index
+    -- across every session.
     SELECT r.action_id, r.id AS run_id, r.start_time, turn.*
     FROM (
         SELECT r.action_id, r.id, r.start_time, r.end_time
@@ -144,7 +148,8 @@ WITH children AS MATERIALIZED (
     ) AS r
     CROSS JOIN start0
     CROSS JOIN LATERAL (
-        SELECT u.feature, u.model, u.created_at, u.count_usage,
+        SELECT u.routine_root_id IS NULL AS unstamped,
+               u.feature, u.model, u.created_at, u.count_usage,
                u.agent_api_key_id IS NOT NULL AS own_key, u.total IS NULL AS unpriced,
                COALESCE(u.total::float8,
                    u.input_tokens::float8 / 1000000.0 * $5
@@ -159,7 +164,6 @@ WITH children AS MATERIALIZED (
           AND (u.agent_session_id, u.created_at) < (r.id, $3)
           AND (u.agent_session_id, u.created_at)
               <= (r.id, r.end_time + interval '30 seconds')
-          AND u.routine_root_id IS NULL
         ORDER BY u.created_at DESC
         LIMIT $10 + 1
         OFFSET 0
@@ -212,7 +216,7 @@ WITH children AS MATERIALIZED (
            t.cache_read_input_tokens, t.cache_write_input_tokens
     FROM turns AS t
     CROSS JOIN start
-    WHERE t.created_at >= start.at
+    WHERE t.unstamped AND t.created_at >= start.at
 ), grouped AS (
     SELECT CASE
                WHEN GROUPING(routine_id, source, step) = 0 THEN 'step'

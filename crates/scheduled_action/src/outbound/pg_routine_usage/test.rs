@@ -901,6 +901,52 @@ async fn a_summary_past_its_ask_ai_budget_starts_an_hour_after_the_run_it_stoppe
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stamped_rows_in_a_run_session_count_toward_the_summary_budget(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let second_start = f.days_ago + Duration::days(1);
+    // Rows another routine stamped inside the second run's session: the
+    // summary reads them against the call budget, so a session full of them
+    // can't make its read unbounded, and it never counts them.
+    let other = generate_uuid_v7();
+    for _ in 0..6 {
+        Call {
+            session: Some(f.second),
+            ..Call::stamped(
+                "routine_condition",
+                other,
+                other,
+                None,
+                second_start + Duration::minutes(3),
+                0.01,
+            )
+        }
+        .record(&pool, USER_A)
+        .await;
+    }
+    let window = UsageWindow {
+        from: f.days_ago - Duration::days(7),
+        to: Utc::now(),
+    };
+    let rows = PgRoutineUsage::new(pool)
+        .routine_usage(f.parent, window, chrono_tz::UTC, 10, budget(5, 10))
+        .await
+        .unwrap();
+    let summary = RoutineUsageSummary::new(window, rows);
+
+    let start = midnight_after(second_start + Duration::hours(1));
+    assert!(summary.shortened);
+    assert!(!summary.partial);
+    assert_eq!(summary.from, start);
+    let child_at = f.days_ago + Duration::days(2) + Duration::minutes(2);
+    let child = if child_at >= start {
+        micros(0.004) + micros(0.006)
+    } else {
+        0
+    };
+    assert_eq!(summary.total.cost_micros, child);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_summary_never_starts_after_its_window_ends(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     ran(
