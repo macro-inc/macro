@@ -285,10 +285,10 @@ migrated=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-par
 guest "jq -e '.head == \"$migrated\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
 
 echo 'Recovery undoes a migration that memory was committed on, and keeps the memory'
-journal() { # journal <head>: a migrate the guest died in, on the live selection and invocation
+journal() { # journal <head> [phase]: a migrate the guest died in, on the live selection and invocation
   guest "jq -n --arg previous \"\$(readlink /home/.macro-agent-runtime/current)\" --arg head '$1' \
     --arg invocation \"\$(systemctl show -P InvocationID macro-agent)\" \
-    '{previous:\$previous,head:\$head,invocation:\$invocation,token:\"t\",phase:\"migrating\",kind:\"migrate\"}' \
+    '{previous:\$previous,head:\$head,invocation:\$invocation,token:\"t\",phase:\"${2:-migrating}\",kind:\"migrate\"}' \
     > /home/.macro-agent-runtime/transaction.json
   echo t > /run/macro-agent-runtime/fence"
 }
@@ -312,4 +312,11 @@ after=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse 
 journal "$moved"
 guest '/opt/fixture/bin/update recover'
 guest "test \"\$(runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD)\" = '$after'"
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'
+
+echo 'A migrate whose drain failed leaves uncommitted work alone'
+in_workspace 'echo "// in progress" >> AGENT.md'
+journal "$after" draining
+guest '/opt/fixture/bin/update recover'
+in_workspace 'grep -q "in progress" AGENT.md && git checkout -q -- AGENT.md'
 guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'

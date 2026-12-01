@@ -147,20 +147,23 @@ clear_transaction() {
 }
 # Puts a migrate's repository back on the behavior it moved, as the agent
 # and under its git lock (the updater's own failure path already holds it).
-# A stopped migration's partial checkout is put back; its commit alone is
-# reset away, keeping uncommitted state; with memory committed on top, a
-# commit undoes it outside state/, keeping that memory. HEAD with no
-# migration on the moved head is left as it is.
+# A migration stopped before its commit (phase migrating) has its partial
+# checkout put back; its commit alone is undone in the index and tree,
+# keeping uncommitted state; with memory committed on top, a commit undoes
+# it outside state/, keeping that memory. Anything else, such as a drain
+# that failed before the migration began, is left as it is.
 migration_subject='Move to @macro-inc/teammate'
 # shellcheck disable=SC2016 # Expanded by the agent's shell.
 restore_script='
 set -euo pipefail
-workspace=$1 moved=$2 subject=$3
+workspace=$1 moved=$2 subject=$3 phase=$4
 git() { command git -C "$workspace" -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
-rm -f "$workspace/.git/index.lock"
+behavior() { git restore --source="$moved" --staged --worktree --no-overlay -- . ":(exclude)state"; }
+# Only the migration, killed under the git lock, can have left this.
+[[ $phase != migrating ]] || rm -f "$workspace/.git/index.lock"
 now=$(git rev-parse --verify HEAD)
 if [[ $now == "$moved" ]]; then
-  git restore --source="$moved" --staged --worktree --no-overlay -- . ":(exclude)state"
+  [[ $phase != migrating ]] || behavior
   exit 0
 fi
 mapfile -t ahead < <(git rev-list --first-parent --reverse "$moved..$now")
@@ -168,7 +171,10 @@ migration=${ahead[0]:-}
 [[ -n $migration && $(git rev-parse "$migration^") == "$moved" &&
   $(git log -1 --format=%s "$migration") == "$subject" ]] || exit 0
 if [[ $now == "$migration" ]]; then
-  git reset --keep --quiet "$moved"
+  # Soft, then the behavior: a checkout the migration left half done is
+  # put back too.
+  git reset --soft --quiet "$moved"
+  behavior
 else
   index=$workspace/.git/migration-restore-index
   GIT_INDEX_FILE=$index git read-tree "$moved"
@@ -184,15 +190,16 @@ fi
 echo "restored the behavior of $moved"
 '
 restore_repository() {
-  local head=$1 kind=$2
+  local head=$1 kind=$2 phase=$3
   local -a lock=()
   [[ $kind == migrate ]] || return 0
-  [[ -n ${LAND_LOCK_PID:-} ]] || lock=(flock -w 60 "$git_lock")
+  [[ ${land_locked:-no} == yes ]] || lock=(flock -w 60 "$git_lock")
   as_agent mkdir -p -- "$(dirname "$git_lock")" || return 1
-  as_agent "${lock[@]}" timeout 60 bash -c "$restore_script" restore "$workspace" "$head" "$migration_subject"
+  as_agent "${lock[@]}" timeout 60 bash -c "$restore_script" restore \
+    "$workspace" "$head" "$migration_subject" "$phase"
 }
 reconcile() {
-  local mode=$1 previous head invocation token kind
+  local mode=$1 previous head invocation token kind phase
   if [[ ! -f $journal ]]; then
     rm -f "$fence"
     return
@@ -200,6 +207,7 @@ reconcile() {
   previous=$(jq -er '.previous' "$journal")
   head=$(jq -er '.head' "$journal")
   kind=$(jq -r '.kind // "update"' "$journal")
+  phase=$(jq -er '.phase' "$journal")
   invocation=$(jq -er '.invocation' "$journal")
   token=$(jq -er '.token' "$journal")
   if [[ $mode == boot ]]; then
@@ -211,11 +219,11 @@ reconcile() {
   if [[ $(jq -er '.phase' "$journal") == draining ]] ||
     [[ $(selected) == "$previous" && $(active_invocation || true) == "$invocation" ]]; then
     echo "aborting update before restart"
-    restore_repository "$head" "$kind" || return 1
+    restore_repository "$head" "$kind" "$phase" || return 1
     clear_transaction
     return
   fi
-  restore_repository "$head" "$kind" || return 1
+  restore_repository "$head" "$kind" "$phase" || return 1
   select_runtime "$previous" || return 1
   [[ $(selected) == "$previous" ]] || return 1
   echo "restored runtime $previous"
@@ -468,6 +476,8 @@ coproc LAND_LOCK { as_agent flock -n "$git_lock" bash -c 'echo locked; cat >/dev
 land_reply=
 read -r -t 5 -u "${LAND_LOCK[0]}" land_reply && [[ $land_reply == locked ]] ||
   fail 'a land or commit is in progress'
+# Recovery in this process runs under this lock instead of taking it.
+land_locked=yes
 head=$(head_revision) || fail 'could not resolve the live revision'
 live_behavior "$boot_revision" "$head" || fail 'behavior changed while draining'
 [[ $(as_agent stat -c '%i:%y' "$restart_marker" 2>/dev/null || true) == "$restart_before" ]] ||
