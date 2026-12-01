@@ -175,7 +175,7 @@ export const enableComposerAutoMode = defineFlag({
 export const enableCallRecordingSettings = defineFlag({
   key: 'enable-call-recording-settings',
   env: 'ENABLE_CALL_RECORDING_SETTINGS',
-  default: onInDev,
+  default: DEV_MODE_ENV || LOCAL_ONLY || undefined,
 });
 
 /** Shows the Reviews shortcut in Tasks; copied Reviews links remain accessible. */
