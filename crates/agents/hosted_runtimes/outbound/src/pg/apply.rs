@@ -33,7 +33,7 @@ impl PgComputerRepo {
                         ON CONFLICT (computer_id, kind) DO UPDATE SET fire_at = EXCLUDED.fire_at
                         "#,
                         computer_id.as_uuid(),
-                        kind as TimerKind,
+                        TimerKind::from(kind) as TimerKind,
                         at,
                     )
                     .execute(&mut **tx)

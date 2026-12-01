@@ -12,15 +12,15 @@ use uuid::Uuid;
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::image::GuestImage;
 use hosted_runtimes_core::lifecycle::{
-    Billing, BillingPolicy, ComputerState, Context, Effect, EffectWorker, Event, HostId, TimerKind,
-    provision, transition,
+    Billing, BillingPolicy, ComputerState, Context, Effect, EffectWorker, Event, HostId, provision,
+    transition,
 };
 use hosted_runtimes_core::models::{
     Computer, ComputerRecord, Funding, Host, HostAllocation, HostRegistration, NewReservation,
     Reservation, Reserved, SanitizedReason,
 };
 use hosted_runtimes_core::ports::{Applied, ComputerRepo, DueTimer, PendingEffect, ReserveError};
-use hosted_runtimes_core::size::{ComputerResources, ComputerSize};
+use hosted_runtimes_core::size::ComputerResources;
 use hosted_runtimes_core::telemetry::invite_purchase_phase;
 
 mod agents;
@@ -36,8 +36,10 @@ mod records;
 mod reservations;
 mod row;
 mod runtime_updates;
+mod sql_types;
 mod usage;
 use row::{ComputerRow, ReservationRow};
+use sql_types::{ComputerSize, TimerKind};
 
 #[cfg(test)]
 mod test;
@@ -319,7 +321,7 @@ impl ComputerRepo for PgComputerRepo {
             reservation.id.as_uuid(),
             reservation.team_id,
             reservation.name.as_str(),
-            reservation.size as ComputerSize,
+            ComputerSize::from(reservation.size) as ComputerSize,
             i32::try_from(reservation.resources.vcpus.get())?,
             i32::try_from(reservation.resources.memory_gib.get())?,
             i32::try_from(reservation.resources.disk_gib.get())?,
@@ -852,7 +854,7 @@ impl ComputerRepo for PgComputerRepo {
             .into_iter()
             .map(|row| DueTimer {
                 computer_id: ComputerId::new_from_uuid(row.computer_id),
-                kind: row.kind,
+                kind: row.kind.into(),
                 fire_at: row.fire_at,
             })
             .collect())
@@ -873,7 +875,7 @@ impl ComputerRepo for PgComputerRepo {
             WHERE computer_id = $1 AND kind = $2 AND fire_at = $3
             "#,
             timer.computer_id.as_uuid(),
-            timer.kind as TimerKind,
+            TimerKind::from(timer.kind) as TimerKind,
             timer.fire_at,
         )
         .execute(&mut *tx)

@@ -17,7 +17,6 @@ inbound = [
 outbound = [
   "dep:firecracker_host_api",
   "dep:macro_env",
-  "dep:sqlx",
   "ports",
   "tokio/fs",
   "tokio/net",
@@ -47,7 +46,6 @@ pairing_id = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "rt", "sync"] }

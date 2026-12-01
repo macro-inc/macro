@@ -197,11 +197,6 @@ pub enum Rejected {
     strum::AsRefStr,
     strum::EnumString,
 )]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "computer_timer_kind", rename_all = "snake_case")
-)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum TimerKind {

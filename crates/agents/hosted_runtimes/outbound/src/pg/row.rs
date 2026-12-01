@@ -14,9 +14,9 @@ use hosted_runtimes_core::models::{
     Computer, ComputerDisplayMetadata, ComputerName, ComputerRecord, Funding, PurchaseKey,
     Reservation, SanitizedReason,
 };
-use hosted_runtimes_core::size::{
-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
-};
+use hosted_runtimes_core::size::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
+
+use super::sql_types::ComputerSize;
 
 pub(super) struct ComputerRow {
     pub(super) id: Uuid,
@@ -115,7 +115,7 @@ impl TryFrom<ComputerRow> for Computer {
             team_id: row.team_id,
             name: ComputerName::try_new(&row.name)
                 .map_err(|_| invalid_row("name must contain 1..=64 characters"))?,
-            size: row.size,
+            size: row.size.into(),
             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
@@ -157,7 +157,7 @@ impl TryFrom<ReservationRow> for Reservation {
                 .map_err(|_| invalid_row("purchase_key must be a valid purchase key"))?,
             name: ComputerName::try_new(&row.name)
                 .map_err(|_| invalid_row("name must contain 1..=64 characters"))?,
-            size: row.size,
+            size: row.size.into(),
             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
@@ -185,7 +185,7 @@ impl PgComputerRepo {
         let host_id = Some(HostId::new(row.host_id));
         let display = ComputerDisplayMetadata {
             name: row.name.clone(),
-            size: row.size,
+            size: row.size.into(),
             vcpus: i64::from(row.vcpus),
             memory_gib: i64::from(row.memory_gib),
             disk_gib: i64::from(row.disk_gib),

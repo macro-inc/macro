@@ -1,4 +1,5 @@
 use super::*;
+use crate::pg::sql_types::TimerKind as SqlTimerKind;
 use hosted_runtimes_core::ports::HostScope;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -43,7 +44,7 @@ async fn a_control_plane_leases_only_its_own_hosts_effects_and_timers(pool: PgPo
         sqlx::query!(
             "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, $2, $3)",
             computer.id.as_uuid(),
-            TimerKind::RetentionExpired as TimerKind,
+            SqlTimerKind::RetentionExpired as SqlTimerKind,
             now(),
         )
         .execute(&pool)

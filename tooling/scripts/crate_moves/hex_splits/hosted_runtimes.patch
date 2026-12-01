@@ -1,0 +1,612 @@
+diff --git a/crates/agents/hosted_runtimes/core/Cargo.toml b/crates/agents/hosted_runtimes/core/Cargo.toml
+index 1a934ace461..50ffac56be0 100644
+--- a/crates/agents/hosted_runtimes/core/Cargo.toml
++++ b/crates/agents/hosted_runtimes/core/Cargo.toml
+@@ -17,7 +17,6 @@ inbound = [
+ outbound = [
+   "dep:firecracker_host_api",
+   "dep:macro_env",
+-  "dep:sqlx",
+   "ports",
+   "tokio/fs",
+   "tokio/net",
+@@ -47,7 +46,6 @@ pairing_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+-sqlx = { workspace = true, optional = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+diff --git a/crates/agents/hosted_runtimes/core/src/image_upgrade.rs b/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
+index 1119f2feba4..6baad6ec198 100644
+--- a/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
++++ b/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
+@@ -347,11 +347,6 @@ impl From<ImageFiles> for Vec<ImageFile> {
+     strum::Display,
+     strum::EnumString,
+ )]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "image_upgrade_state", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum UpgradeState {
+@@ -382,11 +377,6 @@ pub enum UpgradeState {
+     strum::Display,
+     strum::EnumString,
+ )]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "image_upgrade_computer_state", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum ComputerUpgradeState {
+diff --git a/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs b/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs
+index 2bfbcb72115..f3a46cadb3b 100644
+--- a/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs
++++ b/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs
+@@ -197,11 +197,6 @@ pub enum Rejected {
+     strum::AsRefStr,
+     strum::EnumString,
+ )]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "computer_timer_kind", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum TimerKind {
+diff --git a/crates/agents/hosted_runtimes/core/src/moves.rs b/crates/agents/hosted_runtimes/core/src/moves.rs
+index 77d73e80d25..bd17217cfa9 100644
+--- a/crates/agents/hosted_runtimes/core/src/moves.rs
++++ b/crates/agents/hosted_runtimes/core/src/moves.rs
+@@ -89,11 +89,6 @@ impl std::fmt::Display for MoveId {
+     strum::AsRefStr,
+     strum::EnumString,
+ )]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "computer_move_stage", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum MoveStage {
+diff --git a/crates/agents/hosted_runtimes/core/src/size.rs b/crates/agents/hosted_runtimes/core/src/size.rs
+index 22f96ecb63b..db3975f44e7 100644
+--- a/crates/agents/hosted_runtimes/core/src/size.rs
++++ b/crates/agents/hosted_runtimes/core/src/size.rs
+@@ -19,11 +19,6 @@ use serde::{Deserialize, Serialize};
+     strum::EnumIter,
+ )]
+ #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "computer_size", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum ComputerSize {
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg.rs b/crates/agents/hosted_runtimes/outbound/src/pg.rs
+index dc3318bb939..ad5f39df697 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg.rs
+@@ -12,15 +12,15 @@ use uuid::Uuid;
+ use hosted_runtimes_core::ids::ComputerId;
+ use hosted_runtimes_core::image::GuestImage;
+ use hosted_runtimes_core::lifecycle::{
+-    Billing, BillingPolicy, ComputerState, Context, Effect, EffectWorker, Event, HostId, TimerKind,
+-    provision, transition,
++    Billing, BillingPolicy, ComputerState, Context, Effect, EffectWorker, Event, HostId, provision,
++    transition,
+ };
+ use hosted_runtimes_core::models::{
+     Computer, ComputerRecord, Funding, Host, HostAllocation, HostRegistration, NewReservation,
+     Reservation, Reserved, SanitizedReason,
+ };
+ use hosted_runtimes_core::ports::{Applied, ComputerRepo, DueTimer, PendingEffect, ReserveError};
+-use hosted_runtimes_core::size::{ComputerResources, ComputerSize};
++use hosted_runtimes_core::size::ComputerResources;
+ use hosted_runtimes_core::telemetry::invite_purchase_phase;
+ 
+ mod agents;
+@@ -36,8 +36,10 @@ mod records;
+ mod reservations;
+ mod row;
+ mod runtime_updates;
++mod sql_types;
+ mod usage;
+ use row::{ComputerRow, ReservationRow};
++use sql_types::{ComputerSize, TimerKind};
+ 
+ #[cfg(test)]
+ mod test;
+@@ -319,7 +321,7 @@ impl ComputerRepo for PgComputerRepo {
+             reservation.id.as_uuid(),
+             reservation.team_id,
+             reservation.name.as_str(),
+-            reservation.size as ComputerSize,
++            ComputerSize::from(reservation.size) as ComputerSize,
+             i32::try_from(reservation.resources.vcpus.get())?,
+             i32::try_from(reservation.resources.memory_gib.get())?,
+             i32::try_from(reservation.resources.disk_gib.get())?,
+@@ -852,7 +854,7 @@ impl ComputerRepo for PgComputerRepo {
+             .into_iter()
+             .map(|row| DueTimer {
+                 computer_id: ComputerId::new_from_uuid(row.computer_id),
+-                kind: row.kind,
++                kind: row.kind.into(),
+                 fire_at: row.fire_at,
+             })
+             .collect())
+@@ -873,7 +875,7 @@ impl ComputerRepo for PgComputerRepo {
+             WHERE computer_id = $1 AND kind = $2 AND fire_at = $3
+             "#,
+             timer.computer_id.as_uuid(),
+-            timer.kind as TimerKind,
++            TimerKind::from(timer.kind) as TimerKind,
+             timer.fire_at,
+         )
+         .execute(&mut *tx)
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/apply.rs b/crates/agents/hosted_runtimes/outbound/src/pg/apply.rs
+index 06a6eb78a9a..9d8bfbfc235 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/apply.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/apply.rs
+@@ -33,7 +33,7 @@ impl PgComputerRepo {
+                         ON CONFLICT (computer_id, kind) DO UPDATE SET fire_at = EXCLUDED.fire_at
+                         "#,
+                         computer_id.as_uuid(),
+-                        kind as TimerKind,
++                        TimerKind::from(kind) as TimerKind,
+                         at,
+                     )
+                     .execute(&mut **tx)
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/image_upgrades.rs b/crates/agents/hosted_runtimes/outbound/src/pg/image_upgrades.rs
+index 8a5c3722679..2b0087f6160 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/image_upgrades.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/image_upgrades.rs
+@@ -1,9 +1,10 @@
+ //! [`ImageUpgrades`] in `image_upgrade` and `image_upgrade_computer`.
+ 
++use super::sql_types::{ComputerUpgradeState, UpgradeState};
+ use super::*;
+ use hosted_runtimes_core::image_upgrade::{
+-    ComputerUpgrade, ComputerUpgradeState, ImageFiles, ImageSource, ImageUpgrade, ImageUpgrades,
+-    ImageVersion, NewImageUpgrade, StartUpgradeError, UpgradeId, UpgradeState,
++    ComputerUpgrade, ComputerUpgradeState as DomainComputerUpgradeState, ImageFiles, ImageSource,
++    ImageUpgrade, ImageUpgrades, ImageVersion, NewImageUpgrade, StartUpgradeError, UpgradeId,
+ };
+ 
+ struct UpgradeRow {
+@@ -36,7 +37,7 @@ impl TryFrom<UpgradeRow> for ImageUpgrade {
+             batch_size: u8::try_from(row.batch_size)?,
+             idle_deadline_at: row.idle_deadline_at,
+             reconnect_timeout: chrono::Duration::seconds(i64::from(row.reconnect_timeout_seconds)),
+-            state: row.state,
++            state: row.state.into(),
+             error: row.error,
+             created_by: row.created_by,
+             created_at: row.created_at,
+@@ -69,7 +70,7 @@ impl TryFrom<ComputerRow> for ComputerUpgrade {
+             upgrade_id: UpgradeId::new(row.upgrade_id),
+             computer_id: ComputerId::new_from_uuid(row.computer_id),
+             position: u16::try_from(row.position)?,
+-            state: row.state,
++            state: row.state.into(),
+             old_image: row.old_image.as_deref().map(guest_image).transpose()?,
+             new_image: guest_image(&row.new_image)?,
+             phase_started_at: row.phase_started_at,
+@@ -295,7 +296,7 @@ impl ImageUpgrades for PgComputerRepo {
+             WHERE id = $1 AND leased_by = $7
+             "#,
+             upgrade.id.into_inner(),
+-            upgrade.state as UpgradeState,
++            UpgradeState::from(upgrade.state) as UpgradeState,
+             upgrade.error,
+             sources,
+             now,
+@@ -337,7 +338,7 @@ impl ImageUpgrades for PgComputerRepo {
+             "#,
+             computer.upgrade_id.into_inner(),
+             computer.computer_id.as_uuid(),
+-            computer.state as ComputerUpgradeState,
++            ComputerUpgradeState::from(computer.state) as ComputerUpgradeState,
+             computer.old_image.as_ref().map(GuestImage::as_str),
+             computer.phase_started_at,
+             computer.error,
+@@ -346,7 +347,7 @@ impl ImageUpgrades for PgComputerRepo {
+         )
+         .execute(&mut *tx)
+         .await?;
+-        if updated.rows_affected() == 1 && computer.state == ComputerUpgradeState::Upgraded {
++        if updated.rows_affected() == 1 && computer.state == DomainComputerUpgradeState::Upgraded {
+             sqlx::query!(
+                 r#"UPDATE agent_runtime_update SET cleared_at = $2
+                    WHERE computer_id = $1 AND outcome = 'needs_operator' AND cleared_at IS NULL"#,
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/moves.rs b/crates/agents/hosted_runtimes/outbound/src/pg/moves.rs
+index 407fb21ea2c..4701f6552aa 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/moves.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/moves.rs
+@@ -2,9 +2,10 @@
+ 
+ use std::collections::HashSet;
+ 
++use super::sql_types::MoveStage;
+ use super::*;
+ use hosted_runtimes_core::moves::{
+-    ComputerMove, ComputerMoves, MoveId, MoveStage, MoveTicket, StartMoveError,
++    ComputerMove, ComputerMoves, MoveId, MoveStage as DomainMoveStage, MoveTicket, StartMoveError,
+ };
+ 
+ struct MoveRow {
+@@ -32,7 +33,7 @@ impl TryFrom<MoveRow> for ComputerMove {
+             computer_id: ComputerId::new_from_uuid(row.computer_id),
+             from_host: HostId::new(row.from_host),
+             to_host: HostId::new(row.to_host),
+-            stage: row.stage,
++            stage: row.stage.into(),
+             ticket: row.ticket.map(MoveTicket::new),
+             rounds: u32::try_from(row.rounds)?,
+             last_round_bytes: row.last_round_bytes.map(u64::try_from).transpose()?,
+@@ -194,7 +195,7 @@ impl ComputerMoves for PgComputerRepo {
+             WHERE id = $1
+             "#,
+             moved.id.into_inner(),
+-            moved.stage as MoveStage,
++            MoveStage::from(moved.stage) as MoveStage,
+             i32::try_from(moved.rounds)?,
+             moved.last_round_bytes.map(i64::try_from).transpose()?,
+             moved.was_running,
+@@ -212,7 +213,7 @@ impl ComputerMoves for PgComputerRepo {
+         &self,
+         moved: &ComputerMove,
+         host: HostId,
+-        stage: MoveStage,
++        stage: DomainMoveStage,
+         now: DateTime<Utc>,
+     ) -> Result<(), PgComputerError> {
+         let mut tx = self.pool.begin().await?;
+@@ -243,7 +244,7 @@ impl ComputerMoves for PgComputerRepo {
+         sqlx::query!(
+             "UPDATE computer_move SET stage = $2, flipped_at = $3, updated_at = $3 WHERE id = $1",
+             moved.id.into_inner(),
+-            stage as MoveStage,
++            MoveStage::from(stage) as MoveStage,
+             now,
+         )
+         .execute(&mut *tx)
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/reservations.rs b/crates/agents/hosted_runtimes/outbound/src/pg/reservations.rs
+index 51f678133be..c8d8a3f676a 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/reservations.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/reservations.rs
+@@ -134,7 +134,7 @@ impl PgComputerRepo {
+             reservation.id.as_uuid(),
+             reservation.team_id,
+             host,
+-            reservation.size as ComputerSize,
++            ComputerSize::from(reservation.size) as ComputerSize,
+             int(reservation.resources.vcpus.get())?,
+             int(reservation.resources.memory_gib.get())?,
+             int(reservation.resources.disk_gib.get())?,
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/row.rs b/crates/agents/hosted_runtimes/outbound/src/pg/row.rs
+index 2beb532347b..c1b7a362407 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/row.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/row.rs
+@@ -14,9 +14,9 @@ use hosted_runtimes_core::models::{
+     Computer, ComputerDisplayMetadata, ComputerName, ComputerRecord, Funding, PurchaseKey,
+     Reservation, SanitizedReason,
+ };
+-use hosted_runtimes_core::size::{
+-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
+-};
++use hosted_runtimes_core::size::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
++
++use super::sql_types::ComputerSize;
+ 
+ pub(super) struct ComputerRow {
+     pub(super) id: Uuid,
+@@ -115,7 +115,7 @@ impl TryFrom<ComputerRow> for Computer {
+             team_id: row.team_id,
+             name: ComputerName::try_new(&row.name)
+                 .map_err(|_| invalid_row("name must contain 1..=64 characters"))?,
+-            size: row.size,
++            size: row.size.into(),
+             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
+             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
+                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
+@@ -157,7 +157,7 @@ impl TryFrom<ReservationRow> for Reservation {
+                 .map_err(|_| invalid_row("purchase_key must be a valid purchase key"))?,
+             name: ComputerName::try_new(&row.name)
+                 .map_err(|_| invalid_row("name must contain 1..=64 characters"))?,
+-            size: row.size,
++            size: row.size.into(),
+             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
+             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
+                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
+@@ -185,7 +185,7 @@ impl PgComputerRepo {
+         let host_id = Some(HostId::new(row.host_id));
+         let display = ComputerDisplayMetadata {
+             name: row.name.clone(),
+-            size: row.size,
++            size: row.size.into(),
+             vcpus: i64::from(row.vcpus),
+             memory_gib: i64::from(row.memory_gib),
+             disk_gib: i64::from(row.disk_gib),
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/sql_types.rs b/crates/agents/hosted_runtimes/outbound/src/pg/sql_types.rs
+new file mode 100644
+index 00000000000..8da714d172b
+--- /dev/null
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/sql_types.rs
+@@ -0,0 +1,211 @@
++//! The Postgres enum types behind the core's state enums. Each mirrors its
++//! domain enum variant for variant, so the core stays free of `sqlx`; the
++//! queries name these types by the same names the domain uses.
++
++use hosted_runtimes_core::image_upgrade::ComputerUpgradeState as DomainComputerUpgradeState;
++use hosted_runtimes_core::image_upgrade::UpgradeState as DomainUpgradeState;
++use hosted_runtimes_core::lifecycle::TimerKind as DomainTimerKind;
++use hosted_runtimes_core::moves::MoveStage as DomainMoveStage;
++use hosted_runtimes_core::size::ComputerSize as DomainComputerSize;
++
++/// The `computer_size` Postgres enum, as [`DomainComputerSize`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "computer_size", rename_all = "snake_case")]
++pub(crate) enum ComputerSize {
++    Standard,
++    Large,
++    Xl,
++}
++
++impl From<ComputerSize> for DomainComputerSize {
++    fn from(value: ComputerSize) -> Self {
++        match value {
++            ComputerSize::Standard => Self::Standard,
++            ComputerSize::Large => Self::Large,
++            ComputerSize::Xl => Self::Xl,
++        }
++    }
++}
++
++impl From<DomainComputerSize> for ComputerSize {
++    fn from(value: DomainComputerSize) -> Self {
++        match value {
++            DomainComputerSize::Standard => Self::Standard,
++            DomainComputerSize::Large => Self::Large,
++            DomainComputerSize::Xl => Self::Xl,
++        }
++    }
++}
++
++/// The `computer_timer_kind` Postgres enum, as [`DomainTimerKind`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "computer_timer_kind", rename_all = "snake_case")]
++pub(crate) enum TimerKind {
++    MacrodMissing,
++    RestartDue,
++    PowerOnRetry,
++    CapacityChanged,
++    BillingEnds,
++    PastDueGrace,
++    RetentionExpired,
++    AgentStartDue,
++    ChargeUnsettled,
++    AgentRedeliver,
++}
++
++impl From<TimerKind> for DomainTimerKind {
++    fn from(value: TimerKind) -> Self {
++        match value {
++            TimerKind::MacrodMissing => Self::MacrodMissing,
++            TimerKind::RestartDue => Self::RestartDue,
++            TimerKind::PowerOnRetry => Self::PowerOnRetry,
++            TimerKind::CapacityChanged => Self::CapacityChanged,
++            TimerKind::BillingEnds => Self::BillingEnds,
++            TimerKind::PastDueGrace => Self::PastDueGrace,
++            TimerKind::RetentionExpired => Self::RetentionExpired,
++            TimerKind::AgentStartDue => Self::AgentStartDue,
++            TimerKind::ChargeUnsettled => Self::ChargeUnsettled,
++            TimerKind::AgentRedeliver => Self::AgentRedeliver,
++        }
++    }
++}
++
++impl From<DomainTimerKind> for TimerKind {
++    fn from(value: DomainTimerKind) -> Self {
++        match value {
++            DomainTimerKind::MacrodMissing => Self::MacrodMissing,
++            DomainTimerKind::RestartDue => Self::RestartDue,
++            DomainTimerKind::PowerOnRetry => Self::PowerOnRetry,
++            DomainTimerKind::CapacityChanged => Self::CapacityChanged,
++            DomainTimerKind::BillingEnds => Self::BillingEnds,
++            DomainTimerKind::PastDueGrace => Self::PastDueGrace,
++            DomainTimerKind::RetentionExpired => Self::RetentionExpired,
++            DomainTimerKind::AgentStartDue => Self::AgentStartDue,
++            DomainTimerKind::ChargeUnsettled => Self::ChargeUnsettled,
++            DomainTimerKind::AgentRedeliver => Self::AgentRedeliver,
++        }
++    }
++}
++
++/// The `computer_move_stage` Postgres enum, as [`DomainMoveStage`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "computer_move_stage", rename_all = "snake_case")]
++pub(crate) enum MoveStage {
++    Seeding,
++    CuttingOver,
++    Verifying,
++    RollingBack,
++    Committed,
++    RolledBack,
++    Failed,
++}
++
++impl From<MoveStage> for DomainMoveStage {
++    fn from(value: MoveStage) -> Self {
++        match value {
++            MoveStage::Seeding => Self::Seeding,
++            MoveStage::CuttingOver => Self::CuttingOver,
++            MoveStage::Verifying => Self::Verifying,
++            MoveStage::RollingBack => Self::RollingBack,
++            MoveStage::Committed => Self::Committed,
++            MoveStage::RolledBack => Self::RolledBack,
++            MoveStage::Failed => Self::Failed,
++        }
++    }
++}
++
++impl From<DomainMoveStage> for MoveStage {
++    fn from(value: DomainMoveStage) -> Self {
++        match value {
++            DomainMoveStage::Seeding => Self::Seeding,
++            DomainMoveStage::CuttingOver => Self::CuttingOver,
++            DomainMoveStage::Verifying => Self::Verifying,
++            DomainMoveStage::RollingBack => Self::RollingBack,
++            DomainMoveStage::Committed => Self::Committed,
++            DomainMoveStage::RolledBack => Self::RolledBack,
++            DomainMoveStage::Failed => Self::Failed,
++        }
++    }
++}
++
++/// The `image_upgrade_state` Postgres enum, as [`DomainUpgradeState`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "image_upgrade_state", rename_all = "snake_case")]
++pub(crate) enum UpgradeState {
++    Staging,
++    Rolling,
++    Paused,
++    Done,
++    Failed,
++}
++
++impl From<UpgradeState> for DomainUpgradeState {
++    fn from(value: UpgradeState) -> Self {
++        match value {
++            UpgradeState::Staging => Self::Staging,
++            UpgradeState::Rolling => Self::Rolling,
++            UpgradeState::Paused => Self::Paused,
++            UpgradeState::Done => Self::Done,
++            UpgradeState::Failed => Self::Failed,
++        }
++    }
++}
++
++impl From<DomainUpgradeState> for UpgradeState {
++    fn from(value: DomainUpgradeState) -> Self {
++        match value {
++            DomainUpgradeState::Staging => Self::Staging,
++            DomainUpgradeState::Rolling => Self::Rolling,
++            DomainUpgradeState::Paused => Self::Paused,
++            DomainUpgradeState::Done => Self::Done,
++            DomainUpgradeState::Failed => Self::Failed,
++        }
++    }
++}
++
++/// The `image_upgrade_computer_state` Postgres enum, as [`DomainComputerUpgradeState`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "image_upgrade_computer_state", rename_all = "snake_case")]
++pub(crate) enum ComputerUpgradeState {
++    Waiting,
++    Replacing,
++    Verifying,
++    RollingBack,
++    Upgraded,
++    Skipped,
++    RolledBack,
++    RollbackFailed,
++    Failed,
++}
++
++impl From<ComputerUpgradeState> for DomainComputerUpgradeState {
++    fn from(value: ComputerUpgradeState) -> Self {
++        match value {
++            ComputerUpgradeState::Waiting => Self::Waiting,
++            ComputerUpgradeState::Replacing => Self::Replacing,
++            ComputerUpgradeState::Verifying => Self::Verifying,
++            ComputerUpgradeState::RollingBack => Self::RollingBack,
++            ComputerUpgradeState::Upgraded => Self::Upgraded,
++            ComputerUpgradeState::Skipped => Self::Skipped,
++            ComputerUpgradeState::RolledBack => Self::RolledBack,
++            ComputerUpgradeState::RollbackFailed => Self::RollbackFailed,
++            ComputerUpgradeState::Failed => Self::Failed,
++        }
++    }
++}
++
++impl From<DomainComputerUpgradeState> for ComputerUpgradeState {
++    fn from(value: DomainComputerUpgradeState) -> Self {
++        match value {
++            DomainComputerUpgradeState::Waiting => Self::Waiting,
++            DomainComputerUpgradeState::Replacing => Self::Replacing,
++            DomainComputerUpgradeState::Verifying => Self::Verifying,
++            DomainComputerUpgradeState::RollingBack => Self::RollingBack,
++            DomainComputerUpgradeState::Upgraded => Self::Upgraded,
++            DomainComputerUpgradeState::Skipped => Self::Skipped,
++            DomainComputerUpgradeState::RolledBack => Self::RolledBack,
++            DomainComputerUpgradeState::RollbackFailed => Self::RollbackFailed,
++            DomainComputerUpgradeState::Failed => Self::Failed,
++        }
++    }
++}
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test.rs
+index cf45eb0d641..8bcffa9c13f 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test.rs
+@@ -17,9 +17,10 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use super::*;
++use hosted_runtimes_core::lifecycle::TimerKind;
+ use hosted_runtimes_core::lifecycle::{Phase, Rejected};
+ use hosted_runtimes_core::models::{ComputerName, PurchaseKey};
+-use hosted_runtimes_core::size::{DiskGib, MemoryGib, Vcpus};
++use hosted_runtimes_core::size::{ComputerSize, DiskGib, MemoryGib, Vcpus};
+ 
+ const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
+ 
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs
+index ddf3ad47419..d2c0bb62c0a 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use crate::pg::sql_types::TimerKind as SqlTimerKind;
+ use hosted_runtimes_core::ports::HostScope;
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+@@ -43,7 +44,7 @@ async fn a_control_plane_leases_only_its_own_hosts_effects_and_timers(pool: PgPo
+         sqlx::query!(
+             "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, $2, $3)",
+             computer.id.as_uuid(),
+-            TimerKind::RetentionExpired as TimerKind,
++            SqlTimerKind::RetentionExpired as SqlTimerKind,
+             now(),
+         )
+         .execute(&pool)
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/redeploy.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/redeploy.rs
+index c05ea38cf50..d417bb8c10f 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test/redeploy.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/redeploy.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use crate::pg::sql_types::TimerKind as SqlTimerKind;
+ use hosted_runtimes_core::ports::HostScope;
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+@@ -11,7 +12,7 @@ async fn startup_push_only_changes_this_hosts_macrod_timers(pool: PgPool) {
+         sqlx::query!(
+             "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, $2, $3)",
+             id.as_uuid(),
+-            kind as TimerKind,
++            SqlTimerKind::from(kind) as SqlTimerKind,
+             now()
+         )
+         .execute(&pool)

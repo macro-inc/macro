@@ -89,11 +89,6 @@ impl std::fmt::Display for MoveId {
     strum::AsRefStr,
     strum::EnumString,
 )]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "computer_move_stage", rename_all = "snake_case")
-)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum MoveStage {

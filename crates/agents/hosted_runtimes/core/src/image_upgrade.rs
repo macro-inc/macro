@@ -347,11 +347,6 @@ impl From<ImageFiles> for Vec<ImageFile> {
     strum::Display,
     strum::EnumString,
 )]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "image_upgrade_state", rename_all = "snake_case")
-)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum UpgradeState {
@@ -381,11 +376,6 @@ pub enum UpgradeState {
     strum::AsRefStr,
     strum::Display,
     strum::EnumString,
-)]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "image_upgrade_computer_state", rename_all = "snake_case")
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]

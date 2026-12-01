@@ -134,7 +134,7 @@ impl PgComputerRepo {
             reservation.id.as_uuid(),
             reservation.team_id,
             host,
-            reservation.size as ComputerSize,
+            ComputerSize::from(reservation.size) as ComputerSize,
             int(reservation.resources.vcpus.get())?,
             int(reservation.resources.memory_gib.get())?,
             int(reservation.resources.disk_gib.get())?,

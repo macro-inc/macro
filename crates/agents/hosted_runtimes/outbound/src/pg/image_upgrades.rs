@@ -1,9 +1,10 @@
 //! [`ImageUpgrades`] in `image_upgrade` and `image_upgrade_computer`.
 
+use super::sql_types::{ComputerUpgradeState, UpgradeState};
 use super::*;
 use hosted_runtimes_core::image_upgrade::{
-    ComputerUpgrade, ComputerUpgradeState, ImageFiles, ImageSource, ImageUpgrade, ImageUpgrades,
-    ImageVersion, NewImageUpgrade, StartUpgradeError, UpgradeId, UpgradeState,
+    ComputerUpgrade, ComputerUpgradeState as DomainComputerUpgradeState, ImageFiles, ImageSource,
+    ImageUpgrade, ImageUpgrades, ImageVersion, NewImageUpgrade, StartUpgradeError, UpgradeId,
 };
 
 struct UpgradeRow {
@@ -36,7 +37,7 @@ impl TryFrom<UpgradeRow> for ImageUpgrade {
             batch_size: u8::try_from(row.batch_size)?,
             idle_deadline_at: row.idle_deadline_at,
             reconnect_timeout: chrono::Duration::seconds(i64::from(row.reconnect_timeout_seconds)),
-            state: row.state,
+            state: row.state.into(),
             error: row.error,
             created_by: row.created_by,
             created_at: row.created_at,
@@ -69,7 +70,7 @@ impl TryFrom<ComputerRow> for ComputerUpgrade {
             upgrade_id: UpgradeId::new(row.upgrade_id),
             computer_id: ComputerId::new_from_uuid(row.computer_id),
             position: u16::try_from(row.position)?,
-            state: row.state,
+            state: row.state.into(),
             old_image: row.old_image.as_deref().map(guest_image).transpose()?,
             new_image: guest_image(&row.new_image)?,
             phase_started_at: row.phase_started_at,
@@ -295,7 +296,7 @@ impl ImageUpgrades for PgComputerRepo {
             WHERE id = $1 AND leased_by = $7
             "#,
             upgrade.id.into_inner(),
-            upgrade.state as UpgradeState,
+            UpgradeState::from(upgrade.state) as UpgradeState,
             upgrade.error,
             sources,
             now,
@@ -337,7 +338,7 @@ impl ImageUpgrades for PgComputerRepo {
             "#,
             computer.upgrade_id.into_inner(),
             computer.computer_id.as_uuid(),
-            computer.state as ComputerUpgradeState,
+            ComputerUpgradeState::from(computer.state) as ComputerUpgradeState,
             computer.old_image.as_ref().map(GuestImage::as_str),
             computer.phase_started_at,
             computer.error,
@@ -346,7 +347,7 @@ impl ImageUpgrades for PgComputerRepo {
         )
         .execute(&mut *tx)
         .await?;
-        if updated.rows_affected() == 1 && computer.state == ComputerUpgradeState::Upgraded {
+        if updated.rows_affected() == 1 && computer.state == DomainComputerUpgradeState::Upgraded {
             sqlx::query!(
                 r#"UPDATE agent_runtime_update SET cleared_at = $2
                    WHERE computer_id = $1 AND outcome = 'needs_operator' AND cleared_at IS NULL"#,

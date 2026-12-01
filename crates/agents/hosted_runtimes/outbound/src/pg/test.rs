@@ -17,9 +17,10 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
+use hosted_runtimes_core::lifecycle::TimerKind;
 use hosted_runtimes_core::lifecycle::{Phase, Rejected};
 use hosted_runtimes_core::models::{ComputerName, PurchaseKey};
-use hosted_runtimes_core::size::{DiskGib, MemoryGib, Vcpus};
+use hosted_runtimes_core::size::{ComputerSize, DiskGib, MemoryGib, Vcpus};
 
 const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
 

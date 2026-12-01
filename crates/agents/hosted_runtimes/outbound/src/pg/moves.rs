@@ -2,9 +2,10 @@
 
 use std::collections::HashSet;
 
+use super::sql_types::MoveStage;
 use super::*;
 use hosted_runtimes_core::moves::{
-    ComputerMove, ComputerMoves, MoveId, MoveStage, MoveTicket, StartMoveError,
+    ComputerMove, ComputerMoves, MoveId, MoveStage as DomainMoveStage, MoveTicket, StartMoveError,
 };
 
 struct MoveRow {
@@ -32,7 +33,7 @@ impl TryFrom<MoveRow> for ComputerMove {
             computer_id: ComputerId::new_from_uuid(row.computer_id),
             from_host: HostId::new(row.from_host),
             to_host: HostId::new(row.to_host),
-            stage: row.stage,
+            stage: row.stage.into(),
             ticket: row.ticket.map(MoveTicket::new),
             rounds: u32::try_from(row.rounds)?,
             last_round_bytes: row.last_round_bytes.map(u64::try_from).transpose()?,
@@ -194,7 +195,7 @@ impl ComputerMoves for PgComputerRepo {
             WHERE id = $1
             "#,
             moved.id.into_inner(),
-            moved.stage as MoveStage,
+            MoveStage::from(moved.stage) as MoveStage,
             i32::try_from(moved.rounds)?,
             moved.last_round_bytes.map(i64::try_from).transpose()?,
             moved.was_running,
@@ -212,7 +213,7 @@ impl ComputerMoves for PgComputerRepo {
         &self,
         moved: &ComputerMove,
         host: HostId,
-        stage: MoveStage,
+        stage: DomainMoveStage,
         now: DateTime<Utc>,
     ) -> Result<(), PgComputerError> {
         let mut tx = self.pool.begin().await?;
@@ -243,7 +244,7 @@ impl ComputerMoves for PgComputerRepo {
         sqlx::query!(
             "UPDATE computer_move SET stage = $2, flipped_at = $3, updated_at = $3 WHERE id = $1",
             moved.id.into_inner(),
-            stage as MoveStage,
+            MoveStage::from(stage) as MoveStage,
             now,
         )
         .execute(&mut *tx)
