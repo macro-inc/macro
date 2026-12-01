@@ -31,10 +31,12 @@ vi.mock('@app/features/email-message/components/attachment-pill', () => ({
     attachment: { fileName: string };
     onClick?: (chip: HTMLElement) => void;
     onDownload?: () => void;
+    opening?: boolean;
   }) => (
     <>
       <button
         type="button"
+        aria-busy={props.opening ? 'true' : undefined}
         onClick={(event) => props.onClick?.(event.currentTarget)}
       >
         {props.attachment.fileName}
@@ -129,6 +131,38 @@ it('opens a calendar file as the event it holds and other files through the host
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /^Agenda\.pdf$/ }));
   expect(onOpenAttachment).toHaveBeenCalledWith(pdfFile);
+});
+
+it('shows a file opening until its viewer opens, without opening it twice meanwhile', async () => {
+  let viewerOpened!: () => void;
+  const onOpenAttachment = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        viewerOpened = resolve;
+      })
+  );
+  render(() => (
+    <EmailMessageView
+      message={message([])}
+      onOpenAttachment={onOpenAttachment}
+      isTouch={false}
+      isPersonal={false}
+      isSelected={false}
+      allowHover={false}
+      isExpanded
+    />
+  ));
+  const chip = screen.getByRole('button', { name: /^Agenda\.pdf$/ });
+
+  fireEvent.click(chip);
+  fireEvent.click(chip);
+  expect(onOpenAttachment).toHaveBeenCalledOnce();
+  expect(chip.getAttribute('aria-busy')).toBe('true');
+
+  viewerOpened();
+  await waitFor(() => expect(chip.getAttribute('aria-busy')).toBeNull());
+  fireEvent.click(chip);
+  expect(onOpenAttachment).toHaveBeenCalledTimes(2);
 });
 
 it('tells the card when it is shown inside its calendar file', () => {

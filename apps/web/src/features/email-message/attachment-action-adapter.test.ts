@@ -6,16 +6,22 @@ import { createEmailAttachmentOpener } from './attachment-action-adapter';
 const mocks = vi.hoisted(() => ({
   openWithSplit: vi.fn(),
   getDocument: vi.fn(),
-  getMetadata: vi.fn(),
   getDownloadUrl: vi.fn(),
   downloadFile: vi.fn(),
+  preloadFileViewer: vi.fn(),
+  prefetchDocumentFile: vi.fn(),
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({ openWithSplit: mocks.openWithSplit }),
 }));
 vi.mock('@queries/email/integration', () => ({
   getEmailAttachmentDocument: mocks.getDocument,
-  getEmailAttachmentMetadata: mocks.getMetadata,
+}));
+vi.mock('@app/components/entity-detail/preload-file-viewer', () => ({
+  preloadFileViewer: mocks.preloadFileViewer,
+}));
+vi.mock('@queries/storage/binary-document', () => ({
+  prefetchDocumentFile: mocks.prefetchDocumentFile,
 }));
 vi.mock('@queries/email/attachment', () => ({
   getEmailAttachmentDownloadUrl: mocks.getDownloadUrl,
@@ -29,7 +35,7 @@ beforeEach(() => {
   mocks.getDocument.mockResolvedValue(
     ok({ attachment_id: 'pdf', document_id: 'document' })
   );
-  mocks.getMetadata.mockResolvedValue(ok({}));
+  mocks.preloadFileViewer.mockResolvedValue(undefined);
   mocks.getDownloadUrl.mockResolvedValue('https://files.example.com/signed');
   mocks.downloadFile.mockResolvedValue({ saved: true });
   vi.stubGlobal(
@@ -75,6 +81,38 @@ it('opens a previewable file in its viewer', async () => {
   expect(mocks.downloadFile).not.toHaveBeenCalled();
 });
 
+it('loads the viewer while the Drive copy is found and the file before the split opens', async () => {
+  let copyFound!: (value: unknown) => void;
+  mocks.getDocument.mockReturnValueOnce(
+    new Promise((resolve) => {
+      copyFound = resolve;
+    })
+  );
+
+  const opening = opener()({
+    db_id: 'pdf',
+    filename: 'Agenda.pdf',
+    mime_type: 'application/pdf',
+  });
+  expect(mocks.preloadFileViewer).toHaveBeenCalledWith('pdf');
+  expect(mocks.openWithSplit).not.toHaveBeenCalled();
+
+  copyFound(ok({ attachment_id: 'pdf', document_id: 'document' }));
+  await opening;
+
+  expect(mocks.prefetchDocumentFile).toHaveBeenCalledWith(
+    'document',
+    expect.anything()
+  );
+  expect(mocks.prefetchDocumentFile.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.openWithSplit.mock.invocationCallOrder[0]
+  );
+  expect(mocks.openWithSplit).toHaveBeenCalledWith(
+    { type: 'pdf', id: 'document' },
+    { preferNewSplit: true }
+  );
+});
+
 it('keeps opening other files from their Drive copy, which previews workbooks', async () => {
   await opener()({
     db_id: 'xlsx',
@@ -88,5 +126,6 @@ it('keeps opening other files from their Drive copy, which previews workbooks', 
     { type: 'unknown', id: 'document' },
     { preferNewSplit: true }
   );
+  expect(mocks.prefetchDocumentFile).not.toHaveBeenCalled();
   expect(mocks.downloadFile).not.toHaveBeenCalled();
 });
