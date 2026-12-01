@@ -1233,3 +1233,122 @@ async fn a_delete_when_the_moment_ends_inside_a_page_skips_no_survivor() {
         assert!(ids.contains(&survivor), "{survivor} was skipped");
     }
 }
+
+/// The documented workspace with the first deal's owner value changed by
+/// `edit`.
+async fn read_with_owner(
+    edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> Inventory {
+    let mut deals: serde_json::Value = serde_json::from_str(RECORDS_DEALS).unwrap();
+    edit(
+        deals["data"][0]["values"]["owner"][0]
+            .as_object_mut()
+            .unwrap(),
+    );
+    let mut responses = whole_workspace();
+    responses[9] = answer(StatusCode::OK, &deals.to_string());
+    let (_, service) = connected(responses);
+    connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_owner_missing_its_required_actor_id_is_unreadable_but_a_null_one_is_nobody() {
+    let missing = read_with_owner(|owner| {
+        owner.remove("referenced_actor_id");
+    })
+    .await;
+    assert_eq!(missing.deals[0].owner, None);
+    assert!(
+        missing
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("its owner value could not be read")),
+        "{:?}",
+        missing.warnings
+    );
+
+    let null = read_with_owner(|owner| {
+        owner.insert("referenced_actor_id".into(), serde_json::Value::Null);
+    })
+    .await;
+    assert_eq!(null.deals[0].owner, Some(DealOwner::NotAMember));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deal_owned_by_an_app_has_an_owner_who_is_not_a_member() {
+    let inventory = read_with_owner(|owner| {
+        owner.insert("referenced_actor_type".into(), "app".into());
+    })
+    .await;
+
+    assert_eq!(inventory.deals[0].owner, Some(DealOwner::NotAMember));
+    assert!(
+        inventory
+            .warnings
+            .iter()
+            .all(|warning| !warning.contains("owner value")),
+        "{:?}",
+        inventory.warnings
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_billing_refusal_is_not_read_as_a_missing_scope() {
+    let billing = serde_json::json!({
+        "status_code": 403,
+        "type": "auth_error",
+        "code": "billing_error",
+        "message": "Upgrade required."
+    })
+    .to_string();
+    let (_, service) = connected(vec![
+        self_with_scopes("object_configuration:read"),
+        ok(OBJECTS),
+        answer(StatusCode::FORBIDDEN, &billing),
+    ]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            AttioError::Forbidden {
+                code: Some(AttioCode::BillingError)
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_records_refusal_without_object_configuration_names_that_scope() {
+    let mut responses: Vec<ApiResponse> = [
+        OBJECTS_WITHOUT_DEALS,
+        WORKSPACE_MEMBERS,
+        ATTRIBUTES_COMPANIES,
+        ATTRIBUTES_PEOPLE,
+    ]
+    .into_iter()
+    .map(ok)
+    .collect();
+    responses.insert(
+        0,
+        self_with_scopes("record_permission:read user_management:read"),
+    );
+    responses.push(answer(StatusCode::FORBIDDEN, FORBIDDEN));
+    let (_, service) = connected(responses);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, AttioError::MissingScope(Scope::ObjectConfiguration)),
+        "{error:?}"
+    );
+}

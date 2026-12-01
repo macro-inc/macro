@@ -299,17 +299,20 @@ struct CurrencyValue {
 #[derive(Debug, Deserialize)]
 struct ActorReference {
     referenced_actor_type: ActorType,
+    /// Required, and `null` for an actor without an id.
+    #[serde(deserialize_with = "present")]
     referenced_actor_id: Option<Uuid>,
 }
 
-/// Who an actor reference names; Attio documents these three and says the
-/// list may grow.
+/// Who an actor reference names. The records OpenAPI lists these four (the
+/// actor reference guide lists three) and Attio says the list may grow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum ActorType {
     WorkspaceMember,
     ApiToken,
     System,
+    App,
     #[serde(other)]
     Unknown,
 }

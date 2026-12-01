@@ -200,6 +200,12 @@ fn map_error(read: AttioRead, error: TrackerError, granted: Option<&Granted>) ->
         TrackerError::NotConnected => AttioError::NotConnected,
         TrackerError::Forbidden { status: 401, .. } => AttioError::NeedsReauth,
         TrackerError::Forbidden { code, .. } => {
+            let code: Option<AttioCode> = code.and_then(|code| code.parse().ok());
+            // A plan refusal says why itself; the scope inference never
+            // replaces it.
+            if code == Some(AttioCode::BillingError) {
+                return AttioError::Forbidden { code };
+            }
             let missing = granted.and_then(|granted| {
                 read.scopes()
                     .iter()
@@ -208,9 +214,7 @@ fn map_error(read: AttioRead, error: TrackerError, granted: Option<&Granted>) ->
             });
             match missing {
                 Some(scope) => AttioError::MissingScope(scope),
-                None => AttioError::Forbidden {
-                    code: code.and_then(|code| code.parse().ok()),
-                },
+                None => AttioError::Forbidden { code },
             }
         }
         TrackerError::Upstream { status, .. }
