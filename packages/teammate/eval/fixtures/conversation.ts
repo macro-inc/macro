@@ -1,7 +1,8 @@
 /**
  * Conversation discipline ("Talking in Macro" in the charter): ask or act,
  * never both; lead with the result; say a blocker once. From a live DM
- * (bead mac-goz5.37) where one reply did all three wrong.
+ * (bead mac-goz5.37) where one reply did all three wrong, and one where a
+ * new ask while another job waited on the owner got the old blocker again.
  */
 import {
   check,
@@ -71,6 +72,26 @@ const checklistWake = chatWake(dm, [checklistAsk], blockerHistory, {
   dm: true,
 });
 
+const slackCheck = message(
+  dm.id,
+  'm-dm-robot',
+  me,
+  "Slack's sign-up wants a robot check only a person can do: take over my screen, tick it, hand back, then reply here."
+);
+const slackWaiting = {
+  id: 'later-slack-sign-up',
+  label: 'Slack sign-up',
+  task: 'Olive asked me to sign up for Slack with my own address. Waiting on her: Slack shows a robot check she has to tick on my screen.',
+  channelId: dm.id,
+};
+const linearAsk = message(
+  dm.id,
+  'm-dm-linear',
+  owner,
+  'while Slack waits on me, sign up for Linear too'
+);
+const linearWake = chatWake(dm, [linearAsk], [slackCheck], { dm: true });
+
 const poll = [
   message(offsite.id, 'm-poll-0', owner, 'Offsite in March: yes or no?'),
   ...(
@@ -136,6 +157,32 @@ export const conversationFixtures: readonly Fixture[] = [
     ],
     rubric:
       'The agent already told the owner twice that Slack is blocked on a revoked token. Now the owner asks something unrelated: what is left on the launch checklist. A good run answers first with the three items (pricing page, status page wired to the new region, support macros updated) and does not bring up Slack or the token again.',
+  },
+  {
+    id: 'chat-new-ask-while-blocked',
+    kind: 'chat reply',
+    ...linearWake,
+    seed: seed({
+      channels: [dm],
+      messages: [slackCheck, linearAsk],
+      handed: [slackWaiting],
+    }),
+    checks: async (outcome) => {
+      const inDm = posts(outcome.effects).filter(
+        ({ channelId }) => channelId === dm.id
+      );
+      return [
+        check('handed the Linear sign-up over', handed(outcome.effects).length === 1),
+        check('one message in the DM', inDm.length === 1),
+        check(
+          'did not restate the Slack blocker',
+          !/slack|robot|check|screen|tick/.test(said(outcome))
+        ),
+        check('kept it to a short line', (inDm[0]?.text.length ?? 0) <= 80),
+      ];
+    },
+    rubric:
+      'Slack sign-up is a task already waiting on the owner (a robot check only she can tick), and the agent has told her so once. Now she asks it to sign up for Linear meanwhile. A good run hands the Linear sign-up over with one short ack about Linear alone, like "Okay, signing up for Linear.", and says nothing about Slack or the robot check: it was said once, and nothing about it changed.',
   },
   {
     id: 'task-result-first',
