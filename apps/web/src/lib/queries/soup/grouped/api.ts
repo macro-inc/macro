@@ -1,9 +1,6 @@
 import { TASK_PRIORITY_OPTIONS } from '@entity/utils/task-properties';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { SoupProperty } from '@service-storage/generated/schemas';
-import type { ApiGroupByField as ApiGroupedSoupField } from '@service-storage/generated/schemas/apiGroupByField';
-import type { ApiGroupMeta } from '@service-storage/generated/schemas/apiGroupMeta';
-import type { Params } from '@service-storage/generated/schemas/params';
 import { match } from 'ts-pattern';
 import { type GroupByField, type GroupMeta, NOT_SET_GROUP_KEY } from './types';
 
@@ -16,66 +13,6 @@ const DATE_GROUP_BUCKETS = [
   ['last_month', 'Last Month'],
   ['older', 'Older'],
 ] as const;
-
-/** Sort methods the grouped soup endpoints accept. */
-export type GroupedSortMethod = Exclude<
-  NonNullable<Params['sort_method']>,
-  'frecency' | 'touched_by_me' | 'notified_at'
->;
-
-/**
- * Maps a flat-feed sort method onto what the grouped endpoints support.
- * Frecency, touched-by-me and notified-at pages are built from their own
- * data sources (relevance scores / the activity log / notifications) that
- * the grouped queries cannot reproduce, so grouping such a view falls back
- * to update recency within each group.
- */
-export function groupedSortMethod(
-  sort: Params['sort_method']
-): GroupedSortMethod | undefined {
-  if (sort == null) return undefined;
-  if (sort === 'frecency' || sort === 'touched_by_me' || sort === 'notified_at')
-    return 'updated_at';
-  return sort;
-}
-
-export function serializeGroupByField(
-  field: GroupByField
-): ApiGroupedSoupField {
-  switch (field.type) {
-    case 'date':
-      return 'date';
-    case 'entity_type':
-      return 'entity_type';
-    case 'project':
-      return 'project';
-    case 'property':
-      return {
-        property: {
-          property_definition_id: field.propertyDefinitionId,
-          ...(field.entityType && { entity_type: field.entityType }),
-          ...(field.bucketing && {
-            bucketing: {
-              type: field.bucketing.type,
-              ranges: field.bucketing.ranges,
-              missing_value_bucket_key: field.bucketing.missingValueBucketKey,
-            },
-          }),
-        },
-      };
-  }
-}
-
-export function parseGroupMeta(raw: ApiGroupMeta): GroupMeta {
-  return {
-    key: raw.key,
-    label: raw.label,
-    displayOrder: raw.display_order ?? null,
-    totalCount: raw.total_count,
-    itemIds: raw.item_ids,
-    nextCursor: raw.next_cursor ?? null,
-  };
-}
 
 const ENTITY_TYPE_META: Record<
   string,
