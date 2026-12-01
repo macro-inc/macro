@@ -79,12 +79,17 @@ pub async fn get_readable_property_definitions_batch(
         return Ok(Default::default());
     }
     let user: &str = user.as_ref();
+    // Fence the requested IDs before ownership filters: stale statistics can
+    // otherwise choose a scan of every definition owned by the viewer's team.
     Ok(sqlx::query_scalar!(
-        r#"SELECT id FROM property_definitions
-           WHERE id = ANY($1)
-             AND database_id IS NULL
-             AND (is_system OR user_id = $2
-                  OR ($3::uuid IS NOT NULL AND team_id = $3))"#,
+        r#"SELECT id FROM (
+               SELECT id, is_system, user_id, team_id
+               FROM property_definitions
+               WHERE id = ANY($1) AND database_id IS NULL
+               OFFSET 0
+           ) requested
+           WHERE is_system OR user_id = $2
+              OR ($3::uuid IS NOT NULL AND team_id = $3)"#,
         ids,
         user,
         team_id,

@@ -896,3 +896,77 @@ async fn teammates_cannot_read_each_others_private_property_activity(
     );
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn activity_preserves_principal_references_but_denies_hidden_entity_references(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::domain::ports::{MockNotificationService, MockPermissionService};
+    use crate::domain::service_impl::PropertiesServiceImpl;
+    use activity::{
+        Action, ActivityPayloadVisibility, ActivityRecord, Actor, PropertyChange, RecordedAction,
+    };
+    use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
+    use std::sync::Arc;
+
+    let filter = crate::PropertiesActivityPayloadVisibility::new(
+        Arc::new(PropertiesServiceImpl::new(
+            PropertiesPgRepo::new(pool.clone()),
+            None::<MockPermissionService>,
+            None::<MockNotificationService>,
+        )),
+        Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(pool))),
+    );
+    let principals = ActivityRecord {
+        id: Uuid::new_v4(),
+        actor: Actor::new_from_user(user_1()),
+        subject_id: user_1().as_ref().to_owned(),
+        entity_type: activity::EntityType::Document,
+        entity_id: Uuid::new_v4().to_string(),
+        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+            property: "33333333-3333-3333-3333-333333333333".to_owned(),
+            from: None,
+            to: Some(serde_json::json!({"type": "EntityReference", "value": [
+                {"entity_type": "USER", "entity_id": user_1().as_ref()},
+                {"entity_type": "USER", "entity_id": bot_id::CODEX_BOT_ID.into_storage_id().as_ref()}
+            ]})),
+        })),
+        occurred_at: chrono::Utc::now(),
+        agent_correlation_id: None,
+        agent_verb: None,
+    };
+    let hidden_entity = ActivityRecord {
+        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+            property: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa".to_owned(),
+            from: Some(serde_json::json!({"type": "EntityReference", "value": [
+                {"entity_type": "DOCUMENT", "entity_id": Uuid::new_v4().to_string()}
+            ]})),
+            to: None,
+        })),
+        ..principals.clone()
+    };
+    let malformed_principal = ActivityRecord {
+        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+            property: "33333333-3333-3333-3333-333333333333".to_owned(),
+            from: None,
+            to: Some(serde_json::json!({"type": "EntityReference", "value": [
+                {"entity_type": "USER", "entity_id": Uuid::new_v4().to_string()}
+            ]})),
+        })),
+        ..principals.clone()
+    };
+    assert_eq!(
+        filter
+            .filter_payloads(
+                Some(user_3()),
+                vec![principals.clone(), hidden_entity, malformed_principal],
+            )
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))?,
+        vec![principals],
+    );
+    Ok(())
+}

@@ -2,10 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
-use std::pin::Pin;
 use std::sync::Arc;
 
-use activity::{Action, ActivityPayloadVisibility, ActivityRecord, RecordedAction};
+use activity::{
+    Action, ActivityPayloadFuture, ActivityPayloadVisibility, ActivityRecord, RecordedAction,
+};
 use entity_access::domain::models::{
     AccessError, Entity, EntityAccessReceipt, EntityPermission, EntityType,
 };
@@ -37,7 +38,23 @@ impl<P, A> PropertiesActivityPayloadVisibility<P, A> {
 pub(crate) fn decode_value(raw: &Value) -> Option<(Value, Vec<EntityReference>)> {
     let value: PropertyValue = serde_json::from_value(raw.clone()).ok()?;
     let references = match &value {
-        PropertyValue::EntityRef(references) => references.clone(),
+        PropertyValue::EntityRef(references) => {
+            let mut entities = Vec::new();
+            for reference in references {
+                // User values identify assignees, including bots. They are not
+                // protected entities, and normal property reads expose them.
+                if reference.entity_type == models_properties::EntityType::User {
+                    if MacroUserIdStr::parse_from_str(&reference.entity_id).is_err()
+                        && bot_id::BotIdStr::parse_from_str(&reference.entity_id).is_err()
+                    {
+                        return None;
+                    }
+                } else {
+                    entities.push(reference.clone());
+                }
+            }
+            entities
+        }
         _ => Vec::new(),
     };
     Some((serde_json::to_value(value).ok()?, references))
@@ -88,13 +105,7 @@ impl<P: PropertiesService, A: EntityAccessService> ActivityPayloadVisibility
         &self,
         viewer: Option<MacroUserIdStr<'static>>,
         records: Vec<ActivityRecord>,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<Vec<ActivityRecord>, Box<dyn Error + Send + Sync>>>
-                + Send
-                + '_,
-        >,
-    > {
+    ) -> ActivityPayloadFuture<'_> {
         Box::pin(async move {
             let prepared: Vec<_> = records.into_iter().filter_map(prepare).collect();
             let Some(viewer) = viewer else {
@@ -136,42 +147,63 @@ impl<P: PropertiesService, A: EntityAccessService> ActivityPayloadVisibility
                 );
             }
 
+            let prepared: Vec<_> = prepared
+                .into_iter()
+                .filter(|(_, ids, _)| ids.iter().all(|id| readable.contains(id)))
+                .collect();
+            let references: HashSet<_> = prepared
+                .iter()
+                .flat_map(|(_, _, references)| references)
+                .map(|reference| {
+                    (
+                        super::model::canonical_entity_type(reference.entity_type),
+                        reference.entity_id.clone(),
+                    )
+                })
+                .collect();
+            let references: Vec<_> = references
+                .into_iter()
+                .map(|(kind, id)| kind.with_entity_string(id))
+                .collect();
             let mut checked = HashMap::new();
-            let mut retained = Vec::new();
-            for (record, ids, references) in prepared {
-                if !ids.iter().all(|id| readable.contains(id)) {
-                    continue;
+            for chunk in references.chunks(256) {
+                // Reuse document/thread batching and the access service's
+                // bounded concurrency for kinds with individual checks.
+                let permissions = self
+                    .access
+                    .get_entity_permissions(&viewer, None, chunk)
+                    .await;
+                if permissions.len() != chunk.len() {
+                    return Err(std::io::Error::other("incomplete activity permissions").into());
                 }
-                let mut allowed = true;
-                for reference in references {
-                    let kind = super::model::canonical_entity_type(reference.entity_type);
-                    let key = (kind, reference.entity_id);
-                    let visible = if let Some(visible) = checked.get(&key) {
-                        *visible
-                    } else {
-                        let visible = match self
-                            .access
-                            .get_entity_permission(Some(&viewer), &key.1, kind, None)
-                            .await
-                        {
-                            Ok(_) => true,
-                            Err(error) if denied(&error) => false,
-                            Err(error) => {
-                                return Err(Box::new(error) as Box<dyn Error + Send + Sync>);
-                            }
-                        };
-                        checked.insert(key, visible);
-                        visible
+                for (reference, permission) in chunk.iter().zip(permissions) {
+                    let visible = match permission {
+                        Ok(_) => true,
+                        Err(error) if denied(&error) => false,
+                        Err(error) => {
+                            return Err(Box::new(error) as Box<dyn Error + Send + Sync>);
+                        }
                     };
-                    if !visible {
-                        allowed = false;
-                        break;
-                    }
-                }
-                if allowed {
-                    retained.push(record);
+                    checked.insert(
+                        (reference.entity_type, reference.entity_id.as_ref()),
+                        visible,
+                    );
                 }
             }
+            let retained = prepared
+                .into_iter()
+                .filter_map(|(record, _, references)| {
+                    references
+                        .iter()
+                        .all(|reference| {
+                            checked.get(&(
+                                super::model::canonical_entity_type(reference.entity_type),
+                                reference.entity_id.as_str(),
+                            )) == Some(&true)
+                        })
+                        .then_some(record)
+                })
+                .collect();
             Ok(retained)
         })
     }
