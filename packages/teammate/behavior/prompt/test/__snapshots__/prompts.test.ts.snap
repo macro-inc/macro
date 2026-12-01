@@ -115,7 +115,7 @@ The twilio thing."
 `;
 
 exports[`wake requests: task, no report 1`] = `
-"You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push what you change often, as you go, a step at a time, with git's \`commit\` then \`push\`.
+"You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push your notes and memory often, as you go, a step at a time, with git's \`commit\` then \`push\`; code still goes through a worktree and \`land\`.
 
 Summarize the launch doc.
 
@@ -125,7 +125,7 @@ Its task id is later-1. When you hit something you can't get past (a check you c
 `;
 
 exports[`wake requests: task, report in thread 1`] = `
-"You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push what you change often, as you go, a step at a time, with git's \`commit\` then \`push\`.
+"You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push your notes and memory often, as you go, a step at a time, with git's \`commit\` then \`push\`; code still goes through a worktree and \`land\`.
 
 Summarize the launch doc.
 
