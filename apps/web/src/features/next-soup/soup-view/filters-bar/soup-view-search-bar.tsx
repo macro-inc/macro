@@ -183,6 +183,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       operators={operators}
       floatingSuggestions={operators}
       bindings={searchBindings()}
+      onBind={(binding) => setSearchBindings([...searchBindings(), binding])}
       value={searchText()}
       initialValue={untrack(searchText)}
       onChange={setSearchText}
@@ -215,6 +216,11 @@ export function SearchbarInput(
     bindings?: readonly SearchOperatorBinding[];
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
+    /**
+     * Keeps what a picked row's token stands for, for a host that keeps
+     * bindings: a channel picked from several of one name is that one.
+     */
+    onBind?: (binding: SearchOperatorBinding) => void;
     keys?: SearchbarKeys;
   }
 ) {
@@ -374,6 +380,9 @@ export function SearchbarInput(
       )
     );
   const pickOperator = (row: SearchOperatorCompletion) => {
+    if (row.kind === 'channel' && row.channel.detail) {
+      props.onBind?.({ token: row.insert, channelIds: [row.channel.id] });
+    }
     const typed =
       'replaces' in row && row.replaces
         ? row.replaces

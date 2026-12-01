@@ -48,7 +48,7 @@ vi.mock('@core/component/LexicalMarkdown/component/menu/TagsMenu', () => ({
 }));
 // A person row's picture reads the app's user data.
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
-// The operator rows these tests walk need no channels.
+// The operator rows these tests walk.
 vi.mock('./search-operator-values', () => {
   const values = () => ({
     people: [
@@ -57,7 +57,10 @@ vi.mock('./search-operator-values', () => {
     ],
     tags: ['launch', 'launch-plan'],
     inboxes: [],
-    channels: [],
+    channels: [
+      { id: 'dm', name: 'Macronaught', detail: 'leo@example.com' },
+      { id: 'team', name: 'Macronaught', detail: 'Team channel' },
+    ],
   });
   return {
     createSearchOperatorValues: () => values,
@@ -318,4 +321,23 @@ it('writes the picked person over the whole name typed', async () => {
       'budget from:pine@example.com assignee:pine@example.com '
     )
   );
+});
+
+// Two channels of one name are two rows; picking one keeps that one for the
+// search, where the host keeps bindings.
+it('binds a channel picked from several of one name', async () => {
+  const onBind = vi.fn();
+  const editor = await mountField(
+    { operators: true, label: 'Search', onBind },
+    'in:#macronaught'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  press({ key: 'Enter' });
+  await waitFor(() => expect(textOf(editor)).toBe('in:#Macronaught '));
+  expect(onBind).toHaveBeenCalledWith({
+    token: 'in:#Macronaught',
+    channelIds: ['team'],
+  });
 });

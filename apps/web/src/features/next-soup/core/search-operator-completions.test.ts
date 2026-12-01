@@ -9,7 +9,10 @@ const VALUES: SearchOperatorValues = {
   people: [{ email: 'ana@example.com', name: 'Ana Lima' }],
   tags: ['Finance', 'Team offsite', 'Travel'],
   inboxes: ['me@example.com', 'team@example.com'],
-  channels: ['launch', 'Q3 launch'],
+  channels: [
+    { id: 'c1', name: 'launch' },
+    { id: 'c2', name: 'Q3 launch' },
+  ],
 };
 
 const inserts = (text: string) =>
@@ -72,7 +75,10 @@ describe('searchOperatorCompletions', () => {
   });
 
   it('writes a channel as it can be typed, quotes left out', () => {
-    const values = { ...VALUES, channels: ['Launch "beta"'] };
+    const values = {
+      ...VALUES,
+      channels: [{ id: 'c3', name: 'Launch "beta"' }],
+    };
     expect(
       searchOperatorCompletions('in:#launch', values).map((row) => row.insert)
     ).toEqual(['in:#"Launch beta"']);
@@ -115,6 +121,28 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('an')).toEqual([]);
     expect(inserts('tasks ')).toEqual([]);
     expect(inserts('"tasks')).toEqual([]);
+  });
+
+  it('tells channels of one name apart, even typed whole', () => {
+    const values = {
+      ...VALUES,
+      channels: [
+        { id: 'c4', name: 'Macronaught', detail: 'leo@example.com' },
+        { id: 'c5', name: 'Macronaught', detail: 'Team channel' },
+      ],
+    };
+    const rows = (text: string) =>
+      searchOperatorCompletions(text, values).map((row) =>
+        row.kind === 'channel' ? `${row.insert} ${row.channel.id}` : row.insert
+      );
+    expect(rows('in:#macro')).toEqual([
+      'in:#Macronaught c4',
+      'in:#Macronaught c5',
+    ]);
+    expect(rows('in:#macronaught')).toEqual([
+      'in:#Macronaught c4',
+      'in:#Macronaught c5',
+    ]);
   });
 
   it('offers nothing once the operator is whole, whatever its case', () => {

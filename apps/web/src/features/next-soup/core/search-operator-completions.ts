@@ -38,13 +38,24 @@ export type SearchOperatorPerson = {
   name?: string;
 };
 
+/** A channel or DM `in:#` can name, by the name it shows. */
+export type SearchOperatorChannel = {
+  id: string;
+  name: string;
+  /**
+   * What tells it apart from another of the same name (a DM's or group's
+   * other members, or its team), given only when one shares its name.
+   */
+  detail?: string;
+};
+
 /** What the field can offer as values, from data the app already holds. */
 export type SearchOperatorValues = {
   /** People whose name or address starts with what is typed, best first. */
   people: readonly SearchOperatorPerson[];
   tags: readonly string[];
   inboxes: readonly string[];
-  channels: readonly string[];
+  channels: readonly SearchOperatorChannel[];
 };
 
 export type SearchOperatorCompletion =
@@ -57,7 +68,13 @@ export type SearchOperatorCompletion =
       /** The text the row writes over, when more than the field's last token. */
       replaces?: string;
     }
-  | { kind: 'tag' | 'inbox' | 'channel'; text: string; insert: string }
+  | { kind: 'tag' | 'inbox'; text: string; insert: string }
+  | {
+      kind: 'channel';
+      text: string;
+      insert: string;
+      channel: SearchOperatorChannel;
+    }
   | { kind: 'word'; filter: SearchOperatorWordFilter; insert: string }
   | {
       kind: 'named';
@@ -310,12 +327,13 @@ function offeredRows(
         if (value !== '' && !value.startsWith('#')) return [];
         const typedName = value.slice(1);
         return values.channels
-          .filter((channel) => startsWith(nameAsTyped(channel), typedName))
+          .filter((channel) => startsWith(nameAsTyped(channel.name), typedName))
           .map(
             (channel): SearchOperatorCompletion => ({
               kind: 'channel',
-              text: channel,
-              insert: `in:#${asValue(nameAsTyped(channel))}`,
+              text: channel.name,
+              insert: `in:#${asValue(nameAsTyped(channel.name))}`,
+              channel,
             })
           );
       })
@@ -354,10 +372,10 @@ export function searchOperatorCompletions(
     scope.operators.some((name) =>
       row.insert.toLowerCase().startsWith(`${name}:`)
     );
-  // An operator typed whole needs no row, whatever its case.
-  return rows
-    .filter(
-      (row) => row.insert.toLowerCase() !== token.toLowerCase() && offered(row)
-    )
-    .slice(0, MAX_ROWS);
+  // An operator typed whole needs no row, whatever its case, unless it names
+  // channels of one name, which the rows tell apart.
+  const whole = (row: SearchOperatorCompletion) =>
+    row.insert.toLowerCase() === token.toLowerCase() &&
+    !(row.kind === 'channel' && row.channel.detail);
+  return rows.filter((row) => !whole(row) && offered(row)).slice(0, MAX_ROWS);
 }
