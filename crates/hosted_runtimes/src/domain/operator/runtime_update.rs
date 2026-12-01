@@ -8,6 +8,7 @@ use crate::domain::lifecycle::Phase;
 use crate::domain::models::ComputerRecord;
 use crate::domain::moves::ComputerMoves;
 use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices};
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, exclusion};
 use crate::domain::runtime_update::{
     GuestRuntimeUpdate, RuntimeUpdate, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdates,
 };
@@ -27,15 +28,9 @@ where
     Time: Clock,
     SetupNotifier: SetupNotices,
 {
-    /// Advance one manual request in development.
+    /// Advance one recorded request: the CLI's, or a release rollout's.
     #[tracing::instrument(name = "computer.runtime_update.pass", skip_all, err)]
-    pub async fn advance_runtime_update(
-        &self,
-        environment: macro_env::Environment,
-    ) -> Result<(), ComputerError> {
-        if !matches!(environment, macro_env::Environment::Develop) {
-            return Ok(());
-        }
+    pub async fn advance_runtime_update(&self) -> Result<(), ComputerError> {
         let hosts = self.driven_hosts().await?;
         if hosts.is_empty() {
             return Ok(());
@@ -62,6 +57,7 @@ where
         let running = record.healthy().filter(|computer| {
             matches!(computer.state.phase, Phase::Running) && computer.hibernated_at.is_none()
         });
+        let asleep = running.is_none();
         let eligible = remaining >= ATTEMPT
             && request.bundle.valid()
             && self
@@ -70,7 +66,8 @@ where
                 .await
                 .map_err(internal)?
                 .is_some();
-        let (outcome, from_version) = if let Some(computer) = running.filter(|_| eligible) {
+        let (outcome, from_version, deferred) = if let Some(computer) = running.filter(|_| eligible)
+        {
             let fleet = self.fleet_for(computer.host).await?;
             if attempt_deadline.saturating_duration_since(tokio::time::Instant::now())
                 < ATTEMPT - std::time::Duration::from_secs(60)
@@ -95,7 +92,7 @@ where
             });
             let (report, _) = tokio::join!(update, stamps);
             let report = report.map_err(internal)?.map_err(internal)?;
-            (report.outcome, report.from_version)
+            (report.outcome, report.from_version, false)
         } else {
             if request.attempted {
                 // The deadline stops new attempts. Let guest recovery finish
@@ -143,25 +140,73 @@ where
             } else {
                 RuntimeUpdateOutcome::Refused
             };
-            (outcome, None)
+            // Refused only because the computer was not running: no try of
+            // the guest, which a release rollout defers rather than counts.
+            let deferred = outcome == RuntimeUpdateOutcome::Refused && asleep;
+            (outcome, None, deferred)
         };
 
-        if self
-            .repo
-            .finish_runtime_update(holder, request.id, outcome)
-            .await
-            .map_err(internal)?
-        {
+        let finished = if deferred {
+            self.repo.defer_runtime_update(holder, request.id).await
+        } else {
+            self.repo
+                .finish_runtime_update(holder, request.id, outcome)
+                .await
+        }
+        .map_err(internal)?;
+        if finished {
             tracing::info!(
                 update_id = %request.id,
                 computer_id = %request.computer,
                 from_version = from_version.as_deref(),
                 to_version = %request.bundle.version,
                 outcome = outcome.as_ref(),
+                deferred,
                 "runtime update completed"
             );
+            if let Some(rollout) = &request.rollout {
+                self.log_exclusion(&request, rollout, outcome).await;
+            }
         }
         Ok(())
+    }
+
+    /// Log once, as the outcome that does it is published, when a rollout's
+    /// update leaves its computer skipped for the release.
+    async fn log_exclusion(
+        &self,
+        request: &RuntimeUpdate,
+        rollout: &RolloutBatch,
+        outcome: RuntimeUpdateOutcome,
+    ) {
+        if !matches!(
+            outcome,
+            RuntimeUpdateOutcome::Refused | RuntimeUpdateOutcome::Incompatible
+        ) {
+            return;
+        }
+        let attempts = match self
+            .repo
+            .computer_rollout_attempts(&rollout.channel, &rollout.version, request.computer)
+            .await
+        {
+            Ok(attempts) => attempts,
+            Err(error) => {
+                tracing::warn!(update_id = %request.id, error = ?error, "runtime update exclusion could not be read");
+                return;
+            }
+        };
+        let mut own: Vec<&RolloutAttempt> = attempts.iter().collect();
+        own.sort_by_key(|attempt| attempt.id);
+        if let Some(exclusion) = exclusion(&own) {
+            tracing::warn!(
+                computer_id = %request.computer,
+                channel = %rollout.channel,
+                version = %rollout.version,
+                reason = exclusion.as_ref(),
+                "release rollout skips a computer for this release"
+            );
+        }
     }
 
     /// Best effort: a stamp that cannot be written loses only timing.
