@@ -1,5 +1,8 @@
 //! Postgres reads behind the names typed into search operators, through the
-//! queries the tag, inbox and channel name searches already run.
+//! queries the tag, inbox and channel name searches already run, and people's
+//! names through the directory the app composes ([`SearchPeopleNames`]).
+
+use std::sync::Arc;
 
 use channels::domain::models::ChannelType;
 use channels::outbound::channel_name::{
@@ -13,7 +16,9 @@ use rootcause::Report;
 use uuid::Uuid;
 
 use crate::domain::email_search::TagOption;
-use crate::domain::operator_names::{InboxAddress, OperatorNameSource, as_typed};
+use crate::domain::operator_names::{
+    InboxAddress, OperatorNameSource, SearchPeopleNames, as_typed,
+};
 use crate::outbound::email_search::caller_tag_options;
 
 /// The channel types `in:#` names: a DM by the name the caller sees for it,
@@ -54,6 +59,7 @@ const MAX_CANDIDATE_PAGES: usize = 5;
 
 pub(crate) struct OperatorNamesPgSource {
     pub db: ReadOnlyPool,
+    pub people: Arc<dyn SearchPeopleNames>,
 }
 
 impl OperatorNameSource for OperatorNamesPgSource {
@@ -130,5 +136,16 @@ impl OperatorNameSource for OperatorNamesPgSource {
         }
         named.truncate(limit);
         Ok(named)
+    }
+
+    async fn people_named(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        name: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, Report> {
+        self.people
+            .people_named(MacroUserIdStr(user.clone()), name, limit)
+            .await
     }
 }

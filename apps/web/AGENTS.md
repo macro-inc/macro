@@ -268,8 +268,9 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
-The universal input's search (operators written into **Search for**, unresolved
-people holding the search, typing in place, an edited **Search for** submitting
+The universal input's search (operators written into **Search for**, a person's
+name searched by name while an address still being typed holds the search,
+typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
@@ -278,6 +279,10 @@ long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
 fixture's `extract-fail` stands in for the failure) are in the same suite's
 `command-drafts.browser.e2e.ts`.
+CI doesn't run that suite, so run all of it before merging a change to the
+universal input, Command K or the composers it hosts:
+`bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts --project chromium`
+(under `tests/view-parity/isolated-network.sh ""` where interfaces change).
 
 Agent image attachments preserve external and inline image URLs; only configured
 static-file endpoints receive thumbnail sizing. The backend-free regression is
@@ -652,7 +657,10 @@ booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. `SCHEDULING_SCREENSHOT_DIR` saves
+processing says the page updates by itself. Its receipt cases: one that can't be
+read offers Try again, and a cancellation whose answer was lost reads
+Cancelling your booking until the booking reads cancelled, then drops the
+private-link line. `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 

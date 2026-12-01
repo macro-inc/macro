@@ -10,6 +10,7 @@ import {
   compileGraphqlFilterTrees,
   defineQueryFilters,
   type GraphqlFilterTrees,
+  NIL_UUID,
   type Query,
   type QueryState,
   queryStateFrom,
@@ -21,6 +22,7 @@ import {
   type SearchIndexId,
 } from './search-filters';
 import {
+  namesTooManyPeople,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   type SearchOperatorCallStatus,
@@ -38,6 +40,7 @@ import {
 } from './search-operators';
 import {
   compileSearchQuery,
+  SEARCH_INDEX_SEEDS,
   searchIndexesFilters,
   TAG_SEARCH_TYPES,
 } from './search-query';
@@ -88,6 +91,13 @@ export type SearchOperatorLookup = {
    * of them may yet reach one. Undefined: every kind has loaded.
    */
   pending?: (kind: SearchOperatorNameKind) => boolean;
+  /**
+   * The lowercased user ids of the people a person's name names in the
+   * caller's directory, as the search service resolves it
+   * (`contactsNamedBy`), or undefined while its answer is coming.
+   * Undefined: no name names anyone.
+   */
+  people?: (name: string) => readonly string[] | undefined;
 };
 
 /** The kinds of name a lookup resolves. */
@@ -121,6 +131,11 @@ export type SearchOperatorFilters = {
   indexes: SearchIndexId[] | undefined;
   /** The operators ask for something no item the client lists can be. */
   matchesNothing: boolean;
+  /**
+   * A `type:` operator (or the search's scope) chose the types, not the
+   * other operators alone.
+   */
+  typeChosen: boolean;
   /**
    * A name reaches nothing while its kind is still loading: the view waits
    * for the names rather than listing, or saying it found nothing.
@@ -186,13 +201,27 @@ function shared(groups: string[][]): string[] | undefined {
   );
 }
 
-function userIds(group: SearchOperatorGroup, userId: string): string[] {
-  return unique(
-    group.values.flatMap((value) => {
-      if (value.kind !== 'person') return [];
-      return [value.person.me ? userId.toLowerCase() : value.person.userId];
-    })
-  );
+/**
+ * The user ids of the people a group names: `me`, an address, or the people
+ * a name names. Undefined while the answer for one of its names is coming.
+ */
+function userIds(
+  group: SearchOperatorGroup,
+  lookup: SearchOperatorLookup
+): string[] | undefined {
+  const ids: string[] = [];
+  for (const value of group.values) {
+    if (value.kind !== 'person') continue;
+    const { person } = value;
+    if (person.me) ids.push(lookup.userId.toLowerCase());
+    else if ('userId' in person) ids.push(person.userId);
+    else {
+      const named = lookup.people ? lookup.people(person.name) : [];
+      if (named === undefined) return undefined;
+      ids.push(...named);
+    }
+  }
+  return unique(ids);
 }
 
 const names = (group: SearchOperatorGroup) =>
@@ -311,15 +340,16 @@ export function searchOperatorFilters(
       )
     )
   );
-  const assignees = narrowed(
-    groupsOf('assignee').map((group) => userIds(group, lookup.userId))
-  );
-  const createdBy = narrowed(
-    groupsOf('author').map((group) => userIds(group, lookup.userId))
-  );
-  const from = narrowed(
-    groupsOf('from').map((group) => userIds(group, lookup.userId))
-  );
+  // A group whose people a name hasn't answered for yet waits for them.
+  const people = (name: SearchOperatorName) =>
+    groupsOf(name).flatMap((group) => {
+      const ids = userIds(group, lookup);
+      if (ids === undefined) namesPending = true;
+      return ids === undefined ? [] : [ids];
+    });
+  const assignees = narrowed(people('assignee'));
+  const createdBy = narrowed(people('author'));
+  const from = narrowed(people('from'));
   const inGroups = groupsOf('in').flatMap((group) =>
     waits(group, 'channel', lookup.channels)
       ? []
@@ -371,6 +401,9 @@ export function searchOperatorFilters(
   // A file type and a task, snippet or skill can't be alternatives in one
   // document filter, so nothing lists them.
   if (searchOperatorTypesConflict(read)) matchesNothing = true;
+  // The service refuses more names than it resolves; listing what the first
+  // ones name would pass part of the answer off as all of it.
+  if (namesTooManyPeople(read)) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
   const state: SearchFiltersState = {
@@ -390,6 +423,7 @@ export function searchOperatorFilters(
     state,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
+    typeChosen: read.types !== undefined,
     // What already matches nothing needs no names to say so.
     namesPending: namesPending && !matchesNothing,
     labelsMail,
@@ -456,6 +490,7 @@ export function searchOperatorQuery({
   state,
   indexes: searched,
   matchesNothing,
+  typeChosen,
   namesPending,
   labelsMail,
   documentTypes,
@@ -472,17 +507,26 @@ export function searchOperatorQuery({
   // One type's compile keeps the feed to it. Several (`in:#` reads channels
   // and calls) are kept to their targets together, or the feed pages through
   // every other kind for rows the view then drops.
+  const several = indexes && (indexes.length > 1 || state.type === 'all');
   const include = {
-    ...(indexes && (indexes.length > 1 || state.type === 'all')
-      ? searchIndexesFilters(indexes)
-      : {}),
+    ...(several ? searchIndexesFilters(indexes) : {}),
     ...query.include,
   };
+  // Calendar events list beside other types only when `type:` names them
+  // (all of them leaves no indexes): a tag alone keeps them out of the feed.
+  const typesCalendar =
+    typeChosen && (indexes === undefined || indexes.includes('calendar'));
+  const exclude = typesCalendar
+    ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
+    : query.exclude;
   // A tag narrows every kind that carries tags, as on the service, while a
   // type's own compile keeps tags to the types whose facets offer them.
   if (state.tags.length) {
     include.tagFilters = state.tags;
     if (state.tagMode === 'all') include.tagFilterMode = 'all';
+    // The feed's calendar leg checks a tag by reading every item's
+    // properties, so a tag keeps calendar events out of the feed.
+    include.calendarEventId = [NIL_UUID];
   }
   if (state.email.inboxIds?.length) include.emailLinkId = state.email.inboxIds;
   if (state.channels.in.length) include.channelId = state.channels.in;
@@ -522,7 +566,7 @@ export function searchOperatorQuery({
       : fileTypes;
   return {
     include,
-    exclude: query.exclude,
+    exclude,
     ...(documentWhere ? { documentWhere } : {}),
   };
 }

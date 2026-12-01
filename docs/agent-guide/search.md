@@ -26,7 +26,7 @@ for**, `;` types a semicolon: the field offers people but no snippets menu.
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
-`in:<name>`, `from:me` or an address) and Mail's (`subject:`, `is:unread`,
+`in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
 `in:inbox`); `OR`, in any case, between two of the same operator joins them,
 and a repeated `type:`, `status:` or `priority:` joins as alternatives
 (`type:task type:doc`). `type:` also takes plurals and the Search view's
@@ -36,12 +36,19 @@ file type; one beside `type:task`, `snippet` or `skill` sends nothing
 (`typesConflict`). `status:` takes the shown names (`status:in progress`,
 `status:In Review`) and `done`, `todo`, `open`. A tag or channel name with
 spaces that the field's lookup knows reads whole unquoted (`tag:team
-offsite`, `SearchOperatorKnownNames`), drawn whole and sent quoted. `from:` names
-who sent it on every kind with a sender (channel messages, call segments, and
-mail from that address; `from:me` is mail from any of the person's own
+offsite`, `SearchOperatorKnownNames`), drawn whole and sent quoted. A name
+after `from:`, `assignee:` or `author:` (`assignee:ana`, `from:"ana lima"`)
+names the people in the person's contacts and team it names by word starts,
+any of them, by the server's rule: the service resolves it, and the web asks
+the same rule (`contactsNamedBy`, `useNamedPeople`) for operators alone,
+which wait while a name's answer is coming; the universal input no longer
+holds a search for a name. `from:` names who sent it on every kind with a
+sender (channel messages, call segments, and mail from that address, or from
+a sender of that name; `from:me` is mail from any of the person's own
 inboxes), and `in:<name>` without a `#` the channel called that and the Mail
-label, each kind by its own filter; `from:ana` (no address), `-from:`, Mail's
-views and the Mail field's own search keep Mail's meaning. A
+label, each kind by its own filter; `-from:`, Mail's views and the Mail
+field's own search keep Mail's meaning. Find in a channel reads people by
+address or `me` only; a name there finds nothing yet. A
 `tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
 tag or channel name is typed with its own double quotes left out. Pasted
 or dropped text goes in as plain words on one line, its formatting dropped and
@@ -57,7 +64,14 @@ Tab write the first row while an operator is still being typed (`assignee:pi`,
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
 Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
 last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
-closes them, and they come back when focus returns to the field. In the
+closes them, and they come back when focus returns to the field. In the Search
+view that ArrowDown lands on the first result, as Mail's field does (the list's
+go-to-first, `TOKENS.entity.jump.home`), and stays in the field when there is
+none (with suggestions open, they stay open). When Best Matches change as
+results arrive, focus goes back to the top row only while it is still on the row
+the list put it on and the keyboard isn't in the list (`createFirstRowFocus` in
+`soup-view/first-row-focus.ts`); a row the person arrowed to (the first one
+included) or pointed to keeps it. In the
 Command K **Search for** field the open rows take these keys before its
 results and its Escape, which closes the rows rather than the menu; in find in
 a channel the rows keep the arrows and the find bar steps matches only once
@@ -87,7 +101,15 @@ what each finds, and pressing it (or `All search operators`) opens the docs'
 button beside the X that opens the same list as a `Search tips` sheet. With words beside them the
 service reads the operators; operators alone (`assignee:me`) list through the
 view's feed with the filters they set, each tag group (`tag:a OR tag:b tag:c`)
-joined to the feed's query as its own any-of tag filter. The names the client
+joined to the feed's query as its own any-of tag filter. The feed leaves
+calendar events out of a query that names no event (`compileToAst`), so the
+calendar type's seed excludes the NIL id (`search-query.ts`): `type:calendar`
+alone, beside another `type:`, or as the filter row's Calendar type lists
+events in the Search view, phone Search and the universal input's search
+draft, which all join the operators to the Search preset before compiling. A
+tag, alone or beside them, leaves them out, because the calendar leg checks a
+tag by reading every item's properties, and the Search preset shuts them
+while calendar search is off. The names the client
 resolves itself (channels from Quick Access, tags, inboxes) narrow only the
 feed; the service's results keep every kind the operators reach
 (`searchResultIndexes`), so a channel search lists them while the channel list

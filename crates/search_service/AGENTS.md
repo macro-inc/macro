@@ -34,7 +34,9 @@ per-entity-type search plus a unified search across them — mounted into
 - Depends on: `opensearch_client`, `models_opensearch`, `macro_db_client`,
   `entity_access`, `properties`, `crm`, `item_filters`, `calendar_events`
   (domain only, no features, for its Macro call rule and label port),
-  `rate_limit` (its token bucket, for the API-key search allowance).
+  `rate_limit` (its token bucket, for the API-key search allowance),
+  `contacts` (ports only, for `PeopleNamingService`, which
+  `outbound/people_names.rs` adapts to the `SearchPeopleNames` port).
 - Used by: `document_storage_service` (mounts `search_router`); called
   through `search_service_client`.
 
@@ -228,27 +230,37 @@ per-entity-type search plus a unified search across them — mounted into
   channels and calls. Where the request reaches channels or calls and the
   other operators leave them, `in:<name>` without a `#` (not one of Mail's
   views or `focus`, `names_mail_view`) names the same channels and Mail's
-  label of that name (`EmailLabelMatch`), and `from:me` or an address names
-  who sent it: channel senders, call speakers, and mail from that address
-  (`EmailTextPart::From`, or `from_me`). Each kind keeps its own filter;
+  label of that name (`EmailLabelMatch`), and `from:` with `me`, an address
+  or a name names who sent it: channel senders, call speakers, and mail
+  from that address or a sender of that name (`EmailTextPart::From`, as
+  Mail's `from:ana` matches, so external senders still match; or
+  `from_me`). Each kind keeps its own filter;
   mail meets one sender or one label, so a group of two joined by `OR`
   leaves email out (`Group::reaches_email`). Elsewhere (Mail's own field,
-  `type:email`, `-from:`, `-in:`, `from:<a name>`) both stay Mail's, which
+  `type:email`, `-from:`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
   word, a sender or an `in:` name searches the mail it reaches and channels
   and calls drop out (`read_query`), as Mail's operators alone do. People
-  are `me` or an address. `OR` (in any case) between two of the same
+  are `me`, an address, or a name (`Person::Named`: a letter or digit and
+  no `@`), which names any of the people in the caller's directory it names
+  by the contacts "named by" rule, up to `MAX_PEOPLE_NAMED` (20) per name:
+  `SearchPeopleNames`, which document-storage-service composes over the same
+  per-viewer reads as `contactsNamedBy` (`ContactsPeopleNames`), and the web
+  asks the same rule. A people group holding a name applies in
+  `apply_names`, assignees as a property filter it returns. `OR` (in any case) between two of the same
   operator joins their values, and an `OR` beside an operator that joins
   nothing is dropped; repeated without it, each must hold, and kinds that
   cannot meet them all are left out, except `type:`, `status:` and
   `priority:` (`takes_one_value`), which an item has one of: their repeated
   values join the group of their name as alternatives. A value with a
   space is quoted; the Search field quotes a known multi-word tag or
-  channel name for the caller. Status, priority, assignees and authors need no lookup; tag, inbox and
-  channel names resolve for the caller inside their lane turn
-  (`domain/operator_names.rs`) through the queries tag, inbox and channel
-  name search already run, and a name reaching nothing matches nothing.
+  channel name for the caller. Status and priority need no lookup, nor
+  people by `me` or address; tag, inbox, channel and people's names
+  resolve for the caller inside their lane turn (`domain/operator_names.rs`)
+  through the queries tag, inbox and channel name search already run and
+  the directory's named-people read, and a name reaching nothing matches
+  nothing (mail keeps its own match of a sender's name).
   Tags are groups that must each hold, any one option id of a group being
   enough (`TagFilter`): each `tag:` (with the values `OR` joins, and every
   tag set a name is in) is a group, beside the request's own
@@ -259,7 +271,10 @@ per-entity-type search plus a unified search across them — mounted into
   Refused with a 400, and not logged as errors: two `from:` beside a
   `type:` that names calls (`SpeakersDontCombine`; untyped, calls drop out), operators or minus words leaving no word unless
   only email is searched (`OperatorsNeedAWord`), more than
-  `MAX_CHANNEL_NAMES` channel names. An unknown name or invalid value stays
+  `MAX_CHANNEL_NAMES` channel names, more than `MAX_PERSON_NAMES` (5)
+  distinct people's names (`TooManyPersonNames`: each reads the caller's
+  whole directory, about 0.3 s on the largest dev directory, and they run
+  side by side). An unknown name or invalid value stays
   a word. A `tag:` or `in:#` value needs a letter, a digit or another
   non-ASCII character such as an emoji (`tag:🔥`); ASCII punctuation alone
   (`tag:-`) stays a word. `terms::names_something` is that rule, and Mail's
