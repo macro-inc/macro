@@ -1,5 +1,4 @@
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
-import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import {
   AGENTS_ARCHIVE_ROUTE_ID,
   AGENTS_ARCHIVE_VIEW_ID,
@@ -49,6 +48,7 @@ import {
   homeBaseBlockType,
   homePreviewRouteParams,
 } from '@app/features/home/home-route-schema';
+import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import { parseProjectRoute } from '@app/features/projects/core/route';
 import { reviewsTabSearch } from '@app/features/reviews-view/reviews-tab-search';
 import {

@@ -19,8 +19,7 @@ fn link(path: &str) -> NewPrivateLink {
             entity_id: DOCUMENT_ID.to_owned(),
             path: AppPath::parse(path, DOCUMENT_ID).expect("path"),
         },
-        created_by: MacroUserIdStr::try_from("macro|owner@test.example".to_owned())
-            .expect("user"),
+        created_by: MacroUserIdStr::try_from("macro|owner@test.example".to_owned()).expect("user"),
     }
 }
 

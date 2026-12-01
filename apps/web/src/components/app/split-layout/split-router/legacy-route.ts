@@ -1,5 +1,4 @@
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
-import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import {
   AGENTS_ARCHIVE_ROUTE_ID,
   AGENTS_ARCHIVE_VIEW_ID,
@@ -21,6 +20,7 @@ import {
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
 import { channelsSearch } from '@app/features/channels-view/channels-route';
 import { crmRecordSearch } from '@app/features/crm/crm-route';
+import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import {
   ROUTINE_CREATE_ROUTE_ID,
   ROUTINE_DETAIL_ROUTE_ID,

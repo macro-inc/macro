@@ -80,10 +80,22 @@ async fn public_links_still_open_for_anyone(pool: PgPool) {
     let viewer = user(VIEWER);
     let cases = [
         (None, PUBLIC_COMMENT_ONLY, Some(AccessLevel::Comment)),
-        (Some(&outsider.0), PUBLIC_COMMENT_ONLY, Some(AccessLevel::Comment)),
+        (
+            Some(&outsider.0),
+            PUBLIC_COMMENT_ONLY,
+            Some(AccessLevel::Comment),
+        ),
         (None, EDIT_GRANT_AND_PUBLIC_VIEW, Some(AccessLevel::View)),
-        (Some(&outsider.0), EDIT_GRANT_AND_PUBLIC_VIEW, Some(AccessLevel::View)),
-        (Some(&outsider.0), PUBLIC_AND_GRANTED, Some(AccessLevel::View)),
+        (
+            Some(&outsider.0),
+            EDIT_GRANT_AND_PUBLIC_VIEW,
+            Some(AccessLevel::View),
+        ),
+        (
+            Some(&outsider.0),
+            PUBLIC_AND_GRANTED,
+            Some(AccessLevel::View),
+        ),
         (Some(&viewer.0), TEAMMATE_TEAM_LINK, Some(AccessLevel::Edit)),
         (None, VIEW_GRANT, None),
     ];

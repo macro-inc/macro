@@ -192,10 +192,7 @@ async fn a_path_to_another_page_is_refused() {
     let service = service();
 
     let result = service
-        .create(
-            user("owner@test.example"),
-            request("/settings/api-keys"),
-        )
+        .create(user("owner@test.example"), request("/settings/api-keys"))
         .await;
 
     assert!(matches!(result, Err(PrivateLinkError::BadRequest(_))));
@@ -233,10 +230,16 @@ async fn an_item_has_a_bounded_number_of_links() {
     }
 
     let over = service
-        .create(user("owner@test.example"), request(&format!("{DOCUMENT_PATH}?comment_id=over")))
+        .create(
+            user("owner@test.example"),
+            request(&format!("{DOCUMENT_PATH}?comment_id=over")),
+        )
         .await;
     let existing = service
-        .create(user("owner@test.example"), request(&format!("{DOCUMENT_PATH}?comment_id=0")))
+        .create(
+            user("owner@test.example"),
+            request(&format!("{DOCUMENT_PATH}?comment_id=0")),
+        )
         .await;
 
     assert!(matches!(over, Err(PrivateLinkError::BadRequest(_))));

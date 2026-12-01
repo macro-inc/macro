@@ -13,7 +13,9 @@ fn paths_to_the_item_are_accepted() {
         "/projects/0190f5a4-0000-7000-8000-000000000001/tasks",
     ] {
         assert_eq!(
-            AppPath::parse(path, DOCUMENT_ID).map(|p| p.as_str().to_owned()).ok(),
+            AppPath::parse(path, DOCUMENT_ID)
+                .map(|p| p.as_str().to_owned())
+                .ok(),
             Some(path.to_owned()),
             "{path}"
         );
@@ -62,7 +64,12 @@ fn generated_tokens_parse_and_differ() {
 
 #[test]
 fn malformed_tokens_are_not_found() {
-    for token in ["", "short", "abcdefghijklmnopqrstu!", "abcdefghijklmnopqrstuvw"] {
+    for token in [
+        "",
+        "short",
+        "abcdefghijklmnopqrstu!",
+        "abcdefghijklmnopqrstuvw",
+    ] {
         assert!(PrivateLinkToken::from_str(token).is_err(), "{token}");
     }
 }

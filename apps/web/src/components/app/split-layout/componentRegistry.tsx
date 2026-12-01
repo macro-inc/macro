@@ -1,6 +1,5 @@
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
 import { parseAgentsRoute } from '@app/features/agents-view/core/route';
-import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import type { EventEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
 import {
   DayDraftRangeContext,
@@ -13,6 +12,7 @@ import {
   recipientsFromLink,
 } from '@app/features/email-compose/compose-params';
 import { HomeRouteView } from '@app/features/home/route-views';
+import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import { parseProjectRoute } from '@app/features/projects/core/route';
 import { NOT_FOUND_ROUTE_ID } from '@app/routes/app-route';
 import { LoadingBlock } from '@core/component/LoadingBlock';

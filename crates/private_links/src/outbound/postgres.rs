@@ -115,9 +115,8 @@ impl PrivateLinkRepository for PgPrivateLinkRepository {
         let Some(row) = row else {
             return Ok(None);
         };
-        let entity_type = EntityType::from_str(&row.entity_type).map_err(|error| {
-            PrivateLinkError::Internal(rootcause::report!(error).into())
-        })?;
+        let entity_type = EntityType::from_str(&row.entity_type)
+            .map_err(|error| PrivateLinkError::Internal(rootcause::report!(error).into()))?;
 
         Ok(Some(PrivateLinkTarget {
             entity_type,
