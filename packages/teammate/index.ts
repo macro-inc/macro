@@ -28,6 +28,7 @@ import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
+import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -246,6 +247,8 @@ const claudeAgent = agentClaude({
   started: wakeIds.started,
   trace,
   screenDriver: async () => (await screen.driver()).kind,
+  // A reply's request lists its conversation's messages already.
+  shownInRequest: [conversationsSource],
   sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);

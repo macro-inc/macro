@@ -322,7 +322,17 @@ This is why `AGENT.md` must hold only owner text: then it never conflicts.
 | Gateway-spliced screen notices | starter agent reads pending notices and renders `sections.ts` text; gateway stops rewriting | `anthropic_gateway/screen_notices.rs`, a notices endpoint (follow-up PR) |
 | Image-declared MCP servers | starter agent declares them; image provides the binaries | `nix/macro-box/_agent.nix`, `claude.ts` |
 
-### Wording fixes in this PR (everything else moves verbatim)
+### Wording fixes (status after the wording PR)
+
+Done: 2 (a reply's messages are sent once), 3 (calls get the "unknown
+identity" text and no `CLAUDE.md`), 5 (call-only tools leave the every-wake
+charter), 7 (heartbeat repository recipes only with that section), 8 (in
+#12561), and 4 for the tool-name rule (one copy, in "Talking in Macro").
+Left: 1 (the final-reply rule lives in muppet's framework prose, which moves
+into this package later), the rest of 4, and 6 (reply runs see the messages
+the screen judged; the heartbeat doesn't, so tuning stays there).
+
+#### The list
 
 1. One final-reply rule per wake kind (fixes the muppet vs chat
    contradiction).
