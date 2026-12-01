@@ -98,7 +98,7 @@ compatible with the service code currently deployed, not just the code in its PR
    For MacroDB, from the root:
 
    ```bash
-   sqlx migrate add --source crates/macro_db_client/migrations <descriptive_name>
+   sqlx migrate add -t --source crates/macro_db_client/migrations <descriptive_name>
    ```
 
    Edit the generated file. For another migration directory, use its `--source`

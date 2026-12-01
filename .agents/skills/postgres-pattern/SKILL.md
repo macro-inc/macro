@@ -13,8 +13,9 @@ The procedure (commands, cache refresh, recovery) lives in the
 ## How we do it
 
 - **Schema.** Migrations live in `crates/macro_db_client/migrations/` and are
-  created with `sqlx migrate add --source crates/macro_db_client/migrations <name>`
-  from the repository root, never by hand-writing a timestamp. Apply locally with
+  created with `sqlx migrate add -t --source crates/macro_db_client/migrations <name>`
+  from the repository root, never by hand-writing a timestamp. Without `-t`,
+  SQLx numbers the file last+1, which can collide with a newer migration on `main`. Apply locally with
   `just crates/macro_db_client/migrate_db`. `macro_db_migrator::MACRO_DB_MIGRATIONS`
   is the migrator tests and services embed.
 - **Queries.** `sqlx::query!`, `query_as!`, `query_scalar!` (compile-time
