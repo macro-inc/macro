@@ -13,6 +13,7 @@ use models_permissions::share_permission::access_level::AccessLevel;
 
 use super::*;
 use crate::domain::models::{NewReport, PublicLinkFacts};
+use crate::domain::runtime_service::page_level;
 
 /// The longest report a visitor can send.
 const MAX_REASON_CHARS: usize = 2000;
@@ -69,27 +70,36 @@ where
         let Some(user) = receipt.acting_user_id() else {
             return Ok(Audience::Visitor);
         };
-        let above_view = matches!(
-            receipt.entity_permission(),
-            EntityPermission::AccessLevel { access_level } if *access_level > AccessLevel::View
-        );
-        if above_view {
+        let EntityPermission::AccessLevel {
+            access_level: opened,
+        } = receipt.entity_permission()
+        else {
+            return Ok(Audience::Visitor);
+        };
+        // A link grants View at most, so anything more is a grant of its own.
+        if *opened > AccessLevel::View {
             return Ok(Audience::Viewer);
         }
 
+        // Only a public link lets in people outside the owner's
+        // organization; the runtime's credential applies the same rule.
         let document_id = &receipt.entity().entity_id;
         let link_is_public = self
             .records
             .public_link(document_id)
             .await?
             .is_some_and(|facts| facts.link_is_public);
-        if !link_is_public
-            || self.records.in_owner_team(document_id, user).await?
-            || self.documents.has_own_grant(document_id, user).await?
-        {
+        if !link_is_public {
             return Ok(Audience::Viewer);
         }
-        Ok(Audience::Visitor)
+        let granted = self.documents.granted_level(document_id, user).await?;
+        let in_organization =
+            granted.is_none() && self.records.in_owner_team(document_id, user).await?;
+        match page_level(*opened, granted, in_organization) {
+            Ok(_) => Ok(Audience::Viewer),
+            Err(ArtifactError::LinkOnly) => Ok(Audience::Visitor),
+            Err(error) => Err(error),
+        }
     }
 
     /// The current version of `document`, opened at `scene`, for a visitor.

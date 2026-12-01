@@ -7,6 +7,8 @@ use databases::domain::models::{AppliedOps, OpBatch, Viewer};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::CreationPrincipal;
 
+use models_permissions::share_permission::access_level::AccessLevel;
+
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{
     ArtifactVersion, NewReport, OpenReport, PublicLinkFacts, TeamArtifactSettings, VersionNumber,
@@ -125,13 +127,14 @@ pub trait ArtifactDocuments: Send + Sync + 'static {
         document_id: &str,
     ) -> impl Future<Output = Result<Option<ArtifactDocument>, ArtifactError>> + Send;
 
-    /// Whether `user` holds a grant on `document_id` of their own: by name,
-    /// through a channel or team, or from a folder. The link is not one.
-    fn has_own_grant(
+    /// The highest level `user` holds on `document_id` from grants alone (to
+    /// them, a channel or a team), as `ArtifactAccess::granted_level` reads
+    /// it; `None` when only the link lets them in.
+    fn granted_level(
         &self,
         document_id: &str,
         user: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
+    ) -> impl Future<Output = Result<Option<AccessLevel>, ArtifactError>> + Send;
 
     /// Turn off `document_id`'s link sharing, as its owner would in the share
     /// dialog. The caller has decided it may.

@@ -172,22 +172,7 @@ impl ArtifactPolicies for PgArtifactRecords {
         document_id: &str,
         user: &MacroUserIdStr<'static>,
     ) -> Result<bool, ArtifactError> {
-        sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS (
-                SELECT 1
-                FROM "Document" d
-                CROSS JOIN LATERAL owner_team(d.owner) ot
-                JOIN team_user tu ON tu.team_id = ot.team_id AND tu.user_id = $2
-                WHERE d.id = $1
-            ) AS "member!"
-            "#,
-            document_id,
-            user.as_ref(),
-        )
-        .fetch_one(&self.pool)
-        .await
-        .map_err(internal)
+        crate::outbound::pg_runtime::in_owner_organization(&self.pool, user, document_id).await
     }
 
     async fn owned_in_team(

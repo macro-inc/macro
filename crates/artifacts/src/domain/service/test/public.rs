@@ -128,7 +128,7 @@ async fn on_a_public_link_only_the_organization_and_grant_holders_get_their_own_
     );
     assert!(matches!(
         service.view(&outsider, None, None, now()).await,
-        Err(ArtifactError::VisitorOnly)
+        Err(ArtifactError::LinkOnly)
     ));
 
     // Signed out is always a visitor.

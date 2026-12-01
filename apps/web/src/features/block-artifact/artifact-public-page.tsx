@@ -7,9 +7,8 @@
  * signed in or not, stays here as a visitor. `?preview=true` is its owner's
  * View as visitor, which works before the link is public.
  */
-import { liveThemeMode } from '@app/features/theme/signals/themeSignals';
 import { t } from '@app/lib/i18n';
-import { TraceFlow, usePending } from '@app/observability/flow';
+import { TraceFlow } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { setPostLoginRedirect } from '@core/util/postLoginRedirect';
 import { thrownResultErrorHasCode } from '@core/util/result';
@@ -24,9 +23,8 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { ArtifactFrame } from './components/artifact-frame';
+import { ArtifactSurface } from './components/artifact-surface';
 import { ReportDialog } from './components/report-dialog';
-import { createArtifactFrame } from './primitives/create-artifact-frame';
 import { fetchArtifactView } from './queries/artifact';
 import {
   fetchVisitorView,
@@ -82,27 +80,22 @@ function ArtifactPublicContent(props: {
   const navigate = useNavigate();
   const userId = useUserId();
   const [name, setName] = createSignal<string>();
+  const [failure, setFailure] = createSignal<unknown>();
   const [reporting, setReporting] = createSignal(false);
 
-  // A visitor always gets the current version: a renewal that brings a newer
-  // one reloads the frame on it.
-  const frame = createArtifactFrame({
-    documentId: () => props.artifactId,
-    version: () => undefined,
-    scene: () => undefined,
-    theme: liveThemeMode,
-    followCurrentVersion: true,
-    fetchView: async (documentId) => {
+  // A visitor always gets the current version (a renewal that brings a newer
+  // one reloads the frame on it), runs nothing as anyone, and reads shared
+  // reads with the token the public link gave them.
+  const fetchView = async (documentId: string) => {
+    try {
       const view = await fetchVisitorView(props.mode, documentId);
       setName(view.name);
       return view;
-    },
-  });
-  usePending('artifact.view', frame.loading);
-  usePending(
-    'artifact.frame',
-    () => !frame.loading() && !frame.ready() && frame.error() === undefined
-  );
+    } catch (cause) {
+      setFailure(cause);
+      throw cause;
+    }
+  };
 
   return (
     <Layer depth={1}>
@@ -125,7 +118,7 @@ function ArtifactPublicContent(props: {
           </div>
         </Show>
         <Switch>
-          <Match when={isUnavailable(frame.error())}>
+          <Match when={isUnavailable(failure())}>
             <div class="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-16 text-center">
               <h1 class="text-base font-semibold">
                 {t('artifacts.publicUnavailable')}
@@ -144,27 +137,13 @@ function ArtifactPublicContent(props: {
             </header>
             <div class="flex min-h-80 flex-1 px-4">
               <div class="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-edge-muted">
-                <Switch>
-                  <Match when={frame.error()}>
-                    <div class="flex size-full items-center justify-center p-6 text-sm text-ink-muted">
-                      {t('artifacts.loadFailed')}
-                    </div>
-                  </Match>
-                  <Match when={frame.src()}>
-                    {(src) => (
-                      <ArtifactFrame
-                        src={src()}
-                        title={name() ?? t('artifacts.frameTitle')}
-                        onLoad={frame.attach}
-                      />
-                    )}
-                  </Match>
-                  <Match when={frame.loading()}>
-                    <div class="flex size-full items-center justify-center p-6 text-sm text-ink-muted">
-                      {t('artifacts.loading')}
-                    </div>
-                  </Match>
-                </Switch>
+                <ArtifactSurface
+                  documentId={props.artifactId}
+                  host="page"
+                  visitor
+                  followCurrentVersion
+                  fetchView={fetchView}
+                />
               </div>
             </div>
             <PublicFooter onReport={() => setReporting(true)} />

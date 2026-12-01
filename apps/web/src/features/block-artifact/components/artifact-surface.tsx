@@ -1,0 +1,148 @@
+import { liveThemeMode } from '@app/features/theme/signals/themeSignals';
+import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
+import { thrownResultErrorHasCode } from '@core/util/result';
+import { createEffect, Match, on, Show, Switch } from 'solid-js';
+import {
+  type ArtifactViewFetcher,
+  createArtifactFrame,
+} from '../primitives/create-artifact-frame';
+import { createArtifactRuntime } from '../primitives/create-artifact-runtime';
+import { fetchArtifactView, useArtifact } from '../queries/artifact';
+import { ArtifactFrame } from './artifact-frame';
+import { ConsentNotice } from './consent-notice';
+
+/** Where an artifact's page shows. */
+export type ArtifactHost = 'page' | 'embed';
+
+export type ArtifactSurfaceProps = {
+  documentId: string;
+  /** The version to show; the current one when `undefined`. */
+  version?: number;
+  /** The scene to open; `index.html` when `undefined`. */
+  scene?: string;
+  /** The props an embed sets, which the page reads as `macro.props`. */
+  props?: Record<string, unknown>;
+  /** `page` for the artifact's own block, `embed` inside a document. */
+  host: ArtifactHost;
+  /** `false` shows the page live but lets it take no input (a phone embed). */
+  interactive?: boolean;
+  /** The height of the page's content, whenever the page reports it. */
+  onContentHeight?: (height: number) => void;
+  /** The version the frame shows, once it is known. */
+  onVersion?: (version: number) => void;
+  /**
+   * A visitor on a public link: no credential, and the page gets only shared
+   * reads; everything else answers "Sign in to see this".
+   */
+  visitor?: boolean;
+  /**
+   * How the frame's view is fetched; a person's own by default. The public
+   * page passes the visitor's.
+   */
+  fetchView?: ArtifactViewFetcher;
+  /** Always show the current version, as a visitor gets it. */
+  followCurrentVersion?: boolean;
+  /**
+   * The person opens this artifact only as a visitor on its public link (the
+   * service refused their own view), so the host sends them to the public
+   * page.
+   */
+  onLinkOnly?: () => void;
+};
+
+const NO_PROPS: Record<string, unknown> = {};
+
+function Notice(props: { text: string }) {
+  return (
+    <div class="flex size-full items-center justify-center p-6 text-sm text-ink-muted">
+      {props.text}
+    </div>
+  );
+}
+
+/**
+ * One artifact page in Macro's frame: the content token and its renewal, the
+ * theme, and the runtime bridge that performs the page's requests. The
+ * artifact block and a document embed both show a page through this.
+ */
+export function ArtifactSurface(props: ArtifactSurfaceProps) {
+  const artifact = useArtifact(() => props.documentId);
+  let runtime: ReturnType<typeof createArtifactRuntime> | undefined;
+  const frame = createArtifactFrame({
+    documentId: () => props.documentId,
+    version: () => props.version,
+    scene: () => props.scene,
+    theme: liveThemeMode,
+    fetchView: props.fetchView ?? fetchArtifactView,
+    followCurrentVersion: props.followCurrentVersion,
+    onPageMessage: (message) => runtime?.onPageMessage(message),
+  });
+  runtime = createArtifactRuntime({
+    documentId: () => props.documentId,
+    host: () => props.host,
+    visitor: () => props.visitor === true,
+    props: () => props.props ?? NO_PROPS,
+    ownDatabaseId: () =>
+      artifact.isSuccess ? (artifact.data.databaseId ?? undefined) : undefined,
+    runtime: frame.runtime,
+    token: frame.token,
+    relay: frame.relay,
+    onContentHeight: (height) => props.onContentHeight?.(height),
+  });
+  const session = runtime.session;
+  usePending('artifact.view', frame.loading);
+  usePending('artifact.frame', () => !frame.loading() && !frame.ready());
+
+  createEffect(
+    on(frame.error, (error) => {
+      if (error !== undefined && thrownResultErrorHasCode(error, 'FORBIDDEN')) {
+        props.onLinkOnly?.();
+      }
+    })
+  );
+
+  createEffect(
+    on(frame.version, (version) => {
+      if (version !== undefined) props.onVersion?.(version);
+    })
+  );
+
+  return (
+    <Switch>
+      <Match when={frame.error()}>
+        <Notice text={t('artifacts.loadFailed')} />
+      </Match>
+      <Match when={frame.src()}>
+        {(src) => (
+          <div
+            class="relative size-full"
+            classList={{ 'pointer-events-none': props.interactive === false }}
+          >
+            <ArtifactFrame
+              src={src()}
+              title={t('artifacts.frameTitle')}
+              onLoad={frame.attach}
+            />
+            <Show
+              when={
+                !props.visitor &&
+                !session().linkOnly() &&
+                frame.runtime() === '2'
+              }
+            >
+              <ConsentNotice
+                host={props.host}
+                state={session().consent()}
+                onReview={() => session().review()}
+              />
+            </Show>
+          </div>
+        )}
+      </Match>
+      <Match when={frame.loading()}>
+        <Notice text={t('artifacts.loading')} />
+      </Match>
+    </Switch>
+  );
+}

@@ -598,7 +598,7 @@ where
             .map(Viewer::Person)
             .ok_or(ArtifactError::NotFound)?;
         if self.audience_of(receipt).await? == Audience::Visitor {
-            return Err(ArtifactError::VisitorOnly);
+            return Err(ArtifactError::LinkOnly);
         }
         let document = self.document(&receipt.entity().entity_id).await?;
         let version = match number {

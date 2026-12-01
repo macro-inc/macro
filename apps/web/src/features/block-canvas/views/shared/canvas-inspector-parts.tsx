@@ -24,6 +24,7 @@ import {
   selectionLayoutCommand,
   selectionLayoutInfo,
 } from '../../core/selection-layout';
+import { ArtifactDocumentInspector } from './artifact-document-inspector';
 import { useCanvasView } from './canvas-view-parts';
 
 /**
@@ -305,6 +306,9 @@ export function CanvasInspectorSections(sectionProps: {
               >
                 Use preview card
               </button>
+            </Show>
+            <Show when={item().geometry.fileType === 'artifact'}>
+              <ArtifactDocumentInspector item={item()} />
             </Show>
           </>
         )}

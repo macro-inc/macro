@@ -12,7 +12,9 @@ import {
   type FrameTheme,
   frameOrigin,
   frameSrc,
+  type PageMessage,
   readFrameMessage,
+  relayMessage,
   renewalDelayMs,
   themeMessage,
   tokenMessage,
@@ -46,10 +48,14 @@ export function createArtifactFrame(options: {
    * of taking the token. A public page's visitor never keeps an old version.
    */
   followCurrentVersion?: boolean;
+  /** Every page message but `ready`, for the runtime bridge. */
+  onPageMessage?: (message: Exclude<PageMessage, { kind: 'ready' }>) => void;
 }) {
   const [target, setTarget] = createSignal<FrameTarget>();
   const [error, setError] = createSignal<unknown>();
   const [ready, setReady] = createSignal(false);
+  const [runtime, setRuntime] = createSignal<string>();
+  const [token, setToken] = createSignal<string>();
   let frameWindow: Window | null = null;
 
   const post = (message: object) => {
@@ -65,6 +71,7 @@ export function createArtifactFrame(options: {
         setTarget(undefined);
         setError(undefined);
         setReady(false);
+        setRuntime(undefined);
         frameWindow = null;
 
         let active = true;
@@ -89,6 +96,7 @@ export function createArtifactFrame(options: {
                   scene
                 );
                 if (!active) return;
+                setToken(renewed.token);
                 if (renewed.version === view.version) {
                   post(tokenMessage(renewed.token));
                 } else {
@@ -111,6 +119,7 @@ export function createArtifactFrame(options: {
           try {
             const view = await options.fetchView(id, version, scene);
             if (!active) return;
+            setToken(view.token);
             setTarget({ frameUrl: view.frameUrl, version: view.version });
             scheduleRenewal(view);
           } catch (cause) {
@@ -133,7 +142,13 @@ export function createArtifactFrame(options: {
       window: frameWindow,
       origin: frameOrigin(current.frameUrl),
     });
-    if (message?.kind === 'ready') setReady(true);
+    if (!message) return;
+    if (message.kind === 'ready') {
+      setRuntime(message.runtime);
+      setReady(true);
+      return;
+    }
+    options.onPageMessage?.(message);
   };
   window.addEventListener('message', onMessage);
   onCleanup(() => window.removeEventListener('message', onMessage));
@@ -151,6 +166,17 @@ export function createArtifactFrame(options: {
     version: () => target()?.version,
     loading: () => target() === undefined && error() === undefined,
     ready,
+    /** The runtime contract the page loaded, once it said so. */
+    runtime,
+    /**
+     * The current content token. A visitor's is their only proof for the
+     * artifact's shared reads; it stays in the app.
+     */
+    token,
+    /** Pass `message` to the page through the frame document. */
+    relay(message: object) {
+      post(relayMessage(message));
+    },
     error,
     /** Call from the iframe's `load`: the frame learns the app's origin. */
     attach(frame: Window | null) {

@@ -51,14 +51,29 @@ pub enum ArtifactError {
     /// A request other than a save is malformed.
     #[error("{0}")]
     InvalidRequest(String),
-    /// The caller can open the artifact only by its public link and is not
-    /// in the owner's organization, so they get the visitor's view, not
-    /// their own.
-    #[error("this artifact opens for you as a visitor on its public link")]
-    VisitorOnly,
     /// Too many requests for this artifact from this viewer or address.
     #[error("too many requests; try again shortly")]
     TooManyRequests,
+    /// A program asked for what only a person in Macro decides or uses: a
+    /// page's credential, consent to a page, or a rail pin.
+    #[error("only a person in Macro can do this, not an agent's program or an artifact's page")]
+    PersonOnly,
+    /// Only the artifact's link lets the person in, and they are outside its
+    /// owner's organization: they get the visitor's view, shared reads only,
+    /// and nothing runs as them.
+    #[error(
+        "only this artifact's link lets you in, so the page can't act as you; ask its owner to share it with you"
+    )]
+    LinkOnly,
+    /// Too many credentials for one artifact and viewer in a short time.
+    #[error("too many requests; try again in {retry_after_seconds} seconds")]
+    RateLimited {
+        /// How long until the next one is allowed.
+        retry_after_seconds: u64,
+    },
+    /// The person's rail is full.
+    #[error("the rail holds at most {0} artifacts; unpin one first")]
+    TooManyPins(usize),
     /// Only the artifact's recorded owner, a person signed in to the app,
     /// shares data through it.
     #[error("only the artifact's owner can share data through it")]

@@ -313,11 +313,14 @@ impl ArtifactDocuments for FakeDocuments {
         }))
     }
 
-    async fn has_own_grant(
+    async fn granted_level(
         &self,
         _document_id: &str,
         _user: &MacroUserIdStr<'static>,
-    ) -> Result<bool, ArtifactError> {
+    ) -> Result<
+        Option<models_permissions::share_permission::access_level::AccessLevel>,
+        ArtifactError,
+    > {
         unimplemented!("shared reads ask about no grants")
     }
 

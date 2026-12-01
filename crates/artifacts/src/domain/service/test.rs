@@ -167,17 +167,24 @@ impl ArtifactDocuments for FakeDocuments {
             }))
     }
 
-    async fn has_own_grant(
+    async fn granted_level(
         &self,
         _document_id: &str,
         user: &MacroUserIdStr<'static>,
-    ) -> Result<bool, ArtifactError> {
-        Ok(self
+    ) -> Result<
+        Option<models_permissions::share_permission::access_level::AccessLevel>,
+        ArtifactError,
+    > {
+        let granted = self
             .granted
             .lock()
             .unwrap()
             .iter()
-            .any(|granted| granted == user.as_ref()))
+            .any(|granted| granted == user.as_ref());
+        Ok(
+            granted
+                .then_some(models_permissions::share_permission::access_level::AccessLevel::View),
+        )
     }
 
     async fn turn_off_link(&self, document_id: &str) -> Result<(), ArtifactError> {

@@ -144,4 +144,11 @@ export interface MacroOpts {
    * propagator or no active span sends nothing.
    */
   traceContext?: boolean;
+  /**
+   * The function every generated service client sends its requests with,
+   * in place of `globalThis.fetch`. An artifact page's runtime passes one
+   * that hands each request to Macro's frame, which attaches the credential
+   * the page never holds.
+   */
+  fetch?: typeof fetch;
 }

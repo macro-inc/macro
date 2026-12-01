@@ -49,6 +49,7 @@ import {
   PASTE_COMMAND,
 } from 'lexical';
 import { $insertNodesAndSplitList } from '../../utils';
+import { EMBED_ARTIFACT_COMMAND } from '../artifact-embed';
 import {
   INSERT_DOCUMENT_MENTION_COMMAND,
   INSERT_PR_MENTION_COMMAND,
@@ -393,6 +394,17 @@ function registerTextPastePlugin(
             editor.dispatchCommand(INSERT_PR_MENTION_COMMAND, {
               id: parsedMacroAppUrl.id,
             });
+            return true;
+          }
+
+          // A host that embeds artifacts embeds a pasted one; any other
+          // editor gets a mention, as for every other link.
+          if (
+            parsedMacroAppUrl.block === 'artifact' &&
+            editor.dispatchCommand(EMBED_ARTIFACT_COMMAND, {
+              documentId: parsedMacroAppUrl.id,
+            })
+          ) {
             return true;
           }
 

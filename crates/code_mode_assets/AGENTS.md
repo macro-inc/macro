@@ -6,7 +6,8 @@ Agent code mode's generated assets: the public SDK and Handlebars bundled for
 Deno, the agent SDK documentation catalog, the SDK operation catalog (label,
 method, path and whether it writes), every service the SDK can reach with its
 host in each environment, and the SDK's TypeScript declarations
-routine code is type-checked against. They are
+routine code is type-checked against, and artifact runtime 2 (the SDK as a
+classic browser script for artifact pages, served by `crates/artifacts`). They are
 built from `packages/sdk` when this crate compiles and are never committed.
 
 ## How it works

@@ -6,6 +6,7 @@ export default {
   usesYourAccessBody:
     'This page reads Macro data as you, and if you can use it, changes it as you. It never sends anything for you.',
   withdrawConsent: 'Stop letting it act as me',
+  allowConsent: 'Let it act as me',
   ownData: 'Its own data',
   ownDataNone: 'This artifact keeps no data of its own.',
   sharedBy: 'Shared by {{name}}',

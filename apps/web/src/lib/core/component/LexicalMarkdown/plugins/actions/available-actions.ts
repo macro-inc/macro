@@ -5,6 +5,8 @@ export function availableActions(
   actions: readonly Action[],
   options: {
     databasesEnabled: boolean;
+    /** `enable-artifacts` is on and the editor's host nests artifacts. */
+    artifactsEnabled: boolean;
     ignoreActionIds?: readonly string[];
     hasNodes: (dependencies: NonNullable<Action['dependencies']>) => boolean;
   }
@@ -15,6 +17,7 @@ export function availableActions(
       !options.databasesEnabled
     )
       return false;
+    if (action.id === 'artifact' && !options.artifactsEnabled) return false;
     if (options.ignoreActionIds?.includes(action.id)) return false;
     const { dependencies } = action;
     if (dependencies === undefined || dependencies.length === 0) return true;

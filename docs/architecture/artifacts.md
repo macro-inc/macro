@@ -2,12 +2,13 @@
 
 An artifact is an HTML page an agent writes and saves as a Macro document.
 This page covers what is built: the document type, versions, where files
-live, how a page is served and framed, the content token, sharing, and the
-agent surface, an artifact's own database, shared reads and public links.
+live, how a page is served and framed, the content token, the runtime that
+lets a page call the SDK as its viewer, consent, embeds, rail pins, sharing,
+the agent surface, an artifact's own database, shared reads and public links.
 The product design and the phases still to come are in
 [the artifacts platform design](../design/artifacts-platform.md); this is
-phase 2 (static artifacts), phase 4 (its own database), phase 5 (shared
-reads) and phase 6 (public links). Code: `crates/artifacts`, hosted by
+phases 2 (static artifacts), 3 (the runtime), 4 (its own database), 5
+(shared reads) and 6 (public links). Code: `crates/artifacts`, hosted by
 `services/document_storage_service`, and `apps/web/src/features/block-artifact`.
 
 Everything here is behind the `enable-artifacts` flag: the web app hides the
@@ -39,7 +40,7 @@ artifact_versions
   document_id → "Document"(id) ON DELETE CASCADE, number (1, 2, 3 …)   PK
   files     {"index.html": {"sha256", "size", "contentType"}, …}
   scenes    [{"id", "title", "path"}]
-  runtime   the runtime contract the page was written for ("1")
+  runtime   the runtime contract the page was written for ("1", "2")
   declares  {"props": {...}, "database", "shared": [...], "modelCalls"}
   message, user_id (the person), bot_id (the bot acting for them), created_at
 ```
@@ -145,6 +146,27 @@ public link's routes take no credential.
 | `PUT /artifacts/team-settings` | team admin | Turn public links on or off. |
 | `GET /artifacts/reports` | team admin | Open reports of pages the team's members own. |
 | `POST /artifacts/reports/{id}/review` | team admin | `take_down` (turn the link off) or `dismiss`; closes the reports. 204. |
+| `POST /artifacts/{id}/credential` | view, a person in the app | The page credential: a five-minute token for the frame, its scope, the viewer's level and consent. 429 past the limit. |
+| `GET`, `POST`, `DELETE /artifacts/{id}/consent` | view, a person in the app | Read, grant (keeping a live one) or withdraw the viewer's consent. |
+| `GET /artifacts/pins` | a person in the app | The caller's rail pins to artifacts they can still open, oldest first. |
+| `PUT`, `DELETE /artifacts/{id}/pin` | view to pin; none to unpin | Pin to or remove from the caller's rail; at most 12, 409 past it. |
+
+A person's level for the page comes from a grant to them, a channel or a
+team. When only the artifact's link lets a signed-in person in, a member of
+the owner's organization (the owner's team, as `owner_team` finds it) gets
+"Can view", an `artifact_view` credential and the usual consent prompt, and
+never "Can use"; anyone else is refused (403 `LinkOnly`), and the frame falls
+back to the visitor's view: shared reads only. A link never raises a grant's
+level. Consent follows the same rule. It is one function,
+`runtime_service::page_level`, which `POST /view` and the public page reach
+through `ArtifactsApi::audience` too.
+
+The runtime routes (`inbound/runtime_router.rs`, merged into the same
+`/artifacts` router) take `AccountHolderOrInternal`, need a directly signed-in
+caller and refuse any program (`is_program_run`): a scoped credential, an
+account manager's, a bot, an internal caller, an agent run or code mode. So a
+page can never get a credential, grant itself consent or pin itself; the
+frame also refuses those paths before sending.
 
 Bodies are limited to 32 MiB of inline base64. File contents are only ever
 returned as JSON on the API origin, never as a page: a Macro origin never
@@ -282,24 +304,137 @@ public link (see [Public links](#public-links)).
 
 The serving edge puts `<script src="/__macro/runtime/<n>.js">` ahead of every
 script in each HTML file: after `<head>` when there is one, otherwise after the
-doctype. Contract 1 (`domain/assets/runtime-1.js`) defines a frozen
-`window.macro` with `runtime`, `theme` and `onThemeChange`, applies the theme
-(`data-macro-theme`, `color-scheme`), renews the token, and tells its parent
-it is ready. The bridge that lets a page make SDK calls through the frame
-extends this contract in a later phase.
+doctype. A version pins its contract; a save that names none gets the current
+one, 2.
 
-Messages, all checked by source window and origin:
+- **Contract 1** (`domain/assets/runtime-1.js`) defines a frozen
+  `window.macro` with `runtime`, `theme` and `onThemeChange`, applies the
+  theme (`data-macro-theme`, `color-scheme`), renews the token, and tells its
+  parent it is ready.
+- **Contract 2** is the public SDK, bundled for a browser by the code-mode
+  generator (`packages/code-mode-sdk/src/artifact-runtime.ts`, built into
+  `code_mode_assets::ARTIFACT_RUNTIME` as a classic script so it runs before
+  the page's own). It keeps contract 1's members and the token renewal.
+
+### Runtime 2: what a page gets
+
+`window.macro` is an SDK client (`macro.tasks`, `macro.documents`,
+`macro.databases`, …) whose every request goes through a `fetch` that posts it
+to the frame; the client's hosts are placeholders
+(`https://<service>.sdk.invalid`) that resolve nowhere. Beside the SDK:
+
+| Member | What it is |
+| --- | --- |
+| `ready` | Resolves when the frame has said who is looking; requests wait for it. |
+| `viewer` / `onViewerChange` | `{signedIn, level, canChange, consented}`; `level` is `view`, `use`, `edit` or `owner`, so a page can show controls as unavailable. |
+| `props` / `onPropsChange` | The properties the embedding host set. |
+| `shared(name)` | A shared read: `{result, sharedBy: {name}, refreshedAt, frozen}`. |
+| `openUrl(url)` | Opens an `http(s)` link after Macro's dialog shows where it goes. |
+| `requestAccess({type, id})` | Starts the existing access request for an item, after Macro's dialog. Needs a gesture. |
+| `refusal(error)` | The typed refusal behind an error: `{code, message, entity?}`. |
+
+The page also reports its content height (`macro:size`) for embeds.
+
+Refusals are typed. An SDK call the frame refuses comes back as an HTTP error
+whose body carries `refusal`, so the SDK raises its usual `MacroApiError`;
+`shared`, `openUrl` and `requestAccess` reject with an `ArtifactRuntimeError`.
+Codes: `consent_required`, `gesture_required`, `read_only`, `no_access` (a 403
+on an item; `entity` names it for Request access), `rate_limited`,
+`not_allowed`, `sign_in_required`, `waiting_for_approval`, `not_shared`,
+`cancelled`, `unavailable`.
+
+### The frame's checks
+
+The frame document relays page messages to the app and the app's answers back
+(`macro:frame:relay`). The app's bridge (`block-artifact/bridge/`) performs
+each request, with every routing rule in one place, `bridge/routing.ts`:
+
+- **Hosts.** Only a placeholder host naming an SDK service the app has a host
+  for is sent, to that host (`SERVER_HOSTS`); any other host, port, scheme or
+  user info is refused. `unfurl` (which fetches any URL, so it could carry
+  what the page read out) and the websocket gateway are refused, and so are
+  the runtime's own routes (credential, consent, pins, view).
+- **Credential.** The app asks `POST /artifacts/{id}/credential`, shares one
+  credential per artifact among every surface that shows it, renews it once
+  60% of its life has passed and once after a 401, and attaches it as a bearer
+  token. Requests go with `credentials: 'omit'` (no session cookie),
+  `redirect: 'error'`, and only `accept`, `content-type`, `if-match` and
+  `if-none-match` from the page; answers pass on only their content type,
+  ETag, Last-Modified and Retry-After. The page never sees the credential.
+  Every SDK host enforces its scope: `artifact_view` holds a Can view page to
+  reads, POST reads (`bridge/post-reads.json`, held to `POST_READS` by a test
+  in `domain/assets/test.rs`) and read-only SQL.
+- **Gestures.** A change needs a gesture. User activation reaches every
+  ancestor frame and no cross-origin descendant, so the frame document is
+  active exactly when the person just clicked or typed in the page; it stamps
+  each relayed message with `navigator.userActivation.isActive`, which the
+  page cannot set. A browser without the API gets no writes.
+- **Rate.** Two token buckets per artifact in the app, shared by its
+  surfaces: reads 120 at once and 10 a second, writes 20 at once and 2 a
+  second. On the server, `crates/rate_limit` limits credentials per artifact
+  and viewer at the credential route (a Redis token bucket: 30 at once, one
+  more every 10 seconds). The server does not count the calls one credential
+  makes; that would need a check in every SDK host.
+- **Consent.** Before the first request other than an own-database or shared
+  read; see [Consent](#consent).
+- **Own database.** A request under `/databases/<declares.database>` needs no
+  consent. A "Can use" viewer's `POST /databases/<id>/ops` goes to
+  `POST /artifacts/{id}/database/ops`, which takes the same batch; Edit and
+  Owner reach the database itself.
+- **Visitors.** A surface marked `visitor` (a signed-out public link) gets no
+  credential: shared reads are sent without one, and every other request
+  answers `sign_in_required`. So does a signed-in person whose credential is
+  refused because only the link lets them in from outside the owner's
+  organization (`session.linkOnly`).
+
+Shared reads go to `GET /artifacts/{id}/shared/{name}` (see
+[Shared reads](#shared-reads)); its 409 `waiting_for_approval` and 404
+`not_shared` reach the page as those refusals. `POST
+/artifacts/{id}/database/ops` belongs to the artifact's own database phase;
+until it lands, a "Can use" viewer's own-database ops get its 404.
+
+### Consent
+
+`artifact_viewer_consents (document_id, user_id, granted_at, revoked_at)`
+holds one live row per person and artifact (a partial unique index).
+Withdrawing sets `revoked_at` and keeps the row, and a new grant adds one, as
+`agent_session_tool_standing_approval` keeps approvals. A new version asks
+nothing.
+
+The credential response carries the viewer's live consent. When a page first
+asks for workspace data without one, the artifact's own block opens Macro's
+dialog at once, with the design's words ("This page can act as you in Macro.
+…", Allow and Not now); an embed shows an overlay with Review instead, and the
+request waits. Not now keeps own data and shared reads working and shows a
+bar with Review; nothing asks again until the person reviews.
+
+### Messages
+
+All checked by source window and origin:
 
 | From → to | Message | Meaning |
 | --- | --- | --- |
-| page → frame | `{type: 'macro:ready', runtime}` | The stub loaded. |
-| frame → app | `{type: 'macro:frame:page', message}` | Any message from the page, for the app to validate. |
-| app → frame | `{type: 'macro:frame:token', token}` | A renewed token. |
-| app → frame | `{type: 'macro:frame:theme', theme}` | Light or dark. |
-| frame → page | `{type: 'macro:token' \| 'macro:theme', …}` | The same, relayed. |
+| page → frame | `macro:ready` (`runtime`) | The runtime loaded. |
+| page → frame | `macro:request`, `macro:shared`, `macro:openUrl`, `macro:requestAccess` (`id`, …) | Runtime 2's asks. |
+| page → frame | `macro:size` (`height`) | The page's content height. |
+| frame → app | `macro:frame:page` (`message`, `gesture`) | Any page message, with the frame's gesture stamp. |
+| app → frame | `macro:frame:token`, `macro:frame:theme` | A renewed token; light or dark. |
+| app → frame | `macro:frame:relay` (`message`) | A message for the page, passed on unchanged. |
+| app → page | `macro:init` (`viewer`, `props`) | Who is looking, and the props; sent again on any change. |
+| app → page | `macro:answer` (`id`, …) | An HTTP answer (`status`, `headers`, `body`), a `refusal`, a `shared` result or `done`. |
 
 The frame learns the app's origin from the app's first message; only Macro's
 app origins may embed it.
+
+## Rail pins
+
+`artifact_rail_pins (user_id, document_id, pinned_at)` is a table of its own:
+Drive favorites and the older `Pin` table serve other things. Anyone who can
+open an artifact pins it from its title menu. It shows on the desktop rail
+under Macro's apps and, on a phone, as a row of the dock's More drawer, and
+opens full screen in the focused split. The list shows only artifacts the
+person can still open (one batch access query) and that are not in the trash;
+a pin whose access ended stays stored and comes back with access.
 
 ## Sharing
 
@@ -438,7 +573,14 @@ first, says what a visitor sees and offers "View as visitor".
   visitor token for this artifact (`ContentTokens::verify_visitor`; a
   person's token is refused), builds a `PublicVisitor` and answers through
   `served_read_response`, so the body and refusals are those of
-  `GET /artifacts/{id}/shared/{name}`.
+  `GET /artifacts/{id}/shared/{name}`. The frame's visitor mode sends every
+  shared read here (`macro.shared(name)` and the page SDK's own
+  `GET /artifacts/{id}/shared/{name}`), with the content token the frame
+  holds (`bridge/bridge.ts`, `visitorSharedPath` in `bridge/routing.ts`);
+  everything else answers `sign_in_required`. The public page shows the
+  artifact through the same `ArtifactSurface` as the block, in visitor mode,
+  and the block sends someone whose own view is refused (`LinkOnly`) to the
+  public page.
 - **Frozen on a public link.** A shared read is frozen or kept up to date by
   its approval, the same for every reader; nothing freezes it because the
   link is public. The public-link confirmation lists each approved read and
@@ -470,6 +612,45 @@ routine that writes the artifact's database. `POST /view`, the database ops
 route and the public link's routes are the web app's and are skipped there. There is no AI tool for
 the channel bot yet: an agent in a channel publishes through code mode.
 
+## Embeds
+
+A Markdown document embeds an artifact as a document card
+(`DocumentCardNode`), and a canvas as a `document` node; both show the page
+through `ArtifactSurface` with `host="embed"`. What an embed sets is saved
+with the host document and never on the server.
+
+- **Settings.** The card's `blockParams` hold `scene` (a scene id; absent is
+  `index.html`), `props` (a JSON object of name → string, number or boolean;
+  an entity prop holds the entity id) and `title: hidden`
+  (`block-artifact/core/embed-settings.ts`). A canvas node keeps the scene in
+  `subpath` and the props in `props`.
+- **Validation.** Before the page gets them, props are filtered to those the
+  current version declares, each of its declared type, and a scene the
+  version no longer has opens the main page. `declares.props` is read from
+  the wire, where an entity declaration's field is `entityType`.
+- **Nesting.** `artifact` nests in `md` (`ValidNestingCombinations`), and the
+  card passes its `blockParams` to the block it embeds. Nested, the artifact
+  block is only the page. The card owns that preview instead of caching it on
+  the editor: a moved frame reloads anyway, and a changed `blockParams`
+  remounts the card. Resizing does not remount it: an artifact card's
+  decorator signature leaves out `previewBox`.
+- **Height.** The page reports its content height through `onContentHeight`
+  (`PreviewState.onContentHeight` to the card), which the card fits between
+  48 and 1600px, 320px until reported (`core/embed-height.ts`). A resize by
+  hand saves the height in pixels as a number; the default string box means
+  fit.
+- **Insert.** `EMBED_ARTIFACT_COMMAND` is handled only by Markdown documents
+  (`block-artifact/embed-in-markdown.ts`): `/artifact` picks then inserts,
+  a pasted link inserts, and a mention turned into a card skips to the last
+  step, which asks for declared props.
+- **Touch.** On touch the page takes no input (`interactive={false}`) and a
+  tap opens the artifact block.
+- **Access.** A reader who cannot open the artifact gets the card's existing
+  no-access state; the embed never loads.
+
+Everything here is behind `enable-artifacts`; off, an artifact card is a plain
+document card again.
+
 ## Traces
 
 `artifact.create`, `artifact.publish`, `artifact.restore`, `artifact.get`,
@@ -480,7 +661,13 @@ database id, op count), `artifact.visitor_view`, `artifact.visitor_preview`,
 `artifact.open_reports`, `artifact.review_reports` and, for each content
 request,
 `artifact.content_request` (host kind, status) around `artifact.content`
-(document id, version, path, viewer hash). Tokens are never recorded.
+(document id, version, path, viewer hash). The runtime adds
+`artifact.credential` (document id, level, scope, limited, consented) around
+`artifact.credential.request` to the authentication service,
+`artifact.consent.read`, `.grant` and `.revoke`, `artifact.pins` (stored,
+shown), `artifact.pin` and `artifact.unpin`. In the web app each page request
+is an `artifact.page_request` span (kind, write, status, gesture). Tokens and
+credentials are never recorded.
 Shared reads: `artifact.shared_read.{overview,preview,approve,revoke,refresh_now,serve,exposing}`
 (document id, name, grant id, row count; never rows), `artifact.shared_read.refresh`
 per grant (outcome, row count), `artifact.shared_read.refresh_round` per

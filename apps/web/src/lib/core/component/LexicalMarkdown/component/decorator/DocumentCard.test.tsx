@@ -50,6 +50,10 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock('@app/lib/analytics/posthog', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useFeatureFlag: () => () => ({ enabled: false, loading: false }),
+}));
 vi.mock('@core/component/ItemPreview', () => ({
   useItemPreviewData: () => ({
     item: () => {
@@ -419,6 +423,23 @@ it('uses the stored canvas view only to seed a newly mounted preview', async () 
   setPreviewData({ view: { x: 50, y: 60, scale: 150 } });
   expect(screen.getByText('form-1')).toBe(preview);
   expect(mocks.canvasParams).toEqual([initial]);
+});
+
+it('passes the card’s blockParams to the block it embeds', async () => {
+  render(() => (
+    <MarkdownHostContext.Provider value="md">
+      <DocumentCard
+        key="canvas-node"
+        documentId="form-1"
+        documentName="Canvas"
+        blockName="canvas"
+        blockParams={{ scene: 'pipeline' }}
+        theme={{}}
+      />
+    </MarkdownHostContext.Provider>
+  ));
+  await screen.findByText('form-1');
+  expect(mocks.canvasParams).toEqual([{ blockParams: { scene: 'pipeline' } }]);
 });
 
 it('shows convert back to mention when the editor becomes editable and preserves the reference', async () => {

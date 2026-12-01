@@ -75,6 +75,9 @@ the entity-access domain service.
   (`queries/document_access/documents_access.sql`) and must answer each one as
   `get_document_access` does: change their sources together, and extend
   `test/documents_access.rs` and its fixture, which compare the two.
+- `PgAccessRepository::get_document_grant_access` is a document's level from
+  grants alone (person, channel, team, folder), leaving out link shares; the
+  artifact runtime uses it to tell a grant from a link.
 - Spans here never record a user id (a `MacroUserId` is an email): skip it.
   Checks record how many source ids they bound as `source_id_count`, through
   `user_source_ids` in the Postgres adapter and `domain::telemetry`; a caller

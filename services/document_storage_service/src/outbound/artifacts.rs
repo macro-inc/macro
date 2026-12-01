@@ -1,11 +1,15 @@
 //! The artifact domain's view of documents, through the documents domain:
 //! an artifact is a document of file type `artifact`.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
+use agent_correlation::scope::ArtifactScope;
 use artifacts::domain::error::ArtifactError;
 use artifacts::domain::origins::ContentOrigins;
 use artifacts::domain::ports::{ArtifactDocument, ArtifactDocuments};
+use artifacts::domain::runtime_models::{CredentialScope, IssuedCredential};
+use artifacts::domain::runtime_ports::{ArtifactAccess, CredentialIssuer};
 use artifacts::inbound::axum_router::ArtifactDocumentContext;
 use documents_hex::domain::create::NewDocumentMetadata;
 use documents_hex::domain::models::{DocumentError, EditDocumentServiceArgs};
@@ -13,7 +17,8 @@ use documents_hex::domain::ports::DocumentService as _;
 use documents_hex::domain::ports::create::DocumentCreationService as _;
 use documents_hex::inbound::axum_router::DefaultDocumentCreator;
 use entity_access::domain::models::{EntityAccessReceipt, EntityType};
-use entity_access::domain::ports::EntityAccessService as _;
+use entity_access::domain::ports::AccessRepository as _;
+use entity_access::outbound::PgAccessRepository;
 use macro_env::Environment;
 use macro_service_urls::{AppServiceUrl, ArtifactContentUrl};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -21,8 +26,9 @@ use model::document::DocumentBasic;
 use model::document::FileType;
 use model_owner::CreationPrincipal;
 use models_permissions::share_permission::UpdateSharePermissionRequestV2;
+use models_permissions::share_permission::access_level::AccessLevel;
 
-use crate::api::context::{DocumentService, EntityAccessService};
+use crate::api::context::DocumentService;
 
 fn artifact_error(error: DocumentError) -> ArtifactError {
     match error {
@@ -40,14 +46,14 @@ fn artifact_error(error: DocumentError) -> ArtifactError {
 pub(crate) struct DssArtifactDocuments {
     creator: DefaultDocumentCreator<DocumentService>,
     documents: Arc<DocumentService>,
-    access: Arc<EntityAccessService>,
+    access: DssArtifactAccess,
 }
 
 impl DssArtifactDocuments {
     pub(crate) fn new(
         creator: DefaultDocumentCreator<DocumentService>,
         documents: Arc<DocumentService>,
-        access: Arc<EntityAccessService>,
+        access: DssArtifactAccess,
     ) -> Self {
         Self {
             creator,
@@ -105,19 +111,12 @@ impl ArtifactDocuments for DssArtifactDocuments {
         }))
     }
 
-    async fn has_own_grant(
+    async fn granted_level(
         &self,
         document_id: &str,
         user: &MacroUserIdStr<'static>,
-    ) -> Result<bool, ArtifactError> {
-        // The document's audience from its grants (by name, channel, team or
-        // folder), which never counts its link.
-        let users = self
-            .access
-            .get_users_by_entity(document_id, EntityType::Document)
-            .await
-            .map_err(|error| ArtifactError::Internal(anyhow::anyhow!(error)))?;
-        Ok(users.iter().any(|member| member == user))
+    ) -> Result<Option<AccessLevel>, ArtifactError> {
+        self.access.granted_level(user, document_id).await
     }
 
     async fn turn_off_link(&self, document_id: &str) -> Result<(), ArtifactError> {
@@ -193,4 +192,94 @@ pub(crate) fn content_origins(environment: Environment) -> anyhow::Result<Conten
         ]);
     }
     Ok(ContentOrigins::new(content.scheme(), &host, app_origins))
+}
+
+/// Page credentials signed by the authentication service, which holds the
+/// key; this service only asks, after the artifact domain's access check.
+#[derive(Clone)]
+pub(crate) struct AuthServiceCredentialIssuer {
+    client: Arc<authentication_service_client::AuthServiceClient>,
+}
+
+impl AuthServiceCredentialIssuer {
+    pub(crate) fn new(client: Arc<authentication_service_client::AuthServiceClient>) -> Self {
+        Self { client }
+    }
+}
+
+impl CredentialIssuer for AuthServiceCredentialIssuer {
+    async fn issue(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        artifact_id: uuid::Uuid,
+        scope: CredentialScope,
+        lifetime: std::time::Duration,
+    ) -> Result<IssuedCredential, ArtifactError> {
+        let scope = match scope {
+            CredentialScope::View => ArtifactScope::View,
+            CredentialScope::Use => ArtifactScope::Use,
+        };
+        let issued = self
+            .client
+            .issue_artifact_credential(user.as_ref(), artifact_id, scope, lifetime)
+            .await
+            .map_err(|error| {
+                ArtifactError::Internal(anyhow::anyhow!("issuing a page credential: {error}"))
+            })?;
+        Ok(IssuedCredential {
+            token: issued.macro_api_token,
+            expires_at: issued.expires_at,
+        })
+    }
+}
+
+/// Which artifacts a person can open, from the same access queries every
+/// document route uses.
+#[derive(Clone)]
+pub(crate) struct DssArtifactAccess {
+    repository: PgAccessRepository,
+    pool: sqlx::PgPool,
+}
+
+impl DssArtifactAccess {
+    pub(crate) fn new(pool: sqlx::PgPool) -> Self {
+        Self {
+            repository: PgAccessRepository::new(pool.clone()),
+            pool,
+        }
+    }
+}
+
+impl ArtifactAccess for DssArtifactAccess {
+    async fn openable(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_ids: &[String],
+    ) -> Result<HashSet<String>, ArtifactError> {
+        let levels = self
+            .repository
+            .get_documents_access(document_ids, &user.0)
+            .await
+            .map_err(|error| ArtifactError::Internal(anyhow::anyhow!("{error:?}")))?;
+        Ok(levels.into_keys().collect())
+    }
+
+    async fn granted_level(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> Result<Option<AccessLevel>, ArtifactError> {
+        self.repository
+            .get_document_grant_access(document_id, &user.0)
+            .await
+            .map_err(|error| ArtifactError::Internal(anyhow::anyhow!("{error:?}")))
+    }
+
+    async fn in_owner_organization(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> Result<bool, ArtifactError> {
+        artifacts::outbound::pg_runtime::in_owner_organization(&self.pool, user, document_id).await
+    }
 }

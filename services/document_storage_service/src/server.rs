@@ -2160,7 +2160,7 @@ async fn run_server() -> anyhow::Result<()> {
     let artifact_documents = crate::outbound::artifacts::DssArtifactDocuments::new(
         document_creator.clone(),
         document_service.clone(),
-        entity_access_service.clone(),
+        crate::outbound::artifacts::DssArtifactAccess::new(db.clone()),
     );
     // Shared reads run saved queries as their approver through the SQL
     // service, and a save that asks the owner to share data tells them.
@@ -2265,6 +2265,41 @@ async fn run_server() -> anyhow::Result<()> {
         authorization_state: authorization_state.clone(),
         non_user_owners,
         limiter: call_public_rate_limiter.clone(),
+    };
+    // A page's requests carry a credential the authentication service signs
+    // after the artifact's own access check; credentials are limited per
+    // artifact and viewer in Redis, shared by every DSS process.
+    let artifact_runtime_state = artifacts::inbound::runtime_router::RuntimeRouterState {
+        runtime: Arc::new(
+            artifacts::domain::runtime_service::ArtifactRuntimeService::new(
+                crate::outbound::artifacts::AuthServiceCredentialIssuer::new(Arc::new(
+                    authentication_service_client::AuthServiceClient::new(
+                        config
+                            .authentication_service_secret_key
+                            .as_ref()
+                            .to_string(),
+                        macro_service_urls::AuthServiceUrl::new()?.to_string(),
+                    ),
+                )),
+                artifacts::outbound::credential_limiter::TokenBucketCredentialLimiter::new(
+                    RedisRateLimitAdapter {
+                        redis: redis_client
+                            .get_connection_manager_lazy(
+                                redis::aio::ConnectionManagerConfig::new(),
+                            )
+                            .context(
+                                "failed to configure the artifact credential limit's redis connection",
+                            )?,
+                    },
+                ),
+                artifacts::outbound::pg_runtime::PgViewerConsents::new(db.clone()),
+                artifacts::outbound::pg_runtime::PgRailPins::new(db.clone()),
+                crate::outbound::artifacts::DssArtifactAccess::new(db.clone()),
+            ),
+        ),
+        documents: Arc::clone(&artifacts_state.documents),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
     };
 
     // Directory refreshes follow contacts_invalidation immediately after writes.
@@ -3049,6 +3084,7 @@ async fn run_server() -> anyhow::Result<()> {
             authorization_state.clone(),
         ),
         artifacts_state,
+        artifact_runtime_state,
         shared_reads_state,
         database_starter_state: databases::inbound::starter_router::DatabaseStarterRouterState::new(
             Arc::new(databases::domain::starter::DatabaseStarterServiceImpl::new(

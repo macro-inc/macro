@@ -29,6 +29,12 @@ HTML worker belong to `packages/sdk-docs`.
   entity. Agents route on the sentence; the guide is how that area works,
   inlined into unrouted prompts and loaded with the entity on routed turns.
 - `src/index.ts`: public SDK exports used by programs.
+- `src/artifact-runtime.ts` (entry `artifact-runtime-entry.ts`): artifact
+  runtime 2, the same SDK bundled as a classic browser script
+  (`artifact-runtime.js`) that installs `window.macro` on an artifact page.
+  Its client sends every request to `https://<service>.sdk.invalid` through a
+  `fetch` that posts it to Macro's frame; it never holds a credential. See
+  `docs/architecture/artifacts.md`, "The runtime".
 - `sdk-types.json` holds the SDK's declarations, which every program is
   type-checked against, and Handlebars' (`handlebars`), kept out of the
   fingerprint routines record. `@agent` examples of whole programs are fenced

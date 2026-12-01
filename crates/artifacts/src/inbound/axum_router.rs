@@ -484,11 +484,14 @@ impl IntoResponse for ArtifactError {
             | Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::StaleBase { .. }
+            | Self::TooManyPins(_)
             | Self::DeclarationChanged(_)
             | Self::SharedReadWaiting { .. } => StatusCode::CONFLICT,
+            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::NoActingUser
             | Self::NotEnabled
-            | Self::VisitorOnly
+            | Self::PersonOnly
+            | Self::LinkOnly
             | Self::NotArtifactOwner
             | Self::DatabaseNotOwned => StatusCode::FORBIDDEN,
             Self::InvalidToken => StatusCode::UNAUTHORIZED,
@@ -501,13 +504,23 @@ impl IntoResponse for ArtifactError {
             Self::Internal(_) => "internal error".to_owned(),
             other => other.to_string(),
         };
-        (
+        let mut response = (
             status,
             Json(ErrorResponse {
                 message: message.into(),
             }),
         )
-            .into_response()
+            .into_response();
+        if let Self::RateLimited {
+            retry_after_seconds,
+        } = &error
+            && let Ok(value) = axum::http::HeaderValue::from_str(&retry_after_seconds.to_string())
+        {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, value);
+        }
+        response
     }
 }
 
@@ -520,23 +533,19 @@ struct VersionPath {
 
 /// Load the artifact document the path names for the access extractor;
 /// anything that is not an artifact is not found here.
-async fn load_artifact_document<T, D, Svc, Auth, L>(
-    State(state): State<ArtifactsRouterState<T, D, Svc, Auth, L>>,
+pub(crate) async fn load_artifact_document<D>(
+    State(documents): State<Arc<D>>,
     Path(params): Path<BTreeMap<String, String>>,
     mut request: Request,
     next: Next,
 ) -> Response
 where
-    T: ArtifactsApi,
     D: ArtifactDocumentContext,
-    Svc: Send + Sync + 'static,
-    Auth: Send + Sync + 'static,
-    L: RateLimitService + Clone,
 {
     let Some(document_id) = params.get("document_id") else {
         return ArtifactError::NotFound.into_response();
     };
-    match state.documents.load(document_id).await {
+    match documents.load(document_id).await {
         Ok(Some(document)) if document.file_type.as_deref() == Some("artifact") => {
             request.extensions_mut().insert(document);
             next.run(request).await
@@ -972,8 +981,8 @@ where
             post(database::apply_database_ops_handler::<T, D, Svc, Auth, L>),
         )
         .route_layer(middleware::from_fn_with_state(
-            state.clone(),
-            load_artifact_document::<T, D, Svc, Auth, L>,
+            Arc::clone(&state.documents),
+            load_artifact_document::<D>,
         ));
 
     // A public link's routes take no credential and so load no document for

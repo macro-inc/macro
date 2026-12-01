@@ -82,7 +82,44 @@ describe('frame messages', () => {
         },
         frame
       )
-    ).toEqual({ kind: 'other', message: { type: 'later' } });
+    ).toEqual({ kind: 'other', message: { type: 'later' }, gesture: false });
+  });
+
+  it('carries the frame document’s gesture stamp, never the page’s', () => {
+    const read = (data: object) =>
+      readFrameMessage(
+        { source: frameWindow, origin: frame.origin, data },
+        frame
+      );
+    expect(
+      read({
+        type: 'macro:frame:page',
+        message: { type: 'macro:request', gesture: true },
+        gesture: true,
+      })
+    ).toMatchObject({ kind: 'other', gesture: true });
+    expect(
+      read({
+        type: 'macro:frame:page',
+        message: { type: 'macro:request', gesture: true },
+      })
+    ).toMatchObject({ kind: 'other', gesture: false });
+  });
+
+  it('reads the page’s content height', () => {
+    expect(
+      readFrameMessage(
+        {
+          source: frameWindow,
+          origin: frame.origin,
+          data: {
+            type: 'macro:frame:page',
+            message: { type: 'macro:size', height: 480 },
+          },
+        },
+        frame
+      )
+    ).toEqual({ kind: 'size', height: 480 });
   });
 
   it('ignores messages from another window, origin or shape', () => {
