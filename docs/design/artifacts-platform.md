@@ -110,7 +110,7 @@ person using it.
 | Default sharing | A new artifact is shared with the conversation it was made in. In a private chat with an agent that is only the person. In a channel it is the channel's participants, automatically, with "Can use". Link sharing starts off, whatever the team's default. |
 | Passing on | Once an artifact shares data, only its owner can share it with new people or channels. |
 | Viewer prompt | One line, once per artifact, before the page first reads or changes other Macro data as the person. It is asked of everyone signed in, "Can view" included. Nothing asks again when a new version is saved. |
-| Public links | In scope and essential. Off by default for a team, with an admin switch. A signed-out visitor gets the visitor's view: shared reads only, and nothing runs as them. A signed-in person who arrives by a public link gets their own view at "Can view", after the viewer prompt. |
+| Public links | In scope and essential. Off by default for a team, with an admin switch. A signed-out visitor, or anyone signed in outside the owner's organization, gets the visitor's view: shared reads only, and nothing runs as them. A member of the owner's organization who arrives by a public link gets their own view at "Can view", after the viewer prompt. |
 | Agent front-ends | In scope for any kind of work. Macro's own review cards cover only email, calendar events and imports. A page that starts an agent session comes last, as a deliberate exception to the rule that a page starts no work with the person's full access. |
 | Model calls | Billed to the owner. Open to change. |
 | Canvas inline artifact | Stays as it is. It may move into this model later. |
@@ -415,16 +415,17 @@ one answer that is the same for everyone.
 
 ### Outside the organization
 
-A signed-out visitor on a public link sees only shared reads, with a notice
-that the page was made by a user. A signed-out visitor cannot write: no call
-runs for them, because they have no access to lend. That may change later.
+A signed-out visitor on a public link, and anyone signed in outside the
+owner's organization who arrives by one, sees only shared reads, with a
+notice that the page was made by a user. No call runs for them. A page
+could otherwise read a stranger's own data as them and carry it out by a
+path the frame does not cover, such as WebRTC.
 
-A signed-in person who arrives by a public link gets their own view, at the
-link's level, "Can view": after the viewer prompt the page reads as them,
-and it changes nothing. This holds for people outside the owner's
-organization too, so the viewer prompt is what stands between a stranger's
-page and reading as them. For the page to change things as a person, its
-owner gives them "Can use" by name or through a channel.
+A member of the owner's organization who arrives by a public link gets
+their own view, at the link's level, "Can view": after the viewer prompt
+the page reads as them, and it changes nothing. For the page to change
+things as a person, its owner gives them "Can use" by name or through a
+channel.
 
 Public pages are essential to the product. They are off until a team admin
 allows them, and three things must be true before the first one is turned
@@ -547,10 +548,11 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
   to the SDK's hosts: each of their services enforces the scope or accepts
   no Macro credential (the harness test
   `every_sdk_host_holds_a_scoped_credential_to_its_scope`).
-- **A signed-out visitor on a public link** gets no credential. The frame
-  serves only shared reads, from their stored results. A signed-in person
-  who arrived by the link gets a credential with the `artifact_view` scope,
-  as any "Can view" viewer does.
+- **A visitor on a public link** gets no credential: someone signed out,
+  or signed in outside the owner's organization (`owner_team`). The frame
+  serves only shared reads, from their stored results. A member of the
+  owner's organization who arrived by the link gets a credential with the
+  `artifact_view` scope, as any "Can view" viewer does.
 
 ### Tables
 
@@ -915,8 +917,9 @@ duplicate.
   under "Default link sharing" in General. Only team admins and owners see
   it. While it is off, the share dialog disables "Anyone with the link" and
   says a team admin can allow it.
-- **Public page:** for a signed-out visitor, the artifact with its name, a
-  Sign in button and no app chrome. A signed-in person gets their own view. Data that uses the viewer's access shows "Sign in to see this" in
+- **Public page:** for a visitor (signed out, or outside the owner's
+  organization), the artifact with its name, a Sign in button and no app
+  chrome. A member of the owner's organization gets their own view. Data that uses the viewer's access shows "Sign in to see this" in
   its place rather than disappearing, so the layout holds. The footer
   follows the form respond page: a notice that the page was made by a user
   and not by Macro, a warning never to enter passwords, and a "Report this
