@@ -776,6 +776,8 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         call_tool_context,
         tool_service_context,
         all_tools: all_tools_toolset,
+        all_tools_generative_ui: ai_tools::tools_for_chat(ai_tools::Offer::GenerativeUi).toolset,
+        generative_ui: Arc::new(ai_tools::NoGenerativeUi),
         all_tools_prompt,
         entity_access_service: entity_access_service.clone(),
         message_service: Arc::new(

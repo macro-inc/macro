@@ -752,6 +752,13 @@ pub async fn run() -> anyhow::Result<()> {
             .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))
         })
         .transpose()?;
+    // `enable-generative-ui` decides, per session owner, whether the model
+    // reads generative UI's widgets in ExecuteCode's view schema and the
+    // code-mode prompt.
+    let generative_ui: Arc<dyn ai_tools::GenerativeUiPolicy> = match &feature_flags {
+        Some(flags) => Arc::new(ai_tools::FlaggedGenerativeUi::new(flags.clone())),
+        None => Arc::new(ai_tools::NoGenerativeUi),
+    };
     // Code runs reach the SDK hosts through the host's forwarder where the
     // egress flag is on for the user they act as.
     let code_egress = code_mode::EgressRollout::new(feature_flags.clone());
@@ -1035,6 +1042,7 @@ pub async fn run() -> anyhow::Result<()> {
             reviews: reviews_cell.clone(),
             gate: owner_tool_gate.clone(),
             app_url: macro_service_urls::AppServiceUrl::new()?.as_str().into(),
+            generative_ui: Arc::clone(&generative_ui),
         },
     );
     // One connector for the agent and the telemetry catalog. It pools each
@@ -1062,6 +1070,7 @@ pub async fn run() -> anyhow::Result<()> {
     // `auto-skills` decides, per user, whether a turn loads the user's skills
     // its request needs, and whether code-mode turns load the SDK areas a
     // request needs instead of carrying every area's guidance.
+    inmem_engine = inmem_engine.with_generative_ui(Arc::clone(&generative_ui));
     if let Some(flags) = &feature_flags {
         inmem_engine = inmem_engine
             .with_skill_routing(Arc::new(
