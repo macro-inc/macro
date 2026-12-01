@@ -78,6 +78,10 @@ CREATE TABLE database_sync_rows (
     -- Later runs retry refused rows after the others, least recently
     -- refused first, so none holds the others back or waits forever.
     refused_at TIMESTAMPTZ,
+    -- When a run left the row's write untried after its batch's refusal
+    -- budget ran out; NULL once written, or once the source matches what
+    -- was written.
+    deferred_at TIMESTAMPTZ,
     -- The source's revision of the row as last written (its edit time), so
     -- an older read never overwrites a newer one.
     source_revision TIMESTAMPTZ,
@@ -120,7 +124,8 @@ BEGIN
         SET row_id = EXCLUDED.row_id,
             fingerprint = EXCLUDED.fingerprint,
             source_revision = GREATEST(database_sync_rows.source_revision, EXCLUDED.source_revision),
-            refused_at = NULL;
+            refused_at = NULL,
+            deferred_at = NULL;
     RETURN true;
 END;
 $$;

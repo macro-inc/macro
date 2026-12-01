@@ -306,6 +306,7 @@ async fn rows_are_reserved_then_recorded_and_go_with_the_table(pool: PgPool) {
                 refused_at: None,
                 revision: None,
                 seen_generation: 0,
+                deferred: false,
             },
             RowMapping {
                 external_id: "note_review".to_string(),
@@ -314,6 +315,7 @@ async fn rows_are_reserved_then_recorded_and_go_with_the_table(pool: PgPool) {
                 refused_at: None,
                 revision: None,
                 seen_generation: 0,
+                deferred: false,
             },
         ]
     );
@@ -373,6 +375,7 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
             refused_at: None,
             revision: None,
             seen_generation: 0,
+            deferred: false,
         }]
     );
 
@@ -452,6 +455,7 @@ async fn row_writes_under_a_lease_the_run_lost_change_nothing(pool: PgPool) {
             refused_at: None,
             revision: None,
             seen_generation: 0,
+            deferred: false,
         }]
     );
 
@@ -587,6 +591,7 @@ async fn rows_keep_their_revision_and_the_scan_that_read_them_and_runs_keep_thei
             refused_at: None,
             revision: Some(edited),
             seen_generation: 4,
+            deferred: false,
         }]
     );
 
@@ -675,12 +680,12 @@ async fn a_rows_recorded_revision_only_moves_forward(pool: PgPool) {
     assert_eq!(revision().await, Some(at(3)));
 
     repository
-        .advance_revisions(new.id, lease, &[("note_kickoff".to_string(), at(1))])
+        .settle_rows(new.id, lease, &[("note_kickoff".to_string(), Some(at(1)))])
         .await
         .unwrap();
     assert_eq!(revision().await, Some(at(3)));
     repository
-        .advance_revisions(new.id, lease, &[("note_kickoff".to_string(), at(4))])
+        .settle_rows(new.id, lease, &[("note_kickoff".to_string(), Some(at(4)))])
         .await
         .unwrap();
     assert_eq!(revision().await, Some(at(4)));
@@ -766,5 +771,82 @@ async fn a_finished_run_counts_what_the_ledger_still_lacks(pool: PgPool) {
             skipped_rows: 2,
             read_complete: true
         }
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn deferred_rows_count_until_settled_or_written(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository.insert_sync(new.clone()).await.unwrap();
+    let row = |n: u128| RowId::from_uuid(Uuid::from_u128(n));
+    let finish_as_read = |lease| {
+        let repository = repository.clone();
+        let columns = new.columns.clone();
+        async move {
+            repository
+                .finish(
+                    new.id,
+                    lease,
+                    FinishedRun {
+                        columns,
+                        detached_columns: vec![],
+                        failure: None,
+                        read_complete: true,
+                        scan: SyncScan::default(),
+                        next_run_in: Duration::ZERO,
+                    },
+                )
+                .await
+                .unwrap()
+        }
+    };
+    let lease = repository.claim_due(LEASE).await.unwrap().unwrap().lease;
+    assert!(
+        fenced_write(
+            &pool,
+            new.id,
+            lease,
+            &[
+                written("note_deferred", row(1)),
+                written("note_parked", row(2))
+            ],
+        )
+        .await
+    );
+    // An update left untried, and a refused one whose source went back.
+    repository
+        .defer_rows(new.id, lease, &["note_deferred".to_string()])
+        .await
+        .unwrap();
+    repository
+        .park_rows(new.id, lease, &["note_parked".to_string()])
+        .await
+        .unwrap();
+    assert!(finish_as_read(lease).await);
+    assert_eq!(
+        repository.sync(new.id).await.unwrap().unwrap().status,
+        SyncStatus::Partial {
+            skipped_rows: 2,
+            read_complete: true
+        }
+    );
+
+    sqlx::query!("UPDATE database_syncs SET due_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let lease = repository.claim_due(LEASE).await.unwrap().unwrap().lease;
+    repository
+        .settle_rows(new.id, lease, &[("note_parked".to_string(), None)])
+        .await
+        .unwrap();
+    assert!(fenced_write(&pool, new.id, lease, &[written("note_deferred", row(1))]).await);
+    assert!(finish_as_read(lease).await);
+    assert_eq!(
+        repository.sync(new.id).await.unwrap().unwrap().status,
+        SyncStatus::Synced
     );
 }

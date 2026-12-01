@@ -111,6 +111,7 @@ impl FakeRepo {
                     refused_at: None,
                     revision: revision.max(row.revision),
                     seen_generation,
+                    deferred: false,
                 },
             ));
         }
@@ -304,17 +305,18 @@ impl DatabaseSyncsRepo for FakeRepo {
                     refused_at,
                     revision: None,
                     seen_generation: 0,
+                    deferred: false,
                 },
             ));
         }
         Ok(true)
     }
 
-    async fn advance_revisions(
+    async fn settle_rows(
         &self,
         sync_id: SyncId,
         lease: Uuid,
-        rows: &[(String, DateTime<Utc>)],
+        rows: &[(String, Option<DateTime<Utc>>)],
     ) -> Result<bool, rootcause::Report> {
         if !self.held(sync_id, lease) {
             return Ok(false);
@@ -324,7 +326,26 @@ impl DatabaseSyncsRepo for FakeRepo {
                 .iter()
                 .find(|(external_id, _)| *owner == sync_id && *external_id == mapping.external_id)
             {
-                mapping.revision = mapping.revision.max(Some(*revision));
+                mapping.refused_at = None;
+                mapping.deferred = false;
+                mapping.revision = mapping.revision.max(*revision);
+            }
+        }
+        Ok(true)
+    }
+
+    async fn defer_rows(
+        &self,
+        sync_id: SyncId,
+        lease: Uuid,
+        external_ids: &[String],
+    ) -> Result<bool, rootcause::Report> {
+        if !self.held(sync_id, lease) {
+            return Ok(false);
+        }
+        for (owner, mapping) in self.rows.lock().unwrap().iter_mut() {
+            if *owner == sync_id && external_ids.contains(&mapping.external_id) {
+                mapping.deferred = true;
             }
         }
         Ok(true)
@@ -407,7 +428,9 @@ impl DatabaseSyncsRepo for FakeRepo {
                 .iter()
                 .filter(|(owner, mapping)| {
                     *owner == sync_id
-                        && (mapping.refused_at.is_some() || mapping.fingerprint.is_none())
+                        && (mapping.refused_at.is_some()
+                            || mapping.fingerprint.is_none()
+                            || mapping.deferred)
                 })
                 .count() as u32;
             sync.status = match run.failure {

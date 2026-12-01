@@ -25,6 +25,7 @@ fn a_new_source_row_is_inserted_and_an_unchanged_one_left_alone() {
         refused_at: None,
         revision: None,
         seen_generation: 0,
+        deferred: false,
     }];
 
     let planned = plan(
@@ -58,7 +59,7 @@ fn a_new_source_row_is_inserted_and_an_unchanged_one_left_alone() {
             updates: vec![],
             deletes: vec![],
             retries: vec![],
-            revisions: vec![],
+            settled: vec![],
         }
     );
 }
@@ -80,6 +81,7 @@ fn a_changed_source_row_rewrites_its_row() {
         refused_at: None,
         revision: None,
         seen_generation: 0,
+        deferred: false,
     }];
 
     let planned = plan(
@@ -106,7 +108,7 @@ fn a_changed_source_row_rewrites_its_row() {
             }],
             deletes: vec![],
             retries: vec![],
-            revisions: vec![],
+            settled: vec![],
         }
     );
 }
@@ -121,6 +123,7 @@ fn a_complete_read_deletes_the_rows_the_source_lost() {
             refused_at: None,
             revision: None,
             seen_generation: 0,
+            deferred: false,
         },
         RowMapping {
             external_id: "review".to_string(),
@@ -129,6 +132,7 @@ fn a_complete_read_deletes_the_rows_the_source_lost() {
             refused_at: None,
             revision: None,
             seen_generation: 0,
+            deferred: false,
         },
     ];
 
@@ -150,7 +154,7 @@ fn a_complete_read_deletes_the_rows_the_source_lost() {
                 },
             ],
             retries: vec![],
-            revisions: vec![],
+            settled: vec![],
         }
     );
 }
@@ -164,6 +168,7 @@ fn an_incomplete_read_deletes_nothing() {
         refused_at: None,
         revision: None,
         seen_generation: 0,
+        deferred: false,
     }];
 
     let planned = plan(&mappings, &HashSet::from([KICKOFF_ROW]), vec![], None);
@@ -189,6 +194,7 @@ fn an_unfinished_insert_is_rewritten_when_its_row_exists_and_retried_under_its_i
             refused_at: None,
             revision: None,
             seen_generation: 0,
+            deferred: false,
         },
         RowMapping {
             external_id: "review".to_string(),
@@ -197,6 +203,7 @@ fn an_unfinished_insert_is_rewritten_when_its_row_exists_and_retried_under_its_i
             refused_at: None,
             revision: None,
             seen_generation: 0,
+            deferred: false,
         },
     ];
 
@@ -237,7 +244,7 @@ fn an_unfinished_insert_is_rewritten_when_its_row_exists_and_retried_under_its_i
             }],
             deletes: vec![],
             retries: vec![],
-            revisions: vec![],
+            settled: vec![],
         }
     );
 }
@@ -255,6 +262,7 @@ fn a_row_deleted_in_macro_comes_back_as_a_new_row() {
         refused_at: None,
         revision: None,
         seen_generation: 0,
+        deferred: false,
     }];
 
     let planned = plan(
@@ -281,7 +289,7 @@ fn a_row_deleted_in_macro_comes_back_as_a_new_row() {
             updates: vec![],
             deletes: vec![],
             retries: vec![],
-            revisions: vec![],
+            settled: vec![],
         }
     );
 }
@@ -328,7 +336,7 @@ fn a_source_row_listed_twice_is_written_once() {
             updates: vec![],
             deletes: vec![],
             retries: vec![],
-            revisions: vec![],
+            settled: vec![],
         }
     );
 }
@@ -356,6 +364,7 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
             refused_at: at(30),
             revision: None,
             seen_generation: 0,
+            deferred: false,
         },
         RowMapping {
             external_id: "review".to_string(),
@@ -364,6 +373,7 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
             refused_at: at(10),
             revision: None,
             seen_generation: 0,
+            deferred: false,
         },
     ];
 
@@ -418,7 +428,7 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
                     cells: cells("Kickoff"),
                 }),
             ],
-            revisions: vec![],
+            settled: vec![],
         }
     );
 }
@@ -443,6 +453,7 @@ fn a_read_older_than_the_row_as_written_changes_nothing() {
         refused_at: None,
         revision: edited(10),
         seen_generation: 0,
+        deferred: false,
     }];
 
     let stale = plan(
@@ -526,6 +537,7 @@ fn the_run_ending_a_scan_deletes_only_rows_no_part_of_it_read() {
         refused_at: None,
         revision: None,
         seen_generation,
+        deferred: false,
     };
     let mappings = vec![
         mapping("read_earlier", 200, 7),
