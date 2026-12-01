@@ -29,6 +29,8 @@ export type DatabaseEntityActions = {
   favorited: boolean;
   onToggleFavorite: () => void;
   onCopyLink: () => void | boolean | Promise<void | boolean>;
+  /** Present when Copy private link shows. */
+  onCopyPrivateLink?: () => Promise<boolean>;
   onCopyId: () => void | boolean | Promise<void | boolean>;
   /** Whether a copy is being made; Duplicate waits for it. */
   duplicating: boolean;

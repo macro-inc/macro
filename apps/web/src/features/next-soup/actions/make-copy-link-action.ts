@@ -26,7 +26,8 @@ const getEntityUrlType = (entity: EntityData): string => {
   return entity.type;
 };
 
-const getEntityUrlId = (entity: EntityData): string => {
+/** The id its link names: a message links into its channel. */
+export const getEntityUrlId = (entity: EntityData): string => {
   if (entity.type === 'channel_message' || entity.type === 'channel_thread') {
     return entity.channelId;
   }
@@ -42,7 +43,8 @@ const getEntityUrlParams = (
   return getChannelParams(entity.messageId, entity.threadId);
 };
 
-const getEntityUrl = (entity: EntityData): string => {
+/** The ordinary app link Copy link copies for an entity. */
+export const getEntityUrl = (entity: EntityData): string => {
   if (isGithubPrEntity(entity)) {
     return buildSimpleEntityUrl({
       type: 'reviews/pr',

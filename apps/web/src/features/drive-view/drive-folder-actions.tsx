@@ -4,6 +4,7 @@ import {
   makeCopyAction,
   makeCopyEntityIdAction,
   makeCopyLinkAction,
+  makeCopyPrivateLinkAction,
   makeDeleteAction,
   makeFavoriteAction,
   makeMuteAction,
@@ -24,6 +25,7 @@ import ShareIcon from '@icon/share.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
+import LockIcon from '@icon/system/regular/lock-simple.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
@@ -47,6 +49,7 @@ export function DriveFolderActions(props: { folder: DriveFolderMetadata }) {
   const favorite = makeFavoriteAction();
 
   const copyLink = makeCopyLinkAction({ silent: true });
+  const copyPrivateLink = makeCopyPrivateLinkAction({ silent: true });
   const copyEntityId = makeCopyEntityIdAction({ silent: true });
   const duplicate = makeCopyAction();
   const share = makeShareAction();
@@ -123,6 +126,13 @@ export function DriveFolderActions(props: { folder: DriveFolderMetadata }) {
         icon={LinkIcon}
         onCopy={() => copyLink.execute([entity()])}
       />
+      <Show when={copyPrivateLink.canExecute(entity())}>
+        <CopyMenuItem
+          text={t('privateLinks.copyPrivateLink')}
+          icon={LockIcon}
+          onCopy={() => copyPrivateLink.execute([entity()])}
+        />
+      </Show>
       <CopyMenuItem
         text={t('entityActions.copyId')}
         icon={CopyIcon}

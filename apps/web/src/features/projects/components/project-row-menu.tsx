@@ -24,6 +24,7 @@ import SplitIcon from '@icon/system/regular/columns.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
+import LockIcon from '@icon/system/regular/lock-simple.svg';
 import PaintBrushIcon from '@icon/system/regular/paint-brush.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import TaskInProgressIcon from '@icon/system/regular/task-in-progress.svg';
@@ -67,6 +68,8 @@ type ProjectMenuProps = {
     optionId: string
   ): void;
   onCopyLink(row: ProjectRow): void | Promise<unknown>;
+  /** Omit where Copy private link doesn't show. */
+  onCopyPrivateLink?(row: ProjectRow): void | Promise<unknown>;
   onCopyId(row: ProjectRow): void | Promise<unknown>;
   /** Omit where the host cannot show the Share menu. */
   onShare?(row: ProjectRow): void;
@@ -144,6 +147,7 @@ function projectMenuEntries(
       splits: !isMobile(),
       tabs: Boolean(props.onOpenInNewTab) && canOpenInNewTab(),
       share: Boolean(props.onShare),
+      privateLink: Boolean(props.onCopyPrivateLink),
       appearance: Boolean(props.onChangeIcon),
       status: Boolean(props.status),
       priority: Boolean(props.priority),
@@ -205,6 +209,15 @@ function projectMenuEntries(
             t('entityActions.copyLink'),
             single(props.onCopyLink),
             LinkIcon,
+            { copy: true }
+          )
+        )
+        .with('copy-private-link', (id) =>
+          action(
+            id,
+            t('privateLinks.copyPrivateLink'),
+            single(props.onCopyPrivateLink),
+            LockIcon,
             { copy: true }
           )
         )

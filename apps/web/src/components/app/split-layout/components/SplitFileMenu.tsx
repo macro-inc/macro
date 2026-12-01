@@ -7,6 +7,7 @@ import {
   makeAddTagAction,
   makeCopyEntityIdAction,
   makeCopyLinkAction,
+  makeCopyPrivateLinkAction,
   makeCreateReminderAction,
   makeFavoriteAction,
   makeMuteAction,
@@ -48,6 +49,7 @@ import ProjectIcon from '@icon/system/regular/cube.svg';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import Link from '@icon/system/regular/link.svg';
+import LockIcon from '@icon/system/regular/lock-simple.svg';
 import PaintBrush from '@icon/system/regular/paint-brush.svg';
 import Rename from '@icon/system/regular/pencil-line.svg';
 import Star from '@icon/system/regular/star.svg';
@@ -626,6 +628,7 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
   });
   const addTagAction = makeAddTagAction();
   const copyLinkAction = makeCopyLinkAction({ silent: true });
+  const copyPrivateLinkAction = makeCopyPrivateLinkAction({ silent: true });
   const copyEntityIdAction = makeCopyEntityIdAction({ silent: true });
   const changeIcon = useChangeEntityIcon();
   // Read shortcut availability from row getters so focus changes update only
@@ -806,6 +809,25 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
     };
   };
 
+  const copyPrivateLinkOp = (): SplitFileMenuAction | undefined => {
+    const entity = menuEntity();
+    const available = entity
+      ? copyPrivateLinkAction.canExecute(entity)
+      : copyPrivateLinkAction.canExecuteByBlock(props.id, props.entityKind);
+    if (!available) return undefined;
+    return {
+      id: 'copy-private-link',
+      label: t('privateLinks.copyPrivateLink'),
+      icon: LockIcon,
+      copy: true,
+      action: () =>
+        entity
+          ? copyPrivateLinkAction.execute([entity])
+          : copyPrivateLinkAction.executeByBlock(props.id, props.entityKind),
+      group: 'sharing' as const,
+    };
+  };
+
   const copyEntityIdOp = (): SplitFileMenuAction => ({
     id: 'copy-id',
     label: t('entityActions.copyId'),
@@ -981,6 +1003,7 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
           ]
         : []),
       copyLinkOp(),
+      copyPrivateLinkOp(),
       copyEntityIdOp(),
       ...mapped,
     ].filter((op) => !!op);

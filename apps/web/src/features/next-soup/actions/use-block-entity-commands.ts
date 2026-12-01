@@ -30,6 +30,7 @@ import {
   makeCopyBranchNameAction,
   makeCopyEntityIdAction,
   makeCopyLinkAction,
+  makeCopyPrivateLinkAction,
   makeCreateReminderAction,
   makeDeleteAction,
   makeFavoriteAction,
@@ -102,6 +103,7 @@ export const useBlockEntityCommands = (
     userId: () => userId(),
   });
   const copyLinkAction = makeCopyLinkAction();
+  const copyPrivateLinkAction = makeCopyPrivateLinkAction();
   const copyBranchNameAction = makeCopyBranchNameAction();
   const copyEntityIdAction = makeCopyEntityIdAction();
   const favoriteAction = makeFavoriteAction();
@@ -485,6 +487,22 @@ export const useBlockEntityCommands = (
       },
       displayPriority: 10,
       runWithInputFocused: true,
+      tags: [HotkeyTags.SelectionModification],
+    }).withGroup(group);
+
+    // Copy private link (command menu only, no keybinding)
+    registerHotkey({
+      hotkeyToken: TOKENS.entity.action.copyPrivateLink,
+      scopeId,
+      description: () => t('privateLinks.copyPrivateLinkCommand'),
+      keyDownHandler: () => {
+        const entity = getEntity();
+        if (!entity || !copyPrivateLinkAction.canExecute(entity)) return true;
+        copyPrivateLinkAction.execute([entity]).catch(reportEntityActionError);
+        return true;
+      },
+      condition: () => copyPrivateLinkAction.canExecute(getEntity()),
+      displayPriority: 10,
       tags: [HotkeyTags.SelectionModification],
     }).withGroup(group);
 

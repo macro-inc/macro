@@ -4,6 +4,7 @@ import { readEntityAppearance } from '@app/features/entity-appearance/core/appea
 import {
   makeCopyEntityIdAction,
   makeCopyLinkAction,
+  makeCopyPrivateLinkAction,
   makeFavoriteAction,
 } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
@@ -72,6 +73,7 @@ export function createDatabaseHeader(props: DatabaseHeaderProps) {
   });
   const favoriteAction = makeFavoriteAction();
   const copyLinkAction = makeCopyLinkAction({ silent: true });
+  const copyPrivateLinkAction = makeCopyPrivateLinkAction({ silent: true });
   const copyEntityIdAction = makeCopyEntityIdAction({ silent: true });
   const itemOperations = useItemOperations();
   const { replaceOrInsertSplit } = useSplitLayout();
@@ -110,6 +112,9 @@ export function createDatabaseHeader(props: DatabaseHeaderProps) {
         'database-actions'
       ),
     onCopyLink: () => copyLinkAction.execute([entity(detail)]),
+    onCopyPrivateLink: copyPrivateLinkAction.canExecute(entity(detail))
+      ? () => copyPrivateLinkAction.execute([entity(detail)])
+      : undefined,
     onCopyId: () => copyEntityIdAction.executeById(databaseId),
     duplicating: duplicating(),
     onDuplicate: () => fireAndForget(duplicate(detail), 'database-actions'),

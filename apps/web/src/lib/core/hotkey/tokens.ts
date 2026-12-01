@@ -45,6 +45,7 @@ export const TOKENS = {
       moveToFolder: 'entity.action.moveToFolder',
       copy: 'entity.action.copy',
       copyLink: 'entity.action.copyLink',
+      copyPrivateLink: 'entity.action.copyPrivateLink',
       share: 'entity.action.share',
       copyBranchName: 'entity.action.copyBranchName',
       copyEntityId: 'entity.action.copyEntityId',

@@ -87,6 +87,7 @@ vi.mock('@app/features/crm/crm-record-properties', () => ({
 }));
 vi.mock('@app/features/next-soup/actions', () => ({
   makeCopyLinkAction: () => ({ executeByBlock: vi.fn() }),
+  makeCopyPrivateLinkAction: () => ({ executeByBlock: vi.fn() }),
   makeCopyEntityIdAction: () => ({ executeById: vi.fn() }),
 }));
 vi.mock('@app/features/entity-appearance/entity-appearance', () => ({

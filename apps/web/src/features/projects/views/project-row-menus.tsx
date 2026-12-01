@@ -27,6 +27,8 @@ export type ProjectRowMenuHost = {
   /** Whether the layout has room to open a project beside the list. */
   canOpenInNewSplit: Accessor<boolean>;
   onCopyLink(id: string): Promise<unknown>;
+  /** Omit where Copy private link doesn't show. */
+  onCopyPrivateLink?(id: string): Promise<unknown>;
   onCopyId(id: string): Promise<unknown>;
   onChangeIcon?(project: ProjectRowData['project']): void;
   /** Omit where the host cannot show the project's Share menu. */
@@ -156,6 +158,10 @@ export function createProjectRowMenus(options: {
           fireAndForget(setOption(rows, property, optionId), 'projects')
         }
         onCopyLink={(row) => host.onCopyLink(row.project.id)}
+        onCopyPrivateLink={
+          host.onCopyPrivateLink &&
+          ((row) => host.onCopyPrivateLink?.(row.project.id))
+        }
         onCopyId={(row) => host.onCopyId(row.project.id)}
         onShare={host.onShare && ((row) => host.onShare?.(row.project.id))}
         onDelete={(rows) => setDeleting({ rows })}

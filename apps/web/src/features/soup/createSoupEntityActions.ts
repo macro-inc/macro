@@ -12,6 +12,7 @@ import {
   makeCopyBranchNameAction,
   makeCopyEntityIdAction,
   makeCopyLinkAction,
+  makeCopyPrivateLinkAction,
   makeCreateReminderAction,
   makeDeleteAction,
   makeDownloadAction,
@@ -75,6 +76,7 @@ import FolderIcon from '@icon/system/regular/folder.svg';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
 import ImageIcon from '@icon/system/regular/image.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
+import LockIcon from '@icon/system/regular/lock-simple.svg';
 import PaintBrushIcon from '@icon/system/regular/paint-brush.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import ProhibitIcon from '@icon/system/regular/prohibit.svg';
@@ -227,6 +229,7 @@ export function createSoupEntityActions(
   });
   const removeFromProjectAction = makeRemoveFromProjectAction();
   const copyLinkAction = makeCopyLinkAction({ silent: true });
+  const copyPrivateLinkAction = makeCopyPrivateLinkAction({ silent: true });
   const copyBranchNameAction = makeCopyBranchNameAction({ silent: true });
   const copyEntityIdAction = makeCopyEntityIdAction({ silent: true });
   const createReminderAction = makeCreateReminderAction();
@@ -657,6 +660,17 @@ export function createSoupEntityActions(
           label: t('entityActions.copyLink'),
           hotkeyToken: TOKENS.entity.action.copyLink,
           onClick: handle(copyLinkAction.executeWithSoup),
+        });
+      }
+
+      if (copyPrivateLinkAction.canExecute(entities[0])) {
+        middleItems.push({
+          id: 'copy-private-link',
+          icon: LockIcon,
+          copy: true,
+          label: t('privateLinks.copyPrivateLink'),
+          hotkeyToken: TOKENS.entity.action.copyPrivateLink,
+          onClick: handle(copyPrivateLinkAction.executeWithSoup),
         });
       }
 

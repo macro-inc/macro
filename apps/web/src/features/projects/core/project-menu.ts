@@ -9,6 +9,7 @@ export type ProjectMenuItem =
   | 'status'
   | 'priority'
   | 'copy-link'
+  | 'copy-private-link'
   | 'copy-id'
   | 'share'
   | 'delete';
@@ -27,6 +28,7 @@ export function projectMenuGroups(
     status: boolean;
     priority: boolean;
     appearance?: boolean;
+    privateLink?: boolean;
   }
 ): ProjectMenuItem[][] {
   if (projects.length === 0) return [];
@@ -48,7 +50,12 @@ export function projectMenuGroups(
         ]
       : [],
     single
-      ? ['copy-link', 'copy-id', ...(surface.share ? (['share'] as const) : [])]
+      ? [
+          'copy-link',
+          ...(surface.privateLink ? (['copy-private-link'] as const) : []),
+          'copy-id',
+          ...(surface.share ? (['share'] as const) : []),
+        ]
       : [],
     projects.every(canDeleteProject) ? ['delete'] : [],
   ];
