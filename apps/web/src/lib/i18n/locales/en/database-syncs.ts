@@ -71,6 +71,8 @@ export default {
   staleAttempt:
     'The database from the earlier attempt can no longer be used. Choose the source again to create a new one.',
   startOver: 'Start over with a new database',
+  syncConflict:
+    'The source is no longer connected, or the database changed meanwhile. Reconnect it or try again.',
   sourceBusy: 'The source is busy. Try again shortly.',
   sourceBusyFor: {
     one: 'The source is busy. Try again in {{count}} second.',

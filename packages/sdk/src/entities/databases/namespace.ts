@@ -171,8 +171,8 @@ export class DatabaseNamespace {
    * a schedule, acting as the caller. The sync's `database` is the new
    * database.
    *
-   * Failed requests repeat with the same ids, so no duplicate is made. If the
-   * sync still fails, the database stays; `addSync` on it finishes.
+   * Failed requests repeat with the same ids, so no duplicate is made. If it
+   * still fails, the database stays: check its `syncs()`, then `addSync`.
    *
    * @write
    * @openworld

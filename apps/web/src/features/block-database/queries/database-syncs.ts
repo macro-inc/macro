@@ -247,6 +247,11 @@ export type SyncedDatabaseFailure = {
   /** Whether the source asked to slow down. */
   rateLimited: boolean;
   /**
+   * Whether the sync was refused for a conflict: the source is not
+   * connected, or the database changed meanwhile.
+   */
+  conflict: boolean;
+  /**
    * Whether the attempt's database can no longer be used (trashed, moved
    * into a project, or gone), so retrying it can't succeed.
    */
@@ -262,6 +267,7 @@ function failure(
     step,
     rateLimited: limited !== undefined,
     retryAfterSeconds: limited?.retryAfterSeconds,
+    conflict: errors.some((error) => error.code === 'CONFLICT'),
     stale:
       step === 'database' &&
       errors.some((error) =>

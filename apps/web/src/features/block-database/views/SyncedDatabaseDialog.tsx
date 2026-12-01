@@ -29,6 +29,7 @@ function createFailureMessage(failure: SyncedDatabaseFailure): string {
       : t('databaseSyncs.sourceBusyFor', { count: failure.retryAfterSeconds });
   }
   if (failure.stale) return t('databaseSyncs.staleAttempt');
+  if (failure.conflict) return t('databaseSyncs.syncConflict');
   return failure.step === 'sync'
     ? t('databaseSyncs.syncAddFailed')
     : t('databaseSyncs.createDatabaseFailed');

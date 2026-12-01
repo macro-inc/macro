@@ -921,9 +921,13 @@ named after the source, adds the sync to it, and opens it; the database keeps
 the empty "Table 1" it came with. The client chooses the database's and the
 sync's ids once per attempt (kept in session storage), and both creates answer
 a repeat with what the first one made, so a retry after a lost response or a
-failed step finishes the same database. If adding the sync fails, the dialog
-says the database was created and offers a retry; nothing is deleted. A source
-that is rate limited shows how many seconds to wait.
+failed step finishes the same database. The ids are saved per user before the
+first request and forgotten once the create finishes. If adding the sync
+fails, the dialog says the database was created and offers a retry, or
+**Start over with a new database** (the first one stays); nothing is deleted.
+If the earlier database was since trashed or filed, the dialog says so and the
+next choice creates a new one. A source that is rate limited shows how many
+seconds to wait.
 
 ## Side panel and activity
 

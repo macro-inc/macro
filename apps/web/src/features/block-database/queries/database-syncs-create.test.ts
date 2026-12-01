@@ -166,6 +166,7 @@ describe('createSyncedDatabase', () => {
       step: 'sync',
       rateLimited: false,
       retryAfterSeconds: undefined,
+      conflict: false,
       stale: false,
     });
     expect(attempt.databaseMade).toBe(true);
@@ -205,6 +206,7 @@ describe('createSyncedDatabase', () => {
       step: 'sync',
       rateLimited: true,
       retryAfterSeconds: 20,
+      conflict: false,
       stale: false,
     });
   });

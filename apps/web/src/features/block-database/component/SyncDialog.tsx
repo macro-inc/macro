@@ -107,7 +107,9 @@ export function SyncDialog(props: {
       const limited = rateLimit(result.error);
       toast.failure(
         limited === undefined
-          ? t('databaseSyncs.createFailed')
+          ? result.error.some((error) => error.code === 'CONFLICT')
+            ? t('databaseSyncs.syncConflict')
+            : t('databaseSyncs.createFailed')
           : limited.retryAfterSeconds === undefined
             ? t('databaseSyncs.sourceBusy')
             : t('databaseSyncs.sourceBusyFor', {
