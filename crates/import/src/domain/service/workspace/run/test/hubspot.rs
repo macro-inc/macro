@@ -243,6 +243,11 @@ pub(super) struct Crm {
     /// The record each create request made, as CRM keeps it: a repeated
     /// request gets that record back.
     requests: Mutex<std::collections::HashMap<CrmCreateRequest, Uuid>>,
+    /// Requests CRM made the record of but did not finish (a contact's
+    /// further addresses).
+    unfinished: Mutex<HashSet<CrmCreateRequest>>,
+    /// The user's team changed since the plan: every request is refused.
+    team_changed: std::sync::atomic::AtomicBool,
 }
 
 impl Crm {
@@ -390,6 +395,18 @@ impl CrmImportWriter for Crm {
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
         if let Some(made) = self.replay(request) {
+            if let CrmCreated::Record(id) = made
+                && self.unfinished.lock().unwrap().remove(&request)
+            {
+                let mut contacts = self.contacts.lock().unwrap();
+                if let Some((_, existing)) = contacts.iter_mut().find(|(c, _)| *c == id) {
+                    for email in &contact.emails {
+                        if !existing.emails.contains(email) {
+                            existing.emails.push(email.clone());
+                        }
+                    }
+                }
+            }
             return Ok(made);
         }
         if self.failing_contacts.lock().unwrap().remove(&contact.name) {
@@ -408,6 +425,9 @@ impl CrmImportWriter for Crm {
         stages: &[String],
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmCreated::TeamChanged);
+        }
         if let Some(made) = self.replay(request) {
             return Ok(made);
         }
@@ -473,10 +493,19 @@ impl CrmImportWriter for Crm {
         request: CrmCreateRequest,
         _: Option<Uuid>,
     ) -> anyhow::Result<CrmRequested> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmRequested::TeamChanged);
+        }
         Ok(match self.replay(request) {
             None => CrmRequested::Fresh,
+            Some(CrmCreated::Record(id)) if self.unfinished.lock().unwrap().contains(&request) => {
+                CrmRequested::Unfinished(id)
+            }
             Some(CrmCreated::Record(id)) => CrmRequested::Made(id),
-            Some(CrmCreated::Unavailable) => CrmRequested::Unavailable,
+            Some(other) => {
+                anyhow::ensure!(other == CrmCreated::Unavailable, "unexpected {other:?}");
+                CrmRequested::Unavailable
+            }
         })
     }
 }

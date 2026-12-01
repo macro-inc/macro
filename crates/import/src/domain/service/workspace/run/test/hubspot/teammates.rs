@@ -188,11 +188,137 @@ async fn a_teammate_taking_over_a_stopped_write_reuses_the_record_it_made(pool: 
         .unwrap()
         .unwrap();
     assert_eq!(row.entity_id, Some(pipeline.to_string()));
-    assert!(
-        crm.entries
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|(_, p, _)| *p == pipeline)
+    let entries = crm.entries.lock().unwrap().clone();
+    // Deals 30 and 31; 32 has no company.
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    assert!(entries.iter().all(|(_, p, _)| *p == pipeline));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn records_a_stopped_teammate_made_before_recording_them_are_reused(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-premarker-holder", team).await;
+    let owner = teammate(&pool, "hubspot-premarker", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-premarker@example.com");
+    let request = |key: &str| CrmCreateRequest::for_object(team, ImportSource::Hubspot, key);
+    let record = |created: CrmCreated| match created {
+        CrmCreated::Record(id) => id,
+        other => panic!("not made: {other:?}"),
+    };
+    // A teammate's write made these in CRM, then stopped before its ledger
+    // recorded any: a keyless company, a contact whose further address was
+    // not added yet, and a deal entry.
+    let pipeline = record(
+        crm.create_deal_pipeline(
+            &mate,
+            "Sales Pipeline",
+            &[],
+            request("248109388:pipeline:default"),
+        )
+        .await
+        .unwrap(),
     );
+    let acme = record(
+        crm.create_company(
+            &mate,
+            "Acme",
+            Some("acme.example"),
+            request("248109388:company:10"),
+        )
+        .await
+        .unwrap(),
+    );
+    let keyless = record(
+        crm.create_company(&mate, "No domain", None, request("248109388:company:13"))
+            .await
+            .unwrap(),
+    );
+    let carol = record(
+        crm.create_contact(
+            &mate,
+            &NewCrmContact {
+                name: "Person 24".into(),
+                emails: vec!["carol@acme.example".into()],
+                company: Some(acme),
+            },
+            request("248109388:contact:24"),
+        )
+        .await
+        .unwrap(),
+    );
+    crm.unfinished
+        .lock()
+        .unwrap()
+        .insert(request("248109388:contact:24"));
+    let deal = record(
+        crm.add_deal_entry(
+            &mate,
+            pipeline,
+            &NewDealEntry {
+                company: acme,
+                name: "Deal 30".into(),
+                stage: None,
+                outcome: DealOutcome::Won,
+                amount: None,
+                currency: None,
+                close_date: None,
+                owner: None,
+                link: "https://app.hubspot.com/contacts/248109388/record/0-3/30".into(),
+            },
+            request("248109388:deal:30"),
+        )
+        .await
+        .unwrap(),
+    );
+
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
+    let companies = crm.companies.lock().unwrap().clone();
+    assert_eq!(
+        companies
+            .iter()
+            .filter(|(_, name, _)| name == "No domain")
+            .count(),
+        1,
+        "{companies:?}"
+    );
+    let contacts = crm.contacts.lock().unwrap().clone();
+    let carols: Vec<_> = contacts
+        .iter()
+        .filter(|(_, contact)| contact.name == "Person 24")
+        .collect();
+    assert_eq!(carols.len(), 1, "{contacts:?}");
+    // Finished: its further address was added.
+    assert!(
+        carols[0]
+            .1
+            .emails
+            .contains(&"carol.home@example.net".to_owned())
+    );
+    let entries = crm.entries.lock().unwrap().clone();
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|(_, _, entry)| entry.name == "Deal 30")
+            .count(),
+        1,
+        "{entries:?}"
+    );
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    for (key, id) in [
+        ("pipeline:default", pipeline),
+        ("company:13", keyless),
+        ("contact:24", carol),
+        ("deal:30", deal),
+    ] {
+        let row = repo
+            .get(&owner, row_id(&pool, &owner, key).await)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.entity_id, Some(id.to_string()), "{key}");
+    }
 }

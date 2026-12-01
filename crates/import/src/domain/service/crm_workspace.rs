@@ -376,11 +376,13 @@ where
         Ok(failed)
     }
 
+    /// Write one CRM object. Its span records the outcome, and for a failure
+    /// only its kind: CRM's messages can quote the object's name, address or
+    /// stages.
     #[tracing::instrument(
         name = "import.crm.write_object",
         skip_all,
-        fields(entity_id = %row.id, kind = ?row.kind, team_id = ?team, request_id = tracing::field::Empty, created = tracing::field::Empty),
-        err
+        fields(entity_id = %row.id, kind = ?row.kind, team_id = ?team, request_id = tracing::field::Empty, outcome = tracing::field::Empty)
     )]
     async fn write_crm_object(
         &self,
@@ -391,6 +393,32 @@ where
         writer: &dyn CrmImportWriter,
         control: &JobControl,
     ) -> Result<Option<Uuid>> {
+        let written = self
+            .write_crm_object_traced(user, row, team, known, writer, control)
+            .await;
+        let span = tracing::Span::current();
+        match &written {
+            Ok((_, outcome)) => span.record("outcome", outcome.as_ref()),
+            Err(error) => {
+                tracing::warn!(
+                    error.kind = crm_error_kind(error),
+                    "the CRM object was not written"
+                );
+                span.record("outcome", "failed")
+            }
+        };
+        written.map(|(id, _)| id)
+    }
+
+    async fn write_crm_object_traced(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        team: Option<Uuid>,
+        known: &mut Known,
+        writer: &dyn CrmImportWriter,
+        control: &JobControl,
+    ) -> Result<(Option<Uuid>, WriteOutcome)> {
         let meta: CrmMeta = serde_json::from_value(row.metadata.clone())?;
         let team = team.ok_or(ImportError::CrmAccessRequired)?;
         let resolved = claim::resolve(
@@ -422,14 +450,17 @@ where
                     .repo
                     .mark_imported(user, row.id, &entity_id, &entity_type, None)
                     .await?;
-                return Ok(marked.and_then(|_| entity_id.parse().ok()));
+                return Ok((
+                    marked.and_then(|_| entity_id.parse().ok()),
+                    WriteOutcome::Linked,
+                ));
             }
-            TeamClaim::Waiting { .. } => return Ok(None),
+            TeamClaim::Waiting { .. } => return Ok((None, WriteOutcome::Waiting)),
             TeamClaim::Held | TeamClaim::Free => {}
         }
         // A record created before a crash is reused, never created again.
-        let id = match known.earlier.get(&row.id).copied() {
-            Some(id) => id,
+        let (id, outcome) = match known.earlier.get(&row.id).copied() {
+            Some(id) => (id, WriteOutcome::Journaled),
             None => {
                 // The same object in the same team always asks CRM with the
                 // same request, so a create whose answer was lost, by this
@@ -438,11 +469,10 @@ where
                     CrmCreateRequest::for_object(team, self.workspace_source, &row.foreign_id);
                 tracing::Span::current()
                     .record("request_id", tracing::field::display(request.as_uuid()));
-                let (id, created) = self
+                let (id, outcome) = self
                     .find_or_create(user, &meta, &link(row, &meta), request, known, writer)
                     .await?;
-                tracing::Span::current().record("created", created);
-                if created {
+                if outcome.own() {
                     self.repo
                         .record_written(
                             user,
@@ -450,7 +480,7 @@ where
                         )
                         .await?;
                 }
-                id
+                (id, outcome)
             }
         };
         // The record stays journaled when its row left importing meanwhile,
@@ -465,7 +495,7 @@ where
                 Some(team),
             )
             .await?;
-        Ok(marked.map(|_| id))
+        Ok((marked.map(|_| id), outcome))
     }
 
     /// The CRM record `key` became. One a teammate's write linked after this
@@ -507,7 +537,7 @@ where
         request: CrmCreateRequest,
         known: &mut Known,
         writer: &dyn CrmImportWriter,
-    ) -> Result<(Uuid, bool)> {
+    ) -> Result<(Uuid, WriteOutcome)> {
         let Known {
             targets,
             left_out,
@@ -522,7 +552,7 @@ where
                         .create_deal_pipeline(user, &meta.title, stages, request)
                         .await?,
                 )?,
-                true,
+                WriteOutcome::Written,
             )),
             CrmObject::Company { domain } => {
                 // What the request made comes first: a company it made and the
@@ -533,15 +563,16 @@ where
                     .await?
                 {
                     CrmRequested::Made(id) | CrmRequested::Unfinished(id) => {
-                        return Ok((id, true));
+                        return Ok((id, WriteOutcome::Replayed));
                     }
                     CrmRequested::Unavailable => return Err(deleted()),
+                    CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
                     CrmRequested::Fresh => {}
                 }
                 if let Some(domain) = domain
                     && let Some(existing) = writer.company_by_domain(user, domain).await?
                 {
-                    return Ok((existing, false));
+                    return Ok((existing, WriteOutcome::Matched));
                 }
                 Ok((
                     made(
@@ -549,29 +580,40 @@ where
                             .create_company(user, &meta.title, domain.as_deref(), request)
                             .await?,
                     )?,
-                    true,
+                    WriteOutcome::Written,
                 ))
             }
             CrmObject::Contact { emails, company } => {
                 // What the request made comes first: a contact it made but did
-                // not finish (its further addresses) is finished below, never
-                // mistaken for another contact holding the address.
-                let unfinished = match writer
+                // not finish (its further addresses) is finished by its id,
+                // wherever it is filed now, never mistaken for another contact
+                // holding the address and never resolved through its company.
+                match writer
                     .requested(user, CrmRecordKind::Contact, request, None)
                     .await?
                 {
-                    CrmRequested::Made(id) => return Ok((id, true)),
+                    CrmRequested::Made(id) => return Ok((id, WriteOutcome::Replayed)),
                     CrmRequested::Unavailable => return Err(deleted()),
-                    CrmRequested::Unfinished(_) => true,
-                    CrmRequested::Fresh => false,
-                };
+                    CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
+                    CrmRequested::Unfinished(_) => {
+                        let contact = NewCrmContact {
+                            name: meta.title.clone(),
+                            emails: emails.clone(),
+                            company: None,
+                        };
+                        return Ok((
+                            made(writer.create_contact(user, &contact, request).await?)?,
+                            WriteOutcome::Resumed,
+                        ));
+                    }
+                    CrmRequested::Fresh => {}
+                }
                 // Only the primary address identifies a contact: a further
                 // address another contact holds must not merge the two.
-                if !unfinished
-                    && let Some(primary) = emails.first()
+                if let Some(primary) = emails.first()
                     && let Some(existing) = writer.contact_by_email(user, primary).await?
                 {
-                    return Ok((existing, false));
+                    return Ok((existing, WriteOutcome::Matched));
                 }
                 let company = match company.as_deref() {
                     None => None,
@@ -591,7 +633,7 @@ where
                 };
                 Ok((
                     made(writer.create_contact(user, &contact, request).await?)?,
-                    true,
+                    WriteOutcome::Written,
                 ))
             }
             CrmObject::Deal(deal) => {
@@ -617,9 +659,10 @@ where
                     .await?
                 {
                     CrmRequested::Made(id) | CrmRequested::Unfinished(id) => {
-                        return Ok((id, true));
+                        return Ok((id, WriteOutcome::Replayed));
                     }
                     CrmRequested::Unavailable => return Err(deleted()),
+                    CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
                     CrmRequested::Fresh => {}
                 }
                 let entries = match deal_entries.entry((pipeline, company)) {
@@ -634,7 +677,7 @@ where
                     ),
                 };
                 if let Some(existing) = entries.get(&kinds.deal_link(link)) {
-                    return Ok((*existing, false));
+                    return Ok((*existing, WriteOutcome::Matched));
                 }
                 let entry = NewDealEntry {
                     company,
@@ -653,7 +696,7 @@ where
                         .await?,
                 )?;
                 entries.insert(kinds.deal_link(link), added);
-                Ok((added, true))
+                Ok((added, WriteOutcome::Written))
             }
         }
     }
@@ -841,6 +884,50 @@ fn made(created: CrmCreated) -> Result<Uuid> {
     match created {
         CrmCreated::Record(id) => Ok(id),
         CrmCreated::Unavailable => Err(deleted()),
+        CrmCreated::TeamChanged => Err(ImportError::CrmTeamChanged),
+    }
+}
+
+/// How one CRM object's write ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+enum WriteOutcome {
+    /// CRM made it now, or returned what this request made before.
+    Written,
+    /// What the request made before, read ahead of any natural key.
+    Replayed,
+    /// A contact the request made but did not finish, finished now.
+    Resumed,
+    /// An existing record with the object's natural key.
+    Matched,
+    /// The record this write journaled before it stopped.
+    Journaled,
+    /// A teammate's copy, linked.
+    Linked,
+    /// Waiting on a teammate's write of it.
+    Waiting,
+}
+
+impl WriteOutcome {
+    /// Whether the record is the import's own, so the ledger journals it.
+    fn own(self) -> bool {
+        matches!(
+            self,
+            WriteOutcome::Written | WriteOutcome::Replayed | WriteOutcome::Resumed
+        )
+    }
+}
+
+/// The kind of a failed CRM object write, for telemetry.
+fn crm_error_kind(error: &ImportError) -> &'static str {
+    match error {
+        ImportError::CrmTeamChanged => "team_changed",
+        ImportError::CrmAccessRequired => "crm_access",
+        ImportError::NotReady(_) => "not_ready",
+        ImportError::Metadata(_) => "metadata",
+        ImportError::Db(_) => "ledger",
+        ImportError::Other(_) => "crm",
+        _ => "other",
     }
 }
 

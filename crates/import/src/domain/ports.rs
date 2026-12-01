@@ -70,6 +70,9 @@ pub enum ImportError {
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
+    /// The user's team changed since the CRM import was planned for it.
+    #[error("your team changed since this import was planned; plan it again")]
+    CrmTeamChanged,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing::AiAdmissionError),
@@ -1685,8 +1688,12 @@ pub enum CrmRequested {
     Unfinished(Uuid),
     /// The record it made, as it is now (its merge survivor).
     Made(Uuid),
-    /// The record it made was deleted since; it is not made again.
+    /// The record it made was deleted since, or the user can no longer see
+    /// it; it is not made again.
     Unavailable,
+    /// The user's team is not the one the request was planned for: their
+    /// membership changed since. Nothing was read or written.
+    TeamChanged,
 }
 
 /// What a CRM create got.
@@ -1695,9 +1702,12 @@ pub enum CrmCreated {
     /// The record: made now, made before by this request, or (a company) the
     /// one already holding its domain.
     Record(Uuid),
-    /// The record the request made before was deleted since; it is not made
-    /// again.
+    /// The record the request made before was deleted since, or the user can
+    /// no longer see it; it is not made again.
     Unavailable,
+    /// The user's team is not the one the request was planned for: their
+    /// membership changed since. Nothing was written.
+    TeamChanged,
 }
 
 /// A team's CRM as a CRM import writes it.

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use bot_id::BotId;
+use crm::domain::crm_transfer::TransferError;
 use crm::domain::import_requests::{ImportRecordKind, ImportRequest};
 use crm::domain::record_import::{
     CrmRecordImports, Imported, ImportedDeal, ImportedOutcome, Requested,
@@ -104,11 +105,11 @@ impl CrmImportWriter for CrmRecordWriter {
         domain: Option<&str>,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
-        Ok(created(
+        created(
             self.records
                 .create_company(&self.viewer(user), name, domain, import_request(request))
-                .await?,
-        ))
+                .await,
+        )
     }
 
     async fn contact_by_email(
@@ -128,7 +129,7 @@ impl CrmImportWriter for CrmRecordWriter {
         contact: &NewCrmContact,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
-        Ok(created(
+        created(
             self.records
                 .create_contact(
                     &self.viewer(user),
@@ -137,8 +138,8 @@ impl CrmImportWriter for CrmRecordWriter {
                     contact.company,
                     import_request(request),
                 )
-                .await?,
-        ))
+                .await,
+        )
     }
 
     async fn create_deal_pipeline(
@@ -148,11 +149,11 @@ impl CrmImportWriter for CrmRecordWriter {
         stages: &[String],
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
-        Ok(created(
+        created(
             self.records
                 .create_deal_pipeline(&self.viewer(user), name, stages, import_request(request))
-                .await?,
-        ))
+                .await,
+        )
     }
 
     async fn deal_entries(
@@ -188,7 +189,7 @@ impl CrmImportWriter for CrmRecordWriter {
             owner: deal.owner.clone(),
             link: deal.link.clone(),
         };
-        Ok(created(
+        created(
             self.records
                 .add_deal_entry(
                     &self.viewer(user),
@@ -196,8 +197,8 @@ impl CrmImportWriter for CrmRecordWriter {
                     &entry,
                     import_request(request),
                 )
-                .await?,
-        ))
+                .await,
+        )
     }
 
     async fn requested(
@@ -216,12 +217,14 @@ impl CrmImportWriter for CrmRecordWriter {
             match self
                 .records
                 .requested(&self.viewer(user), kind, import_request(request), pipeline)
-                .await?
+                .await
             {
-                Requested::Fresh => CrmRequested::Fresh,
-                Requested::Unfinished(id) => CrmRequested::Unfinished(id),
-                Requested::Made(id) => CrmRequested::Made(id),
-                Requested::Unavailable => CrmRequested::Unavailable,
+                Ok(Requested::Fresh) => CrmRequested::Fresh,
+                Ok(Requested::Unfinished(id)) => CrmRequested::Unfinished(id),
+                Ok(Requested::Made(id)) => CrmRequested::Made(id),
+                Ok(Requested::Unavailable) => CrmRequested::Unavailable,
+                Err(error) if error.team_changed() => CrmRequested::TeamChanged,
+                Err(error) => return Err(error.into()),
             },
         )
     }
@@ -234,9 +237,13 @@ fn import_request(request: CrmCreateRequest) -> ImportRequest {
     }
 }
 
-fn created(imported: Imported) -> CrmCreated {
-    match imported {
-        Imported::Record(id) => CrmCreated::Record(id),
-        Imported::Unavailable => CrmCreated::Unavailable,
-    }
+/// A CRM create's result as the import port reads it: a refusal because the
+/// user's team changed is a typed answer, so the import reports it as such.
+fn created(imported: Result<Imported, TransferError>) -> anyhow::Result<CrmCreated> {
+    Ok(match imported {
+        Ok(Imported::Record(id)) => CrmCreated::Record(id),
+        Ok(Imported::Unavailable) => CrmCreated::Unavailable,
+        Err(error) if error.team_changed() => CrmCreated::TeamChanged,
+        Err(error) => return Err(error.into()),
+    })
 }

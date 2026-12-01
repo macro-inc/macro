@@ -292,3 +292,30 @@ async fn a_contact_whose_address_moved_to_another_contact_after_a_stop_is_still_
         .unwrap();
     assert_eq!(row.entity_id, Some(made.to_string()));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_write_whose_team_changed_since_the_plan_writes_nothing(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-moved-team", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let inventory = portal("hubspot-moved-team@example.com");
+    // The user moved to another team after planning.
+    crm.team_changed
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    // Every pipeline, company and contact says why; deals then wait on their
+    // pipeline.
+    let team_changed = report
+        .failures
+        .iter()
+        .filter(|failure| {
+            failure.reason.as_deref()
+                == Some("your team changed since this import was planned; plan it again")
+        })
+        .count();
+    assert_eq!(team_changed, 10, "{:?}", report.failures);
+    assert!(crm.pipelines.lock().unwrap().is_empty());
+    assert!(crm.companies.lock().unwrap().is_empty());
+}
