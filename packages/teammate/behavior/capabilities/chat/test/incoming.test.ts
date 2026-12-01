@@ -320,7 +320,7 @@ test('a message both replayed and caught up reaches the agent once, and a reply 
   expect(await nothingWithin(next())).toBe('nothing');
 });
 
-test("a live message carries its poster's trace, a malformed one is dropped, and history has none", async () => {
+test("a live message carries its poster's trace, a malformed or all-zero one is dropped, and history has none", async () => {
   const traceparent = `00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`;
   const backend = fakeMacro();
   const { next } = listening(backend, { at: '2026-11-19T11:00:00Z' });
@@ -339,6 +339,13 @@ test("a live message carries its poster's trace, a malformed one is dropped, and
     'not-a-trace'
   );
   expect(await second).not.toHaveProperty('traceparent');
+
+  const third = next();
+  await backend.live(
+    { id: 'm2b', at: '2026-11-19T11:31:30Z', text: 'again' },
+    `00-${'0'.repeat(32)}-${'2'.repeat(16)}-01`
+  );
+  expect(await third).not.toHaveProperty('traceparent');
 
   backend.post({ id: 'm3', at: '2026-11-19T11:32:00Z', text: 'missed' });
   backend.options()?.onOpen?.(now);

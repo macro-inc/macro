@@ -87,6 +87,19 @@ test('the screen continues the trace of the request that posted the message', as
   expect(span?.parentSpanContext?.spanId).toBe(publish);
 });
 
+test('an unsampled trace is not continued: its parent was never recorded', async () => {
+  const span = await screened({
+    ...dm,
+    traceparent: `00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00`,
+  });
+
+  expect(span).toBeDefined();
+  expect(span?.parentSpanContext).toBeUndefined();
+  expect(span?.spanContext().traceId).not.toBe(
+    '0af7651916cd43dd8448eb211c80319c'
+  );
+});
+
 test('without a trace from the stream the screen starts its own', async () => {
   const span = await screened(dm);
 

@@ -35,8 +35,9 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    in its history (`state/private/chat/history`, committed with the agent's private state), then judged. Its own posts and
    bots' are ignored. A DM or an @mention is always for it, without asking anyone. Anything else
    goes to the relevance screen. Its `chat.screen` span continues the trace of the request that
-   posted the message (the `traceparent` the events stream hands on, checked for shape and
-   dropped when malformed); a message caught up from history has none and starts its own trace.
+   posted the message (the `traceparent` the events stream hands an agent teammate, checked for
+   shape and dropped when malformed or all-zero); a message caught up from history has none, and
+   one whose trace isn't sampled isn't continued, so each starts its own trace.
    The reply run (`chat.turn`) and its wake join the screen's trace, so one trace runs from the
    sender's send to the agent's answer.
 2. **Screen** (`screen.ts`). Yes/no questions put to Macro's cheap decision model, with the

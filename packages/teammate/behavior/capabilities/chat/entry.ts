@@ -24,13 +24,17 @@ export type Entry = z.infer<typeof Entry>;
 
 /**
  * A W3C `traceparent`. Telemetry only: never part of a prompt. A malformed
- * one is dropped, not trusted.
+ * one, or one with an all-zero trace or span id, is dropped, not trusted.
  */
 export const Traceparent = z
   .string()
-  .regex(/^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/)
+  .regex(/^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$/)
   .optional()
   .catch(undefined);
+
+/** Whether a well-formed `traceparent` says its trace is sampled (recorded). */
+export const sampled = (traceparent: string): boolean =>
+  (Number.parseInt(traceparent.slice(-2), 16) & 1) === 1;
 
 /** A message as it arrives: its entry, where it was posted, and who it mentions. */
 export const Incoming = z.object({
