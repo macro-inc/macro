@@ -4,8 +4,8 @@
 
 Backs the Home, Recent, Signal/work-feed, and GraphQL Soup query surfaces.
 Soup is the amalgamated query service: callers filter across many entity
-types (documents, channels, chats, calendar events, agent sessions, database
-rows, initiatives, ...) and get back a single unified, paginated result.
+types (documents, channels, chats, calendar events, agent sessions, databases,
+forms, database rows, initiatives, ...) and get back a single unified, paginated result.
 
 ## Start here
 
@@ -18,7 +18,8 @@ rows, initiatives, ...) and get back a single unified, paginated result.
 - `src/domain/service/favorites.rs`, `agent_metadata.rs`: entity-kind-specific
   query logic layered onto the core service.
 - `src/outbound/pg_soup_repo.rs`: the Postgres repo, split by entity kind
-  (`database_row.rs`, `calendar_event.rs`, `agent_session.rs`, `initiative.rs`,
+  (`database.rs`, `form.rs`, `database_row.rs`, `calendar_event.rs`,
+  `agent_session.rs`, `initiative.rs`,
   `harness.rs`, `team.rs`,
   `attention.rs`, `notified.rs`, `touched.rs`) and by shape
   (`expanded/` hydrated, `unexpanded/` id-only).
@@ -263,6 +264,17 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   one row comes back. Detail joins compare the bare uuid
   (`i.id = (CASE ... END)::uuid`); `i.id::text = t.id` read the table once per
   page row.
+- Databases and forms are opt-in arms for Drive (`database.rs`, `form.rs`;
+  `expanded/dynamic/{database,form}.rs`). Their visibility matches the
+  catalogs: a form by any grant on it; a database by a grant on it, or by a
+  live form over it that the viewer edits or whose responses it may view.
+  Both listings start from the viewer's grants, so a page costs the viewer's
+  accessible databases and forms, not the table. Write the database access
+  as one `IN (... UNION ...)`: an `OR` of two `IN`s is planned as a scan of
+  every database filtering two hashed subplans. Trashed items and those kept
+  out of Drive (a poll's form, and the database behind it) are left out
+  unless the filter names `trashed` or `hiddenInDrive`; `by_ids` keeps the
+  trash and access gates but not the Drive gate, since an id names the item.
 - The service does not cap the page size: inbound adapters do (500 for client
   requests). An active email or CRM-contact leg caps the merged page at 500,
   because those services clamp their own pages; the other legs take any size

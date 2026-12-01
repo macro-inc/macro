@@ -27,6 +27,7 @@
             NULL::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",

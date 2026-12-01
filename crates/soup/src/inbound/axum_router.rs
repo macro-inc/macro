@@ -1592,6 +1592,8 @@ impl ApiEntityFilterAst {
             properties_filter,
             initiative_filter,
             database_row_filter: None,
+            database_filter: None,
+            form_filter: None,
         })
     }
 }

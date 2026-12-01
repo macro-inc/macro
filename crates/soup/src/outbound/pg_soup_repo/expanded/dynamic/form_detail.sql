@@ -1,0 +1,41 @@
+
+        SELECT
+            'form' as "item_type",
+            fm.id::text as "id",
+            NULL::text as "document_version_id",
+            fm.owner_id as "user_id",
+            fm.name as "name",
+            NULL::text as "branched_from_id",
+            NULL::bigint as "branched_from_version_id",
+            NULL::bigint as "document_family_id",
+            NULL::text as "file_type",
+            fm.appearance as "appearance",
+            fm.created_at as "created_at",
+            fm.updated_at as "updated_at",
+            fm.project_id as "project_id",
+            NULL::boolean as "is_persistent",
+            NULL::text as "model",
+            NULL::text as "sha",
+            NULL::document_sub_type_value as "sub_type",
+            false as "is_email_attachment",
+            true as "is_important",
+            ARRAY[]::uuid[] as "status_option_ids",
+            NULL::timestamptz as "viewed_at",
+            t.sort_ts as "sort_ts",
+            t.sort_key as "sort_key",
+            NULL::boolean as "is_completed",
+            fm.trashed_at as "deleted_at",
+            NULL::jsonb as "calendar_event",
+            NULL::jsonb as "database_row",
+            jsonb_build_object(
+                'description', fm.description,
+                'databaseId', fm.database_id,
+                'tableId', fm.table_id,
+                'status', fm.status,
+                'audience', fm.audience,
+                'isHiddenInDrive', fm.is_hidden_in_drive
+            ) as "drive_fields"
+        FROM TopItems t
+        -- Keep the indexed UUID column bare. Other Soup kinds can have legacy text ids.
+        INNER JOIN forms fm ON fm.id = (CASE WHEN t.item_type = 'form' THEN t.id END)::uuid
+        WHERE t.item_type = 'form'

@@ -4,15 +4,19 @@
 #[cfg(test)]
 mod test;
 
+mod database;
 mod database_row;
 mod document_ids;
 mod feed;
+mod form;
 mod initiative;
 mod property_filter;
 
+use database::{build_database_filter, database_opted_in, database_top_clause};
 use database_row::{build_database_row_filter, database_row_opted_in, database_row_top_clause};
 pub(in crate::outbound::pg_soup_repo) use document_ids::DocumentIdArrays;
 use feed::{Feed, FeedArm, FeedReads, OrderedScans};
+use form::{build_form_filter, form_opted_in, form_top_clause};
 use initiative::initiative_top_clause;
 pub(in crate::outbound::pg_soup_repo) use initiative::{
     build_initiative_filter, initiative_access_clause, initiative_opted_in,
@@ -41,8 +45,10 @@ use models_pagination::{Query, SimpleSortMethod};
 use models_soup::{
     calendar_event::SoupCalendarEvent,
     chat::SoupChat,
+    database::SoupDatabase,
     database_row::SoupDatabaseRow,
     document::{SoupDocument, SoupDocumentSubType},
+    form::SoupForm,
     initiative::SoupInitiative,
     item::SoupItem,
     project::SoupProject,
@@ -65,7 +71,7 @@ use crate::outbound::pg_soup_repo::grouping::{
     GroupJoinClause, group_join_clause, group_order_expr, group_select_expr,
     property_date_expression, property_value_sql,
 };
-use crate::outbound::pg_soup_repo::type_err;
+use crate::outbound::pg_soup_repo::{parse_folder_id, type_err};
 use models_grouping::{GroupByField, GroupingConfig, date_bucket_sql_order};
 
 fn property_sort_join(enabled: bool, parameter: usize) -> String {
@@ -561,7 +567,8 @@ static DOCUMENT_DETAIL_CLAUSE: &str = r#"
             END as "is_completed",
             d."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
-            NULL::jsonb as "database_row"
+            NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields"
         FROM TopItems t
         INNER JOIN "Document" d ON d.id = t.id
         LEFT JOIN document_sub_type dt ON dt.document_id = d.id
@@ -617,7 +624,8 @@ static CHAT_DETAIL_CLAUSE: &str = r#"
             NULL as "is_completed",
             c."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
-            NULL::jsonb as "database_row"
+            NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields"
         FROM TopItems t
         INNER JOIN "Chat" c ON c.id = t.id
         LEFT JOIN "UserHistory" uh
@@ -653,7 +661,8 @@ static PROJECT_DETAIL_CLAUSE: &str = r#"
             NULL as "is_completed",
             p."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
-            NULL::jsonb as "database_row"
+            NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields"
         FROM TopItems t
         INNER JOIN "Project" p ON p.id = t.id
         LEFT JOIN "UserHistory" uh
@@ -666,6 +675,10 @@ static PROJECT_DETAIL_CLAUSE: &str = r#"
 static INITIATIVE_DETAIL_CLAUSE: &str = include_str!("dynamic/initiative_detail.sql");
 
 static DATABASE_ROW_DETAIL_CLAUSE: &str = include_str!("dynamic/database_row_detail.sql");
+
+static DATABASE_DETAIL_CLAUSE: &str = include_str!("dynamic/database_detail.sql");
+
+static FORM_DETAIL_CLAUSE: &str = include_str!("dynamic/form_detail.sql");
 
 // -- Grouped detail clauses: join from GroupedItems, include group columns --
 
@@ -730,6 +743,7 @@ static GROUPED_DOCUMENT_DETAIL_CLAUSE: &str = r#"
             d."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -790,6 +804,7 @@ static GROUPED_CHAT_DETAIL_CLAUSE: &str = r#"
             c."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -830,6 +845,7 @@ static GROUPED_PROJECT_DETAIL_CLAUSE: &str = r#"
             p."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -845,6 +861,10 @@ static GROUPED_PROJECT_DETAIL_CLAUSE: &str = r#"
 
 static GROUPED_INITIATIVE_DETAIL_CLAUSE: &str =
     include_str!("dynamic/initiative_grouped_detail.sql");
+
+static GROUPED_DATABASE_DETAIL_CLAUSE: &str = include_str!("dynamic/database_grouped_detail.sql");
+
+static GROUPED_FORM_DETAIL_CLAUSE: &str = include_str!("dynamic/form_grouped_detail.sql");
 
 static GROUPED_DATABASE_ROW_DETAIL_CLAUSE: &str =
     include_str!("dynamic/database_row_grouped_detail.sql");
@@ -910,6 +930,7 @@ static GROUPED_CALENDAR_EVENT_DETAIL_CLAUSE: &str = r#"
                 'extra', NULL
             ) as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -948,6 +969,7 @@ static GROUPED_EMPTY_COMBINED_CLAUSE: &str = r#"
             NULL::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
+            NULL::jsonb as "drive_fields",
             NULL::text as "group_key",
             NULL::double precision as "group_order",
             NULL::bigint as "group_total_count",
@@ -1789,6 +1811,8 @@ struct DynamicArms {
     projects: bool,
     initiatives: bool,
     database_rows: bool,
+    databases: bool,
+    forms: bool,
 }
 
 impl DynamicArms {
@@ -1808,6 +1832,11 @@ impl DynamicArms {
                 && properties_filter_can_apply_to(properties, &[PropertyEntityType::Initiative]),
             database_rows: database_row_opted_in(filter_ast.database_row_filter.as_deref())
                 && properties_filter_can_apply_to(properties, &[PropertyEntityType::DatabaseRow]),
+            // Databases and forms carry no properties: any properties filter
+            // excludes them.
+            databases: database_opted_in(filter_ast.database_filter.as_deref())
+                && properties.is_none(),
+            forms: form_opted_in(filter_ast.form_filter.as_deref()) && properties.is_none(),
         }
     }
 
@@ -1824,6 +1853,8 @@ impl DynamicArms {
             || arms.chats
             || arms.initiatives
             || arms.database_rows
+            || arms.databases
+            || arms.forms
             || (arms.projects
                 && !project_filter_never_matches(filter_ast.project_filter.as_deref(), true))
     }
@@ -2319,6 +2350,8 @@ fn build_query_from<'a>(
         projects: include_projects,
         initiatives: include_initiatives,
         database_rows: include_database_rows,
+        databases: include_databases,
+        forms: include_forms,
     } = DynamicArms::new(filter_ast);
 
     let document_notification = filter_ast.document_filter.as_deref().and_then(|expr| {
@@ -2557,6 +2590,32 @@ fn build_query_from<'a>(
         ));
     }
 
+    if include_databases {
+        push_union_separator(&mut builder, &mut needs_separator);
+        let filter = filter_ast.database_filter.as_deref();
+        builder.push(database_top_clause(
+            sort_method,
+            false,
+            property_sort,
+            name_sort,
+            filter,
+        ));
+        builder.push(build_database_filter(filter));
+    }
+
+    if include_forms {
+        push_union_separator(&mut builder, &mut needs_separator);
+        let filter = filter_ast.form_filter.as_deref();
+        builder.push(form_top_clause(
+            sort_method,
+            false,
+            property_sort,
+            name_sort,
+            filter,
+        ));
+        builder.push(build_form_filter(filter));
+    }
+
     if !needs_separator {
         builder.push(
             "SELECT 'document'::text as item_type, NULL::text as id, NULL::timestamptz as sort_ts",
@@ -2658,6 +2717,14 @@ fn build_query_from<'a>(
         push_union_separator(&mut builder, &mut needs_separator);
         builder.push(DATABASE_ROW_DETAIL_CLAUSE);
     }
+    if include_databases {
+        push_union_separator(&mut builder, &mut needs_separator);
+        builder.push(DATABASE_DETAIL_CLAUSE);
+    }
+    if include_forms {
+        push_union_separator(&mut builder, &mut needs_separator);
+        builder.push(FORM_DETAIL_CLAUSE);
+    }
     if !needs_separator {
         builder.push(
             r#"SELECT
@@ -2687,7 +2754,8 @@ fn build_query_from<'a>(
                 NULL::boolean as "is_completed",
                 NULL::timestamptz as "deleted_at",
                 NULL::jsonb as "calendar_event",
-                NULL::jsonb as "database_row"
+                NULL::jsonb as "database_row",
+                NULL::jsonb as "drive_fields"
             WHERE false"#,
         );
     }
@@ -2783,6 +2851,51 @@ struct DatabaseRowRow {
     database_row: sqlx::types::Json<DatabaseRowPlacement>,
 }
 
+#[derive(Debug, FromRow)]
+struct DatabaseEntityRow {
+    appearance: Option<sqlx::types::Json<model_entity::EntityAppearance>>,
+    id: String,
+    user_id: String,
+    name: String,
+    project_id: Option<String>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    deleted_at: Option<DateTime<Utc>>,
+    drive_fields: sqlx::types::Json<DatabaseDriveFields>,
+}
+
+/// The database facts no shared column carries, as the detail clauses build them.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DatabaseDriveFields {
+    is_hidden_in_drive: bool,
+}
+
+#[derive(Debug, FromRow)]
+struct FormRow {
+    appearance: Option<sqlx::types::Json<model_entity::EntityAppearance>>,
+    id: String,
+    user_id: String,
+    name: String,
+    project_id: Option<String>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    deleted_at: Option<DateTime<Utc>>,
+    drive_fields: sqlx::types::Json<FormDriveFields>,
+}
+
+/// The form facts no shared column carries, as the detail clauses build them.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FormDriveFields {
+    description: String,
+    database_id: Uuid,
+    table_id: Uuid,
+    status: models_soup::form::FormStatus,
+    audience: models_soup::form::Audience,
+    is_hidden_in_drive: bool,
+}
+
 /// Where a row sits, as the detail clauses build it.
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -2800,6 +2913,8 @@ enum SoupRow {
     Project(ProjectRow),
     Initiative(InitiativeRow),
     DatabaseRow(DatabaseRowRow),
+    Database(DatabaseEntityRow),
+    Form(FormRow),
     CalendarEvent(SoupCalendarEvent<()>),
 }
 
@@ -2812,6 +2927,8 @@ impl<'a> FromRow<'a, PgRow> for SoupRow {
             "project" => Ok(SoupRow::Project(ProjectRow::from_row(row)?)),
             "initiative" => Ok(SoupRow::Initiative(InitiativeRow::from_row(row)?)),
             "database_row" => Ok(SoupRow::DatabaseRow(DatabaseRowRow::from_row(row)?)),
+            "database" => Ok(SoupRow::Database(DatabaseEntityRow::from_row(row)?)),
+            "form" => Ok(SoupRow::Form(FormRow::from_row(row)?)),
             "calendar_event" => {
                 let value: serde_json::Value = row.try_get("calendar_event")?;
                 let event = serde_json::from_value(value)
@@ -2837,6 +2954,8 @@ impl SoupRow {
             | Self::Project(_)
             | Self::Initiative(_)
             | Self::DatabaseRow(_)
+            | Self::Database(_)
+            | Self::Form(_)
             | Self::CalendarEvent(_) => None,
         }
     }
@@ -2975,6 +3094,38 @@ impl SoupRow {
                     created_by: placement.created_by,
                     created_at: row.created_at,
                     updated_at: row.updated_at,
+                    extra: (),
+                })
+            }
+            SoupRow::Database(row) => SoupItem::Database(SoupDatabase {
+                id: row.id.parse().map_err(type_err)?,
+                name: row.name,
+                appearance: row.appearance.map(|value| value.0),
+                owner_id: Owner::from_principal_str(&row.user_id).map_err(type_err)?,
+                project_id: parse_folder_id(row.project_id)?,
+                is_hidden_in_drive: row.drive_fields.0.is_hidden_in_drive,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                trashed_at: row.deleted_at,
+                extra: (),
+            }),
+            SoupRow::Form(row) => {
+                let fields = row.drive_fields.0;
+                SoupItem::Form(SoupForm {
+                    id: row.id.parse().map_err(type_err)?,
+                    name: row.name,
+                    description: fields.description,
+                    appearance: row.appearance.map(|value| value.0),
+                    owner_id: Owner::from_principal_str(&row.user_id).map_err(type_err)?,
+                    database_id: fields.database_id,
+                    table_id: fields.table_id,
+                    status: fields.status,
+                    audience: fields.audience,
+                    is_hidden_in_drive: fields.is_hidden_in_drive,
+                    project_id: parse_folder_id(row.project_id)?,
+                    created_at: row.created_at,
+                    updated_at: row.updated_at,
+                    trashed_at: row.deleted_at,
                     extra: (),
                 })
             }
@@ -3344,6 +3495,8 @@ fn build_grouped_query<'a>(
         projects: include_projects,
         initiatives: include_initiatives,
         database_rows: include_database_rows,
+        databases: include_databases,
+        forms: include_forms,
     } = DynamicArms::new(filter_ast);
     // Gated like the other three legs. Beyond skipping a union branch that can
     // never match, this keeps the NIL-id exclusion every Soup query now sends
@@ -3462,6 +3615,26 @@ fn build_grouped_query<'a>(
         ));
     }
 
+    if include_databases {
+        push_union_separator(&mut builder, &mut needs_separator);
+        let filter = filter_ast.database_filter.as_deref();
+        builder.push(database_top_clause(
+            sort_method,
+            true,
+            false,
+            name_sort,
+            filter,
+        ));
+        builder.push(build_database_filter(filter));
+    }
+
+    if include_forms {
+        push_union_separator(&mut builder, &mut needs_separator);
+        let filter = filter_ast.form_filter.as_deref();
+        builder.push(form_top_clause(sort_method, true, false, name_sort, filter));
+        builder.push(build_form_filter(filter));
+    }
+
     // Fallback when all entity types are filtered out
     if !needs_separator {
         builder.push(
@@ -3550,6 +3723,19 @@ fn build_grouped_query<'a>(
         builder.push(
             GROUPED_DATABASE_ROW_DETAIL_CLAUSE
                 .replace("GroupedItems gi", &format!("{} gi", source_table)),
+        );
+    }
+    if include_databases {
+        push_union_separator(&mut builder, &mut combined_needs_separator);
+        builder.push(
+            GROUPED_DATABASE_DETAIL_CLAUSE
+                .replace("GroupedItems gi", &format!("{} gi", source_table)),
+        );
+    }
+    if include_forms {
+        push_union_separator(&mut builder, &mut combined_needs_separator);
+        builder.push(
+            GROUPED_FORM_DETAIL_CLAUSE.replace("GroupedItems gi", &format!("{} gi", source_table)),
         );
     }
     if !combined_needs_separator {
