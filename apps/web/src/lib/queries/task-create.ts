@@ -197,8 +197,9 @@ export function optimisticTaskRecord(
 
 /**
  * Link the task into the group it falls in on every mounted grouped list.
- * A list sorted by time drops it again when its filters do not match; one
- * sorted otherwise shows it until the read after commit.
+ * The cache cannot evaluate a list's filters for a record without server
+ * projection facts, so each list shows it there until its read after commit
+ * (`projectLocalGroupedSoup` for lists sorted by time).
  */
 export function groupedTaskLinks(
   record: SoupItemFieldsFragment,

@@ -6,7 +6,11 @@ import type {
   SoupItemFieldsFragment,
 } from '../../../service-clients/service-storage/graphql/generated/graphql';
 import { propertyDateGroupKey } from '../grouped/date-ranges';
-import { reconcileGroupedSoup } from '../grouped/reconciliation';
+import {
+  type GroupedSoupMembership,
+  type ReconciledSoupBin,
+  reconcileGroupedSoup,
+} from '../grouped/reconciliation';
 import type { LiveQuerySnapshot } from './create-predicate-query';
 import { soupItemKey } from './reconciliation';
 
@@ -156,7 +160,12 @@ export function mergeGroupedSoupBins(
   }));
 }
 
-/** Apply the maintained filter result without treating bounded candidates as complete bins. */
+/**
+ * Apply the maintained filter result without treating bounded candidates as
+ * complete bins. A candidate outside the baseline is shown only when a write
+ * linked it into the list's cached pages (a create): that link proves it
+ * adds one row to its group's total.
+ */
 export function projectLocalGroupedSoup(
   baseline: readonly GroupedSoupBin[],
   currentItems: ReadonlyMap<string, SoupItemFieldsFragment>,
@@ -189,10 +198,37 @@ export function projectLocalGroupedSoup(
     snapshot.records.map((row) => [row.recordKey, row.record])
   );
   const surviving = new Set(snapshot.keys);
-  const evidence = snapshot.keys.flatMap((key) => {
+  // Rows a write linked into the cached pages (a create) that no server page
+  // lists yet. Each joins the groups its own facts name, adding one to each
+  // total. The cache cannot evaluate a record that has no server projection
+  // facts yet, so one it does not select stays first until the list reads
+  // again.
+  const linked: ReconciledSoupBin[] = [];
+  const linkedMembership = (
+    key: string,
+    item: SoupItemFieldsFragment
+  ): GroupedSoupMembership[] => {
+    const groupKeys = localSoupGroupKeys(item, input, now);
+    if (!groupKeys?.length) return [];
+    for (const groupKey of groupKeys)
+      linked.push({
+        key: groupKey,
+        totalCount: 0,
+        itemIds: [key],
+        nextCursor: null,
+      });
+    return [{ id: key, previousGroupKeys: [], groupKeys }];
+  };
+  const unselected = [...currentItems].flatMap(([key, item]) =>
+    original.has(key) || surviving.has(key) ? [] : linkedMembership(key, item)
+  );
+  const selectedEvidence = snapshot.keys.flatMap((key) => {
     const previous = original.get(key);
-    if (!previous) return [];
     const current = selected.get(key);
+    if (!previous) {
+      const item = currentItems.get(key);
+      return item ? linkedMembership(key, current ?? item) : [];
+    }
     return [
       {
         id: key,
@@ -203,6 +239,7 @@ export function projectLocalGroupedSoup(
       },
     ];
   });
+  const evidence = [...unselected, ...selectedEvidence];
   for (const [key, item] of original) {
     if (!surviving.has(key))
       evidence.push({
@@ -212,7 +249,13 @@ export function projectLocalGroupedSoup(
       });
   }
   const bins = reconcileGroupedSoup(
-    baseline.map((bin) => ({ ...bin, itemIds: bin.items.map(soupItemKey) })),
+    [
+      ...baseline.map((bin) => ({
+        ...bin,
+        itemIds: bin.items.map(soupItemKey),
+      })),
+      ...linked,
+    ],
     evidence
   );
   return bins.map((bin) => ({

@@ -371,6 +371,58 @@ describe('local grouped Soup projection', () => {
     ).toEqual([]);
   });
 
+  it('shows a candidate a write linked into the cached pages, counted once', () => {
+    const a = groupedDocument('a');
+    const created = groupedDocument('created');
+    const baseline = [
+      {
+        key: 'todo',
+        label: null,
+        items: [a],
+        displayOrder: null,
+        totalCount: 5,
+        nextCursor: 'more',
+      },
+    ];
+    const result = projectLocalGroupedSoup(
+      baseline,
+      new Map([[soupItemKey(created), created]]),
+      snapshot([created, a]),
+      input,
+      now
+    );
+    expect(result).toEqual([
+      {
+        key: 'todo',
+        items: [created, a],
+        displayOrder: null,
+        label: null,
+        totalCount: 6,
+        nextCursor: 'more',
+      },
+    ]);
+    // Without server projection facts the cache does not select it yet.
+    expect(
+      projectLocalGroupedSoup(
+        baseline,
+        new Map([[soupItemKey(created), created]]),
+        snapshot([a]),
+        input,
+        now
+      )[0]
+    ).toMatchObject({ items: [created, a], totalCount: 6 });
+    // A candidate no write linked stays out.
+    expect(
+      projectLocalGroupedSoup(
+        baseline,
+        new Map(),
+        snapshot([created, a]),
+        input,
+        now
+      )[0]
+    ).toMatchObject({ items: [a], totalCount: 5 });
+  });
+
   it('moves date buckets at midnight using the actual previous bin, not a recomputed old bucket', () => {
     const row = { ...groupedDocument('a'), updatedAt: '2026-10-09T23:30:00Z' };
     expect(
