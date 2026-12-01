@@ -397,10 +397,18 @@ and restores every computer from that snapshot. Contract with the host:
   `/run/macro/desktop-deferred` on an agent's computer before lingering,
   macro's `macro-display`, `macro-openbox` and `macro-chromium` skip their
   start while it exists (`ConditionPathExists=!`), and `macro-desktop`
-  removes it and starts them in macro's manager. Until then a screen viewer
-  retries, the agent uses neither (its browser, computer use and calls come
-  from its wakes) and macro's sessions' browser calls wait for 9222
-  (`cdp-wait.mjs`, 10 s). A person's computer starts both as before.
+  removes it and starts them in macro's manager. A cold boot finds lingering
+  already on the root disk, so `macro-desktop-defer` (before logind) writes
+  the marker from the role `macro-restore` keeps in
+  `/var/lib/macro-restore/role`. The agent's wakes can start before its
+  healthy boot: its browser, captcha solving, clipboard and call sharing
+  wait up to 45 s for DevTools, `:1` or PulseAudio
+  (`packages/starter-agent/behavior/context/desktop-ready.ts`), and
+  `computer-use-linux` starts through a wrapper that waits up to 45 s for
+  `:1` and the agent's bus. A screen viewer retries for about 25 s. macro's
+  sessions' browser calls wait only 10 s for 9222 (`cdp-wait.mjs`), so one
+  made in the first 30 s on an agent's computer can fail. A person's
+  computer starts both as before.
 
 ## Running the Docker image
 

@@ -313,10 +313,11 @@ in
     # online. The runtime writes last-good once its boot is healthy, as it
     # reports online; if it hasn't 30 s after the agent's target started
     # (it can't start, or is slow), the desktops start anyway, so its screen
-    # comes up. Nothing on them is used before: the agent's browser,
-    # computer use, calls and secrets are used from its wakes; macro's
-    # sessions' browser calls wait for 9222 (cdp-wait.mjs); a screen viewer
-    # opened earlier retries until :1 answers.
+    # comes up. The agent's wakes can start before its healthy boot: its
+    # browser, captcha solving, clipboard and call sharing wait up to 45 s
+    # for their sockets (the starter's desktop-ready.ts), as does
+    # computer-use-linux (_agent.nix). macro's sessions' browser calls wait
+    # only 10 s for 9222 (cdp-wait.mjs); a screen viewer retries for ~25 s.
     systemd.targets.macro-agent-desktop = {
       wantedBy = lib.mkForce [ ];
       wants = [ "macro-desktop.service" ];
@@ -350,6 +351,30 @@ in
     systemd.user.services = lib.genAttrs (map (lib.removeSuffix ".service") macroDesktopUnits) (_: {
       unitConfig.ConditionPathExists = "!${desktopDeferred}";
     });
+    # A cold boot of an agent's computer finds lingering already enabled on
+    # the root disk, so logind starts macro's session at boot, before
+    # macro-restore has the role: mark the desktop deferred first, from the
+    # role macro-restore kept for this computer.
+    systemd.services.macro-desktop-defer = {
+      description = "Defer macro's desktop on an agent teammate's computer";
+      wantedBy = [ "sysinit.target" ];
+      before = [
+        "sysinit.target"
+        "systemd-logind.service"
+      ];
+      after = [ "local-fs.target" ];
+      unitConfig.DefaultDependencies = false;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        if [ -e /var/lib/macro-restore/role ] && [ "$(< /var/lib/macro-restore/role)" = agent ]; then
+          mkdir -p /run/macro
+          : > ${desktopDeferred}
+        fi
+      '';
+    };
     systemd.services.macro-desktop = {
       description = "Start macro's desktop on an agent teammate's computer";
       requires = [ "macro-home-setup.service" ];

@@ -263,8 +263,8 @@ pkgs.testers.runNixOSTest {
         machine.succeed("test ! -e /var/lib/macrod/agent.env.new")
 
     with subtest("a cold boot of a restored computer mounts its /home at boot"):
-        # As a computer restored from the golden snapshot, which never lingered.
-        machine.succeed("loginctl disable-linger macro")
+        # Lingering stays enabled on the root disk, so logind starts macro's
+        # session at boot, before macro-restore has the role.
         machine.shutdown()
         machine.start()
         machine.wait_for_unit("macro-home.target")
@@ -285,7 +285,9 @@ pkgs.testers.runNixOSTest {
             return int(machine.succeed(f"systemctl show {unit} --property=ActiveEnterTimestampMonotonic --value"))
         waited = started_us("macro-agent-display.service") - started_us("macro-agent-desktop.timer")
         assert waited >= 29_000_000, waited
-        # macro's lingering session skipped its desktop until then.
+        # macro's lingering session skipped its desktop until then: the
+        # marker was there before logind.
+        machine.succeed("systemctl show macro-desktop-defer.service --property=Result --value | grep -x success")
         machine.succeed("journalctl -b | grep -F 'ConditionPathExists=!/run/macro/desktop-deferred'")
   '';
 }
