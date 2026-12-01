@@ -205,6 +205,7 @@ describe('createDatabaseSqlQuery', () => {
                   soup: {
                     items: policy === 'cache-only' ? [acme] : [globex],
                     nextCursor: null,
+                    stamps: [],
                   },
                 },
               } satisfies SoupQuery,
@@ -240,7 +241,7 @@ describe('createDatabaseSqlQuery', () => {
                       data: {
                         user: {
                           id: 'macro|viewer@databases.test',
-                          soup: { items: [acme], nextCursor: null },
+                          soup: { items: [acme], nextCursor: null, stamps: [] },
                         },
                       },
                     }
@@ -292,7 +293,7 @@ describe('createDatabaseSqlQuery', () => {
             data: {
               user: {
                 id: 'macro|viewer@databases.test',
-                soup: { items: [globex], nextCursor: null },
+                soup: { items: [globex], nextCursor: null, stamps: [] },
               },
             },
             stale: false,
@@ -321,7 +322,7 @@ describe('createDatabaseSqlQuery', () => {
               data: {
                 user: {
                   id: 'macro|viewer@databases.test',
-                  soup: { items: [acme], nextCursor: null },
+                  soup: { items: [acme], nextCursor: null, stamps: [] },
                 },
               },
             }),
@@ -366,7 +367,7 @@ describe('createDatabaseSqlQuery', () => {
                 data: {
                   user: {
                     id: 'macro|viewer@databases.test',
-                    soup: { items: [item], nextCursor: null },
+                    soup: { items: [item], nextCursor: null, stamps: [] },
                   },
                 },
               })
@@ -418,7 +419,7 @@ describe('createDatabaseSqlQuery', () => {
             data: {
               user: {
                 id: 'macro|viewer@databases.test',
-                soup: { items: [globex], nextCursor: null },
+                soup: { items: [globex], nextCursor: null, stamps: [] },
               },
             },
             stale: false,
@@ -473,7 +474,7 @@ describe('createDatabaseSqlQuery', () => {
             user: {
               id: 'macro|viewer@databases.test',
               emailLinks: [],
-              soup: { items: [acme], nextCursor: null },
+              soup: { items: [acme], nextCursor: null, stamps: [] },
             },
           };
           return fromValue({ operation, data, stale: false, hasNext: false });
@@ -504,7 +505,7 @@ describe('createDatabaseSqlQuery', () => {
         data: {
           user: {
             id: 'macro|viewer@databases.test',
-            soup: { items: [acme], nextCursor: null },
+            soup: { items: [acme], nextCursor: null, stamps: [] },
           },
         },
       }),
@@ -651,7 +652,7 @@ describe('createDatabaseSqlQuery', () => {
             user: {
               id: 'macro|viewer@databases.test',
               emailLinks: [],
-              soup: { items: [acme], nextCursor: null },
+              soup: { items: [acme], nextCursor: null, stamps: [] },
             },
           };
           return fromValue({ operation, data, stale: false, hasNext: false });
@@ -715,7 +716,7 @@ describe('createDatabaseSqlQuery', () => {
               user: {
                 id: 'macro|viewer@databases.test',
                 emailLinks: [],
-                soup: { items, nextCursor: null },
+                soup: { items, nextCursor: null, stamps: [] },
               },
             };
             return { operation, data, stale: false, hasNext: false };
@@ -741,7 +742,7 @@ describe('createDatabaseSqlQuery', () => {
         data: {
           user: {
             id: 'macro|viewer@databases.test',
-            soup: { items: [acme], nextCursor: null },
+            soup: { items: [acme], nextCursor: null, stamps: [] },
           },
         },
       }),
@@ -811,7 +812,7 @@ describe('a refresh another run replaced', () => {
               user: {
                 id: 'macro|viewer@databases.test',
                 emailLinks: [],
-                soup: { items: [acme], nextCursor: null },
+                soup: { items: [acme], nextCursor: null, stamps: [] },
               },
             } satisfies SoupQuery,
             stale: false,

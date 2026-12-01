@@ -16,6 +16,9 @@ env_vars! {
     pub struct AuthenticationServiceSecretKey;
     pub struct EmailServiceCloudfrontDistributionUrl;
     pub struct EmailServiceCloudfrontSignerPublicKeyId;
+    /// deadsimple.email key for agent teammates' mailboxes. Local stacks get
+    /// the fake vendor's key.
+    pub struct DeadsimpleApiKey;
 }
 
 maybe_env_vars! {
@@ -171,6 +174,9 @@ pub struct Config {
 
     /// PostHog host (optional).
     pub posthog_host: PosthogHost,
+
+    /// deadsimple.email key (see [`DeadsimpleApiKey`]).
+    pub deadsimple_api_key: DeadsimpleApiKey,
 }
 
 impl Config {

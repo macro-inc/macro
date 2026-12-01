@@ -99,8 +99,11 @@ marks its whole row seen. Each unfolded notification has its own **Mark done** o
 shown again re-aims it. A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
-Projects open in their own view instead. Shift-click or the alternate key opens a new
-split. Hover a row and choose **Mark done**, or press `e`, to complete that row
+A project shows beside the list as well, at the discussion message its
+notification names, as Home previews one; when another split already shows the
+project, that split comes forward instead, as for any open item. Shift-click or the
+alternate key opens a new split, a project's at that message, or moves a split
+already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview moves to the next row. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
@@ -177,7 +180,8 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place, tapping a stack's caret unfolds it, a left swipe marks it
+full-screen in place (a company's or contact's Discussion row at its message, as the
+desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
@@ -204,7 +208,9 @@ read request completes. Home, Mail, Drive and Tasks share this behavior for
 Markdown/tasks, legacy AI chats, email, calendar events, agent sessions, CRM
 records and pull requests. Loaded call/project notifications use the same policy.
 Email clears both the mailbox unread state and reminder notifications, using the
-thread's owning inbox. A failed notification write restores its dot; failed REST
+thread's owning inbox; with **Mark as read when opened** off (Settings → Email →
+Behavior) it clears only the notifications, and the thread and its row stay
+unread. A failed notification write restores its dot; failed REST
 mailbox writes refresh the affected thread. Direct document/chat/PR/email links
 mark read when their content mounts, without an extra timer.
 
@@ -462,6 +468,22 @@ with **Message <name>** and, for owners and admins, **Connect Claude plan**, or
 "<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
 Team → Members (see Agent teammates in [settings.md](settings.md)).
 
+### Agent sessions
+
+An agent's finished turns and questions (`agent_session_settled`,
+`agent_session_waiting_for_input`) go to the session's owner and the people
+who prompted it, each on the session's agent row. A session started from a
+thread is hidden, and its rows show only for people who follow it: anyone who
+types a prompt into the session itself, and, from the moment it opens, the
+owner of a session a task assignment opened (an agent added to a task's
+Assignees, by a person or by an agent acting for them, or a task taking a
+Project's agents when it joins the Project; the owner is the person behind
+that change). A session started by mentioning an agent in a thread stays
+hidden until someone prompts it directly; its replies land in the thread.
+Verify by assigning an agent to a task: without prompting the session, it is
+in your Agents list, its turn end reaches your inbox under your notification
+settings, and the agent can ping you about it.
+
 ## Pings
 
 Agent code (ExecuteCode) and SDK scripts ping people: they put a notification
@@ -527,7 +549,8 @@ notification about it were pending, through the inbox's own filter and
 hydration. Anyone it would leave out is skipped with reason `not_listed`:
 access only through a link share or an attachment, a deleted entity, an
 unlisted or hidden session (a routine's runs, unless the routine lists them,
-or followed), mail that is not the recipient's own Signal inbox mail (so only
+or a thread session the recipient does not follow; see
+[Agent sessions](#agent-sessions)), mail that is not the recipient's own Signal inbox mail (so only
 the thread's owner gets pings about it), and a calendar event they neither own
 nor see through a linked inbox. Snippets pass: the inbox lists them, though
 Home does not.

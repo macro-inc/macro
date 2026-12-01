@@ -1,0 +1,634 @@
+/**
+ * The real session: one Playwright connection to the agent's Chromium, kept
+ * for as long as the agent's process runs (reconnected if it drops), so the
+ * refs of a snapshot stay good from one step to the next. It follows the
+ * current tab (a tab the page opens becomes current), keeps what happened
+ * (tabs, downloads, dialogs) until the next step reports it, holds a dialog
+ * until it is answered, and after each action waits for the page to settle
+ * and takes its snapshot. Only `context.ts` uses it.
+ */
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import {
+  type Browser,
+  type BrowserContext,
+  type Dialog,
+  type Locator,
+  type Page,
+  chromium as playwright,
+} from 'playwright-core';
+import {
+  mostSnapshot,
+  mostText,
+  type Places,
+  type Seen,
+  type Step,
+  type TabInfo,
+  type Target,
+  wrapped,
+} from './browse.ts';
+import { readWithin, writeWithin } from './files.ts';
+
+/** How long an action waits for its element before it fails with the page as it is. */
+export const actionTimeoutMs = 5_000;
+const navigationTimeoutMs = 30_000;
+const loadedWithinMs = 10_000;
+/** How long the network must have been quiet for a page to count as settled, at most. */
+const quietWithinMs = 2_500;
+const snapshotWithinMs = 10_000;
+/** How long after an action settles a tab it opened may still appear. */
+const popupGraceMs = 300;
+/** How long a page with no dialog takes to answer a probe, at most. */
+const dialogProbeMs = 500;
+
+type Live = {
+  readonly browser: Browser;
+  readonly context: BrowserContext;
+  page: Page;
+  readonly events: string[];
+  dialog: Dialog | undefined;
+  /** The tab the open dialog is on. */
+  dialogPage: Page | undefined;
+  /** Resolves the wait of a step that a dialog interrupts. */
+  dialogShown: (() => void) | undefined;
+  snapshots: number;
+};
+
+export type SessionPorts = {
+  /** The browser's DevTools endpoint. */
+  readonly endpoint: string;
+  /** Where downloads are saved. */
+  readonly downloads: string;
+  /** Where a snapshot too long to return whole is written. */
+  readonly snapshots: string;
+  readonly join: (...parts: readonly string[]) => string;
+  /** Where a screenshot and an upload may really be, for a sandboxed script; anywhere when absent. */
+  readonly places?: Places;
+};
+
+/** An error for a browser that never answered: the step didn't reach it. */
+const unreachable = (error: unknown): Error =>
+  Object.assign(
+    new Error(
+      `your browser isn't answering: ${error instanceof Error ? error.message : String(error)}`
+    ),
+    { reached: false }
+  );
+
+const locate = (page: Page, target: Target): Locator => {
+  if ('ref' in target) return page.getByRef(target.ref);
+  if ('role' in target)
+    return page.getByRole(target.role, {
+      ...(target.name === undefined ? {} : { name: target.name }),
+      ...(target.exact === undefined ? {} : { exact: target.exact }),
+    });
+  if ('text' in target)
+    return page.getByText(target.text, { exact: target.exact ?? false });
+  if ('label' in target) return page.getByLabel(target.label);
+  if ('placeholder' in target) return page.getByPlaceholder(target.placeholder);
+  return page.locator(target.selector);
+};
+
+const control = 2;
+
+/** Opens the session; nothing connects until the first step. */
+export const browserSession = ({
+  endpoint,
+  downloads,
+  snapshots,
+  join,
+  places,
+}: SessionPorts) => {
+  let live: Promise<Live> | undefined;
+
+  const watch = (session: Live, page: Page) => {
+    page.on('dialog', (dialog) => {
+      session.dialog = dialog;
+      session.dialogPage = page;
+      session.events.push(`a ${dialog.type()} dialog opened`);
+      session.dialogShown?.();
+    });
+    // Answered elsewhere (the owner, a script's own connection): only that dialog.
+    page.on('dialogclosed', (dialog) => {
+      if (session.dialog !== dialog) return;
+      session.dialog = undefined;
+      session.dialogPage = undefined;
+    });
+    page.on('close', () => {
+      session.events.push(`a tab closed: ${page.url()}`);
+      if (session.dialogPage === page) {
+        session.dialog = undefined;
+        session.dialogPage = undefined;
+      }
+      if (session.page !== page) return;
+      const last = session.context.pages().at(-1);
+      if (last !== undefined) session.page = last;
+    });
+  };
+
+  const connect = async (): Promise<Live> => {
+    const browser = await playwright
+      .connectOverCDP(endpoint)
+      .catch((error: unknown) => {
+        throw unreachable(error);
+      });
+    try {
+      return await prepare(browser);
+    } catch (error) {
+      // A connection nobody listens on would dismiss every dialog the page shows.
+      await browser.close().catch(() => undefined);
+      throw error;
+    }
+  };
+
+  const prepare = async (browser: Browser): Promise<Live> => {
+    const [context] = browser.contexts();
+    if (context === undefined) throw unreachable('the browser has no window');
+    const page = context.pages().at(-1) ?? (await context.newPage());
+    const session: Live = {
+      browser,
+      context,
+      page,
+      events: [],
+      dialog: undefined,
+      dialogPage: undefined,
+      dialogShown: undefined,
+      snapshots: 0,
+    };
+    for (const each of context.pages()) watch(session, each);
+    context.on('page', (opened) => {
+      watch(session, opened);
+      session.page = opened;
+      session.events.push(
+        `a new tab opened and is now current: ${opened.url() || 'loading'}`
+      );
+    });
+    // Playwright doesn't take over downloads in a browser it attached to, so
+    // the browser saves them itself, here, and says when each is done.
+    await mkdir(downloads, { recursive: true });
+    const cdp = await browser.newBrowserCDPSession();
+    const names = new Map<string, string>();
+    cdp.on('Browser.downloadWillBegin', ({ guid, suggestedFilename }) => {
+      names.set(guid, suggestedFilename);
+    });
+    cdp.on('Browser.downloadProgress', async ({ guid, state }) => {
+      const name = names.get(guid);
+      if (name === undefined || state === 'inProgress') return;
+      names.delete(guid);
+      if (state !== 'completed') {
+        session.events.push(`a download was canceled: ${name}`);
+        return;
+      }
+      // Saved under its guid; named so two downloads of one file never collide.
+      const path = join(
+        downloads,
+        `${guid.slice(0, 8)}-${name.replace(/[/\\]/g, '_')}`
+      );
+      const moved = await rename(join(downloads, guid), path).then(
+        () => true,
+        () => false
+      );
+      session.events.push(
+        moved
+          ? `download saved: ${path}`
+          : `a download couldn't be saved: ${name}`
+      );
+    });
+    await cdp.send('Browser.setDownloadBehavior', {
+      behavior: 'allowAndName',
+      downloadPath: downloads,
+      eventsEnabled: true,
+    });
+    return session;
+  };
+
+  const session = (): Promise<Live> => {
+    if (live !== undefined) return live;
+    const connecting: Promise<Live> = connect().then(
+      (made) => {
+        made.browser.on('disconnected', () => {
+          // Only this connection's: a newer one may have replaced it.
+          if (live === connecting) live = undefined;
+        });
+        if (!made.browser.isConnected() && live === connecting)
+          live = undefined;
+        return made;
+      },
+      (error: unknown) => {
+        if (live === connecting) live = undefined;
+        throw error;
+      }
+    );
+    live = connecting;
+    return connecting;
+  };
+
+  /** The current tab, or another if it closed, or a new one if none is left. */
+  const current = async (live: Live): Promise<void> => {
+    if (!live.page.isClosed()) return;
+    live.page =
+      live.context.pages().find((page) => !page.isClosed()) ??
+      (await live.context.newPage());
+  };
+
+  /**
+   * Whether the dialog the session holds is still open: another connection
+   * (the owner's, a script's own) may have answered it. A page with a dialog
+   * open runs no script, so one that answers has none.
+   */
+  const stillOpen = async (live: Live): Promise<boolean> => {
+    const page = live.dialogPage;
+    if (live.dialog === undefined || page === undefined) return false;
+    const answers = await Promise.race([
+      page.evaluate('1').then(
+        () => true,
+        () => false
+      ),
+      Bun.sleep(dialogProbeMs).then(() => false),
+    ]);
+    if (!answers) return true;
+    live.dialog = undefined;
+    live.dialogPage = undefined;
+    return false;
+  };
+
+  /** Waits for the page to settle after an action: its load, then a short quiet network. */
+  const settle = async (page: Page) => {
+    await page
+      .waitForLoadState('domcontentloaded', { timeout: loadedWithinMs })
+      .catch(() => undefined);
+    await page
+      .waitForLoadState('networkidle', { timeout: quietWithinMs })
+      .catch(() => undefined);
+  };
+
+  /** Resolves when a dialog opens, and stops listening when `done` is called. */
+  const dialogOpens = (live: Live) => {
+    const shown = new Promise<'dialog'>((resolve) => {
+      live.dialogShown = () => resolve('dialog');
+    });
+    const done = () => {
+      live.dialogShown = undefined;
+    };
+    return { shown, done };
+  };
+
+  const seen = async (
+    live: Live,
+    more: Partial<Seen> = {},
+    {
+      snapshot = true,
+      from = live.page,
+    }: {
+      readonly snapshot?: boolean;
+      /** The tab the result describes: the one its data came from. */
+      readonly from?: Page;
+    } = {}
+  ): Promise<Seen> => {
+    const page = from;
+    const title = await page.title().catch(() => '');
+    const dialog =
+      live.dialog === undefined
+        ? undefined
+        : {
+            type: live.dialog.type(),
+            message: live.dialog.message(),
+            defaultValue: live.dialog.defaultValue(),
+          };
+    const base = { url: page.url(), title, ...more };
+    const events = () => ({ events: live.events.splice(0) });
+    if (dialog !== undefined) return { ...base, ...events(), dialog };
+    if (!snapshot) return { ...base, ...events() };
+    // A dialog that opens while the snapshot is taken would hang it.
+    const opens = dialogOpens(live);
+    const full = await Promise.race([
+      page.ariaSnapshot({ mode: 'ai', timeout: snapshotWithinMs }),
+      opens.shown,
+    ]).finally(opens.done);
+    if (full === 'dialog')
+      return seen(live, more, { snapshot: false, from: page });
+    live.snapshots++;
+    if (full.length <= mostSnapshot)
+      return { ...base, ...events(), snapshot: full };
+    await mkdir(snapshots, { recursive: true });
+    const path = join(snapshots, `${Date.now()}-${live.snapshots}.yaml`);
+    await writeFile(path, full);
+    return {
+      ...base,
+      ...events(),
+      snapshot: `${full.slice(0, mostSnapshot)}\n… (cut at ${mostSnapshot} of ${full.length} characters: the whole snapshot is in fullSnapshot)`,
+      fullSnapshot: path,
+    };
+  };
+
+  /**
+   * Does an action on the current tab, stopping early if it raised a dialog,
+   * then waits for the page and returns what it saw. A failed action's error
+   * carries the page as it is now, so the next step can use fresh refs.
+   */
+  const act = async (
+    live: Live,
+    run: (page: Page) => Promise<unknown>
+  ): Promise<Seen> => {
+    await refuseWhileDialog(live);
+    const opens = dialogOpens(live);
+    // A tab the action opens becomes current: wait for it rather than the old one.
+    const opened = live.context
+      .waitForEvent('page', { timeout: loadedWithinMs })
+      .catch(() => undefined);
+    try {
+      await Promise.race([run(live.page), opens.shown]);
+    } catch (error) {
+      opens.done();
+      throw await failed(live, error);
+    }
+    opens.done();
+    if (live.dialog === undefined) {
+      const before = live.page;
+      await Promise.race([settle(before), opened]);
+      // A tab opens a moment after the click that opened it, often after the old page settled.
+      if (live.page === before)
+        await Promise.race([opened, Bun.sleep(popupGraceMs)]);
+      if (live.page !== before) await settle(live.page);
+    }
+    return seen(live);
+  };
+
+  /** A failed step's error, carrying the page as it is now so the next step can use fresh refs. */
+  const failed = async (live: Live, error: unknown): Promise<Error> => {
+    const now = await seen(live).catch(() => undefined);
+    const why =
+      error instanceof Error
+        ? (error.message.split('\n')[0] ?? '')
+        : String(error);
+    return new Error(
+      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(now))}`}`
+    );
+  };
+
+  const refuseWhileDialog = async (live: Live) => {
+    if (await stillOpen(live))
+      throw new Error(
+        'a dialog is open: answer it (answerDialog) before anything else'
+      );
+  };
+
+  const tabs = async (live: Live): Promise<readonly TabInfo[]> =>
+    Promise.all(
+      live.context.pages().map(async (page, index) => ({
+        index,
+        url: page.url(),
+        title: await page.title().catch(() => ''),
+        current: page === live.page,
+      }))
+    );
+
+  const paste = async (page: Page, locator: Locator) => {
+    await locator.focus({ timeout: actionTimeoutMs });
+    const cdp = await page.context().newCDPSession(page);
+    const key = { key: 'v', code: 'KeyV', modifiers: control };
+    try {
+      await cdp.send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        ...key,
+        commands: ['paste'],
+      });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    } finally {
+      await cdp.detach().catch(() => undefined);
+    }
+  };
+
+  const upload = async (
+    page: Page,
+    locator: Locator,
+    paths: readonly string[]
+  ) => {
+    const isInput =
+      (await locator.getAttribute('type', { timeout: actionTimeoutMs })) ===
+      'file';
+    // For a sandboxed script, read here, where each file really is.
+    const files =
+      places === undefined
+        ? [...paths]
+        : await Promise.all(
+            paths.map((path) => readWithin(path, places.reads))
+          );
+    if (isInput) return locator.setInputFiles(files);
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser', { timeout: actionTimeoutMs }),
+      locator.click({ timeout: actionTimeoutMs }),
+    ]);
+    await chooser.setFiles(files);
+  };
+
+  const answer = async (
+    live: Live,
+    accept: boolean,
+    text?: string
+  ): Promise<Seen> => {
+    const dialog = live.dialog;
+    if (dialog === undefined) throw new Error('no dialog is open');
+    live.dialog = undefined;
+    const opens = dialogOpens(live);
+    // Someone else may have answered it already (a script's own Playwright, the owner).
+    await (accept ? dialog.accept(text) : dialog.dismiss()).catch(
+      () => undefined
+    );
+    // One dialog can follow another: a confirm, then a prompt.
+    await Promise.race([settle(live.page), opens.shown]).finally(opens.done);
+    return seen(live);
+  };
+
+  const targetOf = async (page: Page): Promise<string> => {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const { targetInfo } = await cdp.send('Target.getTargetInfo');
+      return targetInfo.targetId;
+    } finally {
+      await cdp.detach().catch(() => undefined);
+    }
+  };
+
+  const run = async (live: Live, action: Step): Promise<Seen> => {
+    switch (action.kind) {
+      case 'open':
+        return act(live, (page) =>
+          page.goto(action.url, { timeout: navigationTimeoutMs })
+        );
+      case 'snapshot':
+        return seen(live);
+      case 'click':
+        return act(live, (page) =>
+          action.double === true
+            ? locate(page, action.target).dblclick({ timeout: actionTimeoutMs })
+            : locate(page, action.target).click({ timeout: actionTimeoutMs })
+        );
+      case 'fill':
+        return act(live, (page) =>
+          locate(page, action.target).fill(action.text, {
+            timeout: actionTimeoutMs,
+          })
+        );
+      case 'type':
+        // Like fill, it replaces what the field held.
+        return act(live, async (page) => {
+          const field = locate(page, action.target);
+          // Select what it holds and delete it: unlike fill, this works on any focusable widget.
+          await field.press('ControlOrMeta+a', { timeout: actionTimeoutMs });
+          await field.press('Delete', { timeout: actionTimeoutMs });
+          await field.pressSequentially(action.text, {
+            delay: 30,
+            timeout: actionTimeoutMs,
+          });
+        });
+      case 'paste':
+        return act(live, (page) => paste(page, locate(page, action.target)));
+      case 'select':
+        return act(live, (page) =>
+          locate(page, action.target).selectOption([...action.values], {
+            timeout: actionTimeoutMs,
+          })
+        );
+      case 'check':
+        return act(live, (page) =>
+          locate(page, action.target).setChecked(action.checked, {
+            timeout: actionTimeoutMs,
+          })
+        );
+      case 'hover':
+        return act(live, (page) =>
+          locate(page, action.target).hover({ timeout: actionTimeoutMs })
+        );
+      case 'press': {
+        const { key, target } = action;
+        return act(live, (page) =>
+          target === undefined
+            ? page.keyboard.press(key)
+            : locate(page, target).press(key, { timeout: actionTimeoutMs })
+        );
+      }
+      case 'upload':
+        return act(live, (page) =>
+          upload(page, locate(page, action.target), action.paths)
+        );
+      case 'dialog':
+        return answer(live, action.accept, action.text);
+      case 'wait': {
+        const { text, ms } = action;
+        return act(live, (page) =>
+          text === undefined
+            ? page.waitForTimeout(ms ?? 1_000)
+            : page
+                .getByText(text)
+                .first()
+                .waitFor({ timeout: ms ?? 15_000 })
+        );
+      }
+      case 'back':
+        return act(live, (page) =>
+          page.goBack({ timeout: navigationTimeoutMs })
+        );
+      case 'tabs':
+        return seen(live, { tabs: await tabs(live) }, { snapshot: false });
+      case 'switchTab': {
+        const page = live.context.pages()[action.index];
+        if (page === undefined)
+          throw new Error(`there is no tab ${action.index}`);
+        live.page = page;
+        await page.bringToFront();
+        return seen(live);
+      }
+      case 'read': {
+        await refuseWhileDialog(live);
+        const page = live.page;
+        const text = await (action.target === undefined
+          ? page.innerText('body', { timeout: actionTimeoutMs })
+          : locate(page, action.target).innerText({
+              timeout: actionTimeoutMs,
+            })
+        ).catch(async (error: unknown) => {
+          throw await failed(live, error);
+        });
+        return seen(
+          live,
+          { text: text.slice(0, mostText) },
+          { snapshot: false, from: page }
+        );
+      }
+      case 'screenshot': {
+        await refuseWhileDialog(live);
+        const page = live.page;
+        const fullPage = action.fullPage ?? false;
+        if (places === undefined)
+          await page.screenshot({ path: action.path, fullPage });
+        else
+          await writeWithin(
+            action.path,
+            places.writes,
+            await page.screenshot({ fullPage })
+          );
+        return seen(
+          live,
+          { path: action.path },
+          { snapshot: false, from: page }
+        );
+      }
+      case 'fullscreen': {
+        await live.page.bringToFront();
+        const cdp = await live.context.newCDPSession(live.page);
+        try {
+          const { windowId } = await cdp.send('Browser.getWindowForTarget');
+          await cdp.send('Browser.setWindowBounds', {
+            windowId,
+            bounds: { windowState: 'fullscreen' },
+          });
+        } finally {
+          await cdp.detach().catch(() => undefined);
+        }
+        return seen(live, {}, { snapshot: false });
+      }
+      case 'page': {
+        const page = live.page;
+        return seen(
+          live,
+          { attach: { endpoint, targetId: await targetOf(page) } },
+          { snapshot: false, from: page }
+        );
+      }
+    }
+  };
+
+  // One step at a time: two scripts' steps on one tab would take each other's
+  // events, dialogs and current tab.
+  let queue: Promise<unknown> = Promise.resolve();
+  const one = async (
+    action: Step,
+    ready?: () => Promise<void>
+  ): Promise<Seen> => {
+    const live = await session();
+    await current(live);
+    // Its turn has come: who drives may have changed while it waited.
+    await ready?.();
+    return run(live, action);
+  };
+
+  return {
+    /** Does one step on the current tab, after any step already running. */
+    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> => {
+      const next = queue.then(
+        () => one(action, ready),
+        () => one(action, ready)
+      );
+      queue = next.catch(() => undefined);
+      return next;
+    },
+    /** Disconnects; the browser keeps running. */
+    close: async () => {
+      const current = live;
+      live = undefined;
+      if (current !== undefined) await (await current).browser.close();
+    },
+  };
+};
+
+export type BrowserSession = ReturnType<typeof browserSession>;

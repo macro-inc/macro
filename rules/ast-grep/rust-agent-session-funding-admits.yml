@@ -1,0 +1,30 @@
+id: rust-agent-session-funding-admits
+language: rust
+severity: error
+message: Admit agent session work through agent_api_keys::domain::SessionFunding, never by asking billing for AiFeature::AgentSession yourself.
+note: |-
+  Whether an agent session's work runs on the agent's own key or on the
+  owner's Macro allowance is decided once, by `SessionFunding`
+  (`crates/agent_api_keys/src/domain/funding.rs`): `admit` when the harness
+  opens a session or accepts a turn, `fund_turn` before the in-memory runtime
+  runs one. A second caller of `AiAdmissionService::admit` with a session
+  feature is a second answer, which is how opening a session refused agents
+  on their own key while their turns ran. The ignored files are gateways that
+  meter sandboxed runtimes' calls on Macro's keys, which never run on an
+  agent's key. The rule sees only a literal feature; inside the harness's
+  domain and `agent_inmem`, `rust-agent-session-runtimes-hold-no-admission`
+  refuses the admission service itself. Tests are exempt.
+ignores:
+  - crates/agent_api_keys/src/domain/funding.rs
+  - services/agent_harness_service/src/anthropic_gateway.rs
+  - services/agent_harness_service/src/anthropic_gateway/brain.rs
+  - services/agent_harness_service/src/speech_gateway/voices.rs
+  - '**/test.rs'
+  - '**/tests.rs'
+  - '**/test/**'
+  - '**/tests/**'
+rule:
+  pattern: $BILLING.admit($USER, $FEATURE)
+constraints:
+  FEATURE:
+    regex: AiFeature::(AgentSession|NonBillableAgentSession)$

@@ -82,6 +82,14 @@ vi.mock('@ui', () => ({
   ),
 }));
 
+vi.mock('@core/component/PreviewPendingPanel', () => ({
+  PreviewPendingPanel: (props: { documentId: string; onRetry: () => void }) => (
+    <button onClick={() => props.onRetry()}>
+      Preview of {props.documentId} isn’t ready
+    </button>
+  ),
+}));
+
 import { FileDetailLoadGate } from './FileDetail';
 
 let dispose: (() => void) | undefined;
@@ -575,6 +583,33 @@ it('shows a plain message for a failed load and retries it', async () => {
   [...container.querySelectorAll('button')]
     .find((button) => button.textContent === 'Try again')!
     .click();
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain('Document content: view')
+  );
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
+it('says a file still being prepared isn’t ready and loads it again on retry', async () => {
+  const load = vi
+    .fn<() => Promise<Loaded>>()
+    .mockRejectedValueOnce(
+      new ThrownResultError([
+        {
+          code: 'PREVIEW_PENDING',
+          message: 'The document is not ready to view',
+        },
+      ])
+    )
+    .mockResolvedValue({ userAccessLevel: 'view' });
+  const container = mount(load);
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain(
+      'Preview of private-document isn’t ready'
+    )
+  );
+  expect(container.textContent).not.toContain('couldn’t be displayed');
+
+  container.querySelector('button')!.click();
   await vi.waitFor(() =>
     expect(container.textContent).toContain('Document content: view')
   );

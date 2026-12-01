@@ -308,7 +308,14 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   admin-consent returns, which do not. A consent screen that ends without a
   code redirects a link flow to its `original_url` with `email_link_error`
   (`admin_consent_required`, `cancelled`, `failed`); only the `AADSTS` code
-  from `error_description` is logged, never the description.
+  from `error_description` is logged, never the description. A Gmail or
+  Outlook link that fails after the consent returns the same way
+  (`LinkFailure` in `src/api/oauth2.rs`): an attempt gone before or while the
+  callback ran is `expired`, Outlook's `MissingPermissions` is
+  `admin_consent_required`, `OwnershipConflict` is `identity_conflict`, and
+  anything else (a failed code exchange, a database error reading the attempt)
+  is `failed`. Only a link without a usable return URL, a state naming another
+  user's attempt (403), and GitHub keep the error body.
 - Gmail and Outlook connects share one cap on pending attempts:
   `PENDING_INBOX_LINK_CAP` (5 in 24 h, every provider's rows, refused ones
   not counted), checked by `macro_db_client::in_progress_user_link::begin_inbox_link`
@@ -385,6 +392,9 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   namespace purge before `clear_team` lists or purges ordinary entities. Recheck
   emptiness under the existing team lease and retain its guard in `ClearedTeam`
   through team deletion; drop it before DSS RPC if data appeared.
+- Account deletion and agent removal (team_agents) delete an agent's email
+  mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
+  fails and is retried if that fails; removal goes on and logs it.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
 - Account deletion queues contacts `user_deleted` just before deleting each

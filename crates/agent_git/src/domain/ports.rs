@@ -3,6 +3,7 @@
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use crate::domain::jobs::{DigestListing, IndexOutcome, IndexedJob};
 use crate::domain::models::{
     AgentGitError, AgentRepo, AuthorizedRepo, CreatedRepo, GitCredential, GitHold, GitRequest,
     GitResponse, RepoToken, RepoTokenHash,
@@ -67,6 +68,21 @@ pub trait RepoRepository: Send + Sync + 'static {
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The repo's indexed jobs: each job id with the digest blob it was read from.
+    fn indexed_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<(String, String)>, Self::Err>> + Send;
+
+    /// Write these jobs' rows, replacing any for the same job, and delete
+    /// the rows of `removed`, in one transaction.
+    fn replace_indexed_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        jobs: &[IndexedJob],
+        removed: &[String],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// Bare repos on disk.
@@ -100,6 +116,20 @@ pub trait RepoStore: Send + Sync + 'static {
         agent_user_id: &MacroUserIdStr<'_>,
         path: &str,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Err>> + Send;
+
+    /// The job digests on `main` (`state/jobs/*.json`) and the commit read;
+    /// `None` when there is no `main` yet.
+    fn job_digests(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<DigestListing>, Self::Err>> + Send;
+
+    /// A blob's contents, by its id.
+    fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> impl Future<Output = Result<Vec<u8>, Self::Err>> + Send;
 
     /// Commit `contents` to `path` on `main` as Macro, keeping every other
     /// file and any concurrent push. Unchanged contents commit nothing.
@@ -197,6 +227,13 @@ pub trait AgentGitService: Send + Sync + 'static {
         team_id: Uuid,
         voice: &VoiceConfig,
     ) -> impl Future<Output = Result<(), AgentGitError>> + Send;
+
+    /// Bring the repo's job index level with the digests on its `main`.
+    /// Run after each push; any pass heals what an earlier one missed.
+    fn index_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<IndexOutcome, AgentGitError>> + Send;
 
     /// Authorize the credential for the request's endpoint, enforce the
     /// limits, and serve it.

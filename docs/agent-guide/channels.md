@@ -91,6 +91,16 @@ root. Home, Chat, and the full-screen touch conversation normalize this URL in
 the shared channel search schema; an explicit message continues to target its
 reply within that thread.
 
+Back and Forward to a channel return to the message being read when the
+reader left it, at the same height on screen, not to the message the history
+entry was first opened at, and without highlighting it. When the messages
+loaded no longer include it, they load around it again; a channel left at its
+latest message comes back at latest. This holds for a channel opened as a
+split and for a conversation in the Chat view (and Home and Notifications
+previews). Check it on desktop: open a channel from a message mention in
+another pane, or a conversation in Chat, scroll to another message, open a
+link in it in place, then press Back and Forward.
+
 Bare URLs, common bare domains, and email addresses are clickable in opened
 messages, including agent/API messages and older messages. Explicit Markdown
 links still use their label. Inline code, code blocks, and escaped URLs stay
@@ -778,8 +788,9 @@ behind them share nothing. The bot never asks whether to share; it calls `ShareW
 share an existing item. Private and confidential calendar events stay unshared, and a
 calendar event can only be shared by someone who holds it on their own calendar.
 The bot's prompt carries the current date and time in the mentioning user's
-own time zone (their primary calendar's), so it resolves relative times ("tomorrow at 4",
-"EOD") without asking; when no calendar is connected the prompt falls back to UTC and the
+own time zone (the default time zone they set, else their primary
+calendar's; see `calendar_events`' `CalendarOccurrenceService::time_zone`), so it resolves relative times ("tomorrow at 4",
+"EOD") without asking; when neither names a zone the prompt falls back to UTC and the
 bot asks before scheduling a specific clock time. Within the rollout, `@Macro` — plus
 `@cursor` / `@codex` when available — opens
 an agent session; follow-up
@@ -988,11 +999,15 @@ thread past the chat's right edge.
 ## Find in a channel
 
 `Cmd+F` in a channel (its message list or composer) opens the find bar at the
-top right of the messages. Its field is the Search field's editor
+top right of the messages. **Find in channel** in the channel's menu opens it
+too: the title menu's `...` dropdown on desktop, the title sheet on touch
+(tap the name), and the channel block's file menu. From another tab it
+switches to Messages first (`useChannelFind`, `ChannelSurface`). On touch the
+menu is the only way in: touch attaches no hotkeys (`useHotKeyRoot`), even
+with a hardware keyboard. Its field is the Search field's editor
 (`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
-channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do beside
-`type:channel` in the Search view, so `from:me` and `from:<address>` are drawn
-as operators, and the only rows offered are `from:`, `me` and people, and
+channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do in the
+Search view, so `from:me` and `from:<address>` are drawn as operators, and the only rows offered are `from:`, `me` and people, and
 `From <person>` for a word of three letters or more that starts someone's
 name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
@@ -1004,8 +1019,9 @@ as its query, so only the words are highlighted; a sender alone (`from:me`,
 or a person picked from the rows) lists their messages in the channel, in the
 find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
 a thread's matches together). `OR` joins two people; two `from:` naming
-different people match nothing. A bare name
-(`from:tod`) is a word, as in the Search view. Any other operator
+different people match nothing. People are `me` or an address here: a
+name (`from:tod`), which the Search view resolves to the people it names,
+matches nothing in a channel yet. Any other operator
 (`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
 one channel can't apply it. Mail's operators stay words.
 
@@ -1477,9 +1493,41 @@ scrolls the sidebar, including while the pointer stays still. Resize drags
 compensate for that movement and retain pointer capture until release or cancellation.
 
 Section membership comes from the server's complete visible channel-ID lists.
-The sidebar shows available channel rows immediately. One shared by-ID query
-per batch supplies cached channel data and fetches only missing records using
-Soup's generic explicit-entity hydration. Channel batching and unread refreshes
+The sidebar shows available channel rows immediately, from the channel
+directory's records. Only the rows on screen in open sections (on a phone, the
+selected section tab), with a few beyond each end, are looked up by ID, at most
+200 at a time in at most 16 lookups: one shared by-ID query per batch of up to
+25 (a sparse list's neighbouring IDs sharing one) supplies cached channel data
+and fetches only missing records using Soup's generic explicit-entity
+hydration. When the cache has not answered after one second of visible time
+(an owner handoff, a slow start), the batch reads all of its records from the
+server instead. Those rows show, also through owner handoffs, until the cache
+answers; the cache's answer then replaces them whole, so the batch never shows
+a mix of the two. A channel that answer has no row for leaves the batch until
+the cache has read it from the server, and a row the server had newer shows the
+cache's copy until the cache hears of the change. A cache that fails or cannot
+be reached keeps the server's rows. A collapsed or scrolled-away section looks
+up nothing; its count
+comes from the 100 newest unread channels, so beyond 100 unread a count is a
+lower bound. Further unread pages load only while a section on screen lists
+every unread member (a collapsed section showing its unread rows, or a
+favorites or custom section filtered to Unread only); the pages read stay while
+a section on show lists them and are dropped once none does. While none is on
+screen, notifications refresh only the first page; once one is back on screen,
+each kept page that has missed updates for 30 s is read again, and a page that
+read did not reach before the section left is read on its next return. A newer
+unread channel pushes the last row of a page onto the next one; while a section
+is on screen, that next page is read again from where the page before it now
+ends, so the pushed row stays listed.
+Members no record holds are looked up 25 at a time as an open section's
+loading row comes on screen, ahead of the rows on screen, and after 100 that
+turn out unavailable the section shows **Load more** in place of further
+loading (the phone list too, under its rows or in place of its empty state);
+the members found stay listed while the section is open, until a lookup no
+longer returns them. Unread only sections look up no such members. With
+sidebar sections off, the original rail renders open favorites whole and looks
+them up within the same caps, and looks up the members of open labels only
+while a row of theirs is on screen in an open team section. Channel batching and unread refreshes
 stay in the channel query layer; the sidebar does not coordinate separate cache
 and network queries. Reading a channel notification retains already-resolved
 section members while their unread state refreshes. Only unresolved members show
@@ -1488,8 +1536,8 @@ Each expanded section appends skeleton rows while its remaining channels load,
 using the same row indentation and icon/text columns as loaded channels.
 A failed fetch keeps available rows and replaces that section's loading feedback
 with Retry. Loading sections must not briefly show an empty-state hint.
-Collapsing a section hides its loading feedback without changing membership or
-stopping shared channel hydration.
+Collapsing a section hides its loading feedback and stops looking up its
+members by ID, without changing membership.
 The header does not show a Loading sections/Retry strip during normal loading.
 Section reads use the shared bounded retry policy, retry on focus, and preserve
 cached sections during a refetch. A failed initial load retains a compact error
@@ -2185,6 +2233,8 @@ continue to show the other person's user picture.
 Opening the slash menu with `/` lists Normal Text, headings, and the other
 Markdown options before Query and Database. Typing `/query` filters to the Query
 action; `/database` creates a new database and inserts its editable card.
+Typing `/prompt` inserts a prompt block; sent messages show it as a card with
+an agent picker and **Run**. See [Prompt blocks](documents.md#prompt-blocks).
 
 When Databases is enabled, type `/query` in a channel message or thread reply and choose **Query** to insert a live question. Ask with Enter or the Ask button, then accept the answer before sending the message. Enter in the question box belongs to the question and must not send the channel draft. Recipients can read the live answer subject to their database access. Database @ mentions in message composers remain compact; **Expand** turns one into an editable database card.
 

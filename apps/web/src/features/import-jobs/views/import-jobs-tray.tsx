@@ -19,6 +19,8 @@ const SOURCE_NAMES: Record<WorkspaceSource, string> = {
   linear: 'Linear',
   jira: 'Jira',
   hubspot: 'HubSpot',
+  asana: 'Asana',
+  clickup: 'ClickUp',
 };
 
 /** The tray over the provided import sources, opening jobs through the host. */

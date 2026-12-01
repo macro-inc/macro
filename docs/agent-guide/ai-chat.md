@@ -580,6 +580,8 @@ the shimmer.
   behavior. Use j/k or the arrows to walk expanded sections in displayed order;
   collapsed sections contribute no rows. The existing phone Favorites card is unchanged.
   Desktop Agents sections do not support row drag-to-reorder.
+  Open pinned sections share at most 75% of the list height, with each capped
+  at 40% and scrolling internally, so Conversations keeps its header and rows.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
   ring, unread is blue, and failed is a red five-dot ×. Session titles keep normal
@@ -2679,10 +2681,9 @@ Cursor and paired external runtimes keep their own model rules.
 
 The gated dev catalog can add **Gemini 4 Neon** and **Gemini 4 Carbon** under
 Google for paid Macro users. Carbon becomes eligible on December 1, 2026 UTC.
-For a follow-up turn, keep the same model and use a conversation with complete
-replay history. Start a new conversation to use Neon or Carbon after a different
-model has replied or the conversation has been compacted. If a saved Neon or
-Carbon selection becomes unavailable, choose another model before sending.
+Any conversation can switch to Neon or Carbon, including one another model
+replied in or one that was compacted. If a saved Neon or Carbon selection
+becomes unavailable, choose another model before sending.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.

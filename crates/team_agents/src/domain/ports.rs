@@ -130,6 +130,16 @@ pub trait AgentApiKeys: Send + Sync + 'static {
     ) -> impl Future<Output = Result<AgentApiKey, TeamAgentError>> + Send;
 }
 
+/// The agent's own email mailbox, hosted by email_service.
+pub trait AgentMailboxes: Send + Sync + 'static {
+    /// Delete the agent's mailbox and its mail; an agent without one is
+    /// success, and so is a repeat.
+    fn release(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+}
+
 /// The agent's workspace repository.
 pub trait AgentRepos: Send + Sync + 'static {
     /// Create the repository from the seed, or keep an existing one, and

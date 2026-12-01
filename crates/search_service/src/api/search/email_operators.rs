@@ -1,7 +1,9 @@
 //! Operators typed into an email search, as Gmail and Superhuman read them:
-//! `subject:lunch`, `from:ana`, `in:sent`, `is:unread`, `has:attachment`,
-//! `label:travel`, `after:2017/06/01`, `newer_than:3d`, and a minus before
-//! any of them or a plain word to leave matching mail out.
+//! `subject:lunch`, `from:ana`, `in:sent`, `is:unread`, `has:attachment`
+//! (or `has:attachments`), `label:travel`, `after:2017/06/01`,
+//! `newer_than:3d`, and a minus before any of them or a plain word to leave
+//! matching mail out. `in:trash` and `in:spam` name folders the search index
+//! never holds, so they match nothing.
 //!
 //! The terms come from [`super::terms::split_search_terms`], so a quoted value
 //! (`subject:"team lunch"`) arrives as one term. A term that names no known
@@ -55,12 +57,17 @@ pub(in crate::api::search) struct EmailQuery {
     /// Whether a relative date (`newer_than:`, `older_than:`) was read
     /// against [`QueryClock::now`].
     pub reads_now: bool,
+    /// `from:me` (true) or `-from:me` (false): mail from one of the caller's
+    /// own inboxes, or from none of them, whichever address it came from.
+    pub from_me: Option<bool>,
     /// Two operators asked for opposite things, so no mail can match.
     pub contradiction: bool,
 }
 
 /// A view `in:` names. Each means what the Mail list of the same name shows,
-/// as the web app's `in:` filter maps it.
+/// as the web app's `in:` filter maps it. Trash and Spam are never in the
+/// search index (the indexer removes mail as it lands there), so a search in
+/// them matches nothing, and leaving them out changes nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MailView {
     Inbox,
@@ -72,6 +79,8 @@ enum MailView {
     Calendar,
     Shared,
     Favorites,
+    Trash,
+    Spam,
 }
 
 impl MailView {
@@ -86,9 +95,17 @@ impl MailView {
             "calendar" => Self::Calendar,
             "shared" => Self::Shared,
             "favorites" => Self::Favorites,
+            "trash" => Self::Trash,
+            "spam" => Self::Spam,
             _ => return None,
         })
     }
+}
+
+/// Whether `in:` names one of Mail's views, or `focus`, the web app's
+/// ranked list, by this lowercased value.
+pub(in crate::api::search) fn names_mail_view(lowered: &str) -> bool {
+    MailView::named(lowered).is_some() || lowered == "focus"
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +126,8 @@ struct CalendarSpan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Operator {
     Text(EmailTextPart, String),
+    /// `from:me`: mail sent from one of the caller's own inboxes.
+    FromMe,
     In(MailView),
     /// `in:` naming something that is not a view, as Superhuman names labels.
     Label(String),
@@ -181,6 +200,7 @@ fn operator(term: &str) -> Option<Operator> {
     };
     match name.to_ascii_lowercase().as_str() {
         "subject" => text(EmailTextPart::Subject),
+        "from" if lowered == "me" => Some(Operator::FromMe),
         "from" => text(EmailTextPart::From),
         "to" => text(EmailTextPart::To),
         "cc" => text(EmailTextPart::Cc),
@@ -199,7 +219,8 @@ fn operator(term: &str) -> Option<Operator> {
             "shared" => Some(Operator::IsShared),
             _ => None,
         },
-        "has" => (lowered == "attachment").then_some(Operator::HasAttachment),
+        "has" => matches!(lowered.as_str(), "attachment" | "attachments")
+            .then_some(Operator::HasAttachment),
         "after" => date(value).map(Operator::After),
         "before" => date(value).map(Operator::Before),
         "newer_than" => calendar_span(&lowered).map(Operator::NewerThan),
@@ -261,6 +282,13 @@ impl Conditions {
         *current = Some(value);
     }
 
+    fn require_from_me(&mut self, from_me: bool) {
+        if self.query.from_me.is_some_and(|set| set != from_me) {
+            self.query.contradiction = true;
+        }
+        self.query.from_me = Some(from_me);
+    }
+
     fn require_shared(&mut self, shared: SharedEmailFilter) {
         if self.query.shared.is_some_and(|set| set != shared) {
             self.query.contradiction = true;
@@ -299,6 +327,7 @@ impl Conditions {
     fn apply(&mut self, operator: Operator, exclude: bool, clock: QueryClock) -> bool {
         match operator {
             Operator::Text(part, text) => self.text(part, text, exclude),
+            Operator::FromMe => self.require_from_me(!exclude),
             Operator::Label(name) => self.label(name, exclude),
             Operator::In(view) if !exclude => self.view = Some(view),
             Operator::In(view) => match view {
@@ -322,6 +351,7 @@ impl Conditions {
                 // the index and Postgres, which no filter applies before
                 // paging.
                 MailView::Signal | MailView::Noise => return false,
+                MailView::Trash | MailView::Spam => {}
             },
             Operator::Unread => self.require(|f| &mut f.is_read, exclude),
             Operator::Read => self.require(|f| &mut f.is_read, !exclude),
@@ -383,6 +413,7 @@ impl Conditions {
             MailView::Calendar => self.query.filters.calendar_only = Some(true),
             MailView::Shared => self.require_shared(SharedEmailFilter::Only),
             MailView::Favorites => self.require(|f| &mut f.favorite, true),
+            MailView::Trash | MailView::Spam => self.query.contradiction = true,
         }
     }
 }

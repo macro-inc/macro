@@ -63,11 +63,13 @@ in
       ...
     }:
     let
-      # `docker load < result` → <name>:latest; run as DockerFleet does
-      # (AGENTS.md).
+      # A script that streams the uncompressed image: `$(nix build
+      # --print-out-paths .#<attribute>) | docker load` → <name>:latest; run as
+      # DockerFleet does (AGENTS.md). No tarball lands in the store, and
+      # nothing gzips layers that `docker load` unpacks again.
       dockerImage =
         name: nixos:
-        pkgs.dockerTools.buildLayeredImage {
+        pkgs.dockerTools.streamLayeredImage {
           inherit name;
           tag = "latest";
           includeNixDB = true;
@@ -149,6 +151,18 @@ in
               herdr
             ];
             # Never written, so enrollment fails with its reason.
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+        };
+        macro-box-desktop = import ./_desktop-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              herdr
+            ];
             macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
           };
           macrod = self'.packages.macro-box-macrod;

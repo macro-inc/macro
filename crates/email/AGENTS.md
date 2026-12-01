@@ -133,6 +133,21 @@ tools — hexagonal, heavily feature-gated.
 
 ## Gotchas
 
+- Sender filter upsert and delete commit their rule and recomputed
+  `email_threads.is_signal` together. The service publishes changed thread IDs
+  after commit in batches of 50, up to 250 IDs per write. Both replies report
+  overflow. Request `include_push_status=true` on DELETE for the JSON reply.
+  The sender filter update touches only `is_signal`, so an updated-time
+  watermark cannot replay omitted changes.
+- Gmail and Outlook decide new-email notifications separately: Gmail in
+  `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
+  Outlook in `mailbox/projection.rs` (`should_notify`). Both ask
+  `mailbox/new_mail.rs` (`notifies_as_new_mail`) whether a stored message is
+  new mail: still unread when they decide, and dated no more than 7 days
+  before Macro stored it. Read mail was read in another app first; older
+  mail was imported or moved into the mailbox, or reached the live path
+  during a first sync or an import round. Neither notifies. Change the rule
+  in `new_mail.rs`, never in one caller.
 - Personal data stays off spans and logs (`.agents/rules/observability.md`);
   here that also means a `MacroUserIdStr` parse error, which quotes the
   address. `draft_save_and_delete_spans_record_no_personal_data` reads the
@@ -386,6 +401,10 @@ tools — hexagonal, heavily feature-gated.
   Synced Macro drafts in junk/trash must not advance All Mail timestamps.
   Filtered and unfiltered All Mail share the dynamic builder and its per-inbox
   ordered, limited scans; do not add a separate whole-mailbox sort.
+- A preview read with a CRM scope tag (`crm_scope`) matches only the scope's
+  records: `get_email_thread_previews_impl` ANDs the scope's any-direction tree
+  into the query (`item_filters::ast::email::require_crm_scope`) whatever tree
+  came with the tag. Keep that step ahead of every use of the tag.
 - A CRM record's Team view (team-scoped All Mail with one OR-tree of addresses)
   reads through `TeamRead` (`dynamic/query/team_scope.rs`): threads stream in
   page order from the record's address superset or from each contributing
@@ -398,9 +417,20 @@ tools — hexagonal, heavily feature-gated.
   set-based, and the contributing inboxes in `dynamic/resolve.rs` restate its
   mailbox conditions (`allowed_restates_the_privacy_function` and
   `contributing_inboxes_restate_the_privacy_function` compare them); change
-  them together. Selected mode also resolves the active policy's live targets
-  once per page, retaining bounded IDs for per-thread indexed probes. Its
-  positive-target probe runs before the record probe and
+  them together. `dynamic/query/hidden_veto.rs` restates the reader's part
+  of direct thread access (`crm_fut` in `entity_access`'s
+  `thread_access.rs`) for the optimized and the general Team read alike:
+  outside the reader's own inboxes, a participant of any message, drafts
+  included, who is a contact of a sync-off company, or a hidden contact or
+  one of a hidden company for a plain member, leaves the thread out; change
+  it with `crm_fut` (`test/crm_team_read/hidden.rs`). It resolves the vetoed
+  addresses once per page and tests each thread's participants against them by
+  hashed membership; per-thread CRM lookups cost several times the page, and
+  joining the addresses to every read inbox's contacts grows with hidden
+  contacts times inboxes. Selected mode also resolves the
+  active policy's live targets once per page, retaining bounded IDs for
+  per-thread indexed probes. Its positive-target probe runs before the
+  record probe and
   resolves live company domains once against each selected mailbox's
   contacts. All-mail-only reads skip selected-rule discovery.
   Keep selected-policy contact resolution within the requested mailboxes;
@@ -525,7 +555,10 @@ tools — hexagonal, heavily feature-gated.
   stops sync from offering it again. `AttachmentReadService::document` stores the
   bytes again when a linked document is still awaiting its upload, and DSS signs a
   new upload for that reuse; DOCX is left out because it stays pending while it
-  converts.
+  converts. After either upload the email service asks DSS to mark the copy
+  ready at once (`POST /internal/documents/{id}/upload-ready`) instead of
+  leaving the open waiting for the upload finalizer; a refusal leaves it to the
+  finalizer.
 - Forwarded attachments register through `domain/draft_attachments.rs` and resolve
   bytes through `domain/attachment_access.rs`; scheduled delivery also rechecks
   source inbox access in `domain/forwarded_attachments.rs`, including legacy jobs.
@@ -664,8 +697,9 @@ tools — hexagonal, heavily feature-gated.
   next message turn reads it instead of waiting for its folder's claim. A row
   already queued for the message takes the newer revision: one row per
   message. Nothing is queued while a folder of the mailbox is in its import
-  round (its pages queue import work, and a live read of an unstored old
-  message would notify as new mail), or while the mailbox has
+  round (its pages queue import work, and a live read of an unstored
+  message would notify as new mail unless it is read or a week old), or
+  while the mailbox has
   `NOTIFIED_READS_AHEAD` live rows due. The checks read
   `email_sync_streams_link_import_rounds` and
   `email_message_reconciliation_live_queued`; keep their predicates and the
@@ -747,6 +781,22 @@ tools — hexagonal, heavily feature-gated.
   included. email-service
   gives them the Microsoft gate's `Import` and `Live` budgets, so an import
   cannot take the slot live mail and calendar need.
+- A message claim (`claim_message`) takes live rows first in arrival order,
+  then the longest-due import row of a mailbox whose import run started within
+  `NEW_IMPORT_FIRST_SECONDS` (its folder catalog's `import_started_at`, which
+  a resync and a re-import reset), then import rows in the order they came
+  due. Both import lines pass over a mailbox whose import reads already hold
+  `IMPORT_CONCURRENT_REQUESTS` leases: a page queues its rows together, so the
+  head of the line was one mailbox, every sync loop queued on that mailbox's
+  request gate, and all import reads ran at one mailbox's allowance. Without
+  the new-import line, a new inbox's first page waited behind every page
+  queued before it. `busy` and `new_imports` read the partial indexes
+  `email_message_reconciliation_import_leased` and
+  `email_sync_streams_running_imports`; keep their predicates the query's.
+  The line checks each candidate's link in a per-row subquery, which keeps
+  the claim index read in order even when statistics are stale; as a join,
+  stale statistics made it read every queued row. Reconcile spans record the
+  line in `outlook.claim` (`live`, `new_import`, `import`).
 - An import round's folder stream reads its next page only while its mailbox
   has fewer than 200 import rows due (`IMPORT_QUEUED_AHEAD`, checked by
   `pace_import` with a count capped there); otherwise it is put back for 10 s
@@ -754,9 +804,10 @@ tools — hexagonal, heavily feature-gated.
   after their own failures don't count, so they never hold the walk. The count
   reads the partial index `email_message_reconciliation_import_queued`; keep
   its predicate and the query's identical, or a mailbox with fewer due rows
-  than the cap reads the whole table. Message claims are first in, first out
-  across mailboxes, so a walk that ran ahead would put every other mailbox's
-  import, and any message that waited for room, behind its whole backlog.
+  than the cap reads the whole table. Import claims past a new import's window
+  are first in, first out across mailboxes, so a walk that ran ahead would put
+  every other mailbox's import, and any message that waited for room, behind
+  its whole backlog.
   Gmail's backfill lists its next page behind the threads it queued for the
   same reason. Live folder streams are never paced.
   Every other mail folder claim of a sync loop takes the longest-due import
@@ -780,7 +831,10 @@ tools — hexagonal, heavily feature-gated.
   import slots, which waits the 10 s pace too. `enumerate_once` then goes on
   to the next due stream of the same claim (up to `PACED_CLAIMS_PER_TURN`);
   otherwise a large import's waiting rounds, due again within seconds, would
-  take the polls' turns.
+  take the polls' turns. An import-first turn whose claims all wait goes on as
+  a longest-due turn with as many claims again: while every importing mailbox
+  has its import queued, an import-first turn that gave up read nothing, and
+  the polls got only half the turns.
   The discovery that creates a folder's stream makes its first round due a
   little early by role (`import_round_lead_seconds`: Inbox, then Sent, then
   the rest): the rounds that read an import's first pages stay ahead of those

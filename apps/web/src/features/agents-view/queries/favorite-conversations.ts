@@ -1,9 +1,12 @@
-import { clause, compileClause, confine } from '@app/features/soup/filters';
 import {
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+  clause,
+  compileGraphqlClause,
+  confine,
+  graphqlFiltersFromFacetTrees,
+} from '@app/features/soup/filters';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { keyArray } from '@solid-primitives/keyed';
 import { type Accessor, createMemo } from 'solid-js';
 
@@ -18,41 +21,41 @@ type FavoriteBatch = { key: string; favorites: Favorite[] };
 // Keep only exact IDs so hydration does not scan the owner's recent history.
 export function favoriteConversationsQuery(
   favorites: readonly Favorite[]
-): SoupAstItemsQueryArgs {
+): SoupInitialInput {
   const chats = favorites.filter((favorite) => favorite.entityType === 'chat');
   const sessions = favorites.filter(
     (favorite) => favorite.entityType === 'agent_session'
   );
   return {
-    params: {
-      expand: true,
-      sort_method: 'updated_at',
-      limit: FAVORITE_BATCH_SIZE,
-    },
-    body: compileClause(
-      confine({
-        ...(chats.length > 0
-          ? {
-              cf: clause.or(
-                ...chats.map((favorite) =>
-                  clause.eq('chatId', favorite.entityId)
-                )
-              ),
-            }
-          : {}),
-        ...(sessions.length > 0
-          ? {
-              asf: clause.and(
-                clause.eq('includeAgentSessions', true),
-                clause.or(
-                  ...sessions.map((favorite) =>
-                    clause.eq('agentSessionId', favorite.entityId)
+    expand: true,
+    sortMethod: 'UPDATED_AT',
+    limit: FAVORITE_BATCH_SIZE,
+    filters: graphqlFiltersFromFacetTrees(
+      compileGraphqlClause(
+        confine({
+          ...(chats.length > 0
+            ? {
+                cf: clause.or(
+                  ...chats.map((favorite) =>
+                    clause.eq('chatId', favorite.entityId)
                   )
-                )
-              ),
-            }
-          : {}),
-      })
+                ),
+              }
+            : {}),
+          ...(sessions.length > 0
+            ? {
+                asf: clause.and(
+                  clause.eq('includeAgentSessions', true),
+                  clause.or(
+                    ...sessions.map((favorite) =>
+                      clause.eq('agentSessionId', favorite.entityId)
+                    )
+                  )
+                ),
+              }
+            : {}),
+        })
+      )
     ),
   };
 }
@@ -90,7 +93,7 @@ export function createFavoriteConversationsSource(
     batches,
     (batch) => batch.key,
     (batch) =>
-      useSoupAstItemsQuery(
+      useSoupItemsQuery(
         () => favoriteConversationsQuery(batch().favorites),
         () => ({ keepPreviousData: true })
       )

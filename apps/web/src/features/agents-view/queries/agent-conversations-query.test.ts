@@ -1,22 +1,27 @@
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
-import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+  recordedIds,
+} from '@queries/soup/graphql/first-page-golden';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentConversationEntity } from '../core/recent-conversations';
-import { agentConversationsQuery } from './agent-conversations-query';
+import { agentConversationsSoupInput } from './agent-conversations-query';
 import {
   createFavoriteConversationsSource,
   favoriteConversationsQuery,
 } from './favorite-conversations';
+import { sessionCodeSoupInput } from './session-code-details';
 
 const hydration = vi.hoisted(() => ({
-  queries: [] as Array<() => SoupAstItemsQueryArgs>,
+  queries: [] as Array<() => SoupInitialInput>,
   entities: [] as AgentConversationEntity[],
   fetchError: null as Error | null,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (args: () => SoupAstItemsQueryArgs) => {
+  useSoupItemsQuery: (args: () => SoupInitialInput) => {
     hydration.queries.push(args);
     return {
       isPending: false,
@@ -39,52 +44,17 @@ beforeEach(() => {
   hydration.fetchError = null;
 });
 
-const OWNER = 'macro|dana@example.com';
+const OWNER = 'macro|viewer@example.com';
+const NIL = '00000000-0000-0000-0000-000000000000';
 
-describe('agentConversationsQuery', () => {
+describe('agentConversationsSoupInput', () => {
   it('lists the owner’s chats and sessions without unlisted ones', () => {
-    const { body } = agentConversationsQuery(OWNER, {
+    const { filters } = agentConversationsSoupInput(OWNER, {
       showUnlistedRuns: false,
     });
 
-    expect(body.cf).toEqual({ l: { o: OWNER } });
-    expect(body.asf).toEqual({
-      '&': [
-        { l: 'inc' },
-        { '&': [{ l: { o: OWNER } }, { '!': { l: { vis: 'unlisted' } } }] },
-      ],
-    });
-    // Every other entity type is pinned to an id that cannot exist.
-    expect(body.df).toEqual({
-      l: { id: '00000000-0000-0000-0000-000000000000' },
-    });
-  });
-
-  it('sends the selected ordering to the paged query', () => {
-    expect(
-      agentConversationsQuery(OWNER, { showUnlistedRuns: false }).params
-        .sort_method
-    ).toBe('updated_at');
-    expect(
-      agentConversationsQuery(OWNER, {
-        showUnlistedRuns: false,
-        sort: 'created',
-      }).params.sort_method
-    ).toBe('created_at');
-  });
-
-  it('keeps unlisted sessions when asked to', () => {
-    const { body } = agentConversationsQuery(OWNER, { showUnlistedRuns: true });
-
-    expect(body.asf).toEqual({ '&': [{ l: 'inc' }, { l: { o: OWNER } }] });
-  });
-
-  it('translates the unlisted exclusion for GraphQL', () => {
-    const input = makeGraphqlSoupInput(
-      agentConversationsQuery(OWNER, { showUnlistedRuns: false })
-    );
-
-    expect(input.initial?.filters?.agentSessionFilter).toEqual({
+    expect(filters?.chatFilter).toEqual({ literal: { owner: OWNER } });
+    expect(filters?.agentSessionFilter).toEqual({
       and: {
         left: { literal: { include: true } },
         right: {
@@ -95,6 +65,59 @@ describe('agentConversationsQuery', () => {
         },
       },
     });
+    // Every other entity type is pinned to an id that cannot exist.
+    expect(filters?.documentFilter).toEqual({ literal: { id: NIL } });
+  });
+
+  it('sends the selected ordering to the paged query', () => {
+    expect(
+      agentConversationsSoupInput(OWNER, { showUnlistedRuns: false }).sortMethod
+    ).toBe('UPDATED_AT');
+    expect(
+      agentConversationsSoupInput(OWNER, {
+        showUnlistedRuns: false,
+        sort: 'created',
+      }).sortMethod
+    ).toBe('CREATED_AT');
+  });
+
+  it('keeps unlisted sessions when asked to', () => {
+    const { filters } = agentConversationsSoupInput(OWNER, {
+      showUnlistedRuns: true,
+    });
+
+    expect(filters?.agentSessionFilter).toEqual({
+      and: {
+        left: { literal: { include: true } },
+        right: { literal: { owner: OWNER } },
+      },
+    });
+  });
+
+  it.each(
+    (['default', 'updated', 'created'] as const).flatMap((sort) =>
+      (['listed', 'unlisted'] as const).map((runs) => [sort, runs] as const)
+    )
+  )(
+    'sends the first page and input key the %s %s list sent before',
+    (sort, runs) => {
+      expect(
+        firstPageRecord(
+          agentConversationsSoupInput(OWNER, {
+            showUnlistedRuns: runs === 'unlisted',
+            sort: sort === 'default' ? undefined : sort,
+          })
+        )
+      ).toEqual(recordedFirstPage(`agents.conversations.${sort}.${runs}`));
+    }
+  );
+});
+
+describe('sessionCodeSoupInput', () => {
+  it('sends the first page and input key the session read sent before', () => {
+    expect(
+      firstPageRecord(sessionCodeSoupInput(recordedIds('14', 1)[0], OWNER))
+    ).toEqual(recordedFirstPage('agents.session-code'));
   });
 });
 
@@ -115,31 +138,29 @@ describe('favorite conversation hydration', () => {
   ];
 
   it('keeps exact IDs as the indexed narrowing condition', () => {
-    const input = makeGraphqlSoupInput(favoriteConversationsQuery(favorites));
-    expect(input.initial?.limit).toBe(20);
-    expect(input.initial?.filters?.chatFilter).toEqual({
+    const input = favoriteConversationsQuery(favorites);
+    expect(input.limit).toBe(20);
+    expect(input.filters?.chatFilter).toEqual({
       literal: { chatId: 'chat-id' },
     });
-    expect(input.initial?.filters?.agentSessionFilter).toEqual({
+    expect(input.filters?.agentSessionFilter).toEqual({
       and: {
         left: { literal: { include: true } },
         right: { literal: { id: 'session-id' } },
       },
     });
-    expect(input.initial?.filters?.documentFilter).toEqual({
+    expect(input.filters?.documentFilter).toEqual({
       literal: { id: '00000000-0000-0000-0000-000000000000' },
     });
   });
 
   it('excludes a missing entity type instead of scanning its history', () => {
-    const input = makeGraphqlSoupInput(
-      favoriteConversationsQuery([favorites[0]])
-    );
-    expect(input.initial?.filters?.agentSessionFilter).toEqual({
+    const input = favoriteConversationsQuery([favorites[0]]);
+    expect(input.filters?.agentSessionFilter).toEqual({
       literal: { id: '00000000-0000-0000-0000-000000000000' },
     });
-    const empty = makeGraphqlSoupInput(favoriteConversationsQuery([]));
-    expect(empty.initial?.filters?.chatFilter).toEqual({
+    const empty = favoriteConversationsQuery([]);
+    expect(empty.filters?.chatFilter).toEqual({
       literal: { chatId: '00000000-0000-0000-0000-000000000000' },
     });
   });
@@ -183,7 +204,7 @@ describe('favorite conversation hydration', () => {
       source.entities();
       expect(hydration.queries).toHaveLength(3);
       const queries = hydration.queries.map((args) => args());
-      expect(queries.every((query) => query.params.limit === 20)).toBe(true);
+      expect(queries.every((query) => query.limit === 20)).toBe(true);
       setSaved(many.toReversed());
       source.entities();
       expect(hydration.queries).toHaveLength(3);

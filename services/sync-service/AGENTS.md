@@ -90,8 +90,8 @@ broadcasts normally, and omits the `Edited` interaction.
 - Export snapshots for peers and readers with
   `DocumentState::export_compact_snapshot` or `document::shallow_snapshot`,
   never `ExportMode::ShallowSnapshot` directly. While the frontier has
-  concurrent heads, Loro's shallow root falls back to where peers began taking
-  turns, and the export checks the document out across all of that history,
+  concurrent heads, Loro's shallow root falls back to where those branches
+  split, and the export checks the document out across all of that history,
   which takes seconds on long-edited text.
 - Document history names each Loro peer from D1 `peer_user_map`, so every
   path that writes operations maps the peers it writes with: WebSocket and

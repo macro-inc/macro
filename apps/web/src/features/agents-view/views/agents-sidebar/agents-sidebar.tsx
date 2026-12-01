@@ -39,7 +39,10 @@ import {
   conversationFacts,
   conversationMatchesFilters,
 } from '../../core/conversation-filters';
-import type { ConversationSort } from '../../core/conversation-list';
+import {
+  type ConversationSort,
+  favoriteConversationIdentity,
+} from '../../core/conversation-list';
 import type { AgentsMode } from '../../core/mode';
 import type { AgentsPage } from '../../core/pages';
 import {
@@ -84,8 +87,8 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const panel = useSplitPanelOrThrow();
   const [searchOpen, setSearchOpen] = createSignal(false);
   const [conversationsOpen, setConversationsOpen] = createSignal(true);
-  const [openPullRequestsOpen, setOpenPullRequestsOpen] = createSignal(true);
   const [favoritesOpen, setFavoritesOpen] = createSignal(true);
+  const [openPullRequestsOpen, setOpenPullRequestsOpen] = createSignal(true);
   const favoritesData = useFavoritesData({
     entityType: ['chat', 'agent_session'],
   });
@@ -104,7 +107,7 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
         ...favoriteSource.entities(),
         ...props.conversations,
         ...props.archived,
-      ].map((row) => [`${row.type}:${row.id}`, row])
+      ].map((row) => [favoriteConversationIdentity(row), row])
     );
     const active = partitionArchived(
       [...merged.values()]
@@ -113,19 +116,28 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
     ).conversations;
     const rows = new Map(
       active.map((row) => [
-        `${row.type}:${row.id}`,
+        favoriteConversationIdentity(row),
         withEntityNotifications(row, notifications),
       ])
     );
     return (favoritesData()?.favorites ?? [])
       .toSorted((left, right) => left.sortOrder - right.sortOrder)
       .flatMap((favorite) => {
-        const row = rows.get(`${favorite.entityType}:${favorite.entityId}`);
+        const row = rows.get(
+          favoriteConversationIdentity({
+            type: favorite.entityType,
+            id: favorite.entityId,
+          })
+        );
         if (!row || !conversationMatchesFilters(factsOf(row), props.filters))
           return [];
         return [row];
       });
   });
+  const showFavorites = () =>
+    favorites().length > 0 ||
+    favoriteSource.loading() ||
+    favoriteSource.error();
   let searchInput: HTMLInputElement | undefined;
   const listState = createConversationList({
     conversations: () => props.conversations,
@@ -144,14 +156,25 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   });
   const visibleCount = () =>
     listState.waiting().length +
+    favorites().length +
     listState.openPullRequests().length +
     listState.conversations().length;
   const openPullRequests = listState.openPullRequests;
+  // Open pinned sections share at most 75% of the height, so Conversations
+  // keeps its header, controls and rows however many sections are pinned.
+  const pinnedSectionCap = () => {
+    const open = [
+      listState.waiting().length > 0,
+      favoritesOpen() && showFavorites(),
+      openPullRequestsOpen() && openPullRequests().length > 0,
+    ].filter(Boolean).length;
+    return `${Math.min(40, 75 / Math.max(open, 1))}%`;
+  };
   // Favorites also stay in their ordinary sections, like Chat and Tasks.
   // Each occurrence needs its own focus key, including collapsed-section state.
   const rowsOf = (section: string, rows: AgentConversationEntity[]) =>
     rows.map((conversation) => ({
-      key: `${section}:${conversation.type}:${conversation.id}`,
+      key: `${section}:${favoriteConversationIdentity(conversation)}`,
       conversation,
     }));
   const controller = createListController({
@@ -310,10 +333,14 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
             onConversation={() => props.onOpenPage('new')}
           />
         </ViewSidebar.Primary>
-        <ViewSidebar.Content ref={listRoot} class="gap-2 overflow-hidden pt-2">
+        <ViewSidebar.Content
+          ref={listRoot}
+          class="gap-2 overflow-hidden pt-2"
+          style={{ '--pinned-section-cap': pinnedSectionCap() }}
+        >
           <Show when={listState.waiting().length > 0}>
             <section
-              class="flex min-h-0 max-h-[40%] shrink-0 flex-col"
+              class="flex min-h-0 max-h-(--pinned-section-cap) shrink-0 flex-col"
               aria-label={t('agentWork.waitingOnYou')}
             >
               <ConversationSectionHeading
@@ -322,7 +349,7 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
                 icon={<SessionStatusGlyph state="waiting" />}
               />
               <ViewSidebar.Nav
-                class="min-h-0 overflow-auto"
+                class="min-h-0 shrink overflow-auto"
                 onScroll={onScroll}
               >
                 {renderRows('waiting', listState.waiting(), true)}
@@ -335,7 +362,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
               onOpenChange={setOpenPullRequestsOpen}
               class={cn(
                 'flex min-h-0 flex-col',
-                openPullRequestsOpen() ? 'max-h-[40%]' : 'shrink-0'
+                openPullRequestsOpen()
+                  ? 'max-h-(--pinned-section-cap)'
+                  : 'shrink-0'
               )}
             >
               <CollapsibleSection.Header>
@@ -349,7 +378,7 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
               </CollapsibleSection.Header>
               <CollapsibleSection.Content class="flex min-h-0 flex-col">
                 <ViewSidebar.Nav
-                  class="min-h-0 overflow-auto"
+                  class="min-h-0 shrink overflow-auto"
                   aria-label={t('agentWork.openPullRequestsLabel')}
                   onScroll={onScroll}
                 >
@@ -358,19 +387,13 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
               </CollapsibleSection.Content>
             </CollapsibleSection.Root>
           </Show>
-          <Show
-            when={
-              favorites().length > 0 ||
-              favoriteSource.loading() ||
-              favoriteSource.error()
-            }
-          >
+          <Show when={showFavorites()}>
             <CollapsibleSection.Root
               open={favoritesOpen()}
               onOpenChange={setFavoritesOpen}
               class={cn(
                 'flex min-h-0 flex-col',
-                favoritesOpen() ? 'max-h-[40%]' : 'shrink-0'
+                favoritesOpen() ? 'max-h-(--pinned-section-cap)' : 'shrink-0'
               )}
             >
               <CollapsibleSection.Header>

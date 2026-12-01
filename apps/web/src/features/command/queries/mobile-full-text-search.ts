@@ -1,8 +1,12 @@
 import {
+  type SearchOperatorFilters,
   type SearchOperatorLookup,
   searchOperatorFilters,
+  searchOperatorKnownNames,
   searchOperatorQuery,
-  searchOperatorTagAst,
+  searchOperatorTagFilterTrees,
+  searchResultIndexes,
+  searchServiceText,
   withSearchOperatorQuery,
 } from '@app/features/next-soup/core/search-operator-filters';
 import {
@@ -10,9 +14,11 @@ import {
   searchQueryParts,
 } from '@app/features/next-soup/core/search-operators';
 import {
-  bothTargetAsts,
-  compileToAst,
+  bothGraphqlFilterTrees,
+  compileGraphqlFilterTrees,
+  type QueryState,
   queryStateFrom,
+  soupInputFromTrees,
 } from '@app/features/next-soup/filters/filter-store';
 import { createSearchResultFilter } from '@app/features/next-soup/filters/search-results';
 import { buildSoupSearchRequest } from '@app/features/next-soup/queries/search-request';
@@ -20,8 +26,75 @@ import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-prese
 import { createSearchState } from '@app/features/soup/search';
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { type Accessor, createMemo } from 'solid-js';
+import { getCategorySearchFilters } from '../category-search-filters';
+import type { EntitySearchCategory } from './entity-search';
+
+/**
+ * The phone's full-text search without typed search: the field's text as
+ * typed, in the category its pills picked. It never reads saved view facets
+ * or mailbox selections.
+ */
+export function createMobileCategoryFullTextSearch(
+  text: Accessor<string>,
+  category: Accessor<EntitySearchCategory>
+) {
+  const search = createSearchState({
+    surface: () => 'mobile_search',
+    text,
+    disableLocalSearch: () => true,
+    enabled: () => category() !== 'projects' && !!text().trim(),
+    buildRequest: (search) =>
+      buildSoupSearchRequest(
+        queryStateFrom(
+          getCategorySearchFilters(category())?.filters ??
+            getViewPreset('search')?.filters ??
+            {}
+        ),
+        search
+      ),
+  });
+  return {
+    data: search.data,
+    isSettling: () =>
+      search.isSettling() ||
+      (search.searchQuery.isEnabled && search.searchQuery.isPending),
+    error: search.error,
+    refetch: search.refetch,
+    hasNextPage: search.hasNextPage,
+    isFetchingNextPage: search.isFetchingNextPage,
+    fetchNextPage: search.fetchNextPage,
+  };
+}
+
+/** The Search view's query. Read at each request: the preset follows flags
+ * that may load later. */
+export const mobileSearchQuery = () =>
+  queryStateFrom(getViewPreset('search')?.filters ?? {});
+
+/**
+ * What phone search lists through the feed for operators typed alone: the
+ * Search view's query, narrowed by them.
+ */
+export function mobileSearchBrowseInput(
+  query: QueryState,
+  operators: SearchOperatorFilters | undefined
+): SoupInitialInput {
+  const trees = operators
+    ? bothGraphqlFilterTrees(
+        compileGraphqlFilterTrees(
+          withSearchOperatorQuery(query, searchOperatorQuery(operators))
+        ),
+        searchOperatorTagFilterTrees(operators)
+      )
+    : compileGraphqlFilterTrees(query);
+  return soupInputFromTrees(trees, {
+    limit: 25,
+    sort: { method: 'UPDATED_AT' },
+  }).initial;
+}
 
 /**
  * The phone's full-text search of its field: typed operators beside a word
@@ -34,14 +107,20 @@ export function createMobileFullTextSearch(
   operatorLookup: Accessor<SearchOperatorLookup>,
   bindings: Accessor<readonly SearchOperatorBinding[]> = () => []
 ) {
-  const parts = createMemo(() => searchQueryParts(text(), bindings()));
+  const parts = createMemo(() =>
+    searchQueryParts(
+      text(),
+      bindings(),
+      undefined,
+      searchOperatorKnownNames(operatorLookup())
+    )
+  );
   const operatorFilters = createMemo(() =>
     parts().read.operators > 0
       ? searchOperatorFilters(parts().read, operatorLookup())
       : undefined
   );
-  // Read at each request: the preset follows flags that may load later.
-  const query = () => queryStateFrom(getViewPreset('search')?.filters ?? {});
+  const query = mobileSearchQuery;
   // Bound tokens are left out of the service's text and go with the request
   // as filters by id, which it joins with the operators it reads.
   const requestQuery = () => {
@@ -52,11 +131,12 @@ export function createMobileFullTextSearch(
       searchOperatorQuery(searchOperatorFilters(bound, operatorLookup()))
     );
   };
+  const serviceText = () => searchServiceText(parts(), operatorLookup());
   const search = createSearchState({
     surface: () => 'mobile_search',
-    text: () => parts().serviceText,
+    text: serviceText,
     disableLocalSearch: () => true,
-    enabled: () => !!parts().serviceText.trim(),
+    enabled: () => !!serviceText().trim(),
     buildRequest: (search) => buildSoupSearchRequest(requestQuery(), search),
   });
   // The feed can't tell messages or calls by sender, so a sender alone, with
@@ -64,30 +144,22 @@ export function createMobileFullTextSearch(
   const needsWord = () =>
     parts().read.groups.some((group) => group.name === 'from');
   const browsing = () =>
-    !parts().serviceText.trim() &&
-    operatorFilters() !== undefined &&
-    !needsWord();
-  const browse = useSoupAstItemsQuery(
-    () => {
-      const operators = operatorFilters();
-      return {
-        params: { limit: 25, sort_method: 'updated_at' },
-        body: operators
-          ? bothTargetAsts(
-              compileToAst(
-                withSearchOperatorQuery(query(), searchOperatorQuery(operators))
-              ),
-              searchOperatorTagAst(operators)
-            )
-          : compileToAst(query()),
-      };
-    },
-    () => ({ enabled: browsing(), keepPreviousData: false })
+    !serviceText().trim() && operatorFilters() !== undefined && !needsWord();
+  // A name the operators give is still loading: the list waits for it.
+  const namesPending = () => operatorFilters()?.namesPending === true;
+  const browse = useSoupItemsQuery(
+    () => mobileSearchBrowseInput(query(), operatorFilters()),
+    () => ({ enabled: browsing() && !namesPending(), keepPreviousData: false })
   );
-  // The types `type:` and the other operators leave are alternatives.
+  // The types `type:` and the other operators leave are alternatives. The
+  // service resolved every name for its results; the lookup's names narrow
+  // only the browsed rows.
   const matches = createMemo(() => {
     const preset = query();
-    const inTypes = (operatorFilters()?.indexes ?? []).map((index) =>
+    const indexes = browsing()
+      ? operatorFilters()?.indexes
+      : searchResultIndexes(parts().read);
+    const inTypes = (indexes ?? []).map((index) =>
       createSearchResultFilter(index, preset)
     );
     return (entity: EntityData) =>
@@ -97,7 +169,8 @@ export function createMobileFullTextSearch(
   const browsed = () =>
     queryReadyGate(browse) &&
     !browse.isPlaceholderData &&
-    !operatorFilters()?.matchesNothing
+    !operatorFilters()?.matchesNothing &&
+    !namesPending()
       ? browse.data.entities
       : [];
   return {
@@ -105,7 +178,7 @@ export function createMobileFullTextSearch(
     isSettling: () =>
       // A refetch keeps the rows already listed; only a first page settles.
       browsing()
-        ? browse.isPending
+        ? browse.isPending || namesPending()
         : search.isSettling() ||
           (search.searchQuery.isEnabled && search.searchQuery.isPending),
     error: () =>

@@ -56,6 +56,10 @@ impl ToolEntityCreator {
         Ok(project.id.as_uuid())
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a task carries its id, content, properties, dates and visibility"
+    )]
     #[tracing::instrument(skip_all, fields(task_id = %id), err)]
     pub(crate) async fn create_tracker_task_impl(
         &self,
@@ -64,6 +68,7 @@ impl ToolEntityCreator {
         name: &str,
         markdown: &str,
         properties: &ImportedTaskProperties,
+        dates: Option<import::domain::ports::SourceDates>,
         visibility: import::domain::ports::ImportVisibility,
     ) -> anyhow::Result<import::domain::ports::CreatedImportTask> {
         let created = self
@@ -74,7 +79,7 @@ impl ToolEntityCreator {
                 ImportedContent::Markdown(markdown.to_string()),
                 properties,
                 None,
-                None,
+                dates,
                 false,
                 visibility,
             )

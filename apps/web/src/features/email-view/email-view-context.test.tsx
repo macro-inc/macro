@@ -431,19 +431,6 @@ describe('opening a label', () => {
   });
 });
 
-it('normalizes restored and route-driven Reminders when the rollout is disabled', () => {
-  const [flag, setFlag] = createStore({ enabled: true });
-  mocks.flag = (key) => key !== 'enable-reminders' || flag.enabled;
-  mocks.tab = () => 'reminders';
-  const { view } = mount();
-  expect(view.state.tab).toBe('reminders');
-  setFlag('enabled', false);
-  expect(view.state.tab).toBe('important');
-  expect(view.state.search).toBe('');
-  view.setTab('reminders');
-  expect(view.state.tab).toBe('important');
-});
-
 it('leaves a restored Focus tab when Focus turns off', () => {
   const [flag, setFlag] = createStore({ enabled: true });
   mocks.flag = (key) => key !== 'enable-email-focus' || flag.enabled;

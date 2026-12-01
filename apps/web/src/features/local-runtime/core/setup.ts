@@ -26,6 +26,12 @@ export type SetupState =
   | { kind: 'idle' }
   | { kind: 'running'; step: SetupStep; phase?: MacrodStatus['phase'] }
   | { kind: 'no-agents' }
+  /**
+   * The running daemon is paired to a Macro account other than the signed-in
+   * one (it keeps the first pairing made on this computer), so nothing can be
+   * set up on it from here.
+   */
+  | { kind: 'other-account' }
   | { kind: 'failed'; step: SetupStep; message: string }
   | { kind: 'ready'; agent: ReadyAgent; workspace: string | null };
 
@@ -72,6 +78,8 @@ export type SetupCapabilities = {
   ) => Promise<MacrodStatus>;
   /** Let agents on this runtime bypass permission requests (the web setting). */
   allowPermissionBypass: (harnessId: string) => Promise<void>;
+  /** Whether the signed-in user may run agents on this runtime. */
+  canUseRuntime: (harnessId: string) => Promise<boolean>;
   listAgents: () => Promise<BoundAgent[]>;
   loadModels: (harnessId: string) => Promise<LoadAgentModelsResponse>;
   createAgent: (agent: NewLocalAgent) => Promise<ReadyAgent>;
@@ -135,6 +143,7 @@ export function stepStatus(state: SetupState, step: SetupStep): StepStatus {
     .with({ kind: 'idle' }, (): StepStatus => 'pending')
     .with({ kind: 'ready' }, (): StepStatus => 'done')
     .with({ kind: 'no-agents' }, () => at('detect', 'failed'))
+    .with({ kind: 'other-account' }, () => at('agent', 'failed'))
     .with({ kind: 'running' }, (s) => at(s.step, 'active'))
     .with({ kind: 'failed' }, (s) => at(s.step, 'failed'))
     .exhaustive();
