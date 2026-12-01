@@ -536,7 +536,7 @@ fn service_with_flags(flag: bool, computers: FakeComputers) -> (Service, Journal
 }
 
 #[tokio::test]
-async fn inviting_an_agent_creates_its_account_seat_repo_and_computer_in_order() {
+async fn inviting_an_agent_creates_its_account_then_its_repo_beside_its_seat_and_computer() {
     let (service, journal) = service(true, FakeComputers::default());
 
     let agent = service
@@ -552,11 +552,15 @@ async fn inviting_an_agent_creates_its_account_seat_repo_and_computer_in_order()
     let entries = journal.entries();
     assert_eq!(entries.len(), 4);
     assert!(entries[0].starts_with("account.create sam-rivera-"));
-    assert_eq!(entries[1], "team.add");
-    assert_eq!(entries[2], "repo.create Sam Rivera");
+    // The repo is made while the agent joins the team and its computer is
+    // bought, which stay in that order.
     assert_eq!(
-        entries[3],
-        "computer.purchase Sam Rivera by macro|admin@example.com"
+        entries[1..],
+        [
+            "repo.create Sam Rivera".to_owned(),
+            "team.add".to_owned(),
+            "computer.purchase Sam Rivera by macro|admin@example.com".to_owned(),
+        ]
     );
 }
 
@@ -661,11 +665,13 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
     assert!(service.repository.agents.lock().unwrap().is_empty());
 }
 
+/// The repo made beside the invite is only a head start: enrollment
+/// creates it when it is missing, so a failed create doesn't fail the invite.
 #[tokio::test]
-async fn a_repo_create_whose_answer_is_lost_is_still_undone() {
+async fn an_invite_whose_repo_create_fails_still_buys_the_computer() {
     let (service, journal) = service(true, FakeComputers::default());
 
-    let result = service
+    let agent = service
         .create(
             receipt(),
             CreateTeamAgent {
@@ -673,17 +679,17 @@ async fn a_repo_create_whose_answer_is_lost_is_still_undone() {
                 ..request()
             },
         )
-        .await;
+        .await
+        .expect("the invite succeeds");
 
-    assert!(matches!(result, Err(TeamAgentError::RepoUnavailable(_))));
+    assert_eq!(agent.computer_id, Some(ComputerId::new_from_uuid(COMPUTER)));
     let entries = journal.entries();
     assert_eq!(
-        entries[entries.len() - 4..],
+        entries[1..],
         [
             format!("repo.create {LOST_REPO_ANSWER}"),
-            "repo.delete".to_owned(),
-            "team.undo".to_owned(),
-            "account.delete".to_owned(),
+            "team.add".to_owned(),
+            format!("computer.purchase {LOST_REPO_ANSWER} by macro|admin@example.com"),
         ]
     );
 }

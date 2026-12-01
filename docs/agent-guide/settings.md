@@ -312,7 +312,11 @@ with the name and size kept: a declined card (402 `payment_declined`;
 nothing was bought) with **Update card** (Settings → Billing; the name and size are kept in
 the tab's sessionStorage, so the next Invite an agent for that team starts
 from them until the agent is added or Cancel is pressed) and **Add agent ·
-$X/month**, which sends a new purchase key; no room for the size (409
+$X/month**, which sends a new purchase key. The server answers the invite
+before the card is charged, so a decline normally comes after the answer
+instead: the computer is released, the agent taken back, and the inviter
+sees the failed setup notice ("The payment for the computer didn't go
+through, so it was released."); no room for the size (409
 `no_room`, checked before any charge), which marks the size sold out and picks
 the next one on sale; a computer that didn't start, whose **Add agent** is the
 computer's own retry (`POST /team/computers/{id}/retry`, no new charge); and a
