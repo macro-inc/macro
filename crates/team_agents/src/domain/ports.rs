@@ -273,15 +273,26 @@ pub trait TeamAgentService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<MemberTeamRole>,
     ) -> impl Future<Output = Result<TeamAgents, TeamAgentError>> + Send;
 
-    /// Remove an agent: release its computer, revoke its keys, its
-    /// connections and its repo token, take it off the team and delete its
-    /// seat. Its account and everything else it owns stay. A connection that
-    /// would not go fails the removal with the agent still on the team, so
-    /// removing it again finishes. Not gated by the rollout, so an admin can
-    /// always stop billing.
+    /// Remove an agent: release its computer, revoke its keys and its
+    /// connections, delete its mailbox and its repository, take it off the
+    /// team and delete its seat, last. Its account and what it shared stay
+    /// (deactivated). Every step is idempotent and a failed one fails the
+    /// removal with the agent still listed, so removing it again finishes.
+    /// Not gated by the rollout, so an admin can always stop billing.
     fn delete(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
+    /// Finish removing an agent from `team_id` as [`Self::delete`] does, for
+    /// operators, with or without its seat: one a removal left half done
+    /// (its seat gone, its membership or repository left) is finished. Not
+    /// found for an account that isn't an agent's or is seated on another
+    /// team. Safe to repeat.
+    fn finish_removal(
+        &self,
+        team_id: Uuid,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 

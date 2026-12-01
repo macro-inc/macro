@@ -122,6 +122,16 @@ agent runtime reports the same way.
   the mailbox this is not best effort: a failure fails the removal with the
   agent still listed, and removing it again finishes. Its owner can't see or
   revoke them once it is off the team.
+- Removal releases everything but the account, each step idempotent and the
+  seat last: computer, keys, connections, mailbox, repository (deleted, not
+  just re-tokened), membership. The account stays deactivated so what it
+  shared survives. `finish_removal` (internal `DELETE
+  /internal/team_agent_removal/{team_id}/{agent_user_id}` on
+  authentication_service, `InternalOnly`) runs the same steps for operators,
+  with or without a seat, to finish an agent a removal left half done; it
+  refuses an account that isn't an agent's and an agent seated on another
+  team. `Phase::Destroying` is a released computer's terminal phase, not a
+  stuck one: check `hosted_runtime_effect` for a pending Destroy instead.
 
 ## Related
 

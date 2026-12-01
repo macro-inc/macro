@@ -370,11 +370,8 @@ where
 
     /// Take back an agent whose computer was released after failing its
     /// first start, as removing it does but with no admin and no computer to
-    /// release (the lifecycle released it): revoke its keys and connections,
-    /// delete its repository, take it off the team and delete its seat. Its account stays, since it may already own
-    /// docs or threads. Each step is idempotent and the seat goes last, so a
-    /// retry after a failed step finds the agent and finishes; an agent
-    /// already taken back, or on another team, is done.
+    /// release (the lifecycle released it). An agent already taken back, or
+    /// on another team, is done.
     #[tracing::instrument(
         name = "team_agents.undo_invite",
         skip_all,
@@ -395,10 +392,7 @@ where
         else {
             return Ok(());
         };
-        self.api_keys.revoke_all(&record.user_id).await?;
-        self.connections.revoke_all(&record.user_id).await?;
-        self.release_mailbox(&record.user_id).await;
-        self.repos.delete(&record.user_id).await?;
+        self.release_holdings(&record.user_id).await?;
         let removed_by = record
             .created_by
             .clone()
@@ -406,8 +400,43 @@ where
         self.membership
             .take_back_agent(team_id, &record.user_id, removed_by)
             .await?;
+        self.remove_seat(&record.user_id).await
+    }
+
+    /// Release the agent's computer on the team, if it has one; an already
+    /// released one is done. First, so nothing keeps running as the agent;
+    /// a purchase still confirming refuses here, before anything else.
+    async fn release_computer(
+        &self,
+        team_id: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<(), TeamAgentError> {
+        if let Some(computer_id) = self.computers.computer_for_agent(team_id, agent).await? {
+            self.computers.release(team_id, computer_id).await?;
+        }
+        Ok(())
+    }
+
+    /// Everything a removed agent held but its account: its keys, its
+    /// connections, its mailbox and its repository. Each is idempotent, so a
+    /// removal that failed part way finishes when run again.
+    async fn release_holdings(&self, agent: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
+        self.api_keys.revoke_all(agent).await?;
+        // With its computer and keys gone the agent can add none back.
+        // Before it leaves the team, so a failure leaves it listed and
+        // removing it again finishes; its owner can't see them afterwards.
+        self.connections.revoke_all(agent).await?;
+        self.release_mailbox(agent).await;
+        self.repos.delete(agent).await
+    }
+
+    /// Delete the agent's seat, last: until it goes the agent is listed and
+    /// removing it again finishes. Deactivate, never delete: the account
+    /// keeps what it owns (docs shared with the team, threads, routines).
+    /// Without its seat nothing admits it as an agent.
+    async fn remove_seat(&self, agent: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.repository
-            .remove_seat(&record.user_id)
+            .remove_seat(agent)
             .await
             .map_err(TeamAgentError::internal)
     }
@@ -697,36 +726,52 @@ where
         let team_id = team_id(&receipt)?;
         let record = self.team_record(&receipt, agent).await?;
 
-        // The computer goes first, so nothing keeps running as the agent.
-        // A purchase still confirming refuses here, before anything else.
-        if let Some(computer_id) = self
-            .computers
-            .computer_for_agent(team_id, &record.user_id)
-            .await?
-        {
-            self.computers.release(team_id, computer_id).await?;
-        }
-        self.api_keys.revoke_all(&record.user_id).await?;
-        // With its computer and keys gone the agent can add none back.
-        // Before it leaves the team, so a failure leaves it listed and
-        // removing it again finishes; its owner can't see them afterwards.
-        self.connections.revoke_all(&record.user_id).await?;
-        self.release_mailbox(&record.user_id).await;
-        // Issuing a fresh token voids the one a lost guest might hold; the
-        // repository itself stays.
-        self.repos
-            .create(&record.user_id, team_id, &record.persona_seed)
-            .await?;
+        self.release_computer(team_id, &record.user_id).await?;
+        self.release_holdings(&record.user_id).await?;
         self.membership
             .remove_agent(receipt, &record.user_id)
             .await?;
-        // Deactivate, never delete: the account keeps what it owns (docs
-        // shared with the team, threads, routines). Without its seat nothing
-        // admits it as an agent.
-        self.repository
-            .remove_seat(&record.user_id)
+        self.remove_seat(&record.user_id).await
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.finish_removal",
+        skip_all,
+        fields(team_id = %team_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref())),
+        err
+    )]
+    async fn finish_removal(
+        &self,
+        team_id: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<(), TeamAgentError> {
+        // Only an agent account: a person is never removed this way.
+        if !agent.as_ref().ends_with(&format!("@{AGENT_EMAIL_DOMAIN}")) {
+            return Err(TeamAgentError::NotFound);
+        }
+        let record = self
+            .repository
+            .get(agent)
             .await
-            .map_err(TeamAgentError::internal)
+            .map_err(TeamAgentError::internal)?;
+        if record
+            .as_ref()
+            .is_some_and(|record| record.team_id != team_id)
+        {
+            return Err(TeamAgentError::NotFound);
+        }
+
+        self.release_computer(team_id, agent).await?;
+        self.release_holdings(agent).await?;
+        // Nobody is left to name as the remover of an agent whose seat is
+        // already gone; it leaves on its own account.
+        let removed_by = record
+            .and_then(|record| record.created_by)
+            .unwrap_or_else(|| agent.clone().into_owned());
+        self.membership
+            .take_back_agent(team_id, agent, removed_by)
+            .await?;
+        self.remove_seat(agent).await
     }
 
     #[tracing::instrument(

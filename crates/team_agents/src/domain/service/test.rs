@@ -14,6 +14,8 @@ use crate::domain::models::{
 };
 
 const ADMIN: &str = "macro|admin@example.com";
+mod finish_removal;
+
 const TEAM: &str = "0193a1b2-0000-7000-8000-0000000000aa";
 const COMPUTER: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00c1);
 
@@ -950,8 +952,8 @@ async fn removing_an_agent_deactivates_it_and_keeps_its_account() {
 
     // The computer goes first, so nothing keeps running as the agent. The
     // account, and all it owns (docs shared with the team, threads,
-    // routines), stays: only its seat, keys, connections, mailbox, repo
-    // token and membership go.
+    // routines), stays, deactivated: its seat, keys, connections, mailbox,
+    // repository and membership go.
     assert_eq!(
         journal.entries()[4..],
         [
@@ -959,7 +961,7 @@ async fn removing_an_agent_deactivates_it_and_keeps_its_account() {
             "api_key.revoke_all".to_owned(),
             "connections.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
-            "repo.create Sam Rivera".to_owned(),
+            "repo.delete".to_owned(),
             "team.remove".to_owned(),
             "seat.remove".to_owned(),
         ]
