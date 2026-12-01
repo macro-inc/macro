@@ -8,6 +8,7 @@ fn harness(command: &str) -> Harness {
         command: command.to_owned(),
         args: Vec::new(),
         env: Default::default(),
+        launcher: Vec::new(),
     }
 }
 
@@ -145,6 +146,7 @@ for line in sys.stdin:
             .to_owned(),
         ],
         env: Default::default(),
+        launcher: Vec::new(),
     };
     let send = |value: serde_json::Value| {
         to_bridge

@@ -147,6 +147,15 @@ enum Command {
         /// Absolute directory sessions run in; created when missing.
         #[arg(long)]
         workspace: Option<std::path::PathBuf>,
+        /// For this run, start every session's harness through this program
+        /// (given the harness command and its arguments), e.g. one that runs
+        /// it as another user. Needs `--session-workspace`.
+        #[arg(long, requires = "session_workspace")]
+        session_launcher: Option<std::path::PathBuf>,
+        /// For this run, the directory sessions run in. Needs
+        /// `--session-launcher`.
+        #[arg(long, requires = "session_launcher")]
+        session_workspace: Option<std::path::PathBuf>,
     },
     /// Join this Macro computer to Macro at first boot: write the config,
     /// and claim the pre-approved pairing.
@@ -315,6 +324,8 @@ async fn main() -> ExitCode {
             profile,
             agent,
             workspace,
+            session_launcher,
+            session_workspace,
         }) => {
             // stdout is the event protocol: logs go to stderr, like herdr-acp.
             let _telemetry = telemetry::install(telemetry::Exporter::from_environment());
@@ -324,6 +335,12 @@ async fn main() -> ExitCode {
                 profile,
                 agent,
                 workspace,
+                sessions: session_launcher.zip(session_workspace).map(
+                    |(launcher, workspace)| service::SessionsOverride {
+                        launcher,
+                        workspace,
+                    },
+                ),
             })
             .await
             {

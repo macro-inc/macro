@@ -121,6 +121,10 @@ in
       environment = {
         MACRO_HOME_DEVICE = homeDevice;
         MACRO_HOME_READY = homeReady;
+        # How macrod runs sessions on an agent's computer (_coder-sessions.nix).
+        MACRO_CODER_SESSION_LAUNCHER = lib.getExe config.macro.box.coderSessions.launcher;
+        MACRO_CODER_WORKSPACE = config.macro.box.coderSessions.workspace;
+        MACROD_SESSIONS_ENVIRONMENT = config.macro.box.coderSessions.environmentFile;
       };
       serviceConfig = {
         Type = "oneshot";

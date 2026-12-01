@@ -86,6 +86,11 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   and `src/agent_env.rs` stages it whole at `/run/macro-agent-inbox/agent.env`
   (0600) for the guest's root `macro-agent-apply` unit to install as
   `/var/lib/macrod/agent.env`. A computer with no inbox refuses it.
+- `[harness] launcher` (or, for one run, `macrod service --session-launcher
+  <program> --session-workspace <dir>`, which an agent teammate's computer
+  passes): the harness process is started as `<launcher> <command> <args>`,
+  and the model probe too. The Macro computer's launcher runs it as another
+  user (`nix/macro-box/_coder-sessions.nix`); the flags never touch the file.
 - `src/computer.rs`: the one Macro-computer hook in sessions. On an enrolled Macro
   computer only (the marker exists), each Claude Code session's env: `ANTHROPIC_BASE_URL` (the
   session's `macro_internal` MCP URL with `/mcp/internal` → `/anthropic`),

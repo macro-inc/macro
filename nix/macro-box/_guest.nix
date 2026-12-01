@@ -105,7 +105,10 @@ let
   };
 in
 {
-  imports = [ ./_agent.nix ];
+  imports = [
+    ./_agent.nix
+    ./_coder-sessions.nix
+  ];
 
   options.macro.box = {
     macrod = lib.mkOption {
@@ -436,10 +439,16 @@ in
         Group = "macro";
         WorkingDirectory = workspace;
         # --ignore-stdin-eof: systemd's closed stdin must not stop the daemon.
-        ExecStart = "${lib.getExe' cfg.macrod "macrod"} service --ignore-stdin-eof --config ${macrodConfig} --workspace ${workspace}";
-        # Where macrod's spans go: the OTel variables `macrod enroll` wrote
-        # from the enrollment's telemetry intake. Absent: none are exported.
-        EnvironmentFile = "-/var/lib/macrod/telemetry.env";
+        # $MACROD_SESSION_ARGS: on an agent's computer, how its sessions run
+        # (as coder, `_coder-sessions.nix`); unset, they run as macro.
+        ExecStart = "${lib.getExe' cfg.macrod "macrod"} service --ignore-stdin-eof --config ${macrodConfig} --workspace ${workspace} $MACROD_SESSION_ARGS";
+        EnvironmentFile = [
+          # Where macrod's spans go: the OTel variables `macrod enroll` wrote
+          # from the enrollment's telemetry intake. Absent: none are exported.
+          "-/var/lib/macrod/telemetry.env"
+          # macro-restore writes it on an agent's computer.
+          "-${cfg.coderSessions.environmentFile}"
+        ];
         Restart = "always";
         RestartSec = 1;
         RestartSteps = 5;

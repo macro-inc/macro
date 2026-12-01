@@ -249,3 +249,21 @@ fn native_sessions_open_in_the_background_by_default() {
     let config: Config = toml::from_str(EXAMPLE).expect("example config parses");
     assert!(!config.herdr.focus);
 }
+
+#[test]
+fn a_harness_starts_through_its_launcher_when_it_has_one() {
+    let mut config: Config = toml::from_str(EXAMPLE).expect("example config parses");
+    assert!(config.harness.launcher.is_empty());
+    assert_eq!(
+        config.harness.argv(),
+        ("hermes".to_owned(), vec!["acp".to_owned()])
+    );
+    config.harness.launcher = vec!["/bin/as-coder".to_owned(), "--quiet".to_owned()];
+    assert_eq!(
+        config.harness.argv(),
+        (
+            "/bin/as-coder".to_owned(),
+            vec!["--quiet".to_owned(), "hermes".to_owned(), "acp".to_owned()]
+        )
+    );
+}

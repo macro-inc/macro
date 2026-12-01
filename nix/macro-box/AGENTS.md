@@ -336,7 +336,10 @@ and restores every computer from that snapshot. Contract with the host:
   anything of macro's runs, and writes it to `/run/macro/role`: `person` →
   `/run/sudoers.d/macro` (NOPASSWD, sudo's `@includedir /run/sudoers.d`) and
   an ACL `user:macro:rw` on `/run/docker.sock`; `agent` → no sudo or Docker,
-  `/run/macro-agent-inbox` (macro, 0700) and `macro-agent.target`, which
+  `/run/macro-agent-inbox` (macro, 0700), `/run/macro/macrod-sessions.env`
+  (macrod's `--session-launcher`/`--session-workspace`: coding sessions run as
+  `coder`, away from the agent's key, browser and state; `_coder-sessions.nix`)
+  and `macro-agent.target`, which
   alone wants the agent, its path unit and its desktop units. macrod stages
   an `ApplyAgent` environment at `/run/macro-agent-inbox/agent.env` (it
   refuses without the directory); `macro-agent-apply.path` starts a root unit

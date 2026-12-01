@@ -148,6 +148,8 @@ pkgs.testers.runNixOSTest {
         machine.fail("test -e /run/macro-agent-inbox")
         machine.fail("systemctl is-active --quiet macro-agent.target")
         machine.fail("systemctl is-active --quiet macro-agent-display.service")
+        # macrod runs its sessions as macro there.
+        machine.fail("test -e /run/macro/macrod-sessions.env")
 
     with subtest("a drive the host grows grows its mounted filesystem"):
         # drive1 is the root disk (vda); drive2, the first empty disk, is /dev/vdb.
@@ -181,6 +183,25 @@ pkgs.testers.runNixOSTest {
         machine.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
         machine.wait_until_succeeds("journalctl -u macro-agent.service -o cat | grep -F 'Started Macro agent teammate'")
         machine.succeed("test ! -s /run/macro-agent-inbox/agent.env")
+
+    with subtest("an agent's computer runs coding sessions as coder, away from the agent"):
+        machine.succeed("grep -F -- '--session-workspace /home/coder/work' /run/macro/macrod-sessions.env")
+        macrod = machine.succeed("systemctl show --property=MainPID --value macrod.service").strip()
+        machine.succeed(f"tr '\\0' ' ' < /proc/{macrod}/cmdline | grep -F -- '--session-launcher'")
+        # The launcher starts a harness as coder, in coder's workspace.
+        assert machine.succeed("runuser -u macro -- macro-coder-session id -un").strip() == "coder"
+        assert machine.succeed("runuser -u macro -- macro-coder-session pwd").strip() == "/home/coder/work"
+        # coder reads nothing of the agent's: its key, its home, its processes.
+        machine.fail("runuser -u coder -- cat /var/lib/macrod/agent.env")
+        machine.fail("runuser -u coder -- ls /home/macro")
+        agent = machine.succeed("systemctl show --property=MainPID --value macro-agent.service").strip()
+        machine.fail(f"runuser -u coder -- cat /proc/{agent}/environ")
+        # Nor reaches the agent's browser on loopback, which macro does.
+        machine.wait_until_succeeds("runuser -u macro -- curl -sf --max-time 5 http://127.0.0.1:9223/json/version")
+        machine.fail("runuser -u coder -- curl -sf --max-time 5 http://127.0.0.1:9223/json/version")
+        # macrod (as macro) reads what sessions leave in coder's workspace.
+        machine.succeed("runuser -u coder -- sh -c 'echo made > /home/coder/work/made'")
+        machine.succeed("runuser -u macro -- grep -x made /home/coder/work/made")
 
     with subtest("macro's own write to the inbox is installed the same way"):
         # What macrod stages for ApplyAgent: the setup trace first, then the environment.

@@ -399,6 +399,7 @@ fn write_config(
             profile: None,
             agent: None,
             workspace: Some(options.workspace.clone()),
+            sessions: None,
         },
         agent,
     )?;

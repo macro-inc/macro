@@ -178,6 +178,30 @@ pub struct Harness {
     /// variable it reads for that - `CODEX_PATH`, `CLAUDE_CODE_EXECUTABLE`.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// A program the harness process is started through, given the command
+    /// and its arguments: e.g. one that runs it as another user, so sessions
+    /// can't read what this daemon's user can. Empty starts it directly.
+    #[serde(default)]
+    pub launcher: Vec<String>,
+}
+
+impl Harness {
+    /// The program to start and its arguments: the launcher's, then the
+    /// command and its own, or the command alone.
+    pub fn argv(&self) -> (String, Vec<String>) {
+        match self.launcher.split_first() {
+            Some((program, launcher_args)) => (
+                program.clone(),
+                launcher_args
+                    .iter()
+                    .cloned()
+                    .chain(std::iter::once(self.command.clone()))
+                    .chain(self.args.iter().cloned())
+                    .collect(),
+            ),
+            None => (self.command.clone(), self.args.clone()),
+        }
+    }
 }
 
 /// The workspace every session runs against.

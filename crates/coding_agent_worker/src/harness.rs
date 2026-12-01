@@ -455,13 +455,16 @@ fn teach(
 
 /// The harness's ACP agent, launched in `cwd`.
 pub(crate) fn agent_process(harness: &Harness, cwd: &Path) -> AcpProcess {
-    AcpProcess::new(&harness.command, harness.args.clone(), cwd).envs(harness.env.clone())
+    let (command, args) = harness.argv();
+    AcpProcess::new(command, args, cwd).envs(harness.env.clone())
 }
 
 fn probe_process(harness: &Harness, cwd: &Path) -> ProbeSubprocess {
+    // Through the same launcher: the probe inspects the harness as it runs.
+    let (command, args) = harness.argv();
     ProbeSubprocess {
-        command: harness.command.clone().into(),
-        args: harness.args.clone(),
+        command: command.into(),
+        args,
         cwd: cwd.to_owned(),
         env: harness.env.clone(),
     }
