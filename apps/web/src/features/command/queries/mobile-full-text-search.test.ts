@@ -225,3 +225,32 @@ it.each(Object.entries(searchBrowseCases()))(
     ).toEqual(recordedFirstPage(`search.mobile.${text}`));
   }
 );
+
+it('waits while the names an operator alone gives are still loading, then lists them', () => {
+  createRoot((dispose) => {
+    const [loaded, setLoaded] = createSignal(false);
+    const lookup = (): SearchOperatorLookup => ({
+      ...LOOKUP,
+      tags: (name) =>
+        loaded() && name === 'finance'
+          ? [{ propertyId: 'prop-1', optionId: 'opt-finance' }]
+          : [],
+      pending: (kind) => kind === 'tag' && !loaded(),
+    });
+    const [query] = createSignal('tag:finance');
+    const search = createMobileFullTextSearch(query, lookup);
+
+    expect(capture.browse?.options().enabled, 'the list is not asked').toBe(
+      false
+    );
+    expect(search.isSettling(), 'shown loading, not as nothing found').toBe(
+      true
+    );
+    expect(search.data()).toEqual([]);
+
+    setLoaded(true);
+    expect(capture.browse?.options().enabled).toBe(true);
+    expect(JSON.stringify(capture.browse?.request())).toContain('opt-finance');
+    dispose();
+  });
+});

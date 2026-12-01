@@ -96,6 +96,8 @@ export function createEmbeddedSearchSource(options: {
     !serviceText().trim() &&
     parts().read.groups.some((group) => group.name === 'from');
   const enabled = () => options.enabled() && !needsKeywords();
+  // A name the operators give is still loading: the list waits for it.
+  const namesPending = () => operatorFilters()?.namesPending === true;
   // Bound tokens are left out of the service's text and go with the request
   // as filters by id, which it joins with the operators it reads.
   const requestQuery = () => {
@@ -154,7 +156,7 @@ export function createEmbeddedSearchSource(options: {
   const browse = useSoupItemsQuery(
     () => embeddedSearchBrowseInput(operatorFilters()),
     () => ({
-      enabled: enabled() && browsing(),
+      enabled: enabled() && browsing() && !namesPending(),
       keepPreviousData: false,
     })
   );
@@ -165,14 +167,16 @@ export function createEmbeddedSearchSource(options: {
         ? []
         : browsing()
           ? queryReadyGate(browse) && !browse.isPlaceholderData
-            ? operatorFilters()?.matchesNothing
+            ? operatorFilters()?.matchesNothing || namesPending()
               ? []
               : browse.data.entities.filter(matches())
             : []
           : search.data().filter(matches()),
     loading: () =>
       enabled() &&
-      (browsing() ? browse.isPending || browse.isFetching : search.isLoading()),
+      (browsing()
+        ? browse.isPending || browse.isFetching || namesPending()
+        : search.isLoading()),
     error: () =>
       !enabled()
         ? undefined

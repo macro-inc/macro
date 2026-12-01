@@ -932,6 +932,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       !parts.read.groups.some((group) => group.name === 'from')
     );
   };
+  // A name the operators give is still loading: the feed waits for it, and
+  // the view shows it loading rather than finding nothing.
+  const operatorNamesPending = () =>
+    listsOperators() && operatorFilters()?.namesPending === true;
   // Bound tokens are left out of the service's text and go with the request
   // as filters by id, which it joins with the operators it reads.
   const boundFilters = createMemo(() => {
@@ -1153,7 +1157,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       // after a tab switch.
       const emailImportance = queryFilters.state.include.emailImportance;
       return {
-        enabled: enabled() && !search.isSearching() && !searchAwaitingInput(),
+        enabled:
+          enabled() &&
+          !search.isSearching() &&
+          !searchAwaitingInput() &&
+          !operatorNamesPending(),
         showSupportedForeignEntities: showSupportedForeignEntitiesFF().enabled,
         onBeforeGraphqlRefresh: () => groupQueries.resetToInitialPage(),
         meta: {
@@ -1167,9 +1175,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Reading `.data` on a cold TanStack query suspends the nearest <Suspense>.
   // Read loading first so a cold list leaves the view shell rendered.
   // A disabled query's data read suspends too, so Search skips it while it
-  // waits for input.
+  // waits for input or for the names its operators give.
   const itemsQueryData = () =>
-    itemsQuery.isLoading || searchAwaitingInput() ? undefined : itemsQuery.data;
+    itemsQuery.isLoading || searchAwaitingInput() || operatorNamesPending()
+      ? undefined
+      : itemsQuery.data;
   const itemsQueryHasData = () =>
     itemsQueryData() !== undefined && !itemsQuery.isPlaceholderData;
   const itemsQueryError = () =>
@@ -1334,7 +1344,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const operatorIndexes = fromService
       ? parts && searchResultIndexes(parts.read)
       : operators?.indexes;
-    if (fromService ? operatorIndexes?.length === 0 : operators?.matchesNothing)
+    if (
+      fromService
+        ? operatorIndexes?.length === 0
+        : operators?.matchesNothing || operatorNamesPending()
+    )
       return [];
     const operatorPredicates = (operatorIndexes ?? []).flatMap((id) =>
       soup.predicates.available.filter((candidate) => candidate.id === id)
@@ -1451,7 +1465,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       return { groups, entitiesById, cachedMail: data?.cachedMail };
     }),
     queryOptions: () => ({
-      enabled: enabled() && !search.isSearching() && !searchAwaitingInput(),
+      enabled:
+        enabled() &&
+        !search.isSearching() &&
+        !searchAwaitingInput() &&
+        !operatorNamesPending(),
       entityFilter: groupEntityFilter(),
     }),
   });
@@ -1804,8 +1822,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
             (!itemsSource().error() &&
               !itemsSource().isPlaceholderData() &&
               entities().length > 0),
-      isLoading: () => itemsSource().isLoading(),
-      isFetching: () => itemsSource().isFetching() || searchQuery.isFetching,
+      isLoading: () => itemsSource().isLoading() || operatorNamesPending(),
+      isFetching: () =>
+        itemsSource().isFetching() ||
+        searchQuery.isFetching ||
+        operatorNamesPending(),
       isPlaceholderData: () =>
         itemsSource().isPlaceholderData() && !search.isSearching(),
       isFetchingNextPage: () =>

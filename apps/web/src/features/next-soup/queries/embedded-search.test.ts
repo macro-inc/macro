@@ -3,12 +3,20 @@ import {
   firstPageRecord,
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import { searchBrowseCases } from '../core/search-browse-cases.fixtures';
-import { NO_SEARCH_OPERATOR_NAMES } from '../core/search-operator-filters';
+import {
+  NO_SEARCH_OPERATOR_NAMES,
+  type SearchOperatorLookup,
+} from '../core/search-operator-filters';
 
-const capture = vi.hoisted(() => ({ serviceRows: [] as unknown[] }));
+const capture = vi.hoisted(() => ({
+  serviceRows: [] as unknown[],
+  browse: undefined as
+    | { options: () => { enabled: boolean }; request: () => unknown }
+    | undefined,
+}));
 vi.mock('../../soup/search', () => ({
   createSearchState: () => ({
     data: () => capture.serviceRows,
@@ -21,7 +29,13 @@ vi.mock('../../soup/search', () => ({
   useOptionalSearchContext: () => undefined,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupItemsQuery: () => ({ isPending: false, isFetching: false }),
+  useSoupItemsQuery: (
+    request: () => unknown,
+    options: () => { enabled: boolean }
+  ) => {
+    capture.browse = { request, options };
+    return { isPending: false, isFetching: false };
+  },
 }));
 
 const { createEmbeddedSearchSource, embeddedSearchBrowseInput } = await import(
@@ -79,3 +93,33 @@ it.each(Object.entries(searchBrowseCases()))(
     );
   }
 );
+
+it('waits while the names an operator alone gives are still loading, then lists them', () => {
+  createRoot((dispose) => {
+    const [loaded, setLoaded] = createSignal(false);
+    const lookup = (): SearchOperatorLookup => ({
+      ...NO_SEARCH_OPERATOR_NAMES,
+      tags: (name) =>
+        loaded() && name === 'finance'
+          ? [{ propertyId: 'prop-1', optionId: 'opt-finance' }]
+          : [],
+      pending: (kind) => kind === 'tag' && !loaded(),
+    });
+    const source = createEmbeddedSearchSource({
+      text: () => 'tag:finance',
+      bindings: () => [],
+      enabled: () => true,
+      operatorLookup: lookup,
+    });
+    expect(capture.browse?.options().enabled, 'the list is not asked').toBe(
+      false
+    );
+    expect(source.loading(), 'shown loading, not as nothing found').toBe(true);
+    expect(source.items()).toEqual([]);
+
+    setLoaded(true);
+    expect(capture.browse?.options().enabled).toBe(true);
+    expect(JSON.stringify(capture.browse?.request())).toContain('opt-finance');
+    dispose();
+  });
+});
