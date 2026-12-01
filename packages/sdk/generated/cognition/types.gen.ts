@@ -922,6 +922,12 @@ export type DatabaseSyncStatus = {
     state: 'synced';
 } | {
     /**
+     * Whether the run read the whole source. When it did not, rows
+     * past where it stopped wait for later runs, and no row was
+     * deleted.
+     */
+    readComplete: boolean;
+    /**
      * The source rows the table does not hold as the source has them.
      */
     skippedRows: number;
@@ -4021,6 +4027,10 @@ export type CreateSyncedDatabaseErrors = {
      * The source is not connected, or the id names another sync
      */
     409: ErrorResponse;
+    /**
+     * The source is rate limiting the connection; retry after `Retry-After`
+     */
+    429: ErrorResponse;
     500: ErrorResponse;
     /**
      * The source could not be read
@@ -4048,6 +4058,10 @@ export type ListDatabaseSyncSourcesErrors = {
      * Missing or invalid credentials
      */
     401: ErrorResponse;
+    /**
+     * Notion is rate limiting the connection; retry after `Retry-After`
+     */
+    429: ErrorResponse;
     500: ErrorResponse;
     /**
      * Notion could not be read
@@ -4124,6 +4138,10 @@ export type CreateDatabaseSyncErrors = {
      * The source is not connected, or the id names another sync
      */
     409: ErrorResponse;
+    /**
+     * The source is rate limiting the connection; retry after `Retry-After`
+     */
+    429: ErrorResponse;
     500: ErrorResponse;
     /**
      * The source could not be read

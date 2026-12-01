@@ -1877,6 +1877,11 @@ export type createSyncedDatabaseResponse409 = {
   status: 409;
 };
 
+export type createSyncedDatabaseResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
 export type createSyncedDatabaseResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -1895,6 +1900,7 @@ export type createSyncedDatabaseResponseError = (
   | createSyncedDatabaseResponse401
   | createSyncedDatabaseResponse404
   | createSyncedDatabaseResponse409
+  | createSyncedDatabaseResponse429
   | createSyncedDatabaseResponse500
   | createSyncedDatabaseResponse502
 ) & {
@@ -1946,6 +1952,11 @@ export type listDatabaseSyncSourcesResponse401 = {
   status: 401;
 };
 
+export type listDatabaseSyncSourcesResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
 export type listDatabaseSyncSourcesResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -1962,6 +1973,7 @@ export type listDatabaseSyncSourcesResponseSuccess =
   };
 export type listDatabaseSyncSourcesResponseError = (
   | listDatabaseSyncSourcesResponse401
+  | listDatabaseSyncSourcesResponse429
   | listDatabaseSyncSourcesResponse500
   | listDatabaseSyncSourcesResponse502
 ) & {
@@ -2087,6 +2099,11 @@ export type createDatabaseSyncResponse409 = {
   status: 409;
 };
 
+export type createDatabaseSyncResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
 export type createDatabaseSyncResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -2106,6 +2123,7 @@ export type createDatabaseSyncResponseError = (
   | createDatabaseSyncResponse403
   | createDatabaseSyncResponse404
   | createDatabaseSyncResponse409
+  | createDatabaseSyncResponse429
   | createDatabaseSyncResponse500
   | createDatabaseSyncResponse502
 ) & {
