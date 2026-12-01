@@ -6,13 +6,15 @@ import { queryClient } from '@queries/client';
 import { invalidateDatabase } from '@queries/storage/databases';
 import { databasesKeys } from '@queries/storage/keys';
 import { databaseSyncsClient } from '@service-cognition/database-syncs';
-import { databasesClient } from '@service-storage/databases';
-import { okAsync, type ResultAsync } from 'neverthrow';
 import type { DatabaseSync } from '@service-cognition/generated/schemas/databaseSync';
 import type { DatabaseSyncSource } from '@service-cognition/generated/schemas/databaseSyncSource';
+import { databasesClient } from '@service-storage/databases';
+import { getEntityGraphqlClient } from '@service-storage/graphql-soup';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
+import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import { databaseSyncKeys } from './keys';
+import { trashDatabase } from './trash-database';
 
 /** How often a list with a sync that has not run yet is read again. */
 const PENDING_POLL_MS = 3000;
@@ -160,7 +162,11 @@ export function createSyncedDatabase(
   return made.andThen(({ databaseId, first }) =>
     databaseSyncsClient
       .create(databaseId, { id: attempt.syncId, source })
-      .mapErr(() => 'failed' as const)
+      // A database made for a sync that could not be added goes, unless
+      // someone touched it meanwhile; a retry then makes a new one.
+      .orElse(() =>
+        discardUntouched(attempt).andThen(() => errAsync('failed' as const))
+      )
       .andThen((sync) =>
         (first
           ? databasesClient
@@ -189,6 +195,35 @@ export function createSyncedDatabase(
         })
       )
   );
+}
+
+/**
+ * Trash the database an attempt made if it is still as made: its one first
+ * table at the version read when it was made. Anything else, or a failure
+ * to read or trash it, keeps it for the attempt's retry.
+ */
+function discardUntouched(
+  attempt: SyncedDatabaseAttempt
+): ResultAsync<void, never> {
+  const made = attempt.made;
+  if (!made?.first) return okAsync(undefined);
+  const first = made.first;
+  return databasesClient
+    .get({ id: made.databaseId })
+    .andThen((detail) => {
+      const [only, ...others] = detail.tables;
+      const untouched =
+        others.length === 0 &&
+        only?.table.id === first.id &&
+        only.table.version === first.version;
+      if (!untouched) return okAsync(undefined);
+      return trashDatabase(getEntityGraphqlClient(), made.databaseId).map(
+        () => {
+          attempt.made = undefined;
+        }
+      );
+    })
+    .orElse(() => okAsync(undefined));
 }
 
 /** Ask for a run now; the list reads again until it shows the run's outcome. */

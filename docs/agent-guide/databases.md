@@ -915,7 +915,9 @@ readable Notion database; a source that isn't connected links to
 polls until its first run finishes. **Create → Synced database** (in the
 launcher and command menu) opens the same source choice, creates a database
 named after the source, adds the sync to it, drops the empty first table it
-came with (only while untouched), and opens it.
+came with (only while untouched), and opens it. If the sync cannot be added,
+the new database is trashed unless someone touched it; otherwise a retry adds
+the sync to it.
 
 ## Side panel and activity
 
