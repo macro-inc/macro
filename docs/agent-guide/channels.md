@@ -1009,8 +1009,9 @@ as its query, so only the words are highlighted; a sender alone (`from:me`,
 or a person picked from the rows) lists their messages in the channel, in the
 find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
 a thread's matches together). `OR` joins two people; two `from:` naming
-different people match nothing. A bare name
-(`from:tod`) is a word, as in the Search view. Any other operator
+different people match nothing. People are `me` or an address here: a
+name (`from:tod`), which the Search view resolves to the people it names,
+matches nothing in a channel yet. Any other operator
 (`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
 one channel can't apply it. Mail's operators stay words.
 
