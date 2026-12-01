@@ -129,6 +129,8 @@ members = [
   "crates/harnesses",
   "crates/hosted_runtimes",
   "crates/firecracker_host_api",
+  "crates/firecracker_host_rpc",
+  "crates/macro_rpc",
   "crates/pinned_tls",
   "crates/computer_types",
   "services/firecracker_guest_agent",
@@ -446,6 +448,8 @@ proptest = { version = "1.11", default-features = false, features = ["std"] }
 proc-macro2 = "1"
 prost = "0.14"
 prost-build = "0.14"
+prost-types = "0.14"
+rcgen = { version = "0.14.10", default-features = false }
 psl = "2.1"
 protox = "0.10"
 quote = "1"
@@ -506,6 +510,7 @@ sqlx-core = { version = "0.8.6" }
 sse-core = { version = "0.2.3", default-features = false, features = ["std"] }
 strsim = "0.11"
 strum = { version = "0.27.1", features = ["derive"] }
+sync_wrapper = "1.0.2"
 syn = { version = "2", features = ["full"] }
 symphonia = { version = "0.6.1", default-features = false, features = [
   "isomp4",
@@ -532,6 +537,12 @@ tokio-tungstenite-signal = { package = "tokio-tungstenite", version = "0.27", de
 tungstenite-signal = { package = "tungstenite", version = "0.27", default-features = false, features = ["handshake", "deflate"] }
 tokio-util = "0.7.13"
 tokio-vsock = "0.7.2"
+tonic = { version = "0.14.6", default-features = false }
+tonic-health = { version = "0.14.6", default-features = false }
+tonic-prost = "0.14.6"
+tonic-prost-build = { version = "0.14.6", default-features = false }
+tonic-reflection = { version = "0.14.6", default-features = false }
+tonic-types = "0.14.6"
 tower = { version = "0.5.1", features = ["util"] }
 tower-service = "0.3"
 tower-http = { version = "0.6.1", features = [

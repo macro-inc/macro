@@ -1,0 +1,292 @@
+//! A gRPC server for a service's generated tonic services.
+//!
+//! [`ServerBuilder`] collects the services and their descriptor sets, and
+//! adds what every server has: health (`grpc.health.v1`, each service
+//! serving while up, not serving once it drains) and reflection (so
+//! `grpcurl` and `grpcui` need no `.proto`, and decode the error details).
+//! [`RpcServer`] serves HTTP/2 connections through one stack per
+//! connection: a span per call ([`crate::telemetry`]), load shedding
+//! (`UNAVAILABLE` beyond the per-connection concurrency limit, never a
+//! queue), and the server's deadline cap ([`crate::deadline`]).
+//!
+//! [`RpcServer::serve_tls`] is the mTLS accept loop: every handshake,
+//! connection and stream runs on the caller's `TaskTracker`, and a stop
+//! signal lets calls in flight finish. Compression and message limits are
+//! the generated service's to set (its builder methods), with
+//! [`crate::COMPRESSION`].
+
+use std::convert::Infallible;
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::service::TowerToHyperService;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+use tonic::server::NamedService;
+use tonic::service::{Routes, RoutesBuilder};
+use tower::ServiceBuilder;
+
+use crate::deadline::ServerDeadlineLayer;
+
+#[cfg(test)]
+mod test;
+
+/// How a server runs.
+#[derive(Debug, Clone)]
+pub struct ServerSettings {
+    /// The longest a call may take to start answering, whatever deadline
+    /// its caller sent: all of a unary call, the start of a stream.
+    pub request_timeout: Duration,
+    /// Calls one connection may have starting at once; beyond it,
+    /// `UNAVAILABLE`.
+    pub concurrency_limit_per_connection: usize,
+    /// HTTP/2 streams one connection may have open.
+    pub max_concurrent_streams: u32,
+    /// How often an idle connection is pinged.
+    pub http2_keepalive_interval: Duration,
+    /// How long a ping may go unanswered before the connection is closed.
+    pub http2_keepalive_timeout: Duration,
+    /// How long a TLS handshake may take before the connection is dropped.
+    pub handshake_timeout: Duration,
+}
+
+impl Default for ServerSettings {
+    fn default() -> Self {
+        Self {
+            request_timeout: Duration::from_secs(600),
+            concurrency_limit_per_connection: 64,
+            max_concurrent_streams: 256,
+            http2_keepalive_interval: Duration::from_secs(20),
+            http2_keepalive_timeout: Duration::from_secs(10),
+            handshake_timeout: Duration::from_secs(10),
+        }
+    }
+}
+
+/// The server could not be built.
+#[derive(Debug, thiserror::Error)]
+pub enum ServerError {
+    /// The reflection service could not read a descriptor set.
+    #[error("reflection: {0}")]
+    Reflection(#[from] tonic_reflection::server::Error),
+}
+
+/// Collects the services of an [`RpcServer`].
+pub struct ServerBuilder {
+    routes: RoutesBuilder,
+    services: Vec<&'static str>,
+    descriptor_sets: Vec<&'static [u8]>,
+    settings: ServerSettings,
+}
+
+impl ServerBuilder {
+    /// A server run with `settings`.
+    pub fn new(settings: ServerSettings) -> Self {
+        Self {
+            routes: RoutesBuilder::default(),
+            services: Vec::new(),
+            descriptor_sets: Vec::new(),
+            settings,
+        }
+    }
+
+    /// Serve `service`, a generated tonic server; health reports it by its
+    /// full name.
+    pub fn add_service<Service>(mut self, service: Service) -> Self
+    where
+        Service: tower::Service<
+                http::Request<tonic::body::Body>,
+                Response = http::Response<tonic::body::Body>,
+                Error = Infallible,
+            > + NamedService
+            + Clone
+            + Send
+            + Sync
+            + 'static,
+        Service::Future: Send + 'static,
+    {
+        self.routes.add_service(service);
+        self.services.push(Service::NAME);
+        self
+    }
+
+    /// Describe the services in reflection with `descriptor_set`, an
+    /// encoded `FileDescriptorSet`.
+    pub fn descriptor_set(mut self, descriptor_set: &'static [u8]) -> Self {
+        self.descriptor_sets.push(descriptor_set);
+        self
+    }
+
+    /// The server, every service reported serving.
+    pub async fn build(mut self) -> Result<RpcServer, ServerError> {
+        let mut reflection = tonic_reflection::server::Builder::configure()
+            .register_encoded_file_descriptor_set(tonic_health::pb::FILE_DESCRIPTOR_SET)
+            // `google.rpc.ErrorInfo`, so tools decode the error details.
+            .register_encoded_file_descriptor_set(tonic_types::pb::FILE_DESCRIPTOR_SET);
+        for descriptor_set in self.descriptor_sets {
+            reflection = reflection.register_encoded_file_descriptor_set(descriptor_set);
+        }
+        let (health, health_service) = tonic_health::server::health_reporter();
+        for service in &self.services {
+            health
+                .set_service_status(*service, tonic_health::ServingStatus::Serving)
+                .await;
+        }
+        self.routes
+            .add_service(health_service)
+            .add_service(reflection.build_v1()?);
+        Ok(RpcServer {
+            routes: self.routes.routes().prepare(),
+            health,
+            services: Arc::from(self.services),
+            settings: self.settings,
+        })
+    }
+}
+
+/// A built server; see [`ServerBuilder`].
+#[derive(Clone)]
+pub struct RpcServer {
+    routes: Routes,
+    health: tonic_health::server::HealthReporter,
+    services: Arc<[&'static str]>,
+    settings: ServerSettings,
+}
+
+/// Runs hyper's tasks (one per HTTP/2 stream) on a `TaskTracker`.
+#[derive(Clone)]
+struct TrackedExecutor(TaskTracker);
+
+impl<Task> hyper::rt::Executor<Task> for TrackedExecutor
+where
+    Task: Future + Send + 'static,
+    Task::Output: Send + 'static,
+{
+    fn execute(&self, task: Task) {
+        self.0.spawn(task);
+    }
+}
+
+impl RpcServer {
+    /// Accept mTLS connections (`tls`, e.g. from `pinned_tls`; it must
+    /// offer ALPN `h2`) on `listener` until `shutdown`, each handshake and
+    /// connection a task on `tasks`. Then every service turns
+    /// `NOT_SERVING`, connections stop taking calls, and calls in flight
+    /// finish: `tasks.wait()` waits for them.
+    pub async fn serve_tls(
+        self,
+        listener: TcpListener,
+        tls: Arc<rustls::ServerConfig>,
+        tasks: TaskTracker,
+        shutdown: CancellationToken,
+    ) {
+        let acceptor = tokio_rustls::TlsAcceptor::from(tls);
+        loop {
+            let (stream, peer) = tokio::select! {
+                () = shutdown.cancelled() => break,
+                accepted = listener.accept() => match accepted {
+                    Ok(accepted) => accepted,
+                    Err(error) => {
+                        tracing::warn!(error = %error, "rpc accept failed");
+                        continue;
+                    }
+                },
+            };
+            if let Err(error) = stream.set_nodelay(true) {
+                tracing::debug!(peer = %peer, error = %error, "rpc nodelay not set");
+            }
+            let acceptor = acceptor.clone();
+            let server = self.clone();
+            let connection_tasks = tasks.clone();
+            let shutdown = shutdown.clone();
+            let handshake_timeout = self.settings.handshake_timeout;
+            tasks.spawn(async move {
+                let handshake = tokio::time::timeout(handshake_timeout, acceptor.accept(stream));
+                let stream = tokio::select! {
+                    () = shutdown.cancelled() => return,
+                    handshake = handshake => match handshake {
+                        Ok(Ok(stream)) => stream,
+                        Ok(Err(error)) => {
+                            tracing::warn!(peer = %peer, error = %error, "rpc TLS handshake refused");
+                            return;
+                        }
+                        Err(_) => {
+                            tracing::warn!(peer = %peer, "rpc TLS handshake timed out");
+                            return;
+                        }
+                    },
+                };
+                server
+                    .serve_connection(stream, connection_tasks, shutdown)
+                    .await;
+            });
+        }
+        for service in self.services.iter() {
+            self.health
+                .set_service_status(*service, tonic_health::ServingStatus::NotServing)
+                .await;
+        }
+    }
+
+    /// Serve one connection (already authenticated) until it closes; on
+    /// `shutdown` it takes no new calls and ends once the ones in flight
+    /// have.
+    pub async fn serve_connection<Io>(
+        &self,
+        io: Io,
+        tasks: TaskTracker,
+        shutdown: CancellationToken,
+    ) where
+        Io: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let service = ServiceBuilder::new()
+            .layer(crate::telemetry::server_layer())
+            .map_result(shed_as_unavailable)
+            .load_shed()
+            .concurrency_limit(self.settings.concurrency_limit_per_connection)
+            .layer(ServerDeadlineLayer::new(self.settings.request_timeout))
+            .service(self.routes.clone());
+
+        let mut http2 = hyper::server::conn::http2::Builder::new(TrackedExecutor(tasks));
+        http2
+            .timer(TokioTimer::new())
+            .max_concurrent_streams(self.settings.max_concurrent_streams)
+            .keep_alive_interval(self.settings.http2_keepalive_interval)
+            .keep_alive_timeout(self.settings.http2_keepalive_timeout);
+        let connection =
+            http2.serve_connection(TokioIo::new(io), TowerToHyperService::new(service));
+        let mut connection = std::pin::pin!(connection);
+        let result = tokio::select! {
+            result = connection.as_mut() => result,
+            () = shutdown.cancelled() => {
+                connection.as_mut().graceful_shutdown();
+                connection.await
+            }
+        };
+        if let Err(error) = result {
+            tracing::debug!(error = %error, "rpc connection ended");
+        }
+    }
+}
+
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+/// A call shed for load is answered `UNAVAILABLE` (the client may retry
+/// it); the stack below never fails otherwise. Never an error itself
+/// (`tower`'s `MapResult` wants the inner error type back).
+fn shed_as_unavailable(
+    result: Result<http::Response<tonic::body::Body>, BoxError>,
+) -> Result<http::Response<tonic::body::Body>, BoxError> {
+    Ok(result.unwrap_or_else(|error| {
+        let status = if error.is::<tower::load_shed::error::Overloaded>() {
+            tonic::Status::unavailable("the server is at its concurrency limit")
+        } else {
+            tonic::Status::internal(error.to_string())
+        };
+        status.into_http()
+    }))
+}

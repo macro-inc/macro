@@ -1,0 +1,214 @@
+use std::convert::Infallible;
+use std::time::Duration;
+
+use hyper_util::rt::TokioIo;
+use pretty_assertions::assert_eq;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+use tonic_health::pb::HealthCheckRequest;
+use tonic_health::pb::health_check_response::ServingStatus;
+use tonic_health::pb::health_client::HealthClient;
+use tower::ServiceExt;
+
+use super::{RpcServer, ServerBuilder, ServerSettings};
+use crate::deadline::ServerDeadlineLayer;
+
+/// A channel to `server` over an in-memory connection.
+async fn connect(
+    server: &RpcServer,
+    tasks: &TaskTracker,
+    shutdown: &CancellationToken,
+) -> tonic::transport::Channel {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    tasks.spawn({
+        let server = server.clone();
+        let tasks = tasks.clone();
+        let shutdown = shutdown.clone();
+        async move { server.serve_connection(server_io, tasks, shutdown).await }
+    });
+    let mut client_io = Some(client_io);
+    tonic::transport::Endpoint::from_static("http://in-process")
+        .connect_with_connector(tower::service_fn(move |_| {
+            let io = client_io.take();
+            async move {
+                io.map(TokioIo::new)
+                    .ok_or(std::io::Error::other("one connection"))
+            }
+        }))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn health_answers_for_the_server_as_a_whole() {
+    let server = ServerBuilder::new(ServerSettings::default())
+        .build()
+        .await
+        .unwrap();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let mut health = HealthClient::new(connect(&server, &tasks, &shutdown).await);
+
+    let answer = health
+        .check(HealthCheckRequest {
+            service: String::new(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+
+    assert_eq!(answer.status(), ServingStatus::Serving);
+}
+
+#[tokio::test]
+async fn a_connection_ends_once_shutdown_is_asked_and_nothing_is_in_flight() {
+    let server = ServerBuilder::new(ServerSettings::default())
+        .build()
+        .await
+        .unwrap();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let _channel = connect(&server, &tasks, &shutdown).await;
+
+    shutdown.cancel();
+    tasks.close();
+    tasks.wait().await;
+
+    assert!(tasks.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_past_the_server_cap_is_answered_deadline_exceeded() {
+    let never = tower::service_fn(|_request: http::Request<()>| async {
+        std::future::pending::<()>().await;
+        Ok::<http::Response<tonic::body::Body>, Infallible>(http::Response::default())
+    });
+    let service = tower::Layer::layer(&ServerDeadlineLayer::new(Duration::from_secs(1)), never);
+    let request = http::Request::builder()
+        .header("grpc-timeout", "1H")
+        .body(())
+        .unwrap();
+
+    let answer = service.oneshot(request).await.unwrap();
+
+    assert_eq!(answer.headers().get("grpc-status").unwrap(), "4");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_past_the_callers_deadline_is_answered_deadline_exceeded() {
+    let started = tokio::time::Instant::now();
+    let never = tower::service_fn(|_request: http::Request<()>| async {
+        std::future::pending::<()>().await;
+        Ok::<http::Response<tonic::body::Body>, Infallible>(http::Response::default())
+    });
+    let service = tower::Layer::layer(&ServerDeadlineLayer::new(Duration::from_secs(600)), never);
+    let request = http::Request::builder()
+        .header("grpc-timeout", "250m")
+        .body(())
+        .unwrap();
+
+    let answer = service.oneshot(request).await.unwrap();
+
+    assert_eq!(answer.headers().get("grpc-status").unwrap(), "4");
+    assert_eq!(started.elapsed(), Duration::from_millis(250));
+}
+
+/// A self-signed certificate and its key, as PEM.
+struct Identity {
+    certificate: String,
+    key: String,
+}
+
+fn identity() -> Identity {
+    let generated = rcgen::generate_simple_self_signed(["127.0.0.1".to_owned()]).unwrap();
+    Identity {
+        certificate: generated.cert.pem(),
+        key: generated.signing_key.serialize_pem(),
+    }
+}
+
+/// A server on a loopback port presenting `server`, accepting only
+/// `client`.
+async fn serve_tls(
+    server: &Identity,
+    client: &Identity,
+    tasks: &TaskTracker,
+    shutdown: &CancellationToken,
+) -> std::net::SocketAddr {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let tls = pinned_tls::server_config(
+        &server.certificate,
+        &server.key,
+        &[client.certificate.clone()],
+    )
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let rpc = ServerBuilder::new(ServerSettings::default())
+        .build()
+        .await
+        .unwrap();
+    tasks.spawn(rpc.serve_tls(
+        listener,
+        std::sync::Arc::new(tls),
+        tasks.clone(),
+        shutdown.clone(),
+    ));
+    address
+}
+
+fn endpoint(
+    address: std::net::SocketAddr,
+    server: &Identity,
+    client: &Identity,
+) -> crate::client::Endpoint {
+    crate::client::Endpoint {
+        url: format!("https://{address}"),
+        client_certificate_pem: client.certificate.clone(),
+        client_key_pem: client.key.clone().into(),
+        server_certificate_pem: server.certificate.clone(),
+        connect_timeout: Duration::from_secs(5),
+    }
+}
+
+#[tokio::test]
+async fn a_pinned_client_reaches_the_server_over_mtls_and_a_stranger_does_not() {
+    let (server, client, stranger) = (identity(), identity(), identity());
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let address = serve_tls(&server, &client, &tasks, &shutdown).await;
+    let pinned = crate::client::channel(&endpoint(address, &server, &client)).unwrap();
+    let unknown = crate::client::channel(&endpoint(address, &server, &stranger)).unwrap();
+    let request = || HealthCheckRequest {
+        service: String::new(),
+    };
+
+    let answer = HealthClient::new(pinned).check(request()).await.unwrap();
+    let refused = HealthClient::new(unknown).check(request()).await;
+
+    assert_eq!(answer.into_inner().status(), ServingStatus::Serving);
+    // TLS 1.3 lets the client finish its handshake before the server
+    // refuses the certificate: the call fails as the connection drops.
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+#[tokio::test]
+async fn shutdown_ends_the_accept_loop_and_every_connection() {
+    let (server, client) = (identity(), identity());
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let address = serve_tls(&server, &client, &tasks, &shutdown).await;
+    let channel = crate::client::channel(&endpoint(address, &server, &client)).unwrap();
+    HealthClient::new(channel)
+        .check(HealthCheckRequest {
+            service: String::new(),
+        })
+        .await
+        .unwrap();
+
+    shutdown.cancel();
+    tasks.close();
+    tasks.wait().await;
+
+    assert!(tasks.is_empty());
+}

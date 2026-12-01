@@ -42,13 +42,21 @@ pub struct MakeSpanWithRemoteParent;
 impl<B> MakeSpan<B> for MakeSpanWithRemoteParent {
     fn make_span(&mut self, request: &Request<B>) -> Span {
         let span = MakeHttpRequestSpan.make_span(request);
-        let parent = opentelemetry::global::get_text_map_propagator(|propagator| {
-            propagator.extract(&opentelemetry_http::HeaderExtractor(request.headers()))
-        });
-        if parent.span().span_context().is_valid() {
-            let _ = span.set_parent(parent);
-        }
+        adopt_remote_parent(&span, request.headers());
         span
+    }
+}
+
+/// Makes `span` a child of the W3C trace context in `headers`, when they
+/// carry a valid one. Call it before `span` is entered or given children
+/// (see `.agents/rules/observability.md`). The global text-map propagator is
+/// registered by `macro_entrypoint`.
+pub fn adopt_remote_parent(span: &Span, headers: &http::HeaderMap) {
+    let parent = opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.extract(&opentelemetry_http::HeaderExtractor(headers))
+    });
+    if parent.span().span_context().is_valid() {
+        let _ = span.set_parent(parent);
     }
 }
 

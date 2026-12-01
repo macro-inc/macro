@@ -1,0 +1,38 @@
+[package]
+edition = "2024"
+name = "macro_rpc"
+publish = false
+version = "0.1.0"
+description = "What every Macro RPC service shares, whatever its transport: one error model, deadlines, conversion helpers, and a gRPC server and client with mTLS, health, reflection, limits and tracing."
+
+[dependencies]
+chrono = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+hyper = { workspace = true, features = ["http2", "server"] }
+hyper-util = { workspace = true, features = ["service", "tokio"] }
+macro_tower_layers = { path = "../macro_tower_layers" }
+nom = { workspace = true }
+pinned_tls = { path = "../pinned_tls" }
+prost-types = { workspace = true }
+rustls = { workspace = true, features = ["std"] }
+sync_wrapper = { workspace = true, features = ["futures"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["net", "time"] }
+tokio-rustls = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+tonic = { workspace = true, features = ["channel", "codegen", "gzip", "router", "server", "zstd"] }
+tonic-health = { workspace = true }
+tonic-reflection = { workspace = true, features = ["server"] }
+tonic-types = { workspace = true }
+tower = { workspace = true, features = ["limit", "load-shed", "util"] }
+tower-http = { workspace = true, features = ["trace"] }
+tracing = { workspace = true }
+zeroize = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+rcgen = { workspace = true, features = ["aws_lc_rs", "pem"] }
+strum = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

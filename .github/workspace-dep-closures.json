@@ -8241,9 +8241,11 @@
       "crates/computer_id",
       "crates/computer_types",
       "crates/firecracker_host_api",
+      "crates/firecracker_host_rpc",
       "crates/macro_entrypoint",
       "crates/macro_env",
       "crates/macro_env_var",
+      "crates/macro_rpc",
       "crates/macro_tower_layers",
       "crates/pairing_id",
       "crates/pinned_tls",
@@ -8254,6 +8256,17 @@
       "crates/computer_id",
       "crates/computer_types",
       "crates/firecracker_host_api",
+      "crates/macro_tower_layers",
+      "crates/pairing_id",
+      "crates/pinned_tls",
+      "crates/workspace-hack"
+    ],
+    "firecracker_host_rpc": [
+      "crates/computer_id",
+      "crates/computer_types",
+      "crates/firecracker_host_api",
+      "crates/firecracker_host_rpc",
+      "crates/macro_rpc",
       "crates/macro_tower_layers",
       "crates/pairing_id",
       "crates/pinned_tls",
@@ -12622,6 +12635,12 @@
     ],
     "macro_redis": [
       "crates/macro_redis",
+      "crates/workspace-hack"
+    ],
+    "macro_rpc": [
+      "crates/macro_rpc",
+      "crates/macro_tower_layers",
+      "crates/pinned_tls",
       "crates/workspace-hack"
     ],
     "macro_service_urls": [
