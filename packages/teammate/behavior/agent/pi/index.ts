@@ -34,6 +34,7 @@ import {
   type ScreenDriver,
 } from '../computer.ts';
 import type { Guard } from '../guard.ts';
+import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
   capabilityTools,
@@ -63,6 +64,12 @@ const unmaskedTools: readonly string[] = [
 /** The custom entries a run writes into its session: where it starts, and how it ended. */
 export const wakeEntry = 'macro.wake';
 export const endEntry = 'macro.end';
+
+/** The outcome an end entry records, if it records one. */
+const ranTo = (data: unknown): string | undefined => {
+  const parsed = z.object({ outcome: z.string() }).safeParse(data);
+  return parsed.success ? parsed.data.outcome : undefined;
+};
 
 /** What a session belongs to: one per wake, job, call or side decision. */
 export type SessionKind = 'wake' | 'job' | 'call' | 'side';
@@ -215,8 +222,7 @@ const forgetFailedTurn = (sessionManager: SessionManager): void => {
 };
 
 export const agentPi = ({
-  model,
-  thinking,
+  roles,
   openSession,
   sessions,
   effects,
@@ -241,9 +247,8 @@ export const agentPi = ({
   screenDriver,
   processStopped = () => 0,
 }: {
-  readonly model: ModelChoice;
-  /** How hard the model reasons on each wake. */
-  readonly thinking: Thinking;
+  /** A wake runs on `brain`, and a job's run on `deep` once enough of its earlier runs failed (`escalation`). */
+  readonly roles: Pick<Roles, 'brain' | 'deep' | 'escalation'>;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
   /** Where a run's scripts record their side effects: its session, while it runs. */
@@ -299,10 +304,12 @@ export const agentPi = ({
       const started = clock.now();
       const { budgetUsd, timeoutMs, cwd } = profile(event);
       span.set('agent.brain', 'pi');
-      span.set('agent.model', modelName(model));
-      span.set('agent.thinking', thinking);
       span.set('gen_ai.operation.name', 'invoke_agent');
       const where = thread(event, id);
+      // The brain's until the session shows whether a job's run goes deep.
+      let role: 'brain' | 'deep' = 'brain';
+      let { model, thinking }: { model: ModelChoice; thinking: Thinking } =
+        roles.brain;
       span.set('gen_ai.conversation.id', where.id);
       span.set('agent.session.kind', where.kind);
       const env = Object.fromEntries(
@@ -467,11 +474,25 @@ export const agentPi = ({
             isError: true,
             timestamp: started.epochMilliseconds,
           });
-        const runs = sessionManager
-          .getEntries()
-          .filter(
-            (entry) => entry.type === 'custom' && entry.customType === wakeEntry
-          ).length;
+        const entries = sessionManager.getEntries();
+        const runs = entries.filter(
+          (entry) => entry.type === 'custom' && entry.customType === wakeEntry
+        ).length;
+        // A run that ended without an end entry was cut off or threw.
+        const doneRuns = entries.filter(
+          (entry) =>
+            entry.type === 'custom' &&
+            entry.customType === endEntry &&
+            ranTo(entry.data) === 'done'
+        ).length;
+        role = wakeRole(roles, {
+          job: where.kind === 'job',
+          failedRuns: runs - doneRuns,
+        });
+        ({ model, thinking } = roles[role]);
+        span.set('agent.role', role);
+        span.set('agent.model', modelName(model));
+        span.set('agent.thinking', thinking);
         const wakeEntryId = sessionManager.appendCustomEntry(wakeEntry, {
           event: event.name,
           wakeId: id,

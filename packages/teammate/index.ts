@@ -295,6 +295,7 @@ const models = (): Promise<ModelRuntime> => {
 };
 
 const side = sideCalls({
+  roles: base.config.roles,
   runtime: models,
   spend,
   trace,
@@ -302,8 +303,7 @@ const side = sideCalls({
 });
 
 const piAgent = agentPi({
-  model: base.config.model,
-  thinking: base.config.thinking,
+  roles: base.config.roles,
   openSession: piSessions({
     runtime: models,
     agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
