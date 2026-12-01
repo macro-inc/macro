@@ -151,7 +151,10 @@ fn run(
         .join("src/workflows/scripts/firecracker_image_release.sh");
     let mut command = std::process::Command::new("bash");
     command
-        .args(["-c", "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\""])
+        .args([
+            "-c",
+            "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
+        ])
         .current_dir(&fixture.root)
         .env_remove("BASH_ENV")
         .env("STUB_BIN", &fixture.bin)
@@ -194,7 +197,13 @@ fn releases(fixture: &Fixture) -> Vec<String> {
         std::fs::read_dir(fixture.bucket.join("firecracker-images/releases"))
             .map(|entries| {
                 entries
-                    .map(|entry| entry.expect("entry").file_name().into_string().expect("name"))
+                    .map(|entry| {
+                        entry
+                            .expect("entry")
+                            .file_name()
+                            .into_string()
+                            .expect("name")
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -254,11 +263,9 @@ fn the_first_release_takes_the_version_as_written_with_its_files_beside_it() {
     assert_eq!(vmlinux["sha256"], kernel.as_str());
     assert_eq!(vmlinux["bytes"], 8);
     assert_eq!(
-        std::fs::read(
-            fixture
-                .bucket
-                .join(format!("firecracker-images/macro-box/1.0.0/{kernel}-vmlinux.zst"))
-        )
+        std::fs::read(fixture.bucket.join(format!(
+            "firecracker-images/macro-box/1.0.0/{kernel}-vmlinux.zst"
+        )))
         .expect("kernel file"),
         b"compressed:kernel-1"
     );
@@ -355,7 +362,10 @@ fn only_mains_history_and_plain_versions_are_released() {
         set_version(&fixture, version);
         let output = run(&fixture, FIRST_SHA, FIRST_DRV, "kernel-1", &[]);
         assert!(!output.status.success(), "{version}");
-        assert!(printed(&output).contains("must be major.minor.patch"), "{version}");
+        assert!(
+            printed(&output).contains("must be major.minor.patch"),
+            "{version}"
+        );
     }
     assert!(releases(&fixture).is_empty());
 }
