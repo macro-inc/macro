@@ -19,9 +19,6 @@ use macro_uuid::Uuid;
 use super::model::{OpenTarget, ResolveReason, SuggestionError, Target};
 use super::ports::{ResolveSuggestions, SuggestionAccess, SuggestionRepo};
 
-#[cfg(test)]
-mod test;
-
 /// An item an event is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {

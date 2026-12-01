@@ -7,3 +7,8 @@
 pub mod kafka_consumer;
 pub mod router;
 pub mod run_consumer;
+
+// The Postgres-backed harness the family's tests share; see `tests/support`.
+#[cfg(test)]
+#[path = "../../tests/support/mod.rs"]
+mod support;

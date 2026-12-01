@@ -1,8 +1,8 @@
 //! Topics: named by a session, given to suggestions, grouped in the feed.
 
 use super::*;
-use crate::service::topics::TOPICS_PER_GENERATION;
-use crate::topic::{Topic, TopicName, TopicReason};
+use suggestions::domain::service::TOPICS_PER_GENERATION;
+use suggestions::domain::topic::{Topic, TopicName, TopicReason};
 
 const VENUE: &str = "event:offsite";
 

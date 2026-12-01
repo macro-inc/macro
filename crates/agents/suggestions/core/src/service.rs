@@ -37,9 +37,11 @@ use recent::Recent;
 
 mod recent;
 mod runs;
-#[cfg(test)]
-pub(crate) mod test;
 mod topics;
+
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use topics::TOPICS_PER_GENERATION;
 
 /// The PostHog flag that turns suggestions on for a person.
 pub const SUGGESTIONS_FLAG: &str = "enable-suggestions";

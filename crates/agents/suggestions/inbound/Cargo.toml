@@ -31,6 +31,9 @@ tracing = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
+async-trait = { workspace = true }
+feature_flags = { workspace = true }
+futures = { workspace = true }
 bot_id = { workspace = true }
 macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }

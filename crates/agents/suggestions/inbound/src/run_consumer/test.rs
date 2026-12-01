@@ -8,11 +8,11 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::*;
+use crate::support::runs::run_harness;
+use crate::support::{Harness, OWNER, user};
 use suggestions_core::model::{SuggestionError, SuggestionState};
 use suggestions_core::ports::SuggestionRepo as _;
 use suggestions_core::run::{Advanced, RunStateName};
-use suggestions_core::service::test::runs::run_harness;
-use suggestions_core::service::test::{Harness, OWNER, user};
 use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
 
 type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;

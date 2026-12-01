@@ -1,3 +1,7 @@
+//! Resolving suggestions when their items change, over Postgres.
+
+mod support;
+
 use std::collections::HashSet;
 use std::sync::Mutex;
 
@@ -5,12 +9,22 @@ use chrono::Duration;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
-use super::*;
-use crate::model::{
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use entity_kind::EntityType;
+use macro_user_id::user_id::MacroUserIdStr;
+use macro_uuid::Uuid;
+use suggestions::domain::model::{
     Change, ChangeAction, EntityAction, NewKind, RunMode, SuggestionContent, SuggestionState,
 };
-use crate::ports::{Limits, Written};
-use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
+use suggestions::domain::model::{OpenTarget, ResolveReason, SuggestionError, Target};
+use suggestions::domain::ports::{Limits, Written};
+use suggestions::domain::ports::{ResolveSuggestions, SuggestionAccess, SuggestionRepo};
+use suggestions::domain::resolution::*;
+use suggestions::outbound::pg_suggestion_repo::PgSuggestionRepo;
+use support::insert_user;
 
 const OWNER: &str = "macro|suggestions-resolve-owner@macro.com";
 const OTHER: &str = "macro|suggestions-resolve-other@macro.com";
@@ -49,7 +63,7 @@ struct Harness {
 
 async fn harness(pool: PgPool) -> Harness {
     for id in [OWNER, OTHER] {
-        suggestions_outbound::pg_suggestion_repo::test::insert_user(&pool, id).await;
+        insert_user(&pool, id).await;
     }
     let repo = Arc::new(PgSuggestionRepo::new(pool.clone()));
     let access = Arc::new(FakeAccess::default());
