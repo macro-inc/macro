@@ -217,24 +217,20 @@ describe('project collection', () => {
     });
   });
 
-  it('filters by visible tags once they load and groups each project under every tag it has', () => {
+  it('filters by tags bound to their tag set and groups each project under every tag it has', () => {
     createRoot((dispose) => {
-      const [ready, setReady] = createSignal(false);
-      const labels: Record<string, string> = { eng: 'ENG', ops: 'OPS' };
+      const [labels, setLabels] = createSignal<Record<string, string>>({});
       const tags: ProjectTagCatalog = {
-        ready,
         options: () => [],
-        definitionId: (id) => (labels[id] ? 'team-tags' : undefined),
-        label: (id) => labels[id],
+        definitionId: (id) => (labels()[id] ? 'team-tags' : undefined),
+        label: (id) => labels()[id],
       };
       let filters: () => ProjectFilters = () => ({});
-      let enabled: () => boolean = () => false;
       const collection = createProjectCollection({
         userId: () => 'user',
         tags,
-        createSource: (input = () => ({}), isEnabled = () => true) => {
+        createSource: (input = () => ({})) => {
           filters = input;
-          enabled = isEnabled;
           return {
             ...emptySource(),
             rows: () => [
@@ -245,15 +241,22 @@ describe('project collection', () => {
           };
         },
       });
-      expect(enabled()).toBe(true);
-      collection.setTags(['eng', 'gone']);
-      // A restored tag selection waits for the tags instead of listing everything.
-      expect(enabled()).toBe(false);
-      setReady(true);
-      expect(enabled()).toBe(true);
+      // A restored filter keeps its binding before the tags load.
+      const eng = { propertyDefinitionId: 'team-tags', optionId: 'eng' };
+      collection.setTags([eng]);
+      expect(filters().tags).toEqual([eng]);
+      // A tag the catalog can't bind is not selectable.
+      collection.selectTag('ops', true);
+      expect(collection.tagIds()).toEqual(['eng']);
+      setLabels({ eng: 'ENG', ops: 'OPS' });
+      collection.selectTag('ops', true);
       expect(filters().tags).toEqual([
-        { propertyDefinitionId: 'team-tags', optionId: 'eng' },
+        eng,
+        { propertyDefinitionId: 'team-tags', optionId: 'ops' },
       ]);
+      collection.selectTag('ops', false);
+      expect(collection.tagIds()).toEqual(['eng']);
+      collection.setTags([]);
       collection.setGroupBy('tag');
       const sections: [string, string[]][] = [];
       for (const item of collection.items()) {

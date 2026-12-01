@@ -12,7 +12,9 @@ const snapshotSchema = z.object({
   dueBefore: z.string(),
   dueAfter: z.string(),
   mine: z.boolean(),
-  tags: z.array(z.string()).default([]),
+  tags: z
+    .array(z.object({ propertyDefinitionId: z.string(), optionId: z.string() }))
+    .default([]),
   sort: z.enum(['updated', 'created']),
   groupBy: z.enum(['none', 'status', 'priority', 'assignee', 'tag']),
   scrollOffset: z.number().finite().nonnegative(),

@@ -7,6 +7,10 @@ import {
 } from './project';
 
 const calendarDate = z.union([z.literal(''), z.iso.date()]);
+const tagSchema = z.strictObject({
+  propertyDefinitionId: z.string().max(200),
+  optionId: z.string().max(200),
+});
 const settingsSchema = z.strictObject({
   layout: z.enum(['list', 'gantt']),
   status: z.string().max(200),
@@ -15,7 +19,7 @@ const settingsSchema = z.strictObject({
   dueAfter: calendarDate,
   mine: z.boolean(),
   // Views saved before tags carry none.
-  tags: z.array(z.string().max(200)).max(100).default([]),
+  tags: z.array(tagSchema).max(100).default([]),
   sort: z.enum(['updated', 'created']),
   groupBy: z.enum(['none', 'status', 'priority', 'assignee', 'tag']),
 });

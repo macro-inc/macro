@@ -66,8 +66,11 @@ export type ProjectCollectionSettings = {
   dueBefore: string;
   dueAfter: string;
   mine: boolean;
-  /** Selected tag option ids; a project matches any of them. */
-  tags: string[];
+  /**
+   * Selected tags, bound to their definitions so a tag the viewer can no
+   * longer see still filters; a project matches any of them.
+   */
+  tags: ProjectTagFilter[];
   sort: NonNullable<ProjectFilters['sort']>;
   groupBy: ProjectListGroupBy;
 };

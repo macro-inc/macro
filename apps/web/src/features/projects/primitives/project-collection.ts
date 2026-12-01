@@ -24,6 +24,7 @@ import {
   type ProjectFilters,
   type ProjectListGroupBy,
   type ProjectScope,
+  type ProjectTagFilter,
 } from '../core/project';
 
 export type { ProjectListGroupBy } from '../core/project';
@@ -38,8 +39,6 @@ export type ProjectListEntity = ProjectRow & {
 
 /** The viewer's tags, as the list needs them to filter and group by tag. */
 export type ProjectTagCatalog = {
-  /** False only until the viewer's tag sets first load. */
-  ready: Accessor<boolean>;
   /** The tag definition that owns an option, when the viewer can see it. */
   definitionId(optionId: string): string | undefined;
   label(optionId: string): string | undefined;
@@ -50,7 +49,6 @@ export type ProjectTagCatalog = {
 export type ProjectTagOption = { id: string; label: string; color?: string };
 
 const NO_TAGS: ProjectTagCatalog = {
-  ready: () => true,
   options: () => [],
   definitionId: () => undefined,
   label: () => undefined,
@@ -66,7 +64,7 @@ export type ProjectCollectionSnapshot = {
   dueBefore: string;
   dueAfter: string;
   mine: boolean;
-  tags?: readonly string[];
+  tags?: readonly ProjectTagFilter[];
   sort: NonNullable<ProjectFilters['sort']>;
   groupBy: ProjectListGroupBy;
   scrollOffset: number;
@@ -90,7 +88,7 @@ function restoredSettings(
     dueBefore: initial.dueBefore,
     dueAfter: initial.dueAfter,
     mine: initial.mine,
-    tags: [...(initial.tags ?? [])],
+    tags: (initial.tags ?? []).map((tag) => ({ ...tag })),
     sort: initial.sort,
     groupBy: initial.groupBy,
   };
@@ -137,14 +135,18 @@ export function createProjectCollection(capabilities: {
   const setMine = (mine: boolean) => updateSettings({ mine });
   const catalog = capabilities.tags ?? NO_TAGS;
   const tags = () => settings().tags;
-  const setTags = (tags: readonly string[]) =>
-    updateSettings({ tags: [...tags] });
-  // Tags the viewer can no longer see stay selected but stop filtering.
-  const tagFilters = () =>
-    tags().flatMap((optionId) => {
-      const propertyDefinitionId = catalog.definitionId(optionId);
-      return propertyDefinitionId ? [{ propertyDefinitionId, optionId }] : [];
-    });
+  const setTags = (tags: readonly ProjectTagFilter[]) =>
+    updateSettings({ tags: tags.map((tag) => ({ ...tag })) });
+  /** Selected option ids, for menus that pick tags by option. */
+  const tagIds = () => tags().map((tag) => tag.optionId);
+  /** Selects a tag the viewer can see, or clears any selected one. */
+  const selectTag = (optionId: string, selected: boolean) => {
+    const rest = tags().filter((tag) => tag.optionId !== optionId);
+    if (!selected) return setTags(rest);
+    const propertyDefinitionId = catalog.definitionId(optionId);
+    if (propertyDefinitionId)
+      setTags([...rest, { propertyDefinitionId, optionId }]);
+  };
   const sort = () => settings().sort;
   const setSort = (sort: ProjectCollectionSettings['sort']) =>
     updateSettings({ sort });
@@ -175,15 +177,12 @@ export function createProjectCollection(capabilities: {
           ? capabilities.userId()
           : undefined,
       owner: scope() === 'created-by-me' ? capabilities.userId() : undefined,
-      tags: tagFilters(),
+      tags: tags(),
       sort: sort(),
       descending: true,
     }),
     () => {
       if (capabilities.enabled && !capabilities.enabled()) return false;
-      // A restored tag selection waits for the tags rather than showing every
-      // project and then narrowing.
-      if (tags().length > 0 && !catalog.ready()) return false;
       return scope() === 'all' || Boolean(capabilities.userId());
     }
   );
@@ -358,6 +357,8 @@ export function createProjectCollection(capabilities: {
     setMine,
     tags,
     setTags,
+    tagIds,
+    selectTag,
     tagCatalog: catalog,
     sort,
     setSort,

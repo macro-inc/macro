@@ -26,7 +26,6 @@ import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
 import {
   TagSetsQueryProvider,
   useTagOptionSummaries,
-  useTagSetsReady,
 } from '@property/tags/tag-sets-context';
 import { queryClient } from '@queries/client';
 import {
@@ -153,12 +152,10 @@ export function ProjectsTab(props: ProjectsTabProps) {
 /** The viewer's tags, indexed for the collection's tag filter and grouping. */
 function useProjectTagCatalog(): ProjectTagCatalog {
   const options = useTagOptionSummaries();
-  const ready = useTagSetsReady();
   const byId = createMemo(
     () => new Map(options().map((option) => [option.id, option]))
   );
   return {
-    ready,
     options: () =>
       options().map((option) => ({
         id: option.id,

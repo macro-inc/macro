@@ -402,19 +402,14 @@ export function ProjectsCollection(props: {
   );
   const isFilterSelected = (group: FilterGroup, id: string) => {
     if (group === 'assignee') return collection.mine();
-    if (group === 'tag') return collection.tags().includes(id);
+    if (group === 'tag') return collection.tagIds().includes(id);
     return (
       (group === 'status' ? collection.status() : collection.priority()) === id
     );
   };
   const selectFilter = (group: FilterGroup, id: string, selected: boolean) => {
     if (group === 'assignee') collection.setMine(selected);
-    else if (group === 'tag')
-      collection.setTags(
-        selected
-          ? [...new Set([...collection.tags(), id])]
-          : collection.tags().filter((tag) => tag !== id)
-      );
+    else if (group === 'tag') collection.selectTag(id, selected);
     else if (group === 'status') collection.setStatus(selected ? id : '');
     else collection.setPriority(selected ? id : '');
   };
