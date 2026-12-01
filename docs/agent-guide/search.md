@@ -168,9 +168,15 @@ shared search state); other views drop them as before.
 A result with content hits folds them behind `Show N matches` under its name
 (`Show N more matches` where a host shows the first). A row click or Enter
 opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
-hit does; email rows keep their own rule, and channel messages and threads
-keep their own message target. Of the kinds Drive files (chats, folders,
-databases, forms, and documents other than tasks; `FILED_TYPES`), a result at
+hit does. A hosted detail (a Drive document on desktop, a call, a review)
+opened at a location goes to the router with `allowDuplicate`, so when a split
+already shows it (`findOpenView`) the row opens it without the hit and that
+split is reused where it is; other opens hand the hit to the split holding the
+result through the router's claim. Shift and a clicked hit keep their
+location, and Enter passes an email's one hit as before. Email rows keep their
+own rule, and channel messages and threads keep their own message target. Of
+the kinds Drive files (chats, folders, databases, forms, and documents other
+than tasks; `FILED_TYPES`), a result at
 no folder shows `My Files` or `Shared with me` only when another listed result
 of those kinds and its name lives elsewhere (`rootsOfRepeatedNames`, through
 the entity row's `RootLocationProvider`, which only Search supplies and only
