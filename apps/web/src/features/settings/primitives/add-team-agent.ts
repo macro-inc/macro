@@ -47,8 +47,8 @@ export type AddedAgent = { agent: TeamAgent; online: boolean };
 /**
  * Add an agent teammate and wait in the dialog until it is online. One
  * purchase key per dialog, replaced only once a purchase is undone (a
- * decline, or a refund after a second failed start), so a retry never pays
- * twice.
+ * decline, answered by the invite or found during its wait, or a refund
+ * after a second failed start), so a retry never pays twice.
  */
 export function useAddTeamAgent(options: {
   teamId: () => string;
@@ -89,10 +89,13 @@ export function useAddTeamAgent(options: {
       .with('online', 'slow', () =>
         options.onAdded({ agent, online: ending === 'online' })
       )
-      // Taken back with its charge undone, e.g. after a second failed start.
+      // Taken back. The invite answers before its card is charged, and
+      // within the first wait only a declined charge takes an agent back
+      // (a refund needs two failed starts, minutes apart); after a retry
+      // it is that refund.
       .with('gone', () => {
         setPurchaseKey(crypto.randomUUID());
-        setState({ kind: 'refunded' });
+        setState(attempt === 1 ? { kind: 'declined' } : { kind: 'refunded' });
       })
       .with('failed', () => {
         // The second failure is undone on the server: charge and computer.

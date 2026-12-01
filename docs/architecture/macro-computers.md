@@ -266,8 +266,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   applies `ChargeSucceeded{item}` (`Active`) → `Ready` (200). A definite
   refusal applies `ChargeFailed{seen: ByBuyer}`: released (Destroy +
   RevokeHarness, `EndsAt{now}`, `Failure::Payment`, units freed), no setup
-  notice, and the typed error (402 for a decline) whose caller undoes what it
-  set up (team_agents' invite). An unknown outcome applies `ChargeUnsettled`
+  notice, and the typed error (402 for a decline). An unknown outcome applies `ChargeUnsettled`
   (`charger: Worker`, `Effect::Charge`) → `Confirming` (202); the billing
   worker replays the same key and settles it for good on its last attempt
   (`settle_computer_add`), and a refusal found then is `ChargeFailed{seen:
