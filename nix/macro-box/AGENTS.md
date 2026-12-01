@@ -361,7 +361,9 @@ and restores every computer from that snapshot. Contract with the host:
 - Until then nothing that needs `/home` runs: those units are wanted by
   `macro-home.target`, Docker starts only from its socket and requires
   `home.mount`, and macro does not linger. `macro-prewarm` reads their
-  programs into the page cache so the snapshot holds them.
+  programs into the page cache so the snapshot holds them, and loads the
+  agent runtime's start once (as nobody, no environment, exit 78) so Bun
+  and the files it reads are cached too.
 - `firecracker-guest-agent.service` (root, from boot, also in the golden
   boot) runs the host's programs over vsock port 1024
   (`services/firecracker_guest_agent`). The host snapshots the golden boot once
