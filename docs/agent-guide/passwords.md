@@ -114,8 +114,9 @@ sharing never lists agents.
 
 An item an agent pinned for credential use shows an Agent use row to everyone
 who can see the item: "Agents may send this to: slack.com (Bearer)", or the
-header name in place of Bearer. People who can edit the item see Clear, which
-removes the pin; the next agent to use the item pins hosts again. A refused
+header name in place of Bearer. People who can edit the item see Clear ("Clear
+agent hosts"), which asks for an inline confirmation and then removes the pin;
+the next agent to use the item pins hosts again. A refused
 clear keeps the row and shows the failure at the top of the pane.
 
 ## Importing from 1Password or Bitwarden
