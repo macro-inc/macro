@@ -20,14 +20,16 @@ async fn manual_company_replays_by_record_id(pool: PgPool) -> anyhow::Result<()>
             Some("example.com"),
             "Company",
             now,
-            Some(id)
+            Some(id),
+            None,
         ),
         repo.create_company_for_team_with_id(
             &team_id,
             Some("example.com"),
             "Company",
             now,
-            Some(id)
+            Some(id),
+            None,
         ),
     )?;
     assert_eq!(first.company.id, id);

@@ -1,0 +1,300 @@
+//! Creating companies and contacts with a caller-chosen id, for interactive
+//! creates that replay a request and for another CRM's import requests,
+//! whose receipt is stamped in the record's own transaction.
+
+use super::*;
+use crate::domain::import_requests::{ImportMark, ImportRecordKind, ImportRequest, ImportedRecord};
+
+/// Where an imported contact goes.
+#[derive(Clone, Copy)]
+pub enum ImportContactParent<'a> {
+    /// Under this company.
+    Company(&'a CrmCompanyReceipt<ViewAccessLevel>),
+    /// In the team, filed by its address as a new contact is.
+    Team(&'a CrmTeamReceipt<MemberTeamRole>),
+}
+
+impl ImportContactParent<'_> {
+    fn team_id(&self) -> uuid::Uuid {
+        match self {
+            ImportContactParent::Company(access) => access.team_id(),
+            ImportContactParent::Team(access) => access.team_id(),
+        }
+    }
+}
+
+impl<CR, R> CrmServiceImpl<CR, R>
+where
+    CR: CompaniesRepository,
+    R: CompanyMetadataResolver,
+{
+    pub(super) async fn create_company_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        name: &str,
+        domain: Option<&str>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        access.check_access(&self.companies_repository).await?;
+        let name = validate_display_name(name)?;
+        let domain = domain.map(normalize_company_domain).transpose()?;
+
+        if let Some(domain) = &domain {
+            if is_generic_email_domain(domain) {
+                return Err(CrmError::InvalidRequest(
+                    "generic email provider domains cannot be added as crm companies; omit the domain to create a company by name".into(),
+                ));
+            }
+            self.ensure_domain_directory_entry(domain).await?;
+        }
+
+        self.companies_repository
+            .create_company_for_team_with_id(
+                &access.team_id(),
+                domain.as_deref(),
+                name,
+                Utc::now(),
+                id,
+                import,
+            )
+            .await
+    }
+
+    pub(super) async fn create_company_contact_as(
+        &self,
+        access: &CrmCompanyReceipt<ViewAccessLevel>,
+        name: &str,
+        email: Option<&str>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
+    ) -> Result<CrmContact, CrmError> {
+        let name = validate_display_name(name)?;
+        let email = email
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+            .map(normalize_contact_email)
+            .transpose()?;
+
+        let team_id = access.team_id();
+        let company_id = access.company_id()?;
+        let include_hidden = access.include_hidden();
+        self.companies_repository
+            .create_contact_for_company_with_id(
+                &team_id,
+                &company_id,
+                email.as_deref(),
+                name,
+                Utc::now(),
+                include_hidden,
+                id,
+                import,
+            )
+            .await
+    }
+
+    pub(super) async fn create_team_contact_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        name: &str,
+        email: Option<&str>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
+    ) -> Result<CrmContact, CrmError> {
+        access.check_access(&self.companies_repository).await?;
+        let name = validate_display_name(name)?;
+        let email = email
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+            .map(normalize_contact_email)
+            .transpose()?;
+
+        // An address at a company's own domain files the contact under that
+        // company, as email sync would. Personal and generic providers key no
+        // company, so those contacts start without one.
+        let company_address = email.as_deref().filter(|email| {
+            email
+                .split_once('@')
+                .is_some_and(|(_, domain)| !is_generic_email_domain(domain))
+        });
+        let Some(company_address) = company_address else {
+            return self
+                .companies_repository
+                .create_contact_for_team_with_id(
+                    &access.team_id(),
+                    email.as_deref(),
+                    name,
+                    Utc::now(),
+                    id,
+                    import,
+                )
+                .await;
+        };
+
+        if let Some((_, domain)) = company_address.split_once('@') {
+            self.ensure_domain_directory_entry(domain).await?;
+        }
+        self.companies_repository
+            .create_contact_for_email_domain_with_id(
+                &access.team_id(),
+                company_address,
+                name,
+                Utc::now(),
+                id,
+                import,
+            )
+            .await
+    }
+
+    /// What `request`'s receipt says it made, when it made one: the record
+    /// now (its merge survivor), or unavailable once deleted.
+    async fn made_record(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+        completed: bool,
+    ) -> Result<ImportedRecord, CrmError> {
+        let now = self
+            .companies_repository
+            .import_record_now(&request.team_id, kind, &record_id)
+            .await?;
+        tracing::Span::current().record("replayed", true);
+        Ok(match now {
+            Some(id) => ImportedRecord::Live {
+                id,
+                replayed: true,
+                completed,
+            },
+            None => ImportedRecord::Unavailable,
+        })
+    }
+
+    #[tracing::instrument(name = "crm.import.company", skip_all, fields(team_id = %access.team_id(), request_id = %request.id, replayed = tracing::field::Empty), err)]
+    pub(super) async fn import_company_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        name: &str,
+        domain: Option<&str>,
+    ) -> Result<ImportedRecord, CrmError> {
+        check_request_team(&request, access.team_id())?;
+        access.check_access(&self.companies_repository).await?;
+        let receipt = self
+            .companies_repository
+            .reserve_import_request(&request, ImportRecordKind::Company)
+            .await?;
+        if receipt.made {
+            return self
+                .made_record(&request, ImportRecordKind::Company, receipt.record_id, true)
+                .await;
+        }
+        let company = self
+            .create_company_as(
+                access,
+                name,
+                domain,
+                Some(receipt.record_id),
+                Some(ImportMark {
+                    request,
+                    completed: true,
+                }),
+            )
+            .await?;
+        tracing::Span::current().record("replayed", false);
+        Ok(ImportedRecord::Live {
+            id: company.company.id,
+            replayed: false,
+            completed: true,
+        })
+    }
+
+    #[tracing::instrument(name = "crm.import.contact", skip_all, fields(team_id = %parent.team_id(), request_id = %request.id, replayed = tracing::field::Empty), err)]
+    pub(super) async fn import_contact_as(
+        &self,
+        parent: ImportContactParent<'_>,
+        request: ImportRequest,
+        name: &str,
+        email: Option<&str>,
+        completed: bool,
+    ) -> Result<ImportedRecord, CrmError> {
+        check_request_team(&request, parent.team_id())?;
+        let receipt = self
+            .companies_repository
+            .reserve_import_request(&request, ImportRecordKind::Contact)
+            .await?;
+        if receipt.made {
+            return self
+                .made_record(
+                    &request,
+                    ImportRecordKind::Contact,
+                    receipt.record_id,
+                    receipt.completed,
+                )
+                .await;
+        }
+        let mark = Some(ImportMark { request, completed });
+        let contact = match parent {
+            ImportContactParent::Company(access) => {
+                self.create_company_contact_as(access, name, email, Some(receipt.record_id), mark)
+                    .await?
+            }
+            ImportContactParent::Team(access) => {
+                self.create_team_contact_as(access, name, email, Some(receipt.record_id), mark)
+                    .await?
+            }
+        };
+        tracing::Span::current().record("replayed", false);
+        Ok(ImportedRecord::Live {
+            id: contact.id,
+            replayed: false,
+            completed,
+        })
+    }
+
+    #[tracing::instrument(name = "crm.import.lookup", skip_all, fields(team_id = %access.team_id(), request_id = %request.id, kind = kind.as_ref(), replayed = tracing::field::Empty), err)]
+    pub(super) async fn imported_record_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportedRecord>, CrmError> {
+        check_request_team(&request, access.team_id())?;
+        access.check_access(&self.companies_repository).await?;
+        let receipt = self
+            .companies_repository
+            .reserve_import_request(&request, kind)
+            .await?;
+        if !receipt.made {
+            return Ok(None);
+        }
+        self.made_record(&request, kind, receipt.record_id, receipt.completed)
+            .await
+            .map(Some)
+    }
+
+    #[tracing::instrument(name = "crm.import.complete", skip_all, fields(team_id = %access.team_id(), request_id = %request.id), err)]
+    pub(super) async fn complete_import_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> Result<(), CrmError> {
+        check_request_team(&request, access.team_id())?;
+        self.companies_repository
+            .complete_import_request(&request)
+            .await
+    }
+}
+
+/// An import request is made for one team; a caller now in another team
+/// (their membership changed since the import read it) is refused rather
+/// than writing that team's CRM under the other team's request.
+fn check_request_team(request: &ImportRequest, team_id: uuid::Uuid) -> Result<(), CrmError> {
+    if request.team_id == team_id {
+        Ok(())
+    } else {
+        Err(CrmError::InvalidRequest(
+            "The import was planned for another team; plan it again.".into(),
+        ))
+    }
+}

@@ -24,7 +24,8 @@ async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyh
             "Contact",
             now,
             false,
-            Some(id)
+            Some(id),
+            None,
         ),
         repo.create_contact_for_company_with_id(
             &team_id,
@@ -33,7 +34,8 @@ async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyh
             "Contact",
             now,
             false,
-            Some(id)
+            Some(id),
+            None,
         ),
     )?;
     assert_eq!(first.id, id);
@@ -47,7 +49,8 @@ async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyh
             "Contact",
             now,
             false,
-            Some(id)
+            Some(id),
+            None,
         )
         .await,
         Err(CrmError::ContactAlreadyExistsForCompany)
