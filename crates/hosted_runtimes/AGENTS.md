@@ -34,8 +34,9 @@ read it before changing behaviour.
 - `src/outbound/`: Postgres repo, `FirecrackerFleet` (the Firecracker host
   agent, `crates/firecracker_host_api` through `crates/firecracker_host_rpc`;
   `firecracker_fleet/transport.rs`: gRPC while the agent advertises
-  `grpcPort` in `GET /v1/host`, read over REST each registration and memory
-  pass, REST otherwise, never a fallback), dev-only `DockerFleet`,
+  `grpcPort` in `GET /v1/host` (read over REST each registration and memory
+  pass) and the port answered a gRPC `GetHost`, REST otherwise; a failing
+  gRPC call never falls back), dev-only `DockerFleet`,
   `ConfiguredFleet` (one host's fleet) and `HostFleets` (the `ports::Fleets`
   the operator drives: a `FirecrackerFleet` per host row with an endpoint,
   or the local Docker home host).

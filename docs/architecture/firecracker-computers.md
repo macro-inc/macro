@@ -6,9 +6,10 @@ one agent per Firecracker host, `services/firecracker_host`, over mTLS: the
 contract is `crates/firecracker_host_api`, served as REST and, on a port of
 its own (`grpcPort`, 8445), as gRPC (`crates/firecracker_host_rpc`, built on
 `crates/macro_rpc`). The agent advertises its gRPC port in `GET /v1/host`;
-the fleet reads that on every registration pass and uses gRPC exactly while
-it is advertised, REST otherwise, so hosts move (and roll back) one at a
-time. REST goes away once every host serves gRPC. Incus stays the default; see
+the fleet reads that on every registration pass and uses gRPC while it is
+advertised and answers (a port the network does not let through yet keeps
+the host on REST, with a warning), REST otherwise, so hosts move (and roll
+back) one at a time. A failing gRPC call is never retried over REST. REST goes away once every host serves gRPC. Incus stays the default; see
 [Macro computers](macro-computers.md) for the lifecycle above the fleet. The
 isolation model and its threat analysis are in
 [Firecracker computers: security](firecracker-computers-security.md).
