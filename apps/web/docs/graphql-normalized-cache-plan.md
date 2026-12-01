@@ -145,6 +145,24 @@ entire cache in browser memory. With 10s of thousands of cached objects
     failure counter survives reloads and tab handoff in pending-mutation metadata;
     `attempt_count` still counts every claim for backoff and coalescing safety.
     Settlement removes the pending mutation and counter; there is no retained DLQ.
+    A response that carries its data and whose only GraphQL errors sit under an
+    `effect` or `effects` field committed: the server could not read some of its
+    rows back and returns the rest. Move and duplicate report unavailable rows
+    to trigger recovery. Other writes omit rows that no longer exist. The queue
+    settles the committed write and reads every mounted query again
+    (`mutation_queue.rows_missing`) in the write's trace when its caller named
+    one. A write replayed after a reload has
+    no caller left, so those reads join the replayed attempt's span. Each of the
+    write's saved lists is read once, by its own read in the same trace, which
+    still lands when its mounted reader closes first, and the full reread skips
+    it. A coordinator that owns a saved list sends the read and handles retries.
+    When recovery requires a full reread, the coordinator retains the write or
+    replay trace through those retries. Ordinary coalesced reads start their
+    own trace.
+    An HTTP 5xx response is a server failure even when its only errors are
+    there, and the retry callback decides it like any other GraphQL error: the
+    Soup client's policy (`graphql-mutation-retry.ts`) retries none, so a
+    rename or move rolls back on the first one.
     Each queued network attempt has a one-minute timeout, comfortably inside its
     five-minute lease. A page that reloads or closes mid-attempt never settles
     its claim, so each page holds a Web Lock named after its lease owner
@@ -1078,7 +1096,36 @@ grouping, email view and targets, never ids or values (an unknown email view
 shows as `other`); the reason holds fixed text only: no filter value and no unrecognized literal key. A request made with
 `transport: 'rest'` is a choice, not a fallback, and is not recorded.
 
-Without the cache, writes read mounted Soup lists again
+Without the cache, a committed GraphQL mutation reads every mounted query
+again before it settles (`networkRevalidationExchange`), including one whose
+only errors sit under its `effect` or `effects` fields (its caller still sees
+the error; an HTTP 5xx does not count). A flat Soup list
+or a project list reads its loaded pages again in cursor order, through the
+`networkRevalidation` its pages carry (`createPagedNetworkRevalidation`), so a
+moved page boundary neither repeats nor drops a row; a refetch already running
+when the write commits is followed by another, and a page whose request is
+still in flight is sent again, since urql joins a new read onto it. The owner
+reads only while its list reads the network (enabled, not paused), and a paused
+list's pages are left alone; once the list leaves a chain, a page key of it is
+sent again for any reader still holding it. Each owner is also registered with
+its client, because a list mounted while another list's request for the same
+page is in flight never sends its own operation. The exchange records a
+`graphql.mutation.network_revalidation` span, in the trace the write's caller
+named, with the queries it sent, the lists it read, failed or cut off at 15 s,
+and `revalidation.complete`; every query it sends, and every page a paged list
+sends before the exchange stops waiting at 15 s, joins that span for that send
+only, and a page sent later joins nothing. Other paged queries, grouped Soup lists included,
+are sent again page by page. A write whose response was lost (a network error)
+may still have committed, so its queries are read again in the background,
+without holding back its error. Mail archive and read-state writes add no
+refresh of their own. Notification status writes and renames add none when
+`networkRevalidated(result)` says every read succeeded; when
+`networkRevalidationIncomplete(result)` says one failed or timed out, they
+read every mounted Soup list again through its own refresh
+(`refreshActiveGraphqlSoupQueries`, which starts after any read of the list
+already in flight), with their other readers, in the background, so the write
+settles at once. Those reads start their own traces, since the refresh
+coalesces callers; the write's span records `revalidation.fallback`. Other writes read mounted Soup lists again
 (`refreshActiveGraphqlSoupQueries`), and so do agent-session metadata events
 (`agent-session/list-sync.ts`), which otherwise only read the session's row
 into the cache. A row read while the engine is still opening is written only
@@ -1090,8 +1137,7 @@ without them is always ready, and a retired host
 reads into it. The reread runs after its pass, so
 later events never wait for the engine, and gives up after 60 s. A list that never shows, filters or sorts
 by unread state (the Quick Access and menu feeds) passes
-`ignoresNotifications: true`, and notification and email read-state writes
-refresh with `notificationsOnly: true`, which skips it. Such a list also reads
+`ignoresNotifications: true`. Such a list reads
 its rows with `SoupPreviewPage` (the `preview` projection), so the server does
 not look up notifications for rows it never shows.
 
@@ -1107,8 +1153,38 @@ stale, so a list that mounts after it reads the server again. So does the cache
 serving again after an outage, since it stored none of the answers given
 meanwhile. A
 `graphqlCacheFirstEntities` lookup reads the cache only with a sort the cache
-can order (`created_at` or `updated_at`, `isLocallySortable`); any other sort
-goes to the network.
+can order (`created_at` or `updated_at`, and `viewed_updated` for CRM-only
+lists, `isLocallySortable`); any other sort goes to the network.
+
+CRM-only flat lists (Quick Access companies and contacts, the People tab)
+compile locally (`item_filter_index` `crm.rs`), so a CRM create whose answer
+carries the new record enters them from the cache with no Soup read. A create
+reads again only the lists outside the cache that can show the record
+(`crmCreateQueryFilter`: REST and grouped pages, contact search for a contact,
+company search for a company), never Recently viewed. Contact lists compile only
+by latest interaction, first: the server lists one contact per email, and only
+in that order does the kept contact precede the ones it hides, which
+`materializeReconciledSoup` then drops. The server drops them before its limit
+and the index after, so a window that dropped one from a full index page, while
+the server has more, is not maintained and writes read it again; so does editing
+a contact's email or company, which can change which contact an email keeps. A
+complete first page of a CRM-only list, Soup or Quick Access's preview page,
+marks dirty the cached records it left out of its range
+(`soup_filter_cache_adapter` `crm.rs`), as a Mail first page does, so stale
+visibility leaves the window. A contact that sorts after a listed one with its
+email stays: it is hidden behind that one, not gone. Opening a company or
+contact stamps its cached `viewedAt`, with the time the view was sent, once the
+server has recorded it (`stampCachedCrmView`), and fences list reads sent
+before it. Grouped CRM lists (the
+Companies stage board) still read again: grouped reconciliation admits no new
+members. Hiding or restoring a company or contact is written to the cache, a
+company's state to all its contacts as on the server; a restore also reads every
+matching list again, since the cache may lack the restored records and cannot
+tell whether a restored contact's company still hides it, and a hide reads contact
+lists again, since another contact with a hidden one's email may take its place.
+Like every maintained list, a CRM window keeps the rows already loaded beside
+new ones (`reconcile_predicate_baseline`), so after creates it can hold up to
+one page limit more rows than a server page.
 
 The `notified_at` and `touched_by_me` feeds are sorted by the server, so the
 cache cannot add a row to them. A new-notification push, and the viewer's own
@@ -1161,7 +1237,7 @@ listed, until the list's next page. An own create that cannot
 insert (an entity kind with no by-id read, no cache host, or a server that
 cannot answer the cache's projection) reads every mounted list again as before.
 
-A write whose answer carries no Soup row (CRM contact creates, company renames,
+A write whose answer carries no Soup row (company renames,
 domain and email sync edits, pipeline imports) reads again the mounted lists that
 can show it, narrowed by `where` (`features/crm/queries/list-refresh.ts`). A
 chat rename from another client reaches maintained lists through Soup updates,
