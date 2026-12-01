@@ -237,7 +237,8 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   const caKey = new tls.PrivateKey(
     `${name}-ca-key`,
     { algorithm: 'ECDSA', ecdsaCurve: 'P256' },
-    { parent }
+    // Replacing the CA breaks joins until every node is rolled.
+    { parent, protect: true }
   );
   const caCertificate = new tls.SelfSignedCert(
     `${name}-ca`,
@@ -248,7 +249,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       validityPeriodHours: 10 * 365 * 24,
       allowedUses: ['cert_signing', 'crl_signing'],
     },
-    { parent }
+    { parent, protect: true }
   );
   const nodeKey = new tls.PrivateKey(
     `${name}-node-key`,
@@ -603,6 +604,8 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       imagePath: `${__dirname}/image`,
       dockerfile: 'Dockerfile',
       platform: { family: 'linux', architecture: 'amd64' },
+      // Nodes pull this image on every start; never delete it with images.
+      forceDelete: false,
       tags,
     },
     { parent, providers: { aws: provider } }

@@ -4,9 +4,13 @@ import { describe, expect, mock, test } from 'bun:test';
 mock.module('../../packages/shared', () => ({ stack: 'dev' }));
 const { renderNodeUserData } = await import('./node-bootstrap');
 const { renderClusterServerConfig } = await import('./server-config');
-const { parseNodeCount, parseVpcCidr, zoneIndexForNode } = await import(
-  './topology'
-);
+const {
+  nodeAddress,
+  parseInstanceType,
+  parseNodeCount,
+  parseVpcCidr,
+  zoneIndexForNode,
+} = await import('./topology');
 
 describe('account vault topology', () => {
   test('accepts only an odd Raft quorum of one to five nodes', () => {
@@ -21,6 +25,20 @@ describe('account vault topology', () => {
     for (const cidr of ['10.89.0.0/20', '192.168.0.0/16', '10.89.1.0/16']) {
       expect(() => parseVpcCidr(cidr)).toThrow('openbao:vpcCidr');
     }
+  });
+
+  test('accepts only x86_64 Nitro instance types', () => {
+    expect(parseInstanceType('t3.small')).toBe('t3.small');
+    expect(parseInstanceType('m7i-flex.large')).toBe('m7i-flex.large');
+    for (const instanceType of ['t4g.small', 't2.micro', 'm7g.large', 'm7i']) {
+      expect(() => parseInstanceType(instanceType)).toThrow(
+        'openbao:instanceType'
+      );
+    }
+  });
+
+  test('pins node addresses clear of the reserved ones', () => {
+    expect(nodeAddress('10.89', 2, 4)).toBe('10.89.2.14');
   });
 
   test('spreads three nodes over three zones, one each', () => {

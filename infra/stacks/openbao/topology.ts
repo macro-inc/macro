@@ -16,6 +16,43 @@ export type VaultTopology = {
   vpcCidr: string;
 };
 
+/**
+ * x86_64 Nitro families: the image and the seal plugin are linux/amd64, and
+ * the node finds its volume by its NVMe name.
+ */
+const INSTANCE_FAMILIES: ReadonlySet<string> = new Set([
+  't3',
+  't3a',
+  'm5',
+  'm5a',
+  'm5n',
+  'm6i',
+  'm6a',
+  'm7i',
+  'm7i-flex',
+  'm7a',
+  'c5',
+  'c6i',
+  'c6a',
+  'c7i',
+  'c7a',
+  'r5',
+  'r6i',
+  'r6a',
+  'r7i',
+  'r7a',
+]);
+
+export function parseInstanceType(instanceType: string): string {
+  const family = /^([a-z0-9-]+)\.[a-z0-9]+$/.exec(instanceType)?.[1];
+  if (!family || !INSTANCE_FAMILIES.has(family)) {
+    throw new Error(
+      `openbao:instanceType must be an x86_64 Nitro type (${[...INSTANCE_FAMILIES].join(', ')}), not ${instanceType}`
+    );
+  }
+  return instanceType;
+}
+
 export function parseNodeCount(nodeCount: number): number {
   if (
     !Number.isInteger(nodeCount) ||
@@ -64,7 +101,7 @@ export function readTopology(): VaultTopology {
   parseVpcCidr(vpcCidr);
   return {
     nodeCount: parseNodeCount(config.requireNumber('nodeCount')),
-    instanceType: config.require('instanceType'),
+    instanceType: parseInstanceType(config.require('instanceType')),
     hostname: config.require('hostname'),
     vpcCidr,
   };
