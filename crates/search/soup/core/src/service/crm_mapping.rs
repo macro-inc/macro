@@ -1,6 +1,6 @@
 //! Pure conversion of CRM records into their existing Soup item shapes.
 
-use crm::domain::model::{CrmCompanyForSoup, CrmContactForSoup, CrmDomain};
+use crm_core::model::{CrmCompanyForSoup, CrmContactForSoup, CrmDomain};
 use soup_types::{
     crm_company::{SoupCrmCompany, SoupCrmDomain},
     crm_contact::SoupCrmContact,

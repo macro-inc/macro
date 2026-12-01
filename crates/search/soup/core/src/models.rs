@@ -13,14 +13,14 @@ pub(crate) mod exclusions;
 #[cfg(all(test, feature = "ports"))]
 mod test;
 
-use crm::domain::auth::CrmTeamReceipt;
-use crm::domain::companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor};
+use crm_core::auth::CrmTeamReceipt;
+use crm_core::companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor};
 use email::domain::models::PreviewView;
-use entity_access::domain::models::MemberTeamRole;
+use entity_access_core::models::MemberTeamRole;
 use entity_kind::{Entity, EntityType};
-use foreign_entity::domain::models::SourceId;
+use foreign_entity_core::models::SourceId;
 use frecency_core::models::{AggregateFrecency, FrecencyQueryErr};
-use github_pull_requests::domain::models::GithubPullRequestError;
+use github_pull_requests_core::models::GithubPullRequestError;
 use grouping_types::GroupingConfig;
 use item_filters::{
     EntityFilters,
@@ -40,12 +40,12 @@ use uuid::Uuid;
 // Only the service's sub-request builders below use these.
 #[cfg(feature = "ports")]
 use {
-    call::domain::models::GetCallRecordsRequest,
-    channels::domain::models::{GetChannelsRequest, GetThreadReplyRowsRequest},
+    call_core::models::GetCallRecordsRequest,
+    channels_core::models::{GetChannelsRequest, GetThreadReplyRowsRequest},
     email::domain::models::GetEmailsRequest,
-    entity_access::domain::models::EntityAccessReceipt,
+    entity_access_core::models::EntityAccessReceipt,
     filter_ast::Expr,
-    foreign_entity::domain::ports::ForeignEntityListQuery,
+    foreign_entity_core::ports::ForeignEntityListQuery,
     item_filters::ast::{
         LiteralTree,
         calendar_event::CalendarEventLiteral,
@@ -89,35 +89,22 @@ pub enum SoupType {
 
 /// the parameters required for a [SimpleSortMethod]
 #[cfg(feature = "ports")]
-#[cfg_attr(
-    not(any(feature = "outbound", test)),
-    expect(
-        dead_code,
-        reason = "only the outbound Postgres repository and tests read it"
-    )
-)]
 #[derive(Debug, Clone)]
 pub struct SimpleSortRequest<'a> {
     /// the limit of the number of items to return
-    pub(crate) limit: u16,
+    pub limit: u16,
     /// the [Query] the client passes (if any)
-    pub(crate) cursor: SimpleSortQuery,
+    pub cursor: SimpleSortQuery,
     /// the id of the user
-    pub(crate) user_id: MacroUserIdStr<'a>,
+    pub user_id: MacroUserIdStr<'a>,
 }
 
 pub use grouping::query::GroupedSortRequest;
 
+/// The cursor query of a [SimpleSortRequest].
 #[cfg(feature = "ports")]
-#[cfg_attr(
-    not(any(feature = "outbound", test)),
-    expect(
-        dead_code,
-        reason = "only the outbound Postgres repository and tests read it"
-    )
-)]
 #[derive(Debug, Clone)]
-pub(crate) enum SimpleSortQuery {
+pub enum SimpleSortQuery {
     /// we dont have anything to filter out
     NoFilter(Query<Uuid, SimpleSortMethod, ()>),
     /// we filter out items that DO have a [Frecency] record
@@ -166,7 +153,8 @@ impl SimpleSortQuery {
 
 #[cfg(any(feature = "outbound", all(test, feature = "ports")))]
 impl SimpleSortQuery {
-    pub(crate) fn sort_method(&self) -> &SimpleSortMethod {
+    /// The timestamp this query sorts on.
+    pub fn sort_method(&self) -> &SimpleSortMethod {
         match self {
             SimpleSortQuery::NoFilter(query) => query.sort_method(),
             SimpleSortQuery::FilterFrecency(query) => query.sort_method(),
@@ -218,7 +206,8 @@ impl<T> SoupQuery<T> {
         }
     }
 
-    pub(crate) fn map<F, U>(self, f: F) -> SoupQuery<U>
+    /// Maps the query's filter, keeping its sort and cursor.
+    pub fn map<F, U>(self, f: F) -> SoupQuery<U>
     where
         F: FnOnce(T) -> U,
     {
@@ -242,11 +231,11 @@ impl<T> SoupQuery<T> {
 
 /// the inner private type for [SoupQuery::Simple]
 #[derive(Debug)]
-pub struct SimpleQueryInner<T>(pub(crate) Query<Uuid, SimpleSortMethod, T>);
+pub struct SimpleQueryInner<T>(pub Query<Uuid, SimpleSortMethod, T>);
 
 /// the inner private type for [SoupQuery::Frecency]
 #[derive(Debug)]
-pub struct FrecencyQueryInner<T>(pub(crate) Query<Uuid, Frecency, T>);
+pub struct FrecencyQueryInner<T>(pub Query<Uuid, Frecency, T>);
 
 /// the inner private type for [SoupQuery::Touched]
 ///
@@ -255,7 +244,7 @@ pub struct FrecencyQueryInner<T>(pub(crate) Query<Uuid, Frecency, T>);
 /// the cursor round-trip byte-for-byte (see
 /// [`TouchedPagePosition::entity_id`]).
 #[derive(Debug)]
-pub struct TouchedQueryInner<T>(pub(crate) Query<String, TouchedByMe, T>);
+pub struct TouchedQueryInner<T>(pub Query<String, TouchedByMe, T>);
 
 /// the inner private type for [SoupQuery::Notified]
 ///
@@ -263,7 +252,7 @@ pub struct TouchedQueryInner<T>(pub(crate) Query<String, TouchedByMe, T>);
 /// keyset compares it byte-for-byte against `notification.event_item_id`,
 /// an unconstrained TEXT column.
 #[derive(Debug)]
-pub struct NotifiedQueryInner<T>(pub(crate) Query<String, NotifiedAt, T>);
+pub struct NotifiedQueryInner<T>(pub Query<String, NotifiedAt, T>);
 
 impl<T> SoupQuery<T> {
     /// create a new instance of a [SimpleSortMethod] with [T] this is used to
@@ -421,7 +410,9 @@ pub trait IntoSoupReqAst {
     fn into_ast(self) -> Result<SoupRequest<Option<EntityFilterAst>>, ExpandErr>;
 }
 
-impl IntoSoupReqAst for SoupRequest<EntityFilters> {
+/// Every request whose filter converts on its own converts the same way: each
+/// query's filter goes through [`IntoSoupFilterAst::into_filter_ast`].
+impl<T: IntoSoupFilterAst> IntoSoupReqAst for SoupRequest<T> {
     fn into_ast(self) -> Result<SoupRequest<Option<EntityFilterAst>>, ExpandErr> {
         let SoupRequest {
             soup_type,
@@ -433,34 +424,28 @@ impl IntoSoupReqAst for SoupRequest<EntityFilters> {
             link_ids,
         } = self;
 
-        Ok(SoupRequest {
-            soup_type,
-            limit,
-            cursor: cursor.into_ast()?,
-            sort_direction,
-            user,
-            email_preview_view,
-            link_ids,
-        })
-    }
-}
+        let cursor = match cursor {
+            SoupQuery::Property(query) => {
+                SoupQuery::Property(query.try_map_filter(T::into_filter_ast)?)
+            }
+            SoupQuery::Simple(SimpleQueryInner(query)) => {
+                SoupQuery::Simple(SimpleQueryInner(query.try_map_filter(T::into_filter_ast)?))
+            }
+            SoupQuery::Frecency(FrecencyQueryInner(query)) => SoupQuery::Frecency(
+                FrecencyQueryInner(query.try_map_filter(T::into_filter_ast)?),
+            ),
+            SoupQuery::Touched(TouchedQueryInner(query)) => {
+                SoupQuery::Touched(TouchedQueryInner(query.try_map_filter(T::into_filter_ast)?))
+            }
+            SoupQuery::Notified(NotifiedQueryInner(query)) => SoupQuery::Notified(
+                NotifiedQueryInner(query.try_map_filter(T::into_filter_ast)?),
+            ),
+        };
 
-impl IntoSoupReqAst for SoupRequest<EntityFilterAst> {
-    fn into_ast(self) -> Result<SoupRequest<Option<EntityFilterAst>>, ExpandErr> {
-        let SoupRequest {
+        Ok(SoupRequest {
             soup_type,
             limit,
             cursor,
-            sort_direction,
-            user,
-            email_preview_view,
-            link_ids,
-        } = self;
-
-        Ok(SoupRequest {
-            soup_type,
-            limit,
-            cursor: cursor.map(|f| if f.is_empty() { None } else { Some(f) }),
             sort_direction,
             user,
             email_preview_view,
@@ -1202,9 +1187,7 @@ pub struct AttentionSoupPage {
 /// query builder, which the candidate query cannot reach. Rejecting up front
 /// beats silently returning a feed with those events unfiltered.
 #[cfg(feature = "ports")]
-pub(crate) fn calendar_filter_supported_by_notified(
-    tree: Option<&Expr<CalendarEventLiteral>>,
-) -> bool {
+pub fn calendar_filter_supported_by_notified(tree: Option<&Expr<CalendarEventLiteral>>) -> bool {
     tree.is_none_or(|expr| {
         expr.collapse_frames(|frame| match frame {
             filter_ast::ExprFrame::And(a, b) | filter_ast::ExprFrame::Or(a, b) => a && b,

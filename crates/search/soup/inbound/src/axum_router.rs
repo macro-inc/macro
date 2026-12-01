@@ -59,9 +59,8 @@ use rootcause::{Report, report};
 use serde::{Deserialize, Serialize};
 use soup_core::{
     models::{
-        DynamicSort, EnrichedSoupItem, FrecencyQueryInner, GroupedSortRequest, IntoSoupFilterAst,
-        IntoSoupReqAst, NotifiedQueryInner, SimpleQueryInner, SoupErr, SoupItemWithProperties,
-        SoupQuery, SoupRequest, SoupSortDirection, SoupType, TouchedQueryInner,
+        DynamicSort, EnrichedSoupItem, GroupedSortRequest, IntoSoupFilterAst, IntoSoupReqAst,
+        SoupErr, SoupItemWithProperties, SoupQuery, SoupRequest, SoupSortDirection, SoupType,
         grouping::{GroupMeta, build_grouped_response},
     },
     ports::SoupService,
@@ -1442,52 +1441,6 @@ pub enum CompoundDocumentLiteral {
     /// Match documents associated with a file id.
     #[serde(rename = "fa")]
     FileAssoc(String),
-}
-
-impl IntoSoupReqAst for SoupRequest<ApiEntityFilterAst> {
-    fn into_ast(self) -> Result<SoupRequest<Option<EntityFilterAst>>, ExpandErr> {
-        let SoupRequest {
-            soup_type,
-            limit,
-            cursor,
-            sort_direction,
-            user,
-            email_preview_view,
-            link_ids,
-        } = self;
-
-        let cursor = match cursor {
-            SoupQuery::Property(query) => SoupQuery::Property(
-                query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
-            ),
-            SoupQuery::Simple(SimpleQueryInner(query)) => SoupQuery::Simple(SimpleQueryInner(
-                query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
-            )),
-            SoupQuery::Frecency(FrecencyQueryInner(query)) => {
-                SoupQuery::Frecency(FrecencyQueryInner(
-                    query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
-                ))
-            }
-            SoupQuery::Touched(TouchedQueryInner(query)) => SoupQuery::Touched(TouchedQueryInner(
-                query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
-            )),
-            SoupQuery::Notified(NotifiedQueryInner(query)) => {
-                SoupQuery::Notified(NotifiedQueryInner(
-                    query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
-                ))
-            }
-        };
-
-        Ok(SoupRequest {
-            soup_type,
-            limit,
-            cursor,
-            sort_direction,
-            user,
-            email_preview_view,
-            link_ids,
-        })
-    }
 }
 
 impl ApiEntityFilterAst {

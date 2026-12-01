@@ -11,7 +11,7 @@ use crate::models::{
     SoupPropertiesField, SoupRequest, TouchedEntity, TouchedSoupRequest,
     grouping::ItemGroupingInfo,
 };
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{

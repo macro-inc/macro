@@ -53,15 +53,12 @@ anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 axum-extra = { workspace = true, optional = true }
-call = { workspace = true, features = ["ports"] }
 chrono = { workspace = true }
 cowlike = { workspace = true }
-either = { workspace = true }
 email = { workspace = true, features = ["ports", "inbound"] }
 entity_access = { workspace = true }
 entity_kind = { workspace = true }
 filter_ast = { workspace = true }
-foreign_entity = { workspace = true, features = ["ports"] }
 grouping_types = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 macro_authorization = { workspace = true, features = ["axum"], optional = true }

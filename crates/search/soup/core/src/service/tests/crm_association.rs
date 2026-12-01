@@ -2,10 +2,8 @@
 //! source constraints, and the cursor contract.
 use super::*;
 use crate::models::{CrmPropertyEdge, DynamicSort};
-use channels::domain::models::{
-    MessageParent, ReferenceSource, ReferenceTarget, ReferencingMessage,
-};
-use crm::domain::{
+use channels_core::models::{MessageParent, ReferenceSource, ReferenceTarget, ReferencingMessage};
+use crm_core::{
     association::{CrmAssociation, CrmRecordAssociation},
     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
     companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
@@ -18,7 +16,7 @@ use crm::domain::{
         CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
     },
 };
-use entity_access::domain::models::{
+use entity_access_core::models::{
     BotId, BotReceiptScope, EditAccessLevel, Entity, EntityAccessAuth, EntityPermission,
     EntityType as AccessEntityType, TeamRole, ViewAccessLevel,
 };
@@ -77,7 +75,7 @@ impl EmailPrivacyService for FakeCrm {
         _: &CrmTeamReceipt<MemberTeamRole>,
         _: Option<Uuid>,
         _: Option<Uuid>,
-    ) -> Result<crm::domain::email_privacy::ExcludedEmailThreads, CrmError> {
+    ) -> Result<crm_core::email_privacy::ExcludedEmailThreads, CrmError> {
         panic!("unexpected excluded_email_threads call")
     }
 
@@ -144,7 +142,7 @@ impl CrmService for FakeCrm {
         user_id: &str,
         access: Option<&CrmTeamReceipt<MemberTeamRole>>,
         entity_types: &[PropertyEntityType],
-    ) -> Result<Vec<crm::domain::association::CrmActivityEdge>, CrmError> {
+    ) -> Result<Vec<crm_core::association::CrmActivityEdge>, CrmError> {
         assert_eq!(user_id, USER);
         self.edge_access.lock().unwrap().push(access.map(|access| {
             let bot = match access.receipt().auth() {
@@ -160,12 +158,10 @@ impl CrmService for FakeCrm {
         Ok(ACTIVITY_EDGES
             .into_iter()
             .filter(|(entity_type, _)| entity_types.contains(entity_type))
-            .map(
-                |(entity_type, id)| crm::domain::association::CrmActivityEdge {
-                    entity_type,
-                    entity_id: id.to_string(),
-                },
-            )
+            .map(|(entity_type, id)| crm_core::association::CrmActivityEdge {
+                entity_type,
+                entity_id: id.to_string(),
+            })
             .collect())
     }
 
@@ -173,8 +169,8 @@ impl CrmService for FakeCrm {
         &self,
         _user_id: &str,
         _access: Option<&CrmTeamReceipt<MemberTeamRole>>,
-        _query: crm::domain::contact_listing::CrmContactListQuery,
-    ) -> Result<Vec<crm::domain::contact_listing::CrmContactForSoup>, CrmError> {
+        _query: crm_core::contact_listing::CrmContactListQuery,
+    ) -> Result<Vec<crm_core::contact_listing::CrmContactForSoup>, CrmError> {
         unimplemented!("FakeCrm.list_contacts_for_soup")
     }
 
@@ -282,70 +278,56 @@ impl CrmService for FakeCrm {
 
     async fn set_contact_email(
         &self,
-        _access: &crm::domain::auth::CrmContactReceipt<
-            entity_access::domain::models::EditAccessLevel,
-        >,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
         _email: &str,
-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
+    ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
     }
 
     async fn set_contact_company(
         &self,
-        _access: &crm::domain::auth::CrmContactReceipt<
-            entity_access::domain::models::EditAccessLevel,
-        >,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
         _company_id: uuid::Uuid,
-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
+    ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
     }
 
     async fn add_contact_email(
         &self,
-        _access: &crm::domain::auth::CrmContactReceipt<
-            entity_access::domain::models::EditAccessLevel,
-        >,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
         _email: &str,
-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
+    ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
     }
 
     async fn remove_contact_email(
         &self,
-        _access: &crm::domain::auth::CrmContactReceipt<
-            entity_access::domain::models::EditAccessLevel,
-        >,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
         _email: &str,
-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
+    ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
     }
 
     async fn add_company_domain(
         &self,
-        _access: &crm::domain::auth::CrmCompanyReceipt<
-            entity_access::domain::models::EditAccessLevel,
-        >,
+        _access: &crm_core::auth::CrmCompanyReceipt<entity_access_core::models::EditAccessLevel>,
         _domain: &str,
-    ) -> Result<crm::domain::model::CrmCompanyWithContacts, CrmError> {
+    ) -> Result<crm_core::model::CrmCompanyWithContacts, CrmError> {
         Err(CrmError::CompanyNotFoundForTeam)
     }
 
     async fn remove_company_domain(
         &self,
-        _access: &crm::domain::auth::CrmCompanyReceipt<
-            entity_access::domain::models::EditAccessLevel,
-        >,
+        _access: &crm_core::auth::CrmCompanyReceipt<entity_access_core::models::EditAccessLevel>,
         _domain: &str,
-    ) -> Result<crm::domain::model::CrmCompanyWithContacts, CrmError> {
+    ) -> Result<crm_core::model::CrmCompanyWithContacts, CrmError> {
         Err(CrmError::CompanyNotFoundForTeam)
     }
 
     async fn unlink_contact_company(
         &self,
-        _access: &crm::domain::auth::CrmContactReceipt<
-            entity_access::domain::models::EditAccessLevel,
-        >,
-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
+    ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
     }
 
@@ -391,8 +373,8 @@ impl CrmService for FakeCrm {
     async fn list_company_contacts_page(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
-        _query: crm::domain::model::CrmCompanyContactsQuery,
-    ) -> Result<crm::domain::model::CrmCompanyContactsPage, CrmError> {
+        _query: crm_core::model::CrmCompanyContactsQuery,
+    ) -> Result<crm_core::model::CrmCompanyContactsPage, CrmError> {
         unimplemented!("FakeCrm.list_company_contacts_page")
     }
 
@@ -441,7 +423,7 @@ impl CrmService for FakeCrm {
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
         _contact_ids: &[uuid::Uuid],
-    ) -> Result<crm::domain::previews::CrmPreviews, CrmError> {
+    ) -> Result<crm_core::previews::CrmPreviews, CrmError> {
         unimplemented!("FakeCrm.preview_records")
     }
 
@@ -473,7 +455,7 @@ impl CrmService for FakeCrm {
     async fn list_blocked_domains(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
-    ) -> Result<Vec<crm::domain::model::CrmBlockedDomain>, CrmError> {
+    ) -> Result<Vec<crm_core::model::CrmBlockedDomain>, CrmError> {
         unimplemented!("FakeCrm.list_blocked_domains")
     }
 
@@ -500,14 +482,14 @@ impl ChannelListService for ReferencingComms {
     async fn get_channels(
         &self,
         _req: GetChannelsRequest,
-    ) -> Result<Vec<channels::domain::models::ChannelWithLatest>, Report> {
+    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
         Ok(Vec::new())
     }
 
     async fn get_activities(
         &self,
         _user: MacroUserIdStr<'_>,
-    ) -> Result<Vec<channels::domain::models::Activity>, Report> {
+    ) -> Result<Vec<channels_core::models::Activity>, Report> {
         Ok(Vec::new())
     }
 
@@ -553,7 +535,7 @@ impl ChannelListService for ReferencingComms {
     async fn get_names(
         &self,
         _names: std::collections::HashSet<MacroUserIdStr<'_>>,
-    ) -> Result<Vec<channels::domain::models::UserName>, Report> {
+    ) -> Result<Vec<channels_core::models::UserName>, Report> {
         Ok(Vec::new())
     }
 }
@@ -1047,14 +1029,14 @@ async fn sales_tasks_pass_a_bots_team_receipt_to_the_edges_read() {
 fn company(id: Uuid, name: Option<&str>, domain: &str) -> CrmCompanyForSoup {
     let updated_at = DateTime::from_timestamp(1_700_000_000 + id.as_u128() as i64, 0).unwrap();
     CrmCompanyForSoup {
-        company: crm::domain::model::CrmCompany {
+        company: crm_core::model::CrmCompany {
             id,
             team_id: Uuid::from_u128(4),
             email_sync: true,
             hidden: false,
             created_at: updated_at,
             updated_at,
-            domains: vec![crm::domain::model::CrmDomain {
+            domains: vec![crm_core::model::CrmDomain {
                 id: Uuid::now_v7(),
                 company_id: id,
                 domain: domain.to_owned(),

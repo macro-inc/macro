@@ -13,13 +13,13 @@ use crate::{
     },
     ports::{SoupOutput, SoupRepo, SoupService},
 };
-use call::domain::{models::GetCallRecordsRequest, ports::CallRecordQueryService};
-use channels::domain::{
+use call_core::{models::GetCallRecordsRequest, ports::CallRecordQueryService};
+use channels_core::{
     models::{GetChannelsRequest, GetThreadReplyRowsRequest},
     ports::ChannelListService,
 };
 use cowlike::CowLike;
-use crm::domain::{
+use crm_core::{
     auth::CrmTeamReceipt,
     companies_repo::CrmCompanyListSort,
     contact_listing::CrmContactListQuery,
@@ -30,10 +30,10 @@ use email::domain::{
     models::{EmailErr, GetEmailsRequest, MAX_PREVIEW_PAGE, PreviewView, PreviewViewStandardLabel},
     ports::EmailPreviewServiceReadOnly,
 };
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
 use entity_kind::{Entity, EntityType};
 use filter_ast::Expr;
-use foreign_entity::domain::{
+use foreign_entity_core::{
     models::{ForeignEntity, SourceId},
     ports::ForeignEntityListQuery,
 };
@@ -43,7 +43,7 @@ use frecency_core::{
     },
     ports::FrecencyQueryService,
 };
-use github_pull_requests::domain::{
+use github_pull_requests_core::{
     models::GithubPullRequestSortDirection, ports::GithubPullRequestListing,
 };
 use item_filters::ast::{
@@ -1496,7 +1496,7 @@ where
             )
             .await
             .map_err(|err| match err {
-                crm::domain::model::CrmError::AdminRoleRequired => SoupErr::CrmAdminRequired,
+                crm_core::model::CrmError::AdminRoleRequired => SoupErr::CrmAdminRequired,
                 _ => SoupErr::CrmErr,
             })?
             .into_iter()
@@ -1524,7 +1524,10 @@ where
             .map_err(|_| SoupErr::CallErr)?
             .into_iter()
             .map(|record| {
-                SoupItem::Call(call::soup::soup_call_record_for_user(record, &user_id_str))
+                SoupItem::Call(call_core::soup::soup_call_record_for_user(
+                    record,
+                    &user_id_str,
+                ))
             })
             .collect();
 

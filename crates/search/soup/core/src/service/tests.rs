@@ -1,6 +1,6 @@
 use crate::models::{NotifiedEntity, TouchedEntity};
 use crate::ports::MockSoupRepo;
-use channels::domain::{
+use channels_core::{
     models::{
         ChannelMessage, GetChannelsRequest, GetThreadReplyRowsRequest, ThreadInfo, ThreadReply,
     },
@@ -12,7 +12,7 @@ use cool_asserts::assert_matches;
 use email::domain::models::{EnrichedEmailThreadPreview, PreviewView};
 use entity_kind::EntityType;
 use filter_ast::Expr;
-use foreign_entity::domain::{
+use foreign_entity_core::{
     models::{ForeignEntity, SourceId},
     ports::ForeignEntityListQuery,
 };
@@ -20,9 +20,7 @@ use frecency::domain::models::{FrecencyPageRequest, FrecencyPageResponse};
 use frecency::domain::ports::MockFrecencyQueryService;
 use frecency::domain::services::FrecencyQueryServiceImpl;
 use frecency::{domain::models::AggregateFrecency, outbound::mock::MockFrecencyStorage};
-use github_pull_requests::domain::models::{
-    GithubPullRequestError, GithubPullRequestSortDirection,
-};
+use github_pull_requests_core::models::{GithubPullRequestError, GithubPullRequestSortDirection};
 use grouping_types::{GroupByField, GroupingConfig};
 use item_filters::{
     ChannelThreadFilters, EntityFilters, ForeignEntityFilters,
@@ -75,7 +73,7 @@ impl ChannelListService for NoopCommsService {
     async fn get_channels(
         &self,
         req: GetChannelsRequest,
-    ) -> Result<Vec<channels::domain::models::ChannelWithLatest>, Report> {
+    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
         assert!(!req.include_frecency);
         Ok(Vec::new())
     }
@@ -83,7 +81,7 @@ impl ChannelListService for NoopCommsService {
     async fn get_activities(
         &self,
         _user: MacroUserIdStr<'_>,
-    ) -> Result<Vec<channels::domain::models::Activity>, Report> {
+    ) -> Result<Vec<channels_core::models::Activity>, Report> {
         Ok(Vec::new())
     }
 
@@ -96,15 +94,15 @@ impl ChannelListService for NoopCommsService {
 
     async fn get_reference_sources(
         &self,
-        _targets: &[channels::domain::models::ReferenceTarget],
-    ) -> Result<Vec<channels::domain::models::ReferenceSource>, Report> {
+        _targets: &[channels_core::models::ReferenceTarget],
+    ) -> Result<Vec<channels_core::models::ReferenceSource>, Report> {
         Ok(Vec::new())
     }
 
     async fn get_names(
         &self,
         _names: std::collections::HashSet<MacroUserIdStr<'_>>,
-    ) -> Result<Vec<channels::domain::models::UserName>, Report> {
+    ) -> Result<Vec<channels_core::models::UserName>, Report> {
         Ok(Vec::new())
     }
 }
@@ -144,7 +142,7 @@ impl ChannelListService for RecordingCommsService {
     async fn get_channels(
         &self,
         req: GetChannelsRequest,
-    ) -> Result<Vec<channels::domain::models::ChannelWithLatest>, Report> {
+    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
         assert!(!req.include_frecency);
         *self.channel_calls.lock().unwrap() += 1;
         self.channel_filters
@@ -157,7 +155,7 @@ impl ChannelListService for RecordingCommsService {
     async fn get_activities(
         &self,
         _user: MacroUserIdStr<'_>,
-    ) -> Result<Vec<channels::domain::models::Activity>, Report> {
+    ) -> Result<Vec<channels_core::models::Activity>, Report> {
         Ok(Vec::new())
     }
 
@@ -174,15 +172,15 @@ impl ChannelListService for RecordingCommsService {
 
     async fn get_reference_sources(
         &self,
-        _targets: &[channels::domain::models::ReferenceTarget],
-    ) -> Result<Vec<channels::domain::models::ReferenceSource>, Report> {
+        _targets: &[channels_core::models::ReferenceTarget],
+    ) -> Result<Vec<channels_core::models::ReferenceSource>, Report> {
         Ok(Vec::new())
     }
 
     async fn get_names(
         &self,
         _names: std::collections::HashSet<MacroUserIdStr<'_>>,
-    ) -> Result<Vec<channels::domain::models::UserName>, Report> {
+    ) -> Result<Vec<channels_core::models::UserName>, Report> {
         Ok(Vec::new())
     }
 }
@@ -192,27 +190,27 @@ struct NoopCallRecordQueryService;
 impl CallRecordQueryService for NoopCallRecordQueryService {
     async fn get_user_call_records(
         &self,
-        _req: call::domain::models::GetCallRecordsRequest,
-    ) -> Result<Vec<call::domain::models::CallRecord>, call::domain::models::CallError> {
+        _req: call_core::models::GetCallRecordsRequest,
+    ) -> Result<Vec<call_core::models::CallRecord>, call_core::models::CallError> {
         Ok(Vec::new())
     }
 
     async fn get_call_record_people(
         &self,
         _call_record_id: Uuid,
-    ) -> Result<call::domain::models::CallPeople, call::domain::models::CallError> {
+    ) -> Result<call_core::models::CallPeople, call_core::models::CallError> {
         Ok(Default::default())
     }
 }
 
 #[derive(Clone)]
 struct RecordingCallRecordQueryService {
-    records: Vec<call::domain::models::CallRecord>,
+    records: Vec<call_core::models::CallRecord>,
     calls: Arc<Mutex<u32>>,
 }
 
 impl RecordingCallRecordQueryService {
-    fn new(records: Vec<call::domain::models::CallRecord>) -> Self {
+    fn new(records: Vec<call_core::models::CallRecord>) -> Self {
         Self {
             records,
             calls: Arc::new(Mutex::new(0)),
@@ -227,8 +225,8 @@ impl RecordingCallRecordQueryService {
 impl CallRecordQueryService for RecordingCallRecordQueryService {
     async fn get_user_call_records(
         &self,
-        _req: call::domain::models::GetCallRecordsRequest,
-    ) -> Result<Vec<call::domain::models::CallRecord>, call::domain::models::CallError> {
+        _req: call_core::models::GetCallRecordsRequest,
+    ) -> Result<Vec<call_core::models::CallRecord>, call_core::models::CallError> {
         *self.calls.lock().unwrap() += 1;
         Ok(self.records.clone())
     }
@@ -236,7 +234,7 @@ impl CallRecordQueryService for RecordingCallRecordQueryService {
     async fn get_call_record_people(
         &self,
         _call_record_id: Uuid,
-    ) -> Result<call::domain::models::CallPeople, call::domain::models::CallError> {
+    ) -> Result<call_core::models::CallPeople, call_core::models::CallError> {
         Ok(Default::default())
     }
 }
@@ -246,9 +244,9 @@ fn call_record(
     channel_id: Uuid,
     created_by: &str,
     started_at: DateTime<Utc>,
-) -> call::domain::models::CallRecord {
-    call::domain::models::CallRecord {
-        discussion: call::domain::models::CallDiscussion::CallChat {
+) -> call_core::models::CallRecord {
+    call_core::models::CallRecord {
+        discussion: call_core::models::CallDiscussion::CallChat {
             call_id: uuid::Uuid::nil(),
         },
         call_id,
@@ -280,7 +278,7 @@ fn call_record(
     }
 }
 
-use crm::domain::service::NoOpCrmService;
+use crm_core::service::NoOpCrmService;
 
 #[derive(Clone)]
 struct NoopPullRequestListing;
@@ -978,7 +976,7 @@ async fn team_receipt_contributes_team_foreign_entity_source_id() {
         .times(1)
         .returning(|_params| Box::pin(async move { Ok(Vec::new()) }));
 
-    let team_receipt = entity_access::domain::models::EntityAccessReceipt::<MemberTeamRole>::dangerously_assert_authenticated_user(
+    let team_receipt = entity_access_core::models::EntityAccessReceipt::<MemberTeamRole>::dangerously_assert_authenticated_user(
         user.clone(),
         &team_id.to_string(),
         EntityType::Team,

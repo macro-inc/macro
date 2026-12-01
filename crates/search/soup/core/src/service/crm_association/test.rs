@@ -1,5 +1,5 @@
 use super::*;
-use channels::domain::models::ReferencingMessage;
+use channels_core::models::ReferencingMessage;
 use cool_asserts::assert_matches;
 
 const COMPANY: Uuid = Uuid::from_u128(0xc0);
@@ -249,7 +249,7 @@ fn requested_opt_in_sources_are_constrained() {
         access: CrmTeamReceipt::from_team_receipt(
             EntityAccessReceipt::dangerously_assert_internal_user(
                 &Uuid::from_u128(1).to_string(),
-                entity_access::domain::models::EntityType::Team,
+                entity_access_core::models::EntityType::Team,
             ),
         )
         .unwrap(),
@@ -259,7 +259,7 @@ fn requested_opt_in_sources_are_constrained() {
         company_ids,
         hidden: None,
         search: None,
-        sort: crm::domain::companies_repo::CrmCompanyListSort::UpdatedAt,
+        sort: crm_core::companies_repo::CrmCompanyListSort::UpdatedAt,
         cursor: None,
         limit: 20,
     };

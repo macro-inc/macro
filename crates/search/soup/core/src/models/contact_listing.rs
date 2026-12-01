@@ -1,7 +1,7 @@
 //! Translate Soup pagination into the CRM contact listing contract.
 
-use crm::domain::{auth::CrmTeamReceipt, contact_listing::CrmContactListQuery};
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use crm_core::{auth::CrmTeamReceipt, contact_listing::CrmContactListQuery};
+use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
 use item_filters::ast::EntityFilterAst;
 use macro_user_id::user_id::MacroUserIdStr;
 

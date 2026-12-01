@@ -28,34 +28,33 @@ axum = [
   "pagination_types/axum",
   "soup_types/schema",
 ]
-inbound = ["email/inbound", "entity_access/inbound", "ports"]
-outbound = ["crm/outbound", "ports", "properties/outbound"]
-ports = ["crm/ports", "dep:tokio", "frecency_core/ports"]
+inbound = ["email/inbound", "entity_access_core/inbound", "entity_access_core/ports", "ports"]
+outbound = ["crm_core/outbound", "crm_core/ports", "ports"]
+ports = ["crm_core/ports", "dep:tokio", "frecency_core/ports"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
-call = { workspace = true, features = ["ports"] }
-channels = { workspace = true, features = ["list"] }
+call_core = { workspace = true, features = ["ports"] }
+channels_core = { workspace = true, features = ["list", "ports"] }
 chrono = { workspace = true }
 cowlike = { workspace = true }
-crm = { workspace = true }
+crm_core = { workspace = true }
 either = { workspace = true }
 email = { workspace = true, features = ["ports"] }
-entity_access = { workspace = true }
+entity_access_core = { workspace = true }
 entity_kind = { workspace = true }
 favorites = { workspace = true, features = ["ports"] }
 filter_ast = { workspace = true }
-foreign_entity = { workspace = true, features = ["ports"] }
+foreign_entity_core = { workspace = true, features = ["ports"] }
 frecency_core = { workspace = true }
-github_pull_requests = { workspace = true, features = ["ports"] }
+github_pull_requests_core = { workspace = true, features = ["ports"] }
 grouping_types = { workspace = true }
 indexmap = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }
 non_empty = { workspace = true }
 pagination_types = { workspace = true }
-properties = { workspace = true }
 properties_types = { workspace = true }
 recursion = { workspace = true }
 rootcause = { workspace = true }

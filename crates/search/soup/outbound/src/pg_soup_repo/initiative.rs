@@ -25,7 +25,7 @@ pub(super) async fn by_ids(
         return Ok(Vec::new());
     }
     let rows = sqlx::query_file!(
-        "src/outbound/pg_soup_repo/initiative/by_ids.sql",
+        "src/pg_soup_repo/initiative/by_ids.sql",
         req.user_id.as_ref(),
         &ids,
     )

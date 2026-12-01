@@ -646,7 +646,7 @@ macro_rules! map_soup_projection_hydration {
     () => {
         |r| {
             let document_server_facts = match r.item_type.as_ref() {
-                "document" => Some($crate::domain::models::SoupDocumentServerFacts {
+                "document" => Some(::soup_core::models::SoupDocumentServerFacts {
                     is_email_attachment: r.is_email_attachment,
                     is_important: r.is_important,
                     status_option_ids: r.status_option_ids.clone(),
@@ -654,7 +654,7 @@ macro_rules! map_soup_projection_hydration {
                 _ => None,
             };
             $crate::map_soup_type!(@item r).map(|item| {
-                $crate::domain::models::SoupProjectionHydration {
+                ::soup_core::models::SoupProjectionHydration {
                     item,
                     document_server_facts,
                     sort_key: None,

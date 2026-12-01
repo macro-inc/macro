@@ -27,8 +27,8 @@
 //! path, which also matches entity-column cells.
 use super::*;
 use crate::models::{CrmPropertyEdge, exclusions};
-use channels::domain::models::{MessageParent, ReferenceSource, ReferenceTarget};
-use crm::domain::{
+use channels_core::models::{MessageParent, ReferenceSource, ReferenceTarget};
+use crm_core::{
     association::{CrmAssociation, CrmRecordAssociation},
     auth::CrmTeamReceipt,
     model::CrmError,

@@ -1,5 +1,5 @@
 use super::*;
-use entity_access::domain::models::EntityAccessReceipt;
+use entity_access_core::models::EntityAccessReceipt;
 use item_filters::ast::LiteralTree;
 use item_filters::ast::channel::{ChannelLiteral, ChannelThreadLiteral};
 use item_filters::ast::crm_association::CrmAssociation;
