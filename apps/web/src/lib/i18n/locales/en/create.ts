@@ -84,6 +84,12 @@ export default {
   couldNotCreateSnippet: 'Could not create the snippet',
   couldNotCreateCanvas: 'Could not create the canvas',
   couldNotCreateCodeFile: 'Could not create the code file',
+  couldNotCreateProject: 'Could not create the project',
+
+  // A picker's offer to create what it lists
+  pickerCreating: 'Creating…',
+  newProject: 'New project',
+  pickerCreateProjectNamed: 'Create project “{{name}}”',
 
   // Create menu groups
   groupDocsLabel: 'Docs',

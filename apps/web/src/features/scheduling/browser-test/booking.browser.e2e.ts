@@ -199,3 +199,32 @@ test('a receipt link that names no booking says it is not valid', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await capture(page, 'receipt-link-invalid-phone');
 });
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820 },
+  { name: 'phone', width: 390, height: 844 },
+]) {
+  test(`a person without a calendar is pointed at connecting one (${viewport.name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(`${fixture}?calendar=none`);
+    await expect(
+      page.getByRole('heading', { name: 'Connect your calendar' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'New booking link' })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Create with agent' })
+    ).toHaveCount(0);
+    const connect = page.getByRole('button', { name: 'Connect calendar' });
+    const box = await connect.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= viewport.width).toBe(true);
+    await capture(page, `connect-calendar-${viewport.name}`);
+    await connect.click();
+    await expect(
+      page.getByText('Connect calendar selected (preview only)')
+    ).toBeVisible();
+  });
+}

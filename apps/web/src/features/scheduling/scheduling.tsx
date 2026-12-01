@@ -8,8 +8,10 @@ import {
 import { SplitPanel } from '@components/app/split-panel';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserContext } from '@core/context/user';
+import { useAddInboxFlow } from '@core/email-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
 import { type ParentProps, Suspense } from 'solid-js';
@@ -22,6 +24,7 @@ import { useBookingAccounts } from './queries/booking-accounts';
 import {
   createSchedulingSource,
   useManageBookingMutation,
+  usePersonalBookingProfile,
 } from './queries/source';
 import { BookingWorkspaceView } from './views/booking-workspace-view';
 
@@ -32,6 +35,8 @@ function SchedulingHost(props: ParentProps) {
   const team = useCurrentTeamQuery();
   const settings = useSettingsState();
   const bookingAccounts = useBookingAccounts();
+  const personal = usePersonalBookingProfile(() => user.userId() ?? '');
+  const startAddInbox = useAddInboxFlow();
   const currentTeam = () => (team.isSuccess ? team.data : undefined);
   const members = () => {
     const result = (currentTeam()?.members ?? []).map((member) => {
@@ -86,6 +91,12 @@ function SchedulingHost(props: ParentProps) {
         scopes,
         members,
         bookingAccounts,
+        canTakeBookings: personal.canTakeBookings,
+        connectCalendar: () =>
+          fireAndForget(
+            startAddInbox({ scopes: 'gmail_and_calendar' }),
+            'scheduling'
+          ),
         userId: () => user.userId() ?? '',
         createBookingLinkWithAgent: async (scope) => {
           const seed = bookingLinkAgentSeed(scope);

@@ -24,6 +24,7 @@ import {
   type PropertyRootContextValue,
 } from '../../core/context';
 import type { EntityProperty } from '../../types';
+import type { CreatedEntity } from '../selectors/types';
 import { EntityEditor, EntitySheetEditor } from './EntityEditor';
 
 const agentId = 'bot|00000000-0000-0000-0000-000000000123';
@@ -195,6 +196,27 @@ vi.mock('@components/app/mobile/PickerSheet', () => ({
     ),
     Body: (props: ParentProps) => <>{props.children}</>,
   },
+}));
+// Creation itself is the projects feature's; this stands in for a server
+// that creates the typed project and a composer that creates another.
+vi.mock('@app/features/projects/project-property-creation', () => ({
+  useProjectPropertyCreation: (options: {
+    onComposerCreated: (project: CreatedEntity) => void;
+  }) => ({
+    label: () => 'New project',
+    namedLabel: (name: string) => `Create project “${name}”`,
+    createNamed: async (name: string) => ({
+      id: 'project-new',
+      entity_type: 'INITIATIVE',
+      name,
+    }),
+    openComposer: () =>
+      options.onComposerCreated({
+        id: 'project-composed',
+        entity_type: 'INITIATIVE',
+        name: 'Composed',
+      }),
+  }),
 }));
 vi.mock('./EditorPopover', () => ({
   EditorPopover: (props: ParentProps<{ onClose: () => void }>) => (
@@ -843,6 +865,51 @@ describe('the Project property', () => {
         new Map([['project-launch', 'Launch']])
       )
     );
+  });
+
+  it('creates a typed project and saves it as the value', async () => {
+    const unassigned: EntityProperty = { ...project, value: [] };
+    const onSave = setup(
+      { entityType: 'TASK', blockId: 'task-id' },
+      unassigned
+    );
+    fireEvent.input(screen.getByPlaceholderText('Change project...'), {
+      target: { value: 'Roadmap' },
+    });
+    fireEvent.click(await screen.findByText('Create project “Roadmap”'));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        unassigned,
+        {
+          valueType: 'ENTITY',
+          refs: [{ entity_id: 'project-new', entity_type: 'INITIATIVE' }],
+        },
+        new Map([['project-new', 'Roadmap']])
+      )
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes for New project and saves the project its composer created', async () => {
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' }, project);
+    fireEvent.click(await screen.findByText('New project'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        project,
+        {
+          valueType: 'ENTITY',
+          refs: [{ entity_id: 'project-composed', entity_type: 'INITIATIVE' }],
+        },
+        new Map([['project-composed', 'Composed']])
+      )
+    );
+  });
+
+  it('offers no creation for other entity properties', async () => {
+    setup({ entityType: 'TASK', blockId: 'task-id' });
+    expect(await screen.findByText('Alice')).toBeTruthy();
+    expect(screen.queryByText('New project')).toBeNull();
   });
 
   it('clears the project when the selected project is clicked again', async () => {
