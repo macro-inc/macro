@@ -11,11 +11,11 @@ export type StatsProps = Omit<StatsWidget, 'type'>;
 
 type Tone = 'good' | 'bad' | 'neutral';
 
-/** Whether a change is good news: its direction against the way that is better. */
+/** Whether a change is good news: its direction against the way that is better, up unless it says. */
 export function deltaTone(delta: StatDelta): Tone {
-  if (!delta.better || delta.value === 0) return 'neutral';
+  if (delta.value === null || delta.value === 0) return 'neutral';
   const up = delta.value > 0;
-  return up === (delta.better === 'up') ? 'good' : 'bad';
+  return up === ((delta.better ?? 'up') === 'up') ? 'good' : 'bad';
 }
 
 /**
@@ -28,17 +28,20 @@ export function Stats(props: StatsProps) {
   const count = () => props.items.length;
   return (
     <WidgetFrame kind="stats" title={props.title} summary={props.summary}>
-      <div
-        class={cn(
-          '@container/stats grid min-w-0 gap-2',
-          count() === 1 && 'grid-cols-1',
-          count() === 2 && 'grid-cols-2',
-          count() === 3 && 'grid-cols-2 @lg/stats:grid-cols-3',
-          count() === 4 && 'grid-cols-2 @2xl/stats:grid-cols-4',
-          count() >= 5 && 'grid-cols-2 @lg/stats:grid-cols-3'
-        )}
-      >
-        <For each={props.items}>{(item) => <StatTile item={item} />}</For>
+      {/* The grid answers to its card's width, so it sits in a container. */}
+      <div class="@container/stats min-w-0">
+        <div
+          class={cn(
+            'grid min-w-0 gap-2',
+            count() === 1 && 'grid-cols-1',
+            count() === 2 && 'grid-cols-2',
+            count() === 3 && 'grid-cols-2 @lg/stats:grid-cols-3',
+            count() === 4 && 'grid-cols-2 @2xl/stats:grid-cols-4',
+            count() >= 5 && 'grid-cols-2 @lg/stats:grid-cols-3'
+          )}
+        >
+          <For each={props.items}>{(item) => <StatTile item={item} />}</For>
+        </div>
       </div>
     </WidgetFrame>
   );
@@ -46,9 +49,14 @@ export function Stats(props: StatsProps) {
 
 function StatTile(props: { item: StatItem }) {
   const labelId = createUniqueId();
-  const delta = () => props.item.delta ?? undefined;
+  const delta = () => {
+    const change = props.item.delta;
+    return change && change.value !== null ? change : undefined;
+  };
   const trend = () =>
-    (props.item.trend ?? []).filter((value) => Number.isFinite(value));
+    (props.item.trend ?? []).filter(
+      (value): value is number => value !== null && Number.isFinite(value)
+    );
   const progress = () => {
     const value = props.item.progress;
     if (value === null || value === undefined || !Number.isFinite(value))
@@ -65,7 +73,7 @@ function StatTile(props: { item: StatItem }) {
     >
       <div
         id={labelId}
-        class="truncate text-xs font-medium leading-4 text-ink-muted"
+        class="line-clamp-2 text-xs font-medium leading-4 text-ink-muted wrap-break-word"
       >
         {props.item.label}
       </div>
@@ -95,19 +103,14 @@ function StatTile(props: { item: StatItem }) {
 
 function Delta(props: { delta: StatDelta }) {
   const tone = () => deltaTone(props.delta);
-  const text = () =>
-    formatNumber(Math.abs(props.delta.value), props.delta.format);
+  const amount = () => props.delta.value ?? 0;
+  const text = () => formatNumber(Math.abs(amount()), props.delta.format);
   const label = () =>
-    props.delta.value === 0
+    amount() === 0
       ? text()
-      : t(
-          props.delta.value > 0
-            ? 'generativeUi.deltaUp'
-            : 'generativeUi.deltaDown',
-          {
-            value: text(),
-          }
-        );
+      : t(amount() > 0 ? 'generativeUi.deltaUp' : 'generativeUi.deltaDown', {
+          value: text(),
+        });
   return (
     <span
       aria-label={label()}
@@ -118,10 +121,10 @@ function Delta(props: { delta: StatDelta }) {
         tone() === 'neutral' && 'text-ink-muted'
       )}
     >
-      <Show when={props.delta.value > 0}>
+      <Show when={amount() > 0}>
         <ArrowUpRight class="size-3" />
       </Show>
-      <Show when={props.delta.value < 0}>
+      <Show when={amount() < 0}>
         <ArrowDownRight class="size-3" />
       </Show>
       <span aria-hidden="true">{text()}</span>

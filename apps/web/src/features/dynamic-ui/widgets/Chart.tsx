@@ -42,7 +42,13 @@ export function Chart(props: ChartProps) {
 }
 
 function GenerativeChart(props: { chart: ChartProps }) {
-  const data = createMemo(() => chartData(props.chart));
+  // Bars stand as columns unless the chart asks for rows.
+  const data = createMemo(() => ({
+    ...chartData(props.chart),
+    orientation: props.chart.horizontal
+      ? ('rows' as const)
+      : ('columns' as const),
+  }));
   const [element, setElement] = createSignal<HTMLElement>();
   const size = createElementSize(element);
   const width = () => Math.max(180, size.width || 346);

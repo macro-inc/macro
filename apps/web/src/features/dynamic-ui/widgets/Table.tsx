@@ -1,5 +1,6 @@
+import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
-import { For, Index, Show } from 'solid-js';
+import { createSignal, For, Index, Show } from 'solid-js';
 import { formatValue } from '../core/format';
 import type { TableColumn, TableWidget } from '../spec';
 import { WidgetFrame } from './WidgetFrame';
@@ -32,10 +33,26 @@ export function Table(props: TableProps) {
         props.rows.map((row) => row[index])
       )
     );
+  const [scroller, setScroller] = createSignal<HTMLElement>();
+  const size = createElementSize(scroller);
+  const [scrolled, setScrolled] = createSignal(0);
+  // More columns past the right edge: the edge fades, so the table reads as
+  // one that scrolls.
+  const more = () => {
+    const element = scroller();
+    if (!element || !size.width) return false;
+    return scrolled() + element.clientWidth < element.scrollWidth - 1;
+  };
   return (
     <WidgetFrame kind="table" title={props.title} summary={props.summary} flush>
       <div
-        class="max-w-full overflow-x-auto overscroll-x-contain [scrollbar-width:thin]"
+        ref={setScroller}
+        onScroll={(event) => setScrolled(event.currentTarget.scrollLeft)}
+        class={cn(
+          'max-w-full overflow-x-auto overscroll-x-contain [scrollbar-width:thin]',
+          more() &&
+            '[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]'
+        )}
         role="region"
         aria-label={props.title || props.summary || undefined}
         // A scrolling region takes focus so a keyboard can scroll it.

@@ -255,10 +255,7 @@ export function plotChart(
   };
   const grouped = data.series.length > 1 && !data.stack;
   const base = { className: 'macro-chart', width: layout.width, style: STYLE };
-  const rows =
-    data.mark === 'bar' &&
-    (data.orientation === 'rows' ||
-      (data.orientation === undefined && data.scale === 'category'));
+  const rows = runsAsRows(data);
   const formatValue = data.formatValue ?? valueFormat(data.points);
   if (rows) {
     // Categories read best as rows of bars with their labels beside them.
@@ -563,6 +560,17 @@ export function plotChart(
     x,
     marks: [...marks, ...goalMarks(data, 'y')],
   };
+}
+
+/**
+ * Whether bars run as rows: when the chart asks, or by default for
+ * categories, whose labels read best beside their bars.
+ */
+function runsAsRows(data: QueryChartData): boolean {
+  if (data.mark !== 'bar') return false;
+  return data.orientation
+    ? data.orientation === 'rows'
+    : data.scale === 'category';
 }
 
 /** The colour of a goal's line and label: ink, quieter than the data. */

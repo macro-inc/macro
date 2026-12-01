@@ -64,6 +64,8 @@ export function Callout(props: CalloutProps) {
   return (
     <aside
       data-generative-widget="callout"
+      // Centred in the transcript at the cards' width, as a view card is.
+      data-view-card
       data-tone={props.tone}
       aria-label={props.title || toneName(props.tone)}
       class={cn(
@@ -79,9 +81,7 @@ export function Callout(props: CalloutProps) {
       />
       <div class="flex min-w-0 flex-1 flex-col gap-0.5 text-sm leading-5 text-ink">
         <Show when={props.title}>
-          <p class={cn('font-semibold wrap-break-word', tone().ink)}>
-            {props.title}
-          </p>
+          <p class="font-semibold text-ink wrap-break-word">{props.title}</p>
         </Show>
         <div class="min-w-0 [&_p]:my-0 [&_ul]:my-1 [&_ol]:my-1">
           <Md markdown={props.markdown} />

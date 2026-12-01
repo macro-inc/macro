@@ -51,19 +51,19 @@ export type TableWidget = {
 };
 
 export type StatDelta = {
-  value: number;
+  value: number | null;
   format?: NumberFormat | null;
-  /** Which way is good news; without it the change is neutral. */
+  /** Which way is good news; up when omitted. */
   better?: 'up' | 'down' | null;
 };
 
 export type StatItem = {
   label: string;
-  value: number | string;
+  value: number | string | null;
   format?: NumberFormat | null;
   delta?: StatDelta | null;
   caption?: string | null;
-  trend?: number[] | null;
+  trend?: (number | null)[] | null;
   /** How far along, 0 to 1. */
   progress?: number | null;
 };

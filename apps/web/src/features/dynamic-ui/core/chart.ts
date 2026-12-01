@@ -71,11 +71,9 @@ export function chartData(chart: WidgetOf<'chart'>): QueryChartData {
   const timeAxis = (chart.kind === 'line' || chart.kind === 'area') && !!dated;
   const numberFormat = chart.format ?? undefined;
   const tipValue = (value: number | null) =>
-    value === null
-      ? formatQueryValue(value)
-      : numberFormat
-        ? formatNumber(value, numberFormat)
-        : formatQueryValue(value);
+    value !== null && numberFormat
+      ? formatNumber(value, numberFormat)
+      : formatQueryValue(value);
   const points = chart.series.flatMap((series) =>
     order.map((index, position): QueryChartPoint => {
       const value = series.values[index];
@@ -89,8 +87,6 @@ export function chartData(chart: WidgetOf<'chart'>): QueryChartData {
     })
   );
   const mark = chart.kind === 'donut' ? 'pie' : chart.kind;
-  const values = chart.series.flatMap((series) => series.values);
-  const goal = chart.goal ?? undefined;
   return {
     mark,
     config: {
@@ -108,24 +104,33 @@ export function chartData(chart: WidgetOf<'chart'>): QueryChartData {
     series: chart.series.map((series) => series.name),
     points,
     omitted: 0,
-    ...(chart.kind === 'bar' &&
-    chart.horizontal !== undefined &&
-    chart.horizontal !== null
-      ? { orientation: chart.horizontal ? 'rows' : 'columns' }
+    ...generativeOptions(chart),
+  };
+}
+
+/** What the generative chart adds: its bars' direction, number format and goal. */
+function generativeOptions(
+  chart: WidgetOf<'chart'>
+): Pick<QueryChartData, 'orientation' | 'formatValue' | 'goal'> {
+  const numberFormat = chart.format ?? undefined;
+  const values = chart.series.flatMap((series) => series.values);
+  const goal = chart.goal ?? undefined;
+  const drawnGoal = chart.kind === 'donut' ? undefined : goal;
+  const axis = numberFormat
+    ? axisFormatter([...values, goal ?? null], numberFormat)
+    : undefined;
+  const horizontal = chart.horizontal ?? undefined;
+  return {
+    ...(chart.kind === 'bar' && horizontal !== undefined
+      ? { orientation: horizontal ? 'rows' : 'columns' }
       : {}),
-    ...(numberFormat
-      ? {
-          formatValue: axisFormatter([...values, goal ?? null], numberFormat),
-        }
-      : {}),
-    ...(goal !== undefined && chart.kind !== 'donut'
+    ...(axis ? { formatValue: axis } : {}),
+    ...(drawnGoal !== undefined
       ? {
           goal: {
-            value: goal,
+            value: drawnGoal,
             label: t('generativeUi.goal', {
-              value: numberFormat
-                ? formatNumber(goal, numberFormat)
-                : formatQueryValue(goal),
+              value: axis ? axis(drawnGoal) : formatQueryValue(drawnGoal),
             }),
           },
         }
