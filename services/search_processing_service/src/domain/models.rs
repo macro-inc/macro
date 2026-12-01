@@ -42,16 +42,14 @@ impl SourcePage {
 /// One page of entities whose denormalized properties must be reindexed.
 ///
 /// A page has one entity type so the source parses and validates that type
-/// once, while the indexer receives typed work items. `rows_consumed` stays
-/// separate from the number of IDs so offset pagination follows source rows.
+/// once, while the indexer receives typed work items. Its ids are distinct and
+/// in id order, and the next page starts after the last one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropertySourcePage {
     /// IDs of the entities to reindex.
     pub entity_ids: Vec<String>,
     /// Property entity type shared by every ID in this page.
     pub entity_type: EntityType,
-    /// Number of source rows covered by this page.
-    pub rows_consumed: usize,
 }
 
 impl PropertySourcePage {
@@ -60,7 +58,6 @@ impl PropertySourcePage {
         Self {
             entity_ids: Vec::new(),
             entity_type,
-            rows_consumed: 0,
         }
     }
 }
@@ -280,9 +277,16 @@ pub struct EmailBackfillRequest {
 
 /// Property-only backfill: directly reindex every entity of one type that has
 /// property rows, refreshing the denormalized `properties` field without
-/// re-extracting content. Used after adding the field to an index's mapping.
+/// re-extracting content. Used after adding the field to an index's mapping,
+/// and with a time window after an outage lost property events.
 #[derive(Debug, Clone, Deserialize)]
 pub struct PropertiesBackfillRequest {
     /// The property entity type to backfill (e.g. "thread").
     pub entity_type: String,
+    /// Only entities with a property row written at or after this instant.
+    #[serde(default)]
+    pub updated_after: Option<DateTime<Utc>>,
+    /// Only entities with a property row written before this instant.
+    #[serde(default)]
+    pub updated_before: Option<DateTime<Utc>>,
 }

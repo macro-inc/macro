@@ -263,11 +263,26 @@ Every search-indexed entity has a POST endpoint on sps's internal surface. They 
 | Channels | `POST /internal/backfill/channels` | `{"channel_ids": ["<uuid>"]}` — `{}` = all channels |
 | Projects | `POST /internal/backfill/projects` | `{"updated_after": "...", "updated_before": "..."}` |
 | Calendar events | `POST /internal/backfill/calendar-events` | `{"updated_after": "...", "updated_before": "..."}` |
-| Properties | `POST /internal/backfill/properties` | `{"entity_type": "..."}` — `entity_type` required |
+| Properties | `POST /internal/backfill/properties` | `{"entity_type": "...", "updated_after": "...", "updated_before": "..."}` — `entity_type` required; without a window, every entity of the type with property rows, indexed directly; see below |
 | Documents | `POST /internal/backfill/documents` | `{"file_types": ["pdf"], "sub_type": "task", "updated_after": "...", "updated_before": "..."}` |
 | Emails | `POST /internal/backfill/emails` | `{"thread_ids": ["<uuid>"], "since": "2026-03-16T00:00:00Z", "index_override": "emails_v2", "batch_size": 100}` |
 | Email attachment status | `POST /internal/backfill/email-attachment-status` | `{"after_document_id": "<cursor>", "page_size": 500, "docs_per_second": 100}` — `{}` = every document linked to an email attachment, updated directly; see below |
 | Deleted chat messages | `POST /internal/backfill/deleted-chat-messages` | `{"dry_run": false, "after_message_id": "<cursor>", "page_size": 500, "messages_per_second": 1000}` — `{}` = a dry run over every indexed chat message; see below |
+
+### Properties
+
+The properties backfill reindexes, one type at a time, the entities that hold
+property rows, in entity id order: each page starts after the last id of the
+one before, so an entity that leaves the window while the job runs moves no
+other past a page. With `updated_after` and `updated_before` it takes only the
+entities with a property row written in that window, which is what recovers
+property events lost in an outage. A block-range index on
+`entity_properties.updated_at` finds a recent window's rows; each page reads
+the whole window again, and the further back a window lies, the more of the
+table it reads, so keep a window to the hours of an outage. Each page runs
+under a 60-second statement timeout. A cleared property deletes its row, so no
+window finds it: those entities keep the old value in search until their next
+full index.
 
 ### Search event queue workers
 

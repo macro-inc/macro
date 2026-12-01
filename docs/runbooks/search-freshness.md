@@ -292,11 +292,17 @@ and take `x-internal-auth-key`.
 | `macro.agent_session_lifecycle` | `POST /internal/backfill/agent-sessions` | `agent_session_ids` |
 | `macro.projects` | `POST /internal/backfill/projects` | `updated_after`, `updated_before` |
 | `macro.calendar` | `POST /internal/backfill/calendar-events` | `updated_after`, `updated_before` |
-| `macro.properties` | `POST /internal/backfill/properties` | `entity_type` |
+| `macro.properties` | `POST /internal/backfill/properties` | `entity_type` (required), `updated_after`, `updated_before` |
 
 - The time filters read the source's last-update time, so a window catches
   rows changed in it. A route without one rereads everything in scope;
   narrow it with ids from the source database.
+- A property edit does not change its entity's own update time, so after an
+  outage also run the properties backfill for the window, once for each
+  entity type search indexes properties of (`document`, `task`, `thread`,
+  `chat`, `project`, `call_record`, `calendar_event`). Keep the window to the
+  outage's hours; an older window reads most of `entity_properties`. A
+  cleared property deletes its row, so no window finds it.
 - Deletions are not in the source any more, so only an agent-session backfill
   by id finds them (see [Offset reset](#offset-reset)).
 - Poll `GET /internal/backfill/{job_id}` until the job finishes, then search for
