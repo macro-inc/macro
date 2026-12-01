@@ -1,4 +1,5 @@
 import { createRoot } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCompanySearch, refusesCompanySearch } from './company-search';
 
@@ -10,17 +11,25 @@ afterEach(() => {
 });
 
 function setup() {
-  const set = vi.fn();
+  const [state, setState] = createStore<{
+    include: { crmCompanySearch?: string };
+  }>({ include: {} });
+  const set = vi.fn(
+    (query: { include: { crmCompanySearch: string | undefined } }) =>
+      setState('include', query.include)
+  );
   const searchService = vi.fn();
   const search = createRoot((cleanup) => {
     dispose = cleanup;
     return createCompanySearch({
-      filters: { set },
+      filters: { state, set },
       searchService,
       delayMs: 250,
     });
   });
-  return { search, set, searchService };
+  const replaceFilter = (value: string | undefined) =>
+    setState('include', { crmCompanySearch: value });
+  return { search, set, searchService, replaceFilter };
 }
 
 it('narrows the CRM listing with the typed text once typing pauses', () => {
@@ -52,6 +61,28 @@ it('applies a saved search without waiting', () => {
   search.restore('acme');
   expect(search.text()).toBe('acme');
   expect(set).toHaveBeenCalledWith({ include: { crmCompanySearch: 'acme' } });
+});
+
+it('shows the filter a tab change or view puts in place', () => {
+  const { search, set, replaceFilter } = setup();
+  search.restore('acme');
+  replaceFilter(undefined);
+  expect(search.text()).toBe('');
+
+  search.set('bolt');
+  replaceFilter('zenith');
+  expect(search.text()).toBe('zenith');
+  vi.advanceTimersByTime(250);
+  expect(set).not.toHaveBeenCalledWith({
+    include: { crmCompanySearch: 'bolt' },
+  });
+});
+
+it('keeps the typed text while its own filter catches up', () => {
+  const { search } = setup();
+  search.set('acme ');
+  vi.advanceTimersByTime(250);
+  expect(search.text()).toBe('acme ');
 });
 
 it('moves the search to the search service when the server refuses it', () => {

@@ -1,7 +1,8 @@
 import { debounce } from '@core/util/debounce';
-import { createSignal, onCleanup } from 'solid-js';
+import { createEffect, createSignal, on, onCleanup, untrack } from 'solid-js';
 
 type CompanySearchFilters = {
+  state: { include: { crmCompanySearch?: string } };
   set(query: { include: { crmCompanySearch: string | undefined } }): void;
 };
 
@@ -17,7 +18,9 @@ type CompanySearchOptions = {
  * the `crmCompanySearch` filter, as People's search does through
  * `crmContactSearch`, so a search keeps the list's sort and paging; the
  * search service would return results in its own order. Typing waits a
- * moment before the list reloads; clearing applies at once.
+ * moment before the list reloads; clearing applies at once. The filter is
+ * the source of truth: when a tab change or a view replaces it, the box shows
+ * the new value and drops a search still waiting.
  */
 export function createCompanySearch({
   filters,
@@ -30,6 +33,17 @@ export function createCompanySearch({
     filters.set({ include: { crmCompanySearch: value.trim() || undefined } });
   const applyLater = debounce(apply, delayMs);
   onCleanup(applyLater.clear);
+  createEffect(
+    on(
+      () => filters.state.include.crmCompanySearch,
+      (value) => {
+        if (viaService || (value ?? '') === untrack(text).trim()) return;
+        applyLater.clear();
+        setText(value ?? '');
+      },
+      { defer: true }
+    )
+  );
   return {
     text,
     set(value: string) {
