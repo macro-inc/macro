@@ -110,8 +110,7 @@ impl Drop for UsageMeter {
                     "gen_ai.usage.cache_creation.input_tokens",
                     count(tokens.cache_write()),
                 );
-                self.span.record("brain.usage", "reported");
-                match price_call(
+                let label = match price_call(
                     &self.model.routed_id(),
                     ModelSpeed::Standard,
                     self.usage.delivered_speed(),
@@ -125,13 +124,14 @@ impl Drop for UsageMeter {
                                 .clone()
                                 .into_event(priced.pricing_id, priced.amount),
                         );
+                        "reported"
                     }
                     Err(error) => {
                         tracing::error!(parent: &self.span, error = ?error, "a brain call's usage has no price");
-                        self.span.record("brain.usage", "unpriced");
-                        self.span.record("otel.status_code", "ERROR");
+                        "unpriced"
                     }
-                }
+                };
+                self.span.record("brain.usage", label);
             }
             UsageEvidence::Missing(reason) => {
                 self.span.record("brain.usage", missing(reason));

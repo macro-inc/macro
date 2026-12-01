@@ -54,6 +54,12 @@ const OPENAI_REFUSED_FIELDS: &[&str] = &["previous_response_id", "conversation",
 /// tools (web search, file search, code interpreter, ...) bill outside the
 /// token meter.
 const OPENAI_FUNCTION_TOOL: &str = "function";
+/// An input item OpenAI resolves from a stored response.
+const OPENAI_ITEM_REFERENCE: &str = "item_reference";
+/// A reasoning input item, resolved by id unless it carries its content.
+const OPENAI_REASONING_ITEM: &str = "reasoning";
+/// A file uploaded to Macro's OpenAI account.
+const OPENAI_FILE_ID: &str = "file_id";
 /// The tier every OpenAI call runs at, so its price is known.
 const OPENAI_SERVICE_TIER: &str = "default";
 /// Tiers a caller may name, all served at [`OPENAI_SERVICE_TIER`].
@@ -118,6 +124,9 @@ fn openai_responses(
             "send the whole conversation in `input`: stored responses, conversations and prompts are not available",
         ));
     }
+    if let Some(Value::Array(items)) = body.get("input") {
+        openai_input(items)?;
+    }
     if let Some(tools) = body.get("tools").filter(|tools| set(tools)) {
         let tools = tools
             .as_array()
@@ -155,6 +164,49 @@ fn openai_responses(
         body,
         streaming,
     })
+}
+
+/// Refuse input items OpenAI would resolve from state stored on Macro's
+/// account rather than from the request: a reference to a stored item, a
+/// reasoning item without its encrypted content (OpenAI looks it up by id),
+/// and any uploaded file (`file_id`), anywhere in the input.
+fn openai_input(items: &[Value]) -> Result<(), Rejection> {
+    for item in items {
+        match item.get("type").and_then(Value::as_str) {
+            Some(OPENAI_ITEM_REFERENCE) => {
+                return Err(Rejection::invalid(
+                    "item references are not available; send each item whole",
+                ));
+            }
+            Some(OPENAI_REASONING_ITEM)
+                if !item
+                    .get("encrypted_content")
+                    .and_then(Value::as_str)
+                    .is_some_and(|content| !content.is_empty()) =>
+            {
+                return Err(Rejection::invalid(
+                    "a reasoning item needs its `encrypted_content`: nothing is stored to look it up by id",
+                ));
+            }
+            _ => {}
+        }
+        if names_a_file(item) {
+            return Err(Rejection::invalid(
+                "uploaded files (`file_id`) are not available; send the content inline",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn names_a_file(value: &Value) -> bool {
+    match value {
+        Value::Object(object) => object
+            .iter()
+            .any(|(key, value)| (key == OPENAI_FILE_ID && set(value)) || names_a_file(value)),
+        Value::Array(values) => values.iter().any(names_a_file),
+        _ => false,
+    }
 }
 
 /// Whether `body` offers the model tools: only a request that does is an

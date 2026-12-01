@@ -154,16 +154,7 @@ where
         };
         meter.answered(answer.request_id.as_deref());
 
-        span.record("http.response.status_code", i64::from(answer.status));
         let success = (200..300).contains(&answer.status);
-        if success {
-            span.record("brain.outcome", "forwarded");
-        } else {
-            span.record("brain.outcome", "upstream_error");
-            if answer.status >= 500 {
-                span.record("otel.status_code", "ERROR");
-            }
-        }
         // A refused request took no notices.
         let carried = match carried {
             Some(carried) if !success => {
@@ -177,10 +168,23 @@ where
             .content_type
             .as_deref()
             .is_some_and(|value| value.starts_with("text/event-stream"));
+        // Recorded once the answer can be passed on: a whole answer that
+        // breaks is the inbound adapter's 503 instead.
         let body = if event_stream {
-            stream::streamed(answer.body, meter, carried, &self.tasks, span.clone())
+            record_answer(span, answer.status);
+            stream::streamed(
+                answer.body,
+                meter,
+                carried,
+                &self.tasks,
+                span.clone(),
+                success,
+            )
         } else {
-            stream::buffered(answer.body, meter, carried, &self.tasks, span.clone()).await?
+            let body =
+                stream::buffered(answer.body, meter, carried, &self.tasks, span.clone()).await?;
+            record_answer(span, answer.status);
+            body
         };
         Ok(BrainAnswer {
             status: answer.status,
@@ -224,5 +228,18 @@ where
         }
         span.record("brain.notices", frames.len());
         Some(carried)
+    }
+}
+
+/// The provider's status and what it means for the call, on its span.
+fn record_answer(span: &Span, status: u16) {
+    span.record("http.response.status_code", i64::from(status));
+    if (200..300).contains(&status) {
+        span.record("brain.outcome", "forwarded");
+    } else {
+        span.record("brain.outcome", "upstream_error");
+        if status >= 500 {
+            span.record("otel.status_code", "ERROR");
+        }
     }
 }

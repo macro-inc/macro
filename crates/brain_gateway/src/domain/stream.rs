@@ -16,6 +16,8 @@ use super::rejection::Rejection;
 
 /// How long a stream is still read, for its usage, after the caller hangs up.
 pub(crate) const DRAIN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// How long a stream may go without a chunk before it counts as broken.
+pub(crate) const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Chunks buffered between the provider and a slow caller.
 const STREAM_BUFFER_CHUNKS: usize = 16;
 /// Upper bound on a buffered (non-streaming) answer.
@@ -91,6 +93,7 @@ pub(crate) fn streamed<Notices: ScreenNotices>(
     carried: Option<Carried<Notices>>,
     tasks: &tokio_util::task::TaskTracker,
     span: tracing::Span,
+    success: bool,
 ) -> CallerBody {
     let (caller, chunks) = tokio::sync::mpsc::channel(STREAM_BUFFER_CHUNKS);
     let (watch, tail) = match carried.map(NoticeWatch::new) {
@@ -100,15 +103,15 @@ pub(crate) fn streamed<Notices: ScreenNotices>(
     let pump_span = span.clone();
     tasks.spawn(
         async move {
-            while let Some(chunk) = upstream.next().await {
-                let chunk = observe(&mut meter, &pump_span, chunk);
+            while let Some(chunk) = next(&mut upstream).await {
+                let chunk = observe(&mut meter, &pump_span, chunk, success);
                 if caller.send(chunk).await.is_err() {
                     if let Some(NoticeWatch { carried, .. }) = watch {
                         carried.settle(false).await;
                     }
                     let drain = async {
-                        while let Some(chunk) = upstream.next().await {
-                            let _ = observe(&mut meter, &pump_span, chunk);
+                        while let Some(chunk) = next(&mut upstream).await {
+                            let _ = observe(&mut meter, &pump_span, chunk, success);
                         }
                     };
                     if tokio::time::timeout(DRAIN_TIMEOUT, drain).await.is_err() {
@@ -135,11 +138,32 @@ pub(crate) fn streamed<Notices: ScreenNotices>(
     }
 }
 
-/// Meter one chunk and turn it into the caller's.
+/// The provider's next chunk, or a break when it has sent nothing for
+/// [`STREAM_IDLE_TIMEOUT`]: a stalled stream must not hold its task, its
+/// connection and its notices until shutdown.
+async fn next(
+    upstream: &mut BoxStream<'static, Result<Bytes, WireError>>,
+) -> Option<Result<Bytes, WireError>> {
+    match tokio::time::timeout(STREAM_IDLE_TIMEOUT, upstream.next()).await {
+        Ok(chunk) => chunk,
+        Err(_) => {
+            // Stop reading: the stream is dropped with the pump.
+            *upstream = Box::pin(futures::stream::empty());
+            Some(Err(WireError(rootcause::report!(
+                "the provider sent nothing for {STREAM_IDLE_TIMEOUT:?}"
+            ))))
+        }
+    }
+}
+
+/// Meter one chunk and turn it into the caller's. A break after a
+/// successful head marks the call an error; one after a failed head already
+/// did.
 fn observe(
     meter: &mut UsageMeter,
     span: &tracing::Span,
     chunk: Result<Bytes, WireError>,
+    success: bool,
 ) -> Result<Bytes, std::io::Error> {
     match chunk {
         Ok(bytes) => {
@@ -149,8 +173,10 @@ fn observe(
         Err(error) => {
             tracing::warn!(parent: span, error = ?error, "a brain stream broke");
             meter.usage().broke();
-            span.record("brain.outcome", "stream_error");
-            span.record("otel.status_code", "ERROR");
+            span.record("brain.broke", true);
+            if success {
+                span.record("otel.status_code", "ERROR");
+            }
             Err(std::io::Error::other(error))
         }
     }

@@ -96,6 +96,7 @@ where
         brain.usage = Empty,
         brain.pricing_id = Empty,
         brain.caller = Empty,
+        brain.broke = Empty,
         http.response.status_code = Empty,
         otel.status_code = Empty,
     );

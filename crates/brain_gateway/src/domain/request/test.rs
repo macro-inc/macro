@@ -88,6 +88,38 @@ fn openai_fields_that_spend_off_the_meter_or_reach_stored_state_are_refused() {
 }
 
 #[test]
+fn openai_input_items_that_reach_stored_state_are_refused() {
+    for input in [
+        json!([{ "type": "item_reference", "id": "msg_1" }]),
+        json!([{ "type": "reasoning", "id": "rs_1", "summary": [] }]),
+        json!([{ "type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "" }]),
+        json!([{ "role": "user", "content": [{ "type": "input_file", "file_id": "file-1" }] }]),
+        json!([{ "role": "user", "content": [{ "type": "input_image", "file_id": "file-1" }] }]),
+        json!([{
+            "type": "function_call_output",
+            "call_id": "c1",
+            "output": [{ "type": "input_image", "file_id": "file-1" }],
+        }]),
+    ] {
+        let refused = openai(json!({ "model": "gpt-6-luna", "input": input.clone() })).unwrap_err();
+        assert_eq!(refused.kind, RejectionKind::InvalidRequest, "{input}");
+    }
+}
+
+#[test]
+fn openai_input_items_carried_whole_pass() {
+    let input = json!([
+        { "role": "developer", "content": "be brief" },
+        { "role": "user", "content": [{ "type": "input_text", "text": "hi" }, { "type": "input_image", "image_url": "data:image/png;base64,AAAA" }] },
+        { "type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "gAAAA" },
+        { "type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{\"file_id\":\"in a string\"}" },
+        { "type": "function_call_output", "call_id": "c1", "output": "ok" },
+    ]);
+    let checked = openai(json!({ "model": "gpt-6-luna", "input": input.clone() })).unwrap();
+    assert_eq!(checked.body["input"], input);
+}
+
+#[test]
 fn openai_fields_set_to_their_off_value_pass() {
     let checked = openai(json!({
         "model": "gpt-6-luna",
