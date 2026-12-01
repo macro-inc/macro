@@ -439,16 +439,23 @@ const commitState = async (
   message: string
 ): Promise<'clean' | 'committed' | 'commit-failed'> => {
   const { git } = repository;
-  const added = await git(['add', '-A', '--', ...statePaths]);
-  // Nothing under state at all is nothing to add, and not a failure.
-  if (added.code !== 0 && !/did not match any files/.test(added.stderr)) {
-    await repository.log(`commit: state not added: ${firstLine(added.stderr)}`);
-    return 'commit-failed';
+  // One root at a time: a root with nothing in it (no jobs yet) is nothing
+  // to add, and must not stop the others.
+  for (const path of statePaths) {
+    const added = await git(['add', '-A', '--', path]);
+    if (added.code !== 0 && !/did not match any files/.test(added.stderr)) {
+      await repository.log(
+        `commit: state not added: ${firstLine(added.stderr)}`
+      );
+      return 'commit-failed';
+    }
   }
-  if (
-    (await git(['diff', '--cached', '--quiet', '--', ...statePaths])).code === 0
-  )
-    return 'clean';
+  // The roots with something staged: a commit's pathspec must match.
+  const staged: string[] = [];
+  for (const path of statePaths)
+    if ((await git(['diff', '--cached', '--quiet', '--', path])).code !== 0)
+      staged.push(path);
+  if (staged.length === 0) return 'clean';
   // Only state: anything else staged stays out of main.
   const committed = await git([
     '-c',
@@ -458,7 +465,7 @@ const commitState = async (
     '-m',
     message,
     '--',
-    ...statePaths,
+    ...staged,
   ]);
   if (committed.code === 0) return 'committed';
   // No identity lands here. It stays staged for the next run.

@@ -11,14 +11,14 @@ export const owner = 'heartbeat';
 export const logs = { heartbeat: 'heartbeat', schedules: 'schedules' } as const;
 
 /**
- * Which lane a changed path takes. Paths under `state` are committed
- * straight to main; everything else (code, `agent.json`, the agent's own
+ * Which lane a changed path takes. Paths under `lanes.state` (`state/`,
+ * `.jobs/`) are committed straight to main; everything else (code, `agent.json`, the agent's own
  * skills) to `wip`, and reaches main only through land, which runs the
  * checks.
  */
 export const lanes = {
-  /** Straight to main. */
-  state: ['state/'],
+  /** Straight to main: the agent's state, and its jobs (`.jobs/<id>.md`). */
+  state: ['state/', '.jobs/'],
   /** To this ref, and to main only through land. Everything not in `state`. */
   wip: 'refs/heads/wip',
 } as const;

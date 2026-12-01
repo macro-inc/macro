@@ -371,3 +371,24 @@ test('a new checkout of a repository with a wip carries it on: its pushes stay f
     ).code
   ).toBe(0);
 });
+
+test('every state root takes the state lane: a job under .jobs/ goes straight to main', async () => {
+  const box = await setup();
+  await box.write(
+    `${box.live}/.jobs/j1.md`,
+    '---\nstatus: open\n---\nDo it.\n'
+  );
+  await box.write(`${box.live}/code.ts`, 'edited\n');
+  expect(await commit(box.repository(), 'job', wait)).toBe('pushed');
+  expect(await box.git(box.remote, 'show', 'main:.jobs/j1.md')).toContain(
+    'status: open'
+  );
+  expect(await box.git(box.remote, 'show', 'main:code.ts')).toBe(
+    'one\ntwo\nthree\nfour\nfive\n'
+  );
+  // wip's tree carries main's jobs, and its code.
+  expect(await box.git(box.remote, 'show', 'wip:.jobs/j1.md')).toContain(
+    'status: open'
+  );
+  expect(await box.git(box.remote, 'show', 'wip:code.ts')).toBe('edited\n');
+});
