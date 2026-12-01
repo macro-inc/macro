@@ -46,6 +46,10 @@ beforeEach(() => {
   mocks.background.length = 0;
 });
 
+const mailList = (tree: unknown) => ({
+  initial: { filters: { emailFilter: { tree } } },
+});
+
 function mountImportanceReaders() {
   const maintained = vi.fn(async () => {});
   const network = vi.fn(async () => {});
@@ -54,18 +58,18 @@ function mountImportanceReaders() {
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh: maintained,
-      body: () => ({ ef: { l: { Importance: true } } }),
+      input: () => mailList({ literal: { importance: true } }),
       cacheMaintained: () => true,
     }),
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh: network,
-      body: () => ({ ef: { '!': { l: { Importance: false } } } }),
+      input: () => mailList({ not: { literal: { importance: false } } }),
     }),
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh: unrelated,
-      body: () => ({ ef: { l: { Subject: 'synthetic' } } }),
+      input: () => mailList({ literal: { subject: 'synthetic' } }),
     }),
   ];
   return {

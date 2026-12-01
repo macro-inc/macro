@@ -160,7 +160,7 @@ the Soup-backed thread list, and saved email views.
   the typed text (narrowing a search, suggestions) parses that instead.
 - Search inside a view intersects search hits with the view's own GraphQL
   predicate, as aliases do; local working copies are left out.
-- `buildEmailQuery` sends the Attachments kinds to the server for the Inbox and
+- `buildEmailSoupInput` sends the Attachments kinds to the server for the Inbox and
   All mail tabs (Archived, Calendar, Favorites and Shared included) and saved
   views, so pages come back full. Sent, Drafts, Spam and Trash, whose pages the
   attachment flags are not indexed for, and the Focus, Reminders and CRM email
@@ -171,7 +171,7 @@ the Soup-backed thread list, and saved email views.
 - Mail pushed while Soup updates were off never reaches the cache. When they
   resume (the socket reconnects, or its subscriptions reattach on a socket
   that stayed open), every mounted list that shows mail (`emailView` in its
-  body: Mail's tabs, saved views, read-admission and draft batches, Home's
+  GraphQL input: Mail's tabs, saved views, read-admission and draft batches, Home's
   Noise and touch Signal, a record's email, Drive folders and project blocks
   that list mail, the legacy Mail unread dot) reads its first page again once
   the server listens (`SUBSCRIBE_REGISTRATION_MS` plus a random spread of up

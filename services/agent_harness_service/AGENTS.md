@@ -562,6 +562,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   time zone for `run.timezone` comes from `calendar_events`' resolver, their
   calendar settings' default, else their primary calendar's
   (`CalendarTimeZones`).
+  `start_task_dates` runs the task date timer (`crates/task_date_firings`,
+  adapters in `src/scheduling/task_dates.rs`) beside event intake and under
+  its gate: its
+  consumer (group `task-date-firings`) on `stop_consumers`, its sweep on every
+  instance on `workers`, both after the listener is ready. It reads a task
+  through the document repository and the properties repository by id
+  (`PgCurrentTasks`) and an owner's zone through the same `OwnerTimeZones`
+  port as code steps (`owner_zones` in `lib.rs`, one place to swap the
+  resolver), and hands arriving dates to `RoutineTaskDates`.
   A step waits up to five minutes for one of `ROUTINE_CODE_SLOTS` before its
   credential is minted, so its token and 30-second limit start when it runs;
   a step that never gets one fails with "Macro was busy running other

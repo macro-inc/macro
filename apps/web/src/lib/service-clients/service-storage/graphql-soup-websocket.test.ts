@@ -365,7 +365,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     const unregister = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh,
-      body: () => ({}),
+      input: () => ({ initial: { filters: {} } }),
     });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(
@@ -668,7 +668,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
   }
 
   /** A mounted list: what it filters on, and spies on the reads it can do. */
-  function mountList(body: unknown) {
+  function mountList(initial: unknown) {
     const list = {
       refresh: vi.fn(async () => {}),
       refreshFirstPage: vi.fn(async () => true),
@@ -678,7 +678,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
         isEnabled: () => true,
         // The cache keeps the list current while updates reach it.
         cacheMaintained: () => true,
-        body: () => body,
+        input: () => ({ initial }),
         ...list,
       })
     );
@@ -724,14 +724,16 @@ describe('GraphQL Soup subscription lifecycle', () => {
     spans.length = 0;
     const { client } = subscriptionClient();
     const inbox = mountList({
-      ef: { l: { Importance: true } },
-      emailView: 'inbox',
+      filters: { emailFilter: { tree: { literal: { importance: true } } } },
+      emailView: 'INBOX',
     });
     const pdfs = mountList({
-      ef: { l: { Attachment: 'pdf' } },
-      emailView: 'all',
+      filters: { emailFilter: { tree: { literal: { attachment: 'pdf' } } } },
+      emailView: 'ALL',
     });
-    const tasks = mountList({ if: { l: { TaskStatus: 'open' } } });
+    const tasks = mountList({
+      filters: { documentFilter: { literal: { subType: 'TASK' } } },
+    });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
 
@@ -764,7 +766,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
     lifecycle.socketConnected();
@@ -790,7 +792,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     spans.length = 0;
     const { client } = subscriptionClient();
     let release = () => {};
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     inbox.refreshFirstPage.mockImplementationOnce(
       () => new Promise<boolean>((resolve) => (release = () => resolve(true)))
     );
@@ -819,7 +821,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     vi.useFakeTimers();
     spreadAt(0);
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
     lifecycle.socketConnected();
@@ -840,7 +842,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     spreadAt(0);
     spans.length = 0;
     const { client, receive } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
     lifecycle.socketConnected();
@@ -876,7 +878,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     inbox.refreshFirstPage.mockImplementationOnce(
       () => new Promise<boolean>(() => {})
     );
@@ -900,7 +902,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     vi.useFakeTimers();
     spreadAt(0.5);
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
     lifecycle.socketConnected();
@@ -919,7 +921,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     inbox.refreshFirstPage.mockRejectedValue(new Error('offline'));
     const consoleError = vi
       .spyOn(console, 'error')
@@ -949,7 +951,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     inbox.refreshFirstPage.mockImplementationOnce(
       () => new Promise<boolean>(() => {})
     );
@@ -975,7 +977,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     inbox.refreshFirstPage.mockImplementationOnce(
       () => new Promise<boolean>(() => {})
     );
@@ -1005,7 +1007,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     vi.useFakeTimers();
     spreadAt(0);
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
     lifecycle.socketConnected();
@@ -1028,7 +1030,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     vi.useFakeTimers();
     spreadAt(0);
     const { client, receive } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     let finish!: (read: boolean) => void;
     inbox.refreshFirstPage.mockImplementationOnce(
       () => new Promise<boolean>((resolve) => (finish = resolve))
@@ -1059,7 +1061,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     vi.useFakeTimers();
     spreadAt(0);
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     let finish!: (read: boolean) => void;
     inbox.refreshFirstPage.mockImplementationOnce(
       () => new Promise<boolean>((resolve) => (finish = resolve))
@@ -1087,7 +1089,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     vi.useFakeTimers();
     spreadAt(0);
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
     lifecycle.socketConnected();
@@ -1110,7 +1112,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     vi.useFakeTimers();
     spreadAt(0);
     const { client } = subscriptionClient();
-    const inbox = mountList({ emailView: 'inbox' });
+    const inbox = mountList({ emailView: 'INBOX' });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
     lifecycle.socketConnected();

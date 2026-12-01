@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => {
     itemsOptionsEvaluated: vi.fn(),
     groupedOptionsEvaluated: vi.fn(),
     searchOptionsEvaluated: vi.fn(),
-    soupParams: undefined as (() => unknown) | undefined,
+    itemsInput: undefined as (() => unknown) | undefined,
     view: 'home',
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
@@ -34,14 +34,18 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (
-    args: () => unknown,
+  useSoupItemsQuery: (
+    input: () => unknown,
     options?: () => { meta?: unknown }
   ) => {
-    args();
-    mocks.itemsOptionsEvaluated(options?.());
+    input();
+    const evaluated = options?.();
+    // The view's own list is the one that resets its groups on refresh.
+    if (evaluated && 'onBeforeGraphqlRefresh' in evaluated) {
+      mocks.itemsInput = input;
+    }
+    mocks.itemsOptionsEvaluated(evaluated);
     return {
-      transport: 'rest',
       data: undefined,
       error: null,
       isLoading: false,
@@ -59,19 +63,10 @@ vi.mock('@queries/soup/items', () => ({
 
 vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
   createGroupedSoupQueries: (args: {
-    groupByField: () => unknown;
     initialPage: () => unknown;
-    soupParams: () => unknown;
-    soupBody: () => unknown;
-    transport: () => unknown;
     queryOptions: () => { meta?: unknown };
   }) => {
-    args.groupByField();
     args.initialPage();
-    args.soupParams();
-    mocks.soupParams = args.soupParams;
-    args.soupBody();
-    args.transport();
     mocks.groupedOptionsEvaluated(args.queryOptions());
     return { map: () => new Map(), resetToInitialPage: vi.fn() };
   },
@@ -79,8 +74,8 @@ vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
 
 vi.mock('@queries/soup/search', () => ({
   validateSearchServiceText: () => mocks.serviceRows !== undefined,
-  useSearchSoupQuery: (args: () => unknown, options?: () => unknown) => {
-    args();
+  useSearchSoupQuery: (input: () => unknown, options?: () => unknown) => {
+    input();
     mocks.searchOptionsEvaluated(options?.());
     return {
       get data() {
@@ -334,26 +329,25 @@ describe('SoupViewContextProvider setup', () => {
     try {
       view?.initialize();
       view?.soup.sort.setAll(['name']);
-      expect(mocks.soupParams?.()).toEqual({
+      expect(mocks.itemsInput?.()).toMatchObject({
         limit: 100,
-        sort_method: 'name',
-        sort_direction: 'asc',
+        sortMethod: 'NAME',
+        sortDirection: 'ASC',
       });
 
       view?.soup.sort.flip('name');
-      expect(mocks.soupParams?.()).toEqual({
+      expect(mocks.itemsInput?.()).toMatchObject({
         limit: 100,
-        sort_method: 'name',
-        sort_direction: 'desc',
+        sortMethod: 'NAME',
+        sortDirection: 'DESC',
       });
 
       // Reversing a timestamp sort still only reorders the loaded rows.
       view?.soup.sort.setAll(['updated_at']);
       view?.soup.sort.flip('updated_at');
-      expect(mocks.soupParams?.()).toEqual({
-        limit: 100,
-        sort_method: 'updated_at',
-      });
+      const latest = mocks.itemsInput?.() as { sortDirection?: string };
+      expect(latest).toMatchObject({ limit: 100, sortMethod: 'UPDATED_AT' });
+      expect(latest.sortDirection).toBeUndefined();
     } finally {
       mocks.view = 'home';
     }
