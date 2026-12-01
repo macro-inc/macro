@@ -4,7 +4,7 @@
 //! page as `wire.rs` cites them; none is a capture.
 
 use super::*;
-use crate::domain::{AttioCode, MemberId, Money, StageId};
+use crate::domain::{AttioCode, DealOwner, MemberId, Money, StageId};
 use crate::standin::AttioStandin;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use connectors::{ApiResponse, Connectors};
@@ -282,17 +282,19 @@ async fn reads_a_whole_workspace() {
                     amount: 99.0,
                     currency: Some("USD".into()),
                 }),
-                owner: Some(MemberId(uuid("50cf242c-7fa3-4cad-87d0-75b1af71c57b"))),
+                owner: Some(DealOwner::Member(MemberId(uuid(
+                    "50cf242c-7fa3-4cad-87d0-75b1af71c57b",
+                )))),
                 company: Some(attio),
                 people: vec![record("891dcbfc-9141-415d-9b2a-2238a6cc012d")],
             },
-            // An API token owns it: no member to match.
+            // An API token owns it: no member to match, which the plan reports.
             Deal {
                 id: record("891dcbfc-9141-415d-9b2a-2238a6cc0302"),
                 name: Some("Pilot".into()),
                 stage: Some(StageId(uuid("11f07f01-c10f-4e05-a522-33e050bc5205"))),
                 value: None,
-                owner: None,
+                owner: Some(DealOwner::NotAMember),
                 company: None,
                 people: vec![],
             },
@@ -1061,4 +1063,19 @@ async fn an_object_listing_entry_without_api_slug_fails_the_read() {
         .unwrap_err();
 
     assert!(matches!(error, AttioError::Decode(_)), "{error:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deal_owned_by_an_api_token_has_an_owner_who_is_not_a_member() {
+    let mut deals: serde_json::Value = serde_json::from_str(fixture("records_deals")).unwrap();
+    deals["data"][0]["values"]["owner"][0]["referenced_actor_type"] = "api-token".into();
+    let mut responses = whole_workspace();
+    responses[9] = answer(StatusCode::OK, &deals.to_string());
+    let (_, service) = connected(responses);
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
+
+    assert_eq!(inventory.deals[0].owner, Some(DealOwner::NotAMember));
 }

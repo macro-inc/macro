@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use import_attio::domain::{Inventory, Object, RecordId, Stage, StageId};
+use import_attio::domain::{DealOwner, Inventory, Object, RecordId, Stage, StageId};
 
 use crate::domain::models::CrmLoss;
 use crate::domain::ports::DealOutcome;
@@ -13,7 +13,7 @@ use crate::domain::service::crm_workspace::plan::{
 };
 
 /// Said once per plan: what an Attio import never reads.
-const NOT_IMPORTED: &str = "Notes, tasks, comments, lists, emails, calls, meetings, custom objects and custom attribute values stay in Attio.";
+const NOT_IMPORTED: &str = "Notes, tasks, comments, lists, emails, calls, meetings, custom objects and custom attribute values stay in Attio, as do standard fields beyond names, domains, email addresses, company links and a deal's value, stage and owner: phone numbers, locations, select values such as categories, and the rest.";
 /// The one pipeline Attio's deal stages become.
 const PIPELINE: &str = "Attio deals";
 /// The stage titles, as lowercase words, that end a deal won: Attio's
@@ -74,6 +74,18 @@ fn ambiguous_stage(stage: &Stage) -> Option<String> {
         })
 }
 
+/// A warning for deals whose stage Attio's stage list (archived stages
+/// included) does not have: they are imported without a stage.
+fn unlisted_stages(deals: usize) -> Option<String> {
+    match deals {
+        0 => None,
+        1 => Some("1 Attio deal is in a stage missing from Attio's stage list, so it is imported without a stage.".to_owned()),
+        deals => Some(format!(
+            "{deals} Attio deals are in stages missing from Attio's stage list, so they are imported without a stage."
+        )),
+    }
+}
+
 /// A title's words, lowercased, ignoring spacing and symbols such as emoji
 /// ("Closed Lost", "Won 🎉").
 fn title_words(title: &str) -> Vec<String> {
@@ -103,6 +115,16 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
         .filter(|stage| stage.archived)
         .map(|stage| &stage.id)
         .collect();
+    let listed: HashSet<&StageId> = inventory.stages.iter().map(|stage| &stage.id).collect();
+    let unlisted = inventory
+        .deals
+        .iter()
+        .filter(|deal| {
+            deal.stage
+                .as_ref()
+                .is_some_and(|stage| !listed.contains(stage))
+        })
+        .count();
     // Deals off in the workspace: no stages and no deals, so no pipeline.
     let pipelines = (!inventory.stages.is_empty() || !inventory.deals.is_empty())
         .then(|| CrmPipeline {
@@ -176,6 +198,9 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
                 if !deal.people.is_empty() {
                     losses.push(CrmLoss::DealPeople);
                 }
+                if deal.owner == Some(DealOwner::NotAMember) {
+                    losses.push(CrmLoss::OwnerNotMember);
+                }
                 if deal
                     .stage
                     .as_ref()
@@ -189,12 +214,18 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
                     url: record_url(inventory, Object::Deals, &deal.id),
                     name: deal.name.clone(),
                     pipeline: Some(pipeline_key(inventory)),
-                    stage: deal.stage.map(|stage| stage.0.to_string()),
+                    stage: deal
+                        .stage
+                        .filter(|stage| listed.contains(stage))
+                        .map(|stage| stage.0.to_string()),
                     amount: deal.value.as_ref().map(|value| value.amount),
                     currency: deal.value.as_ref().and_then(|value| value.currency.clone()),
                     close_date: None,
                     companies: company_link(inventory, deal.company.as_ref()),
-                    owner: deal.owner.map(|owner| owner.0.to_string()),
+                    owner: match deal.owner {
+                        Some(DealOwner::Member(owner)) => Some(owner.0.to_string()),
+                        Some(DealOwner::NotAMember) | None => None,
+                    },
                     losses,
                 }
             })
@@ -220,6 +251,7 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
             .iter()
             .cloned()
             .chain(inventory.stages.iter().filter_map(ambiguous_stage))
+            .chain(unlisted_stages(unlisted))
             .collect(),
         not_imported: NOT_IMPORTED,
     }

@@ -28,8 +28,8 @@ use serde::{Deserialize, Deserializer};
 use uuid::Uuid;
 
 use crate::domain::{
-    AttioError, Company, Deal, Member, MemberId, Money, Object, Person, RecordId, Stage, StageId,
-    Workspace,
+    AttioError, Company, Deal, DealOwner, Member, MemberId, Money, Object, Person, RecordId, Stage,
+    StageId, Workspace,
 };
 
 /// Decode one answer into its documented shape.
@@ -428,9 +428,12 @@ pub(super) fn deal(record: WireRecord, warnings: &mut Vec<String>) -> Deal {
         });
     let owner = values
         .first::<ActorReference>("owner", ACTOR_REFERENCE)
-        .filter(|actor| actor.referenced_actor_type == ActorType::WorkspaceMember)
-        .and_then(|actor| actor.referenced_actor_id)
-        .map(MemberId);
+        .map(
+            |actor| match (actor.referenced_actor_type, actor.referenced_actor_id) {
+                (ActorType::WorkspaceMember, Some(id)) => DealOwner::Member(MemberId(id)),
+                _ => DealOwner::NotAMember,
+            },
+        );
 
     Deal {
         name: values

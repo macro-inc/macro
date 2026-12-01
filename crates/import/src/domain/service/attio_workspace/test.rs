@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use import_attio::domain::{
-    Company, CustomAttributes, Deal, Inventory, Member, MemberId, Money, Object, Person, RecordId,
-    Stage, StageId, Workspace,
+    Company, CustomAttributes, Deal, DealOwner, Inventory, Member, MemberId, Money, Object, Person,
+    RecordId, Stage, StageId, Workspace,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -204,7 +204,7 @@ fn inventory() -> Inventory {
                     amount: 1200.0,
                     currency: Some("usd".into()),
                 }),
-                owner: Some(member(1)),
+                owner: Some(DealOwner::Member(member(1))),
                 company: Some(record(100)),
                 people: vec![record(200)],
             },
@@ -216,7 +216,7 @@ fn inventory() -> Inventory {
                     amount: 5.0,
                     currency: Some("ISK".into()),
                 }),
-                owner: Some(member(2)),
+                owner: Some(DealOwner::Member(member(2))),
                 company: Some(record(101)),
                 people: vec![],
             },
@@ -576,4 +576,63 @@ fn a_lost_stage_is_found_whatever_its_case_or_closed_prefix() {
             DealOutcome::Open
         ]
     );
+}
+
+#[test]
+fn a_deal_owned_by_no_member_counts_as_an_owner_not_on_the_team() {
+    let mut inventory = inventory();
+    inventory.deals[0].owner = Some(DealOwner::NotAMember);
+
+    let rows = rows(&inventory);
+    let renewal = rows
+        .iter()
+        .find(|row| row.foreign_id.ends_with(&record(300).to_string()))
+        .unwrap();
+    let meta = meta(renewal);
+    let CrmObject::Deal(plan) = &meta.object else {
+        panic!("not a deal");
+    };
+
+    assert_eq!(plan.owner, None);
+    assert!(
+        meta.losses.contains(&CrmLoss::OwnerNotMember),
+        "{:?}",
+        meta.losses
+    );
+}
+
+#[test]
+fn a_deal_in_a_stage_attio_did_not_list_is_reported_and_has_no_stage() {
+    let mut inventory = inventory();
+    inventory.deals[0].stage = Some(stage(99));
+
+    let crm = plan::inventory(&inventory);
+    let deal = crm
+        .deals
+        .iter()
+        .find(|deal| deal.key.ends_with(&record(300).to_string()))
+        .unwrap();
+
+    assert_eq!(deal.stage, None);
+    assert!(
+        crm.warnings.contains(
+            &"1 Attio deal is in a stage missing from Attio's stage list, so it is imported without a stage."
+                .to_owned()
+        ),
+        "{:?}",
+        crm.warnings
+    );
+}
+
+#[test]
+fn the_plan_says_which_standard_attio_fields_stay_behind() {
+    let crm = plan::inventory(&inventory());
+
+    for field in ["phone numbers", "locations", "select"] {
+        assert!(
+            crm.not_imported.contains(field),
+            "{field}: {}",
+            crm.not_imported
+        );
+    }
 }

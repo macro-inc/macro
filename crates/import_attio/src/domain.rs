@@ -149,12 +149,22 @@ pub struct Deal {
     pub stage: Option<StageId>,
     /// Its value.
     pub value: Option<Money>,
-    /// The member who owns it.
-    pub owner: Option<MemberId>,
+    /// Who owns it, when Attio names an owner.
+    pub owner: Option<DealOwner>,
     /// The company it is with.
     pub company: Option<RecordId>,
     /// People linked to it; Macro pipeline entries cannot hold them.
     pub people: Vec<RecordId>,
+}
+
+/// The owner a deal's actor reference names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DealOwner {
+    /// A workspace member.
+    Member(MemberId),
+    /// An API token, the system, an actor type Attio adds later, or a member
+    /// reference without an id: nobody a team member can be matched to.
+    NotAMember,
 }
 
 /// Attributes a workspace added itself to one object. Their values are not imported.
