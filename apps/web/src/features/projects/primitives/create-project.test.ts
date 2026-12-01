@@ -65,9 +65,34 @@ describe('project creation', () => {
         description: 'Goals',
         shareWithTeam: true,
         properties: [{ property: dueDate, value: dueValue }],
+        tags: [],
       });
       expect(service.saveProperty).not.toHaveBeenCalled();
       expect(await submission?.result).toBe(project);
+      dispose();
+    }));
+
+  it('drafts tags per tag set, drops emptied sets, and clears them', () =>
+    createRoot((dispose) => {
+      const service = commands();
+      const composer = createProjectComposer(service);
+      composer.setTagOptionIds('team-tags', ['eng', 'ops']);
+      composer.setTagOptionIds('my-tags', ['mine']);
+      composer.setTagOptionIds('my-tags', []);
+      expect(composer.tagOptionIds('team-tags')).toEqual(['eng', 'ops']);
+      expect(composer.snapshot().tags).toEqual([
+        { propertyDefinitionId: 'team-tags', optionIds: ['eng', 'ops'] },
+      ]);
+      composer.clear();
+      expect(composer.tags()).toEqual([]);
+      composer.setName('Ops');
+      composer.setTagOptionIds('team-tags', ['ops']);
+      composer.submit();
+      expect(service.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tags: [{ propertyDefinitionId: 'team-tags', optionIds: ['ops'] }],
+        })
+      );
       dispose();
     }));
 

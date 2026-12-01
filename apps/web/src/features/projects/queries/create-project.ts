@@ -18,24 +18,36 @@ import { toProjectDetail } from './project-model';
 export function createInitiativeInput(
   input: ProjectCreationInput
 ): CreateInitiativeInput {
+  const properties = input.properties.flatMap(({ property, value }) => {
+    const graphqlValue = toGraphqlSetPropertyValue(
+      propertyValueToApi(value, property.isMultiSelect)
+    );
+    // An unset value is already the server's default.
+    return graphqlValue
+      ? [
+          {
+            propertyDefinitionId: property.propertyDefinitionId,
+            value: graphqlValue,
+          },
+        ]
+      : [];
+  });
+  const tags = (input.tags ?? []).flatMap(
+    ({ propertyDefinitionId, optionIds }) =>
+      optionIds.length
+        ? [
+            {
+              propertyDefinitionId,
+              value: { multiSelectOption: [...optionIds] },
+            },
+          ]
+        : []
+  );
   return {
     name: input.name,
     description: input.description.trim() || undefined,
     shareWithTeam: input.shareWithTeam,
-    propertyValues: input.properties.flatMap(({ property, value }) => {
-      const graphqlValue = toGraphqlSetPropertyValue(
-        propertyValueToApi(value, property.isMultiSelect)
-      );
-      // An unset value is already the server's default.
-      return graphqlValue
-        ? [
-            {
-              propertyDefinitionId: property.propertyDefinitionId,
-              value: graphqlValue,
-            },
-          ]
-        : [];
-    }),
+    propertyValues: [...properties, ...tags],
   };
 }
 

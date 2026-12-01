@@ -58,6 +58,25 @@ vi.mock('@property/component/PropertyValuePill', () => ({
     </>
   ),
 }));
+// The tag picker is covered by the tags feature; this applies one ENG tag.
+vi.mock('@property/tags/useDocTags', () => ({
+  useLocalDocTags: (
+    applied: (definitionId: string) => string[],
+    set: (definition: { id: string }, optionIds: string[]) => void
+  ) => ({
+    applyTag: (_scope: string, optionId: string) =>
+      set({ id: 'team-tags' }, [...applied('team-tags'), optionId]),
+  }),
+}));
+vi.mock('@property/tags/EntityRowTags', () => ({
+  InlineTagsPill: (props: {
+    docTags: { applyTag(scope: string, optionId: string): void };
+  }) => (
+    <button type="button" onClick={() => props.docTags.applyTag('team', 'eng')}>
+      Tag ENG
+    </button>
+  ),
+}));
 vi.mock('@property/editors/popover/PopoverEditor', () => ({
   PopoverEditor: () => null,
 }));
@@ -242,6 +261,7 @@ it('hands its draft and one create with the drafted values to the host the momen
     description: 'Ship **it**',
     shareWithTeam: false,
     properties: [{ property: dueDate, value: dueValue }],
+    tags: [],
   });
   expect(service.saveProperty).not.toHaveBeenCalled();
   expect(onSubmit).toHaveBeenCalledOnce();
@@ -251,10 +271,26 @@ it('hands its draft and one create with the drafted values to the host the momen
     description: 'Ship **it**',
     shareWithTeam: false,
     properties: [{ property: dueDate, value: dueValue }],
+    tags: [],
   });
   // The host closes the composer; the view never waits for the server.
   expect(onClose).not.toHaveBeenCalled();
   expect(await submission.result).toBe(project);
+});
+
+it('creates the project with the tags drafted in the composer', () => {
+  const { service, onSubmit } = setup();
+  fireEvent.input(screen.getByRole('textbox', { name: 'Project name' }), {
+    target: { value: 'Platform' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Tag ENG' }));
+  expect(screen.getByRole('button', { name: 'Clear Draft' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
+  const tags = [{ propertyDefinitionId: 'team-tags', optionIds: ['eng'] }];
+  expect(service.create).toHaveBeenCalledWith(
+    expect.objectContaining({ name: 'Platform', tags })
+  );
+  expect(onSubmit.mock.calls[0][0].draft.tags).toEqual(tags);
 });
 
 const systemDueDate: Property = {
@@ -388,6 +424,7 @@ it('shows a reopened creation failure and resubmits the same draft', () => {
     description: 'Goals',
     shareWithTeam: true,
     properties: [{ property: dueDate, value: dueValue }],
+    tags: [],
   });
   expect(onSubmit.mock.calls[0][0].draft).not.toHaveProperty('error');
 });
@@ -426,6 +463,7 @@ it('blocks empty and duplicate keyboard submits, and clears intentionally', () =
     description: '',
     shareWithTeam: true,
     properties: [],
+    tags: [],
     error: undefined,
   });
 });
@@ -464,6 +502,7 @@ it('moves from the name to the description on Enter, and creates from the descri
     description: 'Goals',
     shareWithTeam: true,
     properties: [],
+    tags: [],
   });
 });
 

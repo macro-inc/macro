@@ -6,6 +6,8 @@ import XIcon from '@icon/system/regular/x.svg';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { InlineTagsPill } from '@property/tags/EntityRowTags';
+import { useLocalDocTags } from '@property/tags/useDocTags';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
 import { type DateField, dateFieldOf } from '@property/utils/start-due';
@@ -34,6 +36,11 @@ export function CreateProject(props: {
   const composer = createProjectComposer(
     context.createCommands(),
     props.initialDraft
+  );
+  const tags = useLocalDocTags(
+    (definitionId) => [...composer.tagOptionIds(definitionId)],
+    (definition, optionIds) =>
+      composer.setTagOptionIds(definition.id, optionIds)
   );
   // With start dates, a Start Date pill sits right before the Due Date pill,
   // as in the project's header, and each opens its own date's picker.
@@ -226,6 +233,15 @@ export function CreateProject(props: {
           </EntityComposer.Body>
           <div>
             <EntityComposer.Properties>
+              <Show when={!composer.pending()}>
+                <InlineTagsPill
+                  docTags={tags}
+                  variant="secondary"
+                  size="xs"
+                  showPlaceholder
+                  class="shrink-0"
+                />
+              </Show>
               <For each={pills()}>
                 {(property) => (
                   <PropertyValuePill

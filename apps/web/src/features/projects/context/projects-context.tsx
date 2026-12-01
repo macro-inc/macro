@@ -1,5 +1,6 @@
 import type { createTaskWithProperties } from '@block-md/util/taskComposerProperties';
 import type { Property, PropertyApiValues } from '@property/types';
+import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import type { Accessor, JSX, ParentProps } from 'solid-js';
 import { createContext, useContext } from 'solid-js';
 import type { ProjectAssignmentResult } from '../core/assignment';
@@ -17,6 +18,8 @@ import type {
 export type ProjectRow = {
   project: Project;
   properties: readonly Property[];
+  /** The project's tag values, as Soup returns them. */
+  tagProperties?: SoupProperty[];
 };
 
 export type ProjectsSource = {
@@ -53,6 +56,13 @@ export type ProjectCreationInput = {
   description: string;
   shareWithTeam: boolean;
   properties: readonly ProjectPropertyDraft[];
+  /** Tag option ids drafted per tag set definition. */
+  tags?: readonly ProjectTagDraft[];
+};
+
+export type ProjectTagDraft = {
+  propertyDefinitionId: string;
+  optionIds: readonly string[];
 };
 
 /** Capabilities supplied by the production entry point or by a test. */

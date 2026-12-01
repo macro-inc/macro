@@ -4,6 +4,7 @@ import type {
   ProjectCreationInput,
   ProjectPropertyDraft,
   ProjectsContext,
+  ProjectTagDraft,
 } from '../context/projects-context';
 import type { ProjectDetail } from '../core/project';
 
@@ -55,6 +56,9 @@ export function createProjectComposer(
   const [drafts, setDrafts] = createSignal(
     byDefinition(initial?.properties ?? [])
   );
+  const [tags, setTags] = createSignal<readonly ProjectTagDraft[]>(
+    initial?.tags ?? []
+  );
   // A submitted composer is finished; its host closes it.
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal(initial?.error);
@@ -63,6 +67,7 @@ export function createProjectComposer(
     description: description(),
     shareWithTeam: shareWithTeam(),
     properties: [...drafts().values()],
+    tags: tags(),
     error: error(),
     ...(preset.length ? { preset } : {}),
   });
@@ -79,18 +84,34 @@ export function createProjectComposer(
     shareWithTeam,
     setShareWithTeam,
     drafts,
+    tags,
+    /** The tag options drafted for one tag set. */
+    tagOptionIds: (propertyDefinitionId: string) =>
+      tags().find((tag) => tag.propertyDefinitionId === propertyDefinitionId)
+        ?.optionIds ?? [],
+    setTagOptionIds(propertyDefinitionId: string, optionIds: string[]) {
+      setTags((previous) => [
+        ...previous.filter(
+          (tag) => tag.propertyDefinitionId !== propertyDefinitionId
+        ),
+        ...(optionIds.length ? [{ propertyDefinitionId, optionIds }] : []),
+      ]);
+    },
     pending,
     error,
     snapshot,
     /** Whether there is anything for Clear Draft to clear. */
     edited: () =>
-      Boolean(name() || description().trim()) || changedProperties(),
+      Boolean(name() || description().trim()) ||
+      changedProperties() ||
+      tags().length > 0,
     clear() {
       if (pending()) return;
       setName('');
       setDescription('');
       setShareWithTeam(true);
       setDrafts(byDefinition(preset));
+      setTags([]);
       setError(undefined);
     },
     saveDraft: (property: Property, value: PropertyApiValues) =>

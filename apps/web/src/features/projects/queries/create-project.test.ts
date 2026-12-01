@@ -74,6 +74,10 @@ it('sends drafted values with the create and leaves unset ones to the server', (
         },
         { property: due, value: { valueType: 'DATE', value: null } },
       ],
+      tags: [
+        { propertyDefinitionId: 'team-tags', optionIds: ['eng', 'ops'] },
+        { propertyDefinitionId: 'my-tags', optionIds: [] },
+      ],
     })
   ).toEqual({
     name: 'Launch',
@@ -95,6 +99,10 @@ it('sends drafted values with the create and leaves unset ones to the server', (
             },
           ],
         },
+      },
+      {
+        propertyDefinitionId: 'team-tags',
+        value: { multiSelectOption: ['eng', 'ops'] },
       },
     ],
   });
