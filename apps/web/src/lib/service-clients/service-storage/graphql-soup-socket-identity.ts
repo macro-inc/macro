@@ -6,48 +6,67 @@ import { match } from 'ts-pattern';
 export const SOCKET_IDENTITY_TIMEOUT_MS = 5_000;
 
 /**
- * How many sockets in a row may be found authenticated as another account
- * before the gate stops reconnecting. graphql-ws reconnects at once after a
- * connection it acknowledged, so credentials that keep naming the other
- * account would otherwise reconnect every few seconds for as long as the page
- * is open. Notifications stay dropped either way.
+ * How many times in a row the gate reconnects a socket found authenticated as
+ * another account. graphql-ws reconnects at once after a connection it
+ * acknowledged, so credentials that keep naming the other account would
+ * otherwise reconnect every few seconds for as long as the page is open.
+ * Notifications stay dropped either way, and a change of signed-in account
+ * starts over.
  */
 export const SOCKET_IDENTITY_MAX_RECONNECTS = 3;
 
 /** What became of a notification handed to the gate. */
 export type SocketIdentityDelivery = 'delivered' | 'held' | 'dropped';
 
+/**
+ * Delivers one notification. A notification the gate held is delivered later,
+ * under the identity check's span (`releasedBy`), after its own receive span
+ * has ended.
+ */
+export type HeldDelivery = (releasedBy: Span | undefined) => void;
+
 type Outcome = 'verified' | 'mismatch' | 'failed' | 'timed_out' | 'superseded';
 
 type Checking = {
   kind: 'checking';
-  held: (() => void)[];
+  held: HeldDelivery[];
   abort: AbortController;
   span: Span;
 };
 
-type State = { kind: 'open' } | Checking | { kind: 'mismatched' };
+type State =
+  /** Delivering: the socket is verified as `account`, or could not be checked. */
+  | { kind: 'open'; account: string | undefined }
+  | Checking
+  | { kind: 'mismatched' }
+  /** The session ended; nothing is checked or delivered again. */
+  | { kind: 'disposed' };
 
 export type SocketIdentityGate = {
   /** A socket connected: hold notifications until its account is checked. */
   connected(): void;
-  /** Run `deliver` now, once the socket's account is checked, or never. */
-  deliver(deliver: () => void): SocketIdentityDelivery;
-  /** The session ended: drop held notifications and stop checking. */
+  /** The socket closed: there is nothing to check until the next connect. */
+  closed(): void;
+  /** The signed-in account changed: check the open socket against it again. */
+  accountChanged(account: string | undefined): void;
+  /** Deliver now, once the socket's account is checked, or never. */
+  deliver(deliver: HeldDelivery): SocketIdentityDelivery;
+  /** The session ended: drop held notifications and stop checking for good. */
   dispose(): void;
 };
 
 /**
- * Checks, on every connect, that the Soup websocket is authenticated as the
- * signed-in account, and holds the notifications it delivers until then.
+ * Checks that the Soup websocket is authenticated as the signed-in account,
+ * and holds the notifications it delivers until then: on every connect, and
+ * again whenever the signed-in account changes under an open socket.
  *
  * The server sends a socket the notifications of the account it authenticated
  * the upgrade as. A socket that belongs to another account, such as the one
  * signed out before, would show that account's notifications on this device.
  * On a mismatch the gate drops what it held and everything until the next
- * connect, and terminates the socket so graphql-ws reconnects with the
- * current credentials. A check that fails or takes too long releases what it
- * held: a server hiccup must never silence notifications.
+ * check, and terminates the socket so graphql-ws reconnects with the current
+ * credentials. A check that fails or takes too long releases what it held: a
+ * server hiccup must never silence notifications.
  */
 export function createGraphqlSoupSocketIdentityGate({
   signedInUserId,
@@ -66,18 +85,23 @@ export function createGraphqlSoupSocketIdentityGate({
   terminate: () => void;
   timeoutMs?: number;
 }): SocketIdentityGate {
-  let state: State = { kind: 'open' };
+  let state: State = { kind: 'open', account: undefined };
+  let socketOpen = false;
   let mismatches = 0;
 
-  const run = (deliver: () => void) => {
+  const run = (deliver: HeldDelivery, releasedBy: Span | undefined) => {
     try {
-      deliver();
+      deliver(releasedBy);
     } catch (error) {
       Telemetry.error(error, { surface: 'graphql-notifications' });
     }
   };
 
-  const finish = (check: Checking, outcome: Outcome) => {
+  const finish = (
+    check: Checking,
+    outcome: Outcome,
+    account: string | undefined = undefined
+  ) => {
     if (state !== check) return;
     check.abort.abort();
     check.span.setAttr('websocket.identity.outcome', outcome);
@@ -96,14 +120,16 @@ export function createGraphqlSoupSocketIdentityGate({
       return;
     }
     if (outcome === 'verified') mismatches = 0;
-    state = { kind: 'open' };
-    if (outcome !== 'verified' && outcome !== 'superseded') {
+    state = { kind: 'open', account };
+    if (outcome === 'failed' || outcome === 'timed_out') {
       check.span.error(
         new Error(`GraphQL websocket identity check ${outcome}`)
       );
     }
+    check.span.run(() => {
+      for (const deliver of check.held) run(deliver, check.span);
+    });
     check.span.end();
-    check.held.forEach(run);
   };
 
   const runCheck = async (check: Checking) => {
@@ -119,49 +145,85 @@ export function createGraphqlSoupSocketIdentityGate({
       return;
     }
     if (viewer === undefined) finish(check, 'failed');
-    else finish(check, viewer === signedIn ? 'verified' : 'mismatch');
+    else if (viewer === signedIn) finish(check, 'verified', signedIn);
+    else finish(check, 'mismatch');
+  };
+
+  /** Check the open socket, holding `held` and what arrives until the verdict. */
+  const startCheck = (held: HeldDelivery[]) => {
+    const check: Checking = {
+      kind: 'checking',
+      held,
+      abort: new AbortController(),
+      span: Telemetry.span('graphql.websocket.identity_check'),
+    };
+    state = check;
+    const timer = setTimeout(() => finish(check, 'timed_out'), timeoutMs);
+    check.abort.signal.addEventListener('abort', () => clearTimeout(timer));
+    fireAndForget(runCheck(check), 'graphql-soup-socket-identity');
   };
 
   return {
     connected() {
+      if (state.kind === 'disposed') return;
       // The socket this check was for is gone without a verdict. Its held
       // notifications are released rather than kept for the new socket's
       // verdict, which says nothing about the socket they came from.
       if (state.kind === 'checking') finish(state, 'superseded');
+      socketOpen = true;
+      startCheck([]);
+    },
 
-      const check: Checking = {
-        kind: 'checking',
-        held: [],
-        abort: new AbortController(),
-        span: Telemetry.span('graphql.websocket.identity_check'),
-      };
-      state = check;
-      const timer = setTimeout(() => finish(check, 'timed_out'), timeoutMs);
-      check.abort.signal.addEventListener('abort', () => clearTimeout(timer));
-      fireAndForget(runCheck(check), 'graphql-soup-socket-identity');
+    closed() {
+      socketOpen = false;
+    },
+
+    accountChanged(account) {
+      if (state.kind === 'disposed' || !socketOpen || account === undefined)
+        return;
+      if (state.kind === 'open' && state.account === account) return;
+      mismatches = 0;
+      // The same socket is checked again, so what it already held waits for
+      // the new verdict instead of being released.
+      let held: HeldDelivery[] = [];
+      if (state.kind === 'checking') {
+        held = state.held;
+        state.span.setAttr('websocket.identity.outcome', 'account_changed');
+        state.abort.abort();
+        state.span.end();
+      }
+      startCheck(held);
     },
 
     deliver(deliver) {
-      return match(state)
-        .with({ kind: 'open' }, (): SocketIdentityDelivery => {
-          run(deliver);
-          return 'delivered';
-        })
-        .with({ kind: 'checking' }, (check): SocketIdentityDelivery => {
-          check.held.push(deliver);
-          return 'held';
-        })
-        .with({ kind: 'mismatched' }, (): SocketIdentityDelivery => 'dropped')
-        .exhaustive();
+      return (
+        match(state)
+          .with({ kind: 'open' }, (): SocketIdentityDelivery => {
+            run(deliver, undefined);
+            return 'delivered';
+          })
+          .with({ kind: 'checking' }, (check): SocketIdentityDelivery => {
+            check.held.push(deliver);
+            return 'held';
+          })
+          .with({ kind: 'mismatched' }, (): SocketIdentityDelivery => 'dropped')
+          .with({ kind: 'disposed' }, (): SocketIdentityDelivery => 'dropped')
+          // A state this gate does not know: deliver rather than silence.
+          .exhaustive((): SocketIdentityDelivery => {
+            run(deliver, undefined);
+            return 'delivered';
+          })
+      );
     },
 
     dispose() {
       if (state.kind === 'checking') {
         state.abort.abort();
         state.span.setAttr('websocket.identity.outcome', 'disposed');
+        state.span.setAttr('websocket.identity.dropped', state.held.length);
         state.span.end();
       }
-      state = { kind: 'open' };
+      state = { kind: 'disposed' };
     },
   };
 }

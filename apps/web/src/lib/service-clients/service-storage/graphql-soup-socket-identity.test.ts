@@ -184,7 +184,7 @@ describe('GraphQL websocket identity gate', () => {
     expect(shown).toEqual(['first-socket']);
   });
 
-  it('drops held notifications when the session ends', async () => {
+  it('drops held notifications when the session ends, and checks nothing after', async () => {
     const { gate, answers, shown, notify } = createHarness();
     gate.connected();
     notify('n1');
@@ -193,8 +193,101 @@ describe('GraphQL websocket identity gate', () => {
     expect(answers[0]?.signal.aborted).toBe(true);
     answers[0]?.resolve('macro|new@example.com');
     await vi.advanceTimersByTimeAsync(0);
-
     expect(shown).toEqual([]);
+
+    // graphql-ws reports a socket that finished opening after dispose.
+    gate.connected();
+    gate.accountChanged('macro|new@example.com');
+    expect(answers).toHaveLength(1);
+    expect(notify('n2')).toBe('dropped');
+  });
+
+  it('checks an open, verified socket again when the signed-in account changes', async () => {
+    let account = 'macro|old@example.com';
+    const { gate, answers, shown, notify, terminate } = createHarness(
+      async () => account
+    );
+    gate.connected();
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notify('n1')).toBe('delivered');
+
+    // Signing in again without signing out keeps the socket.
+    gate.accountChanged('macro|old@example.com');
+    expect(answers).toHaveLength(1);
+    account = 'macro|new@example.com';
+    gate.accountChanged(account);
+    expect(notify('for-old-account')).toBe('held');
+
+    answers[1]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toEqual(['n1']);
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks a socket released unchecked once the signed-in account is known', async () => {
+    let account: string | undefined;
+    const { gate, answers, shown, notify, terminate } = createHarness(
+      async () => account ?? new Promise(() => {})
+    );
+    gate.connected();
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(SOCKET_IDENTITY_TIMEOUT_MS);
+    expect(notify('unchecked')).toBe('delivered');
+
+    account = 'macro|new@example.com';
+    gate.accountChanged(account);
+    answers[1]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(notify('n2')).toBe('dropped');
+    expect(shown).toEqual(['unchecked']);
+  });
+
+  it('starts over when the account changes after reconnects ran out', async () => {
+    let account = 'macro|old@example.com';
+    const { gate, answers, shown, notify, terminate } = createHarness(
+      async () => account
+    );
+    for (let socket = 0; socket <= SOCKET_IDENTITY_MAX_RECONNECTS; socket++) {
+      gate.connected();
+      answers[socket]?.resolve('macro|new@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(notify('n1')).toBe('dropped');
+
+    account = 'macro|new@example.com';
+    gate.accountChanged(account);
+    answers.at(-1)?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(notify('n2')).toBe('delivered');
+    expect(shown).toEqual(['n2']);
+    expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS);
+  });
+
+  it('leaves a closed socket to the next connect when the account changes', () => {
+    const { gate, answers } = createHarness();
+    gate.connected();
+    gate.closed();
+    gate.accountChanged('macro|other@example.com');
+    expect(answers).toHaveLength(1);
+  });
+
+  it('delivers held notifications under the identity check span', async () => {
+    const { gate, answers } = createHarness();
+    const released: unknown[] = [];
+    gate.connected();
+    gate.deliver((releasedBy) => released.push(releasedBy));
+    gate.connected();
+    expect(released).toHaveLength(1);
+    expect(released[0]).toBeDefined();
+
+    answers[1]?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    gate.deliver((releasedBy) => released.push(releasedBy));
+    expect(released[1]).toBeUndefined();
   });
 
   it('keeps delivering the rest when one held notification throws', async () => {

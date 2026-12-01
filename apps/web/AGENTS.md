@@ -1347,15 +1347,18 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   failed or lost a cache write since),
   for readers that must not trust a cached record read before then to still
   exist: its removal may never have reached the cache.
-- On every connect the Soup GraphQL websocket reads `user { id }` over itself
+- On every connect, and whenever the signed-in account changes under an open
+  socket, the Soup GraphQL websocket reads `user { id }` over itself
   (`SocketViewer`) and compares it with the signed-in account
   (`setGraphqlSoupSessionAccount`, from `useSyncLoginCookie`);
   `graphql-soup-socket-identity.ts` holds live notification patches until then.
   A socket authenticated as another account has its notifications dropped and is
-  terminated to reconnect, three sockets in a row at most; a check that fails or takes five seconds releases
-  them, so a server hiccup never silences notifications
-  (`graphql.websocket.identity_check`, `notification.identity_gate`). DSS
-  records the opaque `viewer.id` on the `graphql.websocket.upgrade` span.
+  terminated to reconnect, at most three times in a row until the account
+  changes; a check that fails or takes five seconds releases them, so a server
+  hiccup never silences notifications (`graphql.websocket.identity_check`,
+  `notification.identity_gate`). Only notification listeners are gated: the
+  normalized cache and the socket's other subscriptions are not. DSS records
+  the opaque `viewer.id` on the `graphql.websocket.upgrade` span.
 - The page that owns the cache engine keeps the engine's compiled WebAssembly
   and hands it to each new engine worker (`worker/compiled-engine.ts`), keyed by
   the asset it was compiled from: the browser compiles the engine's functions

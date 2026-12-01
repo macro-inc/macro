@@ -337,7 +337,9 @@ function gatedNotificationPatches(
   return (patch, span) => {
     span.setAttr(
       'notification.identity_gate',
-      gate.deliver(() => publishNotificationPatch(patch, span))
+      gate.deliver((releasedBy) =>
+        publishNotificationPatch(patch, releasedBy ?? span)
+      )
     );
   };
 }
@@ -369,6 +371,7 @@ function createGraphqlSoupWebSocketClient(
     queryViewer: (signal) => querySocketViewer(client, signal),
     terminate: () => client.terminate(),
   });
+  accountGates.add(notificationGate);
   const client = createGraphqlWsClient({
     url: resolveWebSocketUrl,
     connectionParams: () =>
@@ -390,6 +393,7 @@ function createGraphqlSoupWebSocketClient(
       connecting: () => onState('connecting'),
       closed: () => {
         liveness.closed();
+        notificationGate.closed();
         onState('disconnected');
         subscriptions.socketClosed();
       },
@@ -410,6 +414,7 @@ function createGraphqlSoupWebSocketClient(
 }
 
 function disposeGraphqlSoupWebSocket(websocket: GraphqlSoupWebSocket): void {
+  accountGates.delete(websocket.notificationGate);
   websocket.notificationGate.dispose();
   fireAndForget(websocket.client.dispose(), 'graphql-soup-client');
 }
@@ -594,12 +599,20 @@ export function graphqlSoupSessionActive(): boolean {
 // The signed-in account, which the websocket's identity check compares with
 // the account the socket is authenticated as.
 const [sessionAccount, setSessionAccount] = createSignal<string | undefined>();
+// The identity gates of this tab's live websockets, told when it changes.
+const accountGates = new Set<SocketIdentityGate>();
 
-/** Records the signed-in account's Macro user id, once the app has read it. */
+/**
+ * Records the signed-in account's Macro user id, once the app has read it. A
+ * new account under an open websocket has that socket checked again: a login
+ * can replace a session without a sign-out, and a socket checked before the
+ * account was known was released unchecked.
+ */
 export function setGraphqlSoupSessionAccount(
   accountId: string | undefined
 ): void {
   setSessionAccount(accountId);
+  for (const gate of accountGates) gate.accountChanged(accountId);
 }
 
 /** The signed-in account, waiting for the app to read it if it hasn't yet. */

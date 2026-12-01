@@ -1959,7 +1959,11 @@ describe('GraphQL Soup browser cache session gate', () => {
         await vi.advanceTimersByTimeAsync(0);
 
         if (delivered) {
-          expect(publishNotificationPatch).toHaveBeenCalledWith(patch, span);
+          // Released under the identity check's span: the receive span ended.
+          expect(publishNotificationPatch).toHaveBeenCalledWith(
+            patch,
+            expect.anything()
+          );
           expect(mocks.websocketTerminations).not.toHaveBeenCalled();
         } else {
           expect(publishNotificationPatch).not.toHaveBeenCalled();
