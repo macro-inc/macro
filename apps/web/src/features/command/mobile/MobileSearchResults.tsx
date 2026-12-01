@@ -41,9 +41,11 @@ import {
   createMemo,
   createSignal,
   For,
+  Match,
   on,
   Show,
   Suspense,
+  Switch,
 } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
@@ -250,7 +252,10 @@ function MobileNameResults(props: {
           onPointerDown={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}
         >
-          <CommandMenuListItem class="min-h-11" onClick={state.searchFullText}>
+          <CommandMenuListItem
+            class="min-h-11"
+            onClick={() => state.searchFullText(category())}
+          >
             <span class="truncate">
               {t('commandMenu.searchFullTextFor', {
                 query: state.query().trim(),
@@ -529,26 +534,34 @@ export function MobileSearchResults() {
                   <MobileSearchSuggestionRows suggestions={suggestions} />
                 }
               >
-                <Show
-                  when={session.mode() !== 'full-text' && names()}
-                  fallback={
+                <Switch>
+                  <Match when={session.mode() !== 'full-text' && names()}>
+                    {(search) => (
+                      <MobileNameResults
+                        session={session}
+                        accountId={id}
+                        query={() => search().query}
+                        category={() => search().category}
+                      />
+                    )}
+                  </Match>
+                  <Match when={typedSearch()}>
                     <MobileFullTextResults
                       session={session}
                       accountId={id}
                       operatorLookup={operatorLookup}
-                      typedSearch={typedSearch()}
+                      typedSearch
                     />
-                  }
-                >
-                  {(search) => (
-                    <MobileNameResults
+                  </Match>
+                  <Match when={!typedSearch()}>
+                    <MobileFullTextResults
                       session={session}
                       accountId={id}
-                      query={() => search().query}
-                      category={() => search().category}
+                      operatorLookup={operatorLookup}
+                      typedSearch={false}
                     />
-                  )}
-                </Show>
+                  </Match>
+                </Switch>
               </Show>
             </Suspense>
           )}

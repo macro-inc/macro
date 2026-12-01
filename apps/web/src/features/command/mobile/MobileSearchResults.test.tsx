@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   fullText: vi.fn(),
   categoryFullText: vi.fn(),
   typedSearch: true,
+  typedSearchFlag: undefined as Accessor<boolean> | undefined,
   fullTextItems: [] as EntityData[],
   fullTextData: (() => []) as Accessor<EntityData[]>,
   fullTextLoading: (() => false) as Accessor<boolean>,
@@ -65,7 +66,7 @@ vi.mock('../../universal-input/use-universal-input', () => ({
   useUniversalInputEnabled: () => () => false,
 }));
 vi.mock('./use-typed-search', () => ({
-  useTypedSearch: () => () => mocks.typedSearch,
+  useTypedSearch: () => () => mocks.typedSearchFlag?.() ?? mocks.typedSearch,
 }));
 vi.mock('@app/features/crm/record-adapter', () => ({
   useCrmContactDiscovery: vi.fn(),
@@ -235,6 +236,7 @@ vi.mock('../queries/mobile-full-text-search', () => {
 });
 beforeEach(() => {
   mocks.typedSearch = true;
+  mocks.typedSearchFlag = undefined;
   mocks.accountId = () => 'owner';
   mocks.authenticated = () => true;
   const [active, setActive] = createSignal(true);
@@ -423,7 +425,7 @@ it('opens the selected full-text message and hides the search chrome', () => {
   };
   mocks.fullTextItems = [email];
   SearchState.setQuery('teo');
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   render(() => <MobileSearchResults />);
   fireEvent.click(
     screen.getByRole('button', { name: 'Weekly update snippet' })
@@ -480,7 +482,7 @@ it('restores full-text order, query, category, mode and scroll after measuring r
   mocks.fullTextSettling = settling;
   mocks.hasMore = false;
   SearchState.setQuery('teo');
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   const view = render(() => <MobileSearchResults />);
   const list = screen.getByRole('region', { name: 'Search results' });
   fireEvent.scroll(list, { target: { scrollTop: 1280 } });
@@ -557,7 +559,7 @@ it('reveals the same scrolled results when native Back uncovers search', () => {
   ];
   mocks.hasMore = false;
   SearchState.setQuery('teo');
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   render(() => (
     <>
       <Show when={SearchState.isOpen()}>
@@ -876,7 +878,7 @@ it.each(['name', 'full-text'] as const)(
       () => mocks.viewportHeight
     );
     SearchState.setQuery('First');
-    if (mode === 'full-text') SearchState.searchFullText();
+    if (mode === 'full-text') SearchState.searchFullText('all');
     const view = render(() => <MobileSearchResults />);
     fireEvent.scroll(screen.getByRole('region', { name: 'Search results' }), {
       target: { scrollTop: 300 },
@@ -1002,7 +1004,7 @@ it('discards saved full-text rows on access loss even when an old cursor remains
   const [error, setError] = createSignal<Error>();
   mocks.fullTextError = error;
   SearchState.setQuery('teo');
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   render(() => <MobileSearchResults />);
   expect(
     screen.getByRole('button', { name: 'Weekly update snippet' })
@@ -1079,6 +1081,32 @@ it('picks a category with its pills and searches the words as typed without type
   expect(mocks.fullText).not.toHaveBeenCalled();
 });
 
+it('searches full text the new way when typed search turns on', () => {
+  const [typed, setTyped] = createSignal(false);
+  mocks.typedSearchFlag = typed;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('teo');
+  fireEvent.click(screen.getByText(/Search full text for/));
+  expect(mocks.categoryFullText).toHaveBeenCalledTimes(1);
+  expect(mocks.fullText).not.toHaveBeenCalled();
+
+  setTyped(true);
+  expect(mocks.fullText).toHaveBeenCalledTimes(1);
+  expect(mocks.categoryFullText).toHaveBeenCalledTimes(1);
+});
+
+it('searches full text with typed search after the Projects pill was picked', () => {
+  const [typed, setTyped] = createSignal(false);
+  mocks.typedSearchFlag = typed;
+  render(() => <MobileSearchResults />);
+  fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+  setTyped(true);
+  SearchState.setQuery('teo');
+  fireEvent.click(screen.getByText(/Search full text for/));
+  expect(SearchState.mode()).toBe('full-text');
+  expect(mocks.fullText).toHaveBeenCalledTimes(1);
+});
+
 it('offers operator starters, not category pills, with typed search', () => {
   render(() => <MobileSearchResults />);
   expect(screen.getByLabelText('Search with')).toBeTruthy();
@@ -1119,7 +1147,7 @@ it('loads another name page near the end without a persistent paging bar', async
 
 it('loads full-text pages near the end without a persistent paging bar', () => {
   SearchState.setQuery('teo');
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   render(() => <MobileSearchResults />);
   expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   const list = screen.getByRole('region', { name: 'Search results' });
@@ -1191,7 +1219,7 @@ it('fills empty full-text pages until pagination is exhausted', async () => {
     setItems([]);
   });
   SearchState.setQuery('teo');
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   render(() => <MobileSearchResults />);
   await waitFor(() => expect(mocks.fetchNextPage).toHaveBeenCalledTimes(2));
 });
@@ -1216,7 +1244,7 @@ it('uses current source rows during refresh and keeps row identity when pages ap
   mocks.fullTextLoading = loading;
   mocks.fullTextSettling = () => loading() || settling();
   SearchState.setQuery('teo');
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   render(() => <MobileSearchResults />);
   setLoading(true);
   setItems([]);
@@ -1262,7 +1290,7 @@ it('keeps a full-text top-of-list anchor below the mobile safe-area padding', as
   ];
   mocks.hasMore = false;
   SearchState.setQuery('First');
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
     function (this: HTMLElement) {
       return new DOMRect(0, this.dataset.mobileSearchId ? 80 : 0, 390, 64);

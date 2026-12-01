@@ -27,7 +27,8 @@ export interface MobileSearchSession {
   category: Accessor<EntitySearchCategory>;
   setCategory: (category: EntitySearchCategory) => void;
   mode: Accessor<'name' | 'full-text'>;
-  searchFullText: () => void;
+  /** `category` is the one the results show: the pills' or the query's `type:`. */
+  searchFullText: (category: EntitySearchCategory) => void;
 
   /** query (the dock input's live value) */
   query: Accessor<string>;
@@ -78,12 +79,12 @@ export function createMobileSearchSession(
       writeCategory(value);
       if (value === 'projects') setMode('name');
     });
-  const searchFullText = () => {
+  const searchFullText = (shown: EntitySearchCategory) => {
     // Projects have names only.
-    if (!query().trim() || category() === 'projects') return;
+    if (!query().trim() || shown === 'projects') return;
     const span = Telemetry.span('mobile.search.full_text');
     try {
-      span.setAttr('search.category', category());
+      span.setAttr('search.category', shown);
       span.setAttr('search.query_length', query().trim().length);
       setMode('full-text');
     } finally {
@@ -143,7 +144,8 @@ export function createMobileSearchState() {
     query: () => session().query(),
     setQuery: (value: string) => session().setQuery(value),
     mode: () => session().mode(),
-    searchFullText: () => session().searchFullText(),
+    searchFullText: (category: EntitySearchCategory) =>
+      session().searchFullText(category),
   };
 }
 

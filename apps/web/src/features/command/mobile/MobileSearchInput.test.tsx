@@ -40,7 +40,7 @@ it('keeps the same focused input through mode and Enter changes', () => {
   const input = screen.getByPlaceholderText('Search…');
   input.focus();
   fireEvent.input(input, { target: { value: 'teo' } });
-  SearchState.searchFullText();
+  SearchState.searchFullText('all');
   expect(document.activeElement).toBe(input);
   expect(screen.getByPlaceholderText('Search…')).toBe(input);
   fireEvent.input(input, { target: { value: 'teo update' } });
