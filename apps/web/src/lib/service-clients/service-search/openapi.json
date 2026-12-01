@@ -325,7 +325,7 @@
           "ends_after": {
             "type": ["string", "null"],
             "format": "date-time",
-            "description": "Include master events ending after this instant."
+            "description": "Include master events ending after this instant. Listing only: search\nignores it."
           },
           "organizers": {
             "type": "array",
@@ -337,7 +337,7 @@
           "starts_before": {
             "type": ["string", "null"],
             "format": "date-time",
-            "description": "Include master events starting before this instant."
+            "description": "Include master events starting before this instant. Listing only:\nsearch ignores it."
           },
           "statuses": {
             "type": "array",
@@ -822,7 +822,17 @@
             "items": {
               "type": "string"
             },
-            "description": "Channel types to filter by. Examples: ['public'], ['direct_message', 'private']. Empty to search all channel types."
+            "description": "Channel types to filter by, for channel names and messages alike.\nExamples: ['public'], ['direct_message', 'private']. Empty to search all\nchannel types."
+          },
+          "created_after": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Only messages sent at or after this instant. Search only."
+          },
+          "created_before": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Only messages sent before this instant. Search only."
           },
           "importance": {
             "type": ["boolean", "null"],
@@ -837,7 +847,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Channel user mentions to search for. Examples: ['@username']. Empty if not filtering by mentions."
+            "description": "Only messages that @-mention one of these users, by Macro user id.\nExamples: ['macro|user@example.com']. Empty if not filtering by\nmentions."
           },
           "notification_filters": {
             "$ref": "#/components/schemas/NotificationFilters",
@@ -853,7 +863,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Sender IDs to search within. Examples: ['user1']. Empty to search all accessible senders."
+            "description": "Only messages sent by one of these users, by Macro user id. Examples:\n['macro|user@example.com']. Empty to search every sender."
           },
           "team_id": {
             "type": ["string", "null"],
@@ -864,7 +874,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Channel thread IDs to search within. Examples: ['thread123']. Empty to search all threads."
+            "description": "Thread ids to search within: the id of each thread's root message,\nwhich matches the root and every reply. Examples:\n['0199...']. Empty to search all threads."
           }
         }
       },
@@ -913,6 +923,13 @@
             "type": "string",
             "format": "uuid",
             "description": "Standardized id field shared by all item types; the channel id."
+          },
+          "mentioned_user_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The users the message @-mentions, by Macro user id, each once."
           },
           "message_id": {
             "type": "string",
@@ -4941,7 +4958,7 @@
           },
           "query": {
             "type": "string",
-            "description": "The search query string. Must not be empty; one character is enough.\nIt reads operators that choose what to search, each narrowing the\nsearch to the kinds it applies to: `type:` `doc`, `task`, `email`,\n`channel`, `call`, `folder`, `agent` or `calendar` (their plurals,\n`documents` and `mail` too), or a file type narrowing to documents of\nit (`pdf`, `md`, `docx`, `canvas`, `spreadsheet`, `code`, `image`,\n`video`, `snippet`, `skill`, `other`); `status:` a task's\n(`not_started`, `in_progress`, `in_review`, `completed`, `canceled`,\nor the shown name, `\"in progress\"`, and `done`, `todo`, `open`) or a\ncall's (`missed`, `attended`, `unattended`); `priority:` (`low`,\n`medium`, `high`, `urgent`); `assignee:` and `author:` (who created a\ntask) `me`, an address, or a name (any of the people in the caller's\ncontacts and team it names by word starts, up to 20; a name naming\nnobody matches nothing); `tag:` a tag name; `inbox:` an inbox\naddress; `in:#` a channel name; and in a search that reaches\nchannels or calls, `in:` a channel name without the `#` (that channel\nand the Mail label of the name) and `from:` `me`, an address or a\nname: who sent it, the channel messages and call segments of those\npeople and mail from them (`from:me` is mail from any of the caller's\nown inboxes; a name matches mail by its sender's name). `OR` (in any case) between two of the same operator joins\nthem (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a\nOR tag:b tag:c` finds items tagged c and either a or b), except\n`type:`, `status:` and `priority:`, whose repeated values are\nalternatives. A value with a space is quoted (`tag:\"team offsite\"`).\nTwo `from:` beside a `type:` naming calls, a file type beside a\n`type:` of tasks, snippets or skills without `type:doc` (which keeps\nevery document), and more than five distinct names across `from:`,\n`assignee:` and `author:` are refused with a 400. A minus before a word or\nquoted phrase (`-draft`, `-\"team lunch\"`) leaves out every\nitem that word would match as a search term, in each kind the search\nreaches (mail holding it in any part); a minus inside a word\n(`e-mail`) or doubled (`--force`) is part of the word. A minus before\n`from:`, `author:` or `assignee:` (`-from:me`) leaves out what that\noperator would match in each kind it applies to: the people's channel\nmessages, call segments (a call still matches by what others said),\nmail, documents and tasks they created, tasks assigned to them, and\nevents they organized; repeated or joined by `OR`, each person is left\nout. A minus before any other operator leaves out a word. With no word\nbeside them, operators or minus words search email, and a `from:`,\nwith or without a minus, also lists the channel messages and call\nsegments it keeps, newest first; any other search with no word is\nrefused with a 400.\nWhen the search reaches email it also reads Gmail's operators:\n`subject:`, `from:`, `to:`, `cc:`, `bcc:`, `in:` a Mail view (`inbox`,\n`signal`, `noise`, `archived`, `sent`, `drafts`, `calendar`, `shared`,\n`favorites`) or a tag or label name, `label:`, `is:unread`, `is:read`,\n`is:starred`, `is:shared`, `has:attachment`, `after:`/`before:` a day\n(`2017/06/01`), `newer_than:`/`older_than:` a span (`3d`, `2w`, `1m`,\n`1y`), and a minus before an operator to leave matching mail out. A\nquery that types one of these Gmail operators searches email only."
+            "description": "The search query string; one character is enough. It may be empty\nonly when the filters alone can list what the search reaches: channel\nmessages narrowed by `channel_filters` sender, mention, thread or date\nfilters, and email narrowed by an email filter or operator; any other\nempty query is refused with a 400. Results come newest first by last\nupdate, never by relevance. It reads operators that choose what to search, each narrowing the\nsearch to the kinds it applies to: `type:` `doc`, `task`, `email`,\n`channel`, `call`, `folder`, `agent` or `calendar`; `status:` a task's\n(`not_started`, `in_progress`, `in_review`, `completed`, `canceled`)\nor a call's (`missed`, `attended`, `unattended`); `priority:` (`low`,\n`medium`, `high`, `urgent`); `assignee:` and `author:` (who created a\ntask) `me` or an address; `tag:` a tag name; `inbox:` an inbox\naddress; `in:#` a channel name; and, beside `type:channel` or\n`type:call`, `from:` a sender or speaker. `OR` between two of the\nsame operator joins them (`tag:a OR tag:b`); repeated without it,\neach must hold (`tag:a OR tag:b tag:c` finds items tagged c and\neither a or b), except that two `from:` on calls are refused with a\n400. A minus before a\nword or quoted phrase (`-draft`, `-\"team lunch\"`) leaves out every\nitem that word would match as a search term, in each kind the search\nreaches (mail holding it in any part); a minus inside a word\n(`e-mail`) or doubled (`--force`) is part of the word. Operators or\nminus words with no word beside them run under the rule an empty\nquery does (`type:channel from:me` lists the caller's messages); any\nother is refused with a 400.\nWhen the search reaches email it also reads Gmail's operators:\n`subject:`, `from:`, `to:`, `cc:`, `bcc:`, `in:` a Mail view (`inbox`,\n`signal`, `noise`, `archived`, `sent`, `drafts`, `calendar`, `shared`,\n`favorites`) or a tag or label name, `label:`, `is:unread`, `is:read`,\n`is:starred`, `is:shared`, `has:attachment`, `after:`/`before:` a day\n(`2017/06/01`), `newer_than:`/`older_than:` a span (`3d`, `2w`, `1m`,\n`1y`), and a minus before an operator to leave matching mail out. A\nquery that types one of these Gmail operators searches email only."
           },
           "search_on": {
             "$ref": "#/components/schemas/SearchOn",

@@ -6,6 +6,7 @@
  */
 
 /**
- * Include master events ending after this instant.
+ * Include master events ending after this instant. Listing only: search
+ignores it.
  */
 export type CalendarEventFiltersEndsAfter = string | null;

@@ -15,11 +15,13 @@ export interface CalendarEventFilters {
   attendees?: string[];
   /** Canonical event ids. */
   calendar_event_ids?: string[];
-  /** Include master events ending after this instant. */
+  /** Include master events ending after this instant. Listing only: search
+ignores it. */
   ends_after?: CalendarEventFiltersEndsAfter;
   /** Organizer email addresses. */
   organizers?: string[];
-  /** Include master events starting before this instant. */
+  /** Include master events starting before this instant. Listing only:
+search ignores it. */
   starts_before?: CalendarEventFiltersStartsBefore;
   /** Event statuses such as `confirmed`, `tentative`, or `cancelled`. */
   statuses?: string[];

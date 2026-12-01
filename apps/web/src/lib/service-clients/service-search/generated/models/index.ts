@@ -64,6 +64,8 @@ export * from './callRecordSearchResultStartedAt';
 export * from './callRecordSearchResultTranscriptId';
 export * from './callStatus';
 export * from './channelFilters';
+export * from './channelFiltersCreatedAfter';
+export * from './channelFiltersCreatedBefore';
 export * from './channelFiltersImportance';
 export * from './channelFiltersIsParticipant';
 export * from './channelFiltersOrgId';
