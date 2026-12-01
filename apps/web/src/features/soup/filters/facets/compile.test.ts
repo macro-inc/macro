@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   clause,
-  combine,
-  compileClause,
-  compileFacets,
+  compileGraphqlClause,
+  compileGraphqlFacets,
   confine,
   type Facet,
   type FacetClause,
   type FacetOption,
-  literal,
-  mergeAst,
+  graphqlFiltersFromFacetTrees,
   NIL_UUID,
 } from '.';
 
@@ -53,7 +51,7 @@ const confinedFacet: Facet<Item, undefined> = {
   options: [
     {
       id: 'documents',
-      clause: confine({ df: clause.eq('subType', ['task']) }),
+      clause: confine({ df: clause.eq('subType', 'task') }),
     },
     {
       id: 'email',
@@ -62,34 +60,44 @@ const confinedFacet: Facet<Item, undefined> = {
   ],
 };
 
-const propertyLiteral = (propertyId: string, optionId: string) => ({
-  l: { pd: propertyId, v: { so: optionId } },
+const propertyLiteral = (
+  propertyDefinitionId: string,
+  selectOption: string
+) => ({
+  literal: { propertyDefinitionId, value: { selectOption } },
 });
+
+const filtersOf = <TContext>(
+  selection: Record<string, string[]>,
+  facetList: Facet<Item, TContext>[],
+  context: TContext
+) =>
+  graphqlFiltersFromFacetTrees(
+    compileGraphqlFacets(selection, facetList, context)
+  );
 
 describe('facet compiler', () => {
   it('combines options with the facet mode and facets with AND', () => {
     expect(
-      compileFacets(
-        { status: ['open', 'closed'], priority: ['high'] },
-        facets,
-        { propertyId: 'priority-property' }
-      ).propf
+      filtersOf({ status: ['open', 'closed'], priority: ['high'] }, facets, {
+        propertyId: 'priority-property',
+      }).propertiesFilter
     ).toEqual({
-      '&': [
-        {
-          '|': [
-            propertyLiteral('status-property', 'closed-option'),
-            propertyLiteral('status-property', 'open-option'),
-          ],
+      and: {
+        left: {
+          or: {
+            left: propertyLiteral('status-property', 'closed-option'),
+            right: propertyLiteral('status-property', 'open-option'),
+          },
         },
-        propertyLiteral('priority-property', 'high'),
-      ],
+        right: propertyLiteral('priority-property', 'high'),
+      },
     });
   });
 
   it('leaves unknown facets and unresolved options inert', () => {
     expect(
-      compileFacets({ unknown: ['value'], status: ['missing'] }, facets, {
+      filtersOf({ unknown: ['value'], status: ['missing'] }, facets, {
         propertyId: 'priority-property',
       })
     ).toEqual({});
@@ -97,7 +105,7 @@ describe('facet compiler', () => {
 
   it('leaves unresolved restricting options inert', () => {
     expect(
-      compileFacets(
+      filtersOf(
         { type: ['missing'] },
         [
           {
@@ -118,35 +126,24 @@ describe('facet compiler', () => {
   });
 
   it('keeps each target admitted by confined OR options', () => {
-    const result = compileFacets(
+    const result = filtersOf(
       { type: ['documents', 'email'] },
       [confinedFacet],
       undefined
     );
 
-    expect(result.df).toEqual({
-      '|': [{ l: { dst: ['task'] } }, { l: { id: NIL_UUID } }],
+    expect(result.documentFilter).toEqual({
+      or: {
+        left: { literal: { subType: 'TASK' } },
+        right: { literal: { id: NIL_UUID } },
+      },
     });
-    expect(result.ef).toEqual({
-      '|': [{ l: { ThreadId: NIL_UUID } }, { l: { Read: false } }],
-    });
-  });
-
-  it('builds and combines transport-neutral AST nodes', () => {
-    expect(
-      combine('&', [literal('dst', 'task'), literal('o', 'user-id')])
-    ).toEqual({
-      '&': [{ l: { dst: 'task' } }, { l: { o: 'user-id' } }],
-    });
-    expect(combine('|', [])).toBeUndefined();
-  });
-
-  it('merges compiled maps without owning request transport', () => {
-    expect(
-      mergeAst({ df: { l: { dst: 'task' } } }, { df: { l: { o: 'user-id' } } })
-    ).toEqual({
-      df: {
-        '&': [{ l: { dst: 'task' } }, { l: { o: 'user-id' } }],
+    expect(result.emailFilter).toEqual({
+      tree: {
+        or: {
+          left: { literal: { threadId: NIL_UUID } },
+          right: { literal: { read: false } },
+        },
       },
     });
   });
@@ -154,7 +151,7 @@ describe('facet compiler', () => {
 
 describe('GitHub repository ID precision', () => {
   const compileRepository = (value: unknown) =>
-    compileFacets(
+    filtersOf(
       { repository: ['selected'] },
       [
         {
@@ -177,7 +174,7 @@ describe('GitHub repository ID precision', () => {
     'preserves a safely representable ID: %s',
     (id) => {
       expect(compileRepository(id)).toEqual({
-        ghprf: { l: { repo: Number(id) } },
+        githubPullRequestFilter: { literal: { repositoryId: String(id) } },
       });
     }
   );
@@ -197,18 +194,21 @@ describe('GitHub repository ID precision', () => {
 });
 
 describe('email subject and domain fields', () => {
-  it('compile to the backend Subject and Domain literals', () => {
-    expect(compileClause({ ef: clause.eq('emailSubject', 'FYI') })).toEqual({
-      ef: { l: { Subject: 'FYI' } },
+  const emailFilterOf = (facetClause: FacetClause) =>
+    graphqlFiltersFromFacetTrees(compileGraphqlClause(facetClause)).emailFilter;
+
+  it('compile to the subject and domain literals', () => {
+    expect(emailFilterOf({ ef: clause.eq('emailSubject', 'FYI') })).toEqual({
+      tree: { literal: { subject: 'FYI' } },
     });
-    for (const [field, backend] of [
-      ['emailSenderDomain', 'Sender'],
-      ['emailRecipientDomain', 'Recipient'],
-      ['emailCcDomain', 'Cc'],
-      ['emailBccDomain', 'Bcc'],
+    for (const [field, literal] of [
+      ['emailSenderDomain', 'sender'],
+      ['emailRecipientDomain', 'recipient'],
+      ['emailCcDomain', 'cc'],
+      ['emailBccDomain', 'bcc'],
     ] as const) {
-      expect(compileClause({ ef: clause.eq(field, 'acme.com') })).toEqual({
-        ef: { l: { [backend]: { Domain: 'acme.com' } } },
+      expect(emailFilterOf({ ef: clause.eq(field, 'acme.com') })).toEqual({
+        tree: { literal: { [literal]: { domain: 'acme.com' } } },
       });
     }
   });

@@ -401,6 +401,25 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
                 return Err(ActionPolicyError::EmailLabelsDisabled.into());
             }
         }
+        if trigger
+            .event_filters()
+            .is_some_and(EventFilters::watches_task_dates)
+        {
+            let task_dates = self
+                .rollout
+                .task_dates_enabled_for(owner)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        ?error,
+                        "feature flags unavailable; task date triggers stay off"
+                    );
+                })
+                .unwrap_or(false);
+            if !task_dates {
+                return Err(ActionPolicyError::TaskDatesDisabled.into());
+            }
+        }
         Ok(())
     }
 

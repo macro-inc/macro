@@ -1,3 +1,4 @@
+import { goToFirstRow } from '@app/components/view-shell/list-search-keys';
 import {
   type SearchOperatorCompletion,
   searchNameBeingTyped,
@@ -7,8 +8,10 @@ import {
   searchPersonValueContinued,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
+import { searchOperatorKnownNames } from '@app/features/next-soup/core/search-operator-filters';
 import type {
   SearchOperatorBinding,
+  SearchOperatorKnownNames,
   SearchOperatorScope,
 } from '@app/features/next-soup/core/search-operators';
 import { useSoup } from '@app/features/next-soup/soup-context';
@@ -163,7 +166,12 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     tagFilter,
     typedSearch,
   } = useSoupView();
-  provideOperatorLookup(createSearchOperatorLookup(tagFilter));
+  const operatorLookup = createSearchOperatorLookup(tagFilter);
+  provideOperatorLookup(operatorLookup);
+  // Changes as names load, so the field redraws them whole from then.
+  const knownNames = createMemo(() =>
+    searchOperatorKnownNames(operatorLookup())
+  );
   onCleanup(() => provideOperatorLookup(undefined));
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
@@ -226,6 +234,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       operators={operators}
       floatingSuggestions={operators}
       bindings={searchBindings()}
+      knownNames={knownNames()}
       onBind={(binding) =>
         // A channel picked again for the same token replaces the one before.
         setSearchBindings([
@@ -239,6 +248,12 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       onMarkdownChange={setFieldMarkdown}
       onChange={setSearchText}
       onPauseChange={setSearchPaused}
+      // The first press lands on the first result, as Mail's field does.
+      focusResults={() => {
+        if (!goToFirstRow()) return false;
+        panel.panelRef()?.focus({ preventScroll: true });
+        return true;
+      }}
       shortcut={hotkey.hotkey()}
       onConnect={(value) => {
         controls = value;
@@ -267,12 +282,19 @@ export function SearchbarInput(
     bindings?: readonly SearchOperatorBinding[];
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
+    /** The tag and channel names it reads whole when typed across words. */
+    knownNames?: SearchOperatorKnownNames;
     /**
      * Keeps what a picked row's token stands for, for a host that keeps
      * bindings: a channel picked from several of one name is that one.
      */
     onBind?: (binding: SearchOperatorBinding) => void;
     keys?: SearchbarKeys;
+    /**
+     * Moves the keyboard to the first result for an ArrowDown past the field;
+     * false when there is none to land on, so the key stays in the field.
+     */
+    focusResults?: () => boolean;
     /** The field's markup as it was last kept, pills included. */
     initialMarkdown?: string;
     /** The field's markup as it changes, for a host that keeps it. */
@@ -462,7 +484,8 @@ export function SearchbarInput(
       untrack(() => props.operators)
         ? searchOperatorHighlights(
             () => props.bindings ?? [],
-            () => props.scope
+            () => props.scope,
+            () => props.knownNames
           )(lex)
         : () => {}
     )
@@ -492,9 +515,22 @@ export function SearchbarInput(
             if (operatorRows().length === 0) props.keys.arrow('down');
             return true;
           }
-          // Shift or Alt with it extends the selection, as in any field.
-          if (event?.shiftKey || event?.altKey) return false;
-          // Past the last row the keyboard goes on to the results, as Mail's.
+          // A modifier with it is the field's own key (Shift or Alt extend
+          // the selection, Cmd or Ctrl move to the end), as in any field.
+          if (
+            event?.shiftKey ||
+            event?.altKey ||
+            event?.metaKey ||
+            event?.ctrlKey
+          )
+            return false;
+          // Past the last row the keyboard goes on to the results, as Mail's;
+          // with none to land on it stays where it is.
+          if (props.focusResults) {
+            event?.preventDefault();
+            props.focusResults();
+            return true;
+          }
           lex.getRootElement()?.blur();
           return true;
         },
@@ -584,8 +620,13 @@ export function SearchbarInput(
     const active = activeIndex();
     switch (event.key) {
       case 'ArrowDown':
-        if (active >= rows.length - 1) return leaveRows();
-        moveActive(1);
+        if (active < rows.length - 1) {
+          moveActive(1);
+          return true;
+        }
+        if (!props.focusResults) return leaveRows();
+        // The results take it when there are any; with none, the rows stay.
+        if (props.focusResults()) dismissRows(true);
         return true;
       case 'ArrowUp':
         if (active < 0) return leaveRows();

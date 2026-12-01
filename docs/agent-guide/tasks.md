@@ -98,8 +98,8 @@ The description has its own subtle three-line skeleton while its collaborative
 editor initializes; the project title, properties, and discussion stay visible.
 
 Priority groups appear in **Urgent → High → Medium → Low** order, followed by
-the unset-priority group, in desktop and mobile lists. Verify this order with
-REST and GraphQL Soup before and after refresh; item sorting is independent.
+the unset-priority group, in desktop and mobile lists. Verify this order
+before and after refresh; item sorting is independent.
 
 Task lists, including project and CRM task lists, load a group's next page when
 the end of that group scrolls into view, with a spinner row instead of a
@@ -462,6 +462,13 @@ Writers other than the picker (agents, the SDK, quick input, routines, the
 board's deadline move) go through one server rule: the start never lands after
 the due date. A start set after it is saved as the due date, a due date set
 before the start moves the start to it, and neither write is refused.
+
+A date arriving starts routines with **Task is due** or **Task starts**
+(`task.due`, `task.starting`; see the Routines section of
+[navigation](navigation.md#routines)): at its time, or at 9:00 on its day in the
+task owner's zone without one. The server keeps the dates still ahead in
+`task_date_firings` (`crates/task_date_firings`), whoever wrote them, and
+checks the task again when the moment comes.
 
 Verify dates around midnight and a daylight-saving transition. Check both sort
 directions with tied and undated tasks. Filter during local and service search,
@@ -1342,6 +1349,7 @@ also show up in Files/`All` and in AI-chat document listings.
 To bring tasks over from Linear, Jira, Asana, and other apps, use the **Import
 tasks** card at the bottom of the Tasks sidebar; see
 [Import from connected apps](setup-cards.md#import-from-connected-apps).
+Asana goes through the reviewed importer only with `enable-asana-import` on.
 
 ### Source experiment
 
@@ -1524,6 +1532,24 @@ with Try again, also when it is deleted while its request view is open.
 Project information panels start closed and float over the content at every
 width, both in the Tasks project view and standalone initiative blocks. Opening
 the panel does not resize the content; use its toggle or click outside to close.
+
+After Properties, the panel lists **Referenced by**: the database and pipeline
+rows whose Projects cell names the project (GraphQL `referencingDatabaseRows`
+and `referencingPipelineRows` on the initiative, each at most 200), only those
+the viewer can open (a database grant; for a pipeline, its own grants). A
+read that succeeds with no rows shows no section, so a project nothing
+references has none. A read that fails with nothing to show keeps the section
+with "Couldn't load what references this project." and Retry. A row is the
+References row: its icon and title (a deal's company or contact, named through
+its pipeline when the viewer can't open the record, as the pipeline's own
+cells do; a database row's first column, `Untitled row` when that holds no
+text) with the database or pipeline name after it. Clicking (Shift-click for a
+new split) opens it where it lives: a deal on its company's or contact's page,
+a generic pipeline's row on its pipeline (pipeline routes cannot target a row
+yet), any other row in its database at the row (through the database route's
+`rowId`, so in place and on phones too). The 200 counts only rows the
+viewer can open: each read takes up to 2,000 matches before checking access. The list reads `cache-and-network` as the project opens and again when a
+Projects cell is written here or projects revalidate (pushes, reconnects).
 
 Share (or Cmd+S) opens the same Share menu as tasks and documents: the
 `To: Email or group` field, optional message, access choice, and `Share`

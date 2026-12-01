@@ -90,9 +90,13 @@ pub struct UnifiedSearchRequest {
     /// The search query string. Must not be empty; one character is enough.
     /// It reads operators that choose what to search, each narrowing the
     /// search to the kinds it applies to: `type:` `doc`, `task`, `email`,
-    /// `channel`, `call`, `folder`, `agent` or `calendar`; `status:` a task's
-    /// (`not_started`, `in_progress`, `in_review`, `completed`, `canceled`)
-    /// or a call's (`missed`, `attended`, `unattended`); `priority:` (`low`,
+    /// `channel`, `call`, `folder`, `agent` or `calendar` (their plurals,
+    /// `documents` and `mail` too), or a file type narrowing to documents of
+    /// it (`pdf`, `md`, `docx`, `canvas`, `spreadsheet`, `code`, `image`,
+    /// `video`, `snippet`, `skill`, `other`); `status:` a task's
+    /// (`not_started`, `in_progress`, `in_review`, `completed`, `canceled`,
+    /// or the shown name, `"in progress"`, and `done`, `todo`, `open`) or a
+    /// call's (`missed`, `attended`, `unattended`); `priority:` (`low`,
     /// `medium`, `high`, `urgent`); `assignee:` and `author:` (who created a
     /// task) `me` or an address; `tag:` a tag name; `inbox:` an inbox
     /// address; `in:#` a channel name; and in a search that reaches
@@ -100,11 +104,15 @@ pub struct UnifiedSearchRequest {
     /// and the Mail label of the name) and `from:` `me` or an address: who
     /// sent it, the channel messages and call segments of that person and
     /// mail from them (`from:me` is mail from any of the caller's own
-    /// inboxes). `OR` between two of the same operator joins them
-    /// (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a OR
-    /// tag:b tag:c` finds items tagged c and either a or b); two `from:`
-    /// beside a `type:` naming calls are refused with a 400. A minus before a
-    /// word or quoted phrase (`-draft`, `-"team lunch"`) leaves out every
+    /// inboxes). `OR` (in any case) between two of the same operator joins
+    /// them (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a
+    /// OR tag:b tag:c` finds items tagged c and either a or b), except
+    /// `type:`, `status:` and `priority:`, whose repeated values are
+    /// alternatives. A value with a space is quoted (`tag:"team offsite"`).
+    /// Two `from:` beside a `type:` naming calls, and a file type beside a
+    /// `type:` of tasks, snippets or skills without `type:doc` (which keeps
+    /// every document), are refused with a 400. A minus before a word or
+    /// quoted phrase (`-draft`, `-"team lunch"`) leaves out every
     /// item that word would match as a search term, in each kind the search
     /// reaches (mail holding it in any part); a minus inside a word
     /// (`e-mail`) or doubled (`--force`) is part of the word. Only a search

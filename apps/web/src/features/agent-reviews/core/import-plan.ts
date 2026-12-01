@@ -847,13 +847,15 @@ export function sourceLabel(source: ImportDraft['source']): string {
     .with('notion', () => 'Notion')
     .with('linear', () => 'Linear')
     .with('jira', () => 'Jira')
+    .with('asana', () => 'Asana')
     .with('hubspot', () => 'HubSpot')
     .with('clickup', () => 'ClickUp')
     .exhaustive();
 }
 
-/** What a source's scan counts, singular and plural: Notion pages and
- * databases, tracker issues and projects, HubSpot records and pipelines. */
+/** What a source's scan counts, singular and plural, in the source's own
+ * words: Notion pages and databases, Linear and Jira issues, Asana tasks,
+ * tracker projects, HubSpot records and pipelines. */
 function scanUnits(source: ImportDraft['source']): {
   items: [string, string];
   groups: [string, string];
@@ -865,6 +867,10 @@ function scanUnits(source: ImportDraft['source']): {
     }))
     .with('linear', 'jira', 'clickup', () => ({
       items: ['issue', 'issues'] as [string, string],
+      groups: ['project', 'projects'] as [string, string],
+    }))
+    .with('asana', () => ({
+      items: ['task', 'tasks'] as [string, string],
       groups: ['project', 'projects'] as [string, string],
     }))
     .with('hubspot', () => ({

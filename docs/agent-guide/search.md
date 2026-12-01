@@ -27,7 +27,16 @@ The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
 `in:<name>`, `from:me` or an address) and Mail's (`subject:`, `is:unread`,
-`in:inbox`); `OR` between two of the same operator joins them. `from:` names
+`in:inbox`); `OR`, in any case, between two of the same operator joins them,
+and a repeated `type:`, `status:` or `priority:` joins as alternatives
+(`type:task type:doc`). `type:` also takes plurals and the Search view's
+names (`tasks`, `documents`, `mail`) and Drive's file types (`type:pdf`,
+`type:md`, `type:video`, `type:snippet`), which narrow to documents of that
+file type; one beside `type:task`, `snippet` or `skill` sends nothing
+(`typesConflict`). `status:` takes the shown names (`status:in progress`,
+`status:In Review`) and `done`, `todo`, `open`. A tag or channel name with
+spaces that the field's lookup knows reads whole unquoted (`tag:team
+offsite`, `SearchOperatorKnownNames`), drawn whole and sent quoted. `from:` names
 who sent it on every kind with a sender (channel messages, call segments, and
 mail from that address; `from:me` is mail from any of the person's own
 inboxes), and `in:<name>` without a `#` the channel called that and the Mail
@@ -48,7 +57,14 @@ Tab write the first row while an operator is still being typed (`assignee:pi`,
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
 Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
 last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
-closes them, and they come back when focus returns to the field. In the
+closes them, and they come back when focus returns to the field. In the Search
+view that ArrowDown lands on the first result, as Mail's field does (the list's
+go-to-first, `TOKENS.entity.jump.home`), and stays in the field when there is
+none (with suggestions open, they stay open). When Best Matches change as
+results arrive, focus goes back to the top row only while it is still on the row
+the list put it on and the keyboard isn't in the list (`createFirstRowFocus` in
+`soup-view/first-row-focus.ts`); a row the person arrowed to (the first one
+included) or pointed to keeps it. In the
 Command K **Search for** field the open rows take these keys before its
 results and its Escape, which closes the rows rather than the menu; in find in
 a channel the rows keep the arrows and the find bar steps matches only once
@@ -78,11 +94,28 @@ what each finds, and pressing it (or `All search operators`) opens the docs'
 button beside the X that opens the same list as a `Search tips` sheet. With words beside them the
 service reads the operators; operators alone (`assignee:me`) list through the
 view's feed with the filters they set, each tag group (`tag:a OR tag:b tag:c`)
-joined to the feed's query as its own any-of tag filter. The names the client
+joined to the feed's query as its own any-of tag filter. The feed leaves
+calendar events out of a query that names no event (`compileToAst`), so the
+calendar type's seed excludes the NIL id (`search-query.ts`): `type:calendar`
+alone, beside another `type:`, or as the filter row's Calendar type lists
+events in the Search view and phone Search. A tag, alone or beside them,
+leaves them out, because the calendar leg checks a tag by reading every
+item's properties, and the Search preset shuts them while calendar search is
+off. The universal input's search draft still lists none. The names the client
 resolves itself (channels from Quick Access, tags, inboxes) narrow only the
 feed; the service's results keep every kind the operators reach
 (`searchResultIndexes`), so a channel search lists them while the channel list
-is still loading. A sender or an
+is still loading. While a kind of name is still loading (the lookup's
+`pending`), an operator alone whose name reaches none of them waits
+(`namesPending`): the feed isn't asked and the view shows loading rather than
+No results, on desktop, phone and embedded search, and an `in:` name alone
+waits to know whether it names a channel. Channels load slowest on a new
+device, where the cache sync can take a minute or more: a channel name the
+list doesn't have yet reads every joined channel's name from the server
+(`walkCurrentJoinedChannels` in `queries/channel/joined-names.ts`, span
+`search.channel_names.read`), once per account and login
+(`channelKeys.joinedNames`, which login resets) and per stretch of loading,
+and once that answers a name it lacks is missing. A sender or an
 `in:` name alone goes to the service, which searches the mail it reaches
 (`from:me`, `in:travel`); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label

@@ -6,7 +6,6 @@ import {
 } from '@graphql-cache/exchange/optimistic';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
-import { invalidateSoupEntity } from '@queries/soup/cache';
 import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import {
   type UpdateEntityPropertyOptionsInput,
@@ -56,8 +55,5 @@ export async function saveCreatedEntityTags(input: CreatedEntityTagsInput) {
     if (result.error && !committedWithMissingRows(result)) throw result.error;
     if (!result.data?.updateSoupEntityPropertyOptions)
       throw new Error('The tag update returned no result');
-
-    // The legacy REST list cache is independent of the normalized GraphQL row.
-    invalidateSoupEntity(input.entityId);
   });
 }

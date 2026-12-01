@@ -116,8 +116,8 @@ result is bound to that login and host and cannot override an owner observation.
 It never commits policy: the normal proof starts after reading the owner's
 generation and commits under that generation check. This first launch uses two
 permission reads; returning launches normally use one. Native uses neither early
-UI path because CRM email-list REST pages can restore independently from IndexedDB
-before the owner finishes interrupted cleanup. Its ready allowed local owner
+UI path because CRM email lists can restore independently from native Soup
+persistence before the owner finishes interrupted cleanup. Its ready allowed local owner
 opens CRM without waiting for network proof. None of these UI paths changes
 storage admission or server authorization.
 

@@ -2,13 +2,20 @@ import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
-  bothTargetAsts,
-  compileToAst,
+  buildDocumentTypeQuery,
+  type DocumentTypeFilterId,
+} from '../filters/configs/document-type-query';
+import {
+  bothGraphqlFilterTrees,
+  compileGraphqlFilterTrees,
   defineQueryFilters,
+  type GraphqlFilterTrees,
+  NIL_UUID,
   type Query,
   type QueryState,
   queryStateFrom,
 } from '../filters/filter-store';
+import { normalizeDocumentWhere } from '../filters/filter-store/compile';
 import {
   DEFAULT_SECTIONS,
   type SearchFiltersState,
@@ -18,7 +25,9 @@ import {
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   type SearchOperatorCallStatus,
+  type SearchOperatorFileType,
   type SearchOperatorGroup,
+  type SearchOperatorKnownNames,
   type SearchOperatorName,
   type SearchOperatorPriority,
   type SearchOperators,
@@ -26,9 +35,11 @@ import {
   type SearchOperatorTaskStatus,
   type SearchQueryParts,
   searchOperatorIndexes,
+  searchOperatorTypesConflict,
 } from './search-operators';
 import {
   compileSearchQuery,
+  SEARCH_INDEX_SEEDS,
   searchIndexesFilters,
   TAG_SEARCH_TYPES,
 } from './search-query';
@@ -74,7 +85,15 @@ export type SearchOperatorLookup = {
   inboxes: (address: string) => string[];
   /** The channels the caller is in whose whole name is this, ignoring case. */
   channels: (name: string) => string[];
+  /**
+   * Whether the names of a kind are still loading, so a name reaching none
+   * of them may yet reach one. Undefined: every kind has loaded.
+   */
+  pending?: (kind: SearchOperatorNameKind) => boolean;
 };
+
+/** The kinds of name a lookup resolves. */
+export type SearchOperatorNameKind = 'tag' | 'inbox' | 'channel';
 
 /** A lookup no name reaches, for operators that carry their own ids. */
 export const NO_SEARCH_OPERATOR_NAMES: SearchOperatorLookup = {
@@ -83,6 +102,16 @@ export const NO_SEARCH_OPERATOR_NAMES: SearchOperatorLookup = {
   inboxes: () => [],
   channels: () => [],
 };
+
+/** The tag and channel names `lookup` reaches, read whole across words. */
+export function searchOperatorKnownNames(
+  lookup: SearchOperatorLookup
+): SearchOperatorKnownNames {
+  return (operator, name) =>
+    operator === 'tag'
+      ? lookup.tags(name).length > 0
+      : lookup.channels(name).length > 0;
+}
 
 export type SearchOperatorFilters = {
   state: SearchFiltersState;
@@ -95,6 +124,16 @@ export type SearchOperatorFilters = {
   /** The operators ask for something no item the client lists can be. */
   matchesNothing: boolean;
   /**
+   * A `type:` operator (or the search's scope) chose the types, not the
+   * other operators alone.
+   */
+  typeChosen: boolean;
+  /**
+   * A name reaches nothing while its kind is still loading: the view waits
+   * for the names rather than listing, or saying it found nothing.
+   */
+  namesPending: boolean;
+  /**
    * An `in:` name without a `#` names a Mail label too, which the view's
    * feed can't check: listed through it, the operators leave mail out, and
    * the search service's results keep the mail it matched.
@@ -102,12 +141,46 @@ export type SearchOperatorFilters = {
   labelsMail: boolean;
   /**
    * Tag groups beyond the one `state.tags` holds, each matched by any of its
-   * tags, which every item must also meet (`searchOperatorTagAst`).
+   * tags, which every item must also meet (`searchOperatorTagFilterTrees`).
    */
   moreTagGroups: SearchFiltersState['tags'][];
+  /**
+   * Drive's file type filters for the file types `type:` names, any of
+   * which a document listed must meet; none when `doc` keeps them all.
+   */
+  documentTypes: DocumentTypeFilterId[];
 };
 
-type TargetAstMap = ReturnType<typeof compileToAst>;
+/** Drive's file type filter for each file type `type:` names. */
+const DOCUMENT_TYPE_IDS: Record<SearchOperatorFileType, DocumentTypeFilterId> =
+  {
+    markdown: 'doc-markdown',
+    canvas: 'doc-canvas',
+    spreadsheet: 'doc-spreadsheet',
+    code: 'file-code',
+    image: 'file-image',
+    pdf: 'file-pdf',
+    docx: 'file-docx',
+    video: 'file-video',
+    snippet: 'doc-snippet',
+    skill: 'doc-skill',
+    other: 'file-other',
+  };
+
+/** Drive's file type filters for the file types a `type:` names. */
+function documentTypes(groups: SearchOperatorGroup[]): DocumentTypeFilterId[] {
+  return groups.flatMap((group) => {
+    if (
+      group.values.some(
+        (value) => value.kind === 'type' && value.type === 'doc'
+      )
+    )
+      return [];
+    return group.values.flatMap((value) =>
+      value.kind === 'file-type' ? [DOCUMENT_TYPE_IDS[value.fileType]] : []
+    );
+  });
+}
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
@@ -167,6 +240,27 @@ export function searchResultIndexes(
 }
 
 /**
+ * The filters an item the client matches by name meets, any one of them:
+ * the types `indexes` keeps, with documents kept to the file types `type:`
+ * names, which the service and the feed's query apply themselves.
+ */
+export function searchNameMatchIndexes(
+  read: SearchOperators,
+  indexes: readonly SearchIndexId[] | undefined
+): (SearchIndexId | DocumentTypeFilterId)[] | undefined {
+  const fileTypes = documentTypes(
+    read.groups.filter((group) => group.name === 'type')
+  );
+  if (fileTypes.length === 0) return indexes && [...indexes];
+  return [
+    ...(indexes ?? searchOperatorIndexes(read)).filter(
+      (index) => index !== 'document-or-file'
+    ),
+    ...fileTypes,
+  ];
+}
+
+/**
  * The filters `read` sets. Values joined by `OR` widen a filter; repeated
  * operators must all hold, so their values intersect, and a name that
  * reaches nothing, as for the search service, matches nothing.
@@ -176,8 +270,22 @@ export function searchOperatorFilters(
   lookup: SearchOperatorLookup
 ): SearchOperatorFilters {
   let matchesNothing = false;
+  let namesPending = false;
   const groupsOf = (name: SearchOperatorName) =>
     read.groups.filter((group) => group.name === name);
+  // A group with a name reaching nothing while its kind loads waits for it,
+  // though its other alternatives already reach something.
+  const waits = (
+    group: SearchOperatorGroup,
+    kind: SearchOperatorNameKind,
+    resolve: (name: string) => readonly unknown[]
+  ) => {
+    const pending =
+      lookup.pending?.(kind) === true &&
+      names(group).some((name) => resolve(name).length === 0);
+    if (pending) namesPending = true;
+    return pending;
+  };
   const narrowed = (groups: string[][]) => {
     const values = shared(groups) ?? [];
     if (groups.length > 0 && values.length === 0) matchesNothing = true;
@@ -219,23 +327,38 @@ export function searchOperatorFilters(
   const from = narrowed(
     groupsOf('from').map((group) => userIds(group, lookup.userId))
   );
-  const inGroups = groupsOf('in').map((group) =>
-    unique([...names(group).flatMap(lookup.channels), ...boundChannels(group)])
+  const inGroups = groupsOf('in').flatMap((group) =>
+    waits(group, 'channel', lookup.channels)
+      ? []
+      : [
+          unique([
+            ...names(group).flatMap(lookup.channels),
+            ...boundChannels(group),
+          ]),
+        ]
   );
   const channels = shared(inGroups) ?? [];
   // `in:` reaching no channel leaves channels and calls out, as on the
   // service, and nothing else: a name without a `#` still names a Mail label.
   const namesNoChannel = inGroups.length > 0 && channels.length === 0;
   const inboxes = narrowed(
-    groupsOf('inbox').map((group) =>
-      unique([...names(group).flatMap(lookup.inboxes), ...boundInboxes(group)])
+    groupsOf('inbox').flatMap((group) =>
+      waits(group, 'inbox', lookup.inboxes)
+        ? []
+        : [
+            unique([
+              ...names(group).flatMap(lookup.inboxes),
+              ...boundInboxes(group),
+            ]),
+          ]
     )
   );
 
-  const tagGroups = groupsOf('tag').map((group) => [
-    ...names(group).flatMap(lookup.tags),
-    ...boundTags(group),
-  ]);
+  const tagGroups = groupsOf('tag').flatMap((group) =>
+    waits(group, 'tag', lookup.tags)
+      ? []
+      : [[...names(group).flatMap(lookup.tags), ...boundTags(group)]]
+  );
   if (tagGroups.some((group) => group.length === 0)) matchesNothing = true;
   // The view's tag filter is one list, any of it or all of it. Groups of
   // alternatives that must each hold (`tag:a OR tag:b tag:c`) put the first
@@ -252,6 +375,9 @@ export function searchOperatorFilters(
     (index) => !namesNoChannel || (index !== 'channels' && index !== 'calls')
   );
   if (indexes.length === 0) matchesNothing = true;
+  // A file type and a task, snippet or skill can't be alternatives in one
+  // document filter, so nothing lists them.
+  if (searchOperatorTypesConflict(read)) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
   const state: SearchFiltersState = {
@@ -271,15 +397,20 @@ export function searchOperatorFilters(
     state,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
+    typeChosen: read.types !== undefined,
+    // What already matches nothing needs no names to say so.
+    namesPending: namesPending && !matchesNothing,
     labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
+    documentTypes: documentTypes(groupsOf('type')),
   };
 }
 
 /**
  * The text a query sends the search service: none when an `in:` name alone
  * is a channel the caller is in, which lists through the view's feed as
- * `in:#` alone does; its mail label waits for a word.
+ * `in:#` alone does (its mail label waits for a word), or while the caller's
+ * channels load, until it is known which the name is.
  */
 export function searchServiceText(
   parts: SearchQueryParts,
@@ -288,7 +419,9 @@ export function searchServiceText(
   const namesChannel = parts.channelNamesAlone.some(
     (name) => lookup.channels(name).length > 0
   );
-  return namesChannel ? '' : parts.serviceText;
+  const waits =
+    parts.channelNamesAlone.length > 0 && lookup.pending?.('channel') === true;
+  return namesChannel || waits ? '' : parts.serviceText;
 }
 
 /** `tags` as the view's tag filters, each option once. */
@@ -302,21 +435,21 @@ function tagFilters(tags: SearchOperatorTag[]): SearchFiltersState['tags'] {
 }
 
 /**
- * The tag groups `searchOperatorQuery` can't hold, compiled to join the
- * query it compiles (`bothTargetAsts`): each group matched by any of its
- * tags, every group required. Empty when there are none.
+ * The tag groups `searchOperatorQuery` can't hold, as GraphQL filter trees to
+ * join the query it compiles with `bothGraphqlFilterTrees`: each group matched
+ * by any of its tags, every group required. Empty when there are none.
  */
-export function searchOperatorTagAst({
+export function searchOperatorTagFilterTrees({
   matchesNothing,
   moreTagGroups,
-}: SearchOperatorFilters): TargetAstMap {
+}: SearchOperatorFilters): GraphqlFilterTrees {
   if (matchesNothing) return {};
-  let joined: TargetAstMap = {};
+  let joined: GraphqlFilterTrees = {};
   for (const tags of moreTagGroups) {
-    const { propf } = compileToAst(
+    const { propf } = compileGraphqlFilterTrees(
       queryStateFrom({ include: { tagFilters: tags } })
     );
-    if (propf) joined = bothTargetAsts(joined, { propf });
+    if (propf) joined = bothGraphqlFilterTrees(joined, { propf });
   }
   return joined;
 }
@@ -331,30 +464,43 @@ export function searchOperatorQuery({
   state,
   indexes: searched,
   matchesNothing,
+  typeChosen,
+  namesPending,
   labelsMail,
+  documentTypes,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
   const indexes = labelsMail
     ? searched?.filter((index) => index !== 'email')
     : searched;
-  // Nothing can match, so the feed is asked for nothing rather than paged
-  // through for rows that would all be dropped.
-  if (matchesNothing || indexes?.length === 0) return defineQueryFilters({});
+  // Nothing can match, or the names aren't known yet, so the feed is asked
+  // for nothing rather than paged through for rows that would be dropped.
+  if (matchesNothing || namesPending || indexes?.length === 0)
+    return defineQueryFilters({});
   const query = compileSearchQuery(state);
   // One type's compile keeps the feed to it. Several (`in:#` reads channels
   // and calls) are kept to their targets together, or the feed pages through
   // every other kind for rows the view then drops.
+  const several = indexes && (indexes.length > 1 || state.type === 'all');
   const include = {
-    ...(indexes && (indexes.length > 1 || state.type === 'all')
-      ? searchIndexesFilters(indexes)
-      : {}),
+    ...(several ? searchIndexesFilters(indexes) : {}),
     ...query.include,
   };
+  // Calendar events list beside other types only when `type:` names them
+  // (all of them leaves no indexes): a tag alone keeps them out of the feed.
+  const typesCalendar =
+    typeChosen && (indexes === undefined || indexes.includes('calendar'));
+  const exclude = typesCalendar
+    ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
+    : query.exclude;
   // A tag narrows every kind that carries tags, as on the service, while a
   // type's own compile keeps tags to the types whose facets offer them.
   if (state.tags.length) {
     include.tagFilters = state.tags;
     if (state.tagMode === 'all') include.tagFilterMode = 'all';
+    // The feed's calendar leg checks a tag by reading every item's
+    // properties, so a tag keeps calendar events out of the feed.
+    include.calendarEventId = [NIL_UUID];
   }
   if (state.email.inboxIds?.length) include.emailLinkId = state.email.inboxIds;
   if (state.channels.in.length) include.channelId = state.channels.in;
@@ -382,7 +528,21 @@ export function searchOperatorQuery({
     })),
   ];
   if (properties.length) include.properties = properties;
-  return { include, exclude: query.exclude };
+  const fileTypes =
+    documentTypes.length > 0
+      ? buildDocumentTypeQuery(documentTypes)?.documentWhere
+      : undefined;
+  // Tasks list from the documents' target, so beside a snippet or a skill
+  // they need their own clause or the file type's filter drops them.
+  const documentWhere: Query['documentWhere'] =
+    fileTypes && indexes?.includes('task')
+      ? { op: 'or', clauses: [fileTypes, { include: { subType: ['task'] } }] }
+      : fileTypes;
+  return {
+    include,
+    exclude,
+    ...(documentWhere ? { documentWhere } : {}),
+  };
 }
 
 /**
@@ -403,10 +563,16 @@ export function withSearchOperatorQuery(
         : values
     ) as never;
   }
+  // Every document expression holds, the view's and the operators' file types.
+  const documentWhere = [
+    ...(state.documentWhere ?? []),
+    ...(normalizeDocumentWhere(operators.documentWhere) ?? []),
+  ];
   return {
     ...state,
     include: { ...state.include, ...operators.include },
     exclude,
+    documentWhere: documentWhere.length > 0 ? documentWhere : undefined,
   };
 }
 
@@ -551,8 +717,11 @@ export function searchFiltersOperatorText(
             state.task.priority.map((id) => PRIORITY_NAMES.get(id))
           ),
           ...anyOf('assignee', state.task.assignees.map(person)),
-          ...anyOf('author', state.task.createdBy.map(person)),
         ]
+      : []),
+    // `author:` is a task's creator or a document's owner.
+    ...(tasks || state.type === 'document-or-file'
+      ? anyOf('author', state.task.createdBy.map(person))
       : []),
     ...(state.type === 'calls' && state.calls.status
       ? [`status:${CALL_STATUS_NAMES.get(state.calls.status)}`]

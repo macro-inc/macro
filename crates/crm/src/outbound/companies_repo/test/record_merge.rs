@@ -2,6 +2,7 @@
 //! rows a merge moves: properties, pipelines, discussions, favorites, lists,
 //! activity and teammates' sharing rules.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use databases::domain::models::Viewer;
@@ -16,9 +17,14 @@ use entity_access::{
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker::NoopMacroEventBroker;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+use model_entity::EntityType;
+use model_notifications::{CrmDiscussionMetadata, CrmDiscussionReason};
+use notification::domain::models::{SendNotificationRequestBuilder, TaggedContent};
+use notification::outbound::repository::NotificationDbOps;
 use properties::PropertiesPgRepo;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
 
 use super::helpers::*;
@@ -2291,4 +2297,243 @@ async fn stopping_sharing_removes_a_contact_rule_without_pointing_it_at_the_surv
             domain: "partner.example.net".into()
         }]
     );
+}
+
+impl World {
+    /// A mention of the owner in a record's Discussion, as ingress files it:
+    /// under the record, on the notification and the owner's copy.
+    async fn mention(&self, entity_type: &str, record: Uuid) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO notification (id, notification_event_type, event_item_id, event_item_type, service_sender)
+             VALUES ($1, 'crm_discussion', $2, $3, 'test')",
+        )
+        .bind(id)
+        .bind(record.to_string())
+        .bind(entity_type)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO user_notification (user_id, notification_id, event_item_type, event_item_id, notification_event_type)
+             VALUES ($1, $2, $3, $4, 'crm_discussion')",
+        )
+        .bind(OWNER)
+        .bind(id)
+        .bind(entity_type)
+        .bind(record.to_string())
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
+    }
+
+    /// The record a notification is filed under, its owner's copy, and what
+    /// merges logged each was filed under before, by table.
+    async fn filed(&self, notification: Uuid) -> (String, String, Vec<(String, Value)>) {
+        let entity: String =
+            sqlx::query_scalar("SELECT event_item_id FROM notification WHERE id = $1")
+                .bind(notification)
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        let copy: String = sqlx::query_scalar(
+            "SELECT event_item_id FROM user_notification WHERE notification_id = $1",
+        )
+        .bind(notification)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        let logged: Vec<(String, Value)> = sqlx::query_as(
+            "SELECT table_name, previous FROM crm_merge_changes
+             WHERE owner = 'notifications'
+             AND (row_key->>'id' = $1 OR row_key->>'notification_id' = $1)
+             ORDER BY merge_id, seq",
+        )
+        .bind(notification.to_string())
+        .fetch_all(&self.pool)
+        .await
+        .unwrap();
+        (entity, copy, logged)
+    }
+
+    /// Delivers a Discussion mention of `record` through `pool` as notification
+    /// ingress does, and returns its id and the record its delivered rows name.
+    async fn deliver(
+        &self,
+        pool: &PgPool,
+        entity_type: EntityType,
+        record: Uuid,
+    ) -> Result<(Uuid, Vec<String>), rootcause::Report> {
+        let id = Uuid::now_v7();
+        let message = Uuid::now_v7();
+        let request = SendNotificationRequestBuilder {
+            notification_entity: entity_type.with_entity_string(record.to_string()),
+            secondary_notification_entity: None,
+            notification: TaggedContent::new(CrmDiscussionMetadata {
+                record_name: "Record".to_string(),
+                reason: CrmDiscussionReason::Mention,
+                message_id: message,
+                thread_id: message,
+                text: "A mention".to_string(),
+                sender_display_name: None,
+                sender_profile_picture_url: None,
+            }),
+            sender_id: None,
+            recipient_ids: HashSet::from([MacroUserIdStr::parse_from_str(OWNER)
+                .unwrap()
+                .into_owned()]),
+        };
+        let rows = pool
+            .create_notification(request, id, "test", None)
+            .await?
+            .unwrap_or_default();
+        Ok((
+            id,
+            rows.into_iter()
+                .map(|row| row.entity.entity_id.into_owned())
+                .collect(),
+        ))
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_merged_companys_notifications_are_filed_under_the_one_that_stays(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let on_merged = world.mention("crm_company", merged).await;
+    let on_stays = world.mention("crm_company", stays).await;
+
+    world
+        .merge(&targets(stays, &[merged]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+
+    let before = json!({ "event_item_id": merged.to_string() });
+    assert_eq!(
+        world.filed(on_merged).await,
+        (
+            stays.to_string(),
+            stays.to_string(),
+            vec![
+                ("user_notification".to_string(), before.clone()),
+                ("notification".to_string(), before),
+            ]
+        )
+    );
+    assert_eq!(
+        world.filed(on_stays).await,
+        (stays.to_string(), stays.to_string(), vec![])
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_merged_contacts_notifications_follow_it_to_the_last_one_it_went_into(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let first = world
+        .contact(None, Some("Pat"), &["a@home.example.com"], 1)
+        .await;
+    let second = world
+        .contact(None, Some("Pat"), &["b@home.example.com"], 1)
+        .await;
+    let last = world
+        .contact(None, Some("Pat"), &["c@home.example.com"], 1)
+        .await;
+    let on_first = world.mention("crm_contact", first).await;
+
+    world
+        .merge(&contact_targets(second, &[first]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+    world
+        .merge(&contact_targets(last, &[second]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+
+    let from_first = json!({ "event_item_id": first.to_string() });
+    let from_second = json!({ "event_item_id": second.to_string() });
+    assert_eq!(
+        world.filed(on_first).await,
+        (
+            last.to_string(),
+            last.to_string(),
+            vec![
+                ("user_notification".to_string(), from_first.clone()),
+                ("notification".to_string(), from_first),
+                ("user_notification".to_string(), from_second.clone()),
+                ("notification".to_string(), from_second),
+            ]
+        )
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mention_delivered_after_its_record_merged_is_filed_under_the_one_that_stays(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let kept = world
+        .contact(None, Some("Pat"), &["a@home.example.com"], 1)
+        .await;
+    let gone = world
+        .contact(None, Some("Pat"), &["b@home.example.com"], 1)
+        .await;
+    world
+        .merge(&targets(stays, &[merged]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+    world
+        .merge(&contact_targets(kept, &[gone]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+
+    for (entity_type, retired, survivor) in [
+        (EntityType::CrmCompany, merged, stays),
+        (EntityType::CrmContact, gone, kept),
+    ] {
+        let (id, delivered) = world.deliver(&pool, entity_type, retired).await.unwrap();
+        assert_eq!(delivered, vec![survivor.to_string()]);
+        assert_eq!(
+            world.filed(id).await,
+            (survivor.to_string(), survivor.to_string(), vec![])
+        );
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mention_delivered_while_a_merge_holds_its_record_waits_for_the_merge(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let record = world.company("Merged", true, &["merged.example.com"]).await;
+    let mut merge = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM crm_companies WHERE id = $1 FOR UPDATE")
+        .bind(record)
+        .execute(&mut *merge)
+        .await
+        .unwrap();
+    let impatient = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            pool.connect_options()
+                .as_ref()
+                .clone()
+                .options([("lock_timeout", "200ms")]),
+        )
+        .await
+        .unwrap();
+
+    let waited = world
+        .deliver(&impatient, EntityType::CrmCompany, record)
+        .await
+        .unwrap_err();
+    assert!(format!("{waited:?}").contains("lock timeout"), "{waited:?}");
+
+    merge.rollback().await.unwrap();
+    let (_, delivered) = world
+        .deliver(&impatient, EntityType::CrmCompany, record)
+        .await
+        .unwrap();
+    assert_eq!(delivered, vec![record.to_string()]);
 }
