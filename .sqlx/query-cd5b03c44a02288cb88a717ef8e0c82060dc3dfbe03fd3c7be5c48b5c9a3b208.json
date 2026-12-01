@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT external_id, row_id, fingerprint, refused_at, source_revision,\n                seen_generation\n            FROM database_sync_rows\n            WHERE sync_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "external_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "row_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "fingerprint",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "refused_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "source_revision",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "seen_generation",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "cd5b03c44a02288cb88a717ef8e0c82060dc3dfbe03fd3c7be5c48b5c9a3b208"
+}

@@ -27,6 +27,10 @@ pub struct RowMapping {
     /// Such rows are retried after the others, least recently refused
     /// first, so they never hold the others back and none waits forever.
     pub refused_at: Option<DateTime<Utc>>,
+    /// The source's revision of the row as last written.
+    pub revision: Option<DateTime<Utc>>,
+    /// The last scan that read the row.
+    pub seen_generation: i64,
 }
 
 /// A row as the source holds it now: every synced column's cell, cleared
@@ -37,6 +41,8 @@ pub struct SourceRow {
     pub external_id: String,
     /// Its cells, in column order.
     pub cells: Vec<CellWrite>,
+    /// The source's revision of it (its edit time), when it has one.
+    pub revision: Option<DateTime<Utc>>,
 }
 
 /// A source row to add to the table.
@@ -50,6 +56,8 @@ pub struct RowInsert {
     pub cells: Vec<CellWrite>,
     /// Their fingerprint.
     pub fingerprint: Fingerprint,
+    /// The source's revision of it.
+    pub revision: Option<DateTime<Utc>>,
 }
 
 /// A table row whose source row changed.
@@ -63,6 +71,8 @@ pub struct RowUpdate {
     pub cells: Vec<CellWrite>,
     /// Their fingerprint.
     pub fingerprint: Fingerprint,
+    /// The source's revision of it.
+    pub revision: Option<DateTime<Utc>>,
 }
 
 /// A row the table refused before, tried again.
@@ -108,27 +118,26 @@ pub fn fingerprint(cells: &[CellWrite]) -> Fingerprint {
 }
 
 /// Plan a run. `present` holds which mapped rows the table still has.
-/// Rows mirror the source: a row someone deleted in Macro comes back. Only a
-/// `complete` read removes rows, so a cut-off read never deletes.
+/// Rows mirror the source: a row someone deleted in Macro comes back. A row
+/// the source lists twice counts once, at its newest revision, and a row
+/// older than the one last written is left alone. Rows are deleted only by
+/// the run that ends a clean scan, `ending_scan`: those neither this run nor
+/// an earlier part of that scan read.
 pub fn plan(
     mappings: &[RowMapping],
     present: &HashSet<RowId>,
     rows: Vec<SourceRow>,
-    complete: bool,
+    ending_scan: Option<i64>,
 ) -> SyncPlan {
     let by_external_id: HashMap<&str, &RowMapping> = mappings
         .iter()
         .map(|mapping| (mapping.external_id.as_str(), mapping))
         .collect();
-    let mut seen: HashSet<String> = HashSet::new();
+    let seen: HashSet<String> = rows.iter().map(|row| row.external_id.clone()).collect();
     let mut planned = SyncPlan::default();
     let mut retries: Vec<(DateTime<Utc>, RowRetry)> = Vec::new();
 
-    for row in rows {
-        if !seen.insert(row.external_id.clone()) {
-            continue;
-        }
-
+    for row in newest(rows) {
         let row_fingerprint = fingerprint(&row.cells);
         let Some(mapping) = by_external_id.get(row.external_id.as_str()) else {
             planned.inserts.push(RowInsert {
@@ -136,9 +145,13 @@ pub fn plan(
                 row_id: None,
                 cells: row.cells,
                 fingerprint: row_fingerprint,
+                revision: row.revision,
             });
             continue;
         };
+        if older(row.revision, mapping.revision) {
+            continue;
+        }
 
         let write = if present.contains(&mapping.row_id) {
             if mapping.fingerprint == Some(row_fingerprint) {
@@ -149,6 +162,7 @@ pub fn plan(
                 row_id: mapping.row_id,
                 cells: row.cells,
                 fingerprint: row_fingerprint,
+                revision: row.revision,
             })
         } else {
             // An unfinished insert retries under the id it reserved; a row
@@ -158,6 +172,7 @@ pub fn plan(
                 row_id: mapping.fingerprint.is_none().then_some(mapping.row_id),
                 cells: row.cells,
                 fingerprint: row_fingerprint,
+                revision: row.revision,
             })
         };
         match (mapping.refused_at, write) {
@@ -175,10 +190,12 @@ pub fn plan(
     });
     planned.retries = retries.into_iter().map(|(_, retry)| retry).collect();
 
-    if complete {
+    if let Some(generation) = ending_scan {
         planned.deletes = mappings
             .iter()
-            .filter(|mapping| !seen.contains(&mapping.external_id))
+            .filter(|mapping| {
+                !seen.contains(&mapping.external_id) && mapping.seen_generation != generation
+            })
             .map(|mapping| RowDelete {
                 external_id: mapping.external_id.clone(),
                 row_id: present.contains(&mapping.row_id).then_some(mapping.row_id),
@@ -187,6 +204,31 @@ pub fn plan(
     }
 
     planned
+}
+
+/// Whether a read at `revision` is older than the one last written.
+fn older(revision: Option<DateTime<Utc>>, written: Option<DateTime<Utc>>) -> bool {
+    matches!((revision, written), (Some(read), Some(written)) if read < written)
+}
+
+/// Each source row once, at its newest revision, in the order first listed.
+fn newest(rows: Vec<SourceRow>) -> Vec<SourceRow> {
+    let mut kept: Vec<SourceRow> = Vec::with_capacity(rows.len());
+    let mut index: HashMap<String, usize> = HashMap::new();
+    for row in rows {
+        match index.get(&row.external_id) {
+            Some(&at) => {
+                if older(kept[at].revision, row.revision) {
+                    kept[at] = row;
+                }
+            }
+            None => {
+                index.insert(row.external_id.clone(), kept.len());
+                kept.push(row);
+            }
+        }
+    }
+    kept
 }
 
 fn retry_external_id(retry: &RowRetry) -> &str {

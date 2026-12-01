@@ -6,8 +6,8 @@ use std::time::Duration;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::model::{
-    NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, RowsPage, SearchHit,
-    SearchObject,
+    NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, ReferenceKind,
+    RowsPage, SearchHit, SearchObject,
 };
 
 use super::views::{NotionView, ViewScope};
@@ -228,6 +228,35 @@ pub trait NotionApi: Send + Sync + 'static {
         id: &NotionId,
         cursor: Option<String>,
     ) -> impl Future<Output = Result<RowsPage, NotionError>> + Send;
+
+    /// One page of a data source's rows like [`Self::query_data_source`],
+    /// but without reading the people or related pages Notion cut off at
+    /// its inline limit: the page lists those in `cut`, and the caller reads
+    /// them one request at a time with [`Self::page_references`], so it can
+    /// stop between any two requests. A client that reads everything inline
+    /// leaves `cut` empty.
+    fn query_rows(
+        &self,
+        id: &NotionId,
+        cursor: Option<String>,
+    ) -> impl Future<Output = Result<RowsPage, NotionError>> + Send {
+        self.query_data_source(id, cursor)
+    }
+
+    /// One page of the people or related pages a row's property holds.
+    /// Only rows a [`Self::query_rows`] page lists in `cut` need it.
+    fn page_references(
+        &self,
+        page: &NotionId,
+        property_id: &str,
+        kind: ReferenceKind,
+        cursor: Option<String>,
+    ) -> impl Future<Output = Result<Paged<NotionId>, NotionError>> + Send {
+        let _ = (page, property_id, kind, cursor);
+        std::future::ready(Err(NotionError::Decode(
+            "page_property: this client reads every reference inline".to_owned(),
+        )))
+    }
 
     /// One page of workspace members.
     fn users(

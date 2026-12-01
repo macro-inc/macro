@@ -35,7 +35,7 @@ minutes and Notion every 30.
 
 ## Boundaries
 
-- Depends on: `databases` (`DatabasesService`, `DatabaseRowReads`,
+- Depends on: `databases` (`DatabasesService`, `DatabasesProjectService`, `DatabaseRowReads`,
   `CreatorAccess`), `import_notion` (`NotionConnections`, `macro_cells`),
   `call` (`CallImportService`), `granola_sync` (`Accounts`), `teams`.
 - Used by: `services/agent_harness_service` (`cognition/server.rs` wiring and
@@ -49,7 +49,7 @@ minutes and Notion every 30.
 ## Gotchas
 
 - Rows mirror the source: a row deleted in Macro comes back next run. Only a
-  complete source read deletes rows (`DrainedRows.complete`).
+  complete, clean scan deletes rows (see below).
 - A column someone deletes or retypes, or whose Notion property changes type,
   is detached for good: its cells stay and the field is never added back.
 - Ids are derived (UUIDv5) from the sync id, so a retried create or a run cut
@@ -60,16 +60,27 @@ minutes and Notion every 30.
   `RETRIES_PER_RUN` per run, least recently refused first; a batch stops
   after `REFUSALS_PER_BATCH` refusals and leaves its untried rows for the next
   run. The run then finishes `Partial { skipped_rows, read_complete }`.
-- A Notion read stops after `READ_BUDGET` and stores `read_cursor`; the next
-  run resumes there. Only a read that started at the first row, reached the
-  last and read every row it was given is complete, so only it deletes rows.
-- Every row write and table op checks the run's lease (`holds_lease`, and the
-  repository's `FOR SHARE` lock), so a deleted or taken-over sync stops its
-  run at the next write.
-- `POST /databases/syncs` claims its sync id in `database_sync_creates`
-  before making the database, so a retry or a parallel attempt reuses that
-  database; a loser removes only the database it made.
-- An unreadable Notion user directory (403) leaves people cells as they are.
+- A Notion read checks `READ_BUDGET` before every request (query page or
+  one row's cut-off references), and a stop stores `read_cursor` as the page
+  cursor plus the rows of that page already read; a failed run keeps it. A
+  scan can span runs: rows are stamped with `scan_generation`
+  (`database_sync_rows.seen_generation`), and only the run ending a clean scan
+  deletes, the rows no part of it read. A cursor Notion refuses starts a new
+  scan.
+- Table writes run inside `while_holding`: a transaction holding the sync
+  row `FOR KEY SHARE` (lease id and expiry) until the write commits (at most
+  90 s), so a delete waits and a takeover skips, while marking the sync due
+  does not wait. It uses two pooled connections per write. Row-ledger writes
+  and `finish` check the lease the same way.
+- `POST /databases/syncs` claims its sync id in `database_sync_creates`,
+  then makes the database under an id derived from the sync id
+  (`create_database_with_id`), so retries, parallel attempts and the worker
+  (which finishes creates whose request stopped) converge on one database;
+  nothing is deleted.
+- People Notion's directory does not place (guests, no email, or a 403) leave
+  their cells as they are, per row; the directory is read only when a column
+  names people. `source_revision` keeps an older read from overwriting a
+  newer row.
 - A run is cut off at half its lease (`RUN_BUDGET`, the worker's backstop
   at two thirds), so no second worker takes the sync while it still writes.
   Never extend a run past `LEASE`. A run links its span to the request that

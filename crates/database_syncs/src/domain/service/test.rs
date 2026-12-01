@@ -1,4 +1,6 @@
+mod creates;
 mod fakes;
+mod notion_reads;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -410,6 +412,8 @@ async fn an_unfinished_insert_is_resumed_under_its_reserved_ids_without_duplicat
                 row_id: kickoff_row,
                 fingerprint: None,
                 refused_at: None,
+                revision: None,
+                seen_generation: 0,
             },
         ),
         (
@@ -419,6 +423,8 @@ async fn an_unfinished_insert_is_resumed_under_its_reserved_ids_without_duplicat
                 row_id: review_row,
                 fingerprint: None,
                 refused_at: None,
+                revision: None,
+                seen_generation: 0,
             },
         ),
     ]);
@@ -749,6 +755,37 @@ async fn a_run_that_lost_its_lease_writes_nothing_more() {
     );
 }
 
+#[tokio::test]
+async fn a_takeover_tried_during_a_write_lands_after_it_and_the_run_writes_nothing_more() {
+    let (service, repository, tables, _, granola, _) = service();
+    granola.meetings.lock().unwrap().push(kickoff());
+    let sync = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    granola.meetings.lock().unwrap().push(review());
+    // Another worker tries to take the sync over while this run's insert is
+    // in flight: it gets the sync only once the insert committed.
+    let leases = repository.leases.clone();
+    *repository.while_held.lock().unwrap() = Some(Hook(Box::new(move || {
+        leases.lock().unwrap().insert(SYNC, Uuid::from_u128(78));
+    })));
+
+    assert!(service.run_due().await.unwrap());
+
+    assert_eq!(tables.table_rows(sync.table_id).len(), 2);
+    assert!(
+        repository
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, mapping)| mapping.fingerprint.is_none()),
+        "nothing more was written under the lease the run lost"
+    );
+    assert!(repository.finished.lock().unwrap().is_empty());
+}
+
 fn notion_page(id: &str, title: &str, status: &str, owner: &str) -> NotionPage {
     NotionPage {
         id: NotionId::parse(id).unwrap(),
@@ -949,10 +986,11 @@ async fn a_synced_database_is_one_synced_table_named_after_its_source() {
         name: "Name".to_string(),
         kind: NotionPropertyKind::Title,
     }]));
-    access.editors.lock().unwrap().push((
-        ALICE.to_string(),
-        DatabaseId::from_uuid(Uuid::from_u128(500)),
-    ));
+    access
+        .editors
+        .lock()
+        .unwrap()
+        .push((ALICE.to_string(), synced_database_id(SYNC)));
 
     let sync = service
         .create_synced_database(
@@ -969,7 +1007,11 @@ async fn a_synced_database_is_one_synced_table_named_after_its_source() {
 
     assert_eq!(
         *tables.created_databases.lock().unwrap(),
-        vec![(ALICE.to_string(), "Tasks".to_string())]
+        vec![(
+            ALICE.to_string(),
+            synced_database_id(SYNC),
+            "Tasks".to_string()
+        )]
     );
     let database = tables.databases.lock().unwrap()[&sync.database_id].clone();
     assert_eq!(
@@ -1134,7 +1176,7 @@ async fn a_long_notion_read_writes_what_it_read_and_the_next_run_resumes() {
     assert!(service.run_due().await.unwrap());
     assert_eq!(
         *repository.claimed_cursors.lock().unwrap(),
-        vec![None, Some("2".to_string())]
+        vec![None, Some(r#"{"page":"2"}"#.to_string())]
     );
     assert_eq!(tables.table_rows(sync.table_id).len(), 3);
 
@@ -1221,105 +1263,6 @@ async fn notion_people_stay_as_they_are_while_the_directory_is_unreadable() {
     assert_eq!(
         repository.syncs.lock().unwrap()[0].status,
         SyncStatus::Synced
-    );
-}
-
-#[tokio::test]
-async fn a_synced_create_that_stopped_after_making_its_database_reuses_it() {
-    let (service, repository, tables, access, _, notion) = service();
-    *notion.source.lock().unwrap() = Some(tasks_source(vec![NotionPropertySchema {
-        id: "title".to_string(),
-        name: "Name".to_string(),
-        kind: NotionPropertyKind::Title,
-    }]));
-    let made = DatabaseId::from_uuid(Uuid::from_u128(500));
-    access
-        .editors
-        .lock()
-        .unwrap()
-        .push((ALICE.to_string(), made));
-    let create = || NewSync {
-        id: SYNC,
-        source: SyncSource::NotionDataSource {
-            data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
-        },
-    };
-
-    *tables.fail_next_apply.lock().unwrap() = true;
-    assert!(
-        service
-            .create_synced_database(&alice(), create())
-            .await
-            .is_err()
-    );
-    let sync = service
-        .create_synced_database(&alice(), create())
-        .await
-        .unwrap();
-
-    assert_eq!(sync.database_id, made);
-    assert_eq!(tables.created_databases.lock().unwrap().len(), 1);
-    assert_eq!(
-        tables.databases.lock().unwrap()[&made]
-            .iter()
-            .map(|table| table.id)
-            .collect::<Vec<_>>(),
-        vec![sync.table_id]
-    );
-    assert!(repository.claims.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn a_synced_create_losing_to_a_parallel_attempt_removes_only_its_own_database() {
-    let (service, repository, tables, access, _, notion) = service();
-    *notion.source.lock().unwrap() = Some(tasks_source(vec![NotionPropertySchema {
-        id: "title".to_string(),
-        name: "Name".to_string(),
-        kind: NotionPropertyKind::Title,
-    }]));
-    // The parallel attempt made database 600 and claimed it first.
-    let winner = DatabaseId::from_uuid(Uuid::from_u128(600));
-    let winner_starter = TableId::from_uuid(Uuid::from_u128(601));
-    tables.databases.lock().unwrap().insert(
-        winner,
-        vec![SyncTable {
-            id: winner_starter,
-            name: "Table 1".to_string(),
-            columns: vec![],
-        }],
-    );
-    *repository.racing_claim.lock().unwrap() = Some((winner, winner_starter));
-    access
-        .editors
-        .lock()
-        .unwrap()
-        .push((ALICE.to_string(), winner));
-
-    let sync = service
-        .create_synced_database(
-            &alice(),
-            NewSync {
-                id: SYNC,
-                source: SyncSource::NotionDataSource {
-                    data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
-                },
-            },
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(sync.database_id, winner);
-    let databases = tables.databases.lock().unwrap();
-    assert!(
-        !databases.contains_key(&DatabaseId::from_uuid(Uuid::from_u128(500))),
-        "this attempt's own database is removed"
-    );
-    assert_eq!(
-        databases[&winner]
-            .iter()
-            .map(|table| table.id)
-            .collect::<Vec<_>>(),
-        vec![sync.table_id]
     );
 }
 

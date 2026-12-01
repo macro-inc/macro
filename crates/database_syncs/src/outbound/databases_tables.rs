@@ -5,10 +5,10 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use databases::domain::catalog::{column_kind, option_display};
-use databases::domain::models::{CreateDatabase, DatabaseError, OpBatch, Viewer};
-use databases::domain::ports::{DatabaseRowReads, DatabasesService};
+use databases::domain::models::{CreateDatabase, DatabaseError, FirstTableIds, OpBatch, Viewer};
+use databases::domain::ports::{DatabaseRowReads, DatabasesProjectService, DatabasesService};
 use entity_access::domain::models::{
-    EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel, ViewAccessLevel,
+    EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use models_databases::{DatabaseId, DatabaseOp, OpResult, OptionId, RowId, TableId};
@@ -48,7 +48,7 @@ fn internal_view(database_id: DatabaseId) -> EntityAccessReceipt<ViewAccessLevel
 
 impl<Databases> SyncTables for DatabasesServiceTables<Databases>
 where
-    Databases: DatabasesService + DatabaseRowReads,
+    Databases: DatabasesService + DatabasesProjectService + DatabaseRowReads,
 {
     async fn database(
         &self,
@@ -129,35 +129,22 @@ where
     async fn create_database(
         &self,
         owner: &MacroUserIdStr<'static>,
+        database_id: DatabaseId,
         name: String,
-    ) -> Result<(DatabaseId, TableId), DatabaseError> {
-        let database = self
-            .databases
-            .create_database(CreateDatabase {
-                name,
-                owner_id: owner.clone(),
-                acting_bot: None,
-                first_table: None,
-            })
-            .await?;
-        let detail = self
-            .databases
-            .get_database(internal_view(database.id))
-            .await?;
-        let starter = detail.tables.first().ok_or_else(|| {
-            DatabaseError::Repo(rootcause::report!("a new database has no table"))
-        })?;
-        Ok((database.id, starter.table.id))
-    }
-
-    async fn delete_database(&self, database_id: DatabaseId) -> Result<(), DatabaseError> {
+    ) -> Result<TableId, DatabaseError> {
+        // Under a known id the databases service makes the database once, and
+        // answers a replay by the same owner with the one it made.
         self.databases
-            .delete_database_permanently(
-                EntityAccessReceipt::<OwnerAccessLevel>::dangerously_assert_internal_user(
-                    &database_id.to_string(),
-                    EntityType::Database,
-                ),
+            .create_database_with_id(
+                database_id,
+                CreateDatabase {
+                    name,
+                    owner_id: owner.clone(),
+                    acting_bot: None,
+                    first_table: None,
+                },
             )
-            .await
+            .await?;
+        Ok(FirstTableIds::for_database(database_id).table)
     }
 }

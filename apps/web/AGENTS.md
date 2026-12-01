@@ -277,6 +277,11 @@ Agent image attachments preserve external and inline image URLs; only configured
 static-file endpoints receive thumbnail sizing. The backend-free regression is
 `bunx playwright test --config src/features/block-agent/browser-test/attachments.playwright.config.ts`.
 
+A task's pull request pill keeps its title readable on a phone, cutting
+`owner/repo#n` before the title, and shows everything when it fits. The
+backend-free regression is
+`bunx playwright test --config src/features/block-md/browser-test/playwright.config.ts pr-pill.browser.e2e.ts --project chromium --project phone`.
+
 Split dragging and composer reflow have a backend-free browser regression:
 `bunx playwright test --config src/lib/core/component/Resize/browser-test/playwright.config.ts`.
 It exercises the real resize solver, scroll container, and Lexical layout primitive.
@@ -1546,7 +1551,15 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep desktop OAuth consent in the system browser with a `macro://` return:
   `macro:///inbox-link-callback` for Gmail and Outlook inboxes,
   `macro:///github-link-callback` for GitHub (consumed by the navigation
-  bridge without changing the route). Webview origins are not desktop
+  bridge without changing the route). An inbox consent returns to
+  `/app/inbox-link-return.html` on the web origin (a separate Vite entry, no
+  Macro browser login, like `pipedream-connect.html`), which says how the
+  connect ended, opens `macro:///inbox-link-callback` with the callback's
+  query itself and keeps **Return to Macro** as the fallback link; a direct
+  `macro://` redirect leaves the provider's last page on screen. The callback
+  records each `link_id` it handles, and the bridge drops a repeat
+  (`isRepeatedInboxLinkCallback`), so a later click on that link only brings
+  the app forward. Webview origins are not desktop
   callbacks. Settings → Integrations refetches connection status on window
   `focus`, because returning from the browser does not change page visibility.
   A route the split router takes a navigation over for (a deep link, or any
@@ -1642,7 +1655,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Animate section reorder with the shared layout animation engine; preserve unanimated measurement wrappers, reduced-motion preferences, and cancellation on scrolling. Show a card preview and subdued source while dragging.
   Name the team-channel section after the current team, falling back to Team channels while its name is unavailable.
   Keep every joined team channel in the team section regardless of custom-section assignments; use the same complete membership for bulk notification actions.
-  Keep available channel rows visible on desktop and phone during section hydration and refetches; retain each by-ID batch's resolved rows while pending, discard batch snapshots on account resets, drop removed IDs immediately while keeping untouched 500-ID batches mounted on membership churn, and key virtualized rows by stable IDs so updates cannot interrupt a click. Pass server-returned member IDs to `queries/channel/by-ids`, whose single Soup owner selects cached rows and fetches missing records. Keep entity-ID hydration generic in Soup, with channel identities, batching, and unread refreshes in the channel query layer; append per-section skeletons only while unresolved members load.
+  Keep available channel rows visible on desktop and phone during section hydration and refetches; retain each by-ID batch's resolved rows while pending, discard batch snapshots on account resets, drop removed IDs immediately while keeping untouched 500-ID batches mounted on membership churn, and key virtualized rows by stable IDs so updates cannot interrupt a click. Pass server-returned member IDs to `queries/channel/by-ids`, whose single Soup owner selects cached rows and fetches missing records; after a second of visible time without the cache's answer it reads the whole batch from the server directly (`queries/cache-read-policy.ts`), until the cache's own answer replaces those rows whole; never show a mix of the two sources. Keep entity-ID hydration generic in Soup, with channel identities, batching, and unread refreshes in the channel query layer; append per-section skeletons only while unresolved members load.
   Compile each by-ID batch's filter once per membership change and reuse it through loading and notification updates.
   Keep legacy `/channel-labels` and flagged `/channel-sections` queries in separate account-scoped caches; invalidate both after shared-storage writes and refetch authoritative memberships rather than patching explicit picks as effective membership.
   Show lock icons for private conversations and visible per-section options; keep empty sections usable as drop targets without an all-sections management menu.

@@ -3,10 +3,12 @@
 //! run (and a retried create) names the same ones.
 
 use call::domain::imports::ImportedCallRecord;
+use chrono::{DateTime, Utc};
 use import_notion::domain::macro_cells::{
-    ColumnNames, PeopleMap, PlannedColumn, cell, derived_id, is_web_url, planned_column,
+    ColumnNames, ColumnShape, PeopleMap, PlannedColumn, cell, derived_id, is_web_url,
+    planned_column,
 };
-use import_notion::domain::model::{NotionDataSource, NotionPage, NotionPropertyKind};
+use import_notion::domain::model::{NotionDataSource, NotionPage, NotionPropertyKind, NotionValue};
 use models_databases::{CellValue, ColumnId, ColumnKind, EntityKind, EntityRef, TableId};
 
 use crate::domain::columns::WantedColumn;
@@ -19,6 +21,11 @@ pub struct SourceItem {
     pub external_id: String,
     /// Its values; a field left out has none.
     pub values: Vec<(SyncField, CellValue)>,
+    /// Fields this read could not tell for the row, such as people the
+    /// directory does not list: their cells stay as they are.
+    pub unknown: Vec<SyncField>,
+    /// The source's revision of the row (its edit time), when it has one.
+    pub revision: Option<DateTime<Utc>>,
 }
 
 /// The table a sync writes, under an id derived from the sync.
@@ -94,6 +101,8 @@ pub fn granola_item(record: &ImportedCallRecord) -> SourceItem {
     SourceItem {
         external_id: record.external_id.as_ref().to_string(),
         values,
+        unknown: Vec::new(),
+        revision: record.external_updated_at,
     }
 }
 
@@ -112,9 +121,9 @@ pub struct NotionColumns {
     properties: Vec<(String, PlannedColumn)>,
     /// Every column, as the table wants it.
     wanted: Vec<WantedColumn>,
-    /// The fields of people properties, whose values need Notion's user
+    /// Whether a column names people, whose values need Notion's user
     /// directory.
-    people: Vec<SyncField>,
+    people: bool,
 }
 
 impl NotionColumns {
@@ -124,7 +133,7 @@ impl NotionColumns {
         let mut title = None;
         let mut properties = Vec::new();
         let mut wanted = Vec::new();
-        let mut people = Vec::new();
+        let mut people = false;
 
         for property in &source.properties {
             let field = SyncField::Notion {
@@ -152,9 +161,7 @@ impl NotionColumns {
             let Some(planned) = planned_column(property, &names, sync_id) else {
                 continue;
             };
-            if property.kind == NotionPropertyKind::People {
-                people.push(field.clone());
-            }
+            people |= matches!(planned.shape, ColumnShape::People { .. });
             wanted.push(WantedColumn {
                 field,
                 id: planned.id,
@@ -173,9 +180,9 @@ impl NotionColumns {
         }
     }
 
-    /// The fields of people properties.
-    pub fn people_fields(&self) -> &[SyncField] {
-        &self.people
+    /// Whether a column names people: people, created by or last edited by.
+    pub fn needs_people(&self) -> bool {
+        self.people
     }
 
     /// The columns, title first.
@@ -183,9 +190,13 @@ impl NotionColumns {
         &self.wanted
     }
 
-    /// A row's values. People columns name the Macro users `people` matched.
+    /// A row's values. People columns name the Macro users `people` matched;
+    /// one naming a person `people` cannot place (absent from the directory,
+    /// as guests are, or without an email) is unknown for the row, and its
+    /// cell stays as it is.
     pub fn item(&self, page: &NotionPage, people: &PeopleMap) -> SourceItem {
         let mut values = Vec::new();
+        let mut unknown = Vec::new();
 
         if let Some(title_property) = &self.title
             && let Some(title) = non_empty(Some(&page.title))
@@ -198,24 +209,30 @@ impl NotionColumns {
             ));
         }
         for (property_id, planned) in &self.properties {
-            let Some(value) = page
-                .properties
-                .get(&planned.property)
-                .and_then(|value| cell(value, planned, people))
-            else {
+            let field = SyncField::Notion {
+                property_id: property_id.clone(),
+            };
+            let value = page.properties.get(&planned.property);
+            if matches!(planned.shape, ColumnShape::People { .. })
+                && let Some(NotionValue::People(ids)) = value
+                && !ids
+                    .iter()
+                    .all(|id| people.get(id).is_some_and(|person| person.email.is_some()))
+            {
+                unknown.push(field);
+                continue;
+            }
+            let Some(value) = value.and_then(|value| cell(value, planned, people)) else {
                 continue;
             };
-            values.push((
-                SyncField::Notion {
-                    property_id: property_id.clone(),
-                },
-                value,
-            ));
+            values.push((field, value));
         }
 
         SourceItem {
             external_id: page.id.as_str().to_string(),
             values,
+            unknown,
+            revision: Some(page.last_edited),
         }
     }
 }

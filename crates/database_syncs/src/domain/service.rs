@@ -5,8 +5,10 @@ mod run;
 #[cfg(test)]
 mod test;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
+
+use tracing::Instrument;
 
 use databases::domain::models::{DatabaseError, Viewer};
 use databases::domain::ports::CreatorAccess;
@@ -14,8 +16,11 @@ use entity_access::domain::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission,
 };
 use import_notion::domain::inventory::all_users;
-use import_notion::domain::macro_cells::{PeopleMap, Person, capped_name};
-use import_notion::domain::model::{NotionId, NotionPage, RowsNext, SearchHit, SearchObject};
+use import_notion::domain::macro_cells::{PeopleMap, Person, capped_name, derived_id};
+use import_notion::domain::model::{
+    CutReferences, NotionId, NotionPage, NotionValue, ReferenceKind, RowsNext, SearchHit,
+    SearchObject,
+};
 use import_notion::domain::ports::{NotionApi, NotionConnections, NotionError};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_databases::{DatabaseId, DatabaseOp, TableChange};
@@ -23,10 +28,11 @@ use models_databases::{DatabaseId, DatabaseOp, TableChange};
 use crate::domain::columns::{WantedColumn, reconcile, unique_name};
 use crate::domain::models::{
     AvailableSources, DatabaseSync, DatabaseSyncError, GranolaAvailability, NewSync, NewSyncRecord,
-    NotionAvailability, NotionDataSourceSummary, SourceKind, SyncField, SyncId, SyncSource,
+    NotionAvailability, NotionDataSourceSummary, SourceKind, SyncId, SyncSource,
 };
 use crate::domain::ports::{
-    DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SyncTables, TeamDirectory,
+    CreateClaim, DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SyncTables,
+    TeamDirectory,
 };
 use crate::domain::source::{
     GRANOLA_TABLE_NAME, NotionColumns, SourceItem, granola_columns, granola_item, table_id,
@@ -51,6 +57,43 @@ const READ_BUDGET: Duration = Duration::from_secs(LEASE.as_secs() / 5);
 
 /// Pages of search results discovery reads before it stops; 100 each.
 const DISCOVERY_PAGES: usize = 20;
+
+/// Requests a run spends reading one Notion row's cut-off people and
+/// related pages before it gives the row up as unread: a bound on how far
+/// one row can carry a read past its budget.
+const ROW_REFERENCE_REQUESTS: usize = 300;
+
+/// How long the worker waits before finishing an abandoned synced create
+/// again.
+const ABANDONED_CREATE_RETRY: Duration = Duration::from_secs(10 * 60);
+
+/// How long the worker keeps trying to finish an abandoned synced create.
+const ABANDONED_CREATE_GIVE_UP: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// The database a synced create makes, derived from its sync's id so every
+/// attempt names the same one.
+fn synced_database_id(sync_id: SyncId) -> DatabaseId {
+    DatabaseId::from_uuid(derived_id(sync_id, "database"))
+}
+
+/// A content-free name for a sync use case's failure.
+fn sync_error_class(error: &DatabaseSyncError) -> &'static str {
+    match error {
+        DatabaseSyncError::NotFound => "not_found",
+        DatabaseSyncError::Forbidden(_) => "forbidden",
+        DatabaseSyncError::IdTaken => "id_taken",
+        DatabaseSyncError::SourceDisconnected => "source_disconnected",
+        DatabaseSyncError::SourceNotFound => "source_not_found",
+        DatabaseSyncError::SourceUnavailable(_) => "source_unavailable",
+        DatabaseSyncError::RateLimited { .. } => "rate_limited",
+        DatabaseSyncError::Database(error) => database_error_class(error),
+        DatabaseSyncError::Repository(_) => "repository",
+    }
+}
+
+/// How long a run reads Notion's user directory before it treats people as
+/// unknown and leaves their cells as they are.
+const DIRECTORY_BUDGET: Duration = Duration::from_secs(60);
 
 /// The syncs service over its ports.
 #[derive(Debug, Clone)]
@@ -100,6 +143,9 @@ enum SourceError {
     },
     /// It could not be read just now.
     Unavailable(rootcause::Report),
+    /// It refused the point a resumed read started from; the read starts
+    /// over.
+    ResumeRejected,
     /// Macro failed to read what the source needs.
     Internal(rootcause::Report),
 }
@@ -113,6 +159,9 @@ impl From<SourceError> for DatabaseSyncError {
                 DatabaseSyncError::RateLimited { retry_after }
             }
             SourceError::Unavailable(report) => DatabaseSyncError::SourceUnavailable(report),
+            SourceError::ResumeRejected => DatabaseSyncError::SourceUnavailable(
+                rootcause::report!("the source refused where the read resumed"),
+            ),
             SourceError::Internal(report) => DatabaseSyncError::Repository(report),
         }
     }
@@ -135,24 +184,32 @@ fn notion_error(error: NotionError) -> SourceError {
     }
 }
 
-/// What a run read of its source.
+/// What a run read of its source: one part of a scan, or all of it.
 struct SourceRead {
     wanted: Vec<WantedColumn>,
     items: Vec<SourceItem>,
-    /// Whether every row was read in this run; only then may rows be
-    /// deleted.
-    complete: bool,
-    /// Where the next run resumes reading, when this one stopped early.
+    /// Whether this part read every row it was given; a scan with an
+    /// unclean part deletes nothing.
+    clean: bool,
+    /// Where the next part starts, when this one stopped before the end.
     resume: Option<String>,
-    /// Fields this read could not tell, whose cells stay as they are.
-    unknown_fields: Vec<SyncField>,
 }
 
 /// A data source's rows as far as one run read them.
 struct NotionRows {
     rows: Vec<NotionPage>,
-    complete: bool,
-    resume: Option<String>,
+    clean: bool,
+    resume: Option<NotionResume>,
+}
+
+/// Where a Notion read resumes: the query page it stopped in (`None` for
+/// the first), and the rows of that page it already read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct NotionResume {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    page: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    done: Vec<NotionId>,
 }
 
 /// The database a receipt was minted for.
@@ -222,14 +279,68 @@ where
         }
     }
 
-    /// Remove a database this attempt made and no sync uses.
-    async fn remove_database(&self, database_id: DatabaseId) {
-        if let Err(error) = self.tables.delete_database(database_id).await {
+    /// Finish a create its request left: make or find its database and
+    /// table and store its sync, as a retry would. A create that cannot
+    /// finish for good (its source is gone or disconnected, its id taken),
+    /// or that is still unfinished after [`ABANDONED_CREATE_GIVE_UP`], is
+    /// dropped; a database it made stays with its owner, who sees it like
+    /// any other.
+    async fn finish_abandoned_create(&self, sync_id: SyncId, claim: CreateClaim) {
+        let span = tracing::info_span!(
+            "database_sync.finish_abandoned_create",
+            sync_id = %sync_id,
+            source = claim.source.kind().as_ref(),
+            outcome = tracing::field::Empty,
+        );
+        let finished = self
+            .create_synced_database(
+                &claim.created_by,
+                NewSync {
+                    id: sync_id,
+                    source: claim.source.clone(),
+                },
+            )
+            .instrument(span.clone())
+            .await;
+        let error = match finished {
+            Ok(_) => {
+                span.record("outcome", "finished");
+                return;
+            }
+            Err(error) => error,
+        };
+        let give_up = match &error {
+            DatabaseSyncError::SourceDisconnected
+            | DatabaseSyncError::SourceNotFound
+            | DatabaseSyncError::IdTaken
+            | DatabaseSyncError::Forbidden(_) => true,
+            _ => {
+                chrono::Utc::now() - claim.created_at
+                    > chrono::Duration::from_std(ABANDONED_CREATE_GIVE_UP)
+                        .unwrap_or(chrono::Duration::MAX)
+            }
+        };
+        span.in_scope(|| {
             tracing::warn!(
-                error_class = database_error_class(&error),
-                database_id = %database_id,
-                "the unused database of a synced create stayed"
+                error_class = sync_error_class(&error),
+                give_up,
+                "an abandoned synced create did not finish"
             );
+        });
+        if !give_up {
+            span.record("outcome", "retry_later");
+            return;
+        }
+        span.record("outcome", "dropped");
+        if let Err(error) = self
+            .repository
+            .drop_claim(sync_id)
+            .instrument(span.clone())
+            .await
+        {
+            span.in_scope(|| {
+                tracing::warn!(error = ?error, "an abandoned synced create kept its claim");
+            });
         }
     }
 
@@ -301,9 +412,8 @@ where
                 Ok(SourceRead {
                     wanted: granola_columns(sync_id),
                     items: meetings.iter().map(granola_item).collect(),
-                    complete: true,
+                    clean: true,
                     resume: None,
-                    unknown_fields: Vec::new(),
                 })
             }
             SyncSource::NotionDataSource { data_source_id } => {
@@ -320,6 +430,14 @@ where
         data_source_id: &NotionId,
         resume: Option<String>,
     ) -> Result<SourceRead, SourceError> {
+        let resume = match resume {
+            Some(resume) => Some(
+                serde_json::from_str::<NotionResume>(&resume)
+                    .map_err(|_| SourceError::ResumeRejected)?,
+            ),
+            None => None,
+        };
+        let deadline = tokio::time::Instant::now() + READ_BUDGET;
         let api = self.notion_api(user).await?;
         let data_source = api
             .data_source(data_source_id)
@@ -329,11 +447,20 @@ where
             return Err(SourceError::NotFound);
         }
         let columns = NotionColumns::new(sync_id, &data_source);
-        let rows = notion_rows(&api, data_source_id, resume).await?;
-        let (people, unknown_fields) = match self.people(&api, user).await? {
-            Some(people) => (people, Vec::new()),
-            None => (PeopleMap::new(), columns.people_fields().to_vec()),
+        let rows = notion_rows(&api, data_source_id, resume, deadline).await?;
+        // People are unknown, and their cells stay, unless the directory
+        // places them: read it only when a column names people.
+        let people = if columns.needs_people() && !rows.rows.is_empty() {
+            self.people(&api, user).await?
+        } else {
+            PeopleMap::new()
         };
+        let resume = rows
+            .resume
+            .map(|resume| {
+                serde_json::to_string(&resume).map_err(|error| SourceError::Internal(error.into()))
+            })
+            .transpose()?;
         Ok(SourceRead {
             wanted: columns.wanted().to_vec(),
             items: rows
@@ -342,45 +469,47 @@ where
                 .filter(|row| !row.in_trash)
                 .map(|row| columns.item(row, &people))
                 .collect(),
-            complete: rows.complete,
-            resume: rows.resume,
-            unknown_fields,
+            clean: rows.clean,
+            resume,
         })
     }
 
-    /// Notion users matched to the user's team by email, or `None` when
-    /// Notion will not list users for the connection: people are then
-    /// unknown, not absent, and their cells are left as they are.
+    /// Notion users matched to the user's team by email. Empty when Notion
+    /// will not list users for the connection, or the listing takes longer
+    /// than [`DIRECTORY_BUDGET`]: people are then unknown, not absent, and
+    /// their cells are left as they are.
     async fn people(
         &self,
         api: &Notion::Api,
         user: &MacroUserIdStr<'static>,
-    ) -> Result<Option<PeopleMap>, SourceError> {
-        let notion_users = match all_users(api).await {
-            Ok(users) => users,
-            Err(NotionError::Forbidden) => return Ok(None),
-            Err(error) => return Err(notion_error(error)),
+    ) -> Result<PeopleMap, SourceError> {
+        let notion_users = match tokio::time::timeout(DIRECTORY_BUDGET, all_users(api)).await {
+            Ok(Ok(users)) => users,
+            Ok(Err(NotionError::Forbidden)) => return Ok(PeopleMap::new()),
+            Ok(Err(error)) => return Err(notion_error(error)),
+            Err(_) => {
+                tracing::warn!("Notion's user directory took too long; people stay as they are");
+                return Ok(PeopleMap::new());
+            }
         };
         let members = self
             .team
             .team_members(user)
             .await
             .map_err(SourceError::Internal)?;
-        Ok(Some(
-            notion_users
-                .into_iter()
-                .map(|notion_user| {
-                    let email = notion_user.email.map(|email| email.to_lowercase());
-                    let macro_user = email.as_ref().and_then(|email| {
-                        members
-                            .iter()
-                            .find(|member| member.email_str() == email.as_str())
-                            .cloned()
-                    });
-                    (notion_user.id, Person { email, macro_user })
-                })
-                .collect(),
-        ))
+        Ok(notion_users
+            .into_iter()
+            .map(|notion_user| {
+                let email = notion_user.email.map(|email| email.to_lowercase());
+                let macro_user = email.as_ref().and_then(|email| {
+                    members
+                        .iter()
+                        .find(|member| member.email_str() == email.as_str())
+                        .cloned()
+                });
+                (notion_user.id, Person { email, macro_user })
+            })
+            .collect())
     }
 
     /// Add the synced table to the database, then store the sync. A table an
@@ -543,9 +672,10 @@ where
             return Ok(existing);
         }
 
-        // Claim the create before making a database, so a retry, or an
-        // attempt running alongside, finishes the database the first one
-        // made instead of making another.
+        // Claim the create before making anything, freezing who makes it and
+        // from what. The database's id derives from the sync's, so a retry,
+        // a parallel attempt, or the worker finishing an abandoned create
+        // makes or finds that one database; none is made twice or removed.
         let claim = self
             .repository
             .claim_create(sync.id, user, &sync.source)
@@ -557,39 +687,17 @@ where
 
         let sync_id = sync.id;
         let (name, wanted) = self.source_columns(user, sync_id, &sync.source).await?;
-        let (database_id, starter_table) = match claim.database {
-            Some(made) => made,
-            None => {
-                let made = self
-                    .tables
-                    .create_database(user, name.clone())
-                    .await
-                    .map_err(database_error)?;
-                let kept = self
-                    .repository
-                    .claim_database(sync_id, made.0, made.1)
-                    .await;
-                match kept {
-                    Ok(Some(kept)) if kept == made => made,
-                    // Another attempt gave the claim its database first: this
-                    // attempt's is unused, and only this attempt knows it.
-                    Ok(Some(kept)) => {
-                        self.remove_database(made.0).await;
-                        kept
-                    }
-                    Ok(None) => {
-                        self.remove_database(made.0).await;
-                        return Err(DatabaseSyncError::Repository(rootcause::report!(
-                            "the create claim disappeared"
-                        )));
-                    }
-                    Err(error) => {
-                        self.remove_database(made.0).await;
-                        return Err(DatabaseSyncError::Repository(error));
-                    }
-                }
-            }
-        };
+        let database_id = synced_database_id(sync_id);
+        let starter_table = self
+            .tables
+            .create_database(user, database_id, name.clone())
+            .await
+            .map_err(|error| match error {
+                // The id names a database the user does not own, or one they
+                // trashed.
+                DatabaseError::Unauthorized => DatabaseSyncError::IdTaken,
+                other => database_error(other),
+            })?;
 
         let receipt = self
             .access
@@ -721,6 +829,15 @@ where
     }
 
     async fn run_due(&self) -> Result<bool, DatabaseSyncError> {
+        if let Some((sync_id, claim)) = self
+            .repository
+            .abandoned_create(ABANDONED_CREATE_RETRY)
+            .await
+            .map_err(DatabaseSyncError::Repository)?
+        {
+            self.finish_abandoned_create(sync_id, claim).await;
+            return Ok(true);
+        }
         let Some(claimed) = self
             .repository
             .claim_due(LEASE)
@@ -777,48 +894,136 @@ async fn notion_data_sources<Api: NotionApi>(
     Ok(summaries)
 }
 
-/// A data source's rows, from `resume`, for at most [`READ_BUDGET`]. The
-/// read is complete only when it started at the first row, reached the
-/// last, and read every row it was given; a read that stops early says
-/// where the next run resumes.
+/// A data source's rows, from `resume`, until `deadline`. Every request,
+/// for a page of rows or of one row's cut-off references, checks the
+/// deadline first, so a read stops at most one row past it (a row's
+/// references are bounded by [`ROW_REFERENCE_REQUESTS`]); once a row is
+/// read, a read never stops without progress. A read that stops says where
+/// the next resumes, down to the rows of the page it stopped in. It is clean
+/// when every row it was given could be read.
 async fn notion_rows<Api: NotionApi>(
     api: &Api,
     data_source: &NotionId,
-    resume: Option<String>,
+    resume: Option<NotionResume>,
+    deadline: tokio::time::Instant,
 ) -> Result<NotionRows, SourceError> {
-    let deadline = tokio::time::Instant::now() + READ_BUDGET;
-    let mut complete = resume.is_none();
-    let mut cursor = resume;
-    let mut seen_rows: HashSet<NotionId> = HashSet::new();
-    let mut seen_cursors: HashSet<String> = HashSet::new();
-    let mut rows = Vec::new();
+    let resumed = resume.is_some();
+    let mut position = resume.unwrap_or_default();
+    let mut clean = true;
+    let mut seen_cursors: HashSet<String> = position.page.iter().cloned().collect();
+    // A query that restarts past Notion's result cap repeats the rows
+    // created in the same instant as the last one it returned: keep each
+    // once, at its newest edit.
+    let mut rows: Vec<NotionPage> = Vec::new();
+    let mut row_index: HashMap<NotionId, usize> = HashMap::new();
+    let mut progressed = false;
+    let out_of_time = |progressed: bool| progressed && tokio::time::Instant::now() >= deadline;
+    let mut first_request = true;
     loop {
-        let page = api
-            .query_data_source(data_source, cursor.take())
-            .await
-            .map_err(notion_error)?;
-        if page.unread > 0 {
-            complete = false;
+        if out_of_time(progressed) {
+            return Ok(NotionRows {
+                rows,
+                clean,
+                resume: Some(position),
+            });
         }
-        // A query that restarts past Notion's result cap repeats the rows
-        // created in the same instant as the last one it returned.
-        rows.extend(
-            page.rows
-                .into_iter()
-                .filter(|row| seen_rows.insert(row.id.clone())),
-        );
+        let page = match api.query_rows(data_source, position.page.clone()).await {
+            Ok(page) => page,
+            // A resumed read whose starting point Notion no longer takes
+            // starts over.
+            Err(NotionError::Upstream { status: 400, .. }) if resumed && first_request => {
+                return Err(SourceError::ResumeRejected);
+            }
+            Err(error) => return Err(notion_error(error)),
+        };
+        first_request = false;
+        if page.unread > 0 {
+            clean = false;
+        }
+        for mut row in page.rows {
+            if position.done.contains(&row.id) {
+                continue;
+            }
+            let cut: Vec<&CutReferences> =
+                page.cut.iter().filter(|cut| cut.page == row.id).collect();
+            let mut requests = 0;
+            let mut readable = true;
+            'references: for cut in cut {
+                let mut references = Vec::new();
+                let mut cursor = None;
+                let mut seen = HashSet::new();
+                loop {
+                    if out_of_time(progressed) {
+                        return Ok(NotionRows {
+                            rows,
+                            clean,
+                            resume: Some(position),
+                        });
+                    }
+                    requests += 1;
+                    if requests > ROW_REFERENCE_REQUESTS {
+                        readable = false;
+                        break 'references;
+                    }
+                    let listed = match api
+                        .page_references(&row.id, &cut.property_id, cut.kind, cursor.take())
+                        .await
+                    {
+                        Ok(listed) => listed,
+                        // The row is gone, or its listing is unreadable: the
+                        // row is unread, the rows beside it are not.
+                        Err(NotionError::NotFound | NotionError::Decode(_)) => {
+                            readable = false;
+                            break 'references;
+                        }
+                        Err(error) => return Err(notion_error(error)),
+                    };
+                    references.extend(listed.results);
+                    match listed.next_cursor {
+                        Some(next) if seen.insert(next.clone()) => cursor = Some(next),
+                        Some(_) => {
+                            readable = false;
+                            break 'references;
+                        }
+                        None => break,
+                    }
+                }
+                let value = match cut.kind {
+                    ReferenceKind::People => NotionValue::People(references),
+                    ReferenceKind::Relation => NotionValue::Relation(references),
+                };
+                row.properties.insert(cut.property.clone(), value);
+            }
+            position.done.push(row.id.clone());
+            progressed = true;
+            if !readable {
+                clean = false;
+                continue;
+            }
+            match row_index.get(&row.id) {
+                Some(&at) => {
+                    if rows[at].last_edited < row.last_edited {
+                        rows[at] = row;
+                    }
+                }
+                None => {
+                    row_index.insert(row.id.clone(), rows.len());
+                    rows.push(row);
+                }
+            }
+        }
         match page.next {
             RowsNext::End => {
                 return Ok(NotionRows {
                     rows,
-                    complete,
+                    clean,
                     resume: None,
                 });
             }
             RowsNext::Truncated => {
                 return Ok(NotionRows {
                     rows,
-                    complete: false,
+                    clean: false,
                     resume: None,
                 });
             }
@@ -828,14 +1033,10 @@ async fn notion_rows<Api: NotionApi>(
                         "Notion repeated a query cursor"
                     )));
                 }
-                if tokio::time::Instant::now() >= deadline {
-                    return Ok(NotionRows {
-                        rows,
-                        complete: false,
-                        resume: Some(next),
-                    });
-                }
-                cursor = Some(next);
+                position = NotionResume {
+                    page: Some(next),
+                    done: Vec::new(),
+                };
             }
         }
     }

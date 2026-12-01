@@ -143,7 +143,11 @@ async fn two_claims_never_take_one_sync_and_a_stale_lease_cannot_finish(pool: Pg
                 failure: None,
                 skipped_rows: 0,
                 read_complete: true,
-                read_cursor: None,
+                scan: SyncScan {
+                    generation: 1,
+                    clean: true,
+                    cursor: None,
+                },
                 next_run_in: Duration::ZERO,
             },
         )
@@ -159,7 +163,11 @@ async fn two_claims_never_take_one_sync_and_a_stale_lease_cannot_finish(pool: Pg
                 failure: Some(SyncFailure::SourceNotFound),
                 skipped_rows: 0,
                 read_complete: true,
-                read_cursor: None,
+                scan: SyncScan {
+                    generation: 1,
+                    clean: true,
+                    cursor: None,
+                },
                 next_run_in: Duration::from_secs(1800),
             },
         )
@@ -206,7 +214,11 @@ async fn a_sync_marked_due_during_its_run_runs_again_after(pool: PgPool) {
                 failure: None,
                 skipped_rows: 0,
                 read_complete: true,
-                read_cursor: None,
+                scan: SyncScan {
+                    generation: 1,
+                    clean: true,
+                    cursor: None,
+                },
                 next_run_in: Duration::from_secs(1800),
             },
         )
@@ -283,11 +295,7 @@ async fn rows_are_reserved_then_recorded_and_go_with_the_table(pool: PgPool) {
         .await
         .unwrap();
     repository
-        .record_rows(
-            new.id,
-            lease,
-            &[("note_kickoff".to_string(), kickoff, [7; 32])],
-        )
+        .record_rows(new.id, lease, &[written("note_kickoff", kickoff)])
         .await
         .unwrap();
     let mut mappings = repository.row_mappings(new.id).await.unwrap();
@@ -301,12 +309,16 @@ async fn rows_are_reserved_then_recorded_and_go_with_the_table(pool: PgPool) {
                 row_id: kickoff,
                 fingerprint: Some([7; 32]),
                 refused_at: None,
+                revision: None,
+                seen_generation: 0,
             },
             RowMapping {
                 external_id: "note_review".to_string(),
                 row_id: review,
                 fingerprint: None,
                 refused_at: None,
+                revision: None,
+                seen_generation: 0,
             },
         ]
     );
@@ -357,11 +369,7 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
     );
 
     repository
-        .record_rows(
-            new.id,
-            lease,
-            &[("note_review".to_string(), review, [7; 32])],
-        )
+        .record_rows(new.id, lease, &[written("note_review", review)])
         .await
         .unwrap();
     assert_eq!(
@@ -371,6 +379,8 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
             row_id: review,
             fingerprint: Some([7; 32]),
             refused_at: None,
+            revision: None,
+            seen_generation: 0,
         }]
     );
 
@@ -384,7 +394,11 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
                 failure: None,
                 skipped_rows: 1,
                 read_complete: false,
-                read_cursor: Some("resume-here".to_string()),
+                scan: SyncScan {
+                    generation: 1,
+                    clean: true,
+                    cursor: Some("resume-here".to_string()),
+                },
                 next_run_in: Duration::ZERO,
             },
         )
@@ -398,7 +412,7 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
         }
     );
     let resumed = repository.claim_due(LEASE).await.unwrap().unwrap();
-    assert_eq!(resumed.read_cursor.as_deref(), Some("resume-here"));
+    assert_eq!(resumed.scan.cursor.as_deref(), Some("resume-here"));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -417,8 +431,20 @@ async fn row_writes_under_a_lease_the_run_lost_change_nothing(pool: PgPool) {
     let stale = Uuid::now_v7();
     let rows = |id: &str| vec![(id.to_string(), RowId::from_uuid(Uuid::now_v7()))];
 
-    assert!(!repository.holds_lease(new.id, stale).await.unwrap());
-    assert!(repository.holds_lease(new.id, lease).await.unwrap());
+    assert_eq!(
+        repository
+            .while_holding(new.id, stale, async { "written" })
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        repository
+            .while_holding(new.id, lease, async { "written" })
+            .await
+            .unwrap(),
+        Some("written")
+    );
     assert!(
         !repository
             .reserve_rows(new.id, stale, &rows("note_kickoff"))
@@ -427,11 +453,7 @@ async fn row_writes_under_a_lease_the_run_lost_change_nothing(pool: PgPool) {
     );
     assert!(
         !repository
-            .record_rows(
-                new.id,
-                stale,
-                &[("note_review".to_string(), review, [7; 32])]
-            )
+            .record_rows(new.id, stale, &[written("note_review", review)])
             .await
             .unwrap()
     );
@@ -454,12 +476,20 @@ async fn row_writes_under_a_lease_the_run_lost_change_nothing(pool: PgPool) {
             row_id: review,
             fingerprint: None,
             refused_at: None,
+            revision: None,
+            seen_generation: 0,
         }]
     );
 
     // A deleted sync fences its own run out too.
     assert!(repository.delete_sync(database, new.id).await.unwrap());
-    assert!(!repository.holds_lease(new.id, lease).await.unwrap());
+    assert_eq!(
+        repository
+            .while_holding(new.id, lease, async { "written" })
+            .await
+            .unwrap(),
+        None
+    );
     assert!(
         !repository
             .reserve_rows(new.id, lease, &rows("note_kickoff"))
@@ -468,13 +498,23 @@ async fn row_writes_under_a_lease_the_run_lost_change_nothing(pool: PgPool) {
     );
 }
 
+/// A row written with fingerprint `[7; 32]` and no source revision.
+fn written(external_id: &str, row_id: RowId) -> WrittenRow {
+    WrittenRow {
+        external_id: external_id.to_string(),
+        row_id,
+        fingerprint: [7; 32],
+        revision: None,
+    }
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_create_claim_keeps_the_first_database_it_is_given(pool: PgPool) {
+async fn a_create_claim_keeps_its_first_creator_and_source(pool: PgPool) {
     insert_user(&pool, ALICE).await;
-    let (first, first_starter) = insert_database(&pool, ALICE).await;
-    let (second, second_starter) = insert_database(&pool, ALICE).await;
+    insert_user(&pool, BOB).await;
     let repository = PgSyncsRepo::new(pool);
     let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let bob = MacroUserIdStr::parse_from_str(BOB).unwrap();
     let sync_id = Uuid::now_v7();
 
     let claim = repository
@@ -484,41 +524,305 @@ async fn a_create_claim_keeps_the_first_database_it_is_given(pool: PgPool) {
     let again = repository
         .claim_create(
             sync_id,
-            &alice,
+            &bob,
             &SyncSource::NotionDataSource {
                 data_source_id: NotionId::parse("0123456789abcdef0123456789abcdef").unwrap(),
             },
         )
         .await
         .unwrap();
-    assert_eq!(claim.database, None);
-    assert_eq!(again, claim, "the first claim under the id stands");
 
-    let kept = repository
-        .claim_database(sync_id, first, first_starter)
+    assert_eq!(claim.created_by, alice);
+    assert_eq!(claim.source, SyncSource::GranolaMeetings);
+    assert_eq!(again, claim, "the first claim under the id stands");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_abandoned_create_goes_to_one_worker_at_a_time(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let sync_id = Uuid::now_v7();
+    repository
+        .claim_create(sync_id, &alice, &SyncSource::GranolaMeetings)
         .await
         .unwrap();
-    let lost = repository
-        .claim_database(sync_id, second, second_starter)
-        .await
-        .unwrap();
-    assert_eq!(kept, Some((first, first_starter)));
-    assert_eq!(lost, Some((first, first_starter)));
+
     assert_eq!(
         repository
-            .claim_create(sync_id, &alice, &SyncSource::GranolaMeetings)
+            .abandoned_create(Duration::from_secs(600))
             .await
-            .unwrap()
-            .database,
-        Some((first, first_starter))
+            .unwrap(),
+        None,
+        "a create its request may still finish is left to it"
+    );
+    sqlx::query!(
+        "UPDATE database_sync_creates SET retry_at = now() - interval '1 second' WHERE sync_id = $1",
+        sync_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (abandoned, claim) = repository
+        .abandoned_create(Duration::from_secs(600))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(abandoned, sync_id);
+    assert_eq!(claim.created_by, alice);
+    assert_eq!(
+        repository
+            .abandoned_create(Duration::from_secs(600))
+            .await
+            .unwrap(),
+        None,
+        "a worker finishing it has it for a while"
     );
 
     repository.drop_claim(sync_id).await.unwrap();
+    sqlx::query!("UPDATE database_sync_creates SET retry_at = now() - interval '1 second'")
+        .execute(&pool)
+        .await
+        .unwrap();
     assert_eq!(
         repository
-            .claim_database(sync_id, second, second_starter)
+            .abandoned_create(Duration::from_secs(600))
             .await
             .unwrap(),
         None
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_write_under_the_lease_holds_off_a_takeover_and_a_delete_until_it_commits(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository.insert_sync(new.clone()).await.unwrap();
+    let lease = repository
+        .claim_due(Duration::from_secs(2))
+        .await
+        .unwrap()
+        .unwrap()
+        .lease;
+    let rename = |name: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query!(
+                "UPDATE database_tables SET name = $2 WHERE id = $1",
+                table.as_uuid(),
+                name,
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    // The write runs past the lease's end, as a slow commit would; meanwhile
+    // another worker tries to take the sync over and its owner deletes it.
+    let (started_sender, started) = tokio::sync::oneshot::channel();
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let writer = {
+        let repository = repository.clone();
+        let rename = rename("written under the lease");
+        tokio::spawn(async move {
+            repository
+                .while_holding(new.id, lease, async move {
+                    started_sender.send(()).unwrap();
+                    released.await.unwrap();
+                    rename.await;
+                })
+                .await
+                .unwrap()
+        })
+    };
+    started.await.unwrap();
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    assert_eq!(
+        repository.claim_due(LEASE).await.unwrap(),
+        None,
+        "a takeover skips a sync whose write is in flight"
+    );
+    assert!(
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            repository.mark_due(database, new.id)
+        )
+        .await
+        .expect("marking the sync due does not wait for the write")
+        .unwrap()
+    );
+    let deleting = {
+        let repository = repository.clone();
+        tokio::spawn(async move { repository.delete_sync(database, new.id).await.unwrap() })
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!deleting.is_finished(), "a delete waits for the write");
+
+    release.send(()).unwrap();
+    assert_eq!(writer.await.unwrap(), Some(()));
+    assert!(deleting.await.unwrap());
+
+    // The write landed before the delete, and nothing written for the gone
+    // sync lands after it.
+    let name = sqlx::query_scalar!(
+        "SELECT name FROM database_tables WHERE id = $1",
+        table.as_uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(name, "written under the lease");
+    assert_eq!(
+        repository
+            .while_holding(new.id, lease, rename("written after the delete"))
+            .await
+            .unwrap(),
+        None
+    );
+    let name = sqlx::query_scalar!(
+        "SELECT name FROM database_tables WHERE id = $1",
+        table.as_uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(name, "written under the lease");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_lease_that_ran_out_fences_the_run_like_a_lost_one(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool);
+    let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository.insert_sync(new.clone()).await.unwrap();
+    let lease = repository
+        .claim_due(Duration::from_secs(1))
+        .await
+        .unwrap()
+        .unwrap()
+        .lease;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let review = RowId::from_uuid(Uuid::now_v7());
+
+    assert_eq!(
+        repository
+            .while_holding(new.id, lease, async { "written" })
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        !repository
+            .reserve_rows(new.id, lease, &[("note_review".to_string(), review)])
+            .await
+            .unwrap()
+    );
+    assert!(
+        !repository
+            .finish(
+                new.id,
+                lease,
+                FinishedRun {
+                    columns: new.columns.clone(),
+                    detached_columns: vec![],
+                    failure: None,
+                    skipped_rows: 0,
+                    read_complete: true,
+                    scan: SyncScan::default(),
+                    next_run_in: Duration::ZERO,
+                },
+            )
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rows_keep_their_revision_and_the_scan_that_read_them_and_runs_keep_their_scan(
+    pool: PgPool,
+) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository.insert_sync(new.clone()).await.unwrap();
+    sqlx::query!(
+        "UPDATE database_syncs SET due_traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let claimed = repository.claim_due(LEASE).await.unwrap().unwrap();
+    assert_eq!(
+        claimed.scan,
+        SyncScan {
+            generation: 0,
+            clean: true,
+            cursor: None,
+        }
+    );
+    assert!(claimed.traceparent.is_some());
+    let edited = chrono::DateTime::parse_from_rfc3339("2026-11-06T09:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let kickoff = RowId::from_uuid(Uuid::now_v7());
+
+    repository
+        .record_rows(
+            new.id,
+            claimed.lease,
+            &[WrittenRow {
+                revision: Some(edited),
+                ..written("note_kickoff", kickoff)
+            }],
+        )
+        .await
+        .unwrap();
+    repository
+        .mark_seen(new.id, claimed.lease, 4, &["note_kickoff".to_string()])
+        .await
+        .unwrap();
+    assert_eq!(
+        repository.row_mappings(new.id).await.unwrap(),
+        vec![RowMapping {
+            external_id: "note_kickoff".to_string(),
+            row_id: kickoff,
+            fingerprint: Some([7; 32]),
+            refused_at: None,
+            revision: Some(edited),
+            seen_generation: 4,
+        }]
+    );
+
+    let scan = SyncScan {
+        generation: 4,
+        clean: false,
+        cursor: Some("part-two".to_string()),
+    };
+    repository
+        .finish(
+            new.id,
+            claimed.lease,
+            FinishedRun {
+                columns: new.columns.clone(),
+                detached_columns: vec![],
+                failure: None,
+                skipped_rows: 0,
+                read_complete: false,
+                scan: scan.clone(),
+                next_run_in: Duration::ZERO,
+            },
+        )
+        .await
+        .unwrap();
+    let resumed = repository.claim_due(LEASE).await.unwrap().unwrap();
+    assert_eq!(resumed.scan, scan);
+    assert_eq!(
+        resumed.traceparent, None,
+        "the run that answered the request took its traceparent"
     );
 }

@@ -6439,7 +6439,12 @@
           "hubspot_pipeline",
           "hubspot_company",
           "hubspot_contact",
-          "hubspot_deal"
+          "hubspot_deal",
+          "clickup_workspace",
+          "clickup_space",
+          "clickup_folder",
+          "clickup_list",
+          "clickup_task"
         ]
       },
       "ImportNotionPageRequest": {
@@ -6538,7 +6543,7 @@
       "ImportSource": {
         "type": "string",
         "description": "External systems items can be imported from.",
-        "enum": ["linear", "jira", "notion", "slack", "hubspot"]
+        "enum": ["linear", "jira", "notion", "slack", "hubspot", "clickup"]
       },
       "ImportState": {
         "type": "object",
