@@ -517,6 +517,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/agents/agent_git/core",
+  "crates/agents/agent_git/inbound",
+  "crates/agents/agent_git/outbound",
 ]
 
 [workspace.dependencies]
@@ -918,6 +921,9 @@ agent_fold = { path = "crates/agents/agent_fold", default-features = false }
 agent_fold_core = { path = "crates/agents/agent_fold/core", default-features = false }
 agent_fold_inbound = { path = "crates/agents/agent_fold/inbound", default-features = false }
 agent_git = { path = "crates/agents/agent_git", default-features = false }
+agent_git_core = { path = "crates/agents/agent_git/core", default-features = false }
+agent_git_inbound = { path = "crates/agents/agent_git/inbound", default-features = false }
+agent_git_outbound = { path = "crates/agents/agent_git/outbound", default-features = false }
 agent_git_service_url = { path = "crates/platform/service_urls/agent_git_service_url" }
 agent_harness = { path = "crates/agents/agent_harness" }
 agent_harness_egress_url = { path = "crates/platform/service_urls/agent_harness_egress_url" }

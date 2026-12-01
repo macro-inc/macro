@@ -1,22 +1,23 @@
 #![deny(missing_docs)]
-//! Agent workspace repos: exactly one bare git repo per agent user, served
-//! over smart HTTP behind Macro auth.
-//!
-//! - **domain**: models, ports and [`domain::service::AgentGitServiceImpl`],
-//!   which owns every access decision (repo token, team admin, size cap,
-//!   push rate).
-//! - **inbound** (`inbound`): the internal create/delete API and the public
-//!   smart-HTTP router.
-//! - **outbound** (`outbound`): Postgres rows, bare repos on a directory,
-//!   `git http-backend`, team roles, and the in-memory push limiter.
-//! - **client** (`client`): the HTTP client other services use to create and
-//!   delete repos.
+//! Facade over the split `agent_git` crates, kept so imports such as
+//! `agent_git::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `agent_git_core`: the domain: models, ports and services. No I/O.
+//! - `agent_git_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `agent_git_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod api;
-#[cfg(feature = "client")]
-pub mod client;
-pub mod domain;
+pub use agent_git_core::api;
+
+#[cfg(all(feature = "client", any(feature = "outbound")))]
+pub use agent_git_outbound::client;
+
+/// The domain: models, ports and services. No I/O (`agent_git_core`).
+pub use agent_git_core as domain;
+
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`agent_git_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use agent_git_inbound as inbound;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`agent_git_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use agent_git_outbound as outbound;

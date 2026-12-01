@@ -33,8 +33,8 @@ image places in `node_modules`.
 
 ## Start here
 
-- `src/domain/service.rs`: every access and limit decision.
-- `src/outbound/git_http_backend.rs`: the CGI bridge.
+- `core/src/service.rs`: every access and limit decision.
+- `outbound/src/git_http_backend.rs`: the CGI bridge.
 
 ## Scope
 
