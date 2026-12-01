@@ -14,6 +14,7 @@ import {
   waitFor,
   within,
 } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -34,10 +35,22 @@ const unreadFilter = vi.hoisted(() => vi.fn(() => false));
 const sidebarState = vi.hoisted(() => ({
   agentUpdates: false,
   touch: false,
+  hydrated: (): AgentConversationEntity[] => [],
+  hydrating: (): boolean => false,
+  hydrationError: (): boolean => false,
+  retryHydration: vi.fn(async () => []),
   favorites: (): Favorite[] => [],
 }));
 vi.mock('@queries/favorites/favorites', () => ({
   useFavoritesData: () => () => ({ favorites: sidebarState.favorites() }),
+}));
+vi.mock('../queries/favorite-conversations', () => ({
+  createFavoriteConversationsSource: () => ({
+    entities: () => sidebarState.hydrated(),
+    loading: () => sidebarState.hydrating(),
+    error: () => sidebarState.hydrationError(),
+    retry: () => sidebarState.retryHydration(),
+  }),
 }));
 vi.mock('@app/lib/analytics/posthog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/analytics/posthog')>()),
@@ -106,6 +119,10 @@ afterEach(() => {
   sidebarState.agentUpdates = false;
   sidebarState.touch = false;
   sidebarState.favorites = () => [];
+  sidebarState.hydrated = () => [];
+  sidebarState.hydrating = () => false;
+  sidebarState.hydrationError = () => false;
+  sidebarState.retryHydration.mockClear();
 });
 
 vi.mock('@solid-primitives/resize-observer', () => ({
@@ -1276,6 +1293,12 @@ describe('desktop Agents favorites', () => {
     const [filters, setFilters] = createSignal(EMPTY_CONVERSATION_FILTERS);
     const [search, setSearch] = createSignal('');
     sidebarState.favorites = saved;
+    const [hydrated, setHydrated] = createSignal<AgentConversationEntity[]>([]);
+    const [hydrating, setHydrating] = createSignal(false);
+    const [hydrationError, setHydrationError] = createSignal(false);
+    sidebarState.hydrated = hydrated;
+    sidebarState.hydrating = hydrating;
+    sidebarState.hydrationError = hydrationError;
     const open = vi.fn();
     let detail!: HTMLDivElement;
     function Harness() {
@@ -1339,6 +1362,9 @@ describe('desktop Agents favorites', () => {
       setFilters,
       setSearch,
       open,
+      setHydrated,
+      setHydrating,
+      setHydrationError,
       detail: () => detail,
     };
   }
@@ -1351,7 +1377,51 @@ describe('desktop Agents favorites', () => {
     splitPanel.splitHotkeyScope = 'test';
   });
 
-  it('reacts to cached favorites in saved order without removing ordinary rows', () => {
+  it('loads off-page favorites without adding them to recent rows and discards removed identities', () => {
+    const { setSaved, setHydrated, setHydrating } = setup();
+    setHydrating(true);
+    setSaved([{ ...favorites[0], entityId: 'old-session' }]);
+    expect(screen.getByRole('navigation', { name: 'Favorites' })).toBeTruthy();
+    setHydrated([
+      { ...conversations[0], id: 'old-session', name: 'Older work' },
+    ]);
+    setHydrating(false);
+    const section = screen.getByRole('navigation', { name: 'Favorites' });
+    expect(
+      within(section).getByRole('button', { name: 'Older work' })
+    ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole('navigation', { name: 'Conversations' })
+      ).queryByRole('button', { name: 'Older work' })
+    ).toBeNull();
+    setSaved([]);
+    expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+  });
+
+  it('offers hydration retry without losing ordinary rows and hides confirmed archived favorites', () => {
+    const { setSaved, setHydrationError, setHydrated } = setup();
+    setSaved([{ ...favorites[0], entityId: 'old-session' }]);
+    setHydrationError(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }));
+    expect(sidebarState.retryHydration).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Plan launch' })).toBeTruthy();
+    setHydrated([
+      {
+        type: 'agent_session',
+        id: 'old-session',
+        name: 'Archived work',
+        ownerId: 'me',
+        archivedBy: 'user',
+        botId: 'macro',
+        status: 'disconnected',
+      },
+    ]);
+    setHydrationError(false);
+    expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+  });
+
+  it('reacts to cached favorites in saved order without removing ordinary rows', async () => {
     unreadFilter.mockReturnValue(true);
     const { setSaved, open } = setup();
     expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
@@ -1374,9 +1444,22 @@ describe('desktop Agents favorites', () => {
     expect(favoriteRow.getAttribute('aria-description')).toContain('Unread');
     fireEvent.click(favoriteRow, { shiftKey: true });
     expect(open).toHaveBeenLastCalledWith(
-      conversations[0],
+      expect.objectContaining(conversations[0]),
       expect.objectContaining({ shiftKey: true })
     );
+    const user = userEvent.setup();
+    favoriteRow.focus();
+    await user.keyboard('{Enter}');
+    expect(open).toHaveBeenLastCalledWith(
+      expect.objectContaining(conversations[0]),
+      expect.objectContaining({ shiftKey: false })
+    );
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(open).toHaveBeenLastCalledWith(
+      expect.objectContaining(conversations[0]),
+      expect.objectContaining({ shiftKey: true })
+    );
+    expect(open).toHaveBeenCalledTimes(3);
     fireEvent.contextMenu(favoriteRow);
     expect(screen.getByRole('menuitem', { name: 'Favorite' })).toBeTruthy();
     setSaved([favorites[0]]);
@@ -1388,7 +1471,8 @@ describe('desktop Agents favorites', () => {
   });
 
   it('keeps waiting favorites in Waiting on you and removes archived favorites', () => {
-    const { setSaved, setRows } = setup();
+    const { setSaved, setRows, setHydrated } = setup();
+    setHydrated([conversations[2]]);
     setSaved([{ ...favorites[0], entityId: 'waiting' }]);
     const section = screen.getByRole('navigation', { name: 'Favorites' });
     const waiting = within(section).getByRole('button', {
@@ -1408,6 +1492,41 @@ describe('desktop Agents favorites', () => {
       )
     );
     expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+  });
+
+  it('keeps authorized shared and hidden favorites outside ordinary history', () => {
+    const { setSaved, setHydrated } = setup();
+    setSaved([
+      { ...favorites[0], entityId: 'shared' },
+      { ...favorites[0], entityId: 'hidden' },
+      { ...favorites[0], entityId: 'unlisted' },
+    ]);
+    const session = conversations[0];
+    if (session.type !== 'agent_session') throw new Error('Expected session');
+    setHydrated([
+      {
+        ...session,
+        id: 'shared',
+        name: 'Shared work',
+        ownerId: 'another-owner',
+      },
+      { ...session, id: 'hidden', name: 'Thread work', visibility: 'hidden' },
+      {
+        ...session,
+        id: 'unlisted',
+        name: 'Routine work',
+        visibility: 'unlisted',
+      },
+    ]);
+    const section = screen.getByRole('navigation', { name: 'Favorites' });
+    for (const name of ['Shared work', 'Thread work', 'Routine work']) {
+      expect(within(section).getByRole('button', { name })).toBeTruthy();
+      expect(
+        within(
+          screen.getByRole('navigation', { name: 'Conversations' })
+        ).queryByRole('button', { name })
+      ).toBeNull();
+    }
   });
 
   it('applies filters and search while retaining typed favorite identities', () => {

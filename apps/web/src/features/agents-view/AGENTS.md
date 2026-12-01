@@ -14,6 +14,7 @@ The Agents workspace owns conversation navigation, the agent roster, and new-cha
 - `core/phone-list.ts`: waiting/favorite partition and startable agent selection.
 - `primitives/mobile-agent-request.ts`: selection handoff to the mounted accessory composer.
 - `views/agents-sidebar/agents-sidebar.tsx`: redesigned desktop list composition.
+- `queries/favorite-conversations.ts`: desktop-only, account-scoped exact-ID hydration for saved favorites outside recent pages, in batches of 20.
 - `views/archived-conversations/archived-conversations.tsx`: archived conversations in the main pane.
 - `archive-navigation.ts`: durable `/agents/archive` route identity and migration from legacy in-place Archived state.
 - `core/conversation-list.ts` and `primitives/conversation-list-view.ts`: sorting, waiting partition, and user-scoped preferences.
@@ -44,7 +45,7 @@ The Agents workspace owns conversation navigation, the agent roster, and new-cha
 - Partition desktop rows once: Waiting on you first, flagged Open PRs second, Conversations last; share filters and sort, and fill paging from unpinned Conversations. Show Favorites directly above Conversations in saved favorite order, retaining each favorite in its ordinary section; exclude archived sessions, hide empty Favorites, and keep keyboard focus keys distinct per visible occurrence.
 - Keep archive code/date cells pointer-transparent except their actual controls; show an empty archive only after pagination is exhausted, with loading feedback while pages can still supply matches.
 - Render desktop row ages in the interface locale on a state-matched trailing fill with a 24px left fade; retain hover/focus visibility and title truncation.
-- Read desktop Favorites through the shared non-suspending favorites cache and reuse ConversationRow/ConversationContextMenu; keep phone favorites on their existing waiting-first partition and leave Home rows unchanged.
+- Read desktop Favorites through the shared non-suspending favorites cache and reuse ConversationRow/ConversationContextMenu; hydrate saved identities through bounded Soup batches without paging history, retain authorized shared/hidden favorites, prefer current list/archive rows, and keep phone favorites on their existing loaded-row waiting-first partition.
 - Show conversation-name tooltips only when their rendered label is truncated; measure `scrollWidth > clientWidth` for each open request rather than caching a mount-time width.
 - Give rows the shared touch press (`data-press-surface`, `components/app/mobile/rowPress.ts`) and keep phone rows full-width, nonshrinking, and square; a long press that opens the row's action drawer clears the press (`touchHandler`). Keep button press fills off the title-only hit target.
 - Compose action menus from shared Dropdown parts; preserve the OA/OD selector's custom cards, rows, bubbles, slider, and geometry instead of replacing them with generic controls. Separate model-menu groups with labels and spacing, never divider lines, and keep phone choices on MobileDrawer parts.

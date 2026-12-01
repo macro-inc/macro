@@ -9,8 +9,12 @@ import {
 } from '@app/components/view-shell';
 import { toEntityActionListState } from '@app/features/next-soup/actions';
 import { MaybeSoupEntityActionDrawerManager } from '@app/features/soup';
+import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
+import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { unreadFilterFn } from '@entity/utils/filter';
 import { useFavoritesData } from '@queries/favorites/favorites';
 import { Key } from '@solid-primitives/keyed';
@@ -40,9 +44,11 @@ import type { AgentsMode } from '../../core/mode';
 import type { AgentsPage } from '../../core/pages';
 import {
   type AgentConversationEntity,
+  conversationMatchesSearch,
   partitionArchived,
 } from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
+import { createFavoriteConversationsSource } from '../../queries/favorite-conversations';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
 
@@ -83,13 +89,32 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const favoritesData = useFavoritesData({
     entityType: ['chat', 'agent_session'],
   });
+  const notifications = useGlobalNotificationSource();
+  const favoriteSource = createFavoriteConversationsSource(
+    () => favoritesData()?.favorites ?? [],
+    () => props.ownerId
+  );
+  usePending('agents.favorites', favoriteSource.loading);
   const factsOf = (row: AgentConversationEntity) =>
     conversationFacts(row, props.modeForConversation(row), unreadFilterFn(row));
   const favorites = createMemo(() => {
+    // Recent rows take precedence, including sessions just archived locally.
+    const merged = new Map(
+      [
+        ...favoriteSource.entities(),
+        ...props.conversations,
+        ...props.archived,
+      ].map((row) => [`${row.type}:${row.id}`, row])
+    );
+    const active = partitionArchived(
+      [...merged.values()]
+        .filter((row) => row.type === 'agent_session' || row.type === 'chat')
+        .filter((row) => conversationMatchesSearch(row, props.search))
+    ).conversations;
     const rows = new Map(
-      partitionArchived(props.conversations).conversations.map((row) => [
+      active.map((row) => [
         `${row.type}:${row.id}`,
-        row,
+        withEntityNotifications(row, notifications),
       ])
     );
     return (favoritesData()?.favorites ?? [])
@@ -331,7 +356,13 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
               </CollapsibleSection.Content>
             </CollapsibleSection.Root>
           </Show>
-          <Show when={favorites().length > 0}>
+          <Show
+            when={
+              favorites().length > 0 ||
+              favoriteSource.loading() ||
+              favoriteSource.error()
+            }
+          >
             <CollapsibleSection.Root
               open={favoritesOpen()}
               onOpenChange={setFavoritesOpen}
@@ -352,6 +383,25 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
                   aria-label={t('agentWork.favorites')}
                 >
                   {renderRows('favorite', favorites())}
+                  <Show
+                    when={favoriteSource.loading() && favorites().length === 0}
+                  >
+                    <ConversationSkeleton rows={3} />
+                  </Show>
+                  <Show when={favoriteSource.error()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        fireAndForget(
+                          favoriteSource.retry(),
+                          'agents-favorites'
+                        )
+                      }
+                    >
+                      {t('agentWork.retryLoading')}
+                    </Button>
+                  </Show>
                 </ViewSidebar.Nav>
               </CollapsibleSection.Content>
             </CollapsibleSection.Root>

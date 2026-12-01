@@ -551,8 +551,8 @@ the shimmer.
   **Waiting on you** appears above the desktop conversation list only while
   sessions await input. Its amber ring identifies the section; its rows use
   blue unread dots and regular-weight titles. Waiting sessions do not repeat in
-  **Open PRs** or **Conversations**. Search, filters, and Show hidden routine runs
-  apply to every active section.
+  **Open PRs** or **Conversations**. Search and filters apply to every active
+  section; Show hidden routine runs controls ordinary history, not explicit favorites.
   **Sort conversations** offers **Last updated** (default) and **Date created**,
   newest first. The server query follows the selected sort. **Filter conversations**
   combines Type, Status, and Pull request filters; choices within a category are
@@ -572,6 +572,10 @@ the shimmer.
   updates it immediately. Favorites also remain in their ordinary section, as in
   Chat and Tasks; archived sessions never appear in Favorites. Search and filters
   apply to Favorites too, but changing conversation sort does not reorder favorites.
+  Favorites also load conversations outside the recent pages, without paging
+  through history, including authorized shared or hidden sessions explicitly saved
+  as favorites. Pending favorites use the shared skeleton; a failed metadata
+  read offers Retry loading without taking down the ordinary conversation list.
   Favorite rows retain the same open, Shift-click, context menu, unread, and running
   behavior. Use j/k or the arrows to walk expanded sections in displayed order;
   collapsed sections contribute no rows. The existing phone Favorites card is unchanged.
