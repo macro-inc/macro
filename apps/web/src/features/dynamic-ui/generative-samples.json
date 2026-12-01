@@ -1,0 +1,951 @@
+[
+  {
+    "id": "stats-revenue",
+    "prompt": "How is revenue tracking this quarter?",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "stats",
+          "title": "Q4 so far",
+          "summary": "Revenue, churn, customers and target progress for Q4.",
+          "items": [
+            {
+              "label": "Monthly recurring revenue",
+              "value": 182400,
+              "format": {
+                "style": "currency",
+                "currency": "USD",
+                "decimals": 0
+              },
+              "delta": {
+                "value": 0.082,
+                "format": {
+                  "style": "percent",
+                  "decimals": 1
+                },
+                "better": "up"
+              },
+              "caption": "vs September",
+              "trend": [
+                141,
+                146,
+                149,
+                151,
+                158,
+                161,
+                163,
+                167,
+                171,
+                174,
+                178,
+                182.4
+              ]
+            },
+            {
+              "label": "Logo churn",
+              "value": 0.021,
+              "format": {
+                "style": "percent",
+                "decimals": 1
+              },
+              "delta": {
+                "value": -0.004,
+                "format": {
+                  "style": "percent",
+                  "decimals": 1
+                },
+                "better": "down"
+              },
+              "caption": "Trailing 30 days",
+              "trend": [
+                2.9,
+                2.8,
+                2.7,
+                2.7,
+                2.6,
+                2.5,
+                2.4,
+                2.4,
+                2.3,
+                2.2,
+                2.1
+              ]
+            },
+            {
+              "label": "Paying customers",
+              "value": 1284,
+              "delta": {
+                "value": 56,
+                "better": "up"
+              },
+              "caption": "56 net new this month"
+            },
+            {
+              "label": "Quarterly target",
+              "value": 0.73,
+              "format": {
+                "style": "percent",
+                "decimals": 0
+              },
+              "progress": 0.73,
+              "caption": "$548K of $750K booked"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "chart-stacked-revenue",
+    "prompt": "Break revenue down by plan for the last six months",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "chart",
+          "kind": "bar",
+          "title": "Revenue by plan",
+          "subtitle": "Monthly, June to November 2026",
+          "stacked": true,
+          "format": {
+            "style": "currency",
+            "currency": "USD"
+          },
+          "goal": 190000,
+          "summary": "Monthly revenue by plan, stacked, against a $190K goal.",
+          "labels": [
+            "Jun",
+            "Jul",
+            "Aug",
+            "Sep",
+            "Oct",
+            "Nov"
+          ],
+          "series": [
+            {
+              "name": "Starter",
+              "values": [
+                22100,
+                23400,
+                24800,
+                25200,
+                26900,
+                27800
+              ]
+            },
+            {
+              "name": "Team",
+              "values": [
+                61200,
+                64800,
+                67100,
+                70300,
+                73900,
+                78400
+              ]
+            },
+            {
+              "name": "Enterprise",
+              "values": [
+                58300,
+                58300,
+                61900,
+                61900,
+                71400,
+                76200
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "chart-line-activation",
+    "prompt": "Has activation improved since the onboarding change?",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "md",
+          "markdown": "Activation crossed the **40% goal** in early October and has held above it since the new onboarding checklist shipped."
+        },
+        {
+          "type": "chart",
+          "kind": "line",
+          "title": "Weekly activation rate",
+          "subtitle": "Share of new workspaces that create a second document in week one",
+          "format": {
+            "style": "percent"
+          },
+          "goal": 0.4,
+          "summary": "Weekly activation for web and desktop, now above the 40% goal.",
+          "labels": [
+            "2026-08-03",
+            "2026-08-10",
+            "2026-08-17",
+            "2026-08-24",
+            "2026-08-31",
+            "2026-09-07",
+            "2026-09-14",
+            "2026-09-21",
+            "2026-09-28",
+            "2026-10-05",
+            "2026-10-12",
+            "2026-10-19"
+          ],
+          "series": [
+            {
+              "name": "Web",
+              "values": [
+                0.31,
+                0.33,
+                0.32,
+                0.35,
+                0.36,
+                0.34,
+                0.38,
+                0.39,
+                0.41,
+                0.4,
+                0.43,
+                0.44
+              ]
+            },
+            {
+              "name": "Desktop",
+              "values": [
+                0.27,
+                0.27,
+                0.29,
+                0.28,
+                0.3,
+                0.31,
+                0.31,
+                0.33,
+                0.32,
+                0.34,
+                0.35,
+                0.36
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "chart-area-tickets",
+    "prompt": "Show support volume for the last month",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "chart",
+          "kind": "area",
+          "title": "Support tickets",
+          "subtitle": "Opened per day, last 30 days",
+          "stacked": true,
+          "summary": "Daily support tickets by channel over the last 30 days.",
+          "labels": [
+            "2026-10-26",
+            "2026-10-27",
+            "2026-10-28",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-10-31",
+            "2026-11-01",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-07",
+            "2026-11-08",
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-11",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-14",
+            "2026-11-15",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-21",
+            "2026-11-22",
+            "2026-11-23",
+            "2026-11-24"
+          ],
+          "series": [
+            {
+              "name": "Email",
+              "values": [
+                30,
+                34,
+                37,
+                40,
+                42,
+                43,
+                43,
+                41,
+                39,
+                37,
+                34,
+                32,
+                30,
+                29,
+                28,
+                29,
+                31,
+                34,
+                38,
+                42,
+                46,
+                49,
+                52,
+                54,
+                54,
+                54,
+                52,
+                50,
+                48,
+                45
+              ]
+            },
+            {
+              "name": "Chat",
+              "values": [
+                17,
+                17,
+                17,
+                16,
+                16,
+                15,
+                14,
+                13,
+                12,
+                11,
+                10,
+                10,
+                9,
+                10,
+                10,
+                11,
+                12,
+                13,
+                15,
+                16,
+                17,
+                19,
+                20,
+                21,
+                22,
+                22,
+                22,
+                22,
+                21,
+                21
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "chart-donut-time",
+    "prompt": "Where did my time go this week?",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "chart",
+          "kind": "donut",
+          "title": "Where your time went",
+          "subtitle": "Week of November 23, from your calendar",
+          "format": {
+            "style": "number",
+            "unit": "hrs",
+            "decimals": 1
+          },
+          "summary": "Hours this week by kind of work; meetings took the most.",
+          "labels": [
+            "Meetings",
+            "Deep work",
+            "Email",
+            "Reviews",
+            "Interviews"
+          ],
+          "series": [
+            {
+              "name": "Hours",
+              "values": [
+                14.5,
+                11,
+                6.5,
+                4,
+                3
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "chart-rows-bugs",
+    "prompt": "Which teams have the most open bugs?",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "chart",
+          "kind": "bar",
+          "horizontal": true,
+          "title": "Open bugs by team",
+          "summary": "Open bug count per team; Platform has the most.",
+          "labels": [
+            "Platform",
+            "Editor",
+            "Mobile",
+            "Integrations",
+            "Billing",
+            "Growth"
+          ],
+          "series": [
+            {
+              "name": "Open bugs",
+              "values": [
+                38,
+                27,
+                22,
+                15,
+                9,
+                4
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "table-accounts",
+    "prompt": "List our biggest accounts and how they changed",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "table",
+          "title": "Top accounts by ARR",
+          "summary": "Eight largest accounts with seats, ARR and change.",
+          "columns": [
+            {
+              "label": "Account"
+            },
+            {
+              "label": "Plan"
+            },
+            {
+              "label": "Seats",
+              "align": "end"
+            },
+            {
+              "label": "ARR",
+              "format": {
+                "style": "currency",
+                "currency": "USD",
+                "decimals": 0
+              }
+            },
+            {
+              "label": "Change",
+              "format": {
+                "style": "percent",
+                "decimals": 1
+              }
+            },
+            {
+              "label": "Owner"
+            },
+            {
+              "label": "Renewal"
+            }
+          ],
+          "rows": [
+            [
+              "Northwind Logistics",
+              "Enterprise",
+              420,
+              186000,
+              0.12,
+              "Priya Shah",
+              "Mar 2027"
+            ],
+            [
+              "Halcyon Health",
+              "Enterprise",
+              310,
+              142500,
+              0.04,
+              "Marcus Lee",
+              "Jan 2027"
+            ],
+            [
+              "Brightline Studios",
+              "Team",
+              185,
+              64800,
+              0.31,
+              "Priya Shah",
+              "Jun 2027"
+            ],
+            [
+              "Orchard & Pine",
+              "Team",
+              160,
+              57600,
+              -0.03,
+              "Dana Ortiz",
+              "Feb 2027"
+            ],
+            [
+              "Kestrel Robotics",
+              "Enterprise",
+              140,
+              55200,
+              0.0,
+              "Marcus Lee",
+              "Dec 2026"
+            ],
+            [
+              "Lumen Analytics",
+              "Team",
+              120,
+              43200,
+              0.18,
+              "Dana Ortiz",
+              "Apr 2027"
+            ],
+            [
+              "Fieldnote Press",
+              "Team",
+              95,
+              34200,
+              null,
+              "Sam Rivera",
+              "Sep 2027"
+            ],
+            [
+              "Tidewater Credit Union",
+              "Starter",
+              60,
+              11880,
+              -0.11,
+              "Sam Rivera",
+              "Jan 2027"
+            ]
+          ],
+          "caption": "ARR as of December 1, 2026. Change is against the same month last year."
+        }
+      ]
+    }
+  },
+  {
+    "id": "comparison-vector-db",
+    "prompt": "Compare the vector databases we shortlisted",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "comparison",
+          "title": "Vector database options",
+          "summary": "Three vector databases compared; pgvector is recommended.",
+          "options": [
+            {
+              "name": "pgvector",
+              "summary": "An extension on the Postgres we already run.",
+              "recommended": true,
+              "facts": [
+                {
+                  "label": "Monthly cost",
+                  "value": "$0 extra"
+                },
+                {
+                  "label": "p95 query latency",
+                  "value": "38 ms at 5M vectors"
+                },
+                {
+                  "label": "Hosting",
+                  "value": "Our RDS cluster"
+                },
+                {
+                  "label": "Setup",
+                  "value": "One migration"
+                }
+              ],
+              "pros": [
+                "No new service to operate",
+                "Joins with our existing tables"
+              ],
+              "cons": [
+                "Needs tuning past 20M vectors"
+              ]
+            },
+            {
+              "name": "Pinecone",
+              "summary": "Managed, serverless vector search.",
+              "badge": "Managed",
+              "facts": [
+                {
+                  "label": "Monthly cost",
+                  "value": "≈ $1,150"
+                },
+                {
+                  "label": "p95 query latency",
+                  "value": "22 ms at 5M vectors"
+                },
+                {
+                  "label": "Hosting",
+                  "value": "Vendor cloud"
+                },
+                {
+                  "label": "Setup",
+                  "value": "New account, SDK, sync job"
+                }
+              ],
+              "pros": [
+                "Fastest queries",
+                "Scales without our help"
+              ],
+              "cons": [
+                "Data leaves our cloud",
+                "Another vendor contract"
+              ]
+            },
+            {
+              "name": "Qdrant",
+              "summary": "Open source, self-hosted on our cluster.",
+              "facts": [
+                {
+                  "label": "Monthly cost",
+                  "value": "≈ $420 compute"
+                },
+                {
+                  "label": "p95 query latency",
+                  "value": "27 ms at 5M vectors"
+                },
+                {
+                  "label": "Hosting",
+                  "value": "Our Kubernetes"
+                },
+                {
+                  "label": "Setup",
+                  "value": "Helm chart, backups, sync job"
+                }
+              ],
+              "pros": [
+                "Rich filtering",
+                "Open source"
+              ],
+              "cons": [
+                "We run and upgrade it",
+                "Separate backups"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "choices-launch-date",
+    "prompt": "Help me plan the launch",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "choices",
+          "prompt": "Which launch date should I plan around?",
+          "allowOther": true,
+          "summary": "Three launch dates to choose from.",
+          "options": [
+            {
+              "label": "Tuesday, January 12",
+              "description": "Two weeks of buffer after the holidays; docs need one more pass.",
+              "reply": "Plan the launch for Tuesday, January 12."
+            },
+            {
+              "label": "Thursday, January 21",
+              "description": "Lines up with the partner webinar; marketing prefers it.",
+              "reply": "Plan the launch for Thursday, January 21."
+            },
+            {
+              "label": "Tuesday, February 2",
+              "description": "Safest for QA, but misses the webinar.",
+              "reply": "Plan the launch for Tuesday, February 2."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "choices-board-pack",
+    "prompt": "Draft the board pack",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "choices",
+          "prompt": "Which sections should go into the board pack?",
+          "multiple": true,
+          "summary": "Pick the sections for the board pack.",
+          "options": [
+            {
+              "label": "Financial summary",
+              "reply": "Include the financial summary."
+            },
+            {
+              "label": "Hiring plan",
+              "description": "Headcount by team through Q2",
+              "reply": "Include the hiring plan."
+            },
+            {
+              "label": "Product roadmap",
+              "reply": "Include the product roadmap."
+            },
+            {
+              "label": "Customer highlights",
+              "description": "Three case studies from Q4",
+              "reply": "Include the customer highlights."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "callouts",
+    "prompt": "Anything I should know before the migration?",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "callout",
+          "tone": "warning",
+          "title": "Writes pause for about 4 minutes",
+          "markdown": "The `documents` table migration takes a lock while it backfills. Schedule it outside **9am–6pm ET**.",
+          "summary": "Writes pause for about four minutes during the migration."
+        },
+        {
+          "type": "callout",
+          "tone": "tip",
+          "markdown": "Run `just migrate --dry-run` first; it prints the exact statements and an estimate."
+        },
+        {
+          "type": "callout",
+          "tone": "success",
+          "title": "Backups verified",
+          "markdown": "Last night's snapshot restored cleanly in staging."
+        },
+        {
+          "type": "callout",
+          "tone": "danger",
+          "title": "Rollback drops new rows",
+          "markdown": "Rolling back after writes resume loses anything written since. Decide before resuming."
+        },
+        {
+          "type": "callout",
+          "tone": "info",
+          "markdown": "The migration is tracked in the release checklist."
+        }
+      ]
+    }
+  },
+  {
+    "id": "steps-launch",
+    "prompt": "What is left before launch?",
+    "model": "sample",
+    "view": {
+      "widgets": [
+        {
+          "type": "steps",
+          "title": "Launch plan",
+          "summary": "Seven launch steps; two done, one blocked.",
+          "items": [
+            {
+              "title": "Freeze the feature set",
+              "status": "done",
+              "owner": "Priya",
+              "due": "Dec 2"
+            },
+            {
+              "title": "Security review",
+              "description": "Pen test report came back with two low findings, both fixed.",
+              "status": "done",
+              "owner": "Marcus",
+              "due": "Dec 5"
+            },
+            {
+              "title": "Write the launch docs",
+              "description": "Getting started, admin guide and the API changelog.",
+              "status": "active",
+              "owner": "Dana",
+              "due": "Dec 12"
+            },
+            {
+              "title": "Migrate beta workspaces",
+              "status": "blocked",
+              "description": "Waiting on the billing export fix.",
+              "owner": "Sam",
+              "due": "Dec 15"
+            },
+            {
+              "title": "Train the support team",
+              "status": "todo",
+              "owner": "Dana",
+              "due": "Jan 5"
+            },
+            {
+              "title": "Announce to customers",
+              "status": "todo",
+              "due": "Jan 12"
+            },
+            {
+              "title": "Post-launch review",
+              "status": "todo"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "composite-weekly",
+    "prompt": "Give me my weekly product update",
+    "model": "sample",
+    "view": {
+      "title": "Weekly product update",
+      "widgets": [
+        {
+          "type": "md",
+          "markdown": "A strong week: **signups up 14%** and activation held above goal. One risk below."
+        },
+        {
+          "type": "stats",
+          "items": [
+            {
+              "label": "Signups",
+              "value": 2318,
+              "delta": {
+                "value": 0.14,
+                "format": {
+                  "style": "percent",
+                  "decimals": 0
+                },
+                "better": "up"
+              },
+              "trend": [
+                1650,
+                1720,
+                1810,
+                1790,
+                1905,
+                2030,
+                2318
+              ]
+            },
+            {
+              "label": "Activation",
+              "value": 0.43,
+              "format": {
+                "style": "percent",
+                "decimals": 0
+              },
+              "delta": {
+                "value": 0.01,
+                "format": {
+                  "style": "percent",
+                  "decimals": 0
+                },
+                "better": "up"
+              }
+            },
+            {
+              "label": "p95 load time",
+              "value": 1.8,
+              "format": {
+                "style": "number",
+                "unit": "s",
+                "decimals": 1
+              },
+              "delta": {
+                "value": 0.3,
+                "format": {
+                  "style": "number",
+                  "unit": "s",
+                  "decimals": 1
+                },
+                "better": "down"
+              }
+            }
+          ]
+        },
+        {
+          "type": "chart",
+          "kind": "bar",
+          "title": "Signups by source",
+          "labels": [
+            "Search",
+            "Referral",
+            "Social",
+            "Direct",
+            "Partners"
+          ],
+          "series": [
+            {
+              "name": "This week",
+              "values": [
+                910,
+                540,
+                388,
+                301,
+                179
+              ]
+            },
+            {
+              "name": "Last week",
+              "values": [
+                802,
+                470,
+                351,
+                296,
+                114
+              ]
+            }
+          ]
+        },
+        {
+          "type": "callout",
+          "tone": "warning",
+          "title": "Load time regressed",
+          "markdown": "p95 rose 0.3s after Tuesday's editor release; a fix is in review."
+        }
+      ]
+    }
+  },
+  {
+    "id": "pending-view",
+    "prompt": "Chart signups by week",
+    "model": "sample",
+    "view": {
+      "widgets": []
+    },
+    "status": "running"
+  }
+]
