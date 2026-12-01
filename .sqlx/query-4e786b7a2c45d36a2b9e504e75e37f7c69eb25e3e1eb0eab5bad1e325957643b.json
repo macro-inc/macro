@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT entity_id AS \"entity_id!\"\n            FROM (\n                SELECT entity_id, entity_type\n                FROM entity_properties\n                WHERE updated_at >= COALESCE($2::timestamptz, '-infinity')\n                  AND updated_at < COALESCE($3::timestamptz, 'infinity')\n                OFFSET 0\n            ) window_rows\n            WHERE entity_type = $1\n              AND entity_id > COALESCE($4, '')\n            ORDER BY 1\n            LIMIT $5\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entity_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "property_entity_type",
+            "kind": {
+              "Enum": [
+                "CHANNEL",
+                "CHAT",
+                "DOCUMENT",
+                "PROJECT",
+                "THREAD",
+                "USER",
+                "COMPANY",
+                "TASK",
+                "CALL_RECORD",
+                "CALENDAR_EVENT",
+                "INITIATIVE",
+                "CONTACT",
+                "DATABASE_ROW"
+              ]
+            }
+          }
+        },
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4e786b7a2c45d36a2b9e504e75e37f7c69eb25e3e1eb0eab5bad1e325957643b"
+}

@@ -95,9 +95,10 @@ export interface EntityPropertiesSectionProps {
   /**
    * Fetched properties with these definition ids are dropped before
    * merging with `defaultProperties` — e.g. the system Stage row when the
-   * team has its own stage set.
+   * team has its own stage set, or Companies and Contacts for someone who
+   * can't use CRM.
    */
-  hidePropertyDefinitionIds?: string[];
+  hidePropertyDefinitionIds?: readonly string[];
   /**
    * Definitions Add property doesn't offer because the panel always shows
    * their rows, as it never offers Project or Start Date.
@@ -222,8 +223,9 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
   );
 
   // A default placeholder has no assignment to remove; it stays until set.
+  // A default row emptied after a value was removed is the same placeholder.
   const isDefaultPlaceholder = (property: Property) =>
-    isPendingProperty(property) &&
+    (isPendingProperty(property) || !hasValue(property)) &&
     (props.defaultProperties?.() ?? []).some(
       (placeholder) =>
         placeholder.propertyDefinitionId === property.propertyDefinitionId
@@ -477,6 +479,10 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                         saving={saving}
                         onRefresh={refetch}
                         canRemoveFromEntity={canRemoveFromEntity(property())}
+                        unpinnablePlaceholder={
+                          !isPendingProperty(property()) &&
+                          isDefaultPlaceholder(property())
+                        }
                         property={property()}
                         onRemovePendingProperty={removePendingProperty}
                         onPropertyPinned={

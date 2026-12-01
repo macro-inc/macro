@@ -147,6 +147,65 @@ try {
       consumer,
     );
 
+    if (runtime === 'core') {
+      // Node16/NodeNext consumers resolve the generated subpaths' types
+      // strictly: every re-export there must name a file. A link that does
+      // not resolve still imports, as `any`, so each name must keep its type:
+      // a field it does not have is an error.
+      const strict = join(consumer, 'generated-types.ts');
+      await Bun.write(
+        strict,
+        `import type {
+           CrmReport,
+           HubspotReport,
+           NotionImportReport,
+           Sdk,
+         } from '@macro-inc/sdk/generated/cognition';
+         import type {
+           CrmReport as ReviewCrmReport,
+           HubspotReport as ReviewHubspotReport,
+         } from '@macro-inc/sdk/generated/agent-reviews';
+         export function typed(
+           notion: NotionImportReport,
+           sdk: Sdk,
+           crm: CrmReport,
+           hubspot: HubspotReport,
+           reviewCrm: ReviewCrmReport,
+           reviewHubspot: ReviewHubspotReport,
+         ) {
+           // @ts-expect-error A typed report has no such field.
+           notion.notAField;
+           // @ts-expect-error A typed client has no such method.
+           sdk.notAMethod();
+           // @ts-expect-error
+           crm.notAField;
+           // @ts-expect-error
+           hubspot.notAField;
+           // @ts-expect-error
+           reviewCrm.notAField;
+           // @ts-expect-error
+           reviewHubspot.notAField;
+         }`,
+      );
+      await run(
+        [
+          process.execPath,
+          Bun.resolveSync('typescript/bin/tsc', sdk),
+          '--noEmit',
+          '--strict',
+          '--skipLibCheck',
+          '--target',
+          'ES2022',
+          '--module',
+          'nodenext',
+          '--moduleResolution',
+          'nodenext',
+          strict,
+        ],
+        consumer,
+      );
+    }
+
     if (runtime !== 'node') {
       const bundle = await build({
         stdin: { contents: source, resolveDir: consumer },

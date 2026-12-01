@@ -52,11 +52,10 @@ use crate::domain::admission::admit_turn;
 use crate::domain::engine::{
     AgentIdentity, AwaitingUser, ReplyDelivery, TurnEngine, TurnPurpose, TurnRequest,
 };
+use crate::domain::gemini_replay::{GeminiReplayStore, GeminiTurn, ReplayFallback, warn_unsaved};
 use crate::domain::mcp::{DynMcpToolConnector, dialable_servers, has_code_mode_tools};
 use crate::domain::model_options::REASONING_EFFORT_CONFIG_ID;
-use crate::domain::session::{
-    HistoryEntry, SessionStore, UserPrompt, gemini_4_history, gemini_4_messages, messages_for_turn,
-};
+use crate::domain::session::{HistoryEntry, SessionStore, UserPrompt, messages_for_turn};
 use crate::domain::tool_stream::StreamingCalls;
 use crate::domain::user_input::{
     SharedUserInputRequester, UserInputError, UserInputOutcome, UserInputRequest,
@@ -132,7 +131,8 @@ struct TurnInput {
     identity: Option<AgentIdentity>,
     /// The session's instructions, for the engine's system prompt.
     instructions: Option<String>,
-    gemini_4_replay: Option<agent::Gemini4ReplaySession>,
+    /// The history as a Gemini model replays it, when one may serve the turn.
+    gemini: Option<GeminiTurn>,
 }
 
 /// Everything one agent task serves its session from.
@@ -151,8 +151,8 @@ pub struct AgentState {
     pub admission: Arc<dyn AiAdmissionService>,
     /// Current model permissions for the trusted session owner.
     pub model_access: Arc<dyn InMemModelAccess>,
-    /// Private native replay storage for a provisioned Gemini 4 client.
-    pub gemini_4_replays: Option<Arc<dyn crate::domain::gemini_replay::Gemini4ReplayStore>>,
+    /// Private Gemini replay storage.
+    pub gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
     /// Agents' own API keys, which the session's agent's turns run on
     /// instead of the owner's Macro allowance when it has a usable one.
     pub agent_keys: Arc<dyn AgentKeys>,
@@ -295,11 +295,6 @@ impl AgentState {
 
     fn set_model(&self, model: String) {
         if let Some(mut state) = self.store.get_mut(&self.session_id) {
-            if agent::requires_gemini_4_client(&model)
-                && let Some(summary) = state.summarizing.pending.take()
-            {
-                summary.cancel.cancel();
-            }
             if !ReasoningEffort::supported(&model).contains(&state.reasoning_effort) {
                 state.reasoning_effort = ReasoningEffort::default();
             }
@@ -403,33 +398,21 @@ impl AgentState {
                 speed: ModelSpeed::Standard,
                 identity: None,
                 instructions: None,
-                gemini_4_replay: None,
+                gemini: None,
             },
             |state| {
-                let frontier = agent::requires_gemini_4_client(&state.model);
-                let messages = if frontier {
-                    gemini_4_messages(&state.history, prompt)
-                } else {
-                    Some(messages_for_turn(&state.history, prompt))
-                };
-                let gemini_4_replay = if frontier && messages.is_some() {
-                    gemini_4_history(&state.history, &state.model).and_then(|history| {
-                        agent::Gemini4ReplaySession::new(
-                            &state.model,
-                            history.into_iter().cloned().collect(),
-                        )
-                    })
-                } else {
-                    None
-                };
+                // Auto chooses its model per turn, possibly a Gemini one.
+                let gemini = (agent::is_gemini_model(&state.model)
+                    || state.model == super::models::AUTO_MODEL)
+                    .then(|| GeminiTurn::new(&state.history, prompt));
                 TurnInput {
-                    messages: messages.unwrap_or_default(),
+                    messages: messages_for_turn(&state.history, prompt),
                     model: state.model.clone(),
                     reasoning_effort: state.reasoning_effort,
                     speed: state.speed,
                     identity: state.identity.clone(),
                     instructions: state.instructions.clone(),
-                    gemini_4_replay,
+                    gemini,
                 }
             },
         )
@@ -442,7 +425,7 @@ impl AgentState {
         request_id: RequestId,
         prompt: UserPrompt,
         parts: Vec<AssistantMessagePart>,
-        gemini_4_replay: Option<agent::Gemini4Replay>,
+        gemini_replay: Option<agent::GeminiReplay>,
     ) {
         if let Some(mut state) = self.store.get_mut(&self.session_id) {
             state
@@ -452,7 +435,7 @@ impl AgentState {
                 state.history.push(HistoryEntry::Assistant(parts));
                 state
                     .history
-                    .extend(gemini_4_replay.map(HistoryEntry::Gemini4Replay));
+                    .extend(gemini_replay.map(HistoryEntry::GeminiReplay));
             }
         }
     }
@@ -1032,16 +1015,6 @@ async fn run_turn(
     } else {
         String::new()
     };
-    let frontier_input = if agent::requires_gemini_4_client(&session_model) {
-        let input = state.turn_input(&prompt);
-        if input.model != session_model || input.gemini_4_replay.is_none() {
-            return Err(AcpError::invalid_params()
-                .data("Gemini 4 conversation history cannot be replayed safely"));
-        }
-        Some(input)
-    } else {
-        None
-    };
     let frontier_plan = if agent::requires_gemini_4_client(&session_model) {
         let access = tokio::select! {
             biased;
@@ -1100,15 +1073,6 @@ async fn run_turn(
         _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
         tools = state.mcp_tools_for_turn() => tools,
     };
-    let expected_model = frontier_input.as_ref().map(|input| input.model.as_str());
-    if let Some(expected_model) = expected_model
-        && state
-            .store
-            .get(&state.session_id)
-            .is_none_or(|session| session.model != expected_model)
-    {
-        return Err(AcpError::invalid_params().data("The model changed. Send the message again."));
-    }
     let TurnInput {
         messages,
         model,
@@ -1116,11 +1080,13 @@ async fn run_turn(
         speed,
         identity,
         instructions,
-        gemini_4_replay,
-    } = frontier_input.unwrap_or_else(|| state.turn_input(&prompt));
+        gemini,
+    } = state.turn_input(&prompt);
+    // The Gemini 4 plan check above was for the model the session had then.
     if agent::requires_gemini_4_client(&model) && model != session_model {
         return Err(AcpError::invalid_params().data("The model changed. Send the message again."));
     }
+    let gemini_replay = gemini.as_ref().map(|turn| turn.replay.clone());
     // The turn already holds the key, so its provider decides the models
     // without asking for the key again.
     let plan = if let Some(plan) = frontier_plan {
@@ -1158,7 +1124,7 @@ async fn run_turn(
     let awaiting = Arc::new(AwaitingUser::default());
     let requester = user_input_requester(state, connection, acp_session_id.clone(), &awaiting);
     let mut parts = state.engine.run_turn(TurnRequest {
-        gemini_4_replay: gemini_4_replay.clone(),
+        gemini,
         purpose: TurnPurpose::Conversation,
         delivery: state.delivery,
         session_id: state.session_id,
@@ -1225,10 +1191,12 @@ async fn run_turn(
                 accumulator.push(part);
             }
             Ok(Some(Err(error))) => {
-                if error.was_cancelled() && (gemini_4_replay.is_none() || cancel.is_cancelled()) {
+                // A Gemini turn the replay hook stopped reports a cancel
+                // the user never asked for.
+                if error.was_cancelled() && (gemini_replay.is_none() || cancel.is_cancelled()) {
                     was_cancelled = true;
-                } else if gemini_4_replay.is_some() {
-                    failure = Some("Gemini 4 could not complete the turn safely".into());
+                } else if error.was_cancelled() {
+                    failure = Some("Gemini could not continue the turn's tool calls".into());
                 } else if genai_telemetry::content_withheld() {
                     failure = Some(WITHHELD_TURN_FAILURE.to_owned());
                 } else {
@@ -1269,36 +1237,14 @@ async fn run_turn(
         ));
     }
     let replay = if failure.is_none() && !was_cancelled && !cancel.is_cancelled() {
-        gemini_4_replay.and_then(|replay| {
-            let completed = replay
-                .complete()
-                .filter(|saved| saved.assistant_rounds(&turn_parts).is_some());
-            if completed.is_none() || turn_parts.is_empty() {
-                failure = Some("Unable to capture Gemini 4 conversation replay state".into());
-                return None;
-            }
-            completed
-        })
-    } else {
-        None
-    };
-    let replay = if let Some(replay) = replay {
-        let saved = match state.gemini_4_replays.as_ref() {
-            Some(store) => tokio::select! {
-                biased;
-                _ = cancel.cancelled() => None,
-                result = store.save(state.session_id, &state.owner, &request_id, &replay) => Some(result.is_ok()),
-            },
-            None => Some(false),
-        };
-        match saved {
-            Some(true) => Some(replay),
-            Some(false) => {
-                failure = Some("Unable to save Gemini 4 conversation replay state".into());
-                None
-            }
-            None => None,
-        }
+        save_gemini_replay(
+            state,
+            &request_id,
+            gemini_replay.as_ref(),
+            &turn_parts,
+            &cancel,
+        )
+        .await
     } else {
         None
     };
@@ -1333,6 +1279,53 @@ async fn run_turn(
     let replay = replay.filter(|_| matches!(result, Ok(StopReason::EndTurn)));
     state.push_turn(request_id, prompt, turn_parts, replay);
     result
+}
+
+/// Save a finished Gemini turn's replay state. Any failure leaves the turn
+/// standing: the next turn replays it unsigned.
+async fn save_gemini_replay(
+    state: &AgentState,
+    request_id: &RequestId,
+    replay: Option<&agent::GeminiReplaySession>,
+    turn_parts: &[AssistantMessagePart],
+    cancel: &CancellationToken,
+) -> Option<agent::GeminiReplay> {
+    let replay = replay?;
+    // A session that never started replay ran on a model other than Gemini,
+    // and one Gemini never answered (the opener's line stood alone) has
+    // nothing to save.
+    if !replay.started() || !replay.responded() || turn_parts.is_empty() {
+        return None;
+    }
+    if replay.discarded() {
+        tracing::debug!(
+            agent_session_id = %state.session_id,
+            gemini.replay.fallback = <&'static str>::from(ReplayFallback::Discarded),
+            "Gemini turn saved no replay state"
+        );
+        return None;
+    }
+    let Some(completed) = replay
+        .complete()
+        .filter(|saved| saved.assistant_rounds(turn_parts).is_some())
+    else {
+        warn_unsaved(state.session_id, ReplayFallback::CaptureFailed);
+        return None;
+    };
+    // Without a store, the state still serves this process's later turns.
+    let Some(store) = state.gemini_replays.as_ref() else {
+        return Some(completed);
+    };
+    let saved = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return None,
+        result = store.save(state.session_id, &state.owner, request_id, &completed) => result,
+    };
+    if saved.is_err() {
+        warn_unsaved(state.session_id, ReplayFallback::SaveFailed);
+        return None;
+    }
+    Some(completed)
 }
 
 /// The code-mode tool, whose failed programs come back as results: native, or
