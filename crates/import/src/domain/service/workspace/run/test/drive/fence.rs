@@ -179,14 +179,10 @@ async fn a_writer_whose_run_was_adopted_mid_upload_publishes_nothing_in_either_o
         assert_eq!(live, vec![second], "{case}");
         // A published nothing: its copy never became a document anyone sees.
         assert_eq!(document_rows(&pool, first).await, 0, "{case}");
-        // What A's upload left after B's cleanup is an unreachable snapshot
-        // (B removed the row first); when A finished first, B removed both.
+        // Nothing of A's is left: when B removed A's row first, A's own
+        // check after its upload removed the content it stored.
         let orphans = writer.orphans.lock().unwrap().clone();
-        if adopter_settles_first {
-            assert_eq!(orphans, HashSet::from([first]), "{case}");
-        } else {
-            assert!(orphans.is_empty(), "{case}: {orphans:?}");
-        }
+        assert!(orphans.is_empty(), "{case}: {orphans:?}");
     }
 }
 
@@ -629,4 +625,133 @@ async fn an_adopter_never_creates_where_a_superseded_writer_still_can(pool: PgPo
             assert_eq!(live[0], first, "{case}");
         }
     }
+}
+
+/// The live copies named `name` and whether each is Ready.
+fn copies_named(writer: &Macro, name: &str) -> Vec<(Uuid, bool)> {
+    writer
+        .documents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, made)| made.name == name)
+        .map(|(id, made)| (*id, made.ready))
+        .collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_file_the_upload_finalizer_made_ready_first_is_still_imported(pool: PgPool) {
+    let owner = teammate(&pool, "drive-finalized", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    // The PDF's bytes land under its ordinary key: the upload finalizer makes
+    // it Ready before the import publishes it.
+    writer
+        .finalized_on_upload
+        .lock()
+        .unwrap()
+        .insert("Brief.pdf".to_owned());
+
+    let report = import(&pool, reader, writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    assert!(report.failures.is_empty(), "{report:?}");
+    let (row, status, entity) = ledger_row(&pool, &owner, BRIEF).await;
+    assert_eq!(status, "imported");
+    let first = generation(&pool, row, "").await;
+    assert_eq!(entity, Some(first.to_string()));
+    assert_eq!(copies_named(&writer, "Brief.pdf"), vec![(first, true)]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_copy_made_after_the_adopter_finished_is_removed_by_its_own_writer(pool: PgPool) {
+    let owner = teammate(&pool, "drive-late-copy", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    // A reserves the PDF's first generation and stops before creating it.
+    let a_create = Pause::before_row(&writer, "Brief.pdf");
+    let a_jobs = TaskTracker::new();
+    let a = drive_service(&pool, reader.clone(), writer.clone(), a_jobs.clone());
+    begin_write(&pool, &a, &owner).await;
+    a_create.reached.notified().await;
+
+    // B adopts and finishes everything, cleanup included, before A goes on.
+    expire_lease(&pool, &owner).await;
+    let b_jobs = TaskTracker::new();
+    let b = drive_service(&pool, reader.clone(), writer.clone(), b_jobs.clone());
+    b.workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    b_jobs.close();
+    b_jobs.wait().await;
+
+    // A creates its copy now, and the upload finalizer makes it Ready at
+    // once; A finds the run taken and removes it.
+    writer
+        .finalized_on_upload
+        .lock()
+        .unwrap()
+        .insert("Brief.pdf".to_owned());
+    a_create.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
+    writer.refresh().await;
+
+    let (row, status, entity) = ledger_row(&pool, &owner, BRIEF).await;
+    let first = generation(&pool, row, "").await;
+    let second = generation(&pool, row, "generation:1").await;
+    assert_eq!(status, "imported");
+    assert_eq!(entity, Some(second.to_string()));
+    assert_eq!(document_rows(&pool, first).await, 0);
+    assert_eq!(copies_named(&writer, "Brief.pdf"), vec![(second, true)]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_copy_left_by_a_writer_that_died_after_creating_it_is_swept(pool: PgPool) {
+    let owner = teammate(&pool, "drive-swept-copy", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    writer.attach(&pool);
+    // A reserves the Doc's first generation and stops before creating it;
+    // once it does create it, its process dies before checking its attempt.
+    let a_create = Pause::before_row(&writer, "Launch plan");
+    let a_shutdown = CancellationToken::new();
+    let a_jobs = TaskTracker::new();
+    let a = service(&pool, Writer::default(), a_shutdown.clone(), a_jobs.clone())
+        .with_drive(reader.clone(), writer.clone())
+        .with_import_rollout(Rollout::on());
+    begin_write(&pool, &a, &owner).await;
+    a_create.reached.notified().await;
+
+    // B adopts, publishes the Doc under the next generation and is held
+    // reading the PDF.
+    let b_read = Pause::on_download(&reader, BRIEF);
+    expire_lease(&pool, &owner).await;
+    let b_jobs = TaskTracker::new();
+    let b = drive_service(&pool, reader.clone(), writer.clone(), b_jobs.clone());
+    b.workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    b_read.reached.notified().await;
+
+    // A creates its copy after B's cleanup, then dies.
+    *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), a_shutdown.clone()));
+    a_create.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
+    let (row, _, _) = plan_row(&pool, &owner).await;
+    let first = generation(&pool, row, "").await;
+    assert_eq!(document_rows(&pool, first).await, 1, "A's copy is there");
+
+    // B finishes; its sweep removes A's copy and never the one it linked.
+    b_read.release.notify_one();
+    b_jobs.close();
+    b_jobs.wait().await;
+    writer.refresh().await;
+    let second = generation(&pool, row, "generation:1").await;
+    let (_, status, entity) = plan_row(&pool, &owner).await;
+    assert_eq!(status, "imported");
+    assert_eq!(entity, Some(second.to_string()));
+    assert_eq!(document_rows(&pool, first).await, 0);
+    assert_eq!(copies_named(&writer, "Launch plan"), vec![(second, true)]);
 }

@@ -1551,6 +1551,28 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         error: &str,
     ) -> impl Future<Output = Result<DriveRowFailure>> + Send;
 
+    /// [`remove_superseded_drive_copy`](Self::remove_superseded_drive_copy)
+    /// without the attempt fence, for a writer that found itself superseded
+    /// right after creating `document`, or a sweep: the copy goes only when
+    /// it is a generation of `row` that is neither linked nor latest, so it
+    /// can be nobody's current copy. Returns whether no document holds
+    /// `document` now.
+    fn discard_stale_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: Uuid,
+        document: Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Every `(row, document)` generation of `review`'s imported Drive rows
+    /// that the row does not point at: candidates for
+    /// [`discard_stale_drive_copy`](Self::discard_stale_drive_copy).
+    fn stale_drive_copies(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        review: Uuid,
+    ) -> impl Future<Output = Result<Vec<(Uuid, Uuid)>>> + Send;
+
     /// Reserve generation `generation` (a `WrittenKind::Document` marker
     /// with that object, naming `document`) of Drive row `row` for `attempt`
     /// before its copy is created, in one transaction fenced like
@@ -1584,8 +1606,9 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// Remove a Drive copy row `row` no longer points at, fenced like
     /// [`publish_drive_copy`](Self::publish_drive_copy): only while the run
-    /// is `importing` under `attempt`, and only the user's own, untrashed,
-    /// not-ready document no ledger row points at. Returns whether the item
+    /// is `importing` under `attempt`, and only the user's own, untrashed
+    /// document that no ledger row points at and that is one of the row's
+    /// generations but not its latest, whether Pending or Ready. Returns whether the item
     /// is still this attempt's and no document holds `document` now (so a
     /// snapshot left under it may go); `false` touched nothing.
     fn remove_superseded_drive_copy(

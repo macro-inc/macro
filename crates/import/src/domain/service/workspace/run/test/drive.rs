@@ -382,6 +382,9 @@ struct Macro {
     stop_before_store: Mutex<Option<(String, CancellationToken)>>,
     /// Content stored under these ids for documents that were removed.
     orphans: Mutex<HashSet<Uuid>>,
+    /// Items with these names are made Ready by the upload finalizer as soon
+    /// as their row and bytes are in (an object under the ordinary key).
+    finalized_on_upload: Mutex<HashSet<String>>,
     /// Creating an item with this name pauses at each of these, in turn,
     /// once its row is made and before its content is stored (an upload in
     /// flight).
@@ -559,6 +562,9 @@ impl Macro {
             anyhow::bail!("conflict: a document already has this id");
         }
         copies::insert_pending(self.pool(), id, &made.name, user.as_ref(), &made.file_type).await?;
+        if self.finalized_on_upload.lock().unwrap().contains(&name) {
+            copies::finalize_upload(self.pool(), id).await?;
+        }
         self.documents.lock().unwrap().insert(id, made);
         if let Some(pause) = pause {
             pause.reached.notify_one();

@@ -595,35 +595,50 @@ impl NotionRunRepo for PgImportRepo {
         if !lock_attempt(&mut tx, user, attempt).await? {
             return Ok(false);
         }
-        sqlx::query!(
-            "SELECT id FROM import_entity WHERE id = $2 AND user_id = $1 FOR UPDATE",
-            user.as_ref(),
-            row,
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        // A copy a ledger row points at is never removed.
-        let referenced = sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS (
-                SELECT 1 FROM import_entity WHERE user_id = $1 AND entity_id = $2
-            ) AS "referenced!"
-            "#,
-            user.as_ref(),
-            document.to_string(),
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        let removed = !referenced
-            && import_copies::delete_unfinished(&mut tx, document, user.as_ref())
-                .await
-                .map_err(anyhow::Error::from)?;
-        let held = import_copies::exists(&mut tx, document)
-            .await
-            .map_err(anyhow::Error::from)?;
+        let (removed, gone) = discard_copy_in(&mut tx, user, row, document).await?;
         tx.commit().await?;
         tracing::Span::current().record("removed", removed);
-        Ok(!held)
+        Ok(gone)
+    }
+
+    #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, removed = tracing::field::Empty), err)]
+    async fn discard_stale_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: Uuid,
+        document: Uuid,
+    ) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        let (removed, gone) = discard_copy_in(&mut tx, user, row, document).await?;
+        tx.commit().await?;
+        tracing::Span::current().record("removed", removed);
+        Ok(gone)
+    }
+
+    async fn stale_drive_copies(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        review: Uuid,
+    ) -> Result<Vec<(Uuid, Uuid)>> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT written.import_id, written.macro_id
+            FROM import_entity AS entity
+            JOIN import_entity_written AS written
+              ON written.import_id = entity.id AND written.kind = 'document'
+            WHERE entity.user_id = $1 AND entity.source = 'google_drive'
+              AND entity.review_id = $2 AND entity.status = 'imported'
+              AND entity.entity_id IS DISTINCT FROM written.macro_id::text
+            "#,
+            user.as_ref(),
+            review,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.import_id, row.macro_id))
+            .collect())
     }
 
     async fn record_personal_relocation(
@@ -1274,12 +1289,16 @@ impl PgImportRepo {
             return Ok(false);
         }
         let document = copy.document.to_string();
-        let ready = if copy.publish {
-            import_copies::publish_pending(tx, copy.document, user.as_ref(), copy.location).await
-        } else {
-            import_copies::hold_ready(tx, copy.document, user.as_ref()).await
-        }
-        .map_err(anyhow::Error::from)?;
+        // A copy the upload finalizer already made Ready (an object stored
+        // under the document's ordinary key) is published all the same: the
+        // fence is on the run and the ledger row, not the document's state.
+        let ready = (copy.publish
+            && import_copies::publish_pending(tx, copy.document, user.as_ref(), copy.location)
+                .await
+                .map_err(anyhow::Error::from)?)
+            || import_copies::hold_ready(tx, copy.document, user.as_ref())
+                .await
+                .map_err(anyhow::Error::from)?;
         if !ready {
             return Ok(false);
         }
@@ -1299,4 +1318,57 @@ impl PgImportRepo {
         .await?;
         Ok(true)
     }
+}
+
+/// Remove Drive copy `document` of row `row` when it is a stale generation:
+/// with the ledger row locked, only while no ledger row points at it and it
+/// is not the row's latest generation, and only the user's own, untrashed
+/// document, whether Pending or Ready (an upload finalizer may have made it
+/// Ready). Returns whether it was removed and whether no document holds the
+/// id now.
+async fn discard_copy_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: &MacroUserIdStr<'static>,
+    row: Uuid,
+    document: Uuid,
+) -> Result<(bool, bool)> {
+    let stale = sqlx::query_scalar!(
+        r#"
+        SELECT (
+            NOT EXISTS (
+                SELECT 1 FROM import_entity WHERE user_id = $1 AND entity_id = $3
+            )
+            AND EXISTS (
+                SELECT 1 FROM import_entity_written AS written
+                WHERE written.import_id = entity.id AND written.kind = 'document'
+                  AND written.macro_id = $4
+            )
+            AND (
+                SELECT written.macro_id FROM import_entity_written AS written
+                WHERE written.import_id = entity.id AND written.kind = 'document'
+                ORDER BY CASE WHEN written.object = '' THEN 0
+                              ELSE substring(written.object FROM 12)::int END DESC
+                LIMIT 1
+            ) IS DISTINCT FROM $4
+        ) AS "stale!"
+        FROM import_entity AS entity
+        WHERE entity.id = $2 AND entity.user_id = $1
+        FOR UPDATE OF entity
+        "#,
+        user.as_ref(),
+        row,
+        document.to_string(),
+        document,
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .unwrap_or(false);
+    let removed = stale
+        && import_copies::delete_copy(tx, document, user.as_ref())
+            .await
+            .map_err(anyhow::Error::from)?;
+    let held = import_copies::exists(tx, document)
+        .await
+        .map_err(anyhow::Error::from)?;
+    Ok((removed, !held))
 }

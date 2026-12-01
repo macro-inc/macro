@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT written.import_id, written.macro_id\n            FROM import_entity AS entity\n            JOIN import_entity_written AS written\n              ON written.import_id = entity.id AND written.kind = 'document'\n            WHERE entity.user_id = $1 AND entity.source = 'google_drive'\n              AND entity.review_id = $2 AND entity.status = 'imported'\n              AND entity.entity_id IS DISTINCT FROM written.macro_id::text\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "import_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "macro_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c78acfa08cddb2128df52d98470a86a00f12080c540d463f27311908b0803352"
+}

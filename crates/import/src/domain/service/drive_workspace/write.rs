@@ -20,7 +20,7 @@ where
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
-    #[tracing::instrument(name = "import.drive.write", skip_all, fields(%review, written, failed), err)]
+    #[tracing::instrument(name = "import.drive.write", skip_all, fields(%review, written, failed, stale), err)]
     pub(in crate::domain::service) async fn write_drive(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -171,6 +171,9 @@ where
             if control.reason().is_some() {
                 break;
             }
+        }
+        if !control.handed_over() {
+            self.sweep_stale(user, review, attempt, &drive).await;
         }
         let span = tracing::Span::current();
         span.record("written", written);
@@ -351,6 +354,72 @@ where
             }
         }
         Ok(true)
+    }
+
+    /// Right after creating copy `id`: when another attempt holds the run
+    /// now, remove the copy unless it is still the row's latest generation
+    /// or linked (an adopter may already have published another, and an
+    /// upload finalizer may have made this one Ready), and stop the write.
+    async fn check_created(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        id: Uuid,
+        state: &WriteState<'_>,
+        drive: &super::super::DriveImport,
+    ) -> Result<()> {
+        if self
+            .repo
+            .holds_attempt(user, self.workspace_source, state.attempt)
+            .await?
+        {
+            return Ok(());
+        }
+        if self.repo.discard_stale_drive_copy(user, row.id, id).await?
+            && let Err(error) = drive.writer.delete_orphaned_content(id).await
+        {
+            tracing::warn!(error = %error, document_id = %id, "a superseded Drive copy's content was left in place");
+        }
+        state.control.superseded();
+        Err(ImportError::NotReady(SUPERSEDED))
+    }
+
+    /// Remove this review's stale Drive copies: generations of its imported
+    /// rows that the row does not point at and that still exist (a writer
+    /// that lost the run and stopped between creating a copy and checking
+    /// its attempt), fenced on this write's attempt. Best effort.
+    async fn sweep_stale(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        review: Uuid,
+        attempt: RunAttempt,
+        drive: &super::super::DriveImport,
+    ) {
+        let stale = match self.repo.stale_drive_copies(user, review).await {
+            Ok(stale) => stale,
+            Err(error) => {
+                tracing::warn!(error = %error, "stale Drive copies could not be listed");
+                return;
+            }
+        };
+        tracing::Span::current().record("stale", stale.len());
+        for (row, document) in stale {
+            match self
+                .repo
+                .remove_superseded_drive_copy(user, attempt, row, document)
+                .await
+            {
+                Ok(true) => {
+                    if let Err(error) = drive.writer.delete_orphaned_content(document).await {
+                        tracing::warn!(error = %error, document_id = %document, "a stale Drive copy's content was left in place");
+                    }
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(error = %error, document_id = %document, "a stale Drive copy was left in place");
+                }
+            }
+        }
     }
 
     /// Stop the write when another attempt holds its run now.
@@ -628,6 +697,9 @@ where
                 ));
             }
         };
+        if reserved.is_some() {
+            self.check_created(user, row, id, state, drive).await?;
+        }
         match reserved {
             // A Doc or file is published and settled together, fenced.
             Some(copy) => {

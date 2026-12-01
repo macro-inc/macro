@@ -81,11 +81,12 @@ pub async fn hold_ready(
     Ok(ready)
 }
 
-/// Delete `owner`'s document `id`, and its entity registry row, only while it
-/// is theirs, not trashed and not ready (an unfinished copy). Returns whether
-/// it was deleted.
+/// Delete `owner`'s copy `id`, and its entity registry row, while it is
+/// theirs and not trashed, whether Pending or Ready (an upload finalizer can
+/// make a stale copy Ready). The caller decides it is a stale copy. Returns
+/// whether it was deleted.
 #[tracing::instrument(skip(transaction, owner), fields(document_id = %id), err)]
-pub async fn delete_unfinished(
+pub async fn delete_copy(
     transaction: &mut Transaction<'_, Postgres>,
     id: Uuid,
     owner: &str,
@@ -94,7 +95,6 @@ pub async fn delete_unfinished(
         r#"
         DELETE FROM "Document"
         WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL
-          AND "contentState" IS DISTINCT FROM 'ready'
         "#,
         id.to_string(),
         owner,

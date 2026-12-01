@@ -121,7 +121,7 @@ async fn a_pending_copy_is_published_once_and_only_for_its_owner(pool: PgPool) {
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("documents_test_data"))
 )]
-async fn only_the_owners_unfinished_copy_is_deleted(pool: PgPool) {
+async fn only_the_owners_untrashed_copy_is_deleted_ready_or_not(pool: PgPool) {
     let (owner, other) = (user(&pool, OWNER_ID).await, user(&pool, OTHER_ID).await);
     let unfinished = pending(&pool, &owner, false).await;
     let trashed = pending(&pool, &owner, true).await;
@@ -138,30 +138,28 @@ async fn only_the_owners_unfinished_copy_is_deleted(pool: PgPool) {
         .unwrap()
     );
     assert!(
-        !delete_unfinished(&mut transaction, unfinished, &other)
+        !delete_copy(&mut transaction, unfinished, &other)
             .await
             .unwrap()
     );
     assert!(
-        !delete_unfinished(&mut transaction, trashed, &owner)
+        !delete_copy(&mut transaction, trashed, &owner)
             .await
             .unwrap()
     );
     assert!(
-        !delete_unfinished(&mut transaction, ready, &owner)
+        delete_copy(&mut transaction, unfinished, &owner)
             .await
             .unwrap()
     );
-    assert!(
-        delete_unfinished(&mut transaction, unfinished, &owner)
-            .await
-            .unwrap()
-    );
+    // A copy the upload finalizer made Ready goes the same way.
+    assert!(delete_copy(&mut transaction, ready, &owner).await.unwrap());
     assert!(!exists(&mut transaction, unfinished).await.unwrap());
-    assert!(exists(&mut transaction, ready).await.unwrap());
+    assert!(!exists(&mut transaction, ready).await.unwrap());
     assert!(exists(&mut transaction, trashed).await.unwrap());
     transaction.commit().await.unwrap();
     assert_eq!(state(&pool, unfinished).await, None);
+    assert_eq!(state(&pool, ready).await, None);
 }
 
 #[sqlx::test(
@@ -183,11 +181,7 @@ async fn nothing_changes_when_the_callers_transaction_rolls_back(pool: PgPool) {
         .await
         .unwrap()
     );
-    assert!(
-        delete_unfinished(&mut transaction, doomed, &owner)
-            .await
-            .unwrap()
-    );
+    assert!(delete_copy(&mut transaction, doomed, &owner).await.unwrap());
     transaction.rollback().await.unwrap();
     assert_eq!(
         state(&pool, copy).await.unwrap().0.as_deref(),

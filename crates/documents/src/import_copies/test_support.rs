@@ -59,3 +59,15 @@ pub async fn remove_row(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
         .await?;
     Ok(())
 }
+
+/// Mark document `id` Ready with its content in object storage, as the
+/// upload finalizer does when an object lands under its ordinary key.
+pub async fn finalize_upload(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"UPDATE "Document" SET uploaded = TRUE, "contentState" = 'ready', "contentLocation" = 'object_storage' WHERE id = $1"#,
+        id.to_string(),
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
