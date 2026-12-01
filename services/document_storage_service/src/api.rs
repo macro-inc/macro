@@ -470,7 +470,12 @@ fn api_router(state: ApiContext) -> Router {
         )
         .nest(
             "/artifacts",
-            artifacts::inbound::axum_router::artifacts_router(state.artifacts_state.clone()),
+            artifacts::inbound::axum_router::artifacts_router(state.artifacts_state.clone())
+                .merge(
+                    artifacts::inbound::shared_reads_router::shared_reads_router(
+                        state.shared_reads_state.clone(),
+                    ),
+                ),
         )
         .nest(
             "/collab_surfaces",

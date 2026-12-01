@@ -806,7 +806,29 @@ pub(crate) type ArtifactServiceType = artifacts::domain::service::ArtifactServic
     artifacts::outbound::s3_objects::S3ArtifactObjects,
     crate::outbound::artifacts::DssArtifactDocuments,
     artifacts::outbound::flagged_rollout::FlaggedArtifacts<PostHogFeatureFlags>,
+    Arc<SharedReadsServiceType>,
 >;
+
+/// Shared reads: grants and answers in Postgres, saved queries run through
+/// the SQL service, owners told through the notification ingress.
+pub(crate) type SharedReadsServiceType =
+    artifacts::domain::shared_reads::service::SharedReadsService<
+        artifacts::outbound::pg_shared_reads::PgSharedReads,
+        artifacts::outbound::pg_versions::PgArtifactVersions,
+        crate::outbound::artifacts::DssArtifactDocuments,
+        crate::outbound::artifact_shared_reads::DssSharedQueries,
+        crate::outbound::artifact_shared_reads::DssSharedReadPeople,
+        crate::outbound::artifact_shared_reads::DssSharedReadNotices,
+    >;
+
+/// The `/artifacts/{id}/shared` routes' state.
+pub(crate) type DssSharedReadsState =
+    artifacts::inbound::shared_reads_router::SharedReadsRouterState<
+        SharedReadsServiceType,
+        crate::outbound::artifacts::DssArtifactDocuments,
+        EntityAccessService,
+        AuthorizationService,
+    >;
 
 /// The `/artifacts` routes' state.
 pub(crate) type DssArtifactsState = artifacts::inbound::axum_router::ArtifactsRouterState<
@@ -1125,6 +1147,7 @@ pub(crate) struct ApiContext {
     pub database_webhooks_state: DssDatabaseWebhooksState,
     pub forms_state: DssFormsState,
     pub artifacts_state: DssArtifactsState,
+    pub shared_reads_state: DssSharedReadsState,
     pub database_starter_state: DssDatabaseStarterState,
     pub collab_surface_state: DssCollabSurfaceState,
     pub foreign_entity_state: DssForeignEntityState,
