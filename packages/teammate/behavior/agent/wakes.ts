@@ -20,8 +20,17 @@ export type Wakes = {
   readonly lane: (wakeId: string) => Lane | undefined;
 };
 
-/** A job's wake: which job, and whether it was handed over as a computer job. */
-export type Lane = { readonly jobId: string; readonly computer: boolean };
+/**
+ * A job's wake: which job, whether it was handed over as a computer job,
+ * the model role it asked for (the runtime picks the model, and may go
+ * deeper on a later attempt), and which run of the job this is.
+ */
+export type Lane = {
+  readonly jobId: string;
+  readonly computer: boolean;
+  readonly role?: 'brain' | 'quick' | 'vision' | 'deep';
+  readonly attempt: number;
+};
 
 /**
  * The lane of the wake being started now. The job runner wakes the agent
