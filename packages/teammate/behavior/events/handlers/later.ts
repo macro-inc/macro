@@ -28,6 +28,7 @@ import {
   ended,
   endingOf,
   finalOf,
+  finished,
   interrupted,
   lost,
   matchAnswer,
@@ -52,6 +53,12 @@ import {
   quietText,
   runRequest,
 } from '../../capabilities/jobs/reports.ts';
+import {
+  type JobTasks,
+  type Synced,
+  taskStatusOf,
+  taskWork,
+} from '../../capabilities/jobs/tasks.ts';
 import tasksText from '../../capabilities/later/handed.md' with {
   type: 'text',
 };
@@ -91,6 +98,9 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
   readonly slot: { busy: boolean };
   /** Each digest's last change as the runner saw it, to tell what changed. */
   readonly seen: Map<string, string>;
+  readonly tasks: JobTasks;
+  /** What was done to each job's Macro task. */
+  readonly synced: Map<string, Synced>;
 };
 
 /** What moving old jobs into digests reads. */
@@ -563,8 +573,46 @@ export const changesSince = (
 };
 
 /**
+ * Brings each job's Macro task level with the job: its status, and the
+ * final word as a comment once the job ends. A write that fails is logged
+ * and tried again at the next change or scan.
+ */
+export const syncTasks = async (
+  context: Pick<Runner, 'tasks' | 'synced' | 'log'>,
+  digests: readonly Digest[]
+): Promise<void> => {
+  const { tasks, synced, log } = context;
+  for (const digest of digests) {
+    const taskId = digest.macroTaskId;
+    if (taskId === undefined) continue;
+    const before = synced.get(digest.id);
+    const work = taskWork(digest, before);
+    try {
+      if (work.status !== undefined) await tasks.setStatus(taskId, work.status);
+      if (work.comment !== undefined) await tasks.comment(taskId, work.comment);
+      synced.set(digest.id, {
+        status: taskStatusOf(digest),
+        commented: (before?.commented ?? false) || work.comment !== undefined,
+      });
+    } catch (error) {
+      await log.event(laterLog, { task_sync: digest.id, error: String(error) });
+    }
+  }
+};
+
+/** At boot: the tasks of jobs that ended before were brought level then. */
+export const seedSynced = (
+  synced: Map<string, Synced>,
+  digests: readonly Digest[]
+): void => {
+  for (const digest of digests)
+    if (finished(digest))
+      synced.set(digest.id, { status: taskStatusOf(digest), commented: true });
+};
+
+/**
  * What a boot does before any job runs: move old jobs into digests, settle
- * runs the restart cut off, and note what is on disk. Until it has
+ * runs the restart cut off, and bring the Macro tasks level. Until it has
  * all worked, it stays pending and the scan tries it again, so a run cut
  * off is never left on record as running.
  */
@@ -585,7 +633,9 @@ export const startUp = async (
     // What is on disk now is what the runner has seen.
     const { digests } = await context.jobs.list();
     changesSince(context.seen, digests);
+    seedSynced(context.synced, digests);
     context.startup.pending = undefined;
+    await syncTasks(context, digests);
   } catch (error) {
     await context.log.event(laterLog, { startup: String(error) });
     return;
@@ -641,12 +691,11 @@ export const laterHandlers = (
     .on(
       (sources) => sources.digests,
       async (_changed, context) => {
-        for (const change of changesSince(
-          context.seen,
-          (await context.jobs.list()).digests
-        ))
+        const { digests } = await context.jobs.list();
+        for (const change of changesSince(context.seen, digests))
           context.commits.soon(change);
         kick(context);
+        await syncTasks(context, digests);
       }
     )
     // A person's answer to a blocked job resumes it.
@@ -669,12 +718,11 @@ export const laterHandlers = (
           // A boot whose recovery failed (the disk, say) tries again.
           if (context.startup.pending !== undefined) await startUp(context);
           // A change the watch missed (a script's) is committed here too.
-          for (const change of changesSince(
-            context.seen,
-            (await context.jobs.list()).digests
-          ))
+          const { digests } = await context.jobs.list();
+          for (const change of changesSince(context.seen, digests))
             context.commits.soon(change);
           kick(context);
+          await syncTasks(context, digests);
           return;
         }
         if (!fired.name.startsWith(quietPrefix)) return;

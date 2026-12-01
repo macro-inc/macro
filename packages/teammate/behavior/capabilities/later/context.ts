@@ -7,6 +7,7 @@ import type { Chat } from '../chat/macro.ts';
 import type { Receipts } from '../chat/receipts.ts';
 import type { Lock } from '../jobs/store.ts';
 import { jobStore } from '../jobs/store.ts';
+import type { JobTasks, Synced } from '../jobs/tasks.ts';
 import { later, type Post } from './index.ts';
 
 /**
@@ -55,7 +56,8 @@ export const laterContext = (
     disk,
     join,
     state,
-  }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join'> & {
+    macro,
+  }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join' | 'macro'> & {
     readonly state: Pick<Base['state'], 'run' | 'jobs'>;
   },
   chat: Pick<Chat, 'send' | 'reply'>,
@@ -85,12 +87,26 @@ export const laterContext = (
     });
     return posted;
   };
+  // Each job's Macro task, as the agent itself (through the relay in a
+  // script's process).
+  const tasks: JobTasks = {
+    create: async (name, markdown) =>
+      (await (await macro()).tasks.create({ name, markdown })).id,
+    setStatus: async (taskId, status) =>
+      (await macro()).tasks.byId(taskId).setStatus(status),
+    comment: async (taskId, text) => {
+      await (await macro()).tasks.byId(taskId).comment(text);
+    },
+  };
   const startup: { pending?: { readonly bootId: string } } = {};
   return (
     behavior()
       .decorate({
         jobs,
         post,
+        tasks,
+        /** What was done to each job's Macro task, so it follows the job once per change. */
+        synced: new Map<string, Synced>(),
         slot: { busy: false },
         /** A boot whose start-up work hasn't all worked yet: the scan tries again. */
         startup,
@@ -102,6 +118,7 @@ export const laterContext = (
           id: () => crypto.randomUUID(),
           post,
           trace,
+          tasks,
         }),
       })
       // Read only by the agent's own process (sources are lazy): a script's
