@@ -5,7 +5,6 @@ import {
   useMarkThreadAsSeenMutation,
   useMarkThreadAsUnreadMutation,
 } from '@queries/email/thread';
-import { refetchSoupEntity } from '@queries/soup/cache';
 import type { Accessor } from 'solid-js';
 import { createEffect, createMemo, createSignal, on } from 'solid-js';
 import type { EmailThreadCommands } from './context/email-thread-context';
@@ -80,10 +79,6 @@ export function createThreadReadAdapter(
       toggleUnread(false);
     }
     toast.failure('Failed to mark as unread');
-    fireAndForget(
-      refetchSoupEntity(unreadThreadId, 'emailThread'),
-      'email-thread'
-    );
   };
   // The inline thread can close before the write settles. Queue admission
   // releases the toggle while the cache still owns the network request.
@@ -161,10 +156,6 @@ export function createThreadReadAdapter(
             setThreadMarkedRead(false);
           }
           toast.failure('Failed to mark as read');
-          fireAndForget(
-            refetchSoupEntity(readThreadId, 'emailThread'),
-            'email-thread'
-          );
         },
       }
     );

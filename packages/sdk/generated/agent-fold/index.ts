@@ -1255,6 +1255,8 @@ export type ImportWorkspace =
 "jira" |
 /**  HubSpot deal pipelines, companies, contacts and deals. */
 "hubspot" |
+/**  Asana projects and tasks. */
+"asana" |
 /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
 "clickup";
 

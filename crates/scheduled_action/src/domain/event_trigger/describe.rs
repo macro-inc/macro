@@ -196,6 +196,8 @@ fn event_label(event: EventName, filter: &EventFilter) -> &'static str {
             Some(Some(SystemPropertyKey::Effort)) => "Effort changed",
             Some(_) => "Property changed",
         },
+        EventName::TaskDue => "Task is due",
+        EventName::TaskStarting => "Task starts",
         EventName::EmailMessageReceived => "New email received",
         EventName::EmailLabeled => "Email labeled",
         EventName::ChannelCreated => "Channel created",

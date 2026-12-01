@@ -27,11 +27,7 @@ import { usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import {
-  type SoupAstItemsQuery,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
-import { getSoupEntityById } from '@queries/soup/normalized-cache';
+import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import {
   invalidateUserTeams,
   useCurrentTeamQuery,
@@ -154,7 +150,7 @@ const CrmMemberAccess = lazy(async () => ({
  * an accessor bound to the app's notification source, as other lists do.
  */
 function withRowNotifications(
-  source: SoupAstItemsQuery,
+  source: SoupItemsQuery,
   matches?: (entity: EntityData) => boolean
 ): ItemListSource {
   const notificationSource = useGlobalNotificationSource();
@@ -316,7 +312,7 @@ export function createAppCrmContext(): CrmContext {
     createCompanyEmails: (...args) =>
       withRowNotifications(
         useCompanyEmailsQuery(
-          useSoupAstItemsQuery,
+          useSoupItemsQuery,
           ...args,
           usePrimaryEmailLinkId()
         )
@@ -324,7 +320,7 @@ export function createAppCrmContext(): CrmContext {
     createContactEmails: (...args) =>
       withRowNotifications(
         useContactEmailsQuery(
-          useSoupAstItemsQuery,
+          useSoupItemsQuery,
           ...args,
           usePrimaryEmailLinkId()
         )
@@ -342,7 +338,7 @@ export function createAppCrmContext(): CrmContext {
       const facetContext = createMemo(() => createTagFacetContext(tags()));
       return withRowNotifications(
         useCrmActivityQuery(
-          useSoupAstItemsQuery,
+          useSoupItemsQuery,
           tab,
           userId,
           options,
@@ -372,13 +368,11 @@ export function createAppCrmContext(): CrmContext {
         },
       }),
     createRecordFiles: (scope) =>
-      withRowNotifications(useRecordFilesQuery(useSoupAstItemsQuery, scope)),
+      withRowNotifications(useRecordFilesQuery(useSoupItemsQuery, scope)),
     createRecordCalls: (scope) =>
-      withRowNotifications(useRecordCallsQuery(useSoupAstItemsQuery, scope)),
+      withRowNotifications(useRecordCallsQuery(useSoupItemsQuery, scope)),
     createRecordReferences: (scope) =>
-      withRowNotifications(
-        useRecordReferencesQuery(useSoupAstItemsQuery, scope)
-      ),
+      withRowNotifications(useRecordReferencesQuery(useSoupItemsQuery, scope)),
     RecordTasks: CrmRecordTasks,
     RecordProjects: CrmRecordProjects,
     RecordActivity: CrmRecordActivity,
@@ -405,13 +399,6 @@ export function createAppCrmContext(): CrmContext {
     createCompanySearch: useCrmCompanyPickerSearch,
     createContactSuggestions: useQuickAccessCrmContactsQuery,
     createContactSearch: useCrmContactSearch,
-    hydrateCompany(company) {
-      if (company.properties) return company;
-      const cached = getSoupEntityById(company.id);
-      return cached?.tag === 'crmCompany'
-        ? { ...company, properties: cached.data.properties }
-        : company;
-    },
     createExportDefinitions(enabled) {
       const query = useListPropertiesQuery(
         () => ({

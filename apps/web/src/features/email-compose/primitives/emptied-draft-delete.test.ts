@@ -52,7 +52,6 @@ vi.mock('@service-storage/graphql-soup', () => ({
 }));
 vi.mock('@queries/soup/cache', () => ({
   invalidateAllSoup: vi.fn(),
-  invalidateSoupEntity: vi.fn(),
   refetchSoupEntity: vi.fn(async () => {}),
 }));
 vi.mock('@queries/email/thread', () => ({ fetchAndCacheThread: vi.fn() }));

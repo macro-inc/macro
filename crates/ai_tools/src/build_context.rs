@@ -697,6 +697,9 @@ pub async fn build_tool_service_context_from_env(
                 Arc::new(import_jira::outbound::client::JiraConnections::new(
                     Arc::clone(&connections),
                 )),
+                Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                    Arc::clone(&connections),
+                )),
             )
             .with_clickup(Arc::new(
                 import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
@@ -705,16 +708,14 @@ pub async fn build_tool_service_context_from_env(
             .with_notion_connections(Arc::new(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
-            .with_hubspot(
-                Arc::new(import_hubspot::outbound::client::HubspotApi::new(
-                    connections,
-                )),
-                Arc::new(crate::HubspotCrmWriter::new(
-                    &crm_tool_context,
-                    &pipeline_tool_context,
-                    entity_creator,
-                )),
-            )
+            .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+                connections,
+            )))
+            .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
+                &crm_tool_context,
+                &pipeline_tool_context,
+                entity_creator,
+            )))
             .with_admission(admission.clone())
             .with_notifier(import::outbound::gateway_notifier::gateway_import_notify(
                 side_effect_clients.connection_gateway.clone(),

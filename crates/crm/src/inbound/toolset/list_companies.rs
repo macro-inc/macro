@@ -15,7 +15,8 @@ use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
 use crate::domain::{
-    companies_repo::CrmCompanyListSort, model::CrmCompanyForSoup, service::CrmService,
+    companies_repo::CrmCompanyListSort, company_search::company_search_text,
+    model::CrmCompanyForSoup, service::CrmService,
 };
 
 use super::{
@@ -154,6 +155,7 @@ where
                 user_id,
                 &[],
                 Some(false),
+                None,
                 CrmCompanyListSort::UpdatedAt,
                 None,
                 FETCH_LIMIT,
@@ -168,6 +170,7 @@ where
                     user_id,
                     &[],
                     Some(true),
+                    None,
                     CrmCompanyListSort::UpdatedAt,
                     None,
                     FETCH_LIMIT,
@@ -184,15 +187,7 @@ where
         }
 
         // Text filter first so the property fetch only covers candidates.
-        if let Some(search) = self
-            .search
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            let needle = search.to_lowercase();
-            companies.retain(|c| matches_search(c, &needle));
-        }
+        retain_search(&mut companies, self.search.as_deref());
 
         let stage_catalog =
             load_stage_option_catalog(&*service_context.properties, team_receipt.receipt()).await?;
@@ -309,6 +304,16 @@ where
             companies: items,
             summary,
         })
+    }
+}
+
+/// Keeps the companies whose name or a domain contains the search,
+/// case-insensitively; a website address matches by its host, as on the
+/// Companies list.
+pub(super) fn retain_search(companies: &mut Vec<CrmCompanyForSoup>, search: Option<&str>) {
+    if let Some(needle) = search.and_then(company_search_text) {
+        let needle = needle.to_lowercase();
+        companies.retain(|c| matches_search(c, &needle));
     }
 }
 

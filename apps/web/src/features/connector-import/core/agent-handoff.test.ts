@@ -44,6 +44,20 @@ describe('agent import handoff', () => {
     expect(instructions).not.toContain('CreateImportEntity');
   });
 
+  it('uses the reviewed Asana importer once its ledger is offered', () => {
+    const tasks = IMPORT_CATEGORIES.tasks;
+    const asana = tasks.providers.find((p) => p.appSlug === 'asana')!;
+    expect(agentImportHandoff(tasks, asana).instructions).toContain(
+      'ImportFromAsana'
+    );
+    const handedOff = agentImportHandoff(tasks, {
+      ...asana,
+      ledger: undefined,
+    });
+    expect(handedOff.instructions).toContain('Asana connector tools');
+    expect(handedOff.instructions).not.toContain('ImportFromAsana');
+  });
+
   it('uses the reviewed Jira importer', () => {
     const tasks = IMPORT_CATEGORIES.tasks;
     const jira = tasks.providers.find((p) => p.appSlug === 'jira')!;

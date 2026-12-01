@@ -13,6 +13,7 @@ import { match } from 'ts-pattern';
 import {
   readSearchOperators,
   SEARCH_OPERATOR_CALL_STATUSES,
+  SEARCH_OPERATOR_FILE_TYPES,
   SEARCH_OPERATOR_NAMES,
   SEARCH_OPERATOR_PRIORITIES,
   SEARCH_OPERATOR_TASK_STATUSES,
@@ -215,8 +216,9 @@ const listed = (
 
 /**
  * The kinds the `type:` operators before the token being typed narrow the
- * search to, or undefined when they name none. Each `type:` must hold, so
- * the kinds are those every one names.
+ * search to, or undefined when they name none: an item has one type, so
+ * repeated ones are alternatives, read as one group, and a file type is a
+ * document's.
  */
 function kindsNamed(text: string): ReadonlySet<SearchOperatorType> | undefined {
   const token = searchTokenAtEnd(text) ?? '';
@@ -226,9 +228,10 @@ function kindsNamed(text: string): ReadonlySet<SearchOperatorType> | undefined {
     .map(
       (group) =>
         new Set(
-          group.values.flatMap((value) =>
-            value.kind === 'type' ? [value.type] : []
-          )
+          group.values.flatMap((value): SearchOperatorType[] => {
+            if (value.kind === 'type') return [value.type];
+            return value.kind === 'file-type' ? ['doc'] : [];
+          })
         )
     );
   if (named.length === 0) return undefined;
@@ -327,7 +330,13 @@ function offeredRows(
             ),
           ];
     return match(name)
-      .with('type', () => listed(name, SEARCH_OPERATOR_TYPES, value))
+      .with('type', () =>
+        listed(
+          name,
+          [...SEARCH_OPERATOR_TYPES, ...SEARCH_OPERATOR_FILE_TYPES],
+          value
+        )
+      )
       .with('status', () =>
         listed(
           name,

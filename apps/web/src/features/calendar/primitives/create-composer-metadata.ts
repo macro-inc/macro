@@ -1,7 +1,7 @@
 import type { DateTimeRangeValue } from '@app/components/date-time-range/time-range';
 import type { EventTransparency } from '@service-calendar/generated/schemas/eventTransparency';
 import type { EventVisibility } from '@service-calendar/generated/schemas/eventVisibility';
-import type { Accessor } from 'solid-js';
+import { type Accessor, batch, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { EventEditorSubmitValues } from '../components/composer/event-form-model';
 import type {
@@ -19,7 +19,9 @@ export function createComposerMetadata(options: {
   timeZoneRelevant: Accessor<boolean>;
 }) {
   const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const initialTimeZone = options.initial?.timeZone ?? localTimeZone;
+  const [initialTimeZone, setInitialTimeZone] = createSignal(
+    options.initial?.timeZone ?? localTimeZone
+  );
   const initialVisibility =
     options.initial?.visibility ?? (options.isEdit ? undefined : 'default');
   const initialTransparency = options.initial?.transparency;
@@ -28,12 +30,12 @@ export function createComposerMetadata(options: {
     visibility: EventVisibility | undefined;
     transparency: EventTransparency | undefined;
   }>({
-    timeZone: initialTimeZone,
+    timeZone: initialTimeZone(),
     visibility: initialVisibility,
     transparency: initialTransparency,
   });
   const timeZoneChanged = () =>
-    options.timeZoneRelevant() && state.timeZone !== initialTimeZone;
+    options.timeZoneRelevant() && state.timeZone !== initialTimeZone();
   const visibilityChanged = () => state.visibility !== initialVisibility;
   const transparencyChanged = () => state.transparency !== initialTransparency;
   return {
@@ -45,13 +47,22 @@ export function createComposerMetadata(options: {
       setState('timeZone', timeZone);
       return true;
     },
+    /** Start the draft over in another zone, as though it had opened there. */
+    replaceTimeZone: (timeZone: string) => {
+      if (!isValidComposerTimeZone(timeZone)) return false;
+      batch(() => {
+        setInitialTimeZone(timeZone);
+        setState('timeZone', timeZone);
+      });
+      return true;
+    },
     setVisibility: (visibility: EventVisibility) =>
       setState('visibility', visibility),
     setTransparency: (transparency: EventTransparency) =>
       setState('transparency', transparency),
     reset: () =>
       setState({
-        timeZone: initialTimeZone,
+        timeZone: initialTimeZone(),
         visibility: initialVisibility,
         transparency: initialTransparency,
       }),
