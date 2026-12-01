@@ -7,6 +7,8 @@
 //! public-link visitor through [`served_read_response`].
 
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
@@ -17,6 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
+use entity_access::domain::models::EntityAccessReceipt;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::{
@@ -29,7 +32,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::domain::api::ArtifactsApi;
 use crate::domain::error::ArtifactError;
+use crate::domain::models::Audience;
 use crate::domain::shared_reads::api::{SharedReadReader, SharedReadsApi};
 use crate::domain::shared_reads::models::{
     ExposingArtifact, Person, PublicVisitor, ServedRead, SharedReadPreview, SharedReadState,
@@ -60,6 +65,29 @@ pub struct SharedReadsRouterState<T, D, Svc, Auth> {
     /// Limits a visitor's shared reads per artifact and address, as the
     /// public link's other routes are limited.
     pub limiter: Arc<dyn PublicLimiter>,
+    /// Tells a signed-in caller with their own view from one here only by
+    /// the public link, who reads shared answers through the public page.
+    pub audience: Arc<dyn ViewerAudience>,
+}
+
+/// Whether a signed-in caller gets their own view of an artifact or the
+/// visitor's ([`ArtifactsApi::audience`]), held by the router state without
+/// a type parameter.
+pub trait ViewerAudience: Send + Sync + 'static {
+    /// The receipt's caller's audience.
+    fn audience<'a>(
+        &'a self,
+        receipt: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Pin<Box<dyn Future<Output = Result<Audience, ArtifactError>> + Send + 'a>>;
+}
+
+impl<A: ArtifactsApi> ViewerAudience for A {
+    fn audience<'a>(
+        &'a self,
+        receipt: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Pin<Box<dyn Future<Output = Result<Audience, ArtifactError>> + Send + 'a>> {
+        Box::pin(ArtifactsApi::audience(self, receipt))
+    }
 }
 
 impl<T, D, Svc, Auth> Clone for SharedReadsRouterState<T, D, Svc, Auth> {
@@ -71,6 +99,7 @@ impl<T, D, Svc, Auth> Clone for SharedReadsRouterState<T, D, Svc, Auth> {
             authorization_state: self.authorization_state.clone(),
             tokens: self.tokens.clone(),
             limiter: Arc::clone(&self.limiter),
+            audience: Arc::clone(&self.audience),
         }
     }
 }
@@ -427,6 +456,13 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    // Someone here only by the public link reads as a visitor, through the
+    // public page, which also checks the link still serves.
+    match state.audience.audience(&access.entity_access_receipt).await {
+        Ok(Audience::Viewer) => {}
+        Ok(Audience::Visitor) => return ArtifactError::LinkOnly.into_response(),
+        Err(error) => return error.into_response(),
+    }
     served_read_response(
         state.service.as_ref(),
         SharedReadReader::Viewer(&access.entity_access_receipt),

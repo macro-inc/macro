@@ -156,6 +156,37 @@ async fn a_version_names_only_a_database_its_owner_owns() {
     assert!(service.databases.created.lock().unwrap().is_empty());
 }
 
+/// Attaching a database shares it with everyone who can open the artifact,
+/// so an editor cannot attach even one the owner owns.
+#[tokio::test]
+async fn only_the_owner_attaches_an_existing_database() {
+    let service = service_with(true);
+    created(&service).await;
+    let avas = uuid::Uuid::now_v7();
+    service
+        .databases
+        .owners
+        .lock()
+        .unwrap()
+        .insert(avas, ava().as_ref().to_owned());
+    let editor = EntityAccessReceipt::<EditAccessLevel>::dangerously_assert_authenticated_user(
+        ben(),
+        DOCUMENT,
+        EntityType::Document,
+    );
+
+    let result = service
+        .publish(
+            &editor,
+            1,
+            with_database(DatabaseDeclaration::Id(avas), "<p>two</p>"),
+            now(),
+        )
+        .await;
+    assert!(matches!(result, Err(ArtifactError::InvalidPage(_))));
+    assert_eq!(service.artifact(&view()).await.unwrap().database_id, None);
+}
+
 #[tokio::test]
 async fn a_database_another_artifact_keeps_is_refused() {
     let service = service_with(true);

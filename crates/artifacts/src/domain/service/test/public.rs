@@ -146,6 +146,40 @@ async fn on_a_public_link_only_the_organization_and_grant_holders_get_their_own_
     assert_eq!(service.audience(&outsider).await.unwrap(), Audience::Viewer);
 }
 
+/// Someone here only by the public link reads no version, file or record
+/// through the signed-in routes, even after the team turns public links
+/// off: old versions can hold what the owner removed, and only the public
+/// page checks that the link still serves.
+#[tokio::test]
+async fn a_link_only_caller_reads_no_version_or_file() {
+    let service = service_with(true);
+    created(&service).await;
+    let outsider = viewer_at("finn", AccessLevel::View);
+    for team_allows in [true, false] {
+        link(&service, true, team_allows);
+        assert!(matches!(
+            service.artifact(&outsider).await,
+            Err(ArtifactError::LinkOnly)
+        ));
+        assert!(matches!(
+            service.versions(&outsider).await,
+            Err(ArtifactError::LinkOnly)
+        ));
+        assert!(matches!(
+            service.version(&outsider, 1).await,
+            Err(ArtifactError::LinkOnly)
+        ));
+        assert!(matches!(
+            service.files(&outsider, 1).await,
+            Err(ArtifactError::LinkOnly)
+        ));
+    }
+
+    // The owner, with a grant of their own, still reads them.
+    service.versions(&view()).await.unwrap();
+    service.files(&view(), 1).await.unwrap();
+}
+
 #[tokio::test]
 async fn the_owner_sees_the_visitors_view_before_the_link_is_on() {
     let service = service_with(true);

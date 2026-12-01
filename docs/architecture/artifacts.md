@@ -131,11 +131,11 @@ public link's routes take no credential.
 | Route | Access | Does |
 | --- | --- | --- |
 | `POST /artifacts` | edit on `projectId` when given | Create the document, link sharing off, with version 1. 201. |
-| `GET /artifacts/{id}` | view | The artifact and its served version. |
-| `GET /artifacts/{id}/versions` | view | History, newest first, with file counts and sizes. |
+| `GET /artifacts/{id}` | view, not a visitor | The artifact and its served version. |
+| `GET /artifacts/{id}/versions` | view, not a visitor | History, newest first, with file counts and sizes. |
 | `POST /artifacts/{id}/versions` | edit | Save a new version from `baseVersion`. 201, 409 when stale. |
-| `GET /artifacts/{id}/versions/{n}` | view | One version's file table. |
-| `GET /artifacts/{id}/versions/{n}/files` | view | Every file of a version, base64, so an agent can read back the source it will change. |
+| `GET /artifacts/{id}/versions/{n}` | view, not a visitor | One version's file table. |
+| `GET /artifacts/{id}/versions/{n}/files` | view, not a visitor | Every file of a version, base64, so an agent can read back the source it will change. |
 | `POST /artifacts/{id}/versions/{n}/restore` | edit | Save version `n` again as the newest. 201, 409 when stale. |
 | `POST /artifacts/{id}/view` | view, signed in, not a visitor | The frame URL and a content token for one version (current by default) and scene. 403 `link_only` for someone who opens it only as a visitor on its public link. |
 | `POST /artifacts/{id}/database/ops` | comment ("Can use") | Row changes to its own database; the database op batch's body and answers. |
@@ -569,7 +569,10 @@ first, says what a visitor sees and offers "View as visitor".
   owner's organization, and when they hold more than View or the link is not
   public. Everyone else, here only by the public link, is a visitor:
   `POST /view` refuses them with 403 `link_only`, and the block sends them to
-  the public page on that refusal alone.
+  the public page on that refusal alone. The artifact, version, file and
+  signed-in shared-read routes refuse them the same way, so a visitor gets
+  only the current version and stored answers, through the public page,
+  which also stops serving when the team turns public links off.
 - **The public page** (`/app/artifact/<id>/public` in the web app, with no
   app chrome) asks a signed-in person's own view first and opens the artifact
   itself when it is given; otherwise it asks `POST /artifacts/{id}/public` and

@@ -524,6 +524,7 @@ where
         &self,
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<Artifact, ArtifactError> {
+        self.refuse_visitor(receipt).await?;
         let document = self.document(&receipt.entity().entity_id).await?;
         let current = self.current(&document.document_id).await?;
         let database_id = self.records.database(&document.document_id).await?;
@@ -541,6 +542,7 @@ where
         &self,
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<Vec<VersionSummary>, ArtifactError> {
+        self.refuse_visitor(receipt).await?;
         let document = self.document(&receipt.entity().entity_id).await?;
         self.versions.summaries(&document.document_id).await
     }
@@ -552,6 +554,7 @@ where
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
         number: VersionNumber,
     ) -> Result<ArtifactVersion, ArtifactError> {
+        self.refuse_visitor(receipt).await?;
         let document = self.document(&receipt.entity().entity_id).await?;
         self.version_or_not_found(&document.document_id, number)
             .await
@@ -597,9 +600,7 @@ where
             .cloned()
             .map(Viewer::Person)
             .ok_or(ArtifactError::NotFound)?;
-        if self.audience_of(receipt).await? == Audience::Visitor {
-            return Err(ArtifactError::LinkOnly);
-        }
+        self.refuse_visitor(receipt).await?;
         let document = self.document(&receipt.entity().entity_id).await?;
         let version = match number {
             Some(number) => {

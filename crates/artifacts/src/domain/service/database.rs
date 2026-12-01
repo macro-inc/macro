@@ -58,6 +58,15 @@ where
 
         let (database_id, created) = match declared {
             DatabaseDeclaration::Id(id) => {
+                // Attaching a database shares it with everyone the artifact
+                // is shared with, so only the owner, or their own agent,
+                // attaches one: an editor may not hand out the owner's
+                // other databases.
+                if publisher.user_id.as_ref() != owner.as_ref() {
+                    return Err(ArtifactError::InvalidPage(
+                        "only the artifact's owner can attach an existing database; declare a new one instead".to_owned(),
+                    ));
+                }
                 let owner_id = self.databases.owner_of(id).await?;
                 if owner_id.as_deref() != Some(owner.as_ref()) {
                     return Err(ArtifactError::InvalidPage(format!(

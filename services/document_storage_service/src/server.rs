@@ -2214,14 +2214,6 @@ async fn run_server() -> anyhow::Result<()> {
     let artifact_content_tokens = artifacts::domain::token::ContentTokens::new(
         config.document_permission_jwt.as_ref().as_bytes(),
     );
-    let shared_reads_state = artifacts::inbound::shared_reads_router::SharedReadsRouterState {
-        service: shared_reads_service.clone(),
-        documents: Arc::new(artifact_documents.clone()),
-        access_service: entity_access_service.clone(),
-        authorization_state: authorization_state.clone(),
-        tokens: artifact_content_tokens.clone(),
-        limiter: Arc::new(call_public_rate_limiter.clone()),
-    };
     // Stored answers follow their databases: changes make reads due, a
     // purge stops them, and the refresher re-runs what is due.
     consumer_tracker.spawn({
@@ -2284,16 +2276,25 @@ async fn run_server() -> anyhow::Result<()> {
                         databases_service.clone(),
                     ),
                 },
-                artifact_content_tokens,
+                artifact_content_tokens.clone(),
                 crate::outbound::artifacts::content_origins(config.environment)?,
             )
             .with_version_listener(shared_reads_service.clone()),
         ),
-        documents: Arc::new(artifact_documents),
+        documents: Arc::new(artifact_documents.clone()),
         access_service: entity_access_service.clone(),
         authorization_state: authorization_state.clone(),
         non_user_owners,
         limiter: call_public_rate_limiter.clone(),
+    };
+    let shared_reads_state = artifacts::inbound::shared_reads_router::SharedReadsRouterState {
+        service: shared_reads_service.clone(),
+        documents: Arc::new(artifact_documents.clone()),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
+        tokens: artifact_content_tokens.clone(),
+        limiter: Arc::new(call_public_rate_limiter.clone()),
+        audience: artifacts_state.service.clone(),
     };
     // A page's requests carry a credential the authentication service signs
     // after the artifact's own access check; credentials are limited per

@@ -102,6 +102,21 @@ where
         }
     }
 
+    /// Refuses a caller who gets the visitor's view. The routes that return
+    /// an artifact, its versions or their files to a signed-in caller answer
+    /// only people with their own view: a visitor reaches the current
+    /// version through the public page alone, which also checks that the
+    /// link still serves (the team's switch, trash).
+    pub(super) async fn refuse_visitor(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<(), ArtifactError> {
+        match self.audience_of(receipt).await? {
+            Audience::Viewer => Ok(()),
+            Audience::Visitor => Err(ArtifactError::LinkOnly),
+        }
+    }
+
     /// The current version of `document`, opened at `scene`, for a visitor.
     /// Old versions can hold what the owner has since removed, so a visitor
     /// never gets one.
