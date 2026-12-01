@@ -164,6 +164,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
           batch(() => {
             setSearchBindings(bindings ?? []);
             controls?.setMarkdown(queryMarkdown(query));
+            setFieldMarkdown(queryMarkdown(query));
             controls?.getLexical().update(() => $getRoot().selectEnd());
             controls?.blur();
             setSearchText(query);
@@ -297,7 +298,9 @@ export function SearchbarInput(
         const query = searchTextOf(value).trim();
         if (query === acknowledgedQuery) return;
         acknowledgedQuery = query;
+        // Written from outside, the field holds no pills a host should keep.
         setMarkdown(queryMarkdown(value));
+        props.onMarkdownChange?.(queryMarkdown(value));
       }
     )
   );
