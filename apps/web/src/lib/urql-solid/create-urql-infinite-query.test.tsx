@@ -471,6 +471,87 @@ describe('createUrqlInfiniteQuery', () => {
     expect(query.data).toEqual(['a2', 'b2']);
   });
 
+  /** A two-page query over the fake client, both pages loaded. */
+  async function twoPageQuery() {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    fake.executions[0]?.next({ values: ['a'], nextCursor: 'after-a' });
+    const nextPage = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['b'], nextCursor: 'after-b' });
+    await nextPage;
+    return { fake, query };
+  }
+
+  it('loads the next page asked for during a first-page refetch even when that refetch fails', async () => {
+    const { fake, query } = await twoPageQuery();
+
+    const firstPage = query.refetchFirstPage({ throwOnError: true });
+    const nextPage = query.fetchNextPage();
+    fake.executions[2]?.fail(
+      new CombinedError({ networkError: new Error('offline') })
+    );
+    await expect(firstPage).rejects.toThrow();
+
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-b' });
+    fake.executions[3]?.next({ values: ['c'], nextCursor: null });
+    await nextPage;
+    expect(query.data).toEqual(['a', 'b', 'c']);
+  });
+
+  it('reads the first page again after a refetch that read it before the request', async () => {
+    const { fake, query } = await twoPageQuery();
+
+    const chain = query.refetch();
+    fake.executions[2]?.next({ values: ['a'], nextCursor: 'after-a' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    // The chain is past its first page: a new first-page request reads it again.
+    const firstPage = query.refetchFirstPage();
+    fake.executions[3]?.next({ values: ['b'], nextCursor: 'after-b' });
+    await chain;
+
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(5));
+    expect(fake.executions[4]?.variables).toEqual({ cursor: null });
+    fake.executions[4]?.next({ values: ['new', 'a'], nextCursor: 'after-a' });
+    await firstPage;
+    expect(query.data).toEqual(['new', 'a', 'b']);
+  });
+
+  it('starts a first-page refetch over when the last one never answered', async () => {
+    const { fake, query } = await twoPageQuery();
+
+    const hung = query.refetchFirstPage();
+    expect(fake.executions).toHaveLength(3);
+    const retry = query.refetchFirstPage();
+    expect(fake.executions).toHaveLength(4);
+    expect(fake.executions[2]?.unsubscribed).toBe(true);
+    fake.executions[3]?.next({ values: ['a'], nextCursor: 'after-a' });
+    await retry;
+    await hung;
+
+    // Paging works again.
+    const nextPage = query.fetchNextPage();
+    fake.executions[4]?.next({ values: ['c'], nextCursor: null });
+    await nextPage;
+    expect(query.data).toEqual(['a', 'b', 'c']);
+  });
+
   it('keeps loaded pages mounted while a refetch rebuilds the cursor chain', async () => {
     const fake = makeFakeClient();
     let query!: ReturnType<

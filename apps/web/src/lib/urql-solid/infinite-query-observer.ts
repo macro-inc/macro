@@ -167,6 +167,8 @@ export class InfiniteQueryObserver<
   /** What the refetch in flight reads: the whole loaded chain, or its first
    * page and only as much after it as moved. */
   private refetchScope: RefetchScope = 'chain';
+  /** The running refetch has read its first page. */
+  private refetchReadFirstPage = false;
 
   constructor(
     client: Client,
@@ -362,9 +364,9 @@ export class InfiniteQueryObserver<
 
     const signal = this.actionController.signal;
     const pendingRefetch = this.refetchPromise;
-    const action = pendingRefetch
-      ? pendingRefetch.then(() => this.runFetchNextPage(refetchOptions, signal))
-      : this.runFetchNextPage(refetchOptions, signal);
+    const run = () => this.runFetchNextPage(refetchOptions, signal);
+    // A failed refetch leaves the page to load all the same.
+    const action = pendingRefetch ? pendingRefetch.then(run, run) : run();
     const trackedAction = action.finally(() => {
       if (this.fetchNextPromise === trackedAction) {
         this.fetchNextPromise = undefined;
@@ -387,22 +389,37 @@ export class InfiniteQueryObserver<
     this.requestRefetch(refetchOptions, 'first-page');
 
   /**
-   * A refetch in flight answers a request that reads no more than it does; a
-   * whole-chain request made during a first-page one runs after it.
+   * A whole-chain refetch in flight answers another, and a first-page request
+   * it has yet to read the first page for. Anything else runs after the
+   * refetch or page load in flight, whether or not that one succeeds.
    */
   private requestRefetch(
     refetchOptions: UrqlQueryRefetchOptions,
     scope: RefetchScope
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
-    const inFlight = this.refetchPromise;
-    if (inFlight && (this.refetchScope === 'chain' || scope === 'first-page'))
+    let inFlight = this.refetchPromise;
+    // First-page reads are asked for one at a time, each after the last was
+    // answered or given up on: one still running has hung, and the list would
+    // wait on it for good. Start over; reading the page again cancels it.
+    if (
+      inFlight &&
+      scope === 'first-page' &&
+      this.refetchScope === 'first-page'
+    ) {
+      this.cancelActions();
+      inFlight = undefined;
+    }
+    if (
+      inFlight &&
+      this.refetchScope === 'chain' &&
+      (scope === 'chain' || !this.refetchReadFirstPage)
+    )
       return inFlight;
 
     const signal = this.actionController.signal;
     const pending = inFlight ?? this.fetchNextPromise;
-    const action = pending
-      ? pending.then(() => this.runRefetch(refetchOptions, signal, scope))
-      : this.runRefetch(refetchOptions, signal, scope);
+    const run = () => this.runRefetch(refetchOptions, signal, scope);
+    const action = pending ? pending.then(run, run) : run();
     const trackedAction = action.finally(() => {
       if (this.refetchPromise === trackedAction) {
         this.refetchPromise = undefined;
@@ -717,6 +734,7 @@ export class InfiniteQueryObserver<
     this.emit();
 
     try {
+      this.refetchReadFirstPage = false;
       if (this.pages.length === 0) {
         const firstPage = this.appendPage(
           this.options.initialPageParam,
@@ -729,6 +747,7 @@ export class InfiniteQueryObserver<
       } else {
         await this.pages[0]?.observer.refetch(refetchOptions);
       }
+      this.refetchReadFirstPage = true;
 
       if (signal.aborted) return this.actionResult();
 

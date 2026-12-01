@@ -713,7 +713,31 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
-  it('catches mail up once for breaks that end together, and once more after a pass a break ends during', async () => {
+  it('catches mail up once, after the last of several breaks that end close together', async () => {
+    vi.useFakeTimers();
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'inbox' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    for (let flap = 0; flap < 3; flap += 1) {
+      reconnect(lifecycle);
+      await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2);
+    }
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2 - 1);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    expect(spans).toHaveLength(1);
+    lifecycle.dispose();
+  });
+
+  it('catches mail up once more after a pass that breaks end during', async () => {
     vi.useFakeTimers();
     spans.length = 0;
     const { client } = subscriptionClient();
@@ -725,19 +749,15 @@ describe('GraphQL Soup subscription lifecycle', () => {
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client, MAIL_HOST);
     lifecycle.socketConnected();
-
-    for (let flap = 0; flap < 3; flap += 1) {
-      reconnect(lifecycle);
-      await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2);
-    }
+    reconnect(lifecycle);
     await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
     expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
 
     // Two more breaks end while that pass reads: one pass follows it.
-    reconnect(lifecycle);
-    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
-    reconnect(lifecycle);
-    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    for (let late = 0; late < 2; late += 1) {
+      reconnect(lifecycle);
+      await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    }
     expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
 
     release();
