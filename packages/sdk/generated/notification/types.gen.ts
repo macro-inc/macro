@@ -1553,6 +1553,13 @@ export type NotifEvent = {
      */
     content: RuntimeAccessRemovedMetadata;
     tag: 'runtime_access_removed';
+} | {
+    /**
+     * A release rollout could not update an agent teammate the user
+     * invited: the update rolled back, failed to roll back, or is held.
+     */
+    content: TeammateRuntimeUpdateFailedMetadata;
+    tag: 'teammate_runtime_update_failed';
 };
 
 /**
@@ -2016,6 +2023,33 @@ export type TaskAssignedMetadata = {
      */
     taskName?: string | null;
 };
+
+/**
+ * A release rollout could not update an agent teammate's runtime.
+ */
+export type TeammateRuntimeUpdateFailedMetadata = {
+    /**
+     * The agent teammate the update was for.
+     */
+    agent: ComputerSetupAgent;
+    /**
+     * The agent's computer.
+     */
+    computerId: string;
+    /**
+     * How the update failed.
+     */
+    outcome: TeammateRuntimeUpdateFailure;
+    /**
+     * The teammate runtime release it was updating to, such as `1.4.2`.
+     */
+    version: string;
+};
+
+/**
+ * How a teammate's runtime update failed.
+ */
+export type TeammateRuntimeUpdateFailure = 'rolled_back' | 'rollback_failed' | 'held';
 
 export type UnsubscribeItemPathParams = {
     item_id: string;

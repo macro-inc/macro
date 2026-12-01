@@ -3900,6 +3900,21 @@
                 "enum": ["runtime_access_removed"]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A release rollout could not update an agent teammate the user\ninvited: the update rolled back, failed to roll back, or is held.",
+            "required": ["content", "tag"],
+            "properties": {
+              "content": {
+                "$ref": "#/components/schemas/TeammateRuntimeUpdateFailedMetadata",
+                "description": "A release rollout could not update an agent teammate the user\ninvited: the update rolled back, failed to roll back, or is held."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["teammate_runtime_update_failed"]
+              }
+            }
           }
         ],
         "description": "Mirrors [`model_notifications::NotificationEvent`] but uses `tag` / `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait."
@@ -4535,6 +4550,35 @@
             "description": "The name of the task (optional)"
           }
         }
+      },
+      "TeammateRuntimeUpdateFailedMetadata": {
+        "type": "object",
+        "description": "A release rollout could not update an agent teammate's runtime.",
+        "required": ["computerId", "agent", "version", "outcome"],
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/ComputerSetupAgent",
+            "description": "The agent teammate the update was for."
+          },
+          "computerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent's computer."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TeammateRuntimeUpdateFailure",
+            "description": "How the update failed."
+          },
+          "version": {
+            "type": "string",
+            "description": "The teammate runtime release it was updating to, such as `1.4.2`."
+          }
+        }
+      },
+      "TeammateRuntimeUpdateFailure": {
+        "type": "string",
+        "description": "How a teammate's runtime update failed.",
+        "enum": ["rolled_back", "rollback_failed", "held"]
       },
       "UnsubscribeItemPathParams": {
         "type": "object",

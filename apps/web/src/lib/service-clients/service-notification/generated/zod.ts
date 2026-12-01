@@ -2965,6 +2965,44 @@ export const listTypedNotificationsResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          agent: zod
+                            .object({
+                              name: zod.string().describe("The agent's name."),
+                              userId: zod
+                                .string()
+                                .describe(
+                                  "The agent's Macro user id, to open a DM with it."
+                                ),
+                            })
+                            .describe(
+                              'The agent teammate a computer was bought for, so its inviter hears about\nthe agent rather than the machine.'
+                            ),
+                          computerId: zod
+                            .uuid()
+                            .describe("The agent's computer."),
+                          outcome: zod
+                            .enum(['rolled_back', 'rollback_failed', 'held'])
+                            .describe(
+                              "How a teammate's runtime update failed."
+                            ),
+                          version: zod
+                            .string()
+                            .describe(
+                              'The teammate runtime release it was updating to, such as `1.4.2`.'
+                            ),
+                        })
+                        .describe(
+                          "A release rollout could not update an agent teammate's runtime."
+                        ),
+                      tag: zod.enum(['teammate_runtime_update_failed']),
+                    })
+                    .describe(
+                      'A release rollout could not update an agent teammate the user\ninvited: the update rolled back, failed to roll back, or is held.'
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -5372,6 +5410,44 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          agent: zod
+                            .object({
+                              name: zod.string().describe("The agent's name."),
+                              userId: zod
+                                .string()
+                                .describe(
+                                  "The agent's Macro user id, to open a DM with it."
+                                ),
+                            })
+                            .describe(
+                              'The agent teammate a computer was bought for, so its inviter hears about\nthe agent rather than the machine.'
+                            ),
+                          computerId: zod
+                            .uuid()
+                            .describe("The agent's computer."),
+                          outcome: zod
+                            .enum(['rolled_back', 'rollback_failed', 'held'])
+                            .describe(
+                              "How a teammate's runtime update failed."
+                            ),
+                          version: zod
+                            .string()
+                            .describe(
+                              'The teammate runtime release it was updating to, such as `1.4.2`.'
+                            ),
+                        })
+                        .describe(
+                          "A release rollout could not update an agent teammate's runtime."
+                        ),
+                      tag: zod.enum(['teammate_runtime_update_failed']),
+                    })
+                    .describe(
+                      'A release rollout could not update an agent teammate the user\ninvited: the update rolled back, failed to roll back, or is held.'
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -7729,6 +7805,44 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          agent: zod
+                            .object({
+                              name: zod.string().describe("The agent's name."),
+                              userId: zod
+                                .string()
+                                .describe(
+                                  "The agent's Macro user id, to open a DM with it."
+                                ),
+                            })
+                            .describe(
+                              'The agent teammate a computer was bought for, so its inviter hears about\nthe agent rather than the machine.'
+                            ),
+                          computerId: zod
+                            .uuid()
+                            .describe("The agent's computer."),
+                          outcome: zod
+                            .enum(['rolled_back', 'rollback_failed', 'held'])
+                            .describe(
+                              "How a teammate's runtime update failed."
+                            ),
+                          version: zod
+                            .string()
+                            .describe(
+                              'The teammate runtime release it was updating to, such as `1.4.2`.'
+                            ),
+                        })
+                        .describe(
+                          "A release rollout could not update an agent teammate's runtime."
+                        ),
+                      tag: zod.enum(['teammate_runtime_update_failed']),
+                    })
+                    .describe(
+                      'A release rollout could not update an agent teammate the user\ninvited: the update rolled back, failed to roll back, or is held.'
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -9992,6 +10106,40 @@ export const getTypedNotificationByIdResponse = zod
             })
             .describe(
               "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
+            ),
+          zod
+            .object({
+              content: zod
+                .object({
+                  agent: zod
+                    .object({
+                      name: zod.string().describe("The agent's name."),
+                      userId: zod
+                        .string()
+                        .describe(
+                          "The agent's Macro user id, to open a DM with it."
+                        ),
+                    })
+                    .describe(
+                      'The agent teammate a computer was bought for, so its inviter hears about\nthe agent rather than the machine.'
+                    ),
+                  computerId: zod.uuid().describe("The agent's computer."),
+                  outcome: zod
+                    .enum(['rolled_back', 'rollback_failed', 'held'])
+                    .describe("How a teammate's runtime update failed."),
+                  version: zod
+                    .string()
+                    .describe(
+                      'The teammate runtime release it was updating to, such as `1.4.2`.'
+                    ),
+                })
+                .describe(
+                  "A release rollout could not update an agent teammate's runtime."
+                ),
+              tag: zod.enum(['teammate_runtime_update_failed']),
+            })
+            .describe(
+              'A release rollout could not update an agent teammate the user\ninvited: the update rolled back, failed to roll back, or is held.'
             ),
         ])
         .describe(

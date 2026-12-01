@@ -2028,6 +2028,27 @@ function mapGraphqlNotificationMetadata(
         }) satisfies NotifEventMember<'computer_setup'>
     )
     .with(
+      { __typename: 'GraphqlTeammateRuntimeUpdateFailedMetadata' },
+      (metadata) =>
+        ({
+          tag: 'teammate_runtime_update_failed',
+          content: {
+            computerId: metadata.teammateRuntimeUpdateFailedComputerId,
+            agent: {
+              userId: metadata.teammateRuntimeUpdateFailedAgentUserId,
+              name: metadata.teammateRuntimeUpdateFailedAgentName,
+            },
+            version: metadata.teammateRuntimeUpdateFailedVersion,
+            outcome: match(metadata.teammateRuntimeUpdateFailedOutcome)
+              .with('ROLLED_BACK', () => 'rolled_back' as const)
+              .with('ROLLBACK_FAILED', () => 'rollback_failed' as const)
+              .with('HELD', () => 'held' as const)
+              // An outcome this build doesn't know needs attention.
+              .exhaustive(() => 'held' as const),
+          },
+        }) satisfies NotifEventMember<'teammate_runtime_update_failed'>
+    )
+    .with(
       { __typename: 'GraphqlPingMetadata' },
       (metadata) =>
         ({

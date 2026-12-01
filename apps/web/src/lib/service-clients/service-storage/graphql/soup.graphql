@@ -760,6 +760,13 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 		computerSetupOutcome: outcome
 		computerSetupFailureReason: failureReason
 	}
+	... on GraphqlTeammateRuntimeUpdateFailedMetadata {
+		teammateRuntimeUpdateFailedComputerId: computerId
+		teammateRuntimeUpdateFailedAgentUserId: agentUserId
+		teammateRuntimeUpdateFailedAgentName: agentName
+		teammateRuntimeUpdateFailedVersion: version
+		teammateRuntimeUpdateFailedOutcome: outcome
+	}
 	... on GraphqlPingMetadata {
 		pingBody: body
 		pingEntityName: entityName
