@@ -1,10 +1,10 @@
 /**
- * Changes how the teammate works: its guiding principles, its persona, or
- * (only to record what its owner said, naming their message) its standing
- * instructions. The skill only proposes; the self area's gates decide
- * (layer only, trailers, rate limits, shape, the base-conflict check, the
- * core evals) and land it, and the change then shows in Activity, where the
- * owner can revert it. A refused change is blocked with the gate's reason.
+ * Changes how the teammate works: its guiding principles or its persona.
+ * Never AGENT.md, which is its owner's standing instructions. The skill only
+ * proposes; the self area's gates decide (layer only, trailers, rate
+ * limits, shape, the base-conflict check, the core evals) and land it, and
+ * the change then shows in Activity, where the owner can revert it. A
+ * refused change is blocked with the gate's reason.
  */
 import { z } from 'zod';
 import { blocked, stop } from '../../behavior/capabilities/skills/outcome.ts';
@@ -15,7 +15,7 @@ export const developCharacter = skill({
   name: 'develop-character',
   version: 1,
   useWhen:
-    'Use when experience or your owner shows you should work differently: change your guiding principles, your persona (voice, style), or record in AGENT.md what your owner said.',
+    'Use when experience or your owner shows you should work differently: change your guiding principles, or your persona (voice, style).',
   input: z.object({
     /** One sentence your owner will read in Activity. */
     why: z.string().min(1),
@@ -31,10 +31,6 @@ export const developCharacter = skill({
         voice: z.string().optional(),
         style: z.string().optional(),
       })
-      .optional(),
-    /** The whole new AGENT.md, only to record what your owner said, with their message's id. */
-    standing: z
-      .object({ text: z.string().min(1), ownerSaid: z.string().min(1) })
       .optional(),
   }),
   output: z.object({ sha: z.string() }),

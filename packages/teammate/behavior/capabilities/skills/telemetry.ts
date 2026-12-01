@@ -91,7 +91,6 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
         item: [
           ...(change.principles === undefined ? [] : ['PRINCIPLES.md']),
           ...(change.persona === undefined ? [] : ['config/persona.json']),
-          ...(change.standing === undefined ? [] : ['AGENT.md']),
         ].join(','),
       })),
       memory: {
