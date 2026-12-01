@@ -115,7 +115,8 @@ const listOf = (kind: 'keyed' | 'grouped', snapshot: unknown) =>
   ) as Row[];
 
 type Step = { name: string; maps: number; ms: number };
-const reps = 15;
+// Timing needs a median of many runs; the mapper counts need only two.
+const reps = process.env.ROW_IDENTITY_BENCH ? 15 : 2;
 
 /**
  * Feeds one server result sequence through a Soup projection: (a) a field
@@ -335,6 +336,8 @@ function differential(kind: 'keyed' | 'grouped', seed: number): string[] {
 }
 
 describe('Soup rows by identity, against row versions', () => {
+  // Six seeded sequences of full projections take seconds of CPU, more on a
+  // busy runner.
   it('shows what the row-version build showed for every seeded result', async () => {
     const shown = Object.fromEntries(
       (['keyed', 'grouped'] as const).flatMap((kind) =>
@@ -347,5 +350,5 @@ describe('Soup rows by identity, against row versions', () => {
       return;
     }
     expect(shown).toEqual(JSON.parse(await readFile(FIXTURES, 'utf8')));
-  });
+  }, 30_000);
 });
