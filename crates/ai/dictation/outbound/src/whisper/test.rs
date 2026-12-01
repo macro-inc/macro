@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::AudioFormat;
 use bytes::Bytes;
+use dictation_core::AudioFormat;
 use serde_json::json;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};

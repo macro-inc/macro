@@ -20,6 +20,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`cognition/inbound`](cognition/inbound/AGENTS.md) (package `cognition_inbound`) | Part of `cognition`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`cognition/outbound`](cognition/outbound/AGENTS.md) (package `cognition_outbound`) | Part of `cognition`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`dictation`](dictation/AGENTS.md) | Backs voice dictation in document and chat composers: private, transient audio transcription that validates a recording, transcribes it via Whisper, and returns text — … |
+| [`dictation/core`](dictation/core/AGENTS.md) (package `dictation_core`) | Part of `dictation`: the domain: models, ports and services. No I/O. |
+| [`dictation/inbound`](dictation/inbound/AGENTS.md) (package `dictation_inbound`) | Part of `dictation`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`dictation/outbound`](dictation/outbound/AGENTS.md) (package `dictation_outbound`) | Part of `dictation`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `embedding` |  |
 | [`image_generation`](image_generation/AGENTS.md) | Belongs to AI tools: generates images from a prompt (with up to three reference images), stores them as static files, and exposes the flow through an AI toolset … |
 | [`jev_classifier`](jev_classifier/AGENTS.md) | Belongs to automations: yes/no classification of arbitrary JSON against a list of questions, backed by a System One decision model (TypeSafe's Jev or Cloudflare Workers … |

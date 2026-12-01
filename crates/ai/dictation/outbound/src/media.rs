@@ -1,6 +1,6 @@
 //! Inspect browser recording containers without transcoding or temporary files.
 
-use crate::domain::{AudioFormat, DictationError, Recording, RecordingInspector};
+use dictation_core::{AudioFormat, DictationError, Recording, RecordingInspector};
 use std::{
     io::{Cursor, ErrorKind},
     time::Duration,

@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::models::{AudioFormat, MAX_AUDIO_BYTES};
+use crate::models::{AudioFormat, MAX_AUDIO_BYTES};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},

@@ -514,6 +514,9 @@ members = [
   "crates/ai/cognition/core",
   "crates/ai/cognition/inbound",
   "crates/ai/cognition/outbound",
+  "crates/ai/dictation/core",
+  "crates/ai/dictation/inbound",
+  "crates/ai/dictation/outbound",
 ]
 
 [workspace.dependencies]
@@ -1049,6 +1052,9 @@ dcs_types = { path = "crates/types/dcs_types" }
 dead_simple_api_url = { path = "crates/platform/service_urls/dead_simple_api_url" }
 decode_jwt = { path = "crates/platform/decode_jwt" }
 dictation = { path = "crates/ai/dictation" }
+dictation_core = { path = "crates/ai/dictation/core", default-features = false }
+dictation_inbound = { path = "crates/ai/dictation/inbound", default-features = false }
+dictation_outbound = { path = "crates/ai/dictation/outbound", default-features = false }
 document_cognition_service_url = { path = "crates/platform/service_urls/document_cognition_service_url" }
 document_id = { path = "crates/types/document_id" }
 document_permission_types = { path = "crates/types/document_permission_types", default-features = false }

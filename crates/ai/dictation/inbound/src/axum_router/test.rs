@@ -1,10 +1,10 @@
 use super::*;
-use crate::domain::{DictationError, Transcript};
 use axum::{
     body::{Body, to_bytes},
     http::{Request, header},
 };
 use bytes::Bytes;
+use dictation_core::{DictationError, Transcript};
 use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;

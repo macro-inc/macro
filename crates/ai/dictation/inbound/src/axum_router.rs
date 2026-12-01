@@ -4,7 +4,6 @@
 //! domain errors to status codes. Recording validation and provider policy live
 //! in the domain service.
 
-use crate::domain::{DictationError, DictationService, LanguageHint, MAX_AUDIO_BYTES, Transcript};
 use axum::{
     Json, RequestPartsExt, Router,
     body::Bytes,
@@ -14,6 +13,7 @@ use axum::{
     routing::post,
 };
 use axum_extra::extract::Cached;
+use dictation_core::{DictationError, DictationService, LanguageHint, MAX_AUDIO_BYTES, Transcript};
 use macro_authorization::{
     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
 };

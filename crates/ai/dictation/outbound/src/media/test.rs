@@ -61,5 +61,5 @@ async fn identifies_long_compressed_audio_even_below_the_byte_limit() {
         .duration(recording)
         .await
         .unwrap();
-    assert!(duration > crate::domain::MAX_AUDIO_DURATION);
+    assert!(duration > dictation_core::MAX_AUDIO_DURATION);
 }

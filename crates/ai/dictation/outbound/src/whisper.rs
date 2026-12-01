@@ -5,13 +5,13 @@
 //! can serve dictation without audio or transcripts being stored by the
 //! provider. This adapter never logs either.
 
-use crate::domain::{DictationError, Recording, Transcript, TranscriptionProvider};
 use async_openai::{
     Client,
     config::OpenAIConfig,
     error::OpenAIError,
     types::audio::{AudioInput, AudioResponseFormat, CreateTranscriptionRequest},
 };
+use dictation_core::{DictationError, Recording, Transcript, TranscriptionProvider};
 use macro_env_var::env_vars;
 use serde::Deserialize;
 use std::time::Duration;
