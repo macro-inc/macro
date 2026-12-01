@@ -13,7 +13,7 @@ import {
   type ParentProps,
   Show,
 } from 'solid-js';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCrmContext } from '../context/crm-context';
 import type {
   CrmCommentTarget,
@@ -242,12 +242,11 @@ vi.mock('./record-associations', () => ({
   RecordReferencesSection: () => null,
 }));
 
-// Import the real composition once outside the individual behavior-test budget.
-// Its cold dependency graph can exceed five seconds on a busy CI worker.
-beforeAll(async () => {
-  await vi.importActual('./company-detail');
-  await vi.importActual('./contact-detail');
-}, 30_000);
+// Import the real composition once while the file is collected, which has no
+// time budget: its cold dependency graph has taken more than 30 seconds on a
+// busy CI worker, past both a test's and a hook's budget.
+await vi.importActual('./company-detail');
+await vi.importActual('./contact-detail');
 beforeEach(() => {
   taskContext.canAccess = () => true;
   vi.stubGlobal(
