@@ -507,6 +507,13 @@ Initialize browser fixtures with the app's `data-touch-device` root attribute an
 `applyTheme`; setting `data-theme-light` alone does not apply the theme tokens.
 On a machine with many network interfaces, run it under `bwrap --dev-bind / / --unshare-net`:
 Chromium otherwise aborts module requests with `ERR_NETWORK_CHANGED`.
+Settings › Calls (recording on/off and the participant notice, the notice
+switch disabled while recording is off) and the notice a participant sees on
+joining a call whose owner asked for it (Continue stays, Leave call leaves, no
+notice when the owner did not ask) have a backend-free desktop/phone
+regression over a scripted call service, light and dark:
+`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
+
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
 providers `Root` gives every page. The first sent message appears in the panel,

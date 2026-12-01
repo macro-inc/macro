@@ -392,6 +392,7 @@ export * from './callRecordEgressId';
 export * from './callRecordEndedAt';
 export * from './callRecordGuest';
 export * from './callRecordGuestLeftAt';
+export * from './callRecordingSettings';
 export * from './callRecordParticipant';
 export * from './callRecordParticipantLeftAt';
 export * from './callRecordPreview';

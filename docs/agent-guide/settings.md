@@ -206,6 +206,20 @@ Design references: [Slack notification pause/resume](https://slack.com/help/arti
 and [Superhuman's keyboard-driven Remind Me picker](https://new.superhuman.com/remind-me-29124).
 Macro applies the temporary pause per entity and keeps the entity visible.
 
+### Calls
+
+`/app/settings/calls`, in the Blocks group after Calendar, behind the
+`enable-call-recording-settings` flag (on in dev). **Record calls** (on by
+default) and **Tell people they’re being recorded** (off by default) apply to
+calls the person owns: channel calls they start and meetings they organize. The
+notice switch is disabled, and reads off, while recording is off; its own
+choice is kept for when recording comes back on. A failed save puts the switch
+back and shows a toast. See [call recording settings](calls.md#call-recording-settings)
+for what each choice does to a call. The backend-free desktop/phone regression,
+light and dark, also covers the join notice:
+`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
+(`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
+
 ### Team membership
 
 Team membership has no size cap, including free teams. Invitations and domain

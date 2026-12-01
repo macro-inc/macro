@@ -17,6 +17,9 @@ export interface CallTokenResponse {
   channelId?: CallTokenResponseChannelId;
   /** RTC participant identity. */
   participantId: string;
+  /** Whether to tell this participant, as they join, that the call is
+recorded. Only when the call's owner asked for it, and never the owner. */
+  recordingNotice: boolean;
   /** The RTC room name. */
   roomName: string;
   /** The RTC server URL for the frontend SDK to connect to. */

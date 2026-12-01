@@ -24,6 +24,7 @@ const token: CallTokenResponse = {
   participantId: 'guest-1',
   started: false,
   shareToken: 'meeting-secret',
+  recordingNotice: false,
 };
 
 function setup() {

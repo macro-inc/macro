@@ -67,6 +67,7 @@ import {
 } from './native-call-state';
 import { createCallMediaPermissions } from './primitives/call-media-permissions';
 import { createCallPin } from './primitives/create-call-pin';
+import { createRecordingNotice } from './primitives/create-recording-notice';
 import { ScreenShareError } from './screen-share-error';
 import {
   isNativeCallEnabled,
@@ -492,6 +493,10 @@ export type CallState = {
   isSharedWithTeam: () => boolean;
   /** Update the locally-cached team-sharing flag (after a record load, an edit, or a sync event) */
   setSharedWithTeam: (value: boolean) => void;
+  /** Whether to tell this participant that the call they joined is recorded. */
+  recordingNotice: () => boolean;
+  /** The participant saw the recording notice; don't show it again for this call. */
+  dismissRecordingNotice: () => void;
 };
 
 const CallContext = createContext<CallState>();
@@ -1484,7 +1489,7 @@ function createCallState() {
     playSound: playCallSound,
   };
 
-  const callSession = createCallSessionController({
+  const mediaSession = createCallSessionController({
     nativeCall,
     jsConnect: async (tokenResponse, metadata) => {
       const generation = ++browserConnectGeneration;
@@ -1757,6 +1762,17 @@ function createCallState() {
     }
   }
 
+  // Every surface (channel, meeting, native) joins through here, so the
+  // recording notice a call's owner asked for reaches whoever joins.
+  const recordingNotice = createRecordingNotice({
+    connect: mediaSession.connectWithToken,
+    activeCallId: currentActiveCallId,
+  });
+  const callSession: CallSessionController = {
+    ...mediaSession,
+    connectWithToken: recordingNotice.connectWithToken,
+  };
+
   // When this client joined its current call, for time-in-call analytics.
   let joinedAt: number | undefined;
   const lifecycle = createCallLifecycle({
@@ -1962,6 +1978,8 @@ function createCallState() {
     setBackgroundEffect,
     isSharedWithTeam: () => store.isSharedWithTeam,
     setSharedWithTeam,
+    recordingNotice: recordingNotice.open,
+    dismissRecordingNotice: recordingNotice.dismiss,
   };
 
   return state;

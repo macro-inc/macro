@@ -46,6 +46,7 @@ import { CallMoreMenu } from './components/CallMoreMenu';
 import { CallReactionLayer } from './components/CallReactionLayer';
 import { CallReactionMenu } from './components/CallReactionMenu';
 import { CallWaveform } from './components/CallWaveform';
+import { RecordingNotice } from './components/RecordingNotice';
 import { callStageGridStyle } from './core/call-layout';
 import { createControlsVisibility } from './create-controls-visibility';
 import type { CallPanelState } from './discussion/CallDiscussionContent';
@@ -908,6 +909,14 @@ export function CallOverlay(props: {
             </CallChatPanel>
           </Show>
         </div>
+        <RecordingNotice
+          open={callCtx.recordingNotice()}
+          onContinue={callCtx.dismissRecordingNotice}
+          onLeave={() => {
+            callCtx.dismissRecordingNotice();
+            props.onLeave();
+          }}
+        />
       </div>
     </CallFullscreenPortal>
   );
