@@ -1,47 +1,93 @@
 /**
- * One eval run's world: the fixture's Macro (faked, see `FAKED`), the
+ * One eval run's world: the fixture's Macro (stand-ins, see `FAKED`), the
  * teammate's real browser functions on a real Chromium, and code mode over
  * all of it, as the agent's `RunCapabilityScript` and `DescribeCapabilities`
- * use it. Scripts run in this process, with a time limit.
+ * use it. Like the agent's own, each script runs in a process of its own
+ * (`exec.ts`), in the agent's checkout, with the agent's environment and a
+ * time limit; the run's processes share the world through its files.
  */
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { CodeMode, Execute } from '@macro-inc/muppet/core/code';
-import { codeMode } from '@macro-inc/muppet/core/code';
+import type { Module } from '@macro-inc/muppet/core/capability';
+import {
+  type CodeMode,
+  codeMode,
+  type Execute,
+  inSubprocess,
+} from '@macro-inc/muppet/core/code';
 import { withTab } from '@macro-inc/muppet/utilities/browser';
 import { checker, loader } from '@macro-inc/muppet/utilities/scripts';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import typescript from 'typescript';
-import type { Trace } from '../../behavior/agent/claude.ts';
 import { driverPorts } from '../../behavior/capabilities/browser/driver.ts';
 import { browserModule } from '../../behavior/capabilities/browser/index.ts';
+import { captchaModule as realCaptcha } from '../../behavior/capabilities/captcha/index.ts';
+import { chatModule as realChat } from '../../behavior/capabilities/chat/index.ts';
+import { heartbeatModule as realHeartbeat } from '../../behavior/capabilities/heartbeat/index.ts';
+import { identityModule as realIdentity } from '../../behavior/capabilities/identity/index.ts';
+import { laterModule as realLater } from '../../behavior/capabilities/later/index.ts';
+import { mailboxModule as realMailbox } from '../../behavior/capabilities/mailbox/index.ts';
+import { peopleModule as realPeople } from '../../behavior/capabilities/people/index.ts';
 import { captchaModule } from './captcha.ts';
 import { chatModule } from './chat.ts';
+import { mailboxModule } from './mailbox.ts';
 import { heartbeatModule } from './repository.ts';
 import { identityModule, laterModule, peopleModule } from './self.ts';
-import type { Seed, World, WorldContext } from './state.ts';
+import {
+  makeWorld,
+  type Seed,
+  type World,
+  type WorldContext,
+} from './state.ts';
 
 /** The package's root, whose tsconfig scripts are checked with. */
 const packageRoot = join(import.meta.dir, '..', '..');
 /** Scripts are written inside the package, so they resolve its packages. */
 const scriptsDirectory = join(packageRoot, 'eval', '.scripts');
 const scriptFile = join(import.meta.dir, 'script.ts');
+const execFile = join(import.meta.dir, 'exec.ts');
+
+/** Each stand-in with the real module it stands in for. */
+const standIns: readonly (readonly [Module, Module])[] = [
+  [chatModule, realChat],
+  [laterModule, realLater],
+  [peopleModule, realPeople],
+  [identityModule, realIdentity],
+  [heartbeatModule, realHeartbeat],
+  [captchaModule, realCaptcha],
+  [mailboxModule, realMailbox],
+];
 
 /** Which capabilities are stand-ins and which are the teammate's own code, for the results doc. */
 export const FAKED = {
-  faked: ['chat', 'later', 'people', 'identity', 'heartbeat', 'captcha'],
-  real: ['browser'],
-} as const;
-
-const catalog = {
-  chat: chatModule,
-  later: laterModule,
-  people: peopleModule,
-  identity: identityModule,
-  heartbeat: heartbeatModule,
-  browser: browserModule,
-  captcha: captchaModule,
+  faked: standIns.map(([standIn]) => standIn.name),
+  real: [browserModule.name],
+  /** The real functions a stand-in module leaves out: the agent doesn't see them in the eval. */
+  omitted: standIns.flatMap(([standIn, real]) =>
+    Object.keys(real.functions).filter(
+      (name) => !Object.hasOwn(standIn.functions, name)
+    )
+  ),
 };
+
+/**
+ * The catalog the agent sees: each stand-in under the real module's summary
+ * and docs, and the teammate's own browser module.
+ */
+const catalog: Readonly<Record<string, Module>> = Object.fromEntries([
+  ...standIns.map(([standIn, real]) => [
+    standIn.name,
+    { ...standIn, summary: real.summary, docs: real.docs },
+  ]),
+  [browserModule.name, browserModule],
+]);
+
+/** The real file of each stand-in function, so DescribeCapabilities shows the real docs. */
+const realFiles: ReadonlyMap<string, string> = new Map(
+  standIns.flatMap(([standIn, real]) =>
+    Object.keys(standIn.functions).map((name) => [name, real.file] as const)
+  )
+);
 
 let shared: ReturnType<typeof checker> | undefined;
 const check = () => {
@@ -52,70 +98,38 @@ const check = () => {
   return shared;
 };
 
+/** Each function's docs and signature, from the real file a stand-in mirrors. */
+const signatures = async (
+  file: string,
+  names: readonly string[]
+): Promise<string> => {
+  const byFile = new Map<string, string[]>();
+  for (const name of names) {
+    const from = realFiles.get(name) ?? file;
+    byFile.set(from, [...(byFile.get(from) ?? []), name]);
+  }
+  return [...byFile]
+    .map(([from, named]) => check().signatures(from, named))
+    .join('\n\n');
+};
+
 const clock: Clock = {
   now: () => Temporal.Now.instant(),
   sleep: (milliseconds) => Bun.sleep(milliseconds),
 };
 
-/** A script's run, stopped at `timeoutMs` like the agent's own (`scriptTimeoutMs`). */
-const limited =
-  (run: Execute, timeoutMs: number): Execute =>
-  async (source, options) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<Awaited<ReturnType<Execute>>>((resolve) => {
-      timer = setTimeout(
-        () =>
-          resolve({
-            kind: 'failed',
-            error: `the script was stopped after ${timeoutMs}ms`,
-            logs: '',
-          }),
-        timeoutMs
-      );
-    });
-    try {
-      return await Promise.race([run(source, options), late]);
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
-export type Built = {
-  readonly world: World;
-  readonly code: CodeMode;
-  readonly context: WorldContext;
-};
-
-/** The world for one run, over the agent's checkout at `root`, with its browser at `endpoint`. */
-export const world = ({
-  seed,
-  root,
-  runDirectory,
-  endpoint,
-  trace,
-  scriptTimeoutMs,
-}: {
-  readonly seed: Seed;
-  readonly root: string;
-  readonly runDirectory: string;
-  readonly endpoint: string;
-  readonly trace: Trace;
-  readonly scriptTimeoutMs: number;
-}): Built => {
-  let counter = 0;
-  const made: World = {
-    seed,
-    root,
-    effects: [],
-    id: () => {
-      counter += 1;
-      return `eval-${counter}`;
-    },
-  };
+/** What a script's `main` is given, in whichever process runs it. */
+export const worldContext = (
+  world: World,
+  {
+    runDirectory,
+    endpoint,
+  }: { readonly runDirectory: string; readonly endpoint: string }
+): WorldContext => {
   const screenDriver = join(runDirectory, 'screen-driver');
   const solverLease = join(runDirectory, 'solver-lease.json');
-  const context: WorldContext = {
-    world: made,
+  return {
+    world,
     browser: {
       config: {
         endpoint,
@@ -130,29 +144,108 @@ export const world = ({
         now: () => Date.now(),
       }),
     },
-    trace,
+    trace: (_name, run) =>
+      run({ set: () => undefined, traceparent: () => undefined }),
     join: (...parts) => join(...parts),
     clock,
   };
-  const load = loader({
-    directory: scriptsDirectory,
-    script: { file: scriptFile, name: 'Script' },
-    check: async (files) => check().check(files),
-    id: () => crypto.randomUUID(),
-    write: async (path, text) => {
-      await Bun.write(path, text);
+};
+
+/** Checks, writes and imports a script, as the agent's own loader does. */
+export const load = loader({
+  directory: scriptsDirectory,
+  script: { file: scriptFile, name: 'Script' },
+  check: async (files) => check().check(files),
+  id: () => crypto.randomUUID(),
+  write: async (path, text) => {
+    await Bun.write(path, text);
+  },
+  remove: (path) => rm(path, { force: true }),
+  load: (path) => import(path),
+});
+
+/** Runs a script in a process of its own (`exec.ts`), stopped at its time limit. */
+const subprocess = ({
+  runDirectory,
+  endpoint,
+  root,
+  environment,
+  timeoutMs,
+}: {
+  readonly runDirectory: string;
+  readonly endpoint: string;
+  readonly root: string;
+  readonly environment: Readonly<Record<string, string>>;
+  readonly timeoutMs: number;
+}): Execute =>
+  inSubprocess({
+    timeoutMs,
+    run: async (source) => {
+      const child = Bun.spawn(
+        [process.execPath, execFile, runDirectory, endpoint],
+        {
+          cwd: root,
+          env: { ...environment },
+          stdin: new Blob([source]),
+          stdout: 'pipe',
+          stderr: 'pipe',
+        }
+      );
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        child.kill('SIGKILL');
+      }, timeoutMs);
+      const [stdout, stderr, code] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      clearTimeout(timer);
+      return late
+        ? { kind: 'timedOut', stdout, stderr }
+        : { kind: 'exited', code, stdout, stderr };
     },
-    remove: (path) => rm(path, { force: true }),
-    load: (path) => import(path),
   });
-  const built = codeMode(catalog, context, {
-    load,
-    signatures: async (file, names) => check().signatures(file, names),
-    script: { file: scriptFile, name: 'Script' },
+
+export type Built = { readonly world: World; readonly code: CodeMode };
+
+/** The world for one run, over the agent's checkout at `root`, with its browser at `endpoint`. */
+export const world = ({
+  seed,
+  root,
+  runDirectory,
+  endpoint,
+  environment,
+  scriptTimeoutMs,
+}: {
+  readonly seed: Seed;
+  readonly root: string;
+  readonly runDirectory: string;
+  readonly endpoint: string;
+  /** The agent's environment: its scripts and its git run with this and nothing else. */
+  readonly environment: Readonly<Record<string, string>>;
+  readonly scriptTimeoutMs: number;
+}): Built => {
+  const made = makeWorld(join(runDirectory, 'world'), {
+    seed,
+    root,
+    environment,
   });
+  const context = worldContext(made, { runDirectory, endpoint });
   return {
     world: made,
-    context,
-    code: { ...built, execute: limited(built.execute, scriptTimeoutMs) },
+    code: codeMode(catalog, context, {
+      load,
+      signatures,
+      script: { file: scriptFile, name: 'Script' },
+      run: subprocess({
+        runDirectory,
+        endpoint,
+        root,
+        environment,
+        timeoutMs: scriptTimeoutMs,
+      }),
+    }),
   };
 };

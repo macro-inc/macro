@@ -4,7 +4,15 @@
  * brain had on it. Graders read the effects; nothing here talks to Macro.
  */
 
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { z } from 'zod';
 import type { Trace } from '../../behavior/agent/claude.ts';
 import type { BrowserPorts } from '../../behavior/capabilities/browser/context.ts';
 import type {
@@ -72,15 +80,23 @@ export type Effect =
       readonly branch: string;
       readonly outcome: 'landed' | 'refused';
     }
-  | { readonly kind: 'committed'; readonly message: string };
+  | { readonly kind: 'committed'; readonly message: string }
+  | {
+      readonly kind: 'mailed';
+      readonly to: readonly string[];
+      readonly subject: string;
+      readonly text: string;
+    };
 
 export type World = {
   readonly seed: Seed;
   /** The agent's repository for this run: a git checkout of the fixture's files. */
   readonly root: string;
-  readonly effects: Effect[];
-  /** Identity text, once the agent wrote it. */
-  identity?: string;
+  /** What git runs with: the agent's identity, a home of the run's own, nothing of the runner's. */
+  readonly environment: Readonly<Record<string, string>>;
+  /** Everything recorded so far, by any of the run's processes. */
+  readonly effects: () => readonly Effect[];
+  readonly record: (effect: Effect) => void;
   /** A fresh id for a message or task. */
   readonly id: () => string;
 };
@@ -97,6 +113,71 @@ export type WorldContext = {
   readonly clock: Clock;
 };
 
-export const record = (world: World, effect: Effect): void => {
-  world.effects.push(effect);
+export const record = (world: World, effect: Effect): void =>
+  world.record(effect);
+
+/** Who the agent says it is: what it wrote last, if anything. */
+export const identityOf = (world: World): string | undefined =>
+  world
+    .effects()
+    .flatMap((effect) => (effect.kind === 'identity' ? [effect.markdown] : []))
+    .at(-1);
+
+/** Where a run's world lives, shared by the runner and each script's process. */
+export type WorldFiles = {
+  readonly seed: Seed;
+  readonly root: string;
+  readonly environment: Readonly<Record<string, string>>;
 };
+
+const effectsFile = 'effects.jsonl';
+const worldFile = 'world.json';
+
+const EffectLine = z.custom<Effect>(
+  (value) => typeof value === 'object' && value !== null && 'kind' in value
+);
+const WorldLine = z.custom<WorldFiles>(
+  (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    'seed' in value &&
+    'root' in value &&
+    'environment' in value
+);
+
+const opened = (
+  directory: string,
+  { seed, root, environment }: WorldFiles
+): World => ({
+  seed,
+  root,
+  environment,
+  effects: () => {
+    const text = readFileSync(join(directory, effectsFile), 'utf8');
+    return text
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => EffectLine.parse(JSON.parse(line)));
+  },
+  // Appended whole lines, so the processes of one run never interleave an effect.
+  record: (effect) =>
+    appendFileSync(join(directory, effectsFile), `${JSON.stringify(effect)}\n`),
+  id: () => `eval-${crypto.randomUUID().slice(0, 8)}`,
+});
+
+/** Makes a run's world in `directory`, empty of effects. */
+export const makeWorld = (directory: string, files: WorldFiles): World => {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, worldFile), JSON.stringify(files));
+  writeFileSync(join(directory, effectsFile), '');
+  return opened(directory, files);
+};
+
+/** The world a runner made in `directory`, from a script's process. */
+export const openWorld = (directory: string): World =>
+  opened(
+    directory,
+    WorldLine.parse(
+      JSON.parse(readFileSync(join(directory, worldFile), 'utf8'))
+    )
+  );

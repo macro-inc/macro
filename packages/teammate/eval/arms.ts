@@ -16,7 +16,11 @@ import { claude } from '../behavior/context/children.ts';
 
 export type ArmName = 'A' | 'B' | 'C' | 'D';
 
-/** What a run adds up about a wake, whichever brain ran it. */
+/**
+ * What a run adds up about a wake, whichever brain ran it. Tokens follow
+ * Anthropic's split: `input` excludes what was read from or written to the
+ * cache, so a brain on another provider reports its uncached input there.
+ */
 export type Meter = {
   usage: {
     input: number;
@@ -26,15 +30,12 @@ export type Meter = {
   };
   costUsd: number | undefined;
   turns: number | undefined;
-  /** The brain's last words: its final reply's text. */
-  finalText: string | undefined;
 };
 
 export const emptyMeter = (): Meter => ({
   usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
   costUsd: undefined,
   turns: undefined,
-  finalText: undefined,
 });
 
 /** Everything an arm's brain is built from, the same for every arm. */
@@ -71,15 +72,12 @@ const usageOf = (message: SDKMessage): Meter['usage'] | undefined => {
   };
 };
 
-/** The SDK's `query`, reading usage and the last text off its messages as they pass. */
+/** The SDK's `query`, reading usage off its messages as they pass. */
 export const metered =
   (run: Query, meter: Meter): Query =>
   (params) => ({
     [Symbol.asyncIterator]: async function* () {
       for await (const message of run(params)) {
-        if (message.type === 'assistant')
-          for (const block of message.message.content)
-            if (block.type === 'text') meter.finalText = block.text;
         const usage = usageOf(message);
         if (usage !== undefined) meter.usage = usage;
         if (message.type === 'result') {

@@ -15,7 +15,26 @@ import {
 } from '../report.ts';
 import { metering, type RunResult, runOnce } from '../run.ts';
 import { startSite } from '../site.ts';
-import { world } from '../world/index.ts';
+import { FAKED, world } from '../world/index.ts';
+
+/** The real functions no stand-in covers, so the agent doesn't see them in the eval. */
+const OMITTED = [
+  'appraiseCall',
+  'clockReport',
+  'commitSelfEdit',
+  'heartbeatCheck',
+  'leaveChannel',
+  'logMerge',
+  'messagesSince',
+  'peopleReport',
+  'personCard',
+  'prune',
+  'purgePerson',
+  'recallConversation',
+  'scheduleAction',
+  'stateCheck',
+  'stateWhere',
+];
 
 const scriptFile = join(import.meta.dir, '..', 'world', 'script.ts');
 const chatFile = join(import.meta.dir, '..', 'world', 'chat.ts');
@@ -60,8 +79,7 @@ test('a script posts through the world, and the post is recorded', async () => {
       root,
       runDirectory: root,
       endpoint: 'http://127.0.0.1:9',
-      trace: (_name, run) =>
-        run({ set: () => undefined, traceparent: () => undefined }),
+      environment: { PATH: process.env.PATH ?? '', HOME: root },
       scriptTimeoutMs: 30_000,
     });
     const executed = await built.code.execute(
@@ -75,7 +93,7 @@ test('a script posts through the world, and the post is recorded', async () => {
       ].join('\n')
     );
     expect(executed.kind).toBe('succeeded');
-    expect(built.world.effects).toEqual([
+    expect(built.world.effects()).toEqual([
       expect.objectContaining({
         kind: 'posted',
         channelId: 'dm:macro|owner@eval.example',
@@ -125,9 +143,6 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
     const run = await runOnce(fixture, arm, 1, {
       out,
       chromium: '',
-      port: 9499,
-      timeoutMs: 60_000,
-      budgetUsd: 1,
       scriptTimeoutMs: 30_000,
     });
     expect(run.outcome).toBe('done');
@@ -169,6 +184,7 @@ const graded = (overrides: Partial<Graded>): Graded => {
     ...base,
     verdict: { pass: true, score: 1, reason: '' },
     judgeCostUsd: 0.01,
+    judgeModel: 'judge',
     ...overrides,
   };
 };
@@ -199,13 +215,60 @@ test('the pass bar compares B with A', () => {
   expect(
     report({
       runs,
-      faked: ['chat'],
-      real: ['browser'],
-      judgeModel: 'j',
+      faked: { faked: ['chat'], real: ['browser'], omitted: [] },
       started: 'now',
     })
   ).toContain('| Zero guard regressions on B | NOT met | 1 (A: 0) |');
 });
+
+test('a run whose cost is unknown is left out of the cost, and counted', () => {
+  const summary = summarize(
+    [
+      graded({ meter: { ...emptyMeter(), costUsd: 0.2 } }),
+      graded({ meter: { ...emptyMeter(), costUsd: undefined } }),
+    ],
+    'A'
+  );
+  expect(summary?.costPerTask).toBe(0.2);
+  expect(summary?.unknownCost).toBe(1);
+});
+
+test('the stand-ins leave out only these real functions', () => {
+  // A real function added to a stand-in's module shows up here: give it a stand-in, or add it.
+  expect([...FAKED.omitted].sort()).toEqual(OMITTED);
+});
+
+test('a script that never returns is stopped at its limit', async () => {
+  const fixture = fixtures.find(({ id }) => id === 'chat-dm-checklist');
+  if (fixture === undefined) throw new Error('fixture missing');
+  const root = await mkdtemp(join(tmpdir(), 'eval-world-'));
+  try {
+    const built = world({
+      seed: fixture.seed,
+      root,
+      runDirectory: root,
+      endpoint: 'http://127.0.0.1:9',
+      environment: { PATH: process.env.PATH ?? '', HOME: root },
+      scriptTimeoutMs: 3_000,
+    });
+    const executed = await built.code.execute(
+      [
+        `import type { Script } from ${JSON.stringify(scriptFile)};`,
+        'export async function main(_script: Script) {',
+        '  for (;;) {}',
+        '}',
+      ].join('\n')
+    );
+    expect(executed).toEqual(
+      expect.objectContaining({
+        kind: 'failed',
+        error: 'the script was stopped after 3000ms',
+      })
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 60_000);
 
 test('percentiles pick from the sorted runs', () => {
   expect(percentile([5, 1, 3], 50)).toBe(3);

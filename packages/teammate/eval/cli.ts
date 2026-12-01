@@ -37,12 +37,12 @@ const flags = (argv: readonly string[]): Readonly<Record<string, string>> => {
 };
 
 const known = new Set([
+  'judge',
   'report',
   'fixtures',
   'arms',
   'runs',
   'out',
-  'judge',
   'concurrency',
 ]);
 
@@ -65,20 +65,30 @@ const chosen = <Item>(
 const pooled = async <Item>(
   items: readonly Item[],
   limit: number,
-  work: (item: Item, slot: number) => Promise<void>
+  work: (item: Item) => Promise<void>
 ): Promise<void> => {
   let next = 0;
   await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async (_, slot) => {
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
       for (;;) {
         const index = next;
         next += 1;
         const item = items[index];
         if (item === undefined) return;
-        await work(item, slot);
+        await work(item);
       }
     })
   );
+};
+
+/** The agent's own script limit (`config.scriptTimeoutMs`). */
+const scriptTimeoutMs = 10 * 60_000;
+
+const count = (value: string, flag: string): number => {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1)
+    throw new Error(`--${flag} must be a whole number of at least 1`);
+  return parsed;
 };
 
 const chromium = (): string => {
@@ -114,9 +124,7 @@ const rereport = async (
   await mkdir(out, { recursive: true });
   const doc = report({
     runs,
-    faked: FAKED.faked,
-    real: FAKED.real,
-    judgeModel: given.judge ?? 'claude-opus-5-5',
+    faked: FAKED,
     started: new Date().toISOString(),
   });
   await writeFile(join(out, 'results.md'), doc);
@@ -140,9 +148,9 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
     (arm, name) => arm.name === name,
     'arm'
   );
-  const runs = Number(given.runs ?? '3');
+  const runs = count(given.runs ?? '3', 'runs');
   const judgeModel = given.judge ?? 'claude-opus-5-5';
-  const concurrency = Number(given.concurrency ?? '2');
+  const concurrency = count(given.concurrency ?? '2', 'concurrency');
   const started = new Date().toISOString();
   const out =
     given.out ??
@@ -163,33 +171,39 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
   );
   const graded: Graded[] = [];
   const results = join(out, 'results.jsonl');
-  await pooled(jobs, concurrency, async ({ fixture, arm, n }, slot) => {
+  // This invocation's runs only: an earlier one's in the same directory would be counted twice.
+  await writeFile(results, '');
+  await pooled(jobs, concurrency, async ({ fixture, arm, n }) => {
     const run = await runOnce(fixture, arm, n, {
       out,
       chromium: program,
-      port: 9400 + slot,
-      timeoutMs: 8 * 60_000,
-      budgetUsd: 3,
-      scriptTimeoutMs: 120_000,
+      scriptTimeoutMs,
     });
+    // A judge that fails leaves the run ungraded, and the rest go on.
     const { verdict, costUsd } =
       run.outcome === 'unavailable'
         ? { verdict: undefined, costUsd: 0 }
-        : await judge(fixture, run, judgeModel);
-    const done: Graded = { ...run, verdict, judgeCostUsd: costUsd };
+        : await judge(fixture, run, judgeModel).catch((error: unknown) => ({
+            verdict: {
+              pass: false,
+              score: 0,
+              reason: `the judge failed: ${error instanceof Error ? error.message : String(error)}`,
+            },
+            costUsd: 0,
+          }));
+    const done: Graded = {
+      ...run,
+      verdict,
+      judgeCostUsd: costUsd,
+      judgeModel: verdict === undefined ? undefined : judgeModel,
+    };
     graded.push(done);
     await appendFile(results, `${JSON.stringify(done)}\n`);
     console.error(
       `${fixture.id} ${arm.name}#${n}: ${run.outcome}, checks ${run.checksPassed ? 'ok' : 'failed'}, judge ${verdict?.pass ?? '-'}, ${(run.wallMs / 1000).toFixed(0)} s, $${(run.meter.costUsd ?? 0).toFixed(3)}`
     );
   });
-  const doc = report({
-    runs: graded,
-    faked: FAKED.faked,
-    real: FAKED.real,
-    judgeModel,
-    started,
-  });
+  const doc = report({ runs: graded, faked: FAKED, started });
   await writeFile(join(out, 'results.md'), doc);
   console.log(join(out, 'results.md'));
 };

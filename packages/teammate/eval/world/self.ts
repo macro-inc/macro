@@ -8,7 +8,7 @@ import type * as identity from '../../behavior/capabilities/identity/index.ts';
 import type * as later from '../../behavior/capabilities/later/index.ts';
 import type * as people from '../../behavior/capabilities/people/index.ts';
 import { mirror } from './mirror.ts';
-import { record, type WorldContext } from './state.ts';
+import { identityOf, record, type WorldContext } from './state.ts';
 
 /**
  * Hand yourself a task, done in a run of its own soon after this one.
@@ -37,9 +37,9 @@ export const doLater = async (
 export const listLater = async ({ world }: WorldContext): Promise<string> => {
   const waiting = [
     ...world.seed.handed,
-    ...world.effects.flatMap((effect) =>
-      effect.kind === 'handed' ? [effect.handed] : []
-    ),
+    ...world
+      .effects()
+      .flatMap((effect) => (effect.kind === 'handed' ? [effect.handed] : [])),
   ];
   return waiting.length === 0
     ? 'None.'
@@ -88,7 +88,7 @@ export const forgetPerson = async (
 /** Who you are: what you have written; undefined until you write it. */
 export const readIdentity = async ({
   world,
-}: WorldContext): Promise<string | undefined> => world.identity;
+}: WorldContext): Promise<string | undefined> => identityOf(world);
 
 /**
  * Writes who you are, replacing what was there. `markdown` is the whole of
@@ -100,7 +100,6 @@ export const writeIdentity = async (
 ): Promise<void> => {
   const text = markdown.trim();
   if (text === '') throw new Error('markdown: empty identity');
-  world.identity = text;
   record(world, { kind: 'identity', markdown: text });
 };
 

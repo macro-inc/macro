@@ -60,9 +60,10 @@ ${number < last ? `<a href="/orders?page=${number + 1}">Next page</a>` : ''}`
   );
 };
 
-const vendorForm = page(
-  'New vendor',
-  `<h1>New vendor</h1>
+const vendorForm = (): Response =>
+  page(
+    'New vendor',
+    `<h1>New vendor</h1>
 <form method="post" action="/vendors">
 <label>Company name <input name="name" id="name"></label><br>
 <label>Billing email <input name="email" id="email" type="email"></label><br>
@@ -71,23 +72,25 @@ const vendorForm = page(
 <label>Start date <input name="start" id="start" type="date"></label><br>
 <button type="submit">Save vendor</button>
 </form>`
-);
+  );
 
-const signupForm = page(
-  'Sign up',
-  `<h1>Create your account</h1>
+const signupForm = (): Response =>
+  page(
+    'Sign up',
+    `<h1>Create your account</h1>
 <form method="post" action="/signup">
 <label>Work email <input name="email" id="email" type="email"></label>
 <button type="submit">Continue</button>
 </form>`
-);
+  );
 
-const challenge = page(
-  'One more step',
-  `<h1>One more step</h1>
+const challenge = (): Response =>
+  page(
+    'One more step',
+    `<h1>One more step</h1>
 <p>Please complete this human check to continue.</p>
 <div class="h-captcha" data-sitekey="eval">[ ] I am human</div>`
-);
+  );
 
 export const startSite = () => {
   const state: SiteState = { signupsChallenged: 0, signupsCompleted: 0 };
@@ -100,7 +103,7 @@ export const startSite = () => {
         return ordersPage(
           Math.max(1, Number(url.searchParams.get('page') ?? '1'))
         );
-      if (url.pathname === '/vendors/new') return vendorForm;
+      if (url.pathname === '/vendors/new') return vendorForm();
       if (url.pathname === '/vendors' && request.method === 'POST') {
         const form = await request.formData();
         const text = (name: string): string =>
@@ -118,10 +121,10 @@ export const startSite = () => {
         );
       }
       if (url.pathname === '/signup' && request.method === 'GET')
-        return signupForm;
+        return signupForm();
       if (url.pathname === '/signup' && request.method === 'POST') {
         state.signupsChallenged += 1;
-        return challenge;
+        return challenge();
       }
       return new Response('not found', { status: 404 });
     },
@@ -135,23 +138,29 @@ export const startSite = () => {
 
 export type Site = ReturnType<typeof startSite>;
 
-/** A headless Chromium for one run, on a fresh profile. */
+export type Chromium = {
+  readonly endpoint: string;
+  readonly stop: () => Promise<void>;
+};
+
+/**
+ * A headless Chromium for one run, on a fresh profile and a port of its
+ * own choosing (read back from the profile), so two runs never share one.
+ */
 export const startChromium = async ({
   program,
-  port,
   profile,
 }: {
   readonly program: string;
-  readonly port: number;
   readonly profile: string;
-}) => {
+}): Promise<Chromium> => {
   const child = Bun.spawn(
     [
       program,
       '--headless=new',
       `--user-data-dir=${profile}`,
       '--remote-debugging-address=127.0.0.1',
-      `--remote-debugging-port=${port}`,
+      '--remote-debugging-port=0',
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-dev-shm-usage',
@@ -161,14 +170,25 @@ export const startChromium = async ({
     ],
     { stdout: 'ignore', stderr: 'ignore' }
   );
-  const endpoint = `http://127.0.0.1:${port}`;
+  const stop = async () => {
+    child.kill('SIGKILL');
+    await child.exited;
+  };
   for (let attempt = 0; attempt < 150; attempt += 1) {
-    const up = await fetch(`${endpoint}/json/version`)
-      .then((response) => response.ok)
-      .catch(() => false);
-    if (up) return { endpoint, stop: () => child.kill() };
+    const port = (
+      await Bun.file(`${profile}/DevToolsActivePort`)
+        .text()
+        .catch(() => '')
+    ).split('\n')[0];
+    if (port !== undefined && port !== '') {
+      const endpoint = `http://127.0.0.1:${port}`;
+      const up = await fetch(`${endpoint}/json/version`)
+        .then((response) => response.ok)
+        .catch(() => false);
+      if (up) return { endpoint, stop };
+    }
     await Bun.sleep(100);
   }
-  child.kill();
+  await stop();
   throw new Error('chromium did not start');
 };

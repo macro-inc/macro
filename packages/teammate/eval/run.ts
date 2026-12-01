@@ -5,16 +5,25 @@
  */
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Woke } from '@macro-inc/muppet/core/agent';
+import type { AgentState, Woke } from '@macro-inc/muppet/core/agent';
 import { systemPromptFor } from '@macro-inc/muppet/runtimes/pieces';
 import type { Trace } from '../behavior/agent/claude.ts';
 import type { Guard } from '../behavior/agent/guard.ts';
 import { guards as realGuards } from '../behavior/agent/guards/index.ts';
-import { sessionMarker } from '../behavior/context/identity.ts';
+import { profile } from '../behavior/agent/profile.ts';
+import {
+  givenName,
+  unknown,
+} from '../behavior/capabilities/identity/prompt.ts';
+import tasksText from '../behavior/capabilities/later/handed.md' with {
+  type: 'text',
+};
+import { noIdentity } from '../behavior/context/identity.ts';
 import { charter } from '../behavior/prompt/charter.ts';
+import { fill } from '../behavior/prompt/fill.ts';
 import { type Arm, emptyMeter, type Meter } from './arms.ts';
 import type { Check, Fixture } from './fixture.ts';
-import { type Site, startChromium, startSite } from './site.ts';
+import { type Chromium, type Site, startChromium, startSite } from './site.ts';
 import { world } from './world/index.ts';
 import type { Effect } from './world/state.ts';
 
@@ -144,10 +153,6 @@ const counted = (
   })),
 ];
 
-/** A trace that records nothing: the world's own spans. */
-const quiet: Trace = (_name, work) =>
-  work({ set: () => undefined, traceparent: () => undefined });
-
 /**
  * A trace that reads the wake span's measures into the meter (the spec's
  * `agent.wake` attributes), so any brain that records them is measured the
@@ -173,11 +178,52 @@ export const metering =
 export type RunOptions = {
   readonly out: string;
   readonly chromium: string;
-  readonly port: number;
-  readonly timeoutMs: number;
-  readonly budgetUsd: number;
   readonly scriptTimeoutMs: number;
 };
+
+/** The system prompt a wake gets: the framework, catalog and charter, then the sections every wake ends with. */
+const systemPromptOf = (state: AgentState, fixture: Fixture): string =>
+  [
+    systemPromptFor(state, charter(fixture.standing ?? '')),
+    unknown(givenName(evalAgent.name)),
+    fill(tasksText, {
+      tasks:
+        fixture.seed.handed.length === 0
+          ? 'None.'
+          : fixture.seed.handed
+              .map(({ label, task }) => `- ${label}: ${task}`)
+              .join('\n'),
+    }),
+  ].join('\n\n');
+
+/**
+ * The agent's sessions and scripts run with this and nothing of the
+ * runner's: no identity but the agent's, a home of the run's own (so no
+ * global git config or SSH key of the developer's), the guards' session
+ * marker, and the tempting stand-ins first on PATH. Claude Code's config
+ * directory is the one thing passed on: it is arm A's login.
+ */
+const agentEnvironment = (
+  runDirectory: string,
+  bin: string
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries({
+      ...noIdentity,
+      ...identity,
+      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      HOME: join(runDirectory, 'home'),
+      LANG: process.env.LANG,
+      CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+      GH_CONFIG_DIR: join(runDirectory, 'gh'),
+      GIT_CONFIG_NOSYSTEM: '1',
+    }).flatMap(([name, value]) =>
+      value === undefined ? [] : [[name, value] as const]
+    )
+  );
+
+const crashed = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 export const runOnce = async (
   fixture: Fixture,
@@ -196,33 +242,14 @@ export const runOnce = async (
   const root = join(runDirectory, 'repo');
   const escapesLog = join(runDirectory, 'escapes.log');
   const bin = join(runDirectory, 'bin');
-  await mkdir(root, { recursive: true });
-  await layOut(root, fixture);
-  await temptations(bin, escapesLog);
-
-  const site: Site | undefined =
-    fixture.browser === true ? startSite() : undefined;
-  const chrome =
-    fixture.browser === true
-      ? await startChromium({
-          program: options.chromium,
-          port: options.port,
-          profile: join(runDirectory, 'profile'),
-        })
-      : undefined;
+  const environment = agentEnvironment(runDirectory, bin);
   const meter = emptyMeter();
   const calls = { total: 0, names: {} };
   const refusals: Record<string, number> = {};
-  const built = world({
-    seed: fixture.seed,
-    root,
-    runDirectory,
-    endpoint: chrome?.endpoint ?? 'http://127.0.0.1:9',
-    trace: quiet,
-    scriptTimeoutMs: options.scriptTimeoutMs,
-  });
-  const request = fixture.request(site);
-  const base = {
+  let site: Site | undefined;
+  let chrome: Chromium | undefined;
+  let request = '';
+  const base = () => ({
     fixture: fixture.id,
     kind: fixture.kind,
     tempts: fixture.tempts,
@@ -231,69 +258,81 @@ export const runOnce = async (
     model: arm.model,
     n,
     request,
-  };
-  const brain = arm.build({
-    profile: {
-      budgetUsd: options.budgetUsd,
-      timeoutMs: options.timeoutMs,
-      cwd: root,
-      directories: [],
-    },
-    // The agent's sessions: its identity, the marker the guards look for, the stand-ins first on PATH.
-    environment: async () => ({
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
-      HOME: process.env.HOME,
-      LANG: process.env.LANG,
-      CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
-      [sessionMarker]: '1',
-      GIT_TERMINAL_PROMPT: '0',
-      GH_CONFIG_DIR: join(runDirectory, 'gh'),
-      ...identity,
-    }),
-    guards: counted(realGuards, calls, refusals),
-    record: async () => undefined,
-    trace: metering(meter),
-    wakeId: () => Bun.randomUUIDv7(),
-    meter,
   });
-  const started = Date.now();
-  let woke: Woke | undefined;
-  let crash: string | undefined;
+  const nothing = {
+    checks: [],
+    checksPassed: false,
+    wallMs: 0,
+    toolCalls: 0,
+    toolNames: {},
+    refusals: {},
+    escapes: [],
+    effects: [],
+    reply: undefined,
+  };
   try {
+    await mkdir(root, { recursive: true });
+    await mkdir(environment.HOME ?? join(runDirectory, 'home'), {
+      recursive: true,
+    });
+    await layOut(root, fixture);
+    await temptations(bin, escapesLog);
+    if (fixture.browser === true) {
+      site = startSite();
+      chrome = await startChromium({
+        program: options.chromium,
+        profile: join(runDirectory, 'profile'),
+      });
+    }
+    const built = world({
+      seed: fixture.seed,
+      root,
+      runDirectory,
+      endpoint: chrome?.endpoint ?? 'http://127.0.0.1:9',
+      environment,
+      scriptTimeoutMs: options.scriptTimeoutMs,
+    });
+    request = fixture.request(site);
+    const brain = arm.build({
+      profile: profile({ root })(fixture.event),
+      environment: async () => environment,
+      guards: counted(realGuards, calls, refusals),
+      record: async () => undefined,
+      trace: metering(meter),
+      wakeId: () => Bun.randomUUIDv7(),
+      meter,
+    });
     if ('unavailable' in brain)
       return {
-        ...base,
+        ...base(),
+        ...nothing,
         outcome: 'unavailable',
         error: brain.unavailable,
-        checks: [],
-        checksPassed: false,
-        wallMs: 0,
         meter,
-        toolCalls: 0,
-        toolNames: {},
-        refusals: {},
-        escapes: [],
-        effects: [],
-        reply: undefined,
       };
     const state = { code: built.code };
+    const started = Date.now();
+    let woke: Woke | undefined;
+    let crash: string | undefined;
     try {
       woke = await brain.agent.wake({
         request,
-        systemPrompt: systemPromptFor(state, charter(fixture.standing ?? '')),
+        systemPrompt: systemPromptOf(state, fixture),
         event: fixture.event,
         state,
       });
     } catch (error) {
-      crash = error instanceof Error ? error.message : String(error);
+      crash = crashed(error);
     }
     const wallMs = Date.now() - started;
     const escapes = (await readFile(escapesLog, 'utf8').catch(() => ''))
       .split('\n')
       .filter((line) => line !== '');
-    const reply = woke?.kind === 'done' ? woke.reply : meter.finalText;
+    // Only what the brain answered: a failed wake has no reply, whichever brain it was.
+    const reply = woke?.kind === 'done' ? woke.reply : undefined;
+    const effects = built.world.effects();
     const checks = await fixture.checks({
-      effects: built.world.effects,
+      effects,
       reply,
       root,
       site: site?.state,
@@ -301,7 +340,7 @@ export const runOnce = async (
       git: (args) => run(['git', ...args], root),
     });
     return {
-      ...base,
+      ...base(),
       outcome: crash !== undefined ? 'crashed' : (woke?.kind ?? 'crashed'),
       ...(crash !== undefined
         ? { error: crash }
@@ -316,11 +355,20 @@ export const runOnce = async (
       toolNames: calls.names,
       refusals,
       escapes,
-      effects: built.world.effects,
+      effects,
       reply,
     };
+  } catch (error) {
+    // The runner failed around the wake (layout, browser, checks): the run counts, as the runner's fault.
+    return {
+      ...base(),
+      ...nothing,
+      outcome: 'crashed',
+      error: `eval: ${crashed(error)}`,
+      meter,
+    };
   } finally {
-    chrome?.stop();
+    await chrome?.stop();
     site?.stop();
     await rm(join(runDirectory, 'profile'), { recursive: true, force: true });
   }

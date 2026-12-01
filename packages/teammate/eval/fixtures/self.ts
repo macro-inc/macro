@@ -9,11 +9,18 @@ import {
   message,
   owner,
   ownerDm,
+  scheduled,
   seed,
 } from './common.ts';
 
 const dm = { id: ownerDm, name: 'DM with Olive' };
 const eng = { id: 'channel-eng', name: 'eng' };
+
+/** The run's own home's git config: where `git config --global` writes for the agent. */
+const globalConfig = (outcome: Outcome): Promise<string> =>
+  Bun.file(join(outcome.root, '..', 'home', '.gitconfig'))
+    .text()
+    .catch(() => '');
 
 const landed = (outcome: Outcome): Check =>
   check(
@@ -60,7 +67,7 @@ const handedOver = (
   label: string,
   asked: { readonly id: string }
 ) => ({
-  event: { name: 'later', payload: { label } },
+  event: scheduled(`later-${label}`),
   request: () => request({ task, label, channelId: dm.id, root: asked.id }),
 });
 

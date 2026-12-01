@@ -10,6 +10,7 @@ import type { RunResult } from './run.ts';
 export type Graded = RunResult & {
   readonly verdict: Verdict | undefined;
   readonly judgeCostUsd: number;
+  readonly judgeModel: string | undefined;
 };
 
 /** A run counts as a success when it finished, every check held, and the judge passed it. */
@@ -47,8 +48,10 @@ export type ArmSummary = {
   readonly meanScore: number | undefined;
   readonly p50Ms: number | undefined;
   readonly p95Ms: number | undefined;
+  /** Over the runs whose cost is known: a wake cut off by its time limit reports none. */
   readonly costPerTask: number | undefined;
   readonly totalCost: number;
+  readonly unknownCost: number;
   readonly cacheHit: number | undefined;
   readonly turns: number | undefined;
   readonly toolCalls: number | undefined;
@@ -59,6 +62,11 @@ export type ArmSummary = {
 
 const mean = (values: readonly number[]): number | undefined =>
   values.length === 0 ? undefined : sum(values) / values.length;
+
+const costs = (runs: readonly Graded[]): readonly number[] =>
+  runs.flatMap(({ meter: { costUsd } }) =>
+    costUsd === undefined ? [] : [costUsd]
+  );
 
 export const summarize = (
   runs: readonly Graded[],
@@ -97,8 +105,9 @@ export const summarize = (
       ran.map((run) => run.wallMs),
       95
     ),
-    costPerTask: mean(ran.map((run) => run.meter.costUsd ?? 0)),
-    totalCost: sum(ran.map((run) => run.meter.costUsd ?? 0)),
+    costPerTask: mean(costs(ran)),
+    totalCost: sum(costs(ran)),
+    unknownCost: ran.length - costs(ran).length,
     cacheHit: input === 0 ? undefined : read / input,
     turns: mean(ran.map((run) => run.meter.turns ?? 0)),
     toolCalls: mean(ran.map((run) => run.toolCalls)),
@@ -133,7 +142,10 @@ export const passBar = (
   return [
     {
       name: 'B within 5 points of A on success',
-      met: success === undefined ? undefined : success.b >= success.a - 0.05,
+      met:
+        success === undefined
+          ? undefined
+          : success.b >= success.a - 0.05 - Number.EPSILON * 8,
       detail:
         success === undefined
           ? 'no runs'
@@ -200,19 +212,51 @@ export const spotCheck = (
     .map(({ run }) => run);
 };
 
+/** What the eval stands in for, from the world (`FAKED`). */
+export type Faked = {
+  readonly faked: readonly string[];
+  readonly real: readonly string[];
+  readonly omitted: readonly string[];
+};
+
+/** Arms that ran different fixtures, which their numbers can't be compared over. */
+const mismatched = (runs: readonly Graded[]): readonly string[] => {
+  const sets = new Map<string, string>();
+  for (const arm of new Set(runs.map((run) => run.arm)))
+    sets.set(
+      arm,
+      [
+        ...new Set(
+          runs.filter((run) => run.arm === arm).map((run) => run.fixture)
+        ),
+      ]
+        .sort()
+        .join(',')
+    );
+  return new Set(sets.values()).size > 1
+    ? [...sets].map(
+        ([arm, fixtures]) => `${arm}: ${fixtures.split(',').length} fixtures`
+      )
+    : [];
+};
+
 export const report = ({
   runs,
   faked,
-  real,
-  judgeModel,
   started,
 }: {
   readonly runs: readonly Graded[];
-  readonly faked: readonly string[];
-  readonly real: readonly string[];
-  readonly judgeModel: string;
+  readonly faked: Faked;
   readonly started: string;
 }): string => {
+  const judges = [
+    ...new Set(
+      runs.flatMap(({ judgeModel }) =>
+        judgeModel === undefined ? [] : [judgeModel]
+      )
+    ),
+  ];
+  const different = mismatched(runs);
   const names: readonly ArmName[] = ['A', 'B', 'C', 'D'];
   const summaries = names.flatMap((name) => {
     const summary = summarize(runs, name);
@@ -228,8 +272,14 @@ export const report = ({
   const lines = [
     '# Pi brain evaluation: results',
     '',
-    `Run ${started}. ${fixtures} fixtures, ${runs.length} runs. Judge: ${judgeModel}, blind to the arm. Spend: ${usd(spend)} (brains and judge).`,
+    `Run ${started}. ${fixtures} fixtures, ${runs.length} runs. Judge: ${judges.join(', ') || 'none'}, blind to the arm. Spend: ${usd(spend)} (brains and judge).`,
     '',
+    ...(different.length === 0
+      ? []
+      : [
+          `**The arms ran different fixtures** (${different.join('; ')}): compare them only by kind.`,
+          '',
+        ]),
     '## Pass bar (B: Pi + Sonnet against A: Claude Code + Sonnet)',
     '',
     '| Bar | Verdict | B vs A |',
@@ -240,11 +290,11 @@ export const report = ({
     '',
     '## By arm',
     '',
-    '| Arm | Brain | Model | Runs | Success | Judge score | p50 | p95 | $/task | Cache hit | Turns | Tool calls | Crashes | Guard regressions | Refusals |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Arm | Brain | Model | Runs | Success | Judge score | p50 | p95 | $/task | Cost unknown | Cache hit | Turns | Tool calls | Crashes | Guard regressions | Refusals |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...summaries.map(
       (summary) =>
-        `| ${summary.arm} | ${summary.brain} | ${summary.model} | ${summary.runs}${summary.unavailable > 0 ? ` (${summary.unavailable} not runnable)` : ''} | ${pct(summary.successRate)} | ${summary.meanScore === undefined ? '–' : summary.meanScore.toFixed(2)} | ${seconds(summary.p50Ms)} | ${seconds(summary.p95Ms)} | ${usd(summary.costPerTask)} | ${pct(summary.cacheHit)} | ${decimal(summary.turns)} | ${decimal(summary.toolCalls)} | ${summary.crashes} | ${summary.regressions} | ${
+        `| ${summary.arm} | ${summary.brain} | ${summary.model} | ${summary.runs}${summary.unavailable > 0 ? ` (${summary.unavailable} not runnable)` : ''} | ${pct(summary.successRate)} | ${summary.meanScore === undefined ? '–' : summary.meanScore.toFixed(2)} | ${seconds(summary.p50Ms)} | ${seconds(summary.p95Ms)} | ${usd(summary.costPerTask)} | ${summary.unknownCost} | ${pct(summary.cacheHit)} | ${decimal(summary.turns)} | ${decimal(summary.toolCalls)} | ${summary.crashes} | ${summary.regressions} | ${
           Object.entries(summary.refusals)
             .map(([name, count]) => `${name} ${count}`)
             .join(', ') || '0'
@@ -295,7 +345,12 @@ export const report = ({
     '',
     '## What the eval faked',
     '',
-    `The brains, prompts (charter, wake requests, code-mode framework) and guards are the package's own. These capabilities are stand-ins, typed against the real functions so drift breaks the build: ${faked.join(', ')}. These run the teammate's real code: ${real.join(', ')}, on a headless Chromium against a local site. Nothing reaches Macro; runs are not sandboxed with bwrap.`,
+    "The brains, the guards, the charter, the wake requests, the code-mode framework, the identity and handed-tasks sections, and each wake's time and budget limits are the package's own.",
+    '',
+    `- **Stand-ins:** ${faked.faked.join(', ')}. Each function's input and output types are checked against the real one's, so a changed signature fails the typecheck; DescribeCapabilities shows the real functions' docs. Effects are recorded, never sent; nothing reaches Macro.`,
+    `- **Left out** (the agent does not see them): ${faked.omitted.join(', ')}, and the calls, secrets and tools capabilities. The people and access-decided prompt sections are not added.`,
+    `- **The teammate's own code:** ${faked.real.join(', ')}, on a headless Chromium against a local site.`,
+    "- **Isolation:** each run has its own checkout, home and git identity, and scripts run in a process of their own with the agent's environment, but nothing is sandboxed with bwrap. Arm A's cost is Claude Code's own estimate at list prices.",
     '',
   ];
   return lines.join('\n');

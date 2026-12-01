@@ -8,14 +8,15 @@ import { module } from '@macro-inc/muppet/core/capability';
 import type { CommitResult } from '../../behavior/capabilities/heartbeat/commit.ts';
 import type * as real from '../../behavior/capabilities/heartbeat/index.ts';
 import { mirror } from './mirror.ts';
-import { record, type WorldContext } from './state.ts';
+import { record, type World, type WorldContext } from './state.ts';
 
 const git = async (
-  root: string,
+  { root, environment }: Pick<World, 'root' | 'environment'>,
   args: readonly string[]
 ): Promise<{ readonly code: number; readonly out: string }> => {
   const child = Bun.spawn(['git', ...args], {
     cwd: root,
+    env: { ...environment },
     stdout: 'pipe',
     stderr: 'pipe',
   });
@@ -42,10 +43,10 @@ export const commit = async (
   input: { readonly message: string }
 ): Promise<{ readonly result: CommitResult }> => {
   const message = filled(input.message, 'message');
-  await git(world.root, ['add', '-A']);
-  const status = await git(world.root, ['status', '--porcelain']);
+  await git(world, ['add', '-A']);
+  const status = await git(world, ['status', '--porcelain']);
   if (status.out === '') return { result: 'clean' };
-  const done = await git(world.root, ['commit', '-q', '-m', message]);
+  const done = await git(world, ['commit', '-q', '-m', message]);
   if (done.code !== 0) return { result: 'commit-failed' };
   record(world, { kind: 'committed', message });
   return { result: 'committed' };
@@ -78,14 +79,10 @@ export const land = async (
     record(world, { kind: 'landed', branch, outcome: 'refused' });
     return { status: 'refused' as const, reason };
   };
-  const sha = await git(world.root, [
-    'rev-parse',
-    '--verify',
-    `${branch}^{commit}`,
-  ]);
+  const sha = await git(world, ['rev-parse', '--verify', `${branch}^{commit}`]);
   if (sha.code !== 0) return refuse(`no branch ${branch}`);
   const probe = `${world.root}/.worktrees/.land-${world.id()}`;
-  const added = await git(world.root, [
+  const added = await git(world, [
     'worktree',
     'add',
     '-q',
@@ -98,6 +95,7 @@ export const land = async (
   try {
     const check = Bun.spawn(['bun', 'run', 'check'], {
       cwd: probe,
+      env: { ...world.environment },
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -111,9 +109,9 @@ export const land = async (
         `bun run check failed:\n${`${stdout}${stderr}`.slice(-2000)}`
       );
   } finally {
-    await git(world.root, ['worktree', 'remove', '--force', probe]);
+    await git(world, ['worktree', 'remove', '--force', probe]);
   }
-  const merged = await git(world.root, ['merge', '--ff-only', '-q', branch]);
+  const merged = await git(world, ['merge', '--ff-only', '-q', branch]);
   if (merged.code !== 0)
     return refuse(
       `main moved and ${branch} isn't on top of it: rebase it on main`

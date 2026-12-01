@@ -114,6 +114,15 @@ export const chatWake = (
   };
 };
 
+/**
+ * A wake from a schedule firing, as every wake but a reply's comes: a task
+ * handed over, a heartbeat tick, the introduction, decided secrets.
+ */
+export const scheduled = (name: string) => ({
+  name: 'schedules',
+  payload: { name },
+});
+
 /** Every post, as one lowercase text, for checks on what was said. */
 export const said = (outcome: Outcome): string =>
   posts(outcome.effects)
