@@ -8,6 +8,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+#[cfg(test)]
+mod test;
+
 /// How the screen reaches the browser.
 #[derive(
     Debug,
@@ -216,6 +219,19 @@ pub struct PendingNotice {
     pub claim: NoticeClaim,
     /// The notice.
     pub notice: AgentNotice,
+    /// The W3C traceparent of the span that recorded it (the take-over or
+    /// hand-back), when one was recording.
+    pub traceparent: Option<String>,
+}
+
+/// Notices [`crate::domain::service::ScreenService::wait_for_notices`]
+/// claimed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitedNotices {
+    /// The claimed notices, oldest first; none when the wait ran out.
+    pub notices: Vec<PendingNotice>,
+    /// Whether it waited for a change before answering.
+    pub waited: bool,
 }
 
 /// One request's claim on a notice: given back or acknowledged by it, so a
@@ -339,6 +355,35 @@ pub struct AgentNotice {
     pub ended_at: Option<DateTime<Utc>>,
     /// What the driver wrote for the agent on hand-back.
     pub note: Option<String>,
+    /// Why the computer came back; only on a hand-back, and absent from
+    /// notices recorded before it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<HandBackReason>,
+}
+
+/// Why a drive ended with a hand-back notice, when the agent is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::AsRefStr)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+pub enum HandBackReason {
+    /// The driver pressed hand back.
+    HandBack,
+    /// The driver's socket saw no input for its idle limit.
+    Idle,
+    /// The lease lapsed: nobody renewed it in time, its socket closed and
+    /// the grace ran out, say.
+    Lapsed,
+}
+
+impl HandBackReason {
+    /// Its wire name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::HandBack => "handBack",
+            Self::Idle => "idle",
+            Self::Lapsed => "lapsed",
+        }
+    }
 }
 
 /// Who asks for a screen ticket.
@@ -363,6 +408,9 @@ pub enum Release {
         /// The drive the hand-back is for, when the driver's tab named one:
         /// a tab that missed a newer drive of theirs never ends it.
         drive: Option<DriveId>,
+        /// Why it is handed back, as the agent's notice says; `None` for a
+        /// reason the agent has no word for (lost access, a lost freeze).
+        reason: Option<HandBackReason>,
     },
     /// Nobody touched it for the idle limit, or its socket closed and the
     /// grace ran out.

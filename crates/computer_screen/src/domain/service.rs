@@ -11,11 +11,12 @@ use computer_id::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
 use sha2::{Digest as _, Sha256};
 use tokio::sync::broadcast;
+use uuid::Uuid;
 
 use super::models::{
-    Access, Caller, DriveEnd, DriveId, EndReason, IssuedTicket, Lease, Mode, NoticeClaim,
-    PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawFailed,
-    ThawSettled, Thawed, TicketRequest, TicketSecret,
+    Access, Caller, DriveEnd, DriveId, EndReason, HandBackReason, IssuedTicket, Lease, Mode,
+    NoticeClaim, PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver,
+    ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret, WaitedNotices,
 };
 use super::ports::{DriverSignal, LeaseChanges, People, ScreenAccess, ScreenRepo, TicketHash};
 
@@ -355,6 +356,7 @@ where
                             user_id: grant.user_id.clone(),
                             note: None,
                             drive: None,
+                            reason: None,
                         }
                     } else {
                         span.record("screen.take_over", "refused");
@@ -402,13 +404,15 @@ where
     /// Hand the computer back to the agent, if `user` drives it, from
     /// whichever of their sockets; with `drive`, only while that is the
     /// drive under way (`None` when it isn't: a stale tab ends nothing).
-    #[tracing::instrument(skip_all, fields(computer.id = %computer, screen.handed_back = tracing::field::Empty), err)]
+    /// `reason` goes to the agent with the hand-back notice.
+    #[tracing::instrument(skip_all, fields(computer.id = %computer, screen.hand_back.reason = reason.map(HandBackReason::as_str), screen.handed_back = tracing::field::Empty), err)]
     pub async fn hand_back(
         &self,
         computer: ComputerId,
         user: MacroUserIdStr<'static>,
         note: Option<String>,
         drive: Option<DriveId>,
+        reason: Option<HandBackReason>,
     ) -> Result<Option<Lease>, ScreenError> {
         let released = self
             .repo
@@ -418,6 +422,7 @@ where
                     user_id: user,
                     note,
                     drive,
+                    reason,
                 },
             )
             .await
@@ -684,17 +689,60 @@ where
     /// other request gets them until [`Self::notices_returned`] gives them
     /// back, or the claim runs out. [`Self::notices_delivered`] says the
     /// request carrying them succeeded.
+    #[tracing::instrument(skip_all, fields(notices = tracing::field::Empty), err)]
     pub async fn claim_notices(
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<Vec<PendingNotice>, ScreenError> {
-        self.repo
+        let claimed = self
+            .repo
             .claim_notices(agent, NOTICE_KEPT_FOR, NOTICE_CLAIMED_FOR)
             .await
-            .map_err(ScreenError::internal)
+            .map_err(ScreenError::internal)?;
+        tracing::Span::current().record("notices", claimed.len());
+        Ok(claimed)
+    }
+
+    /// The agent's notices not yet delivered, claimed as
+    /// [`Self::claim_notices`] does. When there are none, waits up to `wait`
+    /// for a lease change (any computer's: notices are written only with
+    /// one) and claims again; `stop` ends the wait early with none. Claims
+    /// that are never acknowledged ([`Self::notices_acknowledged`]) come back
+    /// after [`NOTICE_CLAIMED_FOR`].
+    pub async fn wait_for_notices(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        wait: Duration,
+        stop: impl std::future::Future<Output = ()>,
+    ) -> Result<WaitedNotices, ScreenError> {
+        // Subscribed before the first claim, so a notice written between the
+        // claim and the wait still wakes it.
+        let mut changes = self.changes.subscribe();
+        let deadline = tokio::time::Instant::now() + wait;
+        let mut stop = std::pin::pin!(stop);
+        let mut waited = false;
+        loop {
+            let notices = self.claim_notices(agent).await?;
+            if !notices.is_empty() {
+                return Ok(WaitedNotices { notices, waited });
+            }
+            let woken = tokio::select! {
+                () = tokio::time::sleep_until(deadline) => false,
+                () = &mut stop => false,
+                woken = any_change(&mut changes) => woken,
+            };
+            if !woken {
+                return Ok(WaitedNotices {
+                    notices: Vec::new(),
+                    waited: waited || !wait.is_zero(),
+                });
+            }
+            waited = true;
+        }
     }
 
     /// The request carrying these notices failed: the next one carries them.
+    #[tracing::instrument(skip_all, fields(notices = claims.len()), err)]
     pub async fn notices_returned(&self, claims: &[NoticeClaim]) -> Result<(), ScreenError> {
         if claims.is_empty() {
             return Ok(());
@@ -706,6 +754,7 @@ where
     }
 
     /// The request carrying these notices succeeded: they are delivered.
+    #[tracing::instrument(skip_all, fields(notices = claims.len()), err)]
     pub async fn notices_delivered(&self, claims: &[NoticeClaim]) -> Result<(), ScreenError> {
         if claims.is_empty() {
             return Ok(());
@@ -714,6 +763,27 @@ where
             .delete_notices(claims)
             .await
             .map_err(ScreenError::internal)
+    }
+
+    /// The agent says these notices reached it: they are deleted, whoever
+    /// holds the claim. Only the agent's own: an id of another agent's
+    /// notice, or of one already gone, deletes nothing. How many were.
+    #[tracing::instrument(skip_all, fields(notices = ids.len(), notices.deleted = tracing::field::Empty), err)]
+    pub async fn notices_acknowledged(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        ids: &[Uuid],
+    ) -> Result<u64, ScreenError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let deleted = self
+            .repo
+            .delete_agent_notices(agent, ids)
+            .await
+            .map_err(ScreenError::internal)?;
+        tracing::Span::current().record("notices.deleted", deleted);
+        Ok(deleted)
     }
 
     /// `lease` if it still holds; a lapsed one is released, with its
@@ -786,6 +856,16 @@ async fn changed(changes: &mut broadcast::Receiver<ComputerId>, computer: Comput
             // No listener any more; the lapse and re-check timers still wake.
             Err(broadcast::error::RecvError::Closed) => std::future::pending::<()>().await,
         }
+    }
+}
+
+/// Resolves true on the next change to any computer's lease, or when
+/// changes were missed; never once the listener is gone (the caller's
+/// deadline ends the wait).
+async fn any_change(changes: &mut broadcast::Receiver<ComputerId>) -> bool {
+    match changes.recv().await {
+        Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => true,
+        Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
     }
 }
 

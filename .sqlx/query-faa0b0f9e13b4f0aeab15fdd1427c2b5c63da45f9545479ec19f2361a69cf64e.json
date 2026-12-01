@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM computer_screen_agent_notices WHERE agent_user_id = $1 AND id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "faa0b0f9e13b4f0aeab15fdd1427c2b5c63da45f9545479ec19f2361a69cf64e"
+}

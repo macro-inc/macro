@@ -16,7 +16,9 @@ fn hand_back(note: &str) -> PendingNotice {
             started_at: Utc.with_ymd_and_hms(2026, 11, 20, 10, 0, 0).unwrap(),
             ended_at: Some(Utc.with_ymd_and_hms(2026, 11, 20, 10, 2, 0).unwrap()),
             note: Some(note.to_owned()),
+            reason: None,
         },
+        traceparent: None,
     }
 }
 

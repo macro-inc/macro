@@ -177,6 +177,14 @@ pub trait ScreenRepo: Send + Sync + 'static {
         claims: &[NoticeClaim],
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Forget `agent`'s notices with these ids, claimed or not; another
+    /// agent's are left alone. How many were deleted.
+    fn delete_agent_notices(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        ids: &[Uuid],
+    ) -> impl Future<Output = Result<u64, Self::Err>> + Send;
+
     /// Give claimed notices back: the request carrying them failed. A
     /// notice claimed again since, after these claims ran out, keeps its
     /// new claim.

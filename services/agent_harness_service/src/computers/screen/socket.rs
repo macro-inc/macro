@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
 use computer_screen::domain::models::{
-    DriveEnd, DriveId, EndReason, Lease, Mode, ScreenGrant, SessionId, Surface, TakeOver, Transport,
+    DriveEnd, DriveId, EndReason, HandBackReason, Lease, Mode, ScreenGrant, SessionId, Surface,
+    TakeOver, Transport,
 };
 use computer_screen::domain::service::ScreenError;
 use futures::{SinkExt as _, StreamExt as _};
@@ -793,7 +794,7 @@ impl Connection {
                     }) && let Err(error) = self
                         .deps
                         .screens
-                        .hand_back(computer, self.grant.user_id.clone(), None, Some(idle_lease.drive_id()))
+                        .hand_back(computer, self.grant.user_id.clone(), None, Some(idle_lease.drive_id()), Some(HandBackReason::Idle))
                         .await
                     {
                         tracing::warn!(error = ?error, "could not release an idle driver's lease");
@@ -939,7 +940,7 @@ impl Connection {
                                 let handed_back = match lease_id.as_deref().map(DriveId::parse) {
                                     // A malformed id names no drive: nothing ends.
                                     Some(None) => Ok(None),
-                                    drive => self.deps.screens.hand_back(computer, self.grant.user_id.clone(), note, drive.flatten()).await,
+                                    drive => self.deps.screens.hand_back(computer, self.grant.user_id.clone(), note, drive.flatten(), Some(HandBackReason::HandBack)).await,
                                 };
                                 match handed_back {
                                     Ok(None) if named => {
@@ -1095,7 +1096,7 @@ impl Connection {
                         // A driver who lost access stops holding the agent now,
                         // not when the lease lapses.
                         if lease.as_ref().is_some_and(|lease| may_hand_back(Some(lease), &self.grant.user_id))
-                            && let Err(error) = self.deps.screens.hand_back(computer, self.grant.user_id.clone(), None, None).await
+                            && let Err(error) = self.deps.screens.hand_back(computer, self.grant.user_id.clone(), None, None, None).await
                         {
                             tracing::warn!(error = ?error, "could not release a revoked driver's lease");
                         }

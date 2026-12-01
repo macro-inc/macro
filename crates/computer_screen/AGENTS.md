@@ -74,8 +74,13 @@ agent's brain waiting while a person drives.
   drive, off the caller's path; the guest fences thaws by drive, so a late
   one never undoes a newer freeze.
 - Notices (`computer.screen.takeOver`/`handBack`) name the driver by name
-  only and go to the agent's main loop alone (the gateway decides which
-  requests those are). `claim_notices` claims them for one request for
+  only. A hand-back says why (`reason`: `handBack`, `idle`,
+  `lapsed`; absent for a lost access or a lost freeze, and from older
+  rows). The payload also keeps the `traceparent` of the span that
+  recorded it, read back as `PendingNotice::traceparent`, never as part of
+  the notice. The agent
+  pulls them (`wait_for_notices`, then `notices_acknowledged` by id, only
+  its own); the gateway still carries them to its main loop. `claim_notices` claims them for one request for
   `NOTICE_CLAIMED_FOR` (`FOR UPDATE SKIP LOCKED`), so two concurrent
   requests never carry the same one; the request's success deletes them
   (`notices_delivered`) and its failure gives them back (`notices_returned`),

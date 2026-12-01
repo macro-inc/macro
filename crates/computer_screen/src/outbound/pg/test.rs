@@ -6,12 +6,13 @@ use harness_id::HarnessId;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::{PgScreenError, PgScreenRepo};
 use crate::domain::models::{
-    AgentNotice, Driver, EndReason, Mode, NoticeClaim, NoticeName, Release, ScreenGrant, SessionId,
-    Surface, TakeOver, Transport,
+    AgentNotice, Driver, EndReason, HandBackReason, Mode, NoticeClaim, NoticeName, Release,
+    ScreenGrant, SessionId, Surface, TakeOver, Transport,
 };
 use crate::domain::ports::ScreenRepo;
 
@@ -127,6 +128,7 @@ async fn one_user_drives_until_hand_back(pool: PgPool) {
                 user_id: bob.user_id.clone(),
                 note: None,
                 drive: None,
+                reason: Some(HandBackReason::HandBack),
             },
         )
         .await
@@ -139,6 +141,7 @@ async fn one_user_drives_until_hand_back(pool: PgPool) {
                 user_id: alice.user_id.clone(),
                 note: Some("signed in for you".to_owned()),
                 drive: None,
+                reason: Some(HandBackReason::HandBack),
             },
         )
         .await
@@ -234,6 +237,7 @@ async fn the_same_user_moves_the_lease_to_a_new_tab(pool: PgPool) {
                 user_id: alice.user_id.clone(),
                 note: Some("from the first tab".to_owned()),
                 drive: None,
+                reason: Some(HandBackReason::Idle),
             },
         )
         .await
@@ -245,6 +249,7 @@ async fn the_same_user_moves_the_lease_to_a_new_tab(pool: PgPool) {
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].name, NoticeName::HandBack);
     assert_eq!(notices[0].note.as_deref(), Some("from the first tab"));
+    assert_eq!(notices[0].reason, Some(HandBackReason::Idle));
     let drive = sqlx::query!(r#"SELECT end_reason FROM computer_screen_drives"#)
         .fetch_one(&pool)
         .await
@@ -276,6 +281,17 @@ async fn a_lapsed_lease_is_released_and_not_renewed(pool: PgPool) {
     let released = repo.release(COMPUTER, Release::Lapsed).await.unwrap();
     assert_eq!(released.map(|lease| lease.session_id), Some(alice_session));
     assert_eq!(repo.agent_lease(&agent).await.unwrap(), None);
+    let notices = take_notices(&repo, &agent).await.unwrap();
+    assert_eq!(
+        notices
+            .iter()
+            .map(|notice| (notice.name, notice.reason))
+            .collect::<Vec<_>>(),
+        vec![
+            (NoticeName::TakeOver, None),
+            (NoticeName::HandBack, Some(HandBackReason::Lapsed)),
+        ]
+    );
     assert!(matches!(
         repo.take_over(&bob, ana_session, None, TWO_MINUTES)
             .await
@@ -531,6 +547,7 @@ async fn a_hand_back_for_an_older_drive_ends_nothing(pool: PgPool) {
         user_id: alice.user_id.clone(),
         note: None,
         drive,
+        reason: Some(HandBackReason::HandBack),
     };
     repo.release(COMPUTER, hand_back(None)).await.unwrap();
     let second = session(&repo, &alice).await;
@@ -715,4 +732,57 @@ async fn a_touch_says_whether_the_socket_is_still_open(pool: PgPool) {
         .await
         .unwrap();
     assert!(!repo.touch_session(watching).await.unwrap());
+}
+
+/// A notice keeps the trace of the span that recorded it, so the agent's
+/// handling of it joins the person's take-over; with no trace recording,
+/// it has none.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_notice_carries_the_trace_that_recorded_it(pool: PgPool) {
+    use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let repo = PgScreenRepo::new(pool);
+    let alice = grant("alice", Mode::Drive);
+    let agent = alice.agent_user_id.clone().unwrap();
+    let alice_session = session(&repo, &alice).await;
+
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer("test"));
+    let trace_id = {
+        let _subscriber =
+            tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+        let span = tracing::info_span!("take_over");
+        let trace_id = span.context().span().span_context().trace_id();
+        repo.take_over(&alice, alice_session, None, TWO_MINUTES)
+            .instrument(span)
+            .await
+            .unwrap();
+        trace_id
+    };
+    repo.release(
+        COMPUTER,
+        Release::HandBack {
+            user_id: alice.user_id.clone(),
+            note: None,
+            drive: None,
+            reason: Some(HandBackReason::HandBack),
+        },
+    )
+    .await
+    .unwrap();
+
+    let pending = repo
+        .claim_notices(&agent, Duration::from_secs(3600), Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(pending.len(), 2);
+    let traceparent = pending[0].traceparent.as_deref().unwrap();
+    assert!(
+        traceparent.starts_with(&format!("00-{trace_id}-")),
+        "{traceparent}"
+    );
+    assert_eq!(pending[0].notice.name, NoticeName::TakeOver);
+    assert_eq!(pending[1].traceparent, None);
 }

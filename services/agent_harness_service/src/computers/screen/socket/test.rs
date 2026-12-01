@@ -672,7 +672,13 @@ mod over_the_wire {
         send(&mut stale, serde_json::json!({ "type": "takeOver" })).await;
         let first_lease = driven_state(&mut stale).await["leaseId"].clone();
         rig.screens
-            .hand_back(COMPUTER, grant("alice", Mode::Drive).user_id, None, None)
+            .hand_back(
+                COMPUTER,
+                grant("alice", Mode::Drive).user_id,
+                None,
+                None,
+                Some(computer_screen::domain::models::HandBackReason::HandBack),
+            )
             .await
             .unwrap();
         let mut newer = connect(&rig).await;
@@ -1241,7 +1247,13 @@ mod over_the_wire {
 
         let handed_back_meanwhile = async {
             rig.screens
-                .hand_back(COMPUTER, grant("alice", Mode::Drive).user_id, None, None)
+                .hand_back(
+                    COMPUTER,
+                    grant("alice", Mode::Drive).user_id,
+                    None,
+                    None,
+                    Some(computer_screen::domain::models::HandBackReason::HandBack),
+                )
                 .await
                 .unwrap();
             answer.notify_one();

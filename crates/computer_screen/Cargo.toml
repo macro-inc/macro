@@ -20,6 +20,8 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
 tracing = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
+opentelemetry = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
 rootcause = { workspace = true }
 uuid = { workspace = true, features = ["v7", "serde"] }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
@@ -27,4 +29,6 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 [dev-dependencies]
 harness_id = { path = "../harness_id", features = ["test-utils"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
+tracing-subscriber = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

@@ -5266,6 +5266,8 @@ dependencies = [
  "harness_id",
  "macro_db_migrator",
  "macro_user_id",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "rand 0.9.4",
  "rootcause",
  "serde",
@@ -5277,6 +5279,8 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
  "uuid",
  "workspace-hack",
 ]

@@ -10,8 +10,9 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentNotice, DriveEnd, DriveId, Driver, EndReason, Lease, NoticeClaim, NoticeName, OwedThaw,
-    PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawSettled,
+    AgentNotice, DriveEnd, DriveId, Driver, EndReason, HandBackReason, Lease, NoticeClaim,
+    NoticeName, OwedThaw, PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver,
+    ThawSettled,
 };
 use crate::domain::ports::{ScreenRepo, TicketHash};
 
@@ -423,6 +424,7 @@ impl ScreenRepo for PgScreenRepo {
                     started_at: lease.started_at,
                     ended_at: None,
                     note: None,
+                    reason: None,
                 },
             )
             .await?;
@@ -466,11 +468,12 @@ impl ScreenRepo for PgScreenRepo {
     ) -> Result<Option<Lease>, PgScreenError> {
         let mut tx = self.pool.begin().await?;
         let end = DriveEnd::from(&release);
-        let (row, note) = match release {
+        let (row, note, reason) = match release {
             Release::HandBack {
                 user_id,
                 note,
                 drive,
+                reason,
             } => {
                 // A hand-back for a drive that is no longer the one under
                 // way (its tab missed a newer take-over) ends nothing. The
@@ -505,7 +508,7 @@ impl ScreenRepo for PgScreenRepo {
                 )
                 .fetch_optional(&mut *tx)
                 .await?;
-                (row, note)
+                (row, note, reason)
             }
             Release::Lapsed => {
                 let row = sqlx::query_as!(
@@ -519,7 +522,7 @@ impl ScreenRepo for PgScreenRepo {
                 )
                 .fetch_optional(&mut *tx)
                 .await?;
-                (row, None)
+                (row, None, Some(HandBackReason::Lapsed))
             }
             Release::Unpaused { started_at } => {
                 let row = sqlx::query_as!(
@@ -534,7 +537,7 @@ impl ScreenRepo for PgScreenRepo {
                 )
                 .fetch_optional(&mut *tx)
                 .await?;
-                (row, None)
+                (row, None, None)
             }
             Release::Refused { session_id } => {
                 let row = sqlx::query_as!(
@@ -549,7 +552,7 @@ impl ScreenRepo for PgScreenRepo {
                 )
                 .fetch_optional(&mut *tx)
                 .await?;
-                (row, None)
+                (row, None, None)
             }
         };
         let Some(row) = row else {
@@ -589,6 +592,7 @@ impl ScreenRepo for PgScreenRepo {
                     started_at: lease.started_at,
                     ended_at: Some(Utc::now()),
                     note,
+                    reason,
                 },
             )
             .await?;
@@ -675,6 +679,11 @@ impl ScreenRepo for PgScreenRepo {
                         id: row.id,
                         until: row.claimed_until,
                     },
+                    traceparent: row
+                        .payload
+                        .get(TRACEPARENT_KEY)
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned),
                     notice: serde_json::from_value(row.payload)?,
                 })
             })
@@ -813,6 +822,22 @@ impl ScreenRepo for PgScreenRepo {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, fields(notices = ids.len()), err)]
+    async fn delete_agent_notices(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        ids: &[Uuid],
+    ) -> Result<u64, PgScreenError> {
+        let deleted = sqlx::query!(
+            "DELETE FROM computer_screen_agent_notices WHERE agent_user_id = $1 AND id = ANY($2)",
+            agent.as_ref(),
+            ids,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(deleted.rows_affected())
+    }
+
     #[tracing::instrument(skip_all, fields(computer.id = %computer), err)]
     async fn open_sockets(
         &self,
@@ -842,7 +867,29 @@ impl ScreenRepo for PgScreenRepo {
     }
 }
 
-/// Record `notice` for the lease's agent, if the computer runs one.
+/// Where a notice's payload keeps the traceparent of the span that
+/// recorded it, beside the notice's own fields.
+const TRACEPARENT_KEY: &str = "traceparent";
+
+/// The current span's context as a W3C traceparent, if a trace is recording.
+fn current_traceparent() -> Option<String> {
+    use opentelemetry::trace::TraceContextExt as _;
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+    let context = tracing::Span::current().context();
+    let span = context.span();
+    let span_context = span.span_context();
+    span_context.is_valid().then(|| {
+        format!(
+            "00-{}-{}-{:02x}",
+            span_context.trace_id(),
+            span_context.span_id(),
+            span_context.trace_flags().to_u8(),
+        )
+    })
+}
+
+/// Record `notice` for the lease's agent, if the computer runs one, with
+/// the trace that recorded it, so the agent's handling joins that trace.
 async fn insert_notice(
     tx: &mut Transaction<'_, Postgres>,
     lease: &Lease,
@@ -851,6 +898,10 @@ async fn insert_notice(
     let Some(agent) = &lease.agent_user_id else {
         return Ok(());
     };
+    let mut payload = serde_json::to_value(&notice)?;
+    if let (Some(traceparent), Some(fields)) = (current_traceparent(), payload.as_object_mut()) {
+        fields.insert(TRACEPARENT_KEY.to_owned(), traceparent.into());
+    }
     sqlx::query!(
         r#"
         INSERT INTO computer_screen_agent_notices (id, computer_id, agent_user_id, payload)
@@ -859,7 +910,7 @@ async fn insert_notice(
         Uuid::now_v7(),
         lease.computer_id.as_uuid(),
         agent.as_ref(),
-        serde_json::to_value(&notice)?,
+        payload,
     )
     .execute(&mut **tx)
     .await?;

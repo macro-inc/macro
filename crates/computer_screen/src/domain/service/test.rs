@@ -19,9 +19,10 @@ use super::{
     THAW_FAILURES_BEFORE_DEAD_MAN,
 };
 use crate::domain::models::{
-    Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim,
-    NoticeName, OwedThaw, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId,
-    Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret, Transport,
+    Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, HandBackReason, Lease, Mode,
+    NoticeClaim, NoticeName, OwedThaw, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant,
+    SessionId, Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret,
+    Transport,
 };
 use crate::domain::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
 use crate::outbound::lease_changes::PgLeaseChanges;
@@ -191,6 +192,14 @@ impl ScreenRepo for ObservedRepo {
 
     async fn unclaim_notices(&self, claims: &[NoticeClaim]) -> Result<(), PgScreenError> {
         self.inner.unclaim_notices(claims).await
+    }
+
+    async fn delete_agent_notices(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        ids: &[Uuid],
+    ) -> Result<u64, PgScreenError> {
+        self.inner.delete_agent_notices(agent, ids).await
     }
 
     async fn lapsed_leases(&self) -> Result<Vec<ComputerId>, PgScreenError> {
@@ -439,6 +448,7 @@ async fn the_agent_waits_for_the_hand_back(pool: PgPool) {
             driver.user_id.clone(),
             Some("done".to_owned()),
             None,
+            Some(HandBackReason::HandBack),
         )
         .await
         .unwrap();
@@ -460,6 +470,99 @@ async fn the_agent_waits_for_the_hand_back(pool: PgPool) {
     let claims: Vec<NoticeClaim> = notices.iter().map(|pending| pending.claim).collect();
     service.notices_delivered(&claims).await.unwrap();
     assert!(service.claim_notices(&agent()).await.unwrap().is_empty());
+}
+
+/// A waiting agent hears of a take-over as soon as its NOTIFY arrives, and
+/// an acknowledged notice is gone while one never acknowledged waits for
+/// its claim to run out.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_waiting_agent_is_woken_by_the_take_over(pool: PgPool) {
+    let (service, _, _) = service(pool).await;
+    let driver = grant(Mode::Drive);
+    let session = service.open_session(&driver).await.unwrap();
+
+    let waiting = tokio::spawn({
+        let service = Arc::clone(&service);
+        // Far longer than the test: only the take-over's NOTIFY ends it.
+        async move {
+            service
+                .wait_for_notices(&agent(), Duration::from_secs(600), std::future::pending())
+                .await
+        }
+    });
+    tokio::task::yield_now().await;
+    service.take_over(&driver, session).await.unwrap();
+
+    let waited = waiting.await.unwrap().unwrap();
+    assert_eq!(waited.notices.len(), 1);
+    assert_eq!(waited.notices[0].notice.name, NoticeName::TakeOver);
+    assert_eq!(waited.notices[0].notice.reason, None);
+
+    // Claimed: a second poll doesn't see it again.
+    let again = service
+        .wait_for_notices(&agent(), Duration::ZERO, std::future::pending())
+        .await
+        .unwrap();
+    assert!(again.notices.is_empty());
+
+    // Another agent's acknowledgement deletes nothing; the agent's own does.
+    let other = MacroUserIdStr::try_from("macro|other@example.com".to_owned()).unwrap();
+    let ids = [waited.notices[0].claim.id];
+    assert_eq!(service.notices_acknowledged(&other, &ids).await.unwrap(), 0);
+    assert_eq!(
+        service.notices_acknowledged(&agent(), &ids).await.unwrap(),
+        1
+    );
+    assert_eq!(
+        service.notices_acknowledged(&agent(), &ids).await.unwrap(),
+        0
+    );
+}
+
+/// Notices already waiting are answered without waiting; none and a stop
+/// answers at once with none.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn waiting_for_notices_answers_pending_ones_at_once_and_stops_on_shutdown(pool: PgPool) {
+    let (service, _, _) = service(pool).await;
+    let driver = grant(Mode::Drive);
+    let session = service.open_session(&driver).await.unwrap();
+    service.take_over(&driver, session).await.unwrap();
+    service
+        .hand_back(
+            COMPUTER,
+            driver.user_id.clone(),
+            Some("done".to_owned()),
+            None,
+            Some(HandBackReason::HandBack),
+        )
+        .await
+        .unwrap();
+
+    let waited = service
+        .wait_for_notices(&agent(), Duration::from_secs(600), std::future::pending())
+        .await
+        .unwrap();
+    assert!(!waited.waited);
+    assert_eq!(
+        waited
+            .notices
+            .iter()
+            .map(|pending| (pending.notice.name, pending.notice.reason))
+            .collect::<Vec<_>>(),
+        vec![
+            (NoticeName::TakeOver, None),
+            (NoticeName::HandBack, Some(HandBackReason::HandBack)),
+        ]
+    );
+
+    let stopped = tokio::time::timeout(
+        Duration::from_secs(5),
+        service.wait_for_notices(&agent(), Duration::from_secs(600), std::future::ready(())),
+    )
+    .await
+    .expect("a stop ends the wait at once")
+    .unwrap();
+    assert!(stopped.notices.is_empty());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -541,7 +644,13 @@ async fn a_thaw_that_never_landed_is_retried_however_long_ago(pool: PgPool) {
     service.take_over(&driver, session).await.unwrap();
     *signal.2.lock().unwrap() = Some(ThawFailed::Failed);
     service
-        .hand_back(COMPUTER, driver.user_id.clone(), None, None)
+        .hand_back(
+            COMPUTER,
+            driver.user_id.clone(),
+            None,
+            None,
+            Some(HandBackReason::HandBack),
+        )
         .await
         .unwrap();
     service.reap().await.unwrap();
@@ -568,7 +677,13 @@ async fn a_computer_asleep_while_frozen_is_thawed_once_it_runs(pool: PgPool) {
     service.take_over(&driver, session).await.unwrap();
     *signal.2.lock().unwrap() = Some(ThawFailed::NotRunning);
     service
-        .hand_back(COMPUTER, driver.user_id.clone(), None, None)
+        .hand_back(
+            COMPUTER,
+            driver.user_id.clone(),
+            None,
+            None,
+            Some(HandBackReason::HandBack),
+        )
         .await
         .unwrap();
     service
@@ -603,7 +718,13 @@ async fn a_thaw_failing_past_the_guests_timer_settles(pool: PgPool) {
     service.take_over(&driver, session).await.unwrap();
     *signal.2.lock().unwrap() = Some(ThawFailed::Failed);
     service
-        .hand_back(COMPUTER, driver.user_id.clone(), None, None)
+        .hand_back(
+            COMPUTER,
+            driver.user_id.clone(),
+            None,
+            None,
+            Some(HandBackReason::HandBack),
+        )
         .await
         .unwrap();
 
@@ -639,7 +760,13 @@ async fn a_sleep_starts_the_thaw_failures_over(pool: PgPool) {
     service.take_over(&driver, session).await.unwrap();
     *signal.2.lock().unwrap() = Some(ThawFailed::Failed);
     service
-        .hand_back(COMPUTER, driver.user_id.clone(), None, None)
+        .hand_back(
+            COMPUTER,
+            driver.user_id.clone(),
+            None,
+            None,
+            Some(HandBackReason::HandBack),
+        )
         .await
         .unwrap();
     service.reap().await.unwrap();
@@ -666,7 +793,13 @@ async fn an_owed_thaw_expires(pool: PgPool) {
     service.take_over(&driver, session).await.unwrap();
     *signal.2.lock().unwrap() = Some(ThawFailed::NotRunning);
     service
-        .hand_back(COMPUTER, driver.user_id.clone(), None, None)
+        .hand_back(
+            COMPUTER,
+            driver.user_id.clone(),
+            None,
+            None,
+            Some(HandBackReason::HandBack),
+        )
         .await
         .unwrap();
     sqlx::query!("UPDATE computer_screen_drives SET ended_at = now() - interval '8 days'")
@@ -722,7 +855,13 @@ async fn a_backlog_of_dead_thaws_never_starves_a_new_one(pool: PgPool) {
     let live = service.open_session(&driver).await.unwrap();
     service.take_over(&driver, live).await.unwrap();
     service
-        .hand_back(COMPUTER, driver.user_id.clone(), None, None)
+        .hand_back(
+            COMPUTER,
+            driver.user_id.clone(),
+            None,
+            None,
+            Some(HandBackReason::HandBack),
+        )
         .await
         .unwrap();
 
@@ -757,7 +896,13 @@ async fn an_unfrozen_drive_is_frozen_again_only_while_live(pool: PgPool) {
     assert!(service.lease(COMPUTER).await.unwrap().is_some());
 
     service
-        .hand_back(COMPUTER, driver.user_id.clone(), None, None)
+        .hand_back(
+            COMPUTER,
+            driver.user_id.clone(),
+            None,
+            None,
+            Some(HandBackReason::HandBack),
+        )
         .await
         .unwrap();
     let told = signal.0.lock().unwrap().len();
@@ -872,9 +1017,9 @@ async fn a_moved_drive_that_cannot_refreeze_hands_back(pool: PgPool) {
     assert_eq!(
         notices
             .iter()
-            .map(|pending| pending.notice.name)
+            .map(|pending| (pending.notice.name, pending.notice.reason))
             .collect::<Vec<_>>(),
-        vec![NoticeName::TakeOver, NoticeName::HandBack]
+        vec![(NoticeName::TakeOver, None), (NoticeName::HandBack, None),]
     );
 }
 

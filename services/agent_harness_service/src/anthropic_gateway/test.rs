@@ -762,6 +762,7 @@ mod brain_route {
                 grant.user_id.clone(),
                 Some("signed you in".to_owned()),
                 None,
+                Some(computer_screen::domain::models::HandBackReason::HandBack),
             )
             .await
             .unwrap();
