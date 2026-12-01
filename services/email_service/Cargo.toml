@@ -201,6 +201,7 @@ tracing = { workspace = true }
 unicode-segmentation = { workspace = true }
 url = { workspace = true }
 urlencoding = { workspace = true }
+usage_ledger = { path = "../../crates/usage_ledger", features = ["outbound"] }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 uuid = { workspace = true }

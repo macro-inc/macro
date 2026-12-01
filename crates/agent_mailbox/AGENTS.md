@@ -15,7 +15,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/domain/ports.rs`: `MailProvider` (one server-side key),
   `AgentMailboxRepository`, `AgentDirectory`, `TeammatesRollout` (the
   agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
-  answers `not_an_agent`, release is never gated).
+  answers `not_an_agent`, release is never gated), `MailUsage` (the agent's
+  billed calls).
 - `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`) and the
   internal release route (`DELETE /internal/agent-mailboxes/user/{agent}`).
 - `src/wire.rs`: route bodies and error codes.
@@ -50,6 +51,14 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - Provider idempotency keys come from `provider_key(mailbox, operation)`;
   never send the agent's key raw.
 - Provider content (headers, injection scores, webhooks) never authorizes anything.
+- The agent's calls are billed as usage (`MailUsage`, required by
+  `AgentMailboxService::new`; `email_service` records them in the usage
+  ledger, `mail.*` SKUs, as its creator's usage on the teammate bill):
+  making its mailbox (key `mail:inbox:{create_key}`, so once), each send or
+  reply (key `mail:send:{provider key}`, so a replayed retry once), and
+  each list and read (a fresh key: each is its own provider call). A failed
+  record answers `Unavailable`. Never bill housekeeping: the hourly cap,
+  deletion, the check before a reply, or `MailArrivals`' screening read.
 - A `401`/`402`/`403` from the provider is `KeyRefused` (a deployment fault, answered 500); the adapter never pays. A `409`
   on create is `AddressTaken` only for a code in `ADDRESS_TAKEN_CODES`
   (`address_taken`, the fake's); the provider documents none, so add one only

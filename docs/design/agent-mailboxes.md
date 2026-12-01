@@ -79,6 +79,13 @@ flowchart LR
   any provider event never grant access or trigger an action.
 - **No payment.** The provider offers per-call payment when a key is missing; the
   adapter treats `402` as not configured and never sends payment headers.
+- **Billed per call.** Each call the agent makes is billed on the teammate bill
+  at the provider's per-call price, as its creator's usage kept per agent, in
+  the usage ledger (`crates/usage_ledger`, `mail.*` SKUs): making the mailbox
+  ($1.00, once), each send or reply ($0.01, once per idempotency key), each
+  list or read ($0.005). A call whose record fails answers `Unavailable`.
+  Housekeeping (the hourly cap, release, the check before a reply, screening
+  arrivals) is never billed.
 
 ## Release
 

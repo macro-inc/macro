@@ -287,6 +287,19 @@ impl PgAgentDirectory {
     }
 }
 
+impl PgAgentDirectory {
+    /// The team a seated agent teammate is on, for billing its calls.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn team_of(&self, agent: &MacroUserIdStr<'_>) -> Result<Option<Uuid>, sqlx::Error> {
+        sqlx::query_scalar!(
+            r#"SELECT team_id FROM team_agents WHERE user_id = $1"#,
+            agent.as_ref()
+        )
+        .fetch_optional(&self.pool)
+        .await
+    }
+}
+
 impl AgentDirectory for PgAgentDirectory {
     type Err = sqlx::Error;
 
