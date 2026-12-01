@@ -38,7 +38,8 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
   its evidence) as `{"observed": {"outcome", "evidence"?}}`; the harness keeps it on the run row
   (`agent_captcha_runs.observed_outcome` / `observed_evidence`) and on its `captcha_gateway.end_run`
   span, so a solve CapSolver answered `solved` whose page stayed challenged shows up as `injected`
-  or `stillChallenged` there. A failed end only delays the next run.
+  or `stillChallenged` there. A kind the harness can't read (a newer agent's) still ends the
+  run, kept as `unknown` with the kind as its evidence. A failed end only delays the next run.
 - **The owner as fallback.** A Cloudflare interstitial, hCaptcha, DataDome, AWS WAF, GeeTest,
   Arkose, PerimeterX and image puzzles come back `unsupported`. Those and every failure tell the
   agent to stop, not retry, and tell its owner that a person has to complete the check in its browser: **Take over** its screen
