@@ -2872,6 +2872,8 @@ async fn run_server() -> anyhow::Result<()> {
                 entity_access_service.as_ref().clone(),
             ),
         ),
+        graphql_database_references_context:
+            graphql_databases::DatabaseReferencesGraphqlContext::new(databases_service.clone()),
         graphql_primary_channel_soup: graphql_soup::PrimaryChannelSoup(primary_channel_soup),
         graphql_sync_stream_soup: graphql_soup::SyncStreamSoup(sync_stream_soup),
         graphql_primary_soup_item_loader: graphql_soup::PrimarySoupItemLoader::new(

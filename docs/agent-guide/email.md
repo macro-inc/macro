@@ -365,8 +365,9 @@ draft (`s0.email-compose.draft` for the first pane): reloading reopens it with
 its From, including after a From switch. The draft stays in the URL across
 further reloads, even while an offline edit is still queued.
 
-Opening an attachment opens it in a split from its Drive copy, except a
-calendar file: it opens its event (see the calendar invitations section of the
+Opening an attachment opens it in a split from its Drive copy (the chip shows a
+spinner until the split opens, and an image or PDF starts loading as soon as
+the copy is found), except a calendar file: it opens its event (see the calendar invitations section of the
 calendar guide), or downloads when Macro could not read one, and creates no
 Drive file. Every received attachment chip, of any file type, has a download
 button joined to the filename that saves the file without opening it. Images

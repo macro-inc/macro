@@ -1,6 +1,7 @@
 import {
   type SearchOperatorLookup,
   searchOperatorFilters,
+  searchOperatorKnownNames,
   searchOperatorQuery,
   searchOperatorTagAst,
   searchResultIndexes,
@@ -75,7 +76,14 @@ export function createMobileFullTextSearch(
   operatorLookup: Accessor<SearchOperatorLookup>,
   bindings: Accessor<readonly SearchOperatorBinding[]> = () => []
 ) {
-  const parts = createMemo(() => searchQueryParts(text(), bindings()));
+  const parts = createMemo(() =>
+    searchQueryParts(
+      text(),
+      bindings(),
+      undefined,
+      searchOperatorKnownNames(operatorLookup())
+    )
+  );
   const operatorFilters = createMemo(() =>
     parts().read.operators > 0
       ? searchOperatorFilters(parts().read, operatorLookup())
@@ -107,6 +115,8 @@ export function createMobileFullTextSearch(
     parts().read.groups.some((group) => group.name === 'from');
   const browsing = () =>
     !serviceText().trim() && operatorFilters() !== undefined && !needsWord();
+  // A name the operators give is still loading: the list waits for it.
+  const namesPending = () => operatorFilters()?.namesPending === true;
   const browse = useSoupAstItemsQuery(
     () => {
       const operators = operatorFilters();
@@ -122,7 +132,7 @@ export function createMobileFullTextSearch(
           : compileToAst(query()),
       };
     },
-    () => ({ enabled: browsing(), keepPreviousData: false })
+    () => ({ enabled: browsing() && !namesPending(), keepPreviousData: false })
   );
   // The types `type:` and the other operators leave are alternatives. The
   // service resolved every name for its results; the lookup's names narrow
@@ -142,7 +152,8 @@ export function createMobileFullTextSearch(
   const browsed = () =>
     queryReadyGate(browse) &&
     !browse.isPlaceholderData &&
-    !operatorFilters()?.matchesNothing
+    !operatorFilters()?.matchesNothing &&
+    !namesPending()
       ? browse.data.entities
       : [];
   return {
@@ -150,7 +161,7 @@ export function createMobileFullTextSearch(
     isSettling: () =>
       // A refetch keeps the rows already listed; only a first page settles.
       browsing()
-        ? browse.isPending
+        ? browse.isPending || namesPending()
         : search.isSettling() ||
           (search.searchQuery.isEnabled && search.searchQuery.isPending),
     error: () =>

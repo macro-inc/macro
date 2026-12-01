@@ -27,7 +27,10 @@ function providerContext(provider: (typeof providers)[number]) {
   ];
   return composeContext;
 }
-beforeEach(() => vi.useFakeTimers());
+// The clock stands before every scheduled time below, so a schedule is never
+// already past whatever the wall clock says.
+const NOW = new Date('2026-11-01T09:00:00Z');
+beforeEach(() => vi.useFakeTimers({ now: NOW }));
 afterEach(() => {
   vi.useRealTimers();
   resetScheduledNoticesForTests();

@@ -674,6 +674,28 @@ Settings page. Back from Settings returns to the previous Calendar period. Its
 native `view-calendar-settings` route also supports direct links without treating
 settings as a calendar period. On desktop, inline previews retain their host's chrome.
 
+With `enable-calendar-time-zone-setting` enabled (on in dev), **Settings →
+Calendar** has a **Time zone** section after the connected calendars: **Your
+time zone** (the shared `TimezoneSelect` on desktop, a `PickerSheet` zone list on
+touch) and the switch **Ask when this device is in another time zone**. The
+calendar view's phone Settings page has the same two rows in a **Time zone**
+group after Display. The value is the server's answer (`GET /time-zone` on the
+calendar service): the zone the person picked, else their primary calendar's.
+It is Macro's own and never changes a Google or Outlook calendar's zone. While
+the server knows no zone at all, the app stores the device's zone once without
+asking. Otherwise, while the device's zone (`Intl` `resolvedOptions().timeZone`,
+compared by IANA name, never by offset) differs and the switch is on, a
+persistent prompt (`CalendarTimeZonePrompt`, globe icon) offers **Use
+<place> time** or **Not now**; Not now hides it on that device until its zone
+changes. The grid keeps the device's zone. A new event's composer starts in the
+person's zone: a slot picked on the grid keeps its moment and its clock times
+are rewritten in that zone, and the zone control names the place beside the
+abbreviation (`New York (EST)`) whenever it is not the device's zone. New
+routine schedules and routine drafts default to the same zone. With the flag
+off nothing here shows and every default stays the device's. To see the
+prompt, emulate another device zone (CDP `Emulation.setTimezoneOverride`) in
+your own browser context and reload.
+
 With `enable-calendar-team-sharing` enabled, **Settings → Calendar** also has
 **Team sharing**: one `Share with teammates` row whose select offers
 `Busy blocks` (the default), `Event details`, and `Nothing`, with a one-line

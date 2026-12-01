@@ -44,7 +44,8 @@ export interface EmailThreadViewContext {
     renderAvatar?: (message: EmailMessage) => JSX.Element;
     readReceipt?: (message: EmailMessage) => ReadReceipt | undefined;
     showReadReceiptPixel?: (message: EmailMessage) => boolean;
-    openAttachment?: (attachment: EmailAttachment) => void;
+    /** Settles once the attachment's viewer has opened, or failed to. */
+    openAttachment?: (attachment: EmailAttachment) => Promise<void>;
     downloadAttachment?: (attachment: EmailAttachment) => void;
   };
 }
