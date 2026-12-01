@@ -21,11 +21,17 @@ its own inside Macro's frame document. Hosted by
 - `src/domain/assets/`: Macro's own code on the content domain: the runtime
   stub (`runtime-<n>.js`) and the frame document.
 - `src/inbound/content_router.rs`: every request on a content host.
+- `src/domain/shared_reads/`: shared reads (declared, approved by the
+  recorded owner, served from stored answers, refreshed as the approver);
+  `src/outbound/pg_shared_reads.rs`, `src/inbound/shared_reads_router.rs` and,
+  behind the `consumer` feature, `src/inbound/database_events.rs` (the
+  `macro.databases` consumer and the refresher).
 
 ## Scope
 
-- Owns: `artifact_versions`, files under `artifacts/<document_id>/` in the
-  document bucket, `/artifacts` routes, the content domain.
+- Owns: `artifact_versions`, `artifact_grants`, `artifact_shared_results`,
+  files under `artifacts/<document_id>/` in the document bucket, `/artifacts`
+  routes, the content domain, the `artifact-shared-reads` consumer group.
 - Not here: the artifact document, its sharing and its creation activity →
   `crates/documents` (`DocumentCreator::create_artifact`, the link-share gate
   in `edit_document`); channel grants → `crates/channels`
@@ -34,7 +40,8 @@ its own inside Macro's frame document. Hosted by
 ## Boundaries
 
 - Depends on: `entity_access` receipts, `model_owner::CreationPrincipal`,
-  `feature_flags` (`enable-artifacts`).
+  `feature_flags` (`enable-artifacts`); with `consumer`, `databases` (its
+  events only), `kafka_util` and `macro_event_broker`.
 - Used by: `services/document_storage_service` (its only host; its
   `outbound/artifacts.rs` adapts the documents domain to `ArtifactDocuments`).
 
@@ -48,8 +55,8 @@ its own inside Macro's frame document. Hosted by
 
 ## Checks
 
-- `cargo test -p artifacts --features inbound,outbound` (`DATABASE_URL` set,
-  `SQLX_OFFLINE` unset).
+- `cargo test -p artifacts --features inbound,outbound,consumer` (`DATABASE_URL`
+  set, `SQLX_OFFLINE` unset).
 
 ## Gotchas
 
@@ -59,3 +66,8 @@ its own inside Macro's frame document. Hosted by
   route returns JSON.
 - The frame script's sandbox string must equal `PAGE_SANDBOX`; a test holds it.
 - Never record a content token: spans carry the viewer hash.
+- Shared reads never run a query for a reader: serving reads the stored
+  answer only. Never record an answer's rows in a span.
+- Approving, revoking and refreshing are person-only (`is_program_run`) and
+  need the recorded owner, not an Owner grant: an Owner receipt can come from
+  a share or a folder.

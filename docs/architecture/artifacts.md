@@ -56,9 +56,12 @@ artifact_versions
 - `declares` holds what Macro must know before the page runs: typed props an
   embed sets, the artifact's own database, the reads its owner shares, and
   model calls. It never lists the page's calls. Until each later phase lands
-  with the code that enforces it, a declared database, shared read or model
-  call is refused (`NotYetSupported` in `domain/manifest.rs`); each phase lifts
-  its own line there.
+  with the code that enforces it, a declared database or model call is
+  refused (`NotYetSupported` in `domain/manifest.rs`); each phase lifts its
+  own line there. Shared reads are accepted: `"shared": {"quotas":
+  {"savedQuery": "<id>"}}` (names are lowercase slugs, at most 20), and
+  declaring one shares nothing until the owner approves it (see
+  [Shared reads](#shared-reads)).
 
 Validation (`domain/manifest.rs`): `index.html` is required; at most 255
 files, 16 MiB a file, 64 MiB a version; paths are relative, `/`-separated,
@@ -275,6 +278,81 @@ that channel like any item it creates: creation goes through the documents
 domain, which records the `document.created` activity as the bot acting for
 the person who asked, which is what the channel share looks for.
 
+## Shared reads
+
+The one addition to the permissions model: the artifact's recorded owner
+shares the answer of a saved query with everyone who can open the artifact,
+whether or not they can open its database. Code: `domain/shared_reads/`,
+`outbound/pg_shared_reads.rs`, `inbound/shared_reads_router.rs`,
+`inbound/database_events.rs`; DSS's `outbound/artifact_shared_reads.rs`
+adapts the databases SQL service, entity access and the notification ingress.
+
+```text
+artifact_grants                      one approval; revoked rows stay as the audit trail
+  id, document_id → "Document" ON DELETE CASCADE, name, kind ('shared_read')
+  target_id (saved query), database_id (the one database it reads)
+  config {"frozen"}, approved_by, team_id, approved_at, revoked_at, revoked_reason
+  UNIQUE (document_id, name) WHERE revoked_at IS NULL; INDEX (document_id);
+  INDEX (database_id) WHERE revoked_at IS NULL
+artifact_shared_results              the stored answer, the only thing served
+  grant_id → artifact_grants ON DELETE CASCADE, result, row_count,
+  refreshed_at, refresh_due_at, claimed_until (a refresher's lease)
+```
+
+- **Waiting.** A declared read with no live grant waits and shows nothing. A
+  read whose declared query differs from the granted one is "changed": the
+  granted query keeps serving until the owner approves the change. A live
+  grant the current version no longer declares keeps serving until revoked.
+  When an editor, or any agent, adds or changes a read, the owner gets an
+  `artifact_shared_read_waiting` inbox notification.
+- **Approval.** Only the recorded owner, a person signed in to the app (never
+  a bot, a program, a team, or a folder's owner), with Owner on the query's
+  database, approves, and only the query the current version declares
+  (`savedQueryId` in the request; another is a 409). The saved query runs with
+  `DatabasesSql::run_saved_query` as the owner: a catalog of its one
+  database, capped at view. Saved queries take no parameters, so nothing a
+  page or an embed sets reaches the query. Frozen stores the answer once;
+  kept up to date re-runs it. Approving again replaces the live grant
+  (`replaced`).
+- **Exposure.** The preview counts, of the people the artifact is shared with
+  now, those who cannot open the database (`get_users_by_entity` on both):
+  advice for the dialog, not a limit.
+- **Serving.** `GET /artifacts/{id}/shared/{name}` answers
+  `{ result, sharedBy: { name }, refreshedAt, frozen }` from the stored
+  answer, never by running a query; 409 `waiting_for_approval` (with the
+  owner's name) or 404 `not_shared` otherwise. `SharedReadReader` takes a
+  viewer's receipt or a `PublicVisitor` that only the public route builds
+  after verifying its anonymous token; `served_read_response` gives both the
+  same contract.
+- **Refresh.** A kept-up-to-date read is due hourly (`REFRESH_INTERVAL`),
+  now when the owner asks, and now when its database changes: the
+  `artifact-shared-reads` consumer of `macro.databases` marks reads of a
+  database whose tables changed due, and revokes reads of a purged one.
+  Each event is one indexed update; a failure is retried, then logged and
+  committed, so one bad event never stalls a partition, and each is handled
+  under a span parented on the producer's trace. A refresher in every DSS
+  replica takes due reads every 30 s under a lease (`FOR UPDATE SKIP
+  LOCKED`) and re-runs each as its approver. A read stops (`access_lost`)
+  when the approver can no longer read the query or view its database, and
+  (`left_team`) when they left the team they were on at approval; a frozen
+  read is checked on the same schedule but never re-run.
+
+| Route | Access | Does |
+| --- | --- | --- |
+| `GET /artifacts/{id}/shared` | view | Every read declared or served, its state, the owner and how many people see it. |
+| `GET /artifacts/{id}/shared/{name}` | view (or a verified visitor) | The stored answer. |
+| `GET /artifacts/{id}/shared/{name}/preview` | recorded owner | The declared query's answer today and who gains it. |
+| `POST /artifacts/{id}/shared/{name}/approve` | recorded owner, in person | Share it, frozen or kept up to date. |
+| `POST /artifacts/{id}/shared/{name}/revoke` | recorded owner, in person | Stop sharing it. |
+| `POST /artifacts/{id}/shared/{name}/refresh` | recorded owner, in person | Re-run it now. |
+| `GET /artifacts/databases/{id}/exposing` | view on the database | The artifacts sharing reads of it, for its share dialog. |
+
+The web app shows them in the share dialog's Access card (a tab on phones),
+a bar under the header for the owner with a count on Share, and the
+database's share dialog. Channel sharing reads `artifact_grants` rows with
+`revoked_at IS NULL` to keep an artifact that shares data passed on by its
+owner alone.
+
 ## Agent surface
 
 `macro.artifacts` in the SDK (`packages/sdk/src/entities/artifacts`), which
@@ -294,6 +372,11 @@ the channel bot yet: an agent in a channel publishes through code mode.
 (document id, version, scene) and, for each content request,
 `artifact.content_request` (host kind, status) around `artifact.content`
 (document id, version, path, viewer hash). Tokens are never recorded.
+Shared reads: `artifact.shared_read.{overview,preview,approve,revoke,refresh_now,serve,exposing}`
+(document id, name, grant id, row count; never rows), `artifact.shared_read.refresh`
+per grant (outcome, row count), `artifact.shared_read.refresh_round` per
+refresher round, `kafka.process` → `artifact.shared_read.database_changed` /
+`database_deleted` per database event, and `artifact.shared_read.version_saved`.
 
 ## Infrastructure
 
