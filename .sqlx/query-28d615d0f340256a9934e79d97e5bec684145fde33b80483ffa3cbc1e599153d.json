@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            id,\n            provider_id,\n            global_id,\n            thread_id,\n            provider_thread_id,\n            replying_to_id,\n            link_id,\n            provider_history_id,\n            internal_date_ts,\n            snippet,\n            size_estimate,\n            subject,\n            from_name,\n            from_contact_id,\n            sent_at,\n            has_attachments,\n            is_read,\n            is_starred,\n            is_sent,\n            is_draft,\n            headers_jsonb,\n            created_at,\n            updated_at,\n            -- No body attributes\n            body_text as body_text,\n            body_html_sanitized as body_html_sanitized,\n            NULL::TEXT as body_macro\n        FROM email_messages\n        WHERE thread_id = $1\n        ORDER BY internal_date_ts DESC NULLS LAST\n        LIMIT $2 OFFSET $3\n        ",
+  "query": "\n        SELECT\n            id,\n            provider_id,\n            global_id,\n            thread_id,\n            provider_thread_id,\n            replying_to_id,\n            link_id,\n            provider_history_id,\n            internal_date_ts,\n            snippet,\n            size_estimate,\n            subject,\n            from_name,\n            from_contact_id,\n            sent_at,\n            has_attachments,\n            is_read,\n            is_starred,\n            is_sent,\n            is_draft,\n            headers_jsonb,\n            created_at,\n            updated_at,\n            -- No body attributes\n            body_text as body_text,\n            body_html_sanitized as body_html_sanitized,\n            NULL::TEXT as body_macro\n        FROM email_messages\n        WHERE thread_id = $1\n          AND (COALESCE(internal_date_ts, created_at), id)\n              < (COALESCE($2::timestamptz, 'infinity'),\n                 COALESCE($3::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))\n        ORDER BY COALESCE(internal_date_ts, created_at) DESC, id DESC\n        LIMIT $4\n        ",
   "describe": {
     "columns": [
       {
@@ -137,7 +137,8 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Int8",
+        "Timestamptz",
+        "Uuid",
         "Int8"
       ]
     },
@@ -170,5 +171,5 @@
       null
     ]
   },
-  "hash": "c12b8985453ee1e1e49a06e2fa814dea634830b06660aef9661b820760a30768"
+  "hash": "28d615d0f340256a9934e79d97e5bec684145fde33b80483ffa3cbc1e599153d"
 }
