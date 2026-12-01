@@ -87,15 +87,17 @@ const PROJECT: ProjectDetail = {
 
 function renderDialog() {
   const onCreated = vi.fn();
+  const onFailed = vi.fn();
   const [open, setOpen] = createSignal(true);
   const view = render(() => (
     <CreateProjectDialog
       open={open()}
       onOpenChange={setOpen}
       onCreated={onCreated}
+      onFailed={onFailed}
     />
   ));
-  return { ...view, onCreated, open };
+  return { ...view, onCreated, onFailed, open };
 }
 
 function submit(name: string) {
@@ -119,28 +121,53 @@ it('closes and hands over the project once the server creates it', async () => {
   expect(open()).toBe(false);
 });
 
-it('reopens the composer with its draft and the reason when creation fails', async () => {
+it('closes and hands back its draft with the reason when creation fails', async () => {
   composer.result = Promise.reject(new Error('Name already taken'));
-  const { onCreated, open } = renderDialog();
+  const { onCreated, onFailed, open } = renderDialog();
 
   submit('Roadmap');
 
-  expect(await screen.findByRole('alert')).toHaveProperty(
-    'textContent',
-    'Name already taken'
+  await vi.waitFor(() =>
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith({
+      name: 'Roadmap',
+      description: '',
+      shareWithTeam: true,
+      properties: [],
+      error: 'Name already taken',
+    })
   );
+  expect(open()).toBe(false);
+  expect(onCreated).not.toHaveBeenCalled();
+});
+
+it('opens with a failed draft and its reason', () => {
+  render(() => (
+    <CreateProjectDialog
+      open
+      onOpenChange={() => {}}
+      initialDraft={{
+        name: 'Roadmap',
+        description: '',
+        shareWithTeam: true,
+        properties: [],
+        error: 'Name already taken',
+      }}
+      onCreated={() => {}}
+      onFailed={() => {}}
+    />
+  ));
+
+  expect(screen.getByRole('alert').textContent).toBe('Name already taken');
   expect(screen.getByLabelText('Project name')).toHaveProperty(
     'value',
     'Roadmap'
   );
-  expect(open()).toBe(true);
-  expect(onCreated).not.toHaveBeenCalled();
 });
 
-it('selects nothing when dismissed before the server answers', async () => {
+it('does nothing when dismissed before the server answers', async () => {
   const create = deferred<ProjectDetail>();
   composer.result = create.promise;
-  const { onCreated, unmount } = renderDialog();
+  const { onCreated, onFailed, unmount } = renderDialog();
 
   submit('Roadmap');
   unmount();
@@ -149,4 +176,5 @@ it('selects nothing when dismissed before the server answers', async () => {
   await Promise.resolve();
 
   expect(onCreated).not.toHaveBeenCalled();
+  expect(onFailed).not.toHaveBeenCalled();
 });

@@ -12,6 +12,7 @@ import { initiativeClient } from '@service-storage/initiative';
 import { openDialog } from '@ui';
 import type { Owner } from 'solid-js';
 import type { ProjectDetail } from './core/project';
+import type { ProjectComposerDraft } from './primitives/create-project';
 import { createProjectMutation } from './queries/create-project';
 
 const CreateProjectDialog = lazyNamed(
@@ -62,15 +63,20 @@ export function useProjectPropertyCreation(options: {
         return undefined;
       }
     },
-    openComposer: () => {
-      openDialog(
-        CreateProjectDialog,
-        {
-          onCreated: (project: ProjectDetail) =>
-            options.onComposerCreated(created(project)),
-        },
-        { owner: options.owner }
-      );
-    },
+    openComposer: () => openComposer(),
   };
+
+  // A failed create opens the composer again with its draft and the reason.
+  function openComposer(initialDraft?: ProjectComposerDraft) {
+    openDialog(
+      CreateProjectDialog,
+      {
+        initialDraft,
+        onCreated: (project: ProjectDetail) =>
+          options.onComposerCreated(created(project)),
+        onFailed: openComposer,
+      },
+      { owner: options.owner }
+    );
+  }
 }
