@@ -1,7 +1,7 @@
 //! The rows that reference an entity, for the entity's own page.
 
 use super::*;
-use crate::domain::models::{MAX_REFERENCING_ROWS, ReferencingRow};
+use crate::domain::models::{MAX_REFERENCING_CANDIDATES, MAX_REFERENCING_ROWS, ReferencingRow};
 use crate::domain::ports::DatabaseReferenceReads;
 use models_databases::EntityKind;
 
@@ -40,7 +40,7 @@ where
         // index probe, and only the databases holding a match are checked.
         let rows = self
             .repository
-            .rows_referencing(kind, entity_ids, MAX_REFERENCING_ROWS)
+            .rows_referencing(kind, entity_ids, MAX_REFERENCING_CANDIDATES)
             .await
             .map_err(repository_error)?;
         let holders: HashSet<DatabaseId> = rows.iter().map(|row| row.database_id).collect();
@@ -58,9 +58,17 @@ where
             }
         }
 
+        // The cap counts only rows the viewer can read, in the repository's
+        // order, for each referenced entity.
+        let mut listed: HashMap<String, usize> = HashMap::new();
         let rows: Vec<ReferencingRow> = rows
             .into_iter()
             .filter(|row| readable.contains(&row.database_id))
+            .filter(|row| {
+                let count = listed.entry(row.referenced_id.clone()).or_default();
+                *count += 1;
+                *count <= MAX_REFERENCING_ROWS
+            })
             .collect();
         tracing::Span::current().record("rows", rows.len());
         Ok(rows)

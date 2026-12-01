@@ -163,3 +163,70 @@ async fn a_project_lists_the_deals_of_pipelines_the_viewer_can_open(pool: PgPool
         .collect();
     assert_eq!(rows, vec![site]);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn deals_of_pipelines_the_viewer_cannot_open_never_crowd_out_one_it_can(pool: PgPool) {
+    let (s, _db, a, team, company) = fixture(&pool).await;
+    let teammate = fresh_user(&pool, Some(team)).await;
+    // Pipelines named alike list in creation order, so the private one's
+    // deals come first.
+    let private = create(&s, team, PipelineRecordType::Company).await;
+    let shared = create(&s, team, PipelineRecordType::Company).await;
+    s.share(
+        access(&a, shared.id, EntityType::CrmPipeline, OWNER).await,
+        PipelineSharing::Team,
+    )
+    .await
+    .unwrap();
+    let deal = |p: &Pipeline, projects: ColumnId| {
+        vec![
+            json!({"column": p.primary_column_id, "value": {"type": "entities", "value": [{"entityType": "COMPANY", "entityId": company.to_string()}]}}),
+            project(projects, SPRING),
+        ]
+    };
+    let private_projects = ColumnId::new();
+    let deals: Vec<serde_json::Value> = (0..=MAX_REFERENCING_PIPELINE_ROWS)
+        .map(|_| serde_json::Value::Array(deal(&private, private_projects)))
+        .collect();
+    write(
+        &s,
+        &a,
+        &private,
+        vec![
+            project_column(&private, private_projects),
+            serde_json::from_value(json!({"kind": "rows", "table": private.table_id, "change": {"kind": "insert", "rows": deals}})).unwrap(),
+        ],
+    )
+    .await
+    .unwrap();
+    let shared_projects = ColumnId::new();
+    write(
+        &s,
+        &a,
+        &shared,
+        vec![project_column(&shared, shared_projects)],
+    )
+    .await
+    .unwrap();
+    let shared_deal = inserted(
+        &write(
+            &s,
+            &a,
+            &shared,
+            vec![insert_row(&shared, deal(&shared, shared_projects))],
+        )
+        .await
+        .unwrap(),
+    );
+
+    let listed: Vec<RowId> = referencing(&s, &teammate)
+        .await
+        .into_iter()
+        .map(|row| row.row_id)
+        .collect();
+    assert_eq!(listed, vec![shared_deal]);
+    assert_eq!(
+        referencing(&s, OWNER).await.len(),
+        MAX_REFERENCING_PIPELINE_ROWS
+    );
+}

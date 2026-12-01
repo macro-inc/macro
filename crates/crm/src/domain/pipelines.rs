@@ -201,8 +201,14 @@ pub struct PipelineRowReference {
     pub title: Option<String>,
 }
 
-/// How many pipeline rows an entity lists as referencing it.
-pub const MAX_REFERENCING_PIPELINE_ROWS: u16 = 200;
+/// How many pipeline rows an entity lists as referencing it: the first ones
+/// the viewer can open.
+pub const MAX_REFERENCING_PIPELINE_ROWS: usize = 200;
+
+/// How many referencing pipeline rows are read for each entity before access
+/// is checked, so rows of pipelines the viewer cannot open rarely crowd out
+/// the [`MAX_REFERENCING_PIPELINE_ROWS`] it can.
+pub const MAX_REFERENCING_PIPELINE_CANDIDATES: u16 = 2_000;
 
 /// A row of a pipeline the viewer can see, for the company or contact it references.
 #[derive(Debug, Clone)]
@@ -786,7 +792,7 @@ where
         // pipelines holding a match are checked and read.
         let matches = self
             .repo
-            .rows_referencing(kind, entity_ids, MAX_REFERENCING_PIPELINE_ROWS)
+            .rows_referencing(kind, entity_ids, MAX_REFERENCING_PIPELINE_CANDIDATES)
             .await
             .map_err(storage)?;
         let mut holders: Vec<Uuid> = matches.iter().map(|row| row.pipeline_id).collect();
@@ -811,8 +817,17 @@ where
             .filter(|pipeline| pipeline.trashed_at.is_none())
             .map(|pipeline| (pipeline.id, pipeline))
             .collect();
+        // The cap counts only rows the viewer can open, in the repository's
+        // order, for each referenced entity.
+        let mut listed: HashMap<String, usize> = HashMap::new();
         let rows: Vec<PipelineRowReference> = matches
             .into_iter()
+            .filter(|row| pipelines.contains_key(&row.pipeline_id))
+            .filter(|row| {
+                let count = listed.entry(row.referenced_id.clone()).or_default();
+                *count += 1;
+                *count <= MAX_REFERENCING_PIPELINE_ROWS
+            })
             .filter_map(|row| {
                 let pipeline = pipelines.get(&row.pipeline_id)?;
                 Some(PipelineRowReference {

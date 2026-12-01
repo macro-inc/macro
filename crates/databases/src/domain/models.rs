@@ -305,8 +305,13 @@ pub struct RowRef {
 }
 
 /// How many rows an entity lists as referencing it; a project named by more
-/// lists the first ones.
-pub const MAX_REFERENCING_ROWS: u16 = 200;
+/// lists the first ones the viewer can read.
+pub const MAX_REFERENCING_ROWS: usize = 200;
+
+/// How many referencing rows are read for each entity before access is
+/// checked, so rows of databases the viewer cannot read rarely crowd out
+/// the [`MAX_REFERENCING_ROWS`] it can.
+pub const MAX_REFERENCING_CANDIDATES: u16 = 2_000;
 
 /// A row of a live database whose cell, in a column of its table, references
 /// an entity (a project, say): what the entity lists as Referenced by.
