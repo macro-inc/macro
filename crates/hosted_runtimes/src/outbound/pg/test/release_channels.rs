@@ -39,6 +39,8 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
             major: RuntimeMajor::try_new(1).unwrap(),
             target: None,
             candidate: None,
+            image_target: None,
+            image_candidate: None,
             settings: ChannelSettings {
                 follow_newest: false,
                 batches: BatchPlan::try_new(vec![1, 10, 50, 100]).unwrap(),
@@ -449,5 +451,75 @@ async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool)
             .record_runtime_version(unknown, &Version::parse("1.4.0").unwrap())
             .await,
         Err(ReleaseChannelError::UnknownComputer(id)) if id == unknown
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_channel_takes_an_image_candidate_and_promotes_it(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let first = Version::new(3, 0, 4);
+
+    // Images are released major.minor.patch only.
+    for refused in ["3.0.5-rc.1", "3.0.5+build"] {
+        assert!(matches!(
+            channels
+                .set_image_candidate(&stable, &Version::parse(refused).unwrap(), now())
+                .await,
+            Err(ReleaseChannelError::ImageVersion(_))
+        ));
+    }
+    let channel = channels
+        .set_image_candidate(&stable, &first, now())
+        .await
+        .unwrap();
+    assert_eq!(channel.image_candidate, Some(first.clone()));
+    assert_eq!(channel.image_target, None);
+    // The runtime release is untouched.
+    assert_eq!(channel.candidate, None);
+
+    // Only the candidate as read is promoted.
+    assert!(
+        !channels
+            .promote_image_candidate(&stable, &Version::new(3, 0, 5), now())
+            .await
+            .unwrap()
+    );
+    assert!(
+        channels
+            .promote_image_candidate(&stable, &first, now())
+            .await
+            .unwrap()
+    );
+    let channel = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(channel.image_target, Some(first.clone()));
+    assert_eq!(channel.image_candidate, None);
+    assert!(
+        !channels
+            .promote_image_candidate(&stable, &first, now())
+            .await
+            .unwrap()
+    );
+    let missing = ChannelName::try_new("missing").unwrap();
+    assert!(matches!(
+        channels.set_image_candidate(&missing, &first, now()).await,
+        Err(ReleaseChannelError::NotFound(_))
+    ));
+    assert!(matches!(
+        channels
+            .promote_image_candidate(&missing, &first, now())
+            .await,
+        Err(ReleaseChannelError::NotFound(_))
     ));
 }

@@ -8,8 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use semver::Version;
 
 use crate::domain::image_release::{
-    ImageCatalogError, ImageRelease, image_release_key, read_image_release,
-    released_image_versions,
+    ImageCatalogError, ImageRelease, image_release_key, read_image_release, released_image_versions,
 };
 use crate::domain::image_upgrade::{ImageSource, SourceUrl};
 use crate::domain::ports::{ImageReleaseCatalog, RuntimeReleaseCatalog};
@@ -69,7 +68,10 @@ impl ImageReleaseCatalog for FakeReleaseCatalog {
         Ok(released_image_versions(objects.keys().map(String::as_str)))
     }
 
-    async fn get_image(&self, version: &Version) -> Result<Option<ImageRelease>, ImageCatalogError> {
+    async fn get_image(
+        &self,
+        version: &Version,
+    ) -> Result<Option<ImageRelease>, ImageCatalogError> {
         self.check_image()?;
         let bytes = self
             .objects

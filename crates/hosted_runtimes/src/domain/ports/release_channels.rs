@@ -79,6 +79,27 @@ pub trait ReleaseChannels: Send + Sync {
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
+    /// Make image release `version` `name`'s image candidate, replacing any
+    /// other; [`ReleaseChannelError::ImageVersion`] unless it is a plain
+    /// major.minor.patch. As for [`Self::set_candidate`], callers check the
+    /// image catalog first.
+    fn set_image_candidate(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = ChannelResult<ReleaseChannel, Self::Err>> + Send;
+
+    /// Make `name`'s image candidate its image target and clear it, only
+    /// while it is still `candidate`: false when it changed or was already
+    /// promoted. Callers promote only once every admitting host holds it.
+    fn promote_image_candidate(
+        &self,
+        name: &ChannelName,
+        candidate: &Version,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
+
     /// Pause `name` for `reason`. True when this newly paused it; a channel
     /// already paused keeps its first reason and time.
     fn pause(

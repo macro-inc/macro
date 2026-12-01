@@ -269,12 +269,16 @@ async fn lists_and_reads_image_releases_beside_the_runtime_catalog() {
         .mount(&server)
         .await;
     Mock::given(method("GET"))
-        .and(path(format!("/{BUCKET}/firecracker-images/releases/1.4.2.json")))
+        .and(path(format!(
+            "/{BUCKET}/firecracker-images/releases/1.4.2.json"
+        )))
         .respond_with(ResponseTemplate::new(200).set_body_string(IMAGE_RECORD))
         .mount(&server)
         .await;
     Mock::given(method("GET"))
-        .and(path(format!("/{BUCKET}/firecracker-images/releases/1.10.0.json")))
+        .and(path(format!(
+            "/{BUCKET}/firecracker-images/releases/1.10.0.json"
+        )))
         .respond_with(ResponseTemplate::new(200).set_body_string("{}"))
         .mount(&server)
         .await;

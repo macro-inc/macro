@@ -47,8 +47,16 @@ fn a_record_that_is_not_its_keys_release_is_refused() {
     let version = Version::new(1, 4, 2);
     for (from, to, expected) in [
         ("4f5c7d69", "4F5C7D69", "sourceSha"),
-        ("/nix/store/aaaaaaaa-macro-box-firecracker.drv", "macro-box.drv", "drvPath"),
-        ("\"runtimeVersion\": \"2.3.0\"", "\"runtimeVersion\": \"2.3\"", "runtimeVersion"),
+        (
+            "/nix/store/aaaaaaaa-macro-box-firecracker.drv",
+            "macro-box.drv",
+            "drvPath",
+        ),
+        (
+            "\"runtimeVersion\": \"2.3.0\"",
+            "\"runtimeVersion\": \"2.3\"",
+            "runtimeVersion",
+        ),
         (r#"{"name": "boot_args""#, r#"{"name": "vmlinux""#, "files"),
     ] {
         let record = RECORD.replace(from, to);
@@ -68,5 +76,8 @@ fn only_release_keys_name_versions() {
         "firecracker-images/macro-box/1.9.3/x-vmlinux.zst",
         "firecracker-images/releases/1.9.3.json",
     ]);
-    assert_eq!(versions, vec![Version::new(1, 9, 3), Version::new(1, 10, 0)]);
+    assert_eq!(
+        versions,
+        vec![Version::new(1, 9, 3), Version::new(1, 10, 0)]
+    );
 }
