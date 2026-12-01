@@ -125,6 +125,8 @@ impl NotionApi for LinkedNotion {
         self.row_calls
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(RowsPage {
+            unread: 0,
+            cut: Vec::new(),
             rows: vec![],
             next: RowsNext::End,
         })
