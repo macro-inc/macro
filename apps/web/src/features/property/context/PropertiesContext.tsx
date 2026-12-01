@@ -90,6 +90,8 @@ interface PropertiesProviderProps extends ParentProps {
   addProperty?: (propertyDefinitionId: string) => Promise<void>;
   removeProperty?: (propertyId: string) => Promise<void>;
   saveHandler: PropertySaveHandler;
+  /** Definitions Add property doesn't offer, as the panel shows their rows. */
+  selectorHiddenDefinitionIds?: () => string[];
 }
 
 const PropertiesContext = createContext<PropertiesContextValue>();
@@ -139,6 +141,7 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
       'selector',
       undefined,
       {
+        hiddenDefinitionIds: props.selectorHiddenDefinitionIds?.(),
         onPropertyAdded: (definitionIds) => {
           if (!definitionIds?.length) {
             props.onPropertyAdded();

@@ -8,6 +8,16 @@ desktop Search lists nothing and shows its empty state, which points to `⌘K`
 filter live as you type; no Enter needed. `Ctrl+K` is usually faster for
 jump-to-entity; `/` opens workspace search when no editor is focused.
 
+Typed search is behind the `enable-search-operators` flag: on in dev and local
+builds, the Experimental Features cohort in production. With it off, the Search
+view shows its facet filter row under the header instead (`Type`, then the
+picked type's facets, and `Tags`; `F` opens `Type`); on touch the header holds
+an **Open search filters** button whose drawer has the same facets. The app
+doesn't read operators in the field then: it draws, suggests and tips none and
+sends the text as typed, which the search service still parses. A tag or a
+Command K category opens Search on that filter. The rest of this section
+describes the flag on.
+
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
@@ -67,8 +77,12 @@ empty recency list and out of Home, Drive and Tasks searches.
 
 On touch devices, the dock's **Search** button opens a persistent **Search…**
 input in `/app/search`. It starts with Command Menu-style Quick Access name
-search across every kind. The field is the whole search, as on desktop: it
-draws typed operators and reads them by the same rules. Starters **From, Type,
+search across every kind. With `enable-search-operators` off, the pill row
+holds the categories **All, Email, Agents, Files, Tasks, Projects, Channels,
+People** instead, names and full text are searched in the picked one, and the
+field is plain text searched as typed. With it on, the field is the whole
+search, as on desktop: it draws typed operators and reads them by the same
+rules. Starters **From, Type,
 Tag, Date, Unread** sit in a horizontal pill row at the top, below the
 status-bar safe area; the query input stays in the bottom dock. A starter writes
 its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
