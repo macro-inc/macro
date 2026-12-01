@@ -378,7 +378,7 @@ async fn an_unfinished_contact_moved_away_from_a_deleted_company_is_finished_by_
         .create_contact(&owner, "Pat Doe", &emails, Some(origin), request)
         .await
         .unwrap_err();
-    sqlx::query("DROP TRIGGER fail_completion ON crm_import_requests")
+    sqlx::query!("DROP TRIGGER fail_completion ON crm_import_requests")
         .execute(&pool)
         .await
         .unwrap();
@@ -681,7 +681,7 @@ async fn a_contact_moved_to_another_company_after_its_import_replays_as_itself(p
 
 /// Fails finishing every contact receipt, as a stop before the finish would.
 async fn fail_completion(pool: &PgPool) {
-    sqlx::query(
+    sqlx::query!(
         "CREATE FUNCTION fail_completion() RETURNS trigger LANGUAGE plpgsql AS $$
          BEGIN
              IF NEW.completed_at IS NOT NULL AND OLD.completed_at IS NULL AND OLD.made_at IS NOT NULL THEN
@@ -693,7 +693,7 @@ async fn fail_completion(pool: &PgPool) {
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query(
+    sqlx::query!(
         "CREATE TRIGGER fail_completion BEFORE UPDATE ON crm_import_requests
          FOR EACH ROW EXECUTE FUNCTION fail_completion()",
     )
@@ -705,7 +705,7 @@ async fn fail_completion(pool: &PgPool) {
 /// Notifies `import_reserved` with the record id of every fresh reservation,
 /// once it commits: the moment a writer has read its unmade receipt.
 async fn notify_reservations(pool: &PgPool) -> sqlx::postgres::PgListener {
-    sqlx::query(
+    sqlx::query!(
         "CREATE FUNCTION notify_reserved() RETURNS trigger LANGUAGE plpgsql AS $$
          BEGIN
              PERFORM pg_notify('import_reserved', NEW.record_id::text);
@@ -715,7 +715,7 @@ async fn notify_reservations(pool: &PgPool) -> sqlx::postgres::PgListener {
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query(
+    sqlx::query!(
         "CREATE TRIGGER notify_reserved AFTER INSERT ON crm_import_requests
          FOR EACH ROW EXECUTE FUNCTION notify_reserved()",
     )
@@ -905,17 +905,18 @@ async fn a_team_move_while_a_filed_contact_is_written_is_a_team_change(pool: PgP
     .unwrap();
     // The user moves to another team once the company was read and the
     // request reserved, before the contact is written.
-    sqlx::query(&format!(
+    sqlx::query!(
         "CREATE FUNCTION move_owner() RETURNS trigger LANGUAGE plpgsql AS $$
          BEGIN
-             UPDATE team_user SET team_id = '{elsewhere}' WHERE user_id = '{OWNER}';
+             UPDATE team_user SET team_id = (SELECT id FROM team WHERE name = 'Elsewhere')
+             WHERE user_id = (SELECT owner_id FROM team WHERE id = NEW.team_id);
              RETURN NEW;
          END $$"
-    ))
+    )
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::query(
+    sqlx::query!(
         "CREATE TRIGGER move_owner AFTER INSERT ON crm_import_requests
          FOR EACH ROW EXECUTE FUNCTION move_owner()",
     )

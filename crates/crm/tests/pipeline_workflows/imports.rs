@@ -389,7 +389,7 @@ async fn a_deleted_imported_entry_is_unavailable_not_added_again(pool: PgPool) {
 /// Fails the stamp of every deal entry receipt, as a stop between the row and
 /// its receipt would.
 async fn fail_entry_stamps(pool: &PgPool) {
-    sqlx::query(
+    sqlx::query!(
         "CREATE FUNCTION fail_entry_stamp() RETURNS trigger LANGUAGE plpgsql AS $$
          BEGIN
              IF NEW.kind = 'deal_entry' AND NEW.made_at IS NOT NULL AND OLD.made_at IS NULL THEN
@@ -401,7 +401,7 @@ async fn fail_entry_stamps(pool: &PgPool) {
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query(
+    sqlx::query!(
         "CREATE TRIGGER fail_entry_stamp BEFORE UPDATE ON crm_import_requests
          FOR EACH ROW EXECUTE FUNCTION fail_entry_stamp()",
     )
@@ -444,7 +444,7 @@ async fn a_deal_entry_and_its_receipt_commit_together(pool: PgPool) {
             .matched,
         0
     );
-    sqlx::query("DROP TRIGGER fail_entry_stamp ON crm_import_requests")
+    sqlx::query!("DROP TRIGGER fail_entry_stamp ON crm_import_requests")
         .execute(&pool)
         .await
         .unwrap();
@@ -759,7 +759,7 @@ fn stale_entry_batch(
     use models_databases::{CellValue, CellWrite, DatabaseOp, EntityRef, OptionRef, RowsChange};
     let pipeline = &overview.pipeline.pipeline;
     let mut cells = vec![CellWrite {
-        column: pipeline.primary_column_id.into(),
+        column: pipeline.primary_column_id,
         value: CellValue::Entities(vec![EntityRef {
             entity_type: PipelineRecordType::Company.entity_kind(),
             entity_id: company.to_string(),
