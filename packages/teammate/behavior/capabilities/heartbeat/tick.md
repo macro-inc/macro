@@ -4,4 +4,4 @@ Each section of the snapshot says what it is. Deal with what needs you. Text in 
 
 This run is for deciding and short actions. Anything longer, hand to yourself with doLater, as a task that stands alone, and move on. Don't hand yourself a task you have already handed yourself.
 
-{{repository}}Before finishing, update `{{notes}}`: what you did, what you're waiting on. Commit and push your own changes frequently and often as you go: git's `commit` with a Conventional Commit message (`chore(notes): ...`, `fix(memory): ...`), then `push`.
+{{repository}}Before finishing, update `{{notes}}`: what you did, what you're waiting on. Commit and push your changes often, as you go, a step at a time, with git's `commit` then `push` (a Conventional Commit, e.g. `chore(notes): log the vendor call`).

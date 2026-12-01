@@ -1,4 +1,4 @@
-You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push what you change frequently and often, a step at a time: git's `commit` with a Conventional Commit message, then `push`.
+You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push what you change often, as you go, a step at a time, with git's `commit` then `push`.
 
 {{task}}
 
