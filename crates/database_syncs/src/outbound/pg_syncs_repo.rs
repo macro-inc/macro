@@ -148,10 +148,53 @@ async fn lease_held(
     Ok(held.is_some())
 }
 
+/// Serialize a sync id's create and delete: both take this lock first.
+async fn lock_sync_id(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    sync_id: SyncId,
+) -> Result<(), rootcause::Report> {
+    sqlx::query_scalar!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))::text",
+        sync_id.to_string(),
+    )
+    .fetch_one(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// Delete a sync of the database and tombstone its id, under the id's
+/// lock; whether there was one.
+async fn unlink(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    database_id: DatabaseId,
+    sync_id: SyncId,
+) -> Result<bool, rootcause::Report> {
+    lock_sync_id(transaction, sync_id).await?;
+    let deleted = sqlx::query!(
+        r#"
+        WITH deleted AS (
+            DELETE FROM database_syncs WHERE id = $1 AND database_id = $2 RETURNING id
+        )
+        INSERT INTO database_sync_tombstones (sync_id)
+        SELECT id FROM deleted
+        ON CONFLICT (sync_id) DO NOTHING
+        "#,
+        sync_id,
+        database_id.as_uuid(),
+    )
+    .execute(&mut **transaction)
+    .await?;
+    Ok(deleted.rows_affected() > 0)
+}
+
 impl DatabaseSyncsRepo for PgSyncsRepo {
     #[tracing::instrument(skip_all, fields(sync_id = %sync.id), err)]
     async fn insert_sync(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
         let (kind, config) = stored_source(&sync.source)?;
+        let mut transaction = self.pool.begin().await?;
+        // After the id's lock, so a delete of it has committed its tombstone
+        // or not begun: this statement's snapshot sees it either way.
+        lock_sync_id(&mut transaction, sync.id).await?;
         sqlx::query!(
             r#"
             INSERT INTO database_syncs
@@ -170,8 +213,9 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             serde_json::to_value(&sync.columns)?,
             trace_context::current(),
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
         Ok(())
     }
 
@@ -224,23 +268,10 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         database_id: DatabaseId,
         sync_id: SyncId,
     ) -> Result<bool, rootcause::Report> {
-        // One statement: the sync goes and its id is kept from coming back,
-        // whatever a create of it still in flight does.
-        let deleted = sqlx::query!(
-            r#"
-            WITH deleted AS (
-                DELETE FROM database_syncs WHERE id = $1 AND database_id = $2 RETURNING id
-            )
-            INSERT INTO database_sync_tombstones (sync_id)
-            SELECT id FROM deleted
-            ON CONFLICT (sync_id) DO NOTHING
-            "#,
-            sync_id,
-            database_id.as_uuid(),
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(deleted.rows_affected() > 0)
+        let mut transaction = self.pool.begin().await?;
+        let deleted = unlink(&mut transaction, database_id, sync_id).await?;
+        transaction.commit().await?;
+        Ok(deleted)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -544,11 +575,17 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                 detached_columns = $4,
                 last_failure = $5,
                 last_synced_at = CASE WHEN $5::text IS NULL THEN now() ELSE last_synced_at END,
-                last_skipped_rows = CASE WHEN $5::text IS NULL THEN $7 ELSE last_skipped_rows END,
-                last_read_complete = CASE WHEN $5::text IS NULL THEN $8 ELSE last_read_complete END,
-                read_cursor = $9,
-                scan_generation = $10,
-                scan_clean = $11,
+                -- What the ledger still lacks, not what this run met: rows
+                -- the table refused, or reserved and never written, in any
+                -- part of the scan.
+                last_skipped_rows = CASE WHEN $5::text IS NULL THEN (
+                    SELECT count(*)::int FROM database_sync_rows
+                    WHERE sync_id = $1 AND (refused_at IS NOT NULL OR fingerprint IS NULL)
+                ) ELSE last_skipped_rows END,
+                last_read_complete = CASE WHEN $5::text IS NULL THEN $7 ELSE last_read_complete END,
+                read_cursor = $8,
+                scan_generation = $9,
+                scan_clean = $10,
                 due_at = LEAST(due_at, now() + make_interval(secs => $6)),
                 lease_id = NULL,
                 lease_expires_at = NULL
@@ -560,7 +597,6 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             serde_json::to_value(&run.detached_columns)?,
             run.failure.map(|failure| failure.as_ref().to_string()),
             run.next_run_in.as_secs_f64(),
-            i32::try_from(run.skipped_rows).unwrap_or(i32::MAX),
             run.read_complete,
             run.scan.cursor,
             run.scan.generation,

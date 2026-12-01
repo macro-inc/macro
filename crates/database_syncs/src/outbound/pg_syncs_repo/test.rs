@@ -142,7 +142,6 @@ async fn two_claims_never_take_one_sync_and_a_stale_lease_cannot_finish(pool: Pg
                 columns: vec![],
                 detached_columns: vec![],
                 failure: None,
-                skipped_rows: 0,
                 read_complete: true,
                 scan: SyncScan {
                     generation: 1,
@@ -162,7 +161,6 @@ async fn two_claims_never_take_one_sync_and_a_stale_lease_cannot_finish(pool: Pg
                 columns: new.columns.clone(),
                 detached_columns: vec![],
                 failure: Some(SyncFailure::SourceNotFound),
-                skipped_rows: 0,
                 read_complete: true,
                 scan: SyncScan {
                     generation: 1,
@@ -213,7 +211,6 @@ async fn a_sync_marked_due_during_its_run_runs_again_after(pool: PgPool) {
                 columns: new.columns.clone(),
                 detached_columns: vec![],
                 failure: None,
-                skipped_rows: 0,
                 read_complete: true,
                 scan: SyncScan {
                     generation: 1,
@@ -387,7 +384,6 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
                 columns: new.columns.clone(),
                 detached_columns: vec![],
                 failure: None,
-                skipped_rows: 1,
                 read_complete: false,
                 scan: SyncScan {
                     generation: 1,
@@ -402,7 +398,7 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
     assert_eq!(
         repository.sync(new.id).await.unwrap().unwrap().status,
         SyncStatus::Partial {
-            skipped_rows: 1,
+            skipped_rows: 0,
             read_complete: false
         }
     );
@@ -526,7 +522,6 @@ async fn a_lease_that_ran_out_fences_the_run_like_a_lost_one(pool: PgPool) {
                     columns: new.columns.clone(),
                     detached_columns: vec![],
                     failure: None,
-                    skipped_rows: 0,
                     read_complete: true,
                     scan: SyncScan::default(),
                     next_run_in: Duration::ZERO,
@@ -608,7 +603,6 @@ async fn rows_keep_their_revision_and_the_scan_that_read_them_and_runs_keep_thei
                 columns: new.columns.clone(),
                 detached_columns: vec![],
                 failure: None,
-                skipped_rows: 0,
                 read_complete: false,
                 scan: scan.clone(),
                 next_run_in: Duration::ZERO,
@@ -690,4 +684,34 @@ async fn a_rows_recorded_revision_only_moves_forward(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(revision().await, Some(at(4)));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_create_racing_an_unlink_is_refused_once_the_unlink_commits(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository.insert_sync(new.clone()).await.unwrap();
+
+    // The unlink has deleted the sync and tombstoned its id, uncommitted.
+    let mut unlinking = pool.begin().await.unwrap();
+    assert!(unlink(&mut unlinking, database, new.id).await.unwrap());
+    // A create of the same id, admitted earlier, stores its sync now.
+    let mut creating = {
+        let repository = repository.clone();
+        let new = new.clone();
+        tokio::spawn(async move { repository.insert_sync(new).await.unwrap() })
+    };
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), &mut creating)
+            .await
+            .is_err(),
+        "the create waits for the unlink"
+    );
+    unlinking.commit().await.unwrap();
+    creating.await.unwrap();
+
+    assert_eq!(repository.sync(new.id).await.unwrap(), None);
+    assert_eq!(repository.claim_due(LEASE).await.unwrap(), None);
 }

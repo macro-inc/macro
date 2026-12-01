@@ -20,7 +20,7 @@ use super::{DatabaseSyncsServiceImpl, LEASE, SourceError, cadence};
 use crate::domain::columns::reconcile;
 use crate::domain::models::{
     ClaimedSync, DatabaseSync, DatabaseSyncError, DetachedColumn, FinishedRun, SyncFailure,
-    SyncField, SyncId, SyncScan, SyncedColumn,
+    SyncField, SyncId, SyncScan, SyncedColumn, database_error_class,
 };
 use crate::domain::plan::{RowDelete, RowInsert, RowRetry, RowUpdate, SourceRow, plan};
 use crate::domain::ports::{
@@ -72,23 +72,6 @@ fn lease_lost() -> RunFailure {
         SyncFailure::Internal,
         rootcause::report!("the run no longer holds the sync's lease"),
     )
-}
-
-/// A content-free name for a databases service error.
-pub(super) fn database_error_class(error: &DatabaseError) -> &'static str {
-    match error {
-        DatabaseError::RowInUse => "row_in_use",
-        DatabaseError::OptionInUse => "option_in_use",
-        DatabaseError::NotFound => "not_found",
-        DatabaseError::Unauthorized => "unauthorized",
-        DatabaseError::InvalidAppearance(_) => "invalid_appearance",
-        DatabaseError::InvalidSchemaOperation(_) => "invalid_schema_operation",
-        DatabaseError::InvalidSharing(_) => "invalid_sharing",
-        DatabaseError::VersionConflict => "version_conflict",
-        DatabaseError::InvalidOp(_) => "invalid_op",
-        DatabaseError::SyncLeaseLost => "sync_lease_lost",
-        DatabaseError::Repo(_) => "repository",
-    }
 }
 
 fn database_failure(error: DatabaseError) -> RunFailure {
@@ -379,7 +362,6 @@ where
                     columns: columns.columns,
                     detached_columns: columns.detached,
                     failure: None,
-                    skipped_rows: u32::try_from(counts.skipped).unwrap_or(u32::MAX),
                     read_complete: counts.complete,
                     next_run_in: if counts.scan.cursor.is_some() {
                         RESUME_AFTER
@@ -402,7 +384,6 @@ where
                     columns: columns.columns,
                     detached_columns: columns.detached,
                     failure: Some(run_failure.failure),
-                    skipped_rows: 0,
                     read_complete: true,
                     // A failed run read nothing for the scan: the next one
                     // resumes it where the last good part stopped, unless

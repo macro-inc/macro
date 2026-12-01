@@ -780,6 +780,38 @@ async fn a_creator_who_loses_access_while_the_source_is_read_writes_nothing() {
 }
 
 #[tokio::test]
+async fn a_table_name_another_table_takes_meanwhile_is_picked_again_and_never_shown() {
+    let (service, _, tables, _, _, _) = service();
+    *tables.taken_names.lock().unwrap() = 1;
+
+    let sync = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    assert!(
+        tables.databases.lock().unwrap()[&DATABASE]
+            .iter()
+            .any(|table| table.id == sync.table_id)
+    );
+
+    // Taken every time: the error says what failed, not the name.
+    let (service, _, tables, _, _, _) = self::service();
+    *tables.taken_names.lock().unwrap() = usize::MAX;
+    let refused = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused, DatabaseSyncError::Database(_)),
+        "{refused:?}"
+    );
+    assert!(
+        !refused.to_string().contains("Granola meetings"),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
 async fn a_deleted_sync_is_not_stored_again_by_a_create_still_in_flight() {
     let (service, repository, _, _, _, _) = service();
     service
