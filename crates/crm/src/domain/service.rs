@@ -1076,6 +1076,7 @@ where
             self.ensure_domain_directory_entry(domain).await?;
         }
 
+        let attribution = crate::domain::auth::activity_attribution(access.receipt())?;
         self.companies_repository
             .create_company_for_team_with_id(
                 &access.team_id(),
@@ -1083,6 +1084,7 @@ where
                 name,
                 Utc::now(),
                 manual_create_id(access.team_id(), "company", request_id),
+                attribution,
             )
             .await
     }
@@ -1105,6 +1107,7 @@ where
         let team_id = access.team_id();
         let company_id = access.company_id()?;
         let include_hidden = access.include_hidden();
+        let attribution = crate::domain::auth::activity_attribution(access.receipt())?;
         self.companies_repository
             .create_contact_for_company_with_id(
                 &team_id,
@@ -1114,6 +1117,7 @@ where
                 Utc::now(),
                 include_hidden,
                 manual_create_id(team_id, "contact", request_id),
+                attribution,
             )
             .await
     }
@@ -1129,28 +1133,7 @@ where
         }
         let team_id = access.team_id();
         let company_id = access.company_id()?;
-        let attribution = match access.receipt().auth() {
-            entity_access::domain::models::EntityAccessAuth::Authenticated(user) => {
-                activity::Attribution::direct(activity::Actor::new_from_user(user.clone()))
-            }
-            entity_access::domain::models::EntityAccessAuth::Bot(bot) => {
-                let actor = activity::Actor::new_from_bot(bot.bot_id());
-                match bot.scope() {
-                    entity_access::domain::models::BotReceiptScope::User { acting_user } => {
-                        activity::Attribution::delegated(actor, acting_user.clone())
-                    }
-                    _ => activity::Attribution::direct(actor),
-                }
-            }
-            entity_access::domain::models::EntityAccessAuth::Internal => {
-                activity::Attribution::direct(activity::Actor::new_from_bot(
-                    bot_id::MACRO_SYSTEM_BOT_ID,
-                ))
-            }
-            entity_access::domain::models::EntityAccessAuth::Unauthenticated => {
-                return Err(CrmError::AccessDenied);
-            }
-        };
+        let attribution = crate::domain::auth::activity_attribution(access.receipt())?;
         self.companies_repository
             .set_email_sync(&team_id, &company_id, email_sync, attribution)
             .await

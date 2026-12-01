@@ -1430,6 +1430,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         let normalized_domain = domain.map(str::to_ascii_lowercase);
 
@@ -1499,6 +1500,19 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             return Err(CrmError::CompanyAlreadyExistsForTeam);
         }
 
+        let entry = activity::Activity::attributed(
+            company_id,
+            0,
+            attribution,
+            activity::EntityType::CrmCompany,
+            company_id.to_string(),
+            activity::CommonAction::Created,
+            now,
+        );
+        activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[entry])
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -1525,6 +1539,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         now: DateTime<Utc>,
         include_hidden: bool,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> Result<CrmContact, CrmError> {
         let normalized_email = email.map(str::to_ascii_lowercase);
 
@@ -1620,6 +1635,19 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         let contact = Self::read_contact(&mut *tx, team_id, &row.id, true)
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
+
+        let entry = activity::Activity::attributed(
+            row.id,
+            0,
+            attribution,
+            activity::EntityType::CrmContact,
+            row.id.to_string(),
+            activity::CommonAction::Created,
+            now,
+        );
+        activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[entry])
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         tx.commit()
             .await

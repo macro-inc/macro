@@ -46,6 +46,11 @@ tools/HTTP/GraphQL surfaces over them.
   `crm.pipelines.listWithFields()`.
 - `src/inbound/toolset.rs` (+ `toolset/*.rs`): AI tool definitions.
 - `src/outbound/companies_repo.rs`: the Postgres adapter for companies/contacts.
+  Manual company/contact creates add one `created` activity inside the same
+  transaction, and a matching request ID replay does not add another.
+  The verified receipt supplies user or delegated bot attribution; internal
+  repository callers use the system bot. Imports use their existing service
+  path and one created event per newly inserted record.
 - `SALES_BACKFILL.md`: how the legacy-CRM-to-Sales migration behaves.
 
 ## Scope

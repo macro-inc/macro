@@ -204,6 +204,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _attribution: activity::Attribution,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
@@ -217,6 +218,7 @@ impl CompaniesRepository for StubRepo {
         _now: DateTime<Utc>,
         _include_hidden: bool,
         _id: Option<uuid::Uuid>,
+        _attribution: activity::Attribution,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()

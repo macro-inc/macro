@@ -287,7 +287,16 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
-        self.create_company_for_team_with_id(team_id, domain, name, now, None)
+        self.create_company_for_team_with_id(
+            team_id,
+            domain,
+            name,
+            now,
+            None,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+        )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
@@ -298,6 +307,7 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Manually creates a contact under `company_id` (scoped to
@@ -347,6 +357,9 @@ pub trait CompaniesRepository:
             now,
             include_hidden,
             None,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
         )
     }
 
@@ -361,6 +374,7 @@ pub trait CompaniesRepository:
         now: DateTime<Utc>,
         include_hidden: bool,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Read the cached [`DomainMetadata`] for `domain` from
