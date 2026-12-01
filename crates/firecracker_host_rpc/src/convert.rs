@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use firecracker_host_api::exec::{ExecRequest, MAX_FRAME_BYTES};
+use firecracker_host_api::exec::{ExecRequest, Frame, MAX_FRAME_BYTES};
 use firecracker_host_api::moves::{
     AdoptComputer, ExpectMove, MoveHolding, MoveTicket, Replicate, Replication, ReplicationState,
 };
@@ -890,32 +890,46 @@ pub(crate) enum ExecMessage {
     Input(ExecInput),
 }
 
+/// An encoded frame of `length` bytes fits the agent's frame limit.
+fn within_one_frame(length: usize, field: &'static str) -> Result<(), ConversionError> {
+    let limit = usize::try_from(MAX_FRAME_BYTES).unwrap_or(usize::MAX);
+    if length > limit {
+        return Err(invalid(
+            field,
+            format!("a {length}-byte frame, over the {limit}-byte limit"),
+        ));
+    }
+    Ok(())
+}
+
 impl TryFrom<proto::ExecRequest> for ExecMessage {
     type Error = ConversionError;
 
     fn try_from(message: proto::ExecRequest) -> Result<Self, Self::Error> {
         Ok(match required(message.frame, "frame")? {
-            proto::exec_request::Frame::Start(start) => Self::Start {
-                computer_id: computer_id(&start.computer_id)?,
-                request: ExecRequest {
+            proto::exec_request::Frame::Start(start) => {
+                let request = ExecRequest {
                     argv: start.argv,
                     uid: start.uid,
                     gid: start.gid,
                     env: start.env.into_iter().collect::<BTreeMap<_, _>>(),
                     cwd: start.cwd,
                     trace_id: None,
-                },
-            },
-            proto::exec_request::Frame::Stdin(bytes) => {
-                // The agent passes stdin on in frames of at most
-                // `MAX_FRAME_BYTES`, its kind byte included.
-                let largest = usize::try_from(MAX_FRAME_BYTES).unwrap_or(usize::MAX) - 1;
-                if bytes.len() > largest {
-                    return Err(invalid(
-                        "frame.stdin",
-                        format!("{} bytes, over the {largest} of one frame", bytes.len()),
-                    ));
+                };
+                // The agent passes the start on as one frame.
+                let encoded = Frame::Start(request.clone())
+                    .encode()
+                    .map_err(|error| invalid("frame.start", error))?;
+                within_one_frame(encoded.len(), "frame.start")?;
+                Self::Start {
+                    computer_id: computer_id(&start.computer_id)?,
+                    request,
                 }
+            }
+            proto::exec_request::Frame::Stdin(bytes) => {
+                // The agent passes stdin on as frames, a kind byte and the
+                // bytes.
+                within_one_frame(bytes.len() + 1, "frame.stdin")?;
                 Self::Input(ExecInput::Stdin(bytes))
             }
             proto::exec_request::Frame::CloseStdin(_) => Self::Input(ExecInput::CloseStdin),

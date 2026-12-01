@@ -580,3 +580,25 @@ fn stdin_larger_than_one_agent_frame_is_refused() {
         })
     ));
 }
+
+#[test]
+fn a_start_larger_than_one_agent_frame_is_refused() {
+    let request = |argument: usize| ExecRequest {
+        argv: vec!["x".repeat(argument)],
+        uid: 0,
+        gid: 0,
+        env: Default::default(),
+        cwd: "/".to_owned(),
+        trace_id: None,
+    };
+    let frame = firecracker_host_api::exec::MAX_FRAME_BYTES as usize;
+
+    assert!(ExecMessage::try_from(super::exec_start(computer_id(), request(frame / 2))).is_ok());
+    assert!(matches!(
+        ExecMessage::try_from(super::exec_start(computer_id(), request(frame))),
+        Err(ConversionError::Invalid {
+            field: "frame.start",
+            ..
+        })
+    ));
+}

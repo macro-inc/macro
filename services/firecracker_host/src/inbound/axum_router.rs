@@ -445,7 +445,9 @@ pub(crate) async fn exec<Operations: HostOperations>(
 
 /// Put the agent's trace id on `request`, unless its start frame would then
 /// exceed [`MAX_FRAME_BYTES`]: the exec runs untraced rather than not at all.
-/// Without the id it is never larger than the frame the client sent.
+/// Without the id the start fits: the WebSocket caps a client's frame at
+/// that size, and the gRPC adapter refuses a larger start
+/// (`firecracker_host_rpc`'s conversion).
 pub(crate) fn stamp_trace_id(request: &mut ExecRequest, trace_id: Option<String>) {
     request.trace_id = trace_id;
     let fits = Frame::Start(request.clone())
