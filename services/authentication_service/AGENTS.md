@@ -57,7 +57,8 @@ key issuance, and account merge/link flows.
   pool agent teammates' browsers may exit through, a
   `team_agents::domain::browser_network::ProxyPoolTemplate`. Absent or blank:
   residential isn't offered (setting it answers 409). Set but unusable (no
-  `{session}`, not `scheme://user:pass@host:port`) fails startup and the
+  `{session}` or country placeholder in the username or password, not
+  `scheme://user:pass@host:port`) fails startup and the
   Doppler check, naming the variable, never its value. Never log it.
 
 ## Checks

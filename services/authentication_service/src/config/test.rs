@@ -667,7 +667,7 @@ fn the_browser_proxy_pool_is_optional_but_a_set_one_must_be_usable() {
 
     let mut values = config_values();
     values["AGENT_BROWSER_PROXY_POOL_URL"] =
-        serde_json::json!("http://user-{session}:s3cret@pool.example:8000");
+        serde_json::json!("http://user-{session}-{country}:s3cret@pool.example:8000");
     let config: Config = serde_json::from_value(values).unwrap();
     assert!(config.browser_proxy_pool().unwrap().is_some());
 

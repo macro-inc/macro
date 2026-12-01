@@ -319,7 +319,8 @@ pub trait TeamAgentService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<BrowserNetworkSetting, TeamAgentError>> + Send;
 
     /// Change how the browser of an agent on the receipt's team reaches the
-    /// web; its computer applies it the next time it starts the browser.
+    /// web; its computer reads it again when its agent environment changes,
+    /// it boots, or its browser is restarted on purpose.
     /// Residential is refused without a configured pool.
     fn set_browser_network(
         &self,

@@ -106,7 +106,7 @@ maybe_env_vars! {
     pub struct StripeComputerXlYearlyPriceId;
     /// The residential proxy pool agent teammates' browsers may exit
     /// through: a URL template whose username or password takes the
-    /// agent's sticky `{session}`, and optionally `{country}` / `{COUNTRY}`
+    /// agent's sticky `{session}` and its `{country}` (or `{COUNTRY}`)
     /// (`team_agents::domain::browser_network::ProxyPoolTemplate`). Secret.
     /// Absent means residential isn't offered here: setting it is refused,
     /// and an agent left on it gets no browser rather than a direct one.

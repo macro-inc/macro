@@ -60,16 +60,18 @@ direct). `GET`/`PUT /team_agents/{agent_user_id}/browser_network` (team admin,
 flag) read and change it; residential is a 409 (`ResidentialUnavailable`)
 where the deployment has no pool (`EnrollmentEnvironment::browser_proxy_pool`,
 the auth service's `AGENT_BROWSER_PROXY_POOL_URL`). The pool is one URL
-template (`ProxyPoolTemplate`, its `Debug` redacted) whose username or
-password takes `{session}` and optionally `{country}`/`{COUNTRY}`; each agent
+template (`ProxyPoolTemplate`, zeroized and `Debug`-redacted, like the filled
+`ProxySecret`s) whose username or password must take `{session}` and
+`{country}` or `{COUNTRY}` (anywhere else is refused at startup); each agent
 fills it with its own `ProxySession` (8 hex digits hashed from its id, so it
 keeps one exit IP). `GET /team_agents/me/browser_network` (the agent's own
 key, `no-store`) answers its computer with the filled pool, the country's
 time zone and locale, and the hosts of its enrollment addresses to bypass;
 an agent left on residential where the pool was removed gets the 409, never
 direct. Its computer reads it before starting the browser
-(`nix/macro-box/AGENTS.md`), so a change applies the next time the browser
-starts (re-enrollment or a restart of the computer). Spans:
+(`nix/macro-box/AGENTS.md`) and again when its agent environment changes,
+it boots, or the browser is restarted on purpose; there is no push to a
+running computer. Spans:
 `team_agents.set_browser_network` / `.own_browser_network` record
 `browser_network` and `browser_proxy_country`, never the pool.
 

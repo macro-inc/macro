@@ -1922,7 +1922,8 @@ export type ProxyUpstream = {
      */
     scheme: ProxyScheme;
     /**
-     * The username, with the session and country in it.
+     * The username, with the session or country in it as the template
+     * puts them.
      */
     username: string;
 };

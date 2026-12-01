@@ -10,6 +10,7 @@ use std::fmt;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
 
 #[cfg(test)]
 mod test;
@@ -194,6 +195,16 @@ pub enum ProxyPoolTemplateError {
     /// would share exits.
     #[error("the pool URL template must contain {SESSION_PLACEHOLDER}")]
     NoSession,
+    /// The template doesn't put the country anywhere, so the exit's country
+    /// wouldn't follow the setting (only the browser's time zone would).
+    #[error(
+        "the pool URL template must contain {COUNTRY_PLACEHOLDER} or {UPPERCASE_COUNTRY_PLACEHOLDER}"
+    )]
+    NoCountry,
+    /// A placeholder is outside the username and password, so real sessions
+    /// or countries would change the pool's address or fail to fill.
+    #[error("the pool URL template must put its placeholders in the username or password")]
+    Placement,
     /// With the placeholders filled it is not a URL.
     #[error("the pool URL template is not a URL")]
     NotUrl,
@@ -209,7 +220,7 @@ pub enum ProxyPoolTemplateError {
 /// `http://user-zone-res-country-{country}-session-{session}:pass@host:port`.
 /// Its credentials are secret, so its `Debug` says nothing of it.
 #[derive(Clone, PartialEq, Eq)]
-pub struct ProxyPoolTemplate(String);
+pub struct ProxyPoolTemplate(Zeroizing<String>);
 
 impl fmt::Debug for ProxyPoolTemplate {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -218,13 +229,37 @@ impl fmt::Debug for ProxyPoolTemplate {
 }
 
 impl ProxyPoolTemplate {
-    /// Check `template` by filling it as an agent would be.
+    /// Check `template` by filling it as agents would be.
     pub fn parse(template: &str) -> Result<Self, ProxyPoolTemplateError> {
         if !template.contains(SESSION_PLACEHOLDER) {
             return Err(ProxyPoolTemplateError::NoSession);
         }
-        let pool = Self(template.trim().to_owned());
-        pool.fill(&ProxySession("00000000".to_owned()), ProxyCountry::Us)?;
+        if !template.contains(COUNTRY_PLACEHOLDER)
+            && !template.contains(UPPERCASE_COUNTRY_PLACEHOLDER)
+        {
+            return Err(ProxyPoolTemplateError::NoCountry);
+        }
+        let pool = Self(Zeroizing::new(template.trim().to_owned()));
+
+        // Sessions with letters and with only digits, as real ones have, and
+        // two countries must each fill, changing only the credentials: a
+        // placeholder in the host or port would fail or misroute real agents.
+        let letters = ProxySession("abcdef01".to_owned());
+        let digits = ProxySession("98765432".to_owned());
+        let first = pool.fill(&letters, ProxyCountry::Us)?;
+        for other in [
+            pool.fill(&digits, ProxyCountry::Us)?,
+            pool.fill(&letters, ProxyCountry::De)?,
+        ] {
+            let same_address = other.scheme == first.scheme
+                && other.host == first.host
+                && other.port == first.port;
+            let same_credentials =
+                other.username == first.username && other.password == first.password;
+            if !same_address || same_credentials {
+                return Err(ProxyPoolTemplateError::Placement);
+            }
+        }
         Ok(pool)
     }
 
@@ -235,11 +270,12 @@ impl ProxyPoolTemplate {
         country: ProxyCountry,
     ) -> Result<ProxyUpstream, ProxyPoolTemplateError> {
         let code = country.to_string();
-        let filled = self
-            .0
-            .replace(SESSION_PLACEHOLDER, &session.0)
-            .replace(COUNTRY_PLACEHOLDER, &code.to_ascii_lowercase())
-            .replace(UPPERCASE_COUNTRY_PLACEHOLDER, &code);
+        let filled = Zeroizing::new(
+            self.0
+                .replace(SESSION_PLACEHOLDER, &session.0)
+                .replace(COUNTRY_PLACEHOLDER, &code.to_ascii_lowercase())
+                .replace(UPPERCASE_COUNTRY_PLACEHOLDER, &code),
+        );
         let url = url::Url::parse(&filled).map_err(|_| ProxyPoolTemplateError::NotUrl)?;
 
         // socks5h only asks clients to resolve at the proxy, which the
@@ -265,7 +301,7 @@ impl ProxyPoolTemplate {
         // as written.
         let decode = |part: &str| {
             urlencoding::decode(part)
-                .map(|decoded| decoded.into_owned())
+                .map(|decoded| ProxySecret::new(decoded.into_owned()))
                 .map_err(|_| ProxyPoolTemplateError::Shape)
         };
         Ok(ProxyUpstream {
@@ -314,10 +350,48 @@ pub struct ProxyUpstream {
     pub host: String,
     /// The pool's port.
     pub port: u16,
-    /// The username, with the session and country in it.
-    pub username: String,
+    /// The username, with the session or country in it as the template
+    /// puts them.
+    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    pub username: ProxySecret,
     /// The password.
-    pub password: String,
+    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    pub password: ProxySecret,
+}
+
+/// A pool credential: zeroized when dropped, redacted in `Debug`, a plain
+/// string on the wire (it goes to the agent's computer).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ProxySecret(Zeroizing<String>);
+
+impl ProxySecret {
+    /// Hold `value`.
+    pub fn new(value: String) -> Self {
+        Self(Zeroizing::new(value))
+    }
+
+    /// The plaintext, for the computer's forwarder only.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for ProxySecret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ProxySecret(<redacted>)")
+    }
+}
+
+impl Serialize for ProxySecret {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.expose())
+    }
+}
+
+impl<'de> Deserialize<'de> for ProxySecret {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(Self::new)
+    }
 }
 
 impl fmt::Debug for ProxyUpstream {

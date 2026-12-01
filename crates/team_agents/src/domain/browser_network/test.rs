@@ -32,8 +32,10 @@ fn a_template_fills_session_and_lowercase_country_into_the_username() {
             scheme: ProxyScheme::Http,
             host: "gate-a.example".to_owned(),
             port: 33335,
-            username: "customer-c1-zone-res-country-de-session-1a2b3c4d".to_owned(),
-            password: "s3cret".to_owned(),
+            username: ProxySecret::new(
+                "customer-c1-zone-res-country-de-session-1a2b3c4d".to_owned()
+            ),
+            password: ProxySecret::new("s3cret".to_owned()),
         }
     );
 }
@@ -49,7 +51,10 @@ fn a_template_can_take_the_uppercase_country() {
         .fill(&ProxySession("1a2b3c4d".to_owned()), ProxyCountry::Gb)
         .unwrap();
 
-    assert_eq!(upstream.username, "customer-acme-cc-GB-sessid-1a2b3c4d");
+    assert_eq!(
+        upstream.username.expose(),
+        "customer-acme-cc-GB-sessid-1a2b3c4d"
+    );
 }
 
 #[test]
@@ -64,24 +69,26 @@ fn a_template_can_put_the_session_in_the_password_and_socks5h_is_socks5() {
         .unwrap();
 
     assert_eq!(upstream.scheme, ProxyScheme::Socks5);
-    assert_eq!(upstream.username, "acme");
+    assert_eq!(upstream.username.expose(), "acme");
     assert_eq!(
-        upstream.password,
+        upstream.password.expose(),
         "pw_country-us_session-1a2b3c4d_lifetime-24h"
     );
 }
 
 #[test]
 fn percent_encoded_credentials_reach_the_forwarder_decoded() {
-    let pool =
-        ProxyPoolTemplate::parse("https://user-{session}:p%40ss%3Aword@gate.example:8443").unwrap();
+    let pool = ProxyPoolTemplate::parse(
+        "https://user-{session}-{country}:p%40ss%3Aword@gate.example:8443",
+    )
+    .unwrap();
 
     let upstream = pool
         .fill(&ProxySession("1a2b3c4d".to_owned()), ProxyCountry::Us)
         .unwrap();
 
     assert_eq!(upstream.scheme, ProxyScheme::Https);
-    assert_eq!(upstream.password, "p@ss:word");
+    assert_eq!(upstream.password.expose(), "p@ss:word");
 }
 
 #[test]
@@ -91,34 +98,47 @@ fn a_template_without_a_session_or_in_the_wrong_shape_is_refused() {
         Err(ProxyPoolTemplateError::NoSession)
     );
     assert_eq!(
-        ProxyPoolTemplate::parse("ftp://user-{session}:pw@gate.example:8000"),
+        ProxyPoolTemplate::parse("http://user-{session}:pw@gate.example:8000"),
+        Err(ProxyPoolTemplateError::NoCountry)
+    );
+    assert_eq!(
+        ProxyPoolTemplate::parse("http://user-{country}:pw@{session}.gate.example:8000"),
+        Err(ProxyPoolTemplateError::Placement)
+    );
+    assert_eq!(
+        ProxyPoolTemplate::parse("http://user-{country}:pw@gate.example:{session}"),
+        Err(ProxyPoolTemplateError::NotUrl)
+    );
+    assert_eq!(
+        ProxyPoolTemplate::parse("ftp://user-{session}-{country}:pw@gate.example:8000"),
         Err(ProxyPoolTemplateError::Scheme)
     );
     assert_eq!(
-        ProxyPoolTemplate::parse("socks5://user-{session}:pw@gate.example"),
+        ProxyPoolTemplate::parse("socks5://user-{session}-{country}:pw@gate.example"),
         Err(ProxyPoolTemplateError::Shape)
     );
     assert_eq!(
-        ProxyPoolTemplate::parse("http://user-{session}@gate.example:8000"),
+        ProxyPoolTemplate::parse("http://user-{session}-{country}@gate.example:8000"),
         Err(ProxyPoolTemplateError::Shape)
     );
     assert_eq!(
-        ProxyPoolTemplate::parse("http://user-{session}:pw@gate.example:8000/path"),
+        ProxyPoolTemplate::parse("http://user-{session}-{country}:pw@gate.example:8000/path"),
         Err(ProxyPoolTemplateError::Shape)
     );
     assert_eq!(
-        ProxyPoolTemplate::parse("gate.example:8000/{session}"),
+        ProxyPoolTemplate::parse("gate.example:8000/{session}-{country}"),
         Err(ProxyPoolTemplateError::Scheme)
     );
     assert_eq!(
-        ProxyPoolTemplate::parse("http://user-{session}:pw@:8000"),
+        ProxyPoolTemplate::parse("http://user-{session}-{country}:pw@:8000"),
         Err(ProxyPoolTemplateError::NotUrl)
     );
 }
 
 #[test]
 fn debug_never_shows_the_pool_or_its_credentials() {
-    let pool = ProxyPoolTemplate::parse("http://user-{session}:s3cret@gate.example:8000").unwrap();
+    let pool = ProxyPoolTemplate::parse("http://user-{session}-{country}:s3cret@gate.example:8000")
+        .unwrap();
     let upstream = pool
         .fill(&ProxySession("1a2b3c4d".to_owned()), ProxyCountry::Us)
         .unwrap();
@@ -132,7 +152,8 @@ fn debug_never_shows_the_pool_or_its_credentials() {
 #[test]
 fn residential_bypasses_every_macro_host_the_computer_was_given_once_each() {
     let ada = MacroUserIdStr::parse_from_str("macro|ada@agents.macro.invalid").unwrap();
-    let pool = ProxyPoolTemplate::parse("http://user-{session}:pw@gate.example:8000").unwrap();
+    let pool =
+        ProxyPoolTemplate::parse("http://user-{session}-{country}:pw@gate.example:8000").unwrap();
     let addresses = vec![
         ("MACRO_GATEWAY", "https://api.macro.com".to_owned()),
         (
@@ -171,8 +192,8 @@ fn residential_bypasses_every_macro_host_the_computer_was_given_once_each() {
     assert_eq!(time_zone, "Asia/Tokyo");
     assert_eq!(locale, "ja-JP");
     assert_eq!(
-        upstream.username,
-        format!("user-{}", ProxySession::of(&ada).as_str())
+        upstream.username.expose(),
+        format!("user-{}-jp", ProxySession::of(&ada).as_str())
     );
     assert_eq!(
         bypass,

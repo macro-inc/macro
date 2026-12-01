@@ -1159,8 +1159,9 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Change how the agent's browser reaches the web: directly, or through the
-     * residential pool in a country. Its computer applies it the next time it
-     * starts the browser. Requires a team admin or owner; residential is a 409
+     * residential pool in a country. Its computer reads it again when its
+     * agent environment changes, it boots, or its browser is restarted on
+     * purpose. Requires a team admin or owner; residential is a 409
      * where no pool is configured.
      */
     public setTeamAgentBrowserNetwork<ThrowOnError extends boolean = false>(options: Options<SetTeamAgentBrowserNetworkData, ThrowOnError>): RequestResult<SetTeamAgentBrowserNetworkResponses, SetTeamAgentBrowserNetworkErrors, ThrowOnError> {

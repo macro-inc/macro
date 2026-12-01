@@ -10,7 +10,7 @@ use rootcause::Report;
 use super::*;
 use crate::domain::browser_network::{
     AgentBrowserNetwork, BrowserNetwork, BrowserNetworkSetting, ProxyCountry, ProxyPoolTemplate,
-    ProxyScheme, ProxySession,
+    ProxyScheme, ProxySecret, ProxySession,
 };
 use crate::domain::models::{
     AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerSize, ComputerState,
@@ -1361,8 +1361,11 @@ async fn an_admin_sets_residential_and_the_agents_computer_gets_its_own_sticky_p
                 scheme: ProxyScheme::Http,
                 host: "pool.example".to_owned(),
                 port: 8000,
-                username: format!("customer-acme-country-de-session-{}", session.as_str()),
-                password: "s3cret".to_owned(),
+                username: ProxySecret::new(format!(
+                    "customer-acme-country-de-session-{}",
+                    session.as_str()
+                )),
+                password: ProxySecret::new("s3cret".to_owned()),
             },
             bypass: vec!["gateway.example.com".to_owned()],
         }
