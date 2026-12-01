@@ -357,7 +357,8 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     category: 'Undo',
     source: 'features/next-soup/actions/marked-done-notice.ts',
     trigger: 'A list item is marked as done.',
-    behavior: '3 seconds · one notice: each done replaces it in place',
+    behavior:
+      '3 seconds · one notice, each done replaces it · hidden on mobile',
     create: (dismiss) => ({
       toastType: ToastType.SUCCESS,
       message: t('entityActions.toastMarkedDone'),

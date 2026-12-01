@@ -35,21 +35,25 @@ const openNotices = () =>
     (notice) => !notice.hasAttribute('data-closed')
   );
 
-it.each([false, true])(
-  'announces a run of dones in one notice whose Undo is the latest (phone=%s)',
-  (phone) => {
-    mobile.value = phone;
-    render(() => <ToastRegion />);
-    const undos = [vi.fn(async () => {}), vi.fn(async () => {})];
-    const [takeBackFirst] = undos.map((undo) =>
-      INBOX_ANNOUNCEMENTS.announceDone(1, undo)
-    );
+it('announces a run of dones in one notice whose Undo is the latest', () => {
+  render(() => <ToastRegion />);
+  const undos = [vi.fn(async () => {}), vi.fn(async () => {})];
+  const [takeBackFirst] = undos.map((undo) =>
+    INBOX_ANNOUNCEMENTS.announceDone(1, undo)
+  );
 
-    expect(openNotices()).toHaveLength(1);
-    takeBackFirst();
-    expect(openNotices()).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(undos[1]).toHaveBeenCalledOnce();
-    expect(undos[0]).not.toHaveBeenCalled();
-  }
-);
+  expect(openNotices()).toHaveLength(1);
+  takeBackFirst();
+  expect(openNotices()).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(undos[1]).toHaveBeenCalledOnce();
+  expect(undos[0]).not.toHaveBeenCalled();
+});
+
+it('announces nothing on phones', () => {
+  mobile.value = true;
+  render(() => <ToastRegion />);
+  INBOX_ANNOUNCEMENTS.announceDone(1, async () => {})();
+
+  expect(openNotices()).toHaveLength(0);
+});

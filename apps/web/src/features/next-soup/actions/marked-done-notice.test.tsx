@@ -119,13 +119,12 @@ it('shows a done that only partly applied as a notice of its own', () => {
   expect(openNotices()).toHaveLength(1);
 });
 
-it('shows on phones as one notice with Undo', () => {
+it('shows nothing on phones', () => {
   mobile.value = true;
   render(() => <ToastRegion />);
-  const dones = markDoneInARow(3);
+  const [done] = markDoneInARow(3);
+  createMarkedDoneNotice(vi.fn()).alert('Marked 1 of 2 items as done');
 
-  expect(openNotices()).toHaveLength(1);
-  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  expect(dones[2].undo).toHaveBeenCalledOnce();
+  expect(openNotices()).toHaveLength(0);
+  done.notice.dismiss();
 });

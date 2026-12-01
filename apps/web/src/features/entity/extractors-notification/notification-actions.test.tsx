@@ -107,8 +107,9 @@ describe('useNotificationStackActions', () => {
       'Marked as done',
       expect.objectContaining({ duration: 3_000 })
     );
-    expect(mocks.toast.success.mock.calls[0]).not.toHaveProperty(
-      '1.hideOnMobile'
+    expect(mocks.toast.success.mock.calls[0]).toHaveProperty(
+      '1.hideOnMobile',
+      true
     );
     expect(mocks.done).toHaveBeenCalledWith(['n1', 'n2']);
 

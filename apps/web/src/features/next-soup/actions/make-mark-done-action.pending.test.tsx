@@ -890,7 +890,7 @@ describe('pending delegated Done', () => {
 });
 
 describe('the Marked as done notice', () => {
-  it('keeps one notice through a run of dones, shown on phones too', async () => {
+  it('keeps one notice through a run of dones, hidden on phones', async () => {
     mocks.toast.success.mockReturnValueOnce(11).mockReturnValueOnce(12);
     const { action } = mount();
     await action.execute([email('first')]);
@@ -905,7 +905,7 @@ describe('the Marked as done notice', () => {
       string,
       object,
     ][]) {
-      expect(options).not.toHaveProperty('hideOnMobile');
+      expect(options).toHaveProperty('hideOnMobile', true);
     }
   });
 

@@ -10,6 +10,7 @@ const NOTICE = {
   actionLayout: 'inline',
   duration: 3_000,
   stack: true,
+  hideOnMobile: true,
 } as const;
 
 export type MarkedDoneNotice = {
