@@ -1,4 +1,4 @@
-use crate::api::search::simple::{SearchError, simple_channel};
+use crate::api::search::simple::{SearchError, filter::user_mentions, simple_channel};
 use crate::api::search::terms::{
     drop_wordless_terms, record_term_counts, split_search_terms, trimmed_query,
 };
@@ -230,6 +230,7 @@ pub fn construct_channel_message_items(
                 message_id: goto.channel_message_id,
                 thread_id: goto.thread_id,
                 sender_id: goto.sender_id,
+                mentioned_user_ids: goto.mentioned_user_ids,
                 created_at: goto.created_at,
                 updated_at: goto.updated_at,
                 deleted_at,
@@ -397,17 +398,18 @@ struct ChannelSearchTerms {
 /// Reads a channel search's terms. An exact match treats the query as a
 /// single phrase (as if double-quoted) so multi-word input matches the literal
 /// phrase; other match types split on whitespace and AND the resulting terms.
-/// A search for one sender's messages needs no word: with none, it lists them.
+/// A search whose filters choose messages by sender, mention, thread or date
+/// needs no word: with none, it lists the messages they admit.
 fn channel_search_terms(
     query: Option<String>,
     terms: Option<Vec<String>>,
     match_type: MatchType,
-    names_senders: bool,
+    narrows_messages: bool,
 ) -> Result<ChannelSearchTerms, SearchError> {
     let raw_terms = match (query, terms) {
         (Some(q), _) if !q.trim().is_empty() => vec![q.trim().to_string()],
         (_, Some(t)) if !t.is_empty() => t,
-        _ if names_senders => Vec::new(),
+        _ if narrows_messages => Vec::new(),
         _ => return Err(SearchError::NoQueryOrTermsProvided),
     };
     let terms = if match_type == MatchType::Exact {
@@ -418,7 +420,7 @@ fn channel_search_terms(
     let split_count = terms.len();
     let terms = drop_wordless_terms(terms, match_type);
     let dropped = split_count - terms.len();
-    if (terms.is_empty() && !names_senders) || terms.iter().any(|term| term.trim().is_empty()) {
+    if (terms.is_empty() && !narrows_messages) || terms.iter().any(|term| term.trim().is_empty()) {
         return Err(SearchError::NoQueryOrTermsProvided);
     }
     Ok(ChannelSearchTerms { terms, dropped })
@@ -478,7 +480,7 @@ pub async fn handler(
         req.query,
         req.terms,
         req.match_type,
-        !filters.sender_ids.is_empty(),
+        filters.narrows_messages(),
     )?;
     record_term_counts(&tracing::Span::current(), terms.len(), dropped);
 
@@ -528,8 +530,10 @@ pub async fn handler(
         terms,
         channel_ids: channel_ids.into_iter().map(|id| id.to_string()).collect(),
         thread_ids: filters.thread_ids,
-        mentions: filters.mentions,
+        mentions: user_mentions(&filters.mentions),
         sender_ids: filters.sender_ids,
+        created_after_millis: filters.created_after.map(|at| at.timestamp_millis()),
+        created_before_millis: filters.created_before.map(|at| at.timestamp_millis()),
         sort_mode,
     };
 

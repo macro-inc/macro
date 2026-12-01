@@ -68,6 +68,7 @@ fn message(channel: Uuid, id: Uuid, deleted: bool) -> UnifiedSearchResponseItem 
         message_id: id,
         thread_id: None,
         sender_id: String::new(),
+        mentioned_user_ids: vec![],
         created_at: Utc::now(),
         updated_at: Utc::now(),
         deleted_at: deleted.then(Utc::now),

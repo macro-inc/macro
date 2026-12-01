@@ -410,6 +410,38 @@ fn expanding_a_typed_search_condition_into_a_list_filter_is_an_error() {
 }
 
 #[test]
+fn expanding_a_channel_message_date_range_into_a_list_filter_is_an_error() {
+    for (name, channel_filters) in [
+        (
+            "created_after",
+            crate::ChannelFilters {
+                created_after: Some(chrono::DateTime::UNIX_EPOCH),
+                ..Default::default()
+            },
+        ),
+        (
+            "created_before",
+            crate::ChannelFilters {
+                created_before: Some(chrono::DateTime::UNIX_EPOCH),
+                ..Default::default()
+            },
+        ),
+    ] {
+        assert!(!channel_filters.is_empty());
+        assert!(channel_filters.narrows_messages());
+        let f = EntityFilters {
+            channel_filters,
+            ..Default::default()
+        };
+
+        assert!(matches!(
+            EntityFilterAst::new_from_filters(f),
+            Err(ExpandErr::SearchOnlyChannelFilter(filter)) if filter == name
+        ));
+    }
+}
+
+#[test]
 fn email_filters_with_a_view_or_attachments_are_not_empty() {
     assert!(
         !crate::EmailFilters {

@@ -1,6 +1,7 @@
 //! This module is responsible for defining a trait to convert item_filters into a UnifiedSearchArgsVariant
 //! This is used in simple_unified.rs
 
+use channels::domain::models::ChannelType;
 use comms_db_client::model::SimpleMention;
 use item_filters::{EmailTextMatch, EmailTextPart};
 use models_search::calendar_event::CalendarEventSearchScope;
@@ -70,6 +71,21 @@ impl FilterVariantToSearchArgs for item_filters::DocumentFilters {
     }
 }
 
+/// The channel index's `mentions` values for users mentioned, by Macro user
+/// id: each indexed as `user:<id>`.
+pub(in crate::api::search) fn user_mentions(user_ids: &[String]) -> Vec<String> {
+    user_ids
+        .iter()
+        .map(|user_id| {
+            SimpleMention {
+                entity_type: "user".to_string(),
+                entity_id: user_id.clone(),
+            }
+            .to_string()
+        })
+        .collect()
+}
+
 impl FilterVariantToSearchArgs for item_filters::ChannelFilters {
     type Output = UnifiedChannelMessageSearchArgs;
 
@@ -83,6 +99,16 @@ impl FilterVariantToSearchArgs for item_filters::ChannelFilters {
         if !should_include {
             Ok(UnifiedChannelMessageSearchArgs::default())
         } else {
+            let channel_types = self
+                .channel_types
+                .iter()
+                .map(|label| {
+                    label
+                        .parse::<ChannelType>()
+                        .map(|channel_type| channel_type.to_string())
+                        .map_err(|_| SearchError::InvalidChannelType(label.clone()))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             let filter_channel_response =
                 filter_channels(ctx, user_id, user_organization_id, self).await?;
 
@@ -93,18 +119,11 @@ impl FilterVariantToSearchArgs for item_filters::ChannelFilters {
                     .map(|c| c.to_string())
                     .collect(),
                 thread_ids: self.thread_ids.clone(),
-                mentions: self
-                    .mentions
-                    .iter()
-                    .map(|m| {
-                        SimpleMention {
-                            entity_type: "user".to_string(),
-                            entity_id: m.clone(),
-                        }
-                        .to_string()
-                    })
-                    .collect(),
+                mentions: user_mentions(&self.mentions),
                 sender_ids: self.sender_ids.clone(),
+                channel_types,
+                created_after_millis: self.created_after.map(|at| at.timestamp_millis()),
+                created_before_millis: self.created_before.map(|at| at.timestamp_millis()),
                 ..Default::default()
             })
         }

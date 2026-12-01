@@ -251,20 +251,114 @@ fn a_channel_search_of_a_sender_alone_lists_their_messages_in_its_channels() -> 
 }
 
 #[test]
-fn senders_alone_are_refused_unless_the_search_lists_them() {
-    let sender = || {
+fn a_search_with_no_words_lists_messages_only_by_a_message_filter() {
+    let unnarrowed = || {
         ChannelMessageQueryBuilder::new(vec![])
             .match_type("partial")
-            .user_id("user123")
-            .sender_ids(vec!["sender1".to_string()])
+            .ids_only(true)
+            .ids(vec!["channel1".to_string()])
     };
-    // Unified search builds the channel clause without the opt-in.
-    assert!(sender().build_bool_query().is_err());
-    assert!(sender().lists_senders_alone().build_bool_query().is_ok());
-    let nobody = ChannelMessageQueryBuilder::new(vec![])
+    // Channel ids and types choose channels, not messages: no word, no list.
+    assert!(unnarrowed().build_bool_query().is_err());
+    assert!(
+        unnarrowed()
+            .channel_types(vec!["public".to_string()])
+            .build_bool_query()
+            .is_err()
+    );
+    for narrowed in [
+        unnarrowed().sender_ids(vec!["sender1".to_string()]),
+        unnarrowed().mentions(vec!["user:macro|ada@example.com".to_string()]),
+        unnarrowed().thread_ids(vec!["thread1".to_string()]),
+        unnarrowed().created_between(Some(1), None),
+        unnarrowed().created_between(None, Some(1)),
+    ] {
+        assert!(narrowed.build_bool_query().is_ok());
+    }
+}
+
+#[test]
+fn a_mention_and_date_search_with_no_words_filters_within_the_readable_channels()
+-> anyhow::Result<()> {
+    let builder = ChannelMessageQueryBuilder::new(vec![])
         .match_type("partial")
-        .lists_senders_alone();
-    assert!(nobody.build_bool_query().is_err());
+        .user_id("user123")
+        .ids_only(true)
+        .ids(vec!["channel1".to_string()])
+        .mentions(vec!["user:macro|ada@example.com".to_string()])
+        .channel_types(vec!["direct_message".to_string()])
+        .created_between(Some(1_700_000_000_000), Some(1_700_086_400_000));
+
+    let result = builder.build_bool_query()?;
+
+    assert_eq!(
+        result.build().to_json(),
+        serde_json::json!({
+            "bool": {
+                "filter": [
+                    {"terms": {"entity_id": ["channel1"]}},
+                    {"term": {"_index": "channels"}},
+                    {"terms": {"mentions": ["user:macro|ada@example.com"]}},
+                    {"terms": {"channel_type": ["direct_message"]}},
+                    {"script": {"script": {
+                        "source": "doc['created_at_millis'].size() > 0 && doc['created_at_millis'].value.toInstant().toEpochMilli() >= params.after && doc['created_at_millis'].value.toInstant().toEpochMilli() < params.before",
+                        "lang": "painless",
+                        "params": {"after": 1_700_000_000_000_i64, "before": 1_700_086_400_000_i64}
+                    }}}
+                ]
+            }
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn filters_narrow_a_word_search_and_never_replace_the_channel_allowlist() -> anyhow::Result<()> {
+    // The caller's filters are ANDed beside the access filter: whatever they
+    // name, a message outside the channels the caller reads never matches.
+    let builder = ChannelMessageQueryBuilder::new(vec!["launch".to_string()])
+        .match_type("exact")
+        .user_id("user123")
+        .ids_only(true)
+        .ids(vec!["channel1".to_string()])
+        .sender_ids(vec!["macro|ada@example.com".to_string()])
+        .created_between(Some(5), None);
+
+    let json = builder.build_bool_query()?.build().to_json();
+
+    let filters = json["bool"]["filter"].as_array().expect("filters");
+    assert_eq!(
+        filters[0],
+        serde_json::json!({"terms": {"entity_id": ["channel1"]}})
+    );
+    assert_eq!(
+        filters[1],
+        serde_json::json!({"term": {"_index": "channels"}})
+    );
+    assert!(json["bool"]["should"].is_null());
+    assert_eq!(json["bool"]["must"].as_array().map(Vec::len), Some(1));
+    Ok(())
+}
+
+#[test]
+fn a_hit_names_the_users_it_mentions_once_each() {
+    let mut source = channel_index(Some(1_700_000_000_000));
+    source.mentions = vec![
+        "user:macro|ada@example.com".to_string(),
+        "document:0199".to_string(),
+        "user:macro|bo@example.com".to_string(),
+        "user:macro|ada@example.com".to_string(),
+    ];
+
+    let hit = channel_hit_to_search_hit(hit_for(source));
+
+    let Some(SearchGotoContent::Channels(goto)) = hit.goto else {
+        panic!("a message hit carries its goto");
+    };
+    assert_eq!(
+        goto.mentioned_user_ids,
+        vec!["macro|ada@example.com", "macro|bo@example.com"]
+    );
 }
 
 #[test]
@@ -287,15 +381,7 @@ fn a_sender_left_out_drops_their_messages_and_alone_lists_everyone_elses() -> an
         "the word still has to match"
     );
 
-    assert!(
-        builder(vec![]).build_bool_query().is_err(),
-        "with no word, only a search that lists senders alone"
-    );
-    let alone = builder(vec![])
-        .lists_senders_alone()
-        .build_bool_query()?
-        .build()
-        .to_json();
+    let alone = builder(vec![]).build_bool_query()?.build().to_json();
     assert!(alone["bool"]["must"].is_null(), "no word to match: {alone}");
     assert_eq!(alone["bool"]["must_not"], left_out);
     Ok(())

@@ -87,8 +87,14 @@ pub fn entity_filters_from_include(
 // TODO: query, match_type are common to all requests. consolidate.
 #[derive(Debug, Serialize, Deserialize, ToSchema, Clone, JsonSchema)]
 pub struct UnifiedSearchRequest {
-    /// The search query string. Must not be empty; one character is enough.
-    /// It reads operators that choose what to search, each narrowing the
+    /// The search query string; one character is enough. It may be empty
+    /// only when the filters alone can list what the search reaches: channel
+    /// messages narrowed by `channel_filters` sender, mention, thread or date
+    /// filters or by a `from:` sender, calls by a `from:` sender, calendar
+    /// events by a `from:` or `author:` organizer, and email narrowed by an
+    /// email filter or operator; any other
+    /// empty query is refused with a 400. Results come newest first by last
+    /// update, never by relevance. It reads operators that choose what to search, each narrowing the
     /// search to the kinds it applies to: `type:` `doc`, `task`, `email`,
     /// `channel`, `call`, `folder`, `agent` or `calendar` (their plurals,
     /// `documents` and `mail` too), or a file type narrowing to documents of
@@ -124,11 +130,12 @@ pub struct UnifiedSearchRequest {
     /// messages, call segments (a call still matches by what others said),
     /// mail, documents and tasks they created, tasks assigned to them, and
     /// events they organized; repeated or joined by `OR`, each person is left
-    /// out. A minus before any other operator leaves out a word. With no word
-    /// beside them, operators or minus words search email, and a `from:`,
-    /// with or without a minus, also lists the channel messages and call
-    /// segments it keeps, newest first; any other search with no word is
-    /// refused with a 400.
+    /// out. A minus before any other operator leaves out a word. Operators or
+    /// minus words with no word beside them run under the rule an empty
+    /// query does (`type:channel from:me` lists the caller's messages), and
+    /// a `from:`, with or without a minus, also lists the call segments and
+    /// calendar events it keeps, newest first; any other is refused with a
+    /// 400.
     /// When the search reaches email it also reads Gmail's operators:
     /// `subject:`, `from:`, `to:`, `cc:`, `bcc:`, `in:` a Mail view (`inbox`,
     /// `signal`, `noise`, `archived`, `sent`, `drafts`, `calendar`, `shared`,

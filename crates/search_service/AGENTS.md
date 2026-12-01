@@ -278,7 +278,7 @@ per-entity-type search plus a unified search across them — mounted into
   (`SearchOperators::names_sender`) also keeps channels and calls, and an
   organizer (`names_organizer`) calendar events, which list
   what they sent, said or organized with a filter-only query: the channel
-  builder's `lists_senders_alone`, the calendar builder's
+  builder's `narrows_messages`, the calendar builder's
   `lists_organizers_alone` and the call builder's speaker-only `has_child`
   (their segments as inner hits, at most `INNER_HITS_PER_RESULT`), within
   the caller's own channels and calls (`ids_only`) and calendars, newest first, their text
@@ -311,7 +311,7 @@ per-entity-type search plus a unified search across them — mounted into
   group) and the Postgres chat name search, one `?|` probe per group.
   Refused with a 400, and not logged as errors: two `from:` beside a
   `type:` that names calls (`SpeakersDontCombine`; untyped, calls drop out), operators or minus words leaving no word unless
-  only email is searched (`OperatorsNeedAWord`), more than
+  they can list what they reach (`OperatorsNeedAWord`, `lists_without_words`), more than
   `MAX_CHANNEL_NAMES` channel names, more than `MAX_PERSON_NAMES` (5)
   distinct people's names (`TooManyPersonNames`: each reads the caller's
   whole directory, about 0.3 s on the largest dev directory, and they run
@@ -378,12 +378,24 @@ per-entity-type search plus a unified search across them — mounted into
   moves its source's cursor past that result for good.
   `simple_unified/test/paging.rs` pages through simulated sources that sort as
   their searches do.
-- Find in a channel reads `from:` in the web app and sends its people as
-  `/search/channel`'s `sender_ids`. With `sender_ids` the endpoint needs no
-  query (`channel_search_terms`), and its builder opts in with
-  `ChannelMessageQueryBuilder::lists_senders_alone` to a filter-only query
-  over the requested channel ids (`ids_only`). Unified search opts in too,
-  over the caller's channels, so a sender alone lists their messages there.
+- A search with no word runs only on filters that can list what it reaches
+  (`search_operators::lists_without_words`): channel messages narrowed by
+  sender, mention, thread or send date (`ChannelFilters::narrows_messages`)
+  or by a typed `from:` or `-from:` sender, calls by a typed `from:`
+  sender, calendar events by a typed organizer (`from:` or
+  `author:`), and email narrowed by an email filter or operator. Anything else is
+  refused: an empty query with `EmptyQuery`, operators or minus words alone
+  with `OperatorsNeedAWord`. `/search/channel` reads the same filters
+  (`channel_search_terms`), so find in a channel lists `from:` alone. The
+  channel builder then matches every message its filters admit within the
+  caller's channel ids (`ids_only`), and channel names are not searched,
+  since a name says nothing of a message's sender, mentions or date.
+- Channel message send dates (`created_after`, `created_before`) are a script
+  over `created_at_millis` doc values (`utils::millis_between_query`), as the
+  email sent range is. They are search only: Soup expansion refuses them.
+- Unified results come newest first by `updated_at`, merged across OpenSearch
+  and the Postgres name searches, which have no score: there is no relevance
+  order to offer.
 - The typed conditions that are not thread states run in OpenSearch: text
   matches, labels and tags (`labels` terms or the nested tag filter, each name
   resolved for the caller in Postgres; a required name naming nothing matches

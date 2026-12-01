@@ -92,7 +92,8 @@ projects.
   highlighter has a populated field to highlight, on OpenSearch 3.5 and
   whether the field is indexed or doc values only. A range inside a `nested`
   query (document date properties) is safe. Email sent bounds are therefore a
-  script over the doc values (`emails::sent_between_query`).
+  script over the doc values (`utils::millis_between_query`), as are channel
+  message send dates.
 
 - Map a failed `.send()` with `OpensearchClientError::request_failed` and a
   failed body read with `deserialization_failed`. Both take an

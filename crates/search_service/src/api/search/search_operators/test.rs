@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::{
     Kinds, LeftOut, MAX_CHANNEL_NAMES, MAX_PERSON_NAMES, MailFrom, Name, SearchOperators,
     TagFilter, TypedConditions, apply_names, apply_search_operators, leave_out_names,
-    own_organizer_calendars, reaches_beyond_email, read_search_operators,
+    lists_without_words, own_organizer_calendars, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
 use crate::api::search::terms::split_search_terms;
@@ -840,13 +840,27 @@ fn a_channel_name_that_reaches_nothing_leaves_the_label_to_search() {
 fn operators_alone_search_email_alone() {
     let (filters, read, _) = apply("inbox:ana@example.com");
     assert!(read.terms.is_empty());
-    assert!(!reaches_beyond_email(&filters, false, false, false));
+    assert!(lists_without_words(&filters, false, true, false, false));
 
     let (filters, read, _) = apply("type:task status:in_progress");
     assert!(read.terms.is_empty());
     assert!(
-        reaches_beyond_email(&filters, false, false, false),
+        !lists_without_words(&filters, false, true, false, false),
         "tasks match words"
+    );
+
+    let (filters, read, _) = apply("type:channel from:me");
+    assert!(read.terms.is_empty());
+    assert!(
+        lists_without_words(&filters, false, true, read.names_sender(), false),
+        "a sender narrows channel messages"
+    );
+
+    let (filters, read, _) = apply("type:channel");
+    assert!(read.terms.is_empty());
+    assert!(
+        !lists_without_words(&filters, false, true, read.names_sender(), false),
+        "nothing narrows the messages"
     );
 }
 
@@ -1764,15 +1778,15 @@ fn from_stays_a_word_where_the_request_reaches_no_event_channel_or_call() {
 fn an_organizer_alone_lists_their_events_with_no_word() {
     let (filters, read, _) = apply("type:calendar from:me");
     assert!(read.terms.is_empty());
-    assert!(reaches_beyond_email(&filters, false, false, false));
+    assert!(!lists_without_words(&filters, false, true, false, false));
     assert!(
-        !reaches_beyond_email(&filters, false, false, true),
+        lists_without_words(&filters, false, true, false, true),
         "events list their organizer's"
     );
 
     let (filters, _, _) = apply("type:task OR type:calendar author:me");
     assert!(
-        reaches_beyond_email(&filters, false, false, true),
+        !lists_without_words(&filters, false, true, false, true),
         "tasks still need a word"
     );
 }

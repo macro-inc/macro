@@ -567,10 +567,12 @@ pub struct CalendarEventFilters {
     /// Event statuses such as `confirmed`, `tentative`, or `cancelled`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub statuses: Vec<String>,
-    /// Include master events starting before this instant.
+    /// Include master events starting before this instant. Listing only:
+    /// search ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_before: Option<chrono::DateTime<chrono::Utc>>,
-    /// Include master events ending after this instant.
+    /// Include master events ending after this instant. Listing only: search
+    /// ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends_after: Option<chrono::DateTime<chrono::Utc>>,
     /// Attendee email addresses.
@@ -721,10 +723,14 @@ impl IsEmpty for ForeignEntityFilters {
 #[derive(Debug, Serialize, Deserialize, Default, PartialEq, Clone)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema, schemars::JsonSchema))]
 pub struct ChannelFilters {
-    /// Channel thread IDs to search within. Examples: ['thread123']. Empty to search all threads.
+    /// Thread ids to search within: the id of each thread's root message,
+    /// which matches the root and every reply. Examples:
+    /// ['0199...']. Empty to search all threads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub thread_ids: Vec<String>,
-    /// Channel user mentions to search for. Examples: ['@username']. Empty if not filtering by mentions.
+    /// Only messages that @-mention one of these users, by Macro user id.
+    /// Examples: ['macro|user@example.com']. Empty if not filtering by
+    /// mentions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mentions: Vec<String>,
     /// Channel organization ID to search within. Empty to ignore organization filtering.
@@ -736,11 +742,14 @@ pub struct ChannelFilters {
     /// Channel IDs to search within. Examples: ['general']. Empty to search all accessible channels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub channel_ids: Vec<String>,
-    /// Sender IDs to search within. Examples: ['user1']. Empty to search all accessible senders.
+    /// Only messages sent by one of these users, by Macro user id. Examples:
+    /// ['macro|user@example.com']. Empty to search every sender.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sender_ids: Vec<String>,
 
-    /// Channel types to filter by. Examples: ['public'], ['direct_message', 'private']. Empty to search all channel types.
+    /// Channel types to filter by, for channel names and messages alike.
+    /// Examples: ['public'], ['direct_message', 'private']. Empty to search all
+    /// channel types.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub channel_types: Vec<String>,
 
@@ -761,6 +770,38 @@ pub struct ChannelFilters {
     /// Filter by channel notification state.
     #[serde(default, skip_serializing_if = "NotificationFilters::is_empty")]
     pub notification_filters: NotificationFilters,
+
+    /// Only messages sent at or after this instant. Search only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_after: Option<chrono::DateTime<chrono::Utc>>,
+
+    /// Only messages sent before this instant. Search only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_before: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl ChannelFilters {
+    /// The name of the first filter set here that only search applies, if any.
+    pub fn search_only_filter(&self) -> Option<&'static str> {
+        [
+            ("created_after", self.created_after.is_some()),
+            ("created_before", self.created_before.is_some()),
+        ]
+        .into_iter()
+        .find_map(|(name, set)| set.then_some(name))
+    }
+
+    /// Whether a filter here chooses messages by something besides their
+    /// words and channel: their sender, a mention, their thread or when they
+    /// were sent. Such a search can list messages with no word to match, and
+    /// a channel's name says nothing about any of them.
+    pub fn narrows_messages(&self) -> bool {
+        !self.sender_ids.is_empty()
+            || !self.mentions.is_empty()
+            || !self.thread_ids.is_empty()
+            || self.created_after.is_some()
+            || self.created_before.is_some()
+    }
 }
 
 impl IsEmpty for ChannelFilters {
@@ -776,6 +817,8 @@ impl IsEmpty for ChannelFilters {
             importance,
             is_participant,
             notification_filters,
+            created_after,
+            created_before,
         } = self;
         thread_ids.is_empty()
             && mentions.is_empty()
@@ -787,6 +830,8 @@ impl IsEmpty for ChannelFilters {
             && importance.is_none()
             && is_participant.is_none()
             && notification_filters.is_empty()
+            && created_after.is_none()
+            && created_before.is_none()
     }
 }
 

@@ -37,15 +37,18 @@ pub enum SearchError {
     /// Invalid page size
     #[error("page_size must be between 0 and 100")]
     InvalidPageSize,
-    /// The query holds no search term
-    #[error("query must not be empty")]
+    /// The query holds no search term, and its filters cannot list what it
+    /// reaches alone
+    #[error(
+        "query must not be empty; only a search of channel messages narrowed by sender, mention, thread or date, or of email narrowed by an email filter, runs with no word"
+    )]
     EmptyQuery,
     /// Query expands into too many search terms
     #[error("query has too many terms (max 50)")]
     TooManyTerms,
     /// The query's operators leave no word, and a kind it searches needs one
     #[error(
-        "type a word to search for beside the operators; only a search of email, or of a sender's messages and calls, runs on operators alone"
+        "type a word to search for beside the operators; only a search of email, of a sender's messages and calls, or of channel messages narrowed by sender, mention, thread or date, runs on operators alone"
     )]
     OperatorsNeedAWord,
     /// Too many `in:#` channel names in one query

@@ -22,6 +22,7 @@ fn channel_message_item(channel_id: Uuid, message_id: Uuid, ts: i64) -> UnifiedS
         message_id,
         thread_id: None,
         sender_id: "sender1".to_string(),
+        mentioned_user_ids: vec![],
         created_at: DateTime::from_timestamp(ts, 0).unwrap(),
         updated_at: DateTime::from_timestamp(ts, 0).unwrap(),
         deleted_at: None,

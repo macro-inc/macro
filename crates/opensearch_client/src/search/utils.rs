@@ -1,9 +1,37 @@
 use chrono::{DateTime, Utc};
-use opensearch_query_builder::{BoolQueryBuilder, QueryType, WildcardQuery};
+use opensearch_query_builder::{BoolQueryBuilder, QueryType, Script, ScriptQuery, WildcardQuery};
 
 /// Convert an epoch-millisecond timestamp to a `DateTime<Utc>`.
 pub(crate) fn millis_to_datetime(millis: Option<i64>) -> Option<DateTime<Utc>> {
     millis.and_then(DateTime::from_timestamp_millis)
+}
+
+/// Items whose epoch-millisecond date `field` is at or after `after_millis`
+/// and before `before_millis`; an item without the field never matches. A
+/// range query on a date field fails the whole request under the plain
+/// highlighter unified search uses (OpenSearch 3.5), indexed or not, so the
+/// bounds are a script over the doc values. `None` when neither bound is set.
+pub(crate) fn millis_between_query<'a>(
+    field: &str,
+    after_millis: Option<i64>,
+    before_millis: Option<i64>,
+) -> Option<QueryType<'a>> {
+    if after_millis.is_none() && before_millis.is_none() {
+        return None;
+    }
+    let value = format!("doc['{field}'].value.toInstant().toEpochMilli()");
+    let mut conditions = vec![format!("doc['{field}'].size() > 0")];
+    let mut params = serde_json::Map::new();
+    if let Some(after) = after_millis {
+        conditions.push(format!("{value} >= params.after"));
+        params.insert("after".to_string(), after.into());
+    }
+    if let Some(before) = before_millis {
+        conditions.push(format!("{value} < params.before"));
+        params.insert("before".to_string(), before.into());
+    }
+    let script = Script::new(conditions.join(" && ")).params(serde_json::Value::Object(params));
+    Some(ScriptQuery::new(script).into())
 }
 
 /// Budget of matching children (chunks, messages, segments) returned for one

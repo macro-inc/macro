@@ -13,7 +13,7 @@ use crate::api::search::email_operators::{
 };
 use crate::api::search::search_operators::{
     SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators,
-    leave_out_names, own_organizer_calendars, reaches_beyond_email,
+    leave_out_names, lists_without_words, own_organizer_calendars,
 };
 use crate::api::search::simple::{simple_channel, simple_chat};
 use crate::api::{
@@ -262,7 +262,7 @@ fn next_content_cursor(
 
 use crate::api::search::terms::{
     drop_wordless_terms, record_term_counts, resolve_document_term_matching, split_search_terms,
-    take_left_out_terms, term_matching_for_cursor, trimmed_query,
+    take_left_out_terms, term_matching_for_cursor,
 };
 
 /// Per-request cap on whitespace-delimited search terms. Each term expands
@@ -355,10 +355,10 @@ struct ReadQuery {
 
 /// Reads the operators that choose kinds and name tasks, tags, inboxes and
 /// channels, then the email operators and the words a minus leaves out from
-/// the terms they leave ([`limited_terms`]). Only email is searched by its
-/// conditions alone, since every other kind's index matches words: a word
-/// left out with no word to search beside it is refused as operators alone
-/// are.
+/// the terms they leave ([`limited_terms`]). A search left with no word runs
+/// only where its conditions alone can list what it reaches
+/// ([`lists_without_words`]): an empty query is refused as empty, and
+/// operators or minus words alone as needing a word.
 fn read_query(
     filters: &mut SearchEntityFilters,
     include_crm: bool,
@@ -400,11 +400,20 @@ fn read_query(
         filters.should_include_call_records = false;
     }
     let reads_conditions = typed.operators > 0 || !excluded_terms.is_empty();
-    if reads_conditions
-        && terms.is_empty()
-        && reaches_beyond_email(filters, include_crm, lists_senders, lists_organizers)
+    if terms.is_empty()
+        && !lists_without_words(
+            filters,
+            include_crm,
+            reads_conditions,
+            lists_senders,
+            lists_organizers,
+        )
     {
-        return Err(SearchError::OperatorsNeedAWord);
+        return Err(if reads_conditions {
+            SearchError::OperatorsNeedAWord
+        } else {
+            SearchError::EmptyQuery
+        });
     }
     let from_me = match (
         conditions.from_me,
@@ -635,6 +644,7 @@ fn unified_search_span(
         search.email_operators = tracing::field::Empty,
         search.typed_operators = tracing::field::Empty,
         search.excluded_terms = tracing::field::Empty,
+        search.filters_only = tracing::field::Empty,
         search.term_matching = tracing::field::Empty,
         search.term_matching_from_cursor = tracing::field::Empty,
         search.email_shared_capped = tracing::field::Empty,
@@ -826,7 +836,9 @@ async fn search_unified_sources(
         return Err(SearchError::InvalidPageSize);
     }
 
-    let query = trimmed_query(&req.query)?.to_string();
+    // A blank query is a search of the filters alone, which `read_query`
+    // admits only where they can list what the search reaches.
+    let query = req.query.trim().to_string();
     let terms: Vec<String> = vec![query];
     let match_type = req.match_type;
     let split_terms = split_search_terms(&terms);
@@ -902,6 +914,7 @@ async fn search_unified_sources(
     );
     tracing::Span::current().record("search.typed_operators", typed.operators);
     tracing::Span::current().record("search.excluded_terms", excluded_terms.len());
+    tracing::Span::current().record("search.filters_only", search_terms.is_empty());
     let requested_sessions = search_filters
         .agent_session_filters
         .ids
@@ -1333,9 +1346,13 @@ async fn search_unified_sources(
             // other participant), so they are matched in Postgres rather than
             // the message-level channels index.
             match search_on {
-                // A channel's name says nothing of who posted in it.
+                // A channel's name says nothing of who posted in it, whom
+                // its messages mention, or when.
                 SearchOn::Name | SearchOn::NameContent
-                    if should_include_channels && !names_senders =>
+                    if should_include_channels
+                        && !names_senders
+                        && !search_terms.is_empty()
+                        && !channel_filters.narrows_messages() =>
                 {
                     simple_channel::search_names(
                         &ctx.db,

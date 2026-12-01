@@ -442,6 +442,9 @@ pub struct SearchGotoChannel {
     pub channel_message_id: uuid::Uuid,
     pub thread_id: Option<uuid::Uuid>,
     pub sender_id: String,
+    /// The users the message @-mentions, by Macro user id.
+    #[serde(default)]
+    pub mentioned_user_ids: Vec<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
