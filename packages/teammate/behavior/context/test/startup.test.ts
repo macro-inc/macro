@@ -28,6 +28,7 @@ describe('startup', () => {
         },
         mcpServers: {},
         sandbox: [],
+        toolSandbox: [],
         browserEndpoint: 'http://127.0.0.1:9223',
       },
     });
@@ -168,8 +169,10 @@ describe('sandbox', () => {
     CREDENTIALS_DIRECTORY: '/run/credentials/macro-agent.service',
   };
 
+  const agents = '/nix/store/a-acp:/nix/store/b-opencode';
+
   test('under systemd credentials, children run in bubblewrap with the credentials hidden', () => {
-    const started = startup(hosted);
+    const started = startup({ ...hosted, MUPPET_TOOL_HIDDEN_PATHS: agents });
     expect(started.kind === 'configured' && started.value.sandbox).toEqual([
       'bwrap',
       '--dev-bind',
@@ -179,6 +182,36 @@ describe('sandbox', () => {
       '/run/credentials/macro-agent.service',
       '--',
     ]);
+  });
+
+  test("the tool host's sandbox also masks every coding agent on the computer", () => {
+    const started = startup({ ...hosted, MUPPET_TOOL_HIDDEN_PATHS: agents });
+    expect(started.kind === 'configured' && started.value.toolSandbox).toEqual([
+      'bwrap',
+      '--dev-bind',
+      '/',
+      '/',
+      '--tmpfs',
+      '/run/credentials/macro-agent.service',
+      '--tmpfs',
+      '/nix/store/a-acp',
+      '--tmpfs',
+      '/nix/store/b-opencode',
+      '--',
+    ]);
+  });
+
+  test("on a computer, the agent programs to mask must be named, as absolute paths, or the agent doesn't start", () => {
+    expect(startup(hosted)).toEqual({
+      kind: 'invalid',
+      message: 'MUPPET_TOOL_HIDDEN_PATHS is not set',
+    });
+    expect(
+      startup({ ...hosted, MUPPET_TOOL_HIDDEN_PATHS: 'opencode' })
+    ).toEqual({
+      kind: 'invalid',
+      message: "MUPPET_TOOL_HIDDEN_PATHS names a path that isn't absolute",
+    });
   });
 });
 

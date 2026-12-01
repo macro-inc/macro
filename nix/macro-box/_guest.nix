@@ -169,6 +169,27 @@ in
         passwordless sudo and the docker group. False keeps both.
       '';
     };
+    claudeOnPath = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      internal = true;
+      default = claude;
+      description = ''
+        The `claude` on PATH: Claude Code behind harnessd's sign-in, for
+        a person's sessions. An agent teammate's units can't see it.
+      '';
+    };
+    codingAgents = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      default = [ ];
+      internal = true;
+      description = ''
+        The coding-agent programs an agent teammate's units still see
+        (OpenCode, for solveCaptcha): only the agent's own process may start
+        one. Its tool host runs with each one's store path masked
+        (`MUPPET_TOOL_HIDDEN_PATHS`).
+      '';
+    };
     dataDisk = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;

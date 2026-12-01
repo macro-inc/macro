@@ -190,6 +190,21 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   enrollment credentials. The agent sandbox masks harnessd's state, and
   the agent's home is provisioned without Claude onboarding settings.
   `KillMode=process` lets calls outlive a restart.
+- One image serves people's computers too, so Claude Code, its ACP adapter
+  and harnessd's Claude sign-in stay on it, but every agent unit has them
+  (`macro.box.claudeOnPath`, `claudeCode`, `claudeAgentAcp` and
+  `harnessd.stateDirectory`) in `InaccessiblePaths`: nothing of the
+  agent's can run or read them.
+- Only the agent's process may start a coding agent. `macro.box.codingAgents`
+  lists the ones its units still see (OpenCode, for solveCaptcha);
+  the unit names their store paths in `MUPPET_TOOL_HIDDEN_PATHS`, required
+  on a computer. The runtime starts its tool host (a Pi brain's bash, read,
+  write and edit) under bubblewrap with each of them masked by an empty
+  tmpfs, so a command there finds none of them by name or by path.
+  solveCaptcha's OpenCode runs from a capability script, under the plain
+  sandbox. Pi's library stays loadable there (`bin/agent` imports it): its
+  model calls go through the relay, billed and capped, and the no-agents
+  guard stops the agent from starting Pi from bash.
 - The agent and every unit of its desktop share one sandbox, in
   `macro-agent.slice`: user `macro` with group `macro-agent`,
   `ProtectHome=tmpfs` with only `/home/macro/agent` (its `HOME`) bound,
@@ -467,8 +482,9 @@ existing credentials: no new pairing and no Claude login.
   neither the agent's unit nor Openbox can reach `systemd-run --user`,
   macro's session bus, its files, `:0`, 5900 or 9222, and the agent's
   browser can't open macro's files or DevTools;
-  the teammate unit has no Claude sign-in environment or onboarding file
-  and cannot read the harnessd credential fixture;
+  the teammate unit has no Claude sign-in environment or onboarding file,
+  cannot read the harnessd credential fixture and can't run `claude`,
+  though the image has it;
   three failed boots of a broken commit roll the workspace back to last-good;
   the restart marker restarts it; removing the file stops it.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on
@@ -506,7 +522,11 @@ existing credentials: no new pairing and no Claude login.
   through DevTools. Last it opens Mousepad (the image's text editor) with
   only the environment the agent gives its children, finds it in the
   accessibility tree, types into it and saves with Ctrl+S
-  (`files/test-desktop-app.py`).
+  (`files/test-desktop-app.py`). Then it runs bash under the runtime's own
+  tool-host argv (`files/tool-host-argv.ts`) and checks that `opencode`
+  isn't found and every coding agent's store path is empty there, while
+  the plain sandbox still has them; and that no agent unit can run
+  `claude` or the ACP adapter, though the image has them.
 - `nix build .#checks.x86_64-linux.macro-box-firecracker-restore` boots the
   guest with `_firecracker-restore.nix` in QEMU (stock kernel and disks),
   a stand-in MMDS (`files/test-mmds.py`): the

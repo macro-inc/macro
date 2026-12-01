@@ -49,7 +49,7 @@ export const startToolHost = ({
   environment,
   program = hostProgram,
 }: {
-  /** The argv prefix children run under (`Startup.sandbox`); empty off a computer. */
+  /** The argv prefix it runs under (`Startup.toolSandbox`: the sandbox with every coding-agent program masked); empty off a computer. */
   readonly sandbox: readonly string[];
   /** The whole environment its commands get. */
   readonly environment: Readonly<Record<string, string>>;

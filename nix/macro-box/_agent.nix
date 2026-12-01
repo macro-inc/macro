@@ -178,6 +178,9 @@ let
     MUPPET_CREDENTIALS_FILE = "%d/agent.env";
     MUPPET_LAST_GOOD_FILE = lastGood;
     MUPPET_RESTART_FILE = restartFile;
+    # Masked in the tool host's sandbox: a command the agent runs there
+    # can't start a coding agent of its own.
+    MUPPET_TOOL_HIDDEN_PATHS = lib.concatMapStringsSep ":" toString config.macro.box.codingAgents;
     MUPPET_MCP_SERVERS_JSON = builtins.toJSON mcpServers;
     # The agent's Chromium on its desktop, for muppet's browser utility.
     MUPPET_BROWSER_CDP_URL = browserCdpUrl;
@@ -205,6 +208,13 @@ let
     # No "-": the agent doesn't start rather than start without the mask.
     InaccessiblePaths = [
       pauseState
+      # The teammate's brain is Pi, in its own process, and it runs no
+      # coding sessions. One image serves people's computers too, so Claude
+      # Code, its ACP adapter and harnessd's Claude sign-in stay on it, but
+      # nothing of the agent's can run or read them.
+      "${config.macro.box.claudeOnPath}"
+      "${config.macro.box.claudeCode}"
+      "${config.macro.box.claudeAgentAcp}"
       # With no data disk, harnessd's state is outside the masked /home.
       "-${config.macro.box.harnessd.stateDirectory}"
     ];
@@ -431,6 +441,8 @@ in
 
   # Only an agent teammate's computer runs it.
   config = lib.mkIf config.macro.box.agentMode {
+    # solveCaptcha's OpenCode runs from a capability script, outside the tool host.
+    macro.box.codingAgents = [ pkgs.opencode ];
     environment.systemPackages = [
       cfg.computerUse.package
       runtimeUpdate

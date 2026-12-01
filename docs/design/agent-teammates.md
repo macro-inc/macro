@@ -68,7 +68,8 @@ Team admins and owners can read the repo with their Macro credential.
    agent on too old an image stops with exit 79), and starts `bun cli.ts run`.
 5. **The brain** reaches its models through the agent's relay: Anthropic
    through the gateway `agent.env` names, OpenAI and Google through the
-   harness's brain routes.
+   harness's brain routes. No unit of the
+   agent's can run Claude Code or read the computer's Claude login (harnessd).
 6. **The agent boots**: it reads its credentials, shows online, starts its
    event sources and records the healthy HEAD. With no saved identity, its
    first wake uses the configured name if present and DMs its owner to ask
@@ -95,7 +96,10 @@ The agent's process is the only one that holds its credentials.
   environment. They reach Macro through a loopback relay in the agent process
   that adds the key, for HTTP calls and for the call speech WebSockets only.
 - **The model's tools and scripts** run under bubblewrap with the credentials
-  directory hidden, so a script that guesses the path finds nothing.
+  directory hidden, so a script that guesses the path finds nothing. The
+  tool host (the brain's bash, read, write and edit) also has the image's
+  coding-agent programs masked (`MUPPET_TOOL_HIDDEN_PATHS`). No unit of the
+  agent's can run Claude Code or its ACP adapter.
 - **Stdio MCP servers** (computer-use-linux) come from `MUPPET_MCP_SERVERS_JSON`.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;

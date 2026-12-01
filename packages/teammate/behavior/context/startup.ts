@@ -94,6 +94,8 @@ export const variables = {
   /** Set only in a script's process: the wake it runs in, and the tool call that ran it. */
   wake: 'MUPPET_WAKE_ID',
   invocation: 'MUPPET_INVOCATION_ID',
+  /** On a computer: the coding-agent programs' store paths, `:`-separated, masked in the tool host's sandbox. */
+  toolHidden: 'MUPPET_TOOL_HIDDEN_PATHS',
 } as const;
 
 /**
@@ -130,6 +132,12 @@ export type Startup = {
    * only this process can read the enrollment's secrets; nothing elsewhere.
    */
   readonly sandbox: readonly string[];
+  /**
+   * What the tool host (the brain's bash, read, write and edit) is started
+   * under: `sandbox`, with every coding agent on the computer masked too,
+   * so a command it runs can't start an agent of its own. Only the agent's process reaches the brain. Nothing elsewhere.
+   */
+  readonly toolSandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser. */
   readonly browserEndpoint: string;
   /** In a script's process run by a wake's tool call: which, so its side effects are recorded in that run's session. */
@@ -150,13 +158,18 @@ const credentialsDirectory = 'CREDENTIALS_DIRECTORY';
  * namespace already keeps a child out of the agent's `/proc/<pid>/environ`,
  * `root` and `mem`, and the agent's environment holds no credentials anyway.
  */
-export const hiding = (credentials: string): readonly string[] => [
+export const hiding = (
+  credentials: string,
+  /** More paths masked with an empty tmpfs: a program under one is gone by name (its PATH entry dangles) and by path. */
+  masked: readonly string[] = []
+): readonly string[] => [
   'bwrap',
   '--dev-bind',
   '/',
   '/',
   '--tmpfs',
   credentials,
+  ...masked.flatMap((path) => ['--tmpfs', path]),
   '--',
 ];
 
@@ -259,6 +272,13 @@ export const startup = (environment: Environment): Configured<Startup> => {
   if (servers.kind === 'invalid') return servers;
   // Only on a computer (systemd credentials) do children run sandboxed.
   const hidden = given(environment, credentialsDirectory);
+  const agents = (given(environment, variables.toolHidden) ?? '')
+    .split(':')
+    .filter((path) => path !== '');
+  if (hidden !== undefined && agents.length === 0)
+    return notSet(variables.toolHidden);
+  if (agents.some((path) => !path.startsWith('/')))
+    return invalid(`${variables.toolHidden} names a path that isn't absolute`);
   const browser = given(environment, variables.browser) ?? defaultBrowser;
   if (!isHttpUrl(browser))
     return invalid(`${variables.browser} is not an http(s) URL`);
@@ -268,7 +288,12 @@ export const startup = (environment: Environment): Configured<Startup> => {
       workspace,
       credentials: credentials.value,
       mcpServers: servers.value,
-      sandbox: hidden === undefined ? [] : hiding(hidden),
+      ...(hidden === undefined
+        ? { sandbox: [], toolSandbox: [] }
+        : {
+            sandbox: hiding(hidden),
+            toolSandbox: hiding(hidden, agents),
+          }),
       browserEndpoint: browser,
       ...invocationOf(environment),
     },

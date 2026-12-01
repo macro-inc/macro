@@ -4,7 +4,8 @@
 # doctor must find the desktop ready; then it uses the browser's own address
 # bar and the system file picker for an upload, and checks each result
 # through Chromium's DevTools, not through the tool that acted. Last, it
-# uses a native app (the image's text editor) the agent opened.
+# uses a native app (the image's text editor) the agent opened. And a
+# command in the tool host (a Pi brain's bash) can't start a coding agent.
 {
   pkgs,
   guest,
@@ -46,18 +47,25 @@ pkgs.testers.runNixOSTest {
       virtualisation.cores = 4;
       virtualisation.diskSize = 4096;
       environment.etc."macro-box-test/mcp-servers.json".text = builtins.toJSON config.macro.box.agent.mcpServers;
+      environment.etc."macro-box-test/agent-environment.json".text =
+        builtins.toJSON config.systemd.services.macro-agent.environment;
     };
 
   testScript =
     { nodes, ... }:
     let
       server = nodes.agent.macro.box.agent.mcpServers.computer-use-linux;
+      agentPath = nodes.agent.systemd.services.macro-agent.environment.PATH;
+      teammate = "${nodes.agent.macro.box.agent.runtime}/node_modules/@macro-inc/teammate";
+      codingAgents = map toString nodes.agent.macro.box.codingAgents;
+      inherit (nodes.agent.macro.box) claudeOnPath claudeCode claudeAgentAcp;
       serverEnv = lib.concatStringsSep " " (
         lib.mapAttrsToList (name: value: "${name}=${lib.escapeShellArg value}") server.env
       );
     in
     ''
       import json
+      import shlex
 
       agent.wait_for_unit("multi-user.target")
       for unit in ["macro-agent-display", "macro-agent-openbox", "macro-agent-bus", "macro-agent-browser"]:
@@ -92,6 +100,63 @@ pkgs.testers.runNixOSTest {
               assert readiness[able], (able, readiness)
           assert readiness["blockers"] == [], readiness
 
+      with subtest("a command in the tool host can't start a coding agent"):
+          # The runtime's own argv for its tool host, from the agent unit's environment.
+          argv = json.loads(agent.succeed(
+              "${pkgs.bun}/bin/bun ${./files/tool-host-argv.ts} ${teammate} /etc/macro-box-test/agent-environment.json"
+          ))
+          print(argv)
+          masked = [argv[i + 1] for i, arg in enumerate(argv) if arg == "--tmpfs"]
+          coding_agents = json.loads('${builtins.toJSON codingAgents}')
+          for path in coding_agents:
+              assert path in masked, (path, masked)
+          as_user = f"nsenter -t {display_pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups"
+          unit_env = "env -i PATH=${agentPath} HOME=/home/macro/agent"
+
+          def run(prefix, script):
+              return f"{as_user} {prefix} {unit_env} bash -c {shlex.quote(script)}"
+
+          # The runtime finds bwrap on its PATH; the test driver's has none.
+          # And the agent's unit isn't running here, so its credentials
+          # directory doesn't exist to mask: mask all of them, as above.
+          assert argv[0] == "bwrap", argv
+          credentials = "/run/credentials/macro-agent.service"
+          assert credentials in argv, argv
+          tool_host = shlex.join(
+              ["${pkgs.bubblewrap}/bin/bwrap"]
+              + ["/run/credentials" if arg == credentials else arg for arg in argv[1:]]
+          )
+          programs = coding_agents
+          # Every check runs a shell inside the sandbox that must succeed, so
+          # a sandbox that fails to start fails the test instead of passing
+          # a "can't run" check.
+          for prefix in [bwrap, tool_host]:
+              agent.succeed(run(prefix, "git --version && bun --version"))
+          # Claude Code and its ACP adapter are on the image, for a person's
+          # sessions, but no unit of the agent's can run them, the brain's
+          # sandbox included.
+          agent.succeed("test -x ${claudeOnPath}/bin/claude && command -v claude")
+          agent.succeed("test -d ${claudeAgentAcp}")
+          for prefix in [bwrap, tool_host]:
+              agent.succeed(run(prefix, "! command -v claude"))
+              agent.succeed(run(prefix, "! ${claudeOnPath}/bin/claude --version"))
+              agent.succeed(run(prefix, "! ${claudeCode}/bin/claude --version"))
+              agent.succeed(run(prefix, "! ls ${claudeAgentAcp}"))
+          # Where the brain runs (the plain sandbox) the rest are there, so
+          # the checks below can fail.
+          agent.succeed(run(bwrap, "command -v opencode"))
+          for path in programs:
+              agent.succeed(run(bwrap, f'test -n "$(ls -A {path})"'))
+          # In the tool host: not by name, not by path, not as a package.
+          agent.succeed(run(tool_host, "! command -v opencode"))
+          agent.succeed(run(tool_host, "! opencode --version"))
+          for path in programs:
+              agent.succeed(run(tool_host, f'test -d {path} && test -z "$(ls -A {path})"'))
+          # The runtime itself still loads there: `bin/agent` (scripts, a
+          # call's brain) imports Pi's library, which is the brain's and
+          # reaches no model without the relay.
+          agent.succeed(run(tool_host, "cd ${teammate} && bun -e 'await import(\"@earendil-works/pi-coding-agent\")'"))
+
       with subtest("the desktop tools drive the browser's address bar and the system file picker"):
           # The file to upload, in a small directory the browser's /tmp shares.
           agent.succeed(f"{as_agent} sh -c 'mkdir -p /tmp/desktop-proof && cp ${proof}/proof.txt /tmp/desktop-proof/'")
@@ -121,5 +186,6 @@ pkgs.testers.runNixOSTest {
               " /etc/macro-box-test/mcp-servers.json /tmp/note.txt /tmp/mousepad.log",
               timeout=300,
           ))
+
     '';
 }

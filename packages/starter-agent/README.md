@@ -154,6 +154,7 @@ agent's service.
 | `MUPPET_RESTART_FILE` | yes (`run`) | Touched after a land; the image restarts the service. |
 | `MUPPET_MCP_SERVERS_JSON` | no | Stdio MCP servers for every wake (`{name: {command, args?, env?}}`). |
 | `CREDENTIALS_DIRECTORY` | set by systemd | Hidden from the model's tools and scripts with bubblewrap (`bwrap` on PATH). |
+| `MUPPET_TOOL_HIDDEN_PATHS` | yes (with systemd credentials) | The image's coding-agent programs, `:`-separated absolute store paths: masked in the tool host's sandbox, so a command the brain runs can't start one. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | Where spans go; none means none are exported. |
 | `OTEL_DEPLOYMENT_ENVIRONMENT` | no | The deployment spans are tagged with (`dev`, `prod`, `local`); `unset` without it. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | no | Extra export headers (`key=value,…`); the image names the computer (`x-macro-computer-id`), for a per-computer limit at the intake once the id is signed. |
@@ -164,6 +165,8 @@ agent's service.
 addresses, `MACRO_REPO_URL` and `MACRO_REPO_TOKEN`, and `ANTHROPIC_BASE_URL`
 and `ANTHROPIC_AUTH_TOKEN`, which only the relay uses; without them the relay
 doesn't start (`anthropic_gateway_missing`).
+No unit of the agent's can run Claude Code or read the computer's Claude
+login (harnessd); those stay on the image for a person's sessions.
 It may also hold `OTEL_EXPORTER_OTLP_ENDPOINT` (the deployment's telemetry
 intake) and `OTEL_DEPLOYMENT_ENVIRONMENT` (its name), which the image exports as process environment.
 `MACRO_SETUP_TRACEPARENT` comes from a file of its own, never agent.env.

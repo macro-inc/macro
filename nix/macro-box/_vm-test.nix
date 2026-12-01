@@ -416,16 +416,22 @@ pkgs.testers.runNixOSTest {
           agent.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -Fx MUPPET_CREDENTIALS_FILE=/run/credentials/macro-agent.service/agent.env")
           agent.succeed(f"nsenter -t {pid} -m -- test -r /run/credentials/macro-agent.service/agent.env")
 
-      with subtest("the teammate unit has no Claude sign-in setup"):
+      with subtest("the teammate unit can't run Claude Code or read harnessd's sign-in"):
           agent.fail(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -F HARNESSD_STATE_DIRECTORY")
           agent.fail("test -e /home/macro/agent/.claude.json")
           sign_in = "${nodes.agent.macro.box.harnessd.stateDirectory}/claude"
           agent.succeed(f"install -d -o macro -g macro -m 0700 {sign_in}")
           agent.succeed(f"runuser -u macro -- touch {sign_in}/credential.json")
+          # As the runtime would start it: as macro, in the unit's view of the files.
           as_agent = f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups"
           agent.succeed(f"{as_agent} test -d /home/macro/agent/workspace")
           agent.fail(f"{as_agent} test -r {sign_in}/credential.json")
           agent.succeed(f"rm {sign_in}/credential.json")
+          # On the image, for macro's sessions: these checks can fail.
+          agent.succeed("su macro -s /bin/sh -c 'command -v claude'")
+          # A shell in the unit's view must start, so these can't pass by failing to.
+          agent.succeed(f"{as_agent} sh -c '! /run/current-system/sw/bin/claude --version'")
+          agent.succeed(f"{as_agent} sh -c '! ${nodes.agent.macro.box.claudeCode}/bin/claude --version'")
 
       with subtest("the agent and its desktop can't reach macro's session, desktop or files"):
           # The units macro's own sessions use: its Xvnc :0 and its Chromium.

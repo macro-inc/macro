@@ -515,7 +515,7 @@ const openSession = piSessions({
 });
 
 const toolHost = (environment: Readonly<Record<string, string>>) =>
-  startToolHost({ sandbox: started.sandbox, environment });
+  startToolHost({ sandbox: started.toolSandbox, environment });
 
 const piAgent = agentPi({
   roles: base.config.roles,
