@@ -8,6 +8,7 @@ use crate::domain::lifecycle::Phase;
 use crate::domain::models::ComputerRecord;
 use crate::domain::moves::ComputerMoves;
 use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices};
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, exclusion};
 use crate::domain::runtime_update::{
     GuestRuntimeUpdate, RuntimeUpdate, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdates,
 };
@@ -154,8 +155,52 @@ where
                 outcome = outcome.as_ref(),
                 "runtime update completed"
             );
+            if let Some(rollout) = &request.rollout {
+                self.log_exclusion(&request, rollout, outcome).await;
+            }
         }
         Ok(())
+    }
+
+    /// Log once, as the outcome that does it is published, when a rollout's
+    /// update leaves its computer skipped for the release.
+    async fn log_exclusion(
+        &self,
+        request: &RuntimeUpdate,
+        rollout: &RolloutBatch,
+        outcome: RuntimeUpdateOutcome,
+    ) {
+        if !matches!(
+            outcome,
+            RuntimeUpdateOutcome::Refused | RuntimeUpdateOutcome::Incompatible
+        ) {
+            return;
+        }
+        let attempts = match self
+            .repo
+            .rollout_attempts(&rollout.channel, &rollout.version)
+            .await
+        {
+            Ok(attempts) => attempts,
+            Err(error) => {
+                tracing::warn!(update_id = %request.id, error = ?error, "runtime update exclusion could not be read");
+                return;
+            }
+        };
+        let mut own: Vec<&RolloutAttempt> = attempts
+            .iter()
+            .filter(|attempt| attempt.computer == request.computer)
+            .collect();
+        own.sort_by_key(|attempt| attempt.id);
+        if let Some(exclusion) = exclusion(&own) {
+            tracing::warn!(
+                computer_id = %request.computer,
+                channel = %rollout.channel,
+                version = %rollout.version,
+                reason = exclusion.as_ref(),
+                "release rollout skips a computer for this release"
+            );
+        }
     }
 
     /// Best effort: a stamp that cannot be written loses only timing.
