@@ -397,17 +397,72 @@ fn page_input(page: ArtifactPageRequest) -> Result<PageInput, ArtifactError> {
     })
 }
 
+/// Why a shared read is not served, for the page to tell its viewer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SharedReadErrorCode {
+    /// Declared, and waiting for the owner's approval.
+    WaitingForApproval,
+    /// Neither approved nor declared.
+    NotShared,
+}
+
+/// A shared read's refusal: the message, and a code a page can act on.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedReadErrorResponse {
+    /// What happened, in words.
+    pub message: String,
+    /// Which refusal.
+    pub code: SharedReadErrorCode,
+    /// Who must approve it, by name, while it waits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+}
+
 impl IntoResponse for ArtifactError {
     fn into_response(self) -> Response {
-        let status = match &self {
-            Self::NotFound | Self::VersionNotFound(_) | Self::SceneNotFound(_) => {
-                StatusCode::NOT_FOUND
+        match &self {
+            Self::SharedReadWaiting { owner, .. } => {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(SharedReadErrorResponse {
+                        message: self.to_string(),
+                        code: SharedReadErrorCode::WaitingForApproval,
+                        owner: owner.clone(),
+                    }),
+                )
+                    .into_response();
             }
+            Self::SharedReadNotShared(_) => {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(SharedReadErrorResponse {
+                        message: self.to_string(),
+                        code: SharedReadErrorCode::NotShared,
+                        owner: None,
+                    }),
+                )
+                    .into_response();
+            }
+            _ => {}
+        }
+        let status = match &self {
+            Self::NotFound
+            | Self::VersionNotFound(_)
+            | Self::SceneNotFound(_)
+            | Self::QueryUnavailable
+            | Self::SharedReadNotShared(_) => StatusCode::NOT_FOUND,
             Self::InvalidPage(_) | Self::UnknownContent(_) | Self::NotYetSupported(_) => {
                 StatusCode::BAD_REQUEST
             }
-            Self::StaleBase { .. } => StatusCode::CONFLICT,
-            Self::NoActingUser | Self::NotEnabled => StatusCode::FORBIDDEN,
+            Self::StaleBase { .. }
+            | Self::DeclarationChanged(_)
+            | Self::SharedReadWaiting { .. } => StatusCode::CONFLICT,
+            Self::NoActingUser
+            | Self::NotEnabled
+            | Self::NotArtifactOwner
+            | Self::DatabaseNotOwned => StatusCode::FORBIDDEN,
             Self::InvalidToken => StatusCode::UNAUTHORIZED,
             Self::Internal(error) => {
                 tracing::error!(error = ?error, "artifact request failed");
