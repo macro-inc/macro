@@ -201,6 +201,7 @@ async fn opens_one_bot_response_without_the_private_prompt() {
         discussion_id(assignment.event_id, BotId::TEST_A),
         access(&assignment),
         &commands,
+        "Working on this task…".to_owned(),
     )
     .await
     .unwrap()
@@ -226,6 +227,7 @@ async fn a_replayed_assignment_reuses_its_persisted_discussion() {
         discussion_id(assignment.event_id, BotId::TEST_A),
         access(&assignment),
         &commands,
+        "Working on this task…".to_owned(),
     )
     .await
     .unwrap()
@@ -260,7 +262,8 @@ async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
                 BotId::TEST_A,
                 discussion_id(assignment.event_id, BotId::TEST_A),
                 access(&assignment),
-                &commands
+                &commands,
+                "Working on this task…".to_owned(),
             )
             .await
             .unwrap()
@@ -284,7 +287,8 @@ async fn a_discussion_failure_does_not_yield_an_opening_message() {
             BotId::TEST_A,
             discussion_id(assignment.event_id, BotId::TEST_A),
             access(&assignment),
-            &commands
+            &commands,
+            "Working on this task…".to_owned(),
         )
         .await,
         Err(ProcessMessageEventError::Discussion(
@@ -317,6 +321,15 @@ fn the_trigger_source_also_decodes_task_assignments() {
     assert!(MessageTriggerEvents::topics().contains(&"macro.properties"));
     assert!(message.posted.is_none());
     assert_eq!(message.assignment.unwrap().event_id, event_id);
+}
+
+fn guard(
+    lineage: agent_session::domain::lineage::MockSessionLineageRepo,
+) -> crate::domain::fanout::FanoutGuard<agent_session::domain::lineage::MockSessionLineageRepo> {
+    crate::domain::fanout::FanoutGuard::new(
+        lineage,
+        crate::domain::fanout::MaxFanoutDepth::new(std::num::NonZeroU8::new(2).unwrap()),
+    )
 }
 
 #[derive(Default)]
@@ -430,7 +443,7 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
         &commands,
         &context,
         &people,
-        &agent_session::domain::lineage::MockSessionLineageRepo::new(),
+        &guard(agent_session::domain::lineage::MockSessionLineageRepo::new()),
         &assignment,
     )
     .await
@@ -547,4 +560,101 @@ fn agents_a_task_inherits_from_its_project_say_so() {
             project,
         }
     );
+}
+
+#[tokio::test]
+async fn an_agent_s_assignment_too_deep_in_a_chain_is_declined_in_the_task_discussion() {
+    use crate::domain::service::*;
+    use agent_session::domain::lineage::{ActingSession, MockSessionLineageRepo};
+    use agent_session::domain::{model::ThreadSession, ports::MockAgentSessionRepo};
+    use messages::domain::api::MockMessageCommands;
+    use trigger_context::origin::Root;
+
+    let user = MacroUserIdStr::try_from_email("assigner@example.com").unwrap();
+    let correlation = Uuid::now_v7();
+    let updated = EntityPropertyUpdatedMetadata {
+        actor_user_id: None,
+        actor: Some(channel_sender::ChannelSender::new_from_bot(BotId::TEST_B)),
+        on_behalf_of: Some(user.clone()),
+        ..update()
+    };
+    let mut assignment =
+        TaskAssignment::from_update(Uuid::now_v7(), &updated, Some(correlation)).unwrap();
+    assignment.bots = vec![bot_id::CODEX_BOT_ID];
+    let mut bots = MockAgentBotLookup::new();
+    bots.expect_get_agent()
+        .once()
+        .returning(|_| Box::pin(async { Ok(None) }));
+    bots.expect_get_bot().once().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(bots::domain::models::Bot::system(
+                bot_id::system_bot(id).unwrap(),
+            )))
+        })
+    });
+    let mut history = MockThreadHistory::new();
+    let receipt = access(&assignment);
+    history
+        .expect_authorize_invocation()
+        .once()
+        .returning(move |_, _, root| {
+            let invocation = AuthorizedInvocation::new(receipt.clone(), root);
+            Box::pin(async { Ok(Some(invocation)) })
+        });
+    let mut sessions = MockAgentSessionRepo::new();
+    sessions
+        .expect_find_for_thread()
+        .once()
+        .returning(|_, _| Box::pin(async { Ok(ThreadSession::None) }));
+    let trigger = AgentTriggerService::new(
+        sessions,
+        bots,
+        MockTeamMembershipLookup::new(),
+        MockChannelParticipationLookup::new(),
+        MockExplicitReplyExtractor::new(),
+        MockImplicitTriggerJudge::new(),
+        history,
+    );
+    // The acting session is already two agent runs from the person.
+    let mut lineage = MockSessionLineageRepo::new();
+    lineage
+        .expect_acting_session()
+        .once()
+        .withf(move |id| *id == correlation)
+        .returning(move |_| {
+            let user = MacroUserIdStr::try_from_email("assigner@example.com").unwrap();
+            Box::pin(async move {
+                Ok(Some(ActingSession {
+                    session: Uuid::now_v7(),
+                    root: Root::Person { user },
+                    depth: 2,
+                }))
+            })
+        });
+    let mut commands = MockMessageCommands::new();
+    let mut message = discussion(&assignment);
+    message.sender_id = channel_sender::ChannelSender::new_from_bot(bot_id::CODEX_BOT_ID);
+    commands
+        .expect_post_from_event()
+        .once()
+        .withf(|_, _, input| input.content.starts_with("I didn't start on this task"))
+        .return_once(move |_, _, input| {
+            message.content = input.content;
+            Ok(message)
+        });
+    let broker = RecordedEvents::default();
+
+    process_task_assignment(
+        &trigger,
+        &broker,
+        &commands,
+        &MockTaskAssignmentContext::new(),
+        &crate::domain::context::MockPeopleDirectory::new(),
+        &guard(lineage),
+        &assignment,
+    )
+    .await
+    .unwrap();
+
+    assert!(broker.0.lock().unwrap().is_empty());
 }

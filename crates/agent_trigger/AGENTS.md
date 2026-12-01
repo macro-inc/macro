@@ -22,6 +22,8 @@ session that results.
   that were not on the mentioning message.
 - `src/domain/task_assignment.rs` / `src/domain/project_assignment.rs`:
   non-message trigger paths.
+- `src/domain/fanout.rs`: fan-out guards for sessions an agent's action
+  opens: which session it acted from, and how deep a chain may go.
 - `src/outbound/jev_judge.rs`: the Jev implicit-trigger judge — one yes/no
   question per live agent in the thread; the domain routes to the single
   agent at or above the threshold. The transcript names people and labels
@@ -80,6 +82,16 @@ session that results.
   `SessionLineageRepo`, and the origin's `Lineage::Unattributed` becomes
   `Lineage::Session`. An invocation that names no recorded session stays
   unattributed. The `agent.fanout.lineage` span says which.
+- `FanoutGuard` also refuses a task assignment's session (direct or handed
+  down by a project) deeper in an agent chain than `MAX_FANOUT_DEPTH` (2: a
+  person's request, the sessions its agent starts, and the sessions those
+  start), the same in every host. Sessions an agent's mention or a dispatch
+  opens are not guarded yet. A person's or a
+  routine's action is depth 0 and an unattributed agent's is 1, so only a
+  recorded chain is ever refused. The refusal is the agent's reply in the
+  task's discussion, under the id the session's discussion would have had; no
+  session starts. Search `agent.fanout.outcome:refused_depth` on the
+  `agent.fanout.admit_depth` span.
 
 ## Related
 

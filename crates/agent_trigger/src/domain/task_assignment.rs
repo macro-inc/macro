@@ -8,6 +8,7 @@ use trigger_context::origin::{AgentActor, Caller, Lineage};
 use trigger_context::{TaskAssignedContext, TaskSnapshot, TriggerContext, TriggerOrigin};
 
 use crate::domain::context::PeopleDirectory;
+use crate::domain::fanout::{Admission, FanoutGuard};
 use agent_session::domain::lineage::SessionLineageRepo;
 use agent_session::domain::ports::AgentSessionRepo;
 use bot_id::{BotId, BotIdStr};
@@ -28,7 +29,6 @@ pub use project_context::ProjectTaskAssignmentContext;
 
 use super::{
     broker_events::{AgentAssignedToTaskEvent, AgentSessionMacroEvent, NewAgentSessionEvent},
-    fanout,
     processing::ProcessMessageEventError,
     service::{
         AgentBotLookup, AgentTriggerService, ChannelParticipationLookup, ExplicitReplyExtractor,
@@ -179,7 +179,7 @@ pub async fn process_task_assignment<
     messages: &dyn MessageCommands,
     context: &Context,
     people: &People,
-    lineage: &Lineage,
+    fanout: &FanoutGuard<Lineage>,
     assignment: &TaskAssignment,
 ) -> Result<(), ProcessMessageEventError>
 where
@@ -195,8 +195,9 @@ where
     People: PeopleDirectory,
     Lineage: SessionLineageRepo,
 {
-    let attributed =
-        fanout::attribute(assignment.origin.clone(), assignment.correlation, lineage).await?;
+    let admission = fanout
+        .admit(assignment.origin.clone(), assignment.correlation)
+        .await?;
     for &bot_id in &assignment.bots {
         let Some(invocation) = trigger
             .authorize_task_assignment(
@@ -216,6 +217,23 @@ where
         {
             continue;
         }
+        let attributed = match &admission {
+            Admission::Start(attributed) => &**attributed,
+            // Said in the task's discussion, under the id the session's
+            // discussion would have had, so a replay posts nothing new.
+            Admission::TooDeep { max_depth, .. } => {
+                assignment_discussion(
+                    assignment,
+                    bot_id,
+                    discussion_id,
+                    invocation.access().clone(),
+                    messages,
+                    too_deep_reply(*max_depth),
+                )
+                .await?;
+                continue;
+            }
+        };
         let Some(brief) = context.task_brief(invocation.access().clone()).await? else {
             continue;
         };
@@ -225,6 +243,7 @@ where
             discussion_id,
             invocation.access().clone(),
             messages,
+            WORKING_REPLY.to_owned(),
         )
         .await?
         else {
@@ -364,12 +383,26 @@ fn task_reference(parent: &MessageParent, title: &str) -> String {
     format!("<m-document-mention>{task_reference}</m-document-mention>")
 }
 
+/// What the agent says in the task's discussion when it starts on it.
+const WORKING_REPLY: &str = "Working on this task…";
+
+/// What the agent says instead when an agent assigned the task from a chain of
+/// agent runs already as deep as allowed.
+fn too_deep_reply(max_depth: u8) -> String {
+    format!(
+        "I didn't start on this task: an agent assigned it from a chain of agent runs \
+         already {max_depth} deep, the most one request may start. To start it, mention me \
+         here, or remove me from the task's assignees and add me again."
+    )
+}
+
 async fn assignment_discussion(
     assignment: &TaskAssignment,
     bot_id: BotId,
     discussion_id: Uuid,
     access: entity_access::domain::models::EntityAccessReceipt<MessageWrite>,
     commands: &dyn MessageCommands,
+    content: String,
 ) -> Result<Option<messages::domain::models::Message>, ProcessMessageEventError> {
     use entity_access::domain::models::{BotReceiptScope, EntityAccessReceipt};
     // Agent availability and the assigning user's capability were checked by
@@ -393,7 +426,7 @@ async fn assignment_discussion(
                 id: None,
                 attribution: MessageAttribution::ActingUser,
                 notification_policy: PostMessageNotificationPolicy::Silent,
-                content: "Working on this task…".to_owned(),
+                content,
                 thread_id: None,
                 anchor: None,
                 mentions: Vec::new(),

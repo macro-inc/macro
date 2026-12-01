@@ -1,5 +1,7 @@
 //! Fan-out guards: which session an agent acted from when its action starts
-//! another agent's session.
+//! another agent's session, and how deep a chain of such sessions may go.
+
+use std::num::NonZeroU8;
 
 use agent_session::domain::error::Result as AgentResult;
 use agent_session::domain::lineage::{ActingSession, SessionLineageRepo};
@@ -72,4 +74,101 @@ pub async fn attribute(
         span.record("agent.fanout.depth", acting.child_depth());
     }
     Ok(Attributed { origin, acting })
+}
+
+/// How many agent sessions a chain may hold, counting from the person or
+/// routine whose work it is: a session an agent opens past this does not
+/// start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MaxFanoutDepth(NonZeroU8);
+
+/// The depth every host holds agent chains to: a person's request, the
+/// sessions its agent starts, and the sessions those start. The same
+/// everywhere; a per-team limit would be data, not configuration.
+pub const MAX_FANOUT_DEPTH: MaxFanoutDepth = MaxFanoutDepth::new(NonZeroU8::new(2).unwrap());
+
+impl MaxFanoutDepth {
+    /// A limit of `depth` agent sessions.
+    #[must_use]
+    pub const fn new(depth: NonZeroU8) -> Self {
+        Self(depth)
+    }
+
+    /// The deepest session allowed.
+    #[must_use]
+    pub const fn get(self) -> u8 {
+        self.0.get()
+    }
+}
+
+/// Whether a session an agent's action would open may start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Admission {
+    /// It may: start it with this origin.
+    Start(Box<Attributed>),
+    /// It would be deeper in an agent chain than the limit allows.
+    TooDeep {
+        /// How deep it would have been.
+        depth: u8,
+        /// The deepest allowed.
+        max_depth: u8,
+    },
+}
+
+/// Attributes sessions agents open and refuses those too deep in a chain.
+#[derive(Debug, Clone)]
+pub struct FanoutGuard<Lineage> {
+    lineage: Lineage,
+    max_depth: MaxFanoutDepth,
+}
+
+impl<Lineage: SessionLineageRepo> FanoutGuard<Lineage> {
+    /// Guard with the session lineage store and the configured limit.
+    pub fn new(lineage: Lineage, max_depth: MaxFanoutDepth) -> Self {
+        Self { lineage, max_depth }
+    }
+
+    /// Attribute the origin, then refuse it when the session it opens would
+    /// be deeper than the limit. A person's or a routine's action is depth 0
+    /// and always starts. An agent whose session was not recorded is counted
+    /// one step from a person, the least it can be, so a gap in attribution
+    /// never refuses work by itself.
+    #[tracing::instrument(
+        name = "agent.fanout.admit_depth",
+        err,
+        skip_all,
+        fields(
+            agent.fanout.depth = tracing::field::Empty,
+            agent.fanout.max_depth = self.max_depth.get(),
+            agent.fanout.outcome = tracing::field::Empty,
+        )
+    )]
+    pub async fn admit(
+        &self,
+        origin: TriggerOrigin,
+        correlation: Option<Uuid>,
+    ) -> AgentResult<Admission> {
+        let attributed = attribute(origin, correlation, &self.lineage).await?;
+        let depth = match (&attributed.acting, attributed.origin.acting_agent()) {
+            (Some(acting), _) => acting.child_depth(),
+            (None, Some(_)) => 1,
+            (None, None) => 0,
+        };
+        let span = tracing::Span::current();
+        span.record("agent.fanout.depth", depth);
+        if depth > self.max_depth.get() {
+            span.record("agent.fanout.outcome", "refused_depth");
+            tracing::info!(
+                depth,
+                max_depth = self.max_depth.get(),
+                "refused a session too deep in an agent chain"
+            );
+            return Ok(Admission::TooDeep {
+                depth,
+                max_depth: self.max_depth.get(),
+            });
+        }
+        span.record("agent.fanout.outcome", "start");
+        Ok(Admission::Start(Box::new(attributed)))
+    }
 }

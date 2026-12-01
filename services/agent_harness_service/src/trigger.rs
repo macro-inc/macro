@@ -3,6 +3,7 @@
 use agent_session::domain::lineage::SessionLineageRepo;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
 use agent_trigger::domain::context::{DiscussionReader, PeopleDirectory};
+use agent_trigger::domain::fanout::{FanoutGuard, MAX_FANOUT_DEPTH};
 use agent_trigger::domain::processing::process_message_event;
 use agent_trigger::domain::project_assignment::ProjectAssignmentService;
 use agent_trigger::domain::service::AgentTriggerService;
@@ -269,9 +270,12 @@ async fn run(
             channel_types,
             discussions,
             people,
-            lineage: PgAgentSessionRepo::new(
-                pool.clone(),
-                OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool))),
+            fanout: FanoutGuard::new(
+                PgAgentSessionRepo::new(
+                    pool.clone(),
+                    OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool))),
+                ),
+                MAX_FANOUT_DEPTH,
             ),
         },
         messages.as_ref(),
@@ -286,8 +290,8 @@ struct ContextReaders<Discussions, People, Lineage> {
     channel_types: ChannelTypes,
     discussions: Discussions,
     people: People,
-    /// Which session an acting agent ran in.
-    lineage: Lineage,
+    /// Attributes and depth-limits the sessions agents open.
+    fanout: FanoutGuard<Lineage>,
 }
 
 /// Read the trigger topic until it fails, evaluating every committed post.
@@ -362,7 +366,7 @@ async fn consume<Events: TriggerEvents>(
                     messages,
                     task_context,
                     &readers.people,
-                    &readers.lineage,
+                    &readers.fanout,
                     assignment,
                 )
                 .await?;
