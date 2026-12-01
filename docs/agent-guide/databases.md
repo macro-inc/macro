@@ -882,12 +882,15 @@ Notion properties add columns. Writes act as the sync's creator and stop with
 `status.failure = "creator_lost_access"` if they lose edit access. Rows the
 table refuses (a value a column doesn't allow) are left out and retried after
 the other rows, a few per run, least recently refused first. A run reads a
-Notion data source for a few minutes at most and resumes where it stopped on
-the next run; a read that stopped early, or met rows it could not read,
-deletes nothing. Either way the sync reads
+Notion data source for a few minutes at most and the next run resumes where
+it stopped, even mid-page and after a failed run; a large source is read
+over several runs, and only the run that finishes a clean read deletes rows
+none of those runs saw. A read that met rows it could not read deletes
+nothing. Until then the sync reads
 `status = { state: "partial", skippedRows, readComplete }` instead of
-`synced`. If Notion will not list the workspace's users, people cells keep
-their values. Verify by running a sync and reading the table, then changing
+`synced`. A people cell (People, Created by, Last edited by) naming someone
+Notion's user list does not place (a guest, no email, or no list access)
+keeps its value, and an older read of a row never overwrites a newer one. Verify by running a sync and reading the table, then changing
 the source and choosing run.
 
 ## Side panel and activity
