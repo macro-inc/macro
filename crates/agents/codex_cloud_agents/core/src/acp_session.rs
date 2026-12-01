@@ -59,6 +59,40 @@ pub trait SessionStore: Send + Sync {
     /// Verify this attachment still owns its management generation before provider calls.
     fn validate(&self) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
 }
+/// A shared store is a store, so adapters can hand out one journal per session.
+impl<Store: SessionStore + ?Sized> SessionStore for std::sync::Arc<Store> {
+    fn load(
+        &self,
+        id: &str,
+    ) -> impl Future<Output = Result<Option<StoredSession>, rootcause::Report>> + Send {
+        (**self).load(id)
+    }
+    fn save(
+        &self,
+        id: &str,
+        state: &StoredSession,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send {
+        (**self).save(id, state)
+    }
+    fn read(
+        &self,
+        id: &str,
+    ) -> impl Future<Output = Result<Vec<JournalEntry>, rootcause::Report>> + Send {
+        (**self).read(id)
+    }
+    fn append(
+        &self,
+        id: &str,
+        expected: i64,
+        turn: Option<&TurnId>,
+        input: &JournalInput,
+    ) -> impl Future<Output = Result<JournalEntry, rootcause::Report>> + Send {
+        (**self).append(id, expected, turn, input)
+    }
+    fn validate(&self) -> impl Future<Output = Result<(), rootcause::Report>> + Send {
+        (**self).validate()
+    }
+}
 /// Session event delivery implemented by the inbound connection.
 pub trait SessionSink: Send + Sync {
     /// Queue one ordered event; errors stop local observation.

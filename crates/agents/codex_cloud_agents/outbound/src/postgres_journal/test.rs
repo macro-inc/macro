@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// CI clones every test database from a `template1` that already holds the macrodb

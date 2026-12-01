@@ -5,8 +5,8 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use codex_cloud_agents::domain::cloud::CloudId;
-use codex_cloud_agents::domain::{Credentials, Environment, Secret};
+use codex_cloud_agents_core::cloud::CloudId;
+use codex_cloud_agents_core::{Credentials, Environment, Secret};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

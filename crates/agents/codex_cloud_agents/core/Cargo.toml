@@ -11,7 +11,7 @@ futures = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, features = ["signal", "time", "io-std", "io-util", "sync"] }
+tokio = { workspace = true, features = ["time", "sync"] }
 uuid = { workspace = true }
 zeroize = { workspace = true }
 

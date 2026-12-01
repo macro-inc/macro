@@ -5,7 +5,7 @@ use codex_cloud_agents_core::acp_session::{SessionStore, StoredSession};
 use codex_cloud_agents_core::cloud::TurnId;
 use codex_cloud_agents_core::journal::{JournalEntry, JournalInput};
 use sqlx::PgPool;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 /// Journal for one Macro session and one activated runtime attachment.
 pub struct PgCodexJournal {
@@ -75,7 +75,7 @@ impl PgCodexJournal {
     }
 }
 
-impl SessionStore for Arc<PgCodexJournal> {
+impl SessionStore for PgCodexJournal {
     async fn load(&self, id: &str) -> Result<Option<StoredSession>, rootcause::Report> {
         self.check_id(id)?;
         let mut tx = self.pool.begin().await.map_err(|e| rootcause::report!(e))?;

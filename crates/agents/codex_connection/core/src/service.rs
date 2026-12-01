@@ -1,7 +1,7 @@
 //! Owner policy and device-flow orchestration over encrypted repository and OAuth ports.
 
 use super::*;
-use codex_cloud_agents::domain::{DeviceLogin, LoginPoll, OAuth};
+use codex_cloud_agents_core::{DeviceLogin, LoginPoll, OAuth};
 use std::{sync::Arc, time::Duration};
 
 /// Connection lifecycle implementation; only the composition root chooses adapters.

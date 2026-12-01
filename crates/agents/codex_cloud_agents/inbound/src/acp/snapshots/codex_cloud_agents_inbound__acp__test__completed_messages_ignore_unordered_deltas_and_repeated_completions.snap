@@ -1,5 +1,5 @@
 ---
-source: crates/codex_cloud_agents/src/inbound/acp/test.rs
+source: crates/agents/codex_cloud_agents/inbound/src/acp/test.rs
 expression: updates
 ---
 [
