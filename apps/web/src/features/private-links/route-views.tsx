@@ -14,18 +14,10 @@ import { useIsAuthenticated } from '@core/auth';
 import { useEmail } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { setPostLoginRedirect } from '@core/util/postLoginRedirect';
-import {
-  isPrivateLinkNotFound,
-  resolvePrivateLinkQueryOptions,
-} from '@queries/private-links/private-links';
 import { useNavigate } from '@solidjs/router';
-import { useQuery } from '@tanstack/solid-query';
 import { onMount, useContext } from 'solid-js';
-import type {
-  PrivateLinkOpenerSources,
-  PrivateLinkResolution,
-} from './context/contracts';
-import { isPrivateLinkToken } from './core/private-link';
+import type { PrivateLinkOpenerSources } from './context/contracts';
+import { createPrivateLinkResolution } from './queries/resolution';
 import { PrivateLinkOpener } from './views/private-link-opener';
 
 /**
@@ -67,29 +59,16 @@ export function PrivateLinkRouteView() {
   usePageViewTracking('private-link');
   onMount(() => panel?.handle.setDisplayName(t('privateLinks.pageTitle')));
 
-  const token = () =>
-    isPrivateLinkToken(params.token) ? params.token : undefined;
-  const query = useQuery(() =>
-    resolvePrivateLinkQueryOptions(token(), authenticated() === true)
+  const { resolution, retry } = createPrivateLinkResolution(
+    () => params.token,
+    authenticated
   );
-
-  const resolution = (): PrivateLinkResolution => {
-    // A malformed token is no link at all, which reads as no access.
-    if (!token()) return { status: 'not-found' };
-    if (query.isSuccess) return { status: 'resolved', path: query.data.path };
-    if (query.isError) {
-      return isPrivateLinkNotFound(query.error)
-        ? { status: 'not-found' }
-        : { status: 'failed' };
-    }
-    return { status: 'pending' };
-  };
 
   const sources: PrivateLinkOpenerSources = {
     authenticated,
     email,
     resolution,
-    retry: () => fireAndForget(query.refetch(), 'private-link'),
+    retry,
     open: (path) => openInPane(router, pane?.pane(), path),
     signIn: () => {
       // Restored after authentication, as other deep links are.
