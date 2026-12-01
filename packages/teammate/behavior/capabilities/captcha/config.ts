@@ -26,23 +26,24 @@ export const fallbackModel = {
   id: 'claude-haiku-4-5',
 } as const;
 
-/**
- * The default model's worst-case turn: about 20k tokens in (snapshots and
- * a few screenshots) and 2k out, rounded up.
- */
-export const fallbackTurnUsd = 0.05;
-
 export const captchaConfig = ({
   config,
   join,
-  fallback = { model: fallbackModel, turnUsd: fallbackTurnUsd },
+  model = fallbackModel,
 }: {
   readonly config: Pick<Config, 'home'>;
   readonly join: (...parts: readonly string[]) => string;
-  /** Another model for the fallback, given with its own worst-case turn cost: the two change together. */
-  readonly fallback?: Pick<FallbackConfig, 'model' | 'turnUsd'>;
+  /** Another model for the fallback; its price comes from the model catalog. */
+  readonly model?: FallbackConfig['model'];
 }): CaptchaConfig => ({
   harnessIdFile: join(config.home, ...harnessIdPath),
   deadlineMs: 300_000,
-  fallback: { ...fallback, timeoutMs: 60_000, maxTurns: 6 },
+  // At Haiku 4.5's price (cache writes for input) the worst case is 6 x (60k in + 1k out), about $0.48.
+  fallback: {
+    model,
+    timeoutMs: 60_000,
+    maxTurns: 6,
+    maxOutputTokens: 1_024,
+    inputCeilingTokens: 60_000,
+  },
 });

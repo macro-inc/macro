@@ -303,6 +303,7 @@ const sideRun = sideRuns({
     clock: base.clock,
     timeZone: base.config.timeZone,
   }),
+  price: async ({ provider, id }) => (await models()).getModel(provider, id)?.cost,
   cwd: piDirectory,
 });
 

@@ -35,25 +35,30 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   `/brain/captcha/recognize`, `solveToken` once and `inject` when the page has a token widget, an
   optional `clicker` port, and `done`): no bash, files or repository. Each tool checks the owner's
   take-over first, and a take-over stops the run. It drives the tab the check was found on.
-- **Only the check's own controls** (`controls.ts`). A ref is handed out only for an element inside
-  the check's own frames, its widget (a `data-sitekey` element that isn't the page's form or button
-  and holds no page fields) or its puzzle (a captcha-named element holding a 9- or 16-tile grid or a
-  slider and no form, link or page field), or for a button every label of which only answers the
-  check (Verify, I'm not a robot, I am human, Check, and a short table of translations) and that
-  sits in the widget's form, or, with no form, within 150 px of a visible widget. Never Continue,
-  Confirm, Submit or Next: those are the page's own action, which the calling agent presses knowing
-  its owner's intent. When the token is in and the page waits on such a button, the fallback ends
-  `injected` (submit the form), not a hand-off. (Pending Wolf's final call.) A deny list wins
-  over every label of the control and every control around it: buy, pay, order, checkout, delete,
-  remove, cancel, subscribe, transfer, send, money and the like. Before every click or drag, the
-  point it lands on is checked the same way and must be the control (or a check frame), then
-  clicked at once; drags start only on a slider, tile, puzzle or check frame. A ref the page copies
-  or plants gets nothing. A clicker port can only click through `clickAt`, which checks the same.
+- **Only the check's own controls** (`controls.ts`). Middle option, pending Wolf's final call: a ref
+  is handed out only for an element inside the check's own frames, its widget (a `data-sitekey`
+  element that is none of the page's controls, forms or regions and holds no page fields), its
+  puzzle (a captcha-named element holding a 9- or 16-tile grid or a slider and no form, link or page
+  field), or a button every label of which only answers the check (Verify, I'm not a robot, I am
+  human, and a short table of translations) in the widget's form (one asking nothing else, such as
+  a code) or, with no form, within 150 px of a visible widget. Never Continue, Confirm, Submit or
+  Next: the page's own action, which the calling agent presses knowing its owner's intent. When the
+  same widget still holds the token and the page waits on such a button, the fallback ends
+  `injected` (submit the form), not a hand-off. A deny list wins over every label of the control
+  and every control around it, and a label whose control is elsewhere is never ours.
+- **Judged where it lands.** A click moves the pointer first, waits a frame, hit-tests the point
+  through shadow roots (CDP `DOM.getNodeForLocation`), judges that node the same way and requires it
+  to be the meant control (or a check frame), then presses with no further move. A drag starts only
+  on a slider, tile, puzzle or check frame and must end inside its own puzzle, track or frame, on a
+  point of the check's. A ref the page copies or plants gets nothing. A clicker port clicks only
+  through `clickAt`, which does the same; its own model spend is outside the budget check.
   The solver gets only a puzzle's, tile's, widget's or slider's picture.
-- **Budget first.** Before the run, the owner's day must have room for its worst case (6 turns times
-  `config.fallback.turnUsd`, an estimate set together with the model); otherwise it never starts and
-  the answer is `budgetExceeded` (`daily`), handed off as usual. Like a wake's check, it reads what
-  has finished, so runs in flight can still take the day over. What a run spends is recorded after.
+- **Budget first.** Every request asks for at most 1,024 tokens out and none over about 60,000 in is
+  sent; with 6 turns and the model's catalog price that is the run's worst case (about $0.48 at
+  Haiku 4.5's price, cache writes included), which the day must have room for before it starts;
+  otherwise the answer is `budgetExceeded` (`daily`), handed off as usual. Like a wake's check, it
+  reads what has finished, so runs in flight can still take the day over. What a run spends is
+  recorded after.
 - **Code decides the outcome.** The model's words decide nothing: the page is looked at after, as
   the plain solve does (a check that looks gone is read twice), and a failure hands off with a typed
   `why`. A fallback that throws leaves the plain outcome standing.

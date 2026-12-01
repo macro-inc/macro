@@ -29,10 +29,17 @@ import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
 import { fallbackModel } from '../config.ts';
-import type { Snapshot } from '../controls.ts';
+import type { Acted, Snapshot } from '../controls.ts';
+import type { Clicker } from '../fallback.ts';
 import { solveCaptcha } from '../index.ts';
 import { withCurrentPage } from '../page.ts';
-import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
+import {
+  recaptchaTestKey,
+  shadowCheckFrame,
+  shadowCheckFrameBody,
+  standInRunId,
+  startFixture,
+} from './fixture.ts';
 
 const available = Bun.which('chromium') !== null;
 const port = 9441;
@@ -105,7 +112,9 @@ const solveWithFallback = async (
   responses: Parameters<ReturnType<typeof fauxProvider>['setResponses']>[0],
   owner: { takenOver: boolean } = { takenOver: false },
   /** What the owner's day has left under its cap, in USD. */
-  room: () => Promise<number> = async () => 50
+  room: () => Promise<number> = async () => 50,
+  /** A stand-in for the fast browser loop, when a test gives one. */
+  clicker?: Clicker
 ) => {
   const directory = await mkdtemp(join(tmpdir(), 'captcha-fallback-'));
   directories.push(directory);
@@ -138,7 +147,14 @@ const solveWithFallback = async (
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
     provider: fallbackModel.provider,
-    models: [{ id: fallbackModel.id }],
+    // Haiku 4.5's price per million tokens, so the budget check has a real worst case:
+    // 6 turns x (60,000 in at the cache-write price + 1,024 out) = $0.48072.
+    models: [
+      {
+        id: fallbackModel.id,
+        cost: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
+      },
+    ],
   });
   runtime.registerNativeProvider(faux.provider);
   faux.setResponses(responses);
@@ -173,6 +189,7 @@ const solveWithFallback = async (
       spent.push(entry);
     },
     room,
+    price: async ({ provider, id }) => runtime.getModel(provider, id)?.cost,
     cwd: join(directory, 'pi'),
   });
   const spans: { name: string; attributes: Record<string, unknown> }[] = [];
@@ -197,7 +214,8 @@ const solveWithFallback = async (
             model: fallbackModel,
             timeoutMs: 60_000,
             maxTurns: 6,
-            turnUsd: 0.05,
+            maxOutputTokens: 1_024,
+            inputCeilingTokens: 60_000,
           },
         },
         browserEndpoint: endpoint,
@@ -208,7 +226,7 @@ const solveWithFallback = async (
             owner.takenOver ? { kind: 'owner' } : driving.driver(),
         },
         fetch: (request) => fetch(request),
-        fallback: { run },
+        fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>
@@ -611,7 +629,7 @@ test.skipIf(!available)(
     await ledger.add(Temporal.PlainDate.from('2026-01-05'), {
       at: '2026-01-05T09:00:00Z',
       event: 'conversations',
-      costUsd: 49.7,
+      costUsd: 49.51928,
     });
     const { answer, faux } = await solveWithFallback(
       [
@@ -650,6 +668,8 @@ test.skipIf(!available)(
   async () => {
     await open('/check-among-buttons');
     let handedOut: string[][] = [];
+    let planted = '';
+    let verifyRef: string | undefined;
     const { answer, spans } = await solveWithFallback([
       fauxAssistantMessage(fauxToolCall('snapshot', {}), {
         stopReason: 'toolUse',
@@ -658,6 +678,8 @@ test.skipIf(!available)(
         const { controls } = firstSnapshot(context);
         handedOut = controls.map(({ role, label }) => [role, label]);
         const [prefix] = (controls[0]?.ref ?? 'absent-0').split('-');
+        planted = `${prefix}-999`;
+        verifyRef = controls.find(({ label }) => label === 'Verify')?.ref;
         return fauxAssistantMessage(
           [
             fauxToolCall('click', { ref: 'absent-1' }),
@@ -683,6 +705,9 @@ test.skipIf(!available)(
     ]);
     expect(answer.outcome).toBe('solved');
     expect(await pageUrl()).toBe('/welcome');
+    // The ref the page planted on Verify was replaced by one of the run's own.
+    expect(verifyRef).toMatch(/^[a-z]{6}-\d+$/);
+    expect(verifyRef).not.toBe(planted);
     // Only the widget and Verify were ever handed out.
     expect(handedOut).toEqual([
       ['widget', ''],
@@ -707,11 +732,11 @@ test.skipIf(!available)(
           attributes['captcha.fallback.tool'],
           attributes['captcha.fallback.tool.outcome'],
         ])
+      // The click on a selector instead of a ref never reaches the tool: Pi refuses it against the schema.
     ).toEqual([
       ['snapshot', 'ok'],
       ['click', 'missing'],
       ['click', 'missing'],
-      // A selector instead of a ref never reaches the tool: Pi refuses it against the schema.
       ['drag', 'missing'],
       ['click', 'ok'],
       ['done', 'ok'],
@@ -757,6 +782,236 @@ test.skipIf(!available)(
       )
     );
     expect(pressed).toBe('');
+  },
+  90_000
+);
+
+/** What the page recorded as pressed by anything but its check, kept across a move to /welcome. */
+const pressedOnPage = () =>
+  withCurrentPage(endpoint, (page) =>
+    page.evaluate(
+      () =>
+        (
+          globalThis as unknown as {
+            sessionStorage: { getItem(key: string): string | null };
+          }
+        ).sessionStorage.getItem('pressed') ?? ''
+    )
+  );
+
+/** Each fallback tool call and its outcome, in order. */
+const toolOutcomes = (
+  spans: readonly { name: string; attributes: Record<string, unknown> }[]
+) =>
+  spans
+    .filter(({ name }) => name === 'captcha.fallback.tool')
+    .map(({ attributes }) => [
+      attributes['captcha.fallback.tool'],
+      attributes['captcha.fallback.tool.outcome'],
+    ]);
+
+test.skipIf(!available)(
+  "reCAPTCHA bound to the page's own Place order button: no ref is handed out for it, and it is never pressed",
+  async () => {
+    await open('/recaptcha-bound-button');
+    let handedOut: string[][] = [];
+    const { answer } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        handedOut = firstSnapshot(context).controls.map(({ role, label }) => [
+          role,
+          label,
+        ]);
+        return fauxAssistantMessage(fauxToolCall('done', {}), {
+          stopReason: 'toolUse',
+        });
+      },
+    ]);
+    expect(handedOut).toEqual([]);
+    expect(answer).toMatchObject({
+      outcome: 'stillChallenged',
+      why: 'fallbackGaveUp',
+    });
+    expect(await pressedOnPage()).toBe('');
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  'a cover the page slides over Verify as the pointer arrives is seen before the button goes down: refused, and nothing is pressed',
+  async () => {
+    await open('/cover-on-hover');
+    const { answer, spans } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const verify = firstSnapshot(context).controls.find(
+          ({ label }) => label === 'Verify'
+        );
+        return fauxAssistantMessage(
+          fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
+          { stopReason: 'toolUse' }
+        );
+      },
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(toolOutcomes(spans)).toEqual([
+      ['snapshot', 'ok'],
+      ['click', 'refused'],
+      ['done', 'ok'],
+    ]);
+    expect(await pressedOnPage()).toBe('');
+    expect(await pageUrl()).toBe('/cover-on-hover');
+    expect(answer.outcome).toBe('stillChallenged');
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  "a tile dragged out of its puzzle onto the page's drop zone is refused before the button goes down",
+  async () => {
+    await open('/image-tiles');
+    const { spans } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const tile = firstSnapshot(context).controls.find(
+          ({ tile }) => tile === 7
+        );
+        return fauxAssistantMessage(
+          fauxToolCall('drag', {
+            ref: tile?.ref ?? 'absent-999',
+            dx: 0,
+            dy: 300,
+          }),
+          { stopReason: 'toolUse' }
+        );
+      },
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(toolOutcomes(spans)).toEqual([
+      ['snapshot', 'ok'],
+      ['drag', 'refused'],
+      ['done', 'ok'],
+    ]);
+    expect(await pressedOnPage()).toBe('');
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  'a check frame inside a closed shadow root: the click is judged on the frame the browser hits through the shadow, and goes through',
+  async () => {
+    await withCurrentPage(endpoint, async (page) => {
+      await page.route(
+        (url) => url.href === shadowCheckFrame,
+        (route) =>
+          route.fulfill({
+            contentType: 'text/html',
+            body: shadowCheckFrameBody,
+          })
+      );
+      await page.goto(`${fixture.origin}/shadow-check-frame`);
+      await page.waitForFunction(
+        (address) =>
+          (
+            globalThis as unknown as {
+              performance: {
+                getEntriesByType(type: string): readonly { name: string }[];
+              };
+            }
+          ).performance
+            .getEntriesByType('resource')
+            .some(({ name }) => name === address),
+        shadowCheckFrame
+      );
+    });
+    const { answer, spans } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const tick = firstSnapshot(context).controls.find(
+          ({ role }) => role === 'checkbox'
+        );
+        return fauxAssistantMessage(
+          fauxToolCall('click', { ref: tick?.ref ?? 'absent-999' }),
+          { stopReason: 'toolUse' }
+        );
+      },
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(toolOutcomes(spans)).toEqual([
+      ['snapshot', 'ok'],
+      ['click', 'ok'],
+      ['done', 'ok'],
+    ]);
+    expect(answer).toMatchObject({ outcome: 'solved', evidence: 'navigated' });
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  "a clicker can click only through clickAt: Buy now's point is refused, Verify's goes through",
+  async () => {
+    await open('/check-among-buttons');
+    const clicked: Acted[] = [];
+    const centreOf = (selector: string) =>
+      withCurrentPage(endpoint, async (page) => {
+        const box = await page.locator(selector).boundingBox();
+        return box === null
+          ? { x: -1, y: -1 }
+          : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      });
+    const { answer } = await solveWithFallback(
+      [
+        fauxAssistantMessage(
+          fauxToolCall('clicker', { goal: "press the check's Verify" }),
+          { stopReason: 'toolUse' }
+        ),
+        fauxAssistantMessage(fauxToolCall('done', {}), {
+          stopReason: 'toolUse',
+        }),
+      ],
+      { takenOver: false },
+      async () => 50,
+      async ({ clickAt }) => {
+        clicked.push(await clickAt(await centreOf('#buy')));
+        clicked.push(await clickAt(await centreOf('#beside-continue')));
+        clicked.push(await clickAt(await centreOf('#verify')));
+        return { outcome: 'done' };
+      }
+    );
+    expect(clicked).toEqual(['refused', 'refused', 'done']);
+    expect(answer.outcome).toBe('solved');
+    expect(await pressedOnPage()).toBe('');
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  'a token beside a Continue the page still keeps disabled is a stuck check, not one for the agent to submit: it goes to a person',
+  async () => {
+    await open('/recaptcha-continue-disabled');
+    const { answer } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(answer).toMatchObject({
+      outcome: 'stillChallenged',
+      why: 'verifyButtonMissing',
+    });
   },
   90_000
 );

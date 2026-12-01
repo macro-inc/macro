@@ -416,6 +416,39 @@ export const injectToken = (
     }
   );
 
+/**
+ * Whether the widget's response field still holds a token: in the form a
+ * widget sits in, or anywhere when no widget has a form. A provider that
+ * rejected or expired the token clears it.
+ */
+export const tokenInField = (
+  page: Page,
+  challenge: Challenge
+): Promise<boolean> =>
+  page.evaluate((names) => {
+    type Field = {
+      readonly value?: string;
+      closest(selector: string): unknown;
+    };
+    const { document } = globalThis as unknown as {
+      document: {
+        querySelectorAll(selector: string): ArrayLike<Field>;
+      };
+    };
+    const forms = new Set<unknown>(
+      Array.from(document.querySelectorAll('[data-sitekey]'))
+        .map((widget) => widget.closest('form'))
+        .filter((form) => form !== null)
+    );
+    return names.some((name) =>
+      Array.from(document.querySelectorAll(`[name="${name}"]`)).some(
+        (field) =>
+          (field.value ?? '') !== '' &&
+          (forms.size === 0 || forms.has(field.closest('form')))
+      )
+    );
+  }, responseFields[challenge.kind]);
+
 /** How long the page gets to react to a token before it is looked at again. */
 export const settleMs = 5_000;
 

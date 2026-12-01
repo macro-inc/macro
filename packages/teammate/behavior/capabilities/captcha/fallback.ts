@@ -19,10 +19,21 @@ import { modelName } from '../../agent/pi/models.ts';
 import type { TraceSpan } from '../../agent/trace.ts';
 import type { SideRun, SideRunEnd } from '../../context/side.ts';
 import { type RecognizeTask, requestRecognize, requestSolve } from './brain.ts';
-import { type Controls, controlsOf, refPattern } from './controls.ts';
+import {
+  type Acted,
+  type Controls,
+  controlsOf,
+  refPattern,
+} from './controls.ts';
 import { type Detection, detect, solvePageUrl } from './detect.ts';
 import type { HandOffWhy, RunOutcome } from './index.ts';
-import { injectToken, type Page, readFacts, settle } from './page.ts';
+import {
+  injectToken,
+  type Page,
+  readFacts,
+  settle,
+  tokenInField,
+} from './page.ts';
 import { contextDestroyed, type SolveNeeds } from './solve.ts';
 
 export type FallbackConfig = {
@@ -32,8 +43,9 @@ export type FallbackConfig = {
   readonly timeoutMs: number;
   /** Most model calls. */
   readonly maxTurns: number;
-  /** The most one turn of this model can cost, in USD: an estimate, for the budget check before a run. */
-  readonly turnUsd: number;
+  /** Most tokens one answer may have, and one request may send: with the turn cap and the model's price, the run's worst case, which the day must have room for. */
+  readonly maxOutputTokens: number;
+  readonly inputCeilingTokens: number;
 };
 
 /**
@@ -47,6 +59,7 @@ export type Clicker = (subgoal: {
   /** The clicker's only way to click: it clicks a point only when what is there is one of the check's own controls. */
   readonly clickAt: Controls['clickAt'];
 }) => Promise<{ readonly outcome: 'done' | 'failed' }>;
+// A clicker's own model spend is outside the fallback's budget check.
 
 export type FallbackPorts = {
   readonly run: SideRun;
@@ -133,6 +146,21 @@ const said = (outcome: ToolOutcome, value: unknown): ToolAnswer => ({
 
 const ref = z.string().regex(refPattern);
 
+/** What the model is told an action on a control came to. */
+const acted = (outcome: Acted, done: string): ToolAnswer =>
+  match(outcome)
+    .with('done', () => said('ok', done))
+    .with('missing', () =>
+      said('missing', 'No control has that ref now: snapshot again.')
+    )
+    .with('refused', () =>
+      said(
+        'refused',
+        "Refused: that isn't one of the check's own controls where it would land."
+      )
+    )
+    .exhaustive();
+
 const readDetection = async (page: Page): Promise<Detection> => {
   try {
     return detect(await readFacts(page));
@@ -155,6 +183,13 @@ const lookAgain = async (page: Page): Promise<Detection> => {
   await settle(page, page.url(), 1_000);
   return readDetection(page);
 };
+
+/** The same token widget as before: a new one, or another kind, is a new check. */
+const sameWidget = (after: Detection, before: Detection): boolean =>
+  after.kind === 'supported' &&
+  before.kind === 'supported' &&
+  after.challenge.kind === before.challenge.kind &&
+  after.challenge.siteKey === before.challenge.siteKey;
 
 /** A token widget with nothing to click: reCAPTCHA v3, or an invisible v2. */
 const invisible = (detection: Detection): boolean =>
@@ -343,9 +378,7 @@ const drive = async (
       }
     ),
     tool('click', 'Clicks one control, by ref.', { ref }, async (input) =>
-      (await controls.click(input.ref))
-        ? said('ok', 'Clicked.')
-        : said('missing', 'No control has that ref now: snapshot again.')
+      acted(await controls.click(input.ref), 'Clicked.')
     ),
     tool(
       'drag',
@@ -356,9 +389,7 @@ const drive = async (
         dy: z.number().int().min(-1_000).max(1_000),
       },
       async (input) =>
-        (await controls.drag(input.ref, input.dx, input.dy))
-          ? said('ok', 'Dragged.')
-          : said('missing', 'No control has that ref now: snapshot again.')
+        acted(await controls.drag(input.ref, input.dx, input.dy), 'Dragged.')
     ),
     tool(
       'recognize',
@@ -562,7 +593,8 @@ const drive = async (
     timeoutMs: needs.config.timeoutMs,
     maxTurns: needs.config.maxTurns,
     purpose: 'captcha.fallback',
-    worstCaseUsd: needs.config.maxTurns * needs.config.turnUsd,
+    maxOutputTokens: needs.config.maxOutputTokens,
+    inputCeilingTokens: needs.config.inputCeilingTokens,
     signal,
     ...(parent === undefined ? {} : { traceparent: parent }),
   });
@@ -591,6 +623,9 @@ const drive = async (
   if (
     after.kind === 'supported' &&
     (trigger === 'injected' || injectedHere) &&
+    sameWidget(after, first) &&
+    solvePageUrl(page.url()) === startPage &&
+    (await tokenInField(page, after.challenge)) &&
     (await controls.pageButtonWaits())
   )
     return { outcome: 'injected' };

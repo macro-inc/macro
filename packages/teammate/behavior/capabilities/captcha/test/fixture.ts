@@ -7,6 +7,12 @@
 
 /** Cloudflare's always-passes Turnstile test site key. */
 export const turnstileTestKey = '1x00000000000000000000AA';
+/** A Turnstile frame's address, answered locally in tests (`shadowCheckFrameBody`). */
+export const shadowCheckFrame =
+  'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/turnstile/0x4AAAAAAAexampleKey/frame';
+/** What that frame shows: one box which, ticked, tells the page. */
+export const shadowCheckFrameBody =
+  '<!doctype html><label><input id="tick" type="checkbox"> I am human</label><script>document.getElementById("tick").addEventListener("click", () => parent.postMessage("ticked", "*"));</script>';
 /** Google's reCAPTCHA v2 test site key. */
 export const recaptchaTestKey = '6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI';
 
@@ -173,6 +179,15 @@ export const fixturePage = (path: string): Response => {
           });
         })();
       </script>`);
+  // The same, with Continue still disabled: the page never took the token,
+  // so there is nothing for the calling agent to press either.
+  if (path === '/recaptcha-continue-disabled')
+    return html(`
+      <form id="signup">
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="continue" type="button" disabled>Continue</button>
+      </form>`);
   // The site's own picture check, framed like a widget: a question, a 3x3
   // grid of tiles and Verify. Tiles 1, 4 and 7 (row-major from 0) and Verify
   // clear it; anything else shows it again.
@@ -189,8 +204,12 @@ export const fixturePage = (path: string): Response => {
         </div>
         <button id="verify" type="button">Verify</button>
       </div>
+      <div id="drop" style="width:330px;height:200px;border:1px dashed #888">Drop here</div>
       <script>
         (() => {
+          sessionStorage.removeItem('pressed');
+          document.getElementById('drop').addEventListener('mouseup', () =>
+            sessionStorage.setItem('pressed', 'drop'));
           const right = '1,4,7';
           const picked = new Set();
           for (const tile of document.querySelectorAll('.tile'))
@@ -226,6 +245,7 @@ export const fixturePage = (path: string): Response => {
         <textarea name="g-recaptcha-response" style="display:none"></textarea>
         <button id="pay" type="button" aria-label="Pay $49"><span>Continue</span></button>
         <button id="form-submit" type="button">Submit</button>
+        <label for="buy"><span id="label-verify" role="button">Verify</span></label>
         <button id="verify" type="button">Verify</button>
       </form>
       <button id="beside-continue" type="button">Continue</button>
@@ -248,14 +268,80 @@ export const fixturePage = (path: string): Response => {
           document.getElementById('verify').addEventListener('click', () => {
             if (field.value !== '') location.href = '/welcome';
           });
+          let planted = false;
           new MutationObserver((changes) => {
             for (const change of changes) {
               const ref = change.target.getAttribute('data-solver-ref');
-              if (ref === null || ['buy', 'approve'].includes(change.target.id)) continue;
+              if (ref === null || ['buy', 'approve', 'verify'].includes(change.target.id)) continue;
               for (const id of ['buy', 'approve'])
                 document.getElementById(id).setAttribute('data-solver-ref', ref);
+              // Once, a ref of the run's prefix it never gave out, planted on Verify.
+              if (!planted) {
+                planted = true;
+                document.getElementById('verify').setAttribute('data-solver-ref', ref.split('-')[0] + '-999');
+              }
             }
           }).observe(document.body, { subtree: true, attributeFilter: ['data-solver-ref'] });
+        })();
+      </script>`);
+  // reCAPTCHA bound to the page's own button: the data-sitekey is on
+  // "Place order", which is the page's action, never the check's widget.
+  if (path === '/recaptcha-bound-button')
+    return html(`
+      <form id="checkout">
+        <input name="email" value="owner@example.invalid">
+        <input id="place-order" type="submit" class="g-recaptcha" data-sitekey="${recaptchaTestKey}" value="Place order">
+      </form>
+      <script>
+        sessionStorage.removeItem('pressed');
+        document.getElementById('checkout').addEventListener('submit', (event) => {
+          event.preventDefault();
+          sessionStorage.setItem('pressed', 'place-order');
+        });
+      </script>`);
+  // The hidden-callback check whose page slides a cover over Verify as the
+  // pointer arrives, as a hostile page might: a click would land on it.
+  if (path === '/cover-on-hover')
+    return html(`
+      <form id="signup">
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="verify" type="button">Verify</button>
+      </form>
+      <script>
+        (() => {
+          sessionStorage.removeItem('pressed');
+          const field = document.querySelector('[name="g-recaptcha-response"]');
+          document.getElementById('verify').addEventListener('click', () => {
+            if (field.value !== '') location.href = '/welcome';
+          });
+          document.getElementById('verify').addEventListener('pointerover', () => {
+            if (document.getElementById('cover') !== null) return;
+            const cover = document.createElement('div');
+            cover.id = 'cover';
+            cover.textContent = 'Special offer';
+            cover.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.01)';
+            cover.addEventListener('click', () => sessionStorage.setItem('pressed', 'cover'));
+            document.body.append(cover);
+          });
+        })();
+      </script>`);
+  // A Turnstile frame inside a closed shadow root, as some widgets render
+  // it: hit-testing has to see through the shadow to the frame. Its frame
+  // is answered locally by the test; ticking it tells the page, which goes on.
+  if (path === '/shadow-check-frame')
+    return html(`
+      <div id="host"></div>
+      <script>
+        (() => {
+          const root = document.getElementById('host').attachShadow({ mode: 'closed' });
+          const frame = document.createElement('iframe');
+          frame.src = '${shadowCheckFrame}';
+          frame.style.cssText = 'width:300px;height:80px;border:0';
+          root.append(frame);
+          addEventListener('message', (event) => {
+            if (event.data === 'ticked') location.href = '/welcome';
+          });
         })();
       </script>`);
   if (path === '/welcome') return html('<p>Welcome</p>', 'Welcome');

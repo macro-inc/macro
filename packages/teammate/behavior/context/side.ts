@@ -108,8 +108,10 @@ export type SideRunCall = {
   readonly maxTurns: number;
   /** What it does, for the ledger, e.g. `captcha.fallback`. */
   readonly purpose: string;
-  /** The most it can cost (its turn cap times a turn's worst case): it starts only if the day has that much left. */
-  readonly worstCaseUsd: number;
+  /** Most tokens one model answer may have: each request asks for no more. */
+  readonly maxOutputTokens: number;
+  /** Most tokens one request may send, estimated from its size: the run stops before a bigger one. */
+  readonly inputCeilingTokens: number;
   /** Stops the run when it aborts. */
   readonly signal?: AbortSignal;
   /** The span its model calls join at the gateway. */
@@ -121,6 +123,7 @@ export type SideRunEnd =
   | 'overBudget'
   | 'finished'
   | 'turns'
+  | 'inputCeiling'
   | 'timeout'
   | 'aborted'
   | 'providerError';
@@ -141,21 +144,73 @@ const lastAssistant = (session: AgentSession): AssistantMessage | undefined =>
     (message): message is AssistantMessage => message.role === 'assistant'
   );
 
+/** USD per million tokens, as Pi's model catalog has it. */
+export type Price = {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheWrite: number;
+};
+
+/**
+ * A request payload with its answer capped at `most` tokens, in whichever
+ * provider's shape it has: Gemini's `generationConfig.maxOutputTokens`,
+ * the Responses API's `max_output_tokens` (a payload with `input`), else
+ * Messages' or Chat Completions' `max_tokens` / `max_completion_tokens`.
+ */
+const capOutput = (payload: unknown, most: number): unknown => {
+  if (payload === null || typeof payload !== 'object') return payload;
+  const fields = payload as Record<string, unknown>;
+  const lower = (value: unknown): number =>
+    typeof value === 'number' ? Math.min(value, most) : most;
+  if ('contents' in fields) {
+    const generation =
+      fields.generationConfig !== null &&
+      typeof fields.generationConfig === 'object'
+        ? (fields.generationConfig as Record<string, unknown>)
+        : {};
+    return {
+      ...fields,
+      generationConfig: {
+        ...generation,
+        maxOutputTokens: lower(generation.maxOutputTokens),
+      },
+    };
+  }
+  if ('input' in fields)
+    return { ...fields, max_output_tokens: lower(fields.max_output_tokens) };
+  if ('max_completion_tokens' in fields)
+    return {
+      ...fields,
+      max_completion_tokens: lower(fields.max_completion_tokens),
+    };
+  return { ...fields, max_tokens: lower(fields.max_tokens) };
+};
+
+/** A request's tokens, estimated from its size: about four characters each, rounded up. */
+const estimatedTokens = (payload: unknown): number =>
+  Math.ceil(JSON.stringify(payload ?? null).length / 4);
+
 /**
  * Side runs: one Pi session each, held in memory and never written to a
- * file, with only the caller's tools, capped in turns and wall time. Its
- * cost is spent on the daily ledger, as a side question's is.
+ * file, with only the caller's tools, capped in turns, wall time, tokens
+ * in and tokens out. Its worst case (turns times a turn at both token
+ * caps, at the model's price) must fit in what the day has left before it
+ * starts, and what it cost is spent on the daily ledger after, as a side
+ * question's is.
  */
 export const sideRuns = ({
   openSession,
   spend,
   room,
+  price,
   cwd,
 }: {
   readonly openSession: OpenSession;
   readonly spend: (entry: object) => Promise<void>;
   /** What the owner's day has left under its cap, in USD (`budget.ts` `dailyRoom`). */
   readonly room: () => Promise<number>;
+  /** A model's price; undefined for one the catalog doesn't price, which never starts. */
+  readonly price: (model: ModelChoice) => Promise<Price | undefined>;
   /** An empty directory: the session's tools never touch it. */
   readonly cwd: string;
 }): SideRun => {
@@ -163,7 +218,16 @@ export const sideRuns = ({
     // Checked before anything starts, against what has finished: like a
     // wake's check (`budget.ts`), runs in flight can still take the day over.
     // Within a millionth of a dollar is room enough: the ledger sums floats.
-    if ((await room()) + 1e-6 < call.worstCaseUsd)
+    const priced = await price(call.model);
+    const worstCaseUsd =
+      priced === undefined
+        ? Number.POSITIVE_INFINITY
+        : (call.maxTurns *
+            (call.inputCeilingTokens *
+              Math.max(priced.input, priced.cacheWrite) +
+              call.maxOutputTokens * priced.output)) /
+          1_000_000;
+    if ((await room()) + 1e-6 < worstCaseUsd)
       return { end: 'overBudget', turns: 0, costUsd: 0, spent: true };
     let turns = 0;
     let costUsd = 0;
@@ -178,6 +242,12 @@ export const sideRuns = ({
     const hooks: ExtensionFactory = (pi) => {
       pi.on('turn_start', () => {
         if (turns >= call.maxTurns) stop('turns');
+      });
+      // Every request asks for no more than the answer cap, and none bigger than the ceiling is sent.
+      pi.on('before_provider_request', ({ payload }) => {
+        if (estimatedTokens(payload) > call.inputCeilingTokens)
+          stop('inputCeiling');
+        return capOutput(payload, call.maxOutputTokens);
       });
       pi.on('before_provider_headers', ({ headers }) => {
         if (call.traceparent !== undefined)
