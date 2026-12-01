@@ -11735,6 +11735,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "connectors",
+ "futures",
  "http 1.4.0",
  "macro_user_id",
  "rootcause",
