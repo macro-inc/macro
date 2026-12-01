@@ -9,14 +9,13 @@ import { Persona } from '../identity/index.ts';
 import { principlesFile, principlesProblems } from '../identity/principles.ts';
 
 export const personaFile = 'config/persona.json';
-export const standingFile = 'AGENT.md';
 
-/** The files of the teammate's own layer: the only ones a self-change may touch. */
-export const layerFiles: readonly string[] = [
-  principlesFile,
-  personaFile,
-  standingFile,
-];
+/**
+ * The files of the teammate's own layer: the only ones a self-change may
+ * touch. Never `AGENT.md`: that is the owner's standing instructions, which
+ * change only in a run the owner is behind (the owner-only guard).
+ */
+export const layerFiles: readonly string[] = [principlesFile, personaFile];
 
 /** Files outside the layer that the branch changes. */
 export const outsideLayer = (changed: readonly string[]): readonly string[] =>
@@ -28,28 +27,17 @@ export type Trailers = {
   readonly selfChange?: string;
   /** `wake <id>` or `reflection <id>`. */
   readonly causedBy?: string;
-  /** The id of the owner's message an `AGENT.md` change records. */
-  readonly ownerSaid?: string;
 };
 
 const cause = /^(wake|reflection) \S+$/;
 
-/** What is wrong with the tip commit's trailers for these changed files. */
-export const trailerProblems = (
-  changed: readonly string[],
-  trailers: Trailers
-): readonly string[] => [
+/** What is wrong with the tip commit's trailers. */
+export const trailerProblems = (trailers: Trailers): readonly string[] => [
   ...(trailers.selfChange === undefined || trailers.selfChange.trim() === ''
     ? ['no Self-Change trailer saying why']
     : []),
   ...(trailers.causedBy === undefined || !cause.test(trailers.causedBy.trim())
     ? ['no Caused-By trailer naming the wake or reflection it came from']
-    : []),
-  ...(changed.includes(standingFile) &&
-  (trailers.ownerSaid === undefined || trailers.ownerSaid.trim() === '')
-    ? [
-        'AGENT.md records only what your owner said: an Owner-Said trailer must name their message',
-      ]
     : []),
 ];
 
@@ -181,11 +169,9 @@ export const trailersOf = (message: string): Trailers => {
   const value = (key: string) => found.get(key);
   const selfChange = value('self-change');
   const causedBy = value('caused-by');
-  const ownerSaid = value('owner-said');
   return {
     ...(selfChange === undefined ? {} : { selfChange }),
     ...(causedBy === undefined ? {} : { causedBy }),
-    ...(ownerSaid === undefined ? {} : { ownerSaid }),
   };
 };
 
@@ -202,8 +188,6 @@ export type LayerChange = {
     readonly voice?: string;
     readonly style?: string;
   };
-  /** Only to record what the owner said, naming their message. */
-  readonly standing?: { readonly text: string; readonly ownerSaid: string };
 };
 
 /** The files to write and the commit's trailers; throws on input that can't be a self change. */
@@ -219,8 +203,6 @@ export const layerChange = (
   const caused = input.cause.trim();
   if (!cause.test(caused))
     throw new Error('cause: `wake <id>` or `reflection <id>`');
-  if (input.standing !== undefined && input.standing.ownerSaid.trim() === '')
-    throw new Error("standing: name your owner's message in ownerSaid");
   const files = [
     ...(input.principles === undefined
       ? []
@@ -230,21 +212,12 @@ export const layerChange = (
       : [
           [personaFile, `${JSON.stringify(input.persona, null, 2)}\n`] as const,
         ]),
-    ...(input.standing === undefined
-      ? []
-      : [[standingFile, `${input.standing.text.trim()}\n`] as const]),
   ];
   if (files.length === 0)
-    throw new Error('nothing to change: give principles, persona or standing');
+    throw new Error('nothing to change: give principles or persona');
   return {
     why,
     files,
-    trailers: [
-      `Self-Change: ${why}`,
-      `Caused-By: ${caused}`,
-      ...(input.standing === undefined
-        ? []
-        : [`Owner-Said: ${input.standing.ownerSaid.trim()}`]),
-    ],
+    trailers: [`Self-Change: ${why}`, `Caused-By: ${caused}`],
   };
 };

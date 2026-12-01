@@ -1,16 +1,17 @@
 # Self
 
 How a teammate changes its own layer (spec "Packaged skills for agent
-teammates", section 7): `PRINCIPLES.md`, `config/persona.json`, and
-`AGENT.md` for what its owner said. Never the packaged base.
+teammates", section 7): `PRINCIPLES.md` and `config/persona.json`. Never
+the packaged base, and never `AGENT.md`: that is the owner's standing
+instructions, which change only in a run the owner is behind (the
+owner-only guard).
 
 `landSelf` runs the gates on the branch, outside the git lock, then lands it
 as `land` does:
 
 1. Only the layer's files change; anything else lands with `land`.
 2. The last commit carries `Self-Change` (why) and `Caused-By` (`wake <id>` or
-   `reflection <id>`); an `AGENT.md` change also `Owner-Said` (the owner's
-   message id).
+   `reflection <id>`).
 3. Rate limits (`changes.ts`): one change per file a day, three a week, none
    for 7 days after an owner revert.
 4. Shape: principles at most 300 words and 5 to 12 bullets; the persona's schema.

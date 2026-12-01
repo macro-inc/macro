@@ -23,30 +23,24 @@ const principles = [
   '- I own my mistakes.',
 ].join('\n');
 
-test('a self-change touches only the teammate’s own layer', () => {
-  expect(
-    outsideLayer(['PRINCIPLES.md', 'config/persona.json', 'AGENT.md'])
-  ).toEqual([]);
+test('a self-change touches only the teammate’s own layer, never the owner’s AGENT.md', () => {
+  expect(outsideLayer(['PRINCIPLES.md', 'config/persona.json'])).toEqual([]);
+  expect(outsideLayer(['PRINCIPLES.md', 'AGENT.md'])).toEqual(['AGENT.md']);
   expect(outsideLayer(['PRINCIPLES.md', 'capabilities/x/index.ts'])).toEqual([
     'capabilities/x/index.ts',
   ]);
 });
 
-test('its last commit says why and what caused it, and an AGENT.md change names the owner’s message', () => {
+test('its last commit says why and what caused it', () => {
   const message = `Be shorter in channels\n\nSelf-Change: my owner asked for shorter replies\nCaused-By: wake w-123\n`;
   const trailers = trailersOf(message);
   expect(trailers).toEqual({
     selfChange: 'my owner asked for shorter replies',
     causedBy: 'wake w-123',
   });
-  expect(trailerProblems(['PRINCIPLES.md'], trailers)).toEqual([]);
-  expect(trailerProblems(['AGENT.md'], trailers)).toEqual([
-    'AGENT.md records only what your owner said: an Owner-Said trailer must name their message',
-  ]);
-  expect(trailerProblems(['PRINCIPLES.md'], {})).toHaveLength(2);
-  expect(
-    trailerProblems(['PRINCIPLES.md'], { selfChange: 'x', causedBy: 'a hunch' })
-  ).toEqual([
+  expect(trailerProblems(trailers)).toEqual([]);
+  expect(trailerProblems({})).toHaveLength(2);
+  expect(trailerProblems({ selfChange: 'x', causedBy: 'a hunch' })).toEqual([
     'no Caused-By trailer naming the wake or reflection it came from',
   ]);
 });
@@ -151,25 +145,16 @@ test('a layer change writes the whole new files with the trailers landSelf check
     why: 'Shorter replies in channels',
     cause: 'reflection week-2026-12-04',
     principles: '# How I work\n\n- short\n',
-    standing: {
-      text: '## Standing instructions\n\n- Be brief.',
-      ownerSaid: 'm-42',
-    },
   });
   expect(change.files).toEqual([
     ['PRINCIPLES.md', '# How I work\n\n- short\n'],
-    ['AGENT.md', '## Standing instructions\n\n- Be brief.\n'],
   ]);
   expect(change.trailers).toEqual([
     'Self-Change: Shorter replies in channels',
     'Caused-By: reflection week-2026-12-04',
-    'Owner-Said: m-42',
   ]);
   expect(
-    trailerProblems(
-      ['PRINCIPLES.md', 'AGENT.md'],
-      trailersOf(`x\n\n${change.trailers.join('\n')}`)
-    )
+    trailerProblems(trailersOf(`x\n\n${change.trailers.join('\n')}`))
   ).toEqual([]);
   expect(() =>
     layerChange({ why: 'x', cause: 'a hunch', principles: 'p' })
@@ -180,11 +165,4 @@ test('a layer change writes the whole new files with the trailers landSelf check
   expect(() => layerChange({ why: 'x', cause: 'wake w1' })).toThrow(
     'nothing to change'
   );
-  expect(() =>
-    layerChange({
-      why: 'x',
-      cause: 'wake w1',
-      standing: { text: 't', ownerSaid: ' ' },
-    })
-  ).toThrow('ownerSaid');
 });

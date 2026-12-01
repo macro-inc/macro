@@ -1,6 +1,6 @@
 /**
  * Changing itself: how the teammate lands a change to its own layer (its
- * guiding principles, its persona, and, for what its owner said, its
+ * guiding principles and its persona; never AGENT.md, which is its owner's
  * standing instructions). The change passes every gate before it lands,
  * and every attempt goes in its changes log in memory.
  */
@@ -49,13 +49,12 @@ const evalTimeoutMs = 45 * 60_000;
 type Landed = Awaited<ReturnType<typeof land>>;
 
 /**
- * Land a change to your own layer: your guiding principles (PRINCIPLES.md),
- * your persona (config/persona.json), or your standing instructions
- * (AGENT.md), and nothing else. Commit it on a branch in a worktree, with
- * trailers on the last commit: `Self-Change: <why, in a sentence>`,
- * `Caused-By: wake <id>` (or `reflection <id>`), and for AGENT.md
- * `Owner-Said: <the id of your owner's message>`: AGENT.md records only what
- * your owner said.
+ * Land a change to your own layer: your guiding principles (PRINCIPLES.md)
+ * or your persona (config/persona.json), and nothing else; AGENT.md is your
+ * owner's standing instructions, recorded only in a run they are behind.
+ * Commit it on a branch in a worktree, with trailers on the last commit:
+ * `Self-Change: <why, in a sentence>` and `Caused-By: wake <id>` (or
+ * `reflection <id>`).
  *
  * Before it lands, the change is checked: the files' shape (at most 300
  * words and 5 to 12 bullets of principles; the persona's fields), that
@@ -153,7 +152,7 @@ export const landSelf = async (
   const principles = await shown(principlesFile);
   const persona = await shown(personaFile);
   const early = [
-    ...trailerProblems(changed, trailers),
+    ...trailerProblems(trailers),
     ...changed.flatMap((file) => rateRefusal(file, history, now) ?? []),
     ...shapeProblems({
       ...(principles === undefined ? {} : { principles }),
@@ -243,9 +242,9 @@ export const landSelf = async (
 };
 
 /**
- * Change your own layer, in one step: your guiding principles, your persona,
- * or (only to record what your owner said, naming their message) your
- * standing instructions. Give the whole new text of each file you change.
+ * Change your own layer, in one step: your guiding principles or your
+ * persona (never AGENT.md: your owner's standing instructions). Give the
+ * whole new text of each file you change.
  * It commits them on a branch with the trailers landSelf needs and lands
  * them through its gates; a refusal says which gate. `why` is one sentence
  * your owner will read in Activity; `cause` is `wake <id>` or
@@ -434,7 +433,7 @@ export const actOnReverts = async (
 export const selfModule = module({
   name: 'self',
   summary:
-    'Change your own layer (principles, persona, what your owner said in AGENT.md) through its gates: developCharacter, or landSelf for a branch you made.',
+    'Change your own layer (principles, persona) through its gates: developCharacter, or landSelf for a branch you made.',
   file: import.meta.path,
   functions: { developCharacter, landSelf },
 });
