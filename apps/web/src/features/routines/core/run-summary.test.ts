@@ -420,6 +420,14 @@ describe('run list', () => {
     expect(rows([], false)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
   });
 
+  it('lists two skips in a row without folding either', () => {
+    expect(
+      foldSkips([ran('a'), skip('b'), skip('c'), ran('d')], []).map(
+        (entry) => entry.kind === 'run' && entry.record.id
+      )
+    ).toEqual(['a', 'b', 'c', 'd']);
+  });
+
   it('keys a run still starting by its place, so it never collides', () => {
     const starting: HistoryRecord = { startedAt: '2026-11-30T09:00:00Z' };
     expect(

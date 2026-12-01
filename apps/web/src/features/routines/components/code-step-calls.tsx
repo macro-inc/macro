@@ -296,9 +296,12 @@ export function CodeStepCalls(props: { step: HistoryCodeStep }) {
                       <For each={groups().reads}>
                         {(group) => (
                           <li class="grid gap-0.5">
-                            <span class="px-1.5 text-xs text-ink-muted">
-                              {countedLabel(group.label, group.calls.length)}
-                            </span>
+                            {/* A lone call's row already names it. */}
+                            <Show when={group.calls.length > 1}>
+                              <span class="px-1.5 text-xs text-ink-muted">
+                                {countedLabel(group.label, group.calls.length)}
+                              </span>
+                            </Show>
                             <ul class="grid gap-0.5">
                               <For each={group.calls}>
                                 {(call) => row(call)}
