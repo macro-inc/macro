@@ -71,7 +71,8 @@ const solveWith = async (
   const jobs = jobStore({
     disk: memoryDisk(),
     join,
-    directory: 'state/jobs',
+    directory: '.jobs',
+    legacy: 'state/jobs',
     locks: 'run/jobs',
     lock: async () => ({ release: () => {} }),
   });

@@ -87,7 +87,8 @@ const area = (
   const jobs = jobStore({
     disk,
     join,
-    directory: 'state/jobs',
+    directory: '.jobs',
+    legacy: 'state/jobs',
     locks: 'run/jobs',
     lock: freeLock,
   });
@@ -673,7 +674,11 @@ test('the acknowledgement leaves a receipt under the wake that handed the job ov
       join,
       trace: (_name, run) =>
         run({ set: () => undefined, traceparent: () => undefined }),
-      state: { run: (owner: string) => `run/${owner}`, jobs: 'state/jobs' },
+      state: {
+        run: (owner: string) => `run/${owner}`,
+        jobs: 'state/jobs',
+        jobFiles: '.jobs',
+      },
       macro: async () => {
         throw new Error('no Macro in this test');
       },
@@ -701,12 +706,14 @@ test('what a wake is shown says where each job stands, in line', async () => {
     ack: 'On it.',
   });
   await context.work.start({ task: 't', label: 'b' });
-  await context.disk.write('state/jobs/broken.json', '{');
+  await context.disk.write('.jobs/broken.md', '---\nid: [\n---\n');
+  await context.disk.write('state/jobs/old.json', '{}');
   expect(await context.work.inFlight()).toBe(
     [
       '- j1 "a" (for channel dm1): queued, 1st in line; no update yet',
       '- j2 "b" (nobody waiting): queued, 2nd in line; no update yet',
-      '- unreadable job files, not run: broken',
+      "- job file .jobs/broken.md can't be read, so it isn't run: the header isn't YAML: YAML Parse error: Unexpected token. Fix the file so it is a job again.",
+      "- 1 job(s) still in state/jobs/ wait for brain migration 01 and aren't run: old",
     ].join('\n')
   );
 });
@@ -983,11 +990,17 @@ test('a task write that fails is tried again next time; at boot, ended jobs are 
 test('a job file whose digest names another job is unreadable, never run', async () => {
   const context = area();
   await context.work.start({ task: 't', label: 'a' });
-  const text = context.disk.files.get('state/jobs/j1.json') ?? '';
-  await context.disk.write('state/jobs/j9.json', text);
+  const text = context.disk.files.get('.jobs/j1.md') ?? '';
+  await context.disk.write('.jobs/j9.md', text);
   const { digests, invalid } = await context.jobs.list();
   expect(digests.map(({ id }) => id)).toEqual(['j1']);
-  expect(invalid).toEqual(['j9']);
+  expect(invalid).toEqual([
+    { id: 'j9', error: 'its header names job j1, not j9' },
+  ]);
+  // Never overwritten: a change to it says why it can't.
+  expect(context.jobs.change('j9', (digest) => digest)).rejects.toThrow(
+    "its file can't be read"
+  );
 });
 
 test('after a restart, a run that had given a final "failed" is failed, not run again', async () => {

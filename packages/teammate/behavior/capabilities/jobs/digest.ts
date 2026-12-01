@@ -1,6 +1,6 @@
 /**
- * A job's digest: one small JSON file per job, `state/jobs/<id>.json` in the
- * agent's repository, committed and pushed, so the job outlives the computer
+ * A job's digest: what one file per job holds, `.jobs/<id>.md` in the
+ * agent's repository (`file.ts`), committed and pushed, so the job outlives the computer
  * and Macro can index it for the owner's dashboard. It answers "what's going
  * on" by itself: what was asked and by whom, where the job is, the reports it
  * posted (each with whether it reached the conversation), and what it waits
@@ -16,7 +16,7 @@ import { match } from 'ts-pattern';
 import { z } from 'zod';
 
 /** What the digest format is, so a reader can refuse one it doesn't know. */
-export const digestVersion = 1;
+export const digestVersion = 2;
 
 /** Whether a line reached the conversation, by Macro's own answer. */
 export const Delivery = z.discriminatedUnion('status', [
@@ -99,6 +99,11 @@ export const Digest = z.object({
   request: z.string(),
   asker: Asker.optional(),
   macroTaskId: z.string().optional(),
+  /**
+   * The model to run it on: a role (brain, quick, deep) or a model id.
+   * Recorded now; runs use it once model roles land.
+   */
+  model: z.string().optional(),
   status: Status,
   /** Its place in the queue: the oldest goes first. Kept when a blocked job resumes. */
   queuedAt: z.string(),

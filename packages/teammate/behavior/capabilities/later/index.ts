@@ -3,7 +3,7 @@
  * and a call only talk, so anything longer is handed here as a job, and the
  * agent is woken for it on its own, with time to do it, and reports back
  * where it was asked. A job is a digest in the agent's repository
- * (`jobs/digest.ts`, `state/jobs/<id>.json`): it survives a restart and a
+ * (`jobs/file.ts`, `.jobs/<id>.md`): it survives a restart and a
  * lost computer, can be handed over from any process, and says what the
  * person waiting on it has been told. One job runs at a time; the rest wait
  * their turn in order.
@@ -184,11 +184,20 @@ export const later = ({
       return { id: jobId, ack: result };
     }),
   inFlight: async () => {
-    const { digests, invalid } = await jobs.list();
-    const text = statusText(digests, clock.now());
-    return invalid.length === 0
-      ? text
-      : `${text}\n- unreadable job files, not run: ${invalid.join(', ')}`;
+    const { digests, invalid, unmigrated } = await jobs.list();
+    return [
+      statusText(digests, clock.now()),
+      // Someone's record: shown with why, never run, never overwritten.
+      ...invalid.map(
+        ({ id, error }) =>
+          `- job file .jobs/${id}.md can't be read, so it isn't run: ${error}. Fix the file so it is a job again.`
+      ),
+      ...(unmigrated.length === 0
+        ? []
+        : [
+            `- ${unmigrated.length} job(s) still in state/jobs/ wait for brain migration 01 and aren't run: ${unmigrated.join(', ')}`,
+          ]),
+    ].join('\n');
   },
 });
 

@@ -70,7 +70,8 @@ describe('wakes.ended', () => {
     const jobs = jobStore({
       disk,
       join,
-      directory: 'state/jobs',
+      directory: '.jobs',
+      legacy: 'state/jobs',
       locks: 'run/jobs',
       lock: freeLock,
     });
