@@ -58,7 +58,6 @@ export function WidgetFrame(
           class={cn(
             'min-w-0',
             props.flush ? 'pt-3' : 'p-4',
-            props.flush && !props.title && !props.trailing && 'pt-0',
             !props.flush && (props.title || props.trailing) && 'pt-3'
           )}
         >

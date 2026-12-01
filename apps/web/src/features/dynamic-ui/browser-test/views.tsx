@@ -5,7 +5,13 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/roboto-mono';
 import '../../../index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import type { BlockOrchestrator } from '@core/orchestrator';
+import type { NotificationSource } from '@notifications';
+import { queryClient } from '@queries/client';
+import { QueryClientProvider } from '@tanstack/solid-query';
 import { UserMessageBubble } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -106,11 +112,25 @@ function Entry(props: { entry: ViewEntry }) {
 
 render(
   () => (
-    <GenerativeUiFlag enabled={params.get('flag') !== 'off'}>
-      <main id="views" class="min-h-screen bg-panel text-ink">
-        <For each={entries}>{(entry) => <Entry entry={entry} />}</For>
-      </main>
-    </GenerativeUiFlag>
+    // Entity widgets and item mentions read the workspace through queries as
+    // the signed-in user; the test answers those reads (see the suite).
+    <QueryClientProvider client={queryClient}>
+      <GlobalAppStateProvider
+        // List rows read who the viewer muted; nothing is muted here.
+        notificationSource={
+          { mutedEntities: () => [] } as unknown as NotificationSource
+        }
+        blockOrchestrator={{} as BlockOrchestrator}
+      >
+        <UserContextProvider>
+          <GenerativeUiFlag enabled={params.get('flag') !== 'off'}>
+            <main id="views" class="min-h-screen bg-panel text-ink">
+              <For each={entries}>{(entry) => <Entry entry={entry} />}</For>
+            </main>
+          </GenerativeUiFlag>
+        </UserContextProvider>
+      </GlobalAppStateProvider>
+    </QueryClientProvider>
   ),
   root
 );

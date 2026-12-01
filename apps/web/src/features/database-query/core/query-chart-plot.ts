@@ -35,7 +35,7 @@ export type PlotMark =
   | { mark: 'dot'; data: Points; options: DotOptions }
   | { mark: 'ruleX'; data: readonly number[]; options: RuleXOptions }
   | { mark: 'ruleY'; data: readonly number[]; options: RuleYOptions }
-  | { mark: 'text'; data: readonly number[]; options: TextOptions }
+  | { mark: 'text'; data: readonly number[] | Points; options: TextOptions }
   /** A tip for the point nearest the pointer along x (`Plot.pointerX`). */
   | { mark: 'tip'; data: Points; options: TipOptions };
 export type PlotChart = Omit<PlotOptions, 'marks'> & { marks: PlotMark[] };
@@ -257,67 +257,8 @@ export function plotChart(
   const base = { className: 'macro-chart', width: layout.width, style: STYLE };
   const rows = runsAsRows(data);
   const formatValue = data.formatValue ?? valueFormat(data.points);
-  if (rows) {
-    // Categories read best as rows of bars with their labels beside them.
-    const marginLeft = Math.round(
-      Math.min(
-        layout.width * 0.4,
-        Math.max(48, longest(data.categories) * CHARACTER_WIDTH + 12)
-      )
-    );
-    const limit = Math.floor((marginLeft - 12) / CHARACTER_WIDTH);
-    const band = grouped ? data.series.length * 14 + 14 : 28;
-    const categoryAxis = {
-      label: null,
-      domain: data.categories,
-      tickSize: 0,
-      tickPadding: 8,
-      tickFormat: (label: string) => truncate(label, limit),
-    };
-    return {
-      ...base,
-      height: Math.max(96, data.categories.length * band + 32),
-      // A goal's label sits above the plot, where its line meets the top.
-      marginTop: data.goal ? 22 : 8,
-      marginRight: MARGIN_RIGHT,
-      marginBottom: 24,
-      marginLeft,
-      x: {
-        label: null,
-        grid: true,
-        nice: true,
-        ...zeroDomain(data.points),
-        ticks: Math.max(
-          2,
-          Math.floor((layout.width - marginLeft - MARGIN_RIGHT) / 80)
-        ),
-        tickFormat: formatValue,
-      },
-      ...(grouped
-        ? {
-            fy: { ...categoryAxis, padding: 0.2 },
-            y: { axis: null, domain: data.series, padding: 0.1 },
-          }
-        : { y: { ...categoryAxis, padding: 0.3 } }),
-      color,
-      marks: [
-        {
-          mark: 'barX',
-          data: data.points,
-          options: {
-            x: 'value',
-            ...(grouped ? { y: 'series', fy: 'label' } : { y: 'label' }),
-            fill: 'series',
-            ...barEdges(data),
-            title: 'tip',
-            tip: CHART_TIP,
-          },
-        },
-        { mark: 'ruleX', data: [0], options: BASELINE },
-        ...goalMarks(data, 'x'),
-      ],
-    };
-  }
+  if (rows)
+    return rowsChart(data, layout, { base, color, grouped, formatValue });
 
   const valueLabels = data.points.flatMap((point) =>
     point.value === null ? [] : [formatValue(point.value)]
@@ -345,7 +286,10 @@ export function plotChart(
   if (data.mark === 'bar') {
     // Dates and numbers keep reading left to right, as columns.
     const labelWidth = longest(data.categories) * CHARACTER_WIDTH + 8;
-    const rotate = data.categories.length * labelWidth > plotWidth;
+    const crowded = data.categories.length * labelWidth > plotWidth;
+    // Dates in order read fine with some skipped; other names turn to fit.
+    const thinned = crowded && !!data.thinDates && data.scale === 'date';
+    const rotate = crowded && !thinned;
     const spacing = plotWidth / data.categories.length;
     // Plot rounds bands to whole pixels, so columns this crowded would all
     // round to nothing: their bands stay exact and each bar widens to a pixel
@@ -357,9 +301,10 @@ export function plotChart(
       : columnBand;
     const widen = Math.min(0, (barBand - 1) / 2);
     const exact = thin ? { round: false } : {};
-    const limit = rotate
-      ? 16
-      : Math.max(4, Math.floor(spacing / CHARACTER_WIDTH));
+    const limit =
+      rotate || thinned
+        ? 16
+        : Math.max(4, Math.floor(spacing / CHARACTER_WIDTH));
     const columnAxis = {
       label: null,
       domain: data.categories,
@@ -375,8 +320,12 @@ export function plotChart(
             ),
           }
         : {}),
+      ...(thinned
+        ? { ticks: spacedTicks(data.categories, spacing, labelRoom) }
+        : {}),
     };
     const position = grouped ? { x: 'series', fx: 'label' } : { x: 'label' };
+    const columnLabels = thin ? undefined : barLabels(data, grouped);
     const columns: PlotMark[] = thin
       ? [
           {
@@ -421,10 +370,27 @@ export function plotChart(
             x: { axis: null, domain: data.series, padding: 0.1, ...exact },
           }
         : { x: { ...columnAxis, padding: 0.2, ...exact } }),
+      ...(columnLabels ? { marginTop: Math.max(18, data.goal ? 22 : 0) } : {}),
       marks: [
         ...columns,
         { mark: 'ruleY', data: [0], options: BASELINE },
         ...goalMarks(data, 'y'),
+        ...(columnLabels
+          ? [
+              {
+                mark: 'text' as const,
+                data: data.points,
+                options: {
+                  x: 'label',
+                  y: 'value',
+                  text: columnLabels.text,
+                  lineAnchor: 'bottom' as const,
+                  dy: -5,
+                  ...BAR_LABEL,
+                },
+              },
+            ]
+          : []),
       ],
     };
   }
@@ -573,6 +539,137 @@ function runsAsRows(data: QueryChartData): boolean {
     : data.scale === 'category';
 }
 
+/** Most bars that each print their value; past this the axis reads better. */
+const MAX_LABELLED_BARS = 8;
+const BAR_LABEL = {
+  fill: 'var(--color-ink-muted)',
+  fontSize: 11,
+  fontVariant: 'tabular-nums',
+  // A halo of the card behind it keeps a label clear of lines it crosses.
+  stroke: 'var(--color-surface)',
+  strokeWidth: 3,
+};
+
+/**
+ * Each bar's value as the chart asks to print it, and the room the longest
+ * takes: only one series of a few bars, not stacked.
+ */
+function barLabels(
+  data: QueryChartData,
+  grouped: boolean
+): { text: (point: QueryChartPoint) => string; room: number } | undefined {
+  const label = data.barLabel;
+  if (
+    !label ||
+    grouped ||
+    data.stack ||
+    data.series.length !== 1 ||
+    data.categories.length > MAX_LABELLED_BARS
+  )
+    return undefined;
+  const text = (point: QueryChartPoint) =>
+    point.value === null ? '' : label(point.value);
+  const room = Math.max(
+    0,
+    ...data.points.map((point) => text(point).length * CHARACTER_WIDTH)
+  );
+  return { text, room };
+}
+
+type ChartFrame = {
+  base: Pick<PlotChart, 'className' | 'width' | 'style'>;
+  color: PlotChart['color'];
+  grouped: boolean;
+  formatValue: (value: number) => string;
+};
+
+/** Categories as rows of bars, with their labels beside them. */
+function rowsChart(
+  data: QueryChartData,
+  layout: PlotChartLayout,
+  { base, color, grouped, formatValue }: ChartFrame
+): PlotChart {
+  // Categories read best as rows of bars with their labels beside them.
+  const marginLeft = Math.round(
+    Math.min(
+      layout.width * 0.4,
+      Math.max(48, longest(data.categories) * CHARACTER_WIDTH + 12)
+    )
+  );
+  const limit = Math.floor((marginLeft - 12) / CHARACTER_WIDTH);
+  const band = grouped ? data.series.length * 14 + 14 : 28;
+  const categoryAxis = {
+    label: null,
+    domain: data.categories,
+    tickSize: 0,
+    tickPadding: 8,
+    tickFormat: (label: string) => truncate(label, limit),
+  };
+  const labels = barLabels(data, grouped);
+  const marginRight = labels
+    ? Math.max(MARGIN_RIGHT, labels.room + 8)
+    : MARGIN_RIGHT;
+  return {
+    ...base,
+    height: Math.max(96, data.categories.length * band + 32),
+    // A goal's label sits above the plot, where its line meets the top.
+    marginTop: data.goal ? 22 : 8,
+    marginRight,
+    marginBottom: 24,
+    marginLeft,
+    x: {
+      label: null,
+      grid: true,
+      nice: true,
+      ...zeroDomain(data.points),
+      ticks: Math.max(
+        2,
+        Math.floor((layout.width - marginLeft - marginRight) / 80)
+      ),
+      tickFormat: formatValue,
+    },
+    ...(grouped
+      ? {
+          fy: { ...categoryAxis, padding: 0.2 },
+          y: { axis: null, domain: data.series, padding: 0.1 },
+        }
+      : { y: { ...categoryAxis, padding: 0.3 } }),
+    color,
+    marks: [
+      {
+        mark: 'barX',
+        data: data.points,
+        options: {
+          x: 'value',
+          ...(grouped ? { y: 'series', fy: 'label' } : { y: 'label' }),
+          fill: 'series',
+          ...barEdges(data),
+          title: 'tip',
+          tip: CHART_TIP,
+        },
+      },
+      { mark: 'ruleX', data: [0], options: BASELINE },
+      ...goalMarks(data, 'x'),
+      ...(labels
+        ? [
+            {
+              mark: 'text' as const,
+              data: data.points,
+              options: {
+                x: 'value',
+                y: 'label',
+                text: labels.text,
+                textAnchor: 'start' as const,
+                dx: 6,
+                ...BAR_LABEL,
+              },
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
 /** The colour of a goal's line and label: ink, quieter than the data. */
 const GOAL_INK = 'var(--color-ink-muted)';
 
@@ -593,7 +690,7 @@ function goalMarks(data: QueryChartData, axis: 'x' | 'y'): PlotMark[] {
     fill: GOAL_INK,
     fontSize: 11,
     fontWeight: 500,
-    stroke: 'var(--color-panel)',
+    stroke: 'var(--color-surface)',
     strokeWidth: 3,
   };
   return axis === 'y'

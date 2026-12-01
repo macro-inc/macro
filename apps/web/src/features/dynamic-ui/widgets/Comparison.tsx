@@ -3,6 +3,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import MinusIcon from '@icon/system/regular/minus.svg';
 import { Badge, cn, Card as UiCard } from '@ui';
 import { For, Show } from 'solid-js';
+import { readableDate } from '../core/dates';
 import type { ComparisonOption, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
 
@@ -63,6 +64,17 @@ export function Comparison(props: ComparisonProps) {
   );
 }
 
+/** The option's own badge, unless it only repeats "Recommended". */
+function badge(option: ComparisonOption): string | undefined {
+  const text = option.badge?.trim();
+  if (!text) return undefined;
+  const repeats =
+    option.recommended &&
+    text.toLocaleLowerCase() ===
+      t('generativeUi.recommended').toLocaleLowerCase();
+  return repeats ? undefined : text;
+}
+
 function OptionCard(props: {
   option: ComparisonOption;
   labels: string[];
@@ -95,9 +107,9 @@ function OptionCard(props: {
               {t('generativeUi.recommended')}
             </Badge>
           </Show>
-          <Show when={props.option.badge}>
+          <Show when={badge(props.option)}>
             <Badge variant="secondary" size="xs">
-              {props.option.badge}
+              {badge(props.option)}
             </Badge>
           </Show>
         </div>
@@ -119,7 +131,7 @@ function OptionCard(props: {
                 fact(label) === undefined ? 'text-ink-extra-muted' : 'text-ink'
               )}
             >
-              {fact(label) ?? '—'}
+              {readableDate(fact(label) ?? '—')}
             </span>
           </div>
         )}

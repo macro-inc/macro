@@ -5,6 +5,7 @@ import { createMemo, createSignal, Match, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useGenerativeUi } from '../context/generative-ui';
 import { chartData } from '../core/chart';
+import { generativeChartData, seriesPalette } from '../core/generative-chart';
 import type { ChartKind, WidgetOf } from '../view';
 import { Donut } from './Donut';
 import { WidgetFrame } from './WidgetFrame';
@@ -41,16 +42,10 @@ export function Chart(props: ChartProps) {
 }
 
 function GenerativeChart(props: { chart: ChartProps }) {
-  // Bars stand as columns unless the chart asks for rows.
-  const data = createMemo(() => ({
-    ...chartData(props.chart),
-    orientation: props.chart.horizontal
-      ? ('rows' as const)
-      : ('columns' as const),
-  }));
   const [element, setElement] = createSignal<HTMLElement>();
   const size = createElementSize(element);
   const width = () => Math.max(180, size.width || 346);
+  const data = createMemo(() => generativeChartData(props.chart, width()));
   const label = () =>
     [
       `${props.chart.title}. ${kindLabel(props.chart.kind)}.`,
@@ -78,7 +73,12 @@ function GenerativeChart(props: { chart: ChartProps }) {
             />
           </Match>
           <Match when={props.chart.kind !== 'donut'}>
-            <PlotChart data={data()} width={width()} label={label()} />
+            <PlotChart
+              data={data()}
+              width={width()}
+              label={label()}
+              palette={seriesPalette(props.chart.series.map((s) => s.name))}
+            />
           </Match>
         </Switch>
       </div>

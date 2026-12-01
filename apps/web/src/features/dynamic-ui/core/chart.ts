@@ -8,22 +8,9 @@ import type {
   QueryChartPoint,
 } from '@app/features/database-query/core/query-chart';
 import { t } from '@app/lib/i18n';
-import { format, isValid, parseISO } from 'date-fns';
 import type { WidgetOf } from '../view';
+import { calendarDay, monthLabels } from './dates';
 import { axisFormatter, formatNumber } from './format';
-
-/** A calendar day as the agent writes one: "2026-11-20". */
-const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-/**
- * The day a label names, at local midnight, if it is a real calendar day here:
- * a day the time zone skipped parses as the next one, so it stays a label.
- */
-function calendarDay(label: string): Date | undefined {
-  if (!CALENDAR_DAY.test(label)) return undefined;
-  const day = parseISO(label);
-  return isValid(day) && format(day, 'uuuu-MM-dd') === label ? day : undefined;
-}
 
 function allDays(days: (Date | undefined)[]): days is Date[] {
   return days.every((day) => day !== undefined);
@@ -63,11 +50,19 @@ function datedLabels(labels: readonly string[]): DatedLabels | undefined {
  * chart is a line or an area. A donut is a pie's data: one series, one
  * slice per label.
  */
-export function chartData(chart: WidgetOf<'chart'>): QueryChartData {
-  const dated = datedLabels(chart.labels);
+export function chartData(
+  chart: WidgetOf<'chart'>,
+  /** Draw it as generative UI does: months read as months. */
+  generative = false
+): QueryChartData {
+  // Months read as months ("Dec 2025", "Jan 2026") on a category axis, the
+  // same at every width; other calendar days read as dates.
+  const months = generative ? monthLabels(chart.labels) : undefined;
+  const dated = months ? undefined : datedLabels(chart.labels);
   // Indexes into the labels and values, in the order the axis reads them.
-  const order = dated?.order ?? chart.labels.map((_, index) => index);
-  const labels = dated?.labels ?? chart.labels;
+  const order =
+    months?.order ?? dated?.order ?? chart.labels.map((_, index) => index);
+  const labels = months?.labels ?? dated?.labels ?? chart.labels;
   const timeAxis = (chart.kind === 'line' || chart.kind === 'area') && !!dated;
   const numberFormat = chart.format ?? undefined;
   const tipValue = (value: number | null) =>

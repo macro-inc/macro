@@ -28,6 +28,13 @@ GENUI_SCREENSHOT_DIR=/abs/path/screenshots \
   `crates/dynamic_ui` serializes it). `"status": "running"` shows the call
   still in flight (the loading card). Defaults to
   `../generative-samples.json`, which the widget gallery also shows.
+- Workspace items: the page runs with a query client, a signed-in user and
+  the app state lists need, and the test answers document and channel
+  preview reads as a workspace where every item opens. So item mentions,
+  cards, item lists, timeline links and channel references draw; an item is
+  named by the entry's optional `"items": { "<id>": { "name", "type"? } }`,
+  else by the name its mention carries, else "Untitled". Reads with no
+  fake (calendar agendas, query lists) show their own empty or failed state.
 - `GENUI_SCREENSHOT_DIR`: where screenshots go, named
   `<id>--<desktop|phone>--<light|dark>.png`. Defaults to the test's output
   directory.

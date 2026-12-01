@@ -47,9 +47,14 @@ export function PlotChart(props: {
   data: QueryChartData;
   width: number;
   label: string;
+  /** Series colors in series order; the chart palette when omitted. */
+  palette?: readonly string[];
 }) {
   const chart = createMemo(() =>
-    plotChart(props.data, { width: props.width, palette: CHART_PALETTE })
+    plotChart(props.data, {
+      width: props.width,
+      palette: props.palette ?? CHART_PALETTE,
+    })
   );
   const [plot, setPlot] = createSignal<PlotModule>();
   const [failed, setFailed] = createSignal(false);

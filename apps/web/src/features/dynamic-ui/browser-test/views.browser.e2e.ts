@@ -15,9 +15,89 @@ const VIEWS_FILE =
   fileURLToPath(new URL('../generative-samples.json', import.meta.url));
 const SCREENSHOT_DIR = process.env.GENUI_SCREENSHOT_DIR;
 
-type Entry = { id: string; status?: string };
+type Entry = {
+  id: string;
+  status?: string;
+  /** Names for the workspace items the view refers to, by id. */
+  items?: Record<string, { name: string; type?: string }>;
+};
 const ENTRIES: Entry[] = JSON.parse(readFileSync(VIEWS_FILE, 'utf8'));
 const BODY = readFileSync(VIEWS_FILE);
+
+/**
+ * What the fake workspace calls each item the views refer to: the file's
+ * `items`, then the names item mentions carry, then "Untitled".
+ */
+const ITEMS = new Map<string, { name: string; type?: string }>();
+for (const entry of ENTRIES) {
+  for (const [id, item] of Object.entries(entry.items ?? {}))
+    ITEMS.set(id, item);
+  const text = JSON.stringify(entry);
+  for (const match of text.matchAll(
+    /m-document-mention>(\{.*?\})<\/m-document-mention/g
+  )) {
+    try {
+      const mention = JSON.parse(JSON.parse(`"${match[1]}"`)) as {
+        documentId?: string;
+        documentName?: string;
+        blockName?: string;
+      };
+      if (
+        mention.documentId &&
+        mention.documentName &&
+        !ITEMS.has(mention.documentId)
+      )
+        ITEMS.set(mention.documentId, {
+          name: mention.documentName,
+          type: mention.blockName,
+        });
+    } catch {
+      // A mention the model wrote badly keeps its default name.
+    }
+  }
+}
+
+function item(id: string) {
+  return ITEMS.get(id) ?? { name: 'Untitled' };
+}
+
+/**
+ * Answers the reads item mentions, cards and lists make for the items a
+ * view names, as a workspace where the viewer can open all of them.
+ */
+async function fakeWorkspace(page: Page) {
+  const ids = (body: string | null, key: string): string[] =>
+    (JSON.parse(body ?? '{}')[key] as string[] | undefined) ?? [];
+  await page.route('**/documents/preview', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        previews: ids(route.request().postData(), 'document_ids').map((id) => ({
+          type: 'access',
+          document_id: id,
+          document_name: item(id).name,
+          file_type: 'md',
+          sub_type: item(id).type === 'task' ? { type: 'task' } : null,
+          owner: 'macro|someone@example.com',
+          updated_at: '2026-11-30T15:00:00Z',
+        })),
+      }),
+    })
+  );
+  await page.route('**/channels/preview', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        previews: ids(route.request().postData(), 'channel_ids').map((id) => ({
+          type: 'access',
+          channel_id: id,
+          channel_name: item(id).name === 'Untitled' ? id : item(id).name,
+          channel_type: 'public',
+        })),
+      }),
+    })
+  );
+}
 
 const DEVICES = [
   { name: 'desktop', viewport: { width: 1280, height: 900 }, mobile: false },
@@ -41,6 +121,7 @@ async function open(
   await page.route('**/genui-views.json', (route) =>
     route.fulfill({ body: BODY, contentType: 'application/json' })
   );
+  await fakeWorkspace(page);
   await page.goto(`/views.html?${query}`);
   return page;
 }

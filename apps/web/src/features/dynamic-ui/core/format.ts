@@ -1,4 +1,5 @@
 import { formatLocale } from '@app/lib/i18n';
+import { scaleLinear } from 'd3-scale';
 import { Result } from 'neverthrow';
 import type { NumberFormat } from '../view';
 
@@ -10,6 +11,8 @@ type FormatOptions = {
   compact?: boolean;
   /** Write a + before a positive number, for a change. */
   signed?: boolean;
+  /** At most this many digits after the point, whatever the format says. */
+  fractionDigits?: number;
 };
 
 function decimals(format: NumberFormat | null | undefined): number | undefined {
@@ -19,6 +22,19 @@ function decimals(format: NumberFormat | null | undefined): number | undefined {
 }
 
 function intlOptions(
+  format: NumberFormat | null | undefined,
+  options: FormatOptions
+): Intl.NumberFormatOptions {
+  const fixed = intlDigits(format, options);
+  if (options.fractionDigits === undefined) return fixed;
+  return {
+    ...fixed,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: options.fractionDigits,
+  };
+}
+
+function intlDigits(
   format: NumberFormat | null | undefined,
   options: FormatOptions
 ): Intl.NumberFormatOptions {
@@ -91,23 +107,43 @@ export function formatValue(
   return typeof value === 'number' ? formatNumber(value, format) : value;
 }
 
+/** How many ticks a value axis may draw: few on a column chart, more on rows. */
+const TICK_COUNTS = [5, 10];
+/** Ticks never need more digits than this to tell apart. */
+const MAX_TICK_DIGITS = 4;
+
 /**
- * The formatter an axis uses for its ticks: values in full, shortened when
- * the largest reaches ten thousand, one style per axis.
+ * The formatter an axis uses for its ticks: shortened when the largest value
+ * reaches ten thousand, one style per axis, with the fewest digits after the
+ * point that still tell every tick apart ($1M, $1.2M, $1.4M; never $1M three
+ * times).
  */
 export function axisFormatter(
   values: readonly (number | null)[],
   format?: NumberFormat | null
 ): (value: number) => string {
-  const largest = Math.max(0, ...values.map((value) => Math.abs(value ?? 0)));
-  const compact = largest >= COMPACT_FROM;
-  // Ticks are round numbers: the format's fixed digits, or money's cents,
-  // would only pad them.
+  const finite = values.filter(
+    (value): value is number => value !== null && Number.isFinite(value)
+  );
+  const low = Math.min(0, ...finite);
+  const high = Math.max(0, ...finite);
+  const compact = Math.max(Math.abs(low), Math.abs(high)) >= COMPACT_FROM;
+  // The format's own digits would only pad round ticks.
   const ticks = format ? { style: format.style, ...unitOf(format) } : undefined;
-  const whole = format?.style === 'currency' && largest >= 10;
-  const tickFormat: NumberFormat | undefined =
-    ticks && whole ? { ...ticks, decimals: 0 } : ticks;
-  return (value) => formatNumber(value, tickFormat, { compact });
+  const sets = TICK_COUNTS.map((count) =>
+    scaleLinear()
+      .domain([low, high === low ? low + 1 : high])
+      .nice(count)
+      .ticks(count)
+  );
+  const at = (fractionDigits: number) => (value: number) =>
+    formatNumber(value, ticks, { compact, fractionDigits });
+  for (let digits = 0; digits < MAX_TICK_DIGITS; digits += 1) {
+    const label = at(digits);
+    if (sets.every((set) => new Set(set.map(label)).size === set.length))
+      return label;
+  }
+  return at(MAX_TICK_DIGITS);
 }
 
 /** A format's currency and unit, without its digits. */

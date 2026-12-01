@@ -209,6 +209,7 @@ function RowLayout(props: { node: WidgetOf<'container'> }): JSX.Element {
  */
 export function Compose(props: { view: ComposedView }): JSX.Element {
   const shown = createMemo(() => titledWidgets(props.view));
+  const generativeUi = useGenerativeUi();
   return (
     <ErrorBoundary
       fallback={(err) => {
@@ -228,7 +229,17 @@ export function Compose(props: { view: ComposedView }): JSX.Element {
       <Suspense
         fallback={<div class="text-ink-muted p-3 text-sm">Loading…</div>}
       >
-        <View title={shown().title}>
+        {/* With generative UI the view is one column at the cards' width,
+            its narrative at the cards' text size, so title, prose and cards
+            read as one answer. */}
+        <View
+          title={shown().title}
+          class={
+            generativeUi() === 'on'
+              ? 'mx-auto max-w-2xl text-sm leading-6'
+              : undefined
+          }
+        >
           <For each={shown().widgets}>
             {(widget) => <Render node={widget} />}
           </For>
