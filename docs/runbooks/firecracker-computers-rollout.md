@@ -257,6 +257,28 @@ restarts only the agent service. This can interrupt the unhealthy agent.
 Check that the new invocation logs its startup and becomes ready before
 trying another update.
 
+Each update is one trace under `computer.runtime_update.guest`
+(`computer_id`, `update_id`, `from_version`, `to_version`, `outcome`). The
+guest prints `macro-agent-runtime-phase=<phase>:start|end` lines, and the
+controller opens a child span `computer.runtime_update.<phase>` for each:
+`download`, `digest`, `extract` (skipped when the bundle is already
+staged), `drain_wait`, `switch`, `restart_ready` and `rollback`. A phase
+that never ends records `completed = false`. The controller stamps
+`fenced_at` (drain start) and `restarted_at` (restart start) on the
+`agent_runtime_update` row as they happen, and `from_version`. The agent's
+next online report stamps `back_online_at` on the computer's newest update
+and emits `computer.runtime_update.back_online` with `unavailable_ms`
+(fence to online), `offline_ms` (restart to online) and the update's
+`outcome`, which is empty while it is still verifying. A rollback restarts
+the agent twice; only the first online report after the candidate's
+restart counts, which is the restored runtime's when the candidate never
+came up. Stamps are best
+effort: a failed write logs a warning and never fails the update or the
+report. In Datadog, `operation_name:computer.runtime_update.back_online`
+gives p50/p95 of `@unavailable_ms` grouped by `@to_version`, and
+`operation_name:computer.runtime_update.guest @outcome:rolled_back` counts
+rollbacks.
+
 ## 5. Incus teardown
 
 Ordered and gated: each step starts only after the previous one's completion

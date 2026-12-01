@@ -52,7 +52,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   and resets the selection when the system image changes. Inspection uses
   the running agent's mount namespace and a root-owned Git metadata view
   with isolated configuration. The controller checks the guest journal
-  before accepting a terminal result.
+  before accepting a terminal result. The updater prints
+  `macro-agent-runtime-from=<version|image>` and
+  `macro-agent-runtime-phase=<phase>:start|end` lines for the controller's
+  phase spans; its `macro-agent-runtime-result=` line stays last.
   The launcher preloads Muppet's `host/maintenance.ts` when present in the
   selected runtime. The starter's optional bridge calls into it after
   `markHealthy` and registers detached work. Earlier images and agent repos
