@@ -390,7 +390,12 @@ export const onPage = async <PageLike>(
         await sleep(driverCheckEveryMs);
       }
     };
-    watch().catch(() => undefined);
+    // Not knowing who drives is no reason to carry on.
+    watch().catch((error: unknown) =>
+      stop(
+        `couldn't tell who drives your screen: ${error instanceof Error ? error.message : String(error)}`
+      )
+    );
     try {
       const value = await Promise.race([run(attached.page), stopped]);
       span.set('browser.with_page_outcome', 'ok');

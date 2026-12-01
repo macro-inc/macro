@@ -57,8 +57,9 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **A script's files stay its own.** The agent's process writes screenshots and reads uploads for
   scripts that are sandboxed, so a step's paths must be under the workspace or the browser's own
   directories, where they really are: `files.ts` opens each file without following a link at its
-  end, then checks the opened file's real path (`/proc/self/fd`), and makes no directory or file
-  through a link that leads out. The `browser-devtools` guard (`agent/guards/browser.ts`) refuses a script that connects
+  end and without blocking, refuses what isn't a plain file or is hard-linked, then checks the
+  opened file's real path (`/proc/self/fd`), and makes no directory or file through a link that
+  leads out. An upload is sent as bytes, so at most 50 MB. The `browser-devtools` guard (`agent/guards/browser.ts`) refuses a script that connects
   to the browser itself (`connectOverCDP`, puppeteer, the DevTools port, the capability's own
   `attach`, the CAPTCHA solver's page), the same in the agent's own `capabilities/`, a shell
   command that names this browser's address or variable, and any write of its address. Reading

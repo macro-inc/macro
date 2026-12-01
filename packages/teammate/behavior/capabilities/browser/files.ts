@@ -29,21 +29,33 @@ const openWithin = async (
   roots: readonly string[],
   flags: number
 ): Promise<FileHandle> => {
-  const handle = await open(path, flags | constants.O_NOFOLLOW, 0o644).catch(
-    (error: unknown) => {
-      throw new Error(
-        `${path} can't be opened (a link isn't followed): ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  );
+  // Non-blocking, so a pipe put there can't hold the session's queue open.
+  const handle = await open(
+    path,
+    flags | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    0o644
+  ).catch((error: unknown) => {
+    throw new Error(
+      `${path} can't be opened (a link isn't followed): ${error instanceof Error ? error.message : String(error)}`
+    );
+  });
+  const refuse = async (why: string): Promise<never> => {
+    await handle.close();
+    throw new Error(why);
+  };
+  const stat = await handle.stat();
+  if (!stat.isFile()) return refuse(`${path} isn't a file`);
+  // A hard link names a file that lives elsewhere too, as much as a symbolic one.
+  if (stat.nlink > 1)
+    return refuse(`${path} is a hard link: copy the file there instead`);
   // Linux names every open file under /proc, links resolved.
   const really = await readlink(`/proc/self/fd/${handle.fd}`);
   if (within(really, await realRoots(roots))) return handle;
-  await handle.close();
-  throw new Error(
-    `${path} is really ${really}, outside ${roots.join(' and ')}`
-  );
+  return refuse(`${path} is really ${really}, outside ${roots.join(' and ')}`);
 };
+
+/** The largest file Playwright sends as bytes rather than by path. */
+export const mostUploadBytes = 50 * 1024 * 1024;
 
 /** A file to upload, read where it really is, inside `roots`. */
 export const readWithin = async (
@@ -52,6 +64,10 @@ export const readWithin = async (
 ): Promise<{ name: string; mimeType: string; buffer: Buffer }> => {
   const handle = await openWithin(path, roots, constants.O_RDONLY);
   try {
+    if ((await handle.stat()).size > mostUploadBytes)
+      throw new Error(
+        `${path} is over ${mostUploadBytes / 1024 / 1024} MB, the most a script's upload can send`
+      );
     return {
       name: basename(path),
       mimeType: Bun.file(path).type,

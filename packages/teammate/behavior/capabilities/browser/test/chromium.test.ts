@@ -3,7 +3,7 @@
  * Runs when `chromium` is on PATH (the agent's image has it).
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
@@ -399,6 +399,8 @@ test.skipIf(!available)(
     await symlink(join(outside, 'secret.txt'), join(mine, 'secret.txt'));
     await symlink(join(outside, 'shot.png'), join(mine, 'shot.png'));
     await symlink(outside, join(mine, 'away'));
+    await link(join(outside, 'secret.txt'), join(mine, 'hard.txt'));
+    await Bun.spawn(['mkfifo', join(mine, 'pipe')]).exited;
     const sandboxed = browserSession({
       endpoint,
       downloads: join(profile, 'downloads'),
@@ -418,14 +420,24 @@ test.skipIf(!available)(
       );
     try {
       await go({ kind: 'open', url: at('/upload') });
-      for (const path of [join(mine, 'shot.png'), join(mine, 'away/shot.png')])
+      for (const path of [
+        join(mine, 'shot.png'),
+        join(mine, 'away/shot.png'),
+        join(mine, 'hard.txt'),
+        join(mine, 'pipe'),
+      ])
         await expect(go({ kind: 'screenshot', path })).rejects.toThrow(
-          /can't be opened|outside/
+          /can't be opened|outside|hard link|isn't a file/
         );
+      expect(await Bun.file(join(outside, 'secret.txt')).text()).toBe(
+        'credentials'
+      );
       expect(await Bun.file(join(outside, 'shot.png')).exists()).toBe(false);
       for (const path of [
         join(mine, 'secret.txt'),
         join(mine, 'away/secret.txt'),
+        join(mine, 'hard.txt'),
+        join(mine, 'pipe'),
       ])
         await expect(
           go({
@@ -433,7 +445,7 @@ test.skipIf(!available)(
             target: { role: 'button', name: 'Choose file' },
             paths: [path],
           })
-        ).rejects.toThrow(/can't be opened|outside/);
+        ).rejects.toThrow(/can't be opened|outside|hard link|isn't a file/);
       const uploaded = await go({
         kind: 'upload',
         target: { role: 'button', name: 'Choose file' },

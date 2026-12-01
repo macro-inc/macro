@@ -473,7 +473,9 @@ export const browserSession = ({
         // Like fill, it replaces what the field held.
         return act(live, async (page) => {
           const field = locate(page, action.target);
-          await field.fill('', { timeout: actionTimeoutMs });
+          // Select what it holds and delete it: unlike fill, this works on any focusable widget.
+          await field.press('ControlOrMeta+a', { timeout: actionTimeoutMs });
+          await field.press('Delete', { timeout: actionTimeoutMs });
           await field.pressSequentially(action.text, {
             delay: 30,
             timeout: actionTimeoutMs,
