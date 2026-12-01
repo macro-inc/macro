@@ -18,8 +18,10 @@ import {
 
 /** What the skills area gives its functions. */
 export type Skills = {
-  /** Every skill the agent has, the package's and its own. */
-  readonly list: () => readonly Listed[];
+  /** Every skill the agent has, the package's and its own, whether on or off: for the catalog. */
+  readonly all: () => readonly Listed[];
+  /** Every skill the agent has, with the ones turned off now marked. */
+  readonly list: () => Promise<readonly Listed[]>;
   /** Runs a skill with the agent's real steps (`library.ts` `run`, in a span, with a work-log line). */
   readonly run: (request: {
     readonly name: string;
@@ -34,12 +36,12 @@ export type SkillsContext = { readonly skills: Skills };
  * linear.app with the team's login"), best first, at most three: each one's
  * full name and when to use it. None means do it by hand.
  */
-export const findSkills = (
+export const findSkills = async (
   { skills }: SkillsContext,
   { task }: { readonly task: string }
-): readonly Found[] => {
+): Promise<readonly Found[]> => {
   if (task.trim() === '') throw new Error('task: empty');
-  return findByText(skills.list(), task);
+  return findByText(await skills.list(), task);
 };
 
 /**
@@ -47,12 +49,13 @@ export const findSkills = (
  * `macro/log-in`): when to use it, its input and output, what it needs and
  * checks first, and its guidance.
  */
-export const describeSkill = (
+export const describeSkill = async (
   { skills }: SkillsContext,
   { name }: { readonly name: string }
-): string => {
-  const listed = resolve(skills.list(), name);
-  if (listed === undefined) throw new Error(unknownSkill(name, skills.list()));
+): Promise<string> => {
+  const all = await skills.list();
+  const listed = resolve(all, name);
+  if (listed === undefined) throw new Error(unknownSkill(name, all));
   return contract(listed);
 };
 
