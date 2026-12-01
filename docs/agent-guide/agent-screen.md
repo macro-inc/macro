@@ -70,6 +70,15 @@ the harness list.
   same ride-out.
 - Members watch only: Take over is disabled with a lock and "Only owners and
   admins can take over". Owners and admins connect with a drive ticket.
+- **Status line:** while live and nobody drives, one short line at the foot
+  of the picture says what the agent is doing ("Solving the CAPTCHA…"), in
+  the server's words (the screen socket's `state.activity`), cut with an
+  ellipsis; a pulsing green dot while it works, a still grey one when idle
+  ("Idle", or what is next). On a phone it is the line under the picture.
+  While someone drives the driving pill speaks instead. The same line shows
+  as the chip in the agent's DM header while it runs (first from the team's
+  agents list, then from the gateway's `team_agent_activity` push), which
+  drops to its dot, with the line as its tooltip, in a narrow header.
 - A hidden tab says so to the server (a heartbeat). After two minutes hidden
   the socket is closed ("Closed while this tab was hidden"), and it reconnects
   as soon as the tab is shown again.
@@ -119,7 +128,8 @@ noVNC against a scripted RFB server. The layouts have a backend-free browser
 regression over a stand-in transport (desktop split at 600 and 380 px, phone,
 light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
 stubbed channel and team queries, where the Offline chip drops to its dot
-before the agent's name truncates, and an agent's chat reply whose screen
+before the agent's name truncates, the status line on each layout and as the
+DM header chip (`?activity=` and `?agent=` in the fixtures), and an agent's chat reply whose screen
 links read as chips (`chat.html`): `just test-agent-screen-browser` from
 `apps/web`; `AGENT_SCREEN_SHOTS_DIR=<dir>` keeps a PNG of each state. CI's
 Browser Tests job runs it when the viewer, that top bar, or a module the

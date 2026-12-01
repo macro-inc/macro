@@ -427,6 +427,157 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test.describe('the agent status line', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`desktop split: one muted line at the foot of the picture while the agent works, ${theme}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 640, height: 680 });
+      const errors = await open(
+        page,
+        `state=watch&activity=working&width=600&theme=${theme}`
+      );
+      const line = page.locator('[data-screen-activity="working"]');
+      await expect(line).toHaveText('Solving the CAPTCHA on the sign-in page…');
+      // Inside the picture, along its bottom edge, on one line.
+      const stage = (await page
+        .getByRole('img', { name: 'Eve’s desktop' })
+        .boundingBox())!;
+      const box = (await line.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(stage.y + stage.height);
+      expect(box.y).toBeGreaterThan(stage.y + stage.height - 48);
+      expect(box.height).toBeLessThan(30);
+      expect(await line.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
+      await shot(page, `status-desktop-working-${theme}`);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('desktop split: idle reads as a still, plain line', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 680 });
+    await open(page, 'state=watch&activity=idle&width=600');
+    const line = page.locator('[data-screen-activity="idle"]');
+    await expect(line).toHaveText('Next: Weekly report, Monday 9:00');
+    await expect(line.locator('.animate-pulse')).toHaveCount(0);
+    await shot(page, 'status-desktop-idle-light');
+  });
+
+  test('desktop split: a long line is cut with an ellipsis, not wrapped', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 440, height: 680 });
+    await open(page, 'state=watch&activity=long&width=400');
+    const text = page.locator('[data-screen-activity="working"] .truncate');
+    await expect(text).toBeVisible();
+    expect(
+      await text.evaluate((span) => span.scrollWidth > span.clientWidth)
+    ).toBe(true);
+    expect((await text.boundingBox())!.height).toBeLessThan(24);
+    await shot(page, 'status-desktop-long-light');
+  });
+
+  test('while someone drives the driving pill speaks, not the status line', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 680 });
+    await open(page, 'state=other&activity=working&width=600');
+    await expect(page.locator('[data-screen-driving-pill]')).toBeVisible();
+    await expect(page.locator('[data-screen-activity]')).toHaveCount(0);
+  });
+
+  test('no line before the agent has said anything', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 680 });
+    await open(page, 'state=watch&width=600');
+    await expect(page.getByRole('status')).toHaveText('Live');
+    await expect(page.locator('[data-screen-activity]')).toHaveCount(0);
+  });
+
+  test('popped out: the line sits at the foot of the wide picture', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1320, height: 1040 });
+    await open(page, 'view=popout&activity=working');
+    const dialog = page.getByRole('dialog', { name: 'Eve' });
+    await expect(dialog.locator('[data-screen-activity="working"]')).toHaveText(
+      'Solving the CAPTCHA on the sign-in page…'
+    );
+    await shot(page, 'status-popout-light');
+  });
+
+  test.describe('phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    test('the bottom panel line says what the agent does, then who drives once someone does', async ({
+      page,
+    }) => {
+      await open(page, 'view=phone&state=watch&activity=working');
+      const line = page.locator('[data-screen-activity="working"]');
+      await expect(line).toHaveText('Solving the CAPTCHA on the sign-in page…');
+      // In the panel under the picture, not over it.
+      const stage = (await page
+        .getByRole('img', { name: 'Eve’s desktop' })
+        .boundingBox())!;
+      expect((await line.boundingBox())!.y).toBeGreaterThanOrEqual(
+        stage.y + stage.height
+      );
+      await shot(page, 'status-phone-working-light');
+
+      await open(page, 'view=phone&state=other&activity=working');
+      await expect(
+        page.getByText('Eve isn’t paused and keeps working')
+      ).toBeVisible();
+      await expect(page.locator('[data-screen-activity]')).toHaveCount(0);
+    });
+  });
+
+  test('the real DM top bar: the running agent’s line as its chip, a dot when narrow', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('**/__macro_dev/**', (route) => route.abort());
+    const chip = page.locator('[data-agent-dm-chip="activity"]');
+
+    await page.goto(`${dmHeader}?agent=working&width=900`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(chip).toHaveText('Solving the CAPTCHA on the sign-in page…');
+    await expect(chip).toHaveAttribute('data-activity-kind', 'working');
+    await expect(chip).not.toHaveAttribute('data-compact');
+    await expect(chip).toHaveAttribute(
+      'title',
+      'Solving the CAPTCHA on the sign-in page…'
+    );
+    await shot(page, 'status-dm-header-wide-light');
+
+    // Narrow: the chip gives way to its dot first, the line its tooltip.
+    await page.goto(`${dmHeader}?agent=working&width=420`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(chip).toHaveAttribute('data-compact', '');
+    await expect(chip).toHaveAttribute(
+      'title',
+      'Solving the CAPTCHA on the sign-in page…'
+    );
+    await expect(page.getByText('Eve', { exact: true })).toBeVisible();
+    await shot(page, 'status-dm-header-narrow-light');
+
+    await page.goto(`${dmHeader}?agent=idle&width=900&theme=dark`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(chip).toHaveText('Next: Weekly report, Monday 9:00');
+    await expect(chip).toHaveAttribute('data-activity-kind', 'idle');
+    await shot(page, 'status-dm-header-idle-dark');
+    expect(errors).toEqual([]);
+  });
+});
+
 test('a canceled handshake and a decoded frame produce one summary each in the same journey', async ({
   page,
 }) => {

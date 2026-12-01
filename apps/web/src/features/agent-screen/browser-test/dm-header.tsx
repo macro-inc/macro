@@ -12,7 +12,8 @@ import { CHANNEL_ID } from './stubs/dm';
 
 /**
  * The real DM top bar (`ChannelDetailTopBar`) for a DM with an agent
- * teammate whose computer is offline; `stubs/` stand in for the queries.
+ * teammate (`?agent=offline|working|idle`, see `stubs/team-agent-status`);
+ * `stubs/` stand in for the queries.
  * `?width=<px>` sizes the pane, `?theme=dark`.
  */
 const params = new URLSearchParams(location.search);
