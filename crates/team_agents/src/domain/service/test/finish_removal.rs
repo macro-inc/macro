@@ -107,7 +107,11 @@ async fn a_released_computer_enrolls_without_its_agent() {
 async fn finishing_a_seatless_agent_on_a_team_it_never_had_is_not_found() {
     let (service, journal) = service(true, FakeComputers::default());
     let created = service.create(receipt(), request()).await.unwrap();
-    service.repository.remove_seat(&created.user_id).await.unwrap();
+    service
+        .repository
+        .remove_seat(&created.user_id)
+        .await
+        .unwrap();
     service.computers.links.lock().unwrap().clear();
     let before = journal.entries().len();
 
@@ -117,4 +121,3 @@ async fn finishing_a_seatless_agent_on_a_team_it_never_had_is_not_found() {
     ));
     assert_eq!(journal.entries().len(), before);
 }
-
