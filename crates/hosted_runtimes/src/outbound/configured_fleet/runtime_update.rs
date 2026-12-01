@@ -69,17 +69,13 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
 
     #[tracing::instrument(name = "computer.runtime_update.status", skip_all, fields(computer_id = %computer), err)]
     async fn runtime_update_settled(&self, computer: ComputerId) -> Result<(), Self::Err> {
-        let Self::Firecracker(fleet) = self else {
-            return Ok(());
-        };
         let GuestProcess {
             stdin,
             mut stdout,
             exit,
-        } = fleet
+        } = self
             .exec_as_root(computer, &[EXEC, UPDATER, "status"])
-            .await
-            .map_err(ConfiguredFleetError::from)?;
+            .await?;
         drop(stdin);
         let (_, status) = tokio::try_join!(
             async {
@@ -87,11 +83,7 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
                     .await
                     .map_err(RuntimeUpdateTransportError::from)
             },
-            async {
-                exit.await
-                    .map_err(ConfiguredFleetError::from)
-                    .map_err(RuntimeUpdateTransportError::from)
-            },
+            async { exit.await.map_err(RuntimeUpdateTransportError::from) },
         )?;
         // The old guest image has no updater and cannot hold a journal.
         if matches!(status, 0 | 127) {
@@ -103,6 +95,25 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
 }
 
 impl ConfiguredFleet {
+    /// The updater as root on either backend. Nothing else runs as root
+    /// through a fleet: the port's exec is the macro user's.
+    async fn exec_as_root(
+        &self,
+        computer: ComputerId,
+        argv: &[&str],
+    ) -> Result<GuestProcess<ConfiguredFleetError>, ConfiguredFleetError> {
+        match self {
+            Self::Firecracker(fleet) => Ok(fleet
+                .exec_as_root(computer, argv)
+                .await?
+                .map_err(ConfiguredFleetError::from)),
+            Self::Docker(fleet) => Ok(fleet
+                .exec_as_root(computer, argv)
+                .await?
+                .map_err(ConfiguredFleetError::from)),
+        }
+    }
+
     async fn run_guest_update(
         &self,
         computer: ComputerId,
@@ -111,20 +122,13 @@ impl ConfiguredFleet {
         progress: UnboundedSender<RuntimeUpdateProgress>,
         guest: &tracing::Span,
     ) -> Result<GuestRuntimeUpdateReport, RuntimeUpdateTransportError> {
-        let Self::Firecracker(fleet) = self else {
-            return Ok(GuestRuntimeUpdateReport {
-                outcome: RuntimeUpdateOutcome::Refused,
-                from_version: None,
-            });
-        };
         let GuestProcess {
             mut stdin,
             stdout,
             exit,
-        } = fleet
+        } = self
             .exec_as_root(computer, &[EXEC, UPDATER, "submit"])
-            .await
-            .map_err(ConfiguredFleetError::from)?;
+            .await?;
         let request = serde_json::to_vec(bundle)?;
         let write = async move {
             stdin.write_all(&request).await?;
@@ -139,9 +143,7 @@ impl ConfiguredFleet {
         };
         let read = read_guest_output(stdout, &mut phases, &progress);
         let (_, output, code) = tokio::try_join!(write, read, async {
-            exit.await
-                .map_err(ConfiguredFleetError::from)
-                .map_err(RuntimeUpdateTransportError::from)
+            exit.await.map_err(RuntimeUpdateTransportError::from)
         })?;
         drop(phases);
         self.runtime_update_settled(computer).await?;
