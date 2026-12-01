@@ -267,27 +267,32 @@ describe('GraphQL websocket identity gate', () => {
     expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS);
   });
 
+  it('gives a new account its own reconnects even while no socket is open', async () => {
+    let account = 'macro|old@example.com';
+    const { gate, answers, terminate } = createHarness(async () => account);
+    for (let socket = 0; socket < SOCKET_IDENTITY_MAX_RECONNECTS; socket++) {
+      gate.connected();
+      answers[socket]?.resolve('macro|third@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+      gate.closed();
+    }
+    expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS);
+
+    account = 'macro|new@example.com';
+    gate.accountChanged(account);
+    gate.connected();
+    answers.at(-1)?.resolve('macro|third@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS + 1);
+  });
+
   it('leaves a closed socket to the next connect when the account changes', () => {
     const { gate, answers } = createHarness();
     gate.connected();
     gate.closed();
     gate.accountChanged('macro|other@example.com');
     expect(answers).toHaveLength(1);
-  });
-
-  it('delivers held notifications under the identity check span', async () => {
-    const { gate, answers } = createHarness();
-    const released: unknown[] = [];
-    gate.connected();
-    gate.deliver((releasedBy) => released.push(releasedBy));
-    gate.connected();
-    expect(released).toHaveLength(1);
-    expect(released[0]).toBeDefined();
-
-    answers[1]?.resolve('macro|new@example.com');
-    await vi.advanceTimersByTimeAsync(0);
-    gate.deliver((releasedBy) => released.push(releasedBy));
-    expect(released[1]).toBeUndefined();
   });
 
   it('keeps delivering the rest when one held notification throws', async () => {

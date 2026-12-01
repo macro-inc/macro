@@ -337,9 +337,7 @@ function gatedNotificationPatches(
   return (patch, span) => {
     span.setAttr(
       'notification.identity_gate',
-      gate.deliver((releasedBy) =>
-        publishNotificationPatch(patch, releasedBy ?? span)
-      )
+      gate.deliver(() => publishNotificationPatch(patch, span))
     );
   };
 }
@@ -611,12 +609,17 @@ const accountGates = new Set<SocketIdentityGate>();
 export function setGraphqlSoupSessionAccount(
   accountId: string | undefined
 ): void {
+  // Set first: a check started here reads the new account at once.
   setSessionAccount(accountId);
   for (const gate of accountGates) gate.accountChanged(accountId);
 }
 
 /** The signed-in account, waiting for the app to read it if it hasn't yet. */
 async function sessionAccountId(signal: AbortSignal): Promise<string> {
+  const current = untrack(sessionAccount);
+  if (current) return current;
+  // Only a socket that connects before the account is read waits here, from a
+  // graphql-ws event with no reactive owner for `until` to attach to.
   const known = until(sessionAccount);
   const stop = () => known.dispose();
   signal.addEventListener('abort', stop, { once: true });
@@ -1043,6 +1046,8 @@ export function getGraphqlSoupClient(): Client {
           socketConnection = state === 'connected' ? {} : undefined;
         }
       );
+      // Assigned at once so cleanup reaches its gate whatever throws below.
+      websocket = cachedWebsocket;
       captureCachedSoupConnection = () => {
         const connection = socketConnection;
         const subscription = subscriptionsLifecycle.soupSubscription();
@@ -1065,7 +1070,6 @@ export function getGraphqlSoupClient(): Client {
           subscriptionsLifecycle.soupSubscription() === subscription &&
           subscriptionsLifecycle.updatesLiveSince() === liveSince;
       };
-      websocket = cachedWebsocket;
       const mutationQueueTelemetry = createMutationQueueTelemetry({
         environment: () => ({
           authenticated: untrack(sessionActive),

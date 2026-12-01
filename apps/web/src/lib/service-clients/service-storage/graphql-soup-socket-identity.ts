@@ -20,10 +20,9 @@ export type SocketIdentityDelivery = 'delivered' | 'held' | 'dropped';
 
 /**
  * Delivers one notification. A notification the gate held is delivered later,
- * under the identity check's span (`releasedBy`), after its own receive span
- * has ended.
+ * inside the identity check's span, after its own receive span has ended.
  */
-export type HeldDelivery = (releasedBy: Span | undefined) => void;
+export type HeldDelivery = () => void;
 
 type Outcome = 'verified' | 'mismatch' | 'failed' | 'timed_out' | 'superseded';
 
@@ -89,9 +88,9 @@ export function createGraphqlSoupSocketIdentityGate({
   let socketOpen = false;
   let mismatches = 0;
 
-  const run = (deliver: HeldDelivery, releasedBy: Span | undefined) => {
+  const run = (deliver: HeldDelivery) => {
     try {
-      deliver(releasedBy);
+      deliver();
     } catch (error) {
       Telemetry.error(error, { surface: 'graphql-notifications' });
     }
@@ -127,7 +126,7 @@ export function createGraphqlSoupSocketIdentityGate({
       );
     }
     check.span.run(() => {
-      for (const deliver of check.held) run(deliver, check.span);
+      for (const deliver of check.held) run(deliver);
     });
     check.span.end();
   };
@@ -179,10 +178,12 @@ export function createGraphqlSoupSocketIdentityGate({
     },
 
     accountChanged(account) {
-      if (state.kind === 'disposed' || !socketOpen || account === undefined)
-        return;
+      if (state.kind === 'disposed' || account === undefined) return;
       if (state.kind === 'open' && state.account === account) return;
+      // A new account gets its own reconnects, whether or not a socket is
+      // open; a closed one is checked when the next socket connects.
       mismatches = 0;
+      if (!socketOpen) return;
       // The same socket is checked again, so what it already held waits for
       // the new verdict instead of being released.
       let held: HeldDelivery[] = [];
@@ -199,7 +200,7 @@ export function createGraphqlSoupSocketIdentityGate({
       return (
         match(state)
           .with({ kind: 'open' }, (): SocketIdentityDelivery => {
-            run(deliver, undefined);
+            run(deliver);
             return 'delivered';
           })
           .with({ kind: 'checking' }, (check): SocketIdentityDelivery => {
@@ -210,7 +211,7 @@ export function createGraphqlSoupSocketIdentityGate({
           .with({ kind: 'disposed' }, (): SocketIdentityDelivery => 'dropped')
           // A state this gate does not know: deliver rather than silence.
           .exhaustive((): SocketIdentityDelivery => {
-            run(deliver, undefined);
+            run(deliver);
             return 'delivered';
           })
       );
