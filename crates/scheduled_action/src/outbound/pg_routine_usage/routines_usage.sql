@@ -2,9 +2,10 @@
 -- created included (the routines list). Stamped rows, sub-routines and runs
 -- are read as in routine_usage.sql, per routine and newest first, up to a
 -- budget each: the routine and its sub-routines still to run share its run
--- budget evenly. Ask AI turns are read up to the call budget per routine. A routine that ran out of a budget, or has more
--- sub-routines than one read covers, is marked partial: its totals are a
--- lower bound. A routine with nothing read is left out unless it is
+-- budget evenly. Rows in its runs' sessions are read up to the call budget
+-- per routine, and the unstamped ones are its Ask AI turns. A routine that
+-- ran out of a budget, or has more sub-routines than one read covers, is
+-- marked partial: its totals are a lower bound. A routine with nothing read is left out unless it is
 -- partial.
 -- $1 owner, $2 routine ids, $3 since, $4..$7 fallback token prices,
 -- $8 stamped call budget, $9 run budget, $10 finished one-time
@@ -115,15 +116,18 @@ WITH asked AS MATERIALIZED (
     SELECT run_lists.routine_id, turn.*
     FROM run_lists
     CROSS JOIN LATERAL (
-        -- One range of the session index per run, its turns up to 30
-        -- seconds after it ended, stopping at the call budget (any overflow
-        -- makes the routine partial, so the order runs are read in doesn't
-        -- matter); OFFSET 0 keeps the planner from walking that index across
-        -- every session instead.
+        -- One range of the session index per run, its rows up to 30 seconds
+        -- after it ended, stopping at the call budget (any overflow makes
+        -- the routine partial, so the order runs are read in doesn't
+        -- matter). Stamped rows count toward the budget, so a session full
+        -- of them can't make the read unbounded. The bounds are written on
+        -- (session, time) so only the session index can serve them, whatever
+        -- the statistics.
         SELECT turn.*
         FROM unnest(run_lists.ids, run_lists.ends) AS r(id, end_time)
         CROSS JOIN LATERAL (
-            SELECT u.count_usage, u.agent_api_key_id IS NOT NULL AS own_key,
+            SELECT u.routine_root_id IS NULL AS unstamped,
+                   u.count_usage, u.agent_api_key_id IS NOT NULL AS own_key,
                    u.total IS NULL AS unpriced,
                    COALESCE(u.total::float8,
                        u.input_tokens::float8 / 1000000.0 * $4
@@ -134,10 +138,11 @@ WITH asked AS MATERIALIZED (
                    u.cache_read_input_tokens, u.cache_write_input_tokens
             FROM ai_usage AS u
             WHERE u.agent_session_id = r.id
-              AND u.created_at >= $3
-              AND u.created_at <= r.end_time + interval '30 seconds'
-              AND u.routine_root_id IS NULL
-            OFFSET 0
+              AND (u.agent_session_id, u.created_at) >= (r.id, $3)
+              AND (u.agent_session_id, u.created_at)
+                  <= (r.id, r.end_time + interval '30 seconds')
+            ORDER BY u.created_at DESC
+            LIMIT $8 + 1
         ) AS turn
         LIMIT $8 + 1
     ) AS turn
@@ -155,10 +160,10 @@ WITH asked AS MATERIALIZED (
     SELECT routine_id, TRUE, count_usage, own_key, unpriced, usd,
            input_tokens, output_tokens, cache_read_input_tokens, cache_write_input_tokens
     FROM turns
+    WHERE unstamped
 ), sums AS (
     SELECT routine_id,
            COUNT(*) FILTER (WHERE NOT turn) AS stamped_calls,
-           COUNT(*) FILTER (WHERE turn) AS turn_calls,
            COUNT(*) AS calls, SUM(usd) AS usd,
            SUM(usd) FILTER (WHERE count_usage) AS counted_usd,
            SUM(usd) FILTER (WHERE own_key) AS own_key_usd,
@@ -179,10 +184,15 @@ WITH asked AS MATERIALIZED (
         SELECT routine_id
         FROM counts
         WHERE active > $11::bigint OR finished > $10
+        UNION ALL
+        SELECT routine_id
+        FROM turns
+        GROUP BY routine_id
+        HAVING COUNT(*) > $8
     ) AS over
 )
 SELECT asked.id AS "routine_id!",
-       (COALESCE(sums.stamped_calls, 0) > $8 OR COALESCE(sums.turn_calls, 0) > $8
+       (COALESCE(sums.stamped_calls, 0) > $8
         OR ran_out.routine_id IS NOT NULL) AS "partial!",
        COALESCE(sums.calls, 0) AS "calls!",
        ROUND(COALESCE(sums.usd, 0) * 1000000)::bigint AS "cost_micros!",

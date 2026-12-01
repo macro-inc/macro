@@ -130,8 +130,10 @@ WITH children AS MATERIALIZED (
     ) AS cuts
 ), turns AS MATERIALIZED (
     -- One range of the session index per run, newest run first, its turns
-    -- up to 30 seconds after it ended, stopping at the call budget; OFFSET 0
-    -- keeps the planner from walking that index across every session.
+    -- up to 30 seconds after it ended, stopping at the call budget. The
+    -- bounds are written on (session, time) so only the session index can
+    -- serve them, whatever the statistics; OFFSET 0 keeps the planner from
+    -- walking that index across every session.
     SELECT r.action_id, r.id AS run_id, r.start_time, turn.*
     FROM (
         SELECT r.action_id, r.id, r.start_time, r.end_time
@@ -153,9 +155,11 @@ WITH children AS MATERIALIZED (
                u.cache_read_input_tokens, u.cache_write_input_tokens
         FROM ai_usage AS u
         WHERE u.agent_session_id = r.id
+          AND (u.agent_session_id, u.created_at) >= (r.id, start0.at)
+          AND (u.agent_session_id, u.created_at) < (r.id, $3)
+          AND (u.agent_session_id, u.created_at)
+              <= (r.id, r.end_time + interval '30 seconds')
           AND u.routine_root_id IS NULL
-          AND u.created_at >= start0.at AND u.created_at < $3
-          AND u.created_at <= r.end_time + interval '30 seconds'
         ORDER BY u.created_at DESC
         LIMIT $10 + 1
         OFFSET 0

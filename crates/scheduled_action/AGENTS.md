@@ -422,7 +422,10 @@ each run.
   bound. Every read takes at most a budget of rows per path, newest first
   (`SUMMARY_BUDGET`, `LIST_BUDGET`, `RUN_CALL_BUDGET`); the routine and its
   active sub-routines share the run budget evenly, and Ask AI turns take at
-  most the call budget in all (a summary reads the newest run first). A summary past its call
+  most the call budget in all (a summary reads the newest run first; a list
+  counts every row in its runs' sessions, stamped or not). Session reads
+  bound `(agent_session_id, created_at)` as a row so stale statistics can't
+  move them off the session index. A summary past its call
   or run budget starts later (`shortened`, from the local midnight where
   every call was read); one with more sub-routines than its read covers, a
   list entry past any budget, and a run past its budget are `partial`. Keep
