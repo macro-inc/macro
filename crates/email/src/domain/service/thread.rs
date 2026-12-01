@@ -11,11 +11,47 @@ use entity_access::domain::models::{
     AccessLevel, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
 };
 use frecency::domain::ports::FrecencyQueryService;
+use futures::{StreamExt, TryStreamExt};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 use uuid::Uuid;
 
 use super::EmailServiceImpl;
+
+/// Most pages one message query reads. A page sorts all of its thread's
+/// messages, so a batch's pages are split: one huge or cold thread then slows
+/// and can time out only its own chunk, and the chunks' reads overlap.
+const PAGES_PER_QUERY: usize = 25;
+
+/// Most message ids one sub-resource query (senders, recipients, labels)
+/// reads, for the same reason: each id is a few random index reads.
+const MESSAGES_PER_QUERY: usize = 1_000;
+
+/// Most chunk queries of one resource in flight at once, per batch.
+const CHUNK_CONCURRENCY: usize = 4;
+
+/// Run repository queries, at most [`CHUNK_CONCURRENCY`] at a time.
+/// Results are in completion order.
+async fn in_chunks<R, E>(
+    queries: Vec<impl Future<Output = Result<R, E>>>,
+) -> Result<Vec<R>, EmailErr>
+where
+    anyhow::Error: From<E>,
+{
+    futures::stream::iter(queries)
+        .buffer_unordered(CHUNK_CONCURRENCY)
+        .try_collect()
+        .await
+        .map_err(repo_err)
+}
+
+/// A repository error as the service reports it.
+fn repo_err<E>(error: E) -> EmailErr
+where
+    anyhow::Error: From<E>,
+{
+    EmailErr::RepoErr(anyhow::Error::from(error))
+}
 
 /// Pages of threads one actor asked for, and the sub-resources of every
 /// message on them.
@@ -157,12 +193,14 @@ where
                 .iter()
                 .map(|&index| (thread_ids[index], index))
                 .collect();
-            for row in self
-                .email_repo
-                .messages_by_thread_pages(&pages)
-                .await
-                .map_err(anyhow::Error::from)?
-            {
+            let chunks = in_chunks(
+                pages
+                    .chunks(PAGES_PER_QUERY)
+                    .map(|chunk| self.email_repo.messages_by_thread_pages(chunk))
+                    .collect(),
+            )
+            .await?;
+            for row in chunks.into_iter().flatten() {
                 if let Some(&index) = request_of.get(&row.thread_db_id) {
                     rows[index].push(row);
                 }
@@ -229,26 +267,32 @@ where
         let (senders, recipients, labels) = if message_ids.is_empty() {
             Default::default()
         } else {
-            tokio::try_join!(
-                async {
-                    self.email_repo
-                        .senders_by_message_ids(&message_ids)
-                        .await
-                        .map_err(anyhow::Error::from)
-                },
-                async {
-                    self.email_repo
-                        .recipients_by_message_ids(&message_ids)
-                        .await
-                        .map_err(anyhow::Error::from)
-                },
-                async {
-                    self.email_repo
-                        .labels_by_message_ids(&message_ids, actor)
-                        .await
-                        .map_err(anyhow::Error::from)
-                },
-            )?
+            let (senders, recipients, labels) = tokio::try_join!(
+                in_chunks(
+                    message_ids
+                        .chunks(MESSAGES_PER_QUERY)
+                        .map(|chunk| self.email_repo.senders_by_message_ids(chunk))
+                        .collect(),
+                ),
+                in_chunks(
+                    message_ids
+                        .chunks(MESSAGES_PER_QUERY)
+                        .map(|chunk| self.email_repo.recipients_by_message_ids(chunk))
+                        .collect(),
+                ),
+                in_chunks(
+                    message_ids
+                        .chunks(MESSAGES_PER_QUERY)
+                        .map(|chunk| self.email_repo.labels_by_message_ids(chunk, actor))
+                        .collect(),
+                ),
+            )?;
+            // Chunks hold disjoint ids, so their maps merge without collisions.
+            (
+                senders.into_iter().flatten().collect(),
+                recipients.into_iter().flatten().collect(),
+                labels.into_iter().flatten().collect(),
+            )
         };
 
         let pages = thread_ids

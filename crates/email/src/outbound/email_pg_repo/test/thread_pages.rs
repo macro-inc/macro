@@ -143,3 +143,50 @@ async fn parsed_pages_match_each_thread_read_alone(pool: Pool<Postgres>) -> anyh
     }
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("email_draft"))
+)]
+async fn pages_split_across_queries_match_each_thread_read_alone(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    // More threads than one page query reads, so the batch spans chunks.
+    let thread_ids: Vec<Uuid> = (0..60).map(|_| Uuid::new_v4()).collect();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) SELECT id, $2 FROM unnest($1::uuid[]) AS t(id)",
+        &thread_ids,
+        INBOX,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO email_messages (id, thread_id, link_id, internal_date_ts, subject)
+           SELECT gen_random_uuid(), t.id, $2, now() - make_interval(mins => n), 'message ' || n
+           FROM unnest($1::uuid[]) AS t(id) CROSS JOIN generate_series(1, 3) AS n"#,
+        &thread_ids,
+        INBOX,
+    )
+    .execute(&pool)
+    .await?;
+    let owner = EntityAccessAuth::Authenticated(owner(&pool).await?);
+    let requests = || {
+        thread_ids
+            .iter()
+            .map(|&thread_id| request(&owner, thread_id, AccessLevel::Owner, 0, 2))
+            .collect::<Vec<_>>()
+    };
+    let service = super::thread_unread::service(pool);
+
+    let batched = service.get_message_pages_full_impl(requests()).await?;
+
+    for (request, page) in requests().into_iter().zip(&batched) {
+        let alone = service
+            .get_thread_with_messages_impl(request.receipt, request.offset, request.limit)
+            .await?
+            .map(|thread| thread.messages);
+        assert_eq!(page.as_ref().map(Vec::len), Some(2));
+        assert_eq!(format!("{page:?}"), format!("{alone:?}"));
+    }
+    Ok(())
+}
