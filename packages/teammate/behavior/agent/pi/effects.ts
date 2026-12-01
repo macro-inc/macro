@@ -5,13 +5,13 @@
  * session of the run whose tool call ran it. The session's one writer is
  * the teammate's process, so a script's process asks it through the relay.
  *
- * The action's id is what the action is, not when it was asked:
- * hash(session, effect, target, key), where the key is the capability's own
- * (e.g. a hash of the message). So the same send asked again in the same
- * session, by a run resumed after a crash that doesn't know it already
- * happened, is answered with what it made and never done twice. The id also
- * goes downstream where Macro deduplicates. After a crash, `resume.ts` tells
- * the model what each cut-off call's effects came to.
+ * The action's id is stable for one action of one tool call:
+ * hash(session, tool call, effect, target, n), the n-th such effect of that
+ * call. It is what goes downstream where Macro deduplicates, and a start
+ * whose action is already committed (the same call run again) is answered
+ * with what it made, never done twice. A run resumed after a crash makes new
+ * tool calls; it learns what its cut-off calls did from `resume.ts`, not by
+ * having its sends swallowed: the same text sent again on purpose is sent.
  */
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
@@ -23,8 +23,8 @@ export const EffectStart = z.object({
   invocationId: z.string(),
   effect: z.string(),
   target: z.string().optional(),
-  /** What makes this action this one, e.g. a hash of the text sent. */
-  key: z.string(),
+  /** How many of this effect on this target the script asked for before: a run of the same call again counts the same. */
+  n: z.number().int().nonnegative(),
 });
 export type EffectStart = z.infer<typeof EffectStart>;
 
@@ -70,9 +70,13 @@ export const startEffect = (
 ): EffectAnswer => {
   const effects = effectsIn(session);
   const actionId = hash(
-    [session.getSessionId(), start.effect, start.target ?? '', start.key].join(
-      '\n'
-    )
+    [
+      session.getSessionId(),
+      start.invocationId,
+      start.effect,
+      start.target ?? '',
+      start.n,
+    ].join('\n')
   );
   const committed = effects.find(
     (effect) => effect.actionId === actionId && effect.phase === 'committed'

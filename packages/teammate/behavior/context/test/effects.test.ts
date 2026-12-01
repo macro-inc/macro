@@ -27,7 +27,6 @@ const session = () => {
 const send = (sent: string[]) => ({
   effect: 'chat.send',
   target: 'c1',
-  content: 'the report is done',
   act: async (actionId: string | undefined) => {
     sent.push(actionId ?? 'none');
     return { made: { messageId: `m${sent.length}` }, ref: `m${sent.length}` };
@@ -67,26 +66,29 @@ test("a script's send is recorded as started, then committed with what it made, 
   ]);
 });
 
-test('the same send asked again in the same session, by a later call, gets what it made the first time', async () => {
+test('the same call run again gets what its sends made, but a later call sends anew', async () => {
   const ledger = effectLedger();
   const run = session();
   ledger.attach('wake-1', run);
   const sent: string[] = [];
-  const first = relayedEffects({
-    relay: { url: 'http://relay', token: 't' },
-    wakeId: 'wake-1',
-    invocationId: 'call-1',
-    fetch: ledger.serve,
-  });
+  const script = (invocationId: string) =>
+    relayedEffects({
+      relay: { url: 'http://relay', token: 't' },
+      wakeId: 'wake-1',
+      invocationId,
+      fetch: ledger.serve,
+    });
+  const first = script('call-1');
   await first.run(send(sent));
-  const resumed = relayedEffects({
-    relay: { url: 'http://relay', token: 't' },
-    wakeId: 'wake-1',
-    invocationId: 'call-7',
-    fetch: ledger.serve,
-  });
-  expect(await resumed.run(send(sent))).toEqual({ messageId: 'm1' });
-  expect(sent).toHaveLength(1);
+  await first.run(send(sent));
+  expect(sent).toHaveLength(2);
+  // The same call's script run again asks for the same two actions.
+  const again = script('call-1');
+  expect(await again.run(send(sent))).toEqual({ messageId: 'm1' });
+  expect(await again.run(send(sent))).toEqual({ messageId: 'm2' });
+  expect(sent).toHaveLength(2);
+  // Another call sending the same text means to.
+  expect(await script('call-2').run(send(sent))).toEqual({ messageId: 'm3' });
 });
 
 test('a script whose run has ended acts unrecorded', async () => {
