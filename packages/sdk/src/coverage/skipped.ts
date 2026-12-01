@@ -231,7 +231,6 @@ export const cognitionExcluded = [
 export const cognitionBacklog = [
   // Database syncs; the SDK wrappers come in the follow-up pull request.
   'createDatabaseSync',
-  'createSyncedDatabase',
   'deleteDatabaseSync',
   'listDatabaseSyncSources',
   'listDatabaseSyncs',

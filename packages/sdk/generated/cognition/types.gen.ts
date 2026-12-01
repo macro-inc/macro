@@ -4007,45 +4007,6 @@ export type GenerateDatabaseQueryResponses = {
 
 export type GenerateDatabaseQueryResponse = GenerateDatabaseQueryResponses[keyof GenerateDatabaseQueryResponses];
 
-export type CreateSyncedDatabaseData = {
-    body: CreateDatabaseSyncRequest;
-    path?: never;
-    query?: never;
-    url: '/databases/syncs';
-};
-
-export type CreateSyncedDatabaseErrors = {
-    /**
-     * Missing or invalid credentials
-     */
-    401: ErrorResponse;
-    /**
-     * The source was not found, or the connection may not read it
-     */
-    404: ErrorResponse;
-    /**
-     * The source is not connected, or the id names another sync
-     */
-    409: ErrorResponse;
-    /**
-     * The source is rate limiting the connection; retry after `Retry-After`
-     */
-    429: ErrorResponse;
-    500: ErrorResponse;
-    /**
-     * The source could not be read
-     */
-    502: ErrorResponse;
-};
-
-export type CreateSyncedDatabaseError = CreateSyncedDatabaseErrors[keyof CreateSyncedDatabaseErrors];
-
-export type CreateSyncedDatabaseResponses = {
-    201: DatabaseSync;
-};
-
-export type CreateSyncedDatabaseResponse = CreateSyncedDatabaseResponses[keyof CreateSyncedDatabaseResponses];
-
 export type ListDatabaseSyncSourcesData = {
     body?: never;
     path?: never;
