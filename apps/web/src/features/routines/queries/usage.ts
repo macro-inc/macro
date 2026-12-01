@@ -1,0 +1,270 @@
+import { fireAndForget } from '@core/util/fireAndForget';
+import { throwOnErr } from '@core/util/result';
+import { useAiBillingSummaryQuery } from '@queries/auth/ai-billing';
+import { scheduledActionClient } from '@service-scheduled-action/client';
+import type {
+  ListedRoutineUsage,
+  RunUsage,
+} from '@service-scheduled-action/generated/schemas';
+import { AsyncBatcher } from '@tanstack/pacer';
+import {
+  keepPreviousData,
+  queryOptions,
+  useQuery,
+} from '@tanstack/solid-query';
+import { addDays, startOfDay } from 'date-fns';
+import type { Accessor } from 'solid-js';
+import type { RoutinesUsage, RoutineUsage, UsageRead } from '../context/usage';
+import { type UsageUnit, usageUnit, windowStart } from '../core/usage';
+import { scheduledActionKeys } from './keys';
+
+/** Most runs one per-run read covers (`MAX_RUNS_PER_READ`). */
+const MAX_RUNS_PER_READ = 100;
+/** Most routines one list read covers (`MAX_ROUTINES_PER_READ`). */
+const MAX_ROUTINES_PER_READ = 50;
+/** The routines list's window, inside the server's 31-day bound. */
+const LIST_DAYS = 30;
+/** Usage changes as runs finish; a minute old is fresh enough. */
+const USAGE_STALE_TIME = 60_000;
+
+type RunKey = { scheduleId: string; runId: string };
+type PendingRun = {
+  resolve: (usage: RunUsage) => void;
+  reject: (error: Error) => void;
+};
+
+function runKey(key: RunKey) {
+  return `${key.scheduleId}:${key.runId}`;
+}
+
+/**
+ * Coalesces the per-run reads rows and headers make in the same moment into
+ * one request per routine of at most 100 runs.
+ */
+class RunUsageLoader {
+  private pending = new Map<string, PendingRun[]>();
+
+  private batcher = new AsyncBatcher<RunKey>(
+    async (keys) => await this.read(keys),
+    { wait: 20, maxSize: MAX_RUNS_PER_READ, throwOnError: false }
+  );
+
+  load(key: RunKey): Promise<RunUsage> {
+    return new Promise((resolve, reject) => {
+      const id = runKey(key);
+      const waiting = this.pending.get(id);
+      if (waiting) {
+        waiting.push({ resolve, reject });
+        return;
+      }
+      this.pending.set(id, [{ resolve, reject }]);
+      fireAndForget(this.batcher.addItem(key), 'routine-run-usage');
+    });
+  }
+
+  private async read(keys: RunKey[]) {
+    const bySchedule = new Map<string, string[]>();
+    for (const key of keys)
+      bySchedule.set(key.scheduleId, [
+        ...(bySchedule.get(key.scheduleId) ?? []),
+        key.runId,
+      ]);
+    await Promise.all(
+      [...bySchedule].map(([scheduleId, runIds]) =>
+        this.readSchedule(scheduleId, runIds)
+      )
+    );
+  }
+
+  private async readSchedule(scheduleId: string, runIds: string[]) {
+    const result = await scheduledActionClient.getRunUsage({
+      scheduleId,
+      runIds,
+    });
+    const usage = result.isOk()
+      ? new Map(result.value.map((run) => [run.runId, run]))
+      : undefined;
+    for (const runId of runIds) {
+      const run = usage?.get(runId);
+      for (const request of this.take({ scheduleId, runId })) {
+        if (run) request.resolve(run);
+        else request.reject(new Error('Run usage unavailable'));
+      }
+    }
+  }
+
+  private take(key: RunKey): PendingRun[] {
+    const id = runKey(key);
+    const requests = this.pending.get(id) ?? [];
+    this.pending.delete(id);
+    return requests;
+  }
+}
+
+const runUsageLoader = new RunUsageLoader();
+
+// Cached past unmount; closes over resolved ids only.
+function runUsageQueryOptions(scheduleId: string, runId: string) {
+  return queryOptions({
+    queryKey: scheduledActionKeys.runUsage({ scheduleId, runId }).queryKey,
+    enabled: Boolean(scheduleId && runId),
+    queryFn: () => runUsageLoader.load({ scheduleId, runId }),
+    staleTime: USAGE_STALE_TIME,
+    retry: 1,
+  });
+}
+
+// Cached past unmount; closes over resolved inputs only.
+function usageSummaryQueryOptions(
+  scheduleId: string,
+  from: string | null | undefined,
+  timeZone: string
+) {
+  return queryOptions({
+    queryKey: scheduledActionKeys.usageSummary({
+      scheduleId,
+      from: from ?? null,
+      timeZone,
+    }).queryKey,
+    // `null` waits for the billing period "This cycle" starts at.
+    enabled: Boolean(scheduleId) && from !== null,
+    queryFn: async () =>
+      throwOnErr(
+        async () =>
+          await scheduledActionClient.getUsageSummary({
+            scheduleId,
+            params: { from: from ?? undefined, timeZone },
+          })
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: USAGE_STALE_TIME,
+    retry: 1,
+  });
+}
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let start = 0; start < items.length; start += size)
+    out.push(items.slice(start, start + size));
+  return out;
+}
+
+async function readRoutinesUsage(
+  routineIds: readonly string[],
+  since: string
+): Promise<Record<string, ListedRoutineUsage>> {
+  const pages = await Promise.all(
+    chunks(routineIds, MAX_ROUTINES_PER_READ).map((page) =>
+      throwOnErr(
+        async () =>
+          await scheduledActionClient.listRoutinesUsage({
+            routineIds: page,
+            since,
+          })
+      )
+    )
+  );
+  return Object.fromEntries(
+    pages.flatMap((page) =>
+      page.routines.map((routine) => [routine.routineId, routine])
+    )
+  );
+}
+
+// Cached past unmount; closes over plain ids only.
+function routinesUsageQueryOptions(
+  routineIds: readonly string[],
+  since: string
+) {
+  return queryOptions({
+    queryKey: scheduledActionKeys.routinesUsage({ routineIds, since }).queryKey,
+    enabled: routineIds.length > 0,
+    queryFn: () => readRoutinesUsage(routineIds, since),
+    placeholderData: keepPreviousData,
+    staleTime: USAGE_STALE_TIME,
+    retry: 1,
+  });
+}
+
+function viewerTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+type QueryState<T> = {
+  isPending: boolean;
+  isError: boolean;
+  data: T | undefined;
+};
+
+/** A query as a usage read; cached data stays through refetch errors. */
+function usageRead<T>(query: QueryState<T>): UsageRead<T> {
+  if (query.isPending) return { status: 'pending' };
+  if (query.data === undefined) return { status: 'unavailable' };
+  return { status: 'ready', value: query.data };
+}
+
+/**
+ * How usage reads on the viewer's plan. A plan that can't be read shows
+ * tokens rather than nothing.
+ */
+function createUsagePlan() {
+  const billing = useAiBillingSummaryQuery();
+  const unit = (): UsageUnit | undefined => {
+    if (billing.isPending) return undefined;
+    const plan = billing.data;
+    if (!plan) return { kind: 'tokens' };
+    return usageUnit({
+      unlimited: plan.unlimited,
+      includedCents: plan.included_cents,
+      periodStart: plan.period_start,
+    });
+  };
+  const periodStart = () =>
+    billing.isSuccess ? billing.data.period_start : undefined;
+  return { unit, periodStart };
+}
+
+/** The production `RoutineUsage`: the routine's usage reads and the plan. */
+export function createRoutineUsage(routineId: Accessor<string>): RoutineUsage {
+  const plan = createUsagePlan();
+  return {
+    unit: plan.unit,
+    periodStart: plan.periodStart,
+    summary(window) {
+      const query = useQuery(() =>
+        usageSummaryQueryOptions(
+          routineId(),
+          windowStart(window(), new Date(), plan.periodStart()),
+          viewerTimeZone()
+        )
+      );
+      return () => usageRead(query);
+    },
+    run(runId) {
+      const query = useQuery(() => runUsageQueryOptions(routineId(), runId()));
+      return () => usageRead(query);
+    },
+  };
+}
+
+/** The production `RoutinesUsage`: the last 30 days of each listed routine. */
+export function createRoutinesUsage(
+  routineIds: Accessor<readonly string[]>
+): RoutinesUsage {
+  const plan = createUsagePlan();
+  const query = useQuery(() =>
+    routinesUsageQueryOptions(
+      [...routineIds()].sort((a, b) => a.localeCompare(b)),
+      // Midnight keeps the key, and the window, the same all day.
+      addDays(startOfDay(new Date()), 1 - LIST_DAYS).toISOString()
+    )
+  );
+  return {
+    unit: plan.unit,
+    routine(id) {
+      const read = usageRead(query);
+      if (read.status !== 'ready') return read;
+      return { status: 'ready', value: read.value[id] ?? null };
+    },
+  };
+}

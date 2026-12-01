@@ -59,7 +59,10 @@ async function draftJobErrorResponseHandler(
 import {
   getAcceptSuggestionUrl,
   getDismissSuggestionUrl,
+  getGetScheduledActionRunUsageUrl,
+  getGetScheduledActionUsageUrl,
   getGetSuggestionGenerationUrl,
+  getListScheduledActionsUsageUrl,
   getListSuggestionsUrl,
   getRecordSuggestionsViewedUrl,
   getRegenerateSuggestionsUrl,
@@ -77,10 +80,14 @@ import type {
   DraftRoutineRequest,
   ExecutionRecordResponse,
   GenerationOverview,
+  GetScheduledActionUsageParams,
   InProgressExecution,
   RegenerationCooldown,
   RoutineSuggestions,
+  RoutinesUsage,
   RoutineTemplate,
+  RoutineUsageSummary,
+  RunUsage,
   ScheduledAction,
   ScheduledActionResponse,
   SetScheduledActionEnabled,
@@ -307,6 +314,37 @@ export const scheduledActionClient = {
       `/scheduled-actions/${args.scheduleId}/code-upgrades`,
       { method: 'GET' }
     ),
+
+  /**
+   * What each of `runIds` (at most 100) spent on AI. Owner only; runs of
+   * another routine are left out.
+   */
+  getRunUsage: async (args: { scheduleId: string; runIds: string[] }) =>
+    scheduledActionFetch<RunUsage[]>(
+      getGetScheduledActionRunUsageUrl(args.scheduleId),
+      { method: 'POST', body: JSON.stringify({ runs: args.runIds }) }
+    ),
+
+  /** What the routine and the routines it created spent in a window. Owner only. */
+  getUsageSummary: async (args: {
+    scheduleId: string;
+    params: GetScheduledActionUsageParams;
+  }) =>
+    scheduledActionFetch<RoutineUsageSummary>(
+      getGetScheduledActionUsageUrl(args.scheduleId, args.params),
+      { method: 'GET' }
+    ),
+
+  /**
+   * What each of `routineIds` (at most 50) spent since `since`, at most 31
+   * days back. Routines the caller doesn't own or that spent nothing are
+   * left out.
+   */
+  listRoutinesUsage: async (args: { routineIds: string[]; since: string }) =>
+    scheduledActionFetch<RoutinesUsage>(getListScheduledActionsUsageUrl(), {
+      method: 'POST',
+      body: JSON.stringify({ routines: args.routineIds, since: args.since }),
+    }),
 
   /** The routine's entity knobs whose item its owner can't use now. */
   listUnusableItems: async (args: { scheduleId: string }) =>
