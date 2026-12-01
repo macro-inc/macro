@@ -1664,6 +1664,16 @@ pub enum DriveTarget {
     /// The user's copy is in their trash: it is theirs to restore or empty,
     /// so the row waits.
     Trashed,
+    /// The user's document is there and its content is stored, but it was
+    /// never marked ready (an attempt stopped in between): finish it in
+    /// place with [`DriveImportWriter::finish_stored`], without reading Drive.
+    Stored,
+    /// An attempt left something unfinished with no stored content to keep:
+    /// the user's document whose content never became ready, or content
+    /// stored for a document that was removed. Nothing is removed yet: read
+    /// the item from Drive first, then [`DriveImportWriter::clear_unfinished`]
+    /// and create it.
+    Unfinished,
 }
 
 /// Writes a Google Drive import into the user's own Macro through the
@@ -1674,11 +1684,28 @@ pub enum DriveTarget {
 /// interrupted attempt left under it.
 #[async_trait::async_trait]
 pub trait DriveImportWriter: Send + Sync + 'static {
-    /// What is under document `id` now. A document the user owns whose
-    /// content never became ready (an attempt that died between creating
-    /// its row and finishing its content) is removed and reported
-    /// [`DriveTarget::Free`]; a document anyone else owns is an error.
+    /// What is under document `id` now. Reads only: nothing is removed. A
+    /// document anyone else owns is an error.
     async fn prepare_target(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> anyhow::Result<DriveTarget>;
+
+    /// Mark the user's document `id`, found [`DriveTarget::Stored`], ready
+    /// with the content already stored for it. Returns whether it is ready
+    /// now; `false` when it no longer is the user's pending document with
+    /// stored content, so the row is left for a later run.
+    async fn finish_stored(&self, user: &MacroUserIdStr<'static>, id: Uuid)
+    -> anyhow::Result<bool>;
+
+    /// Remove what an attempt left unfinished under `id`
+    /// ([`DriveTarget::Unfinished`]), once the replacement content is in
+    /// hand: the user's own, untrashed document whose content is not ready,
+    /// and content stored for a document that no longer exists. Returns
+    /// [`DriveTarget::Free`] when `id` is free to create, or what is there
+    /// now when it changed meanwhile (left untouched).
+    async fn clear_unfinished(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Uuid,

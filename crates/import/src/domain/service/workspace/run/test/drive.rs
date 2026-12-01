@@ -140,6 +140,8 @@ struct Reader {
     downloads: HashMap<String, Vec<u8>>,
     /// Items whose next export or download fails, once each.
     failing: Mutex<HashSet<String>>,
+    /// Items whose every export or download fails with this error.
+    errors: Mutex<HashMap<String, fn() -> DriveError>>,
     /// Items Google refuses to export as too large.
     too_large: HashSet<String>,
     connected: bool,
@@ -170,6 +172,7 @@ fn reader() -> Reader {
             b"%PDF\xff\x00".to_vec(),
         )]),
         failing: Mutex::default(),
+        errors: Mutex::default(),
         too_large: HashSet::new(),
         connected: true,
         fetched: Mutex::default(),
@@ -189,6 +192,9 @@ impl Reader {
         self.fetched.lock().unwrap().push(file.to_string());
         if self.failing.lock().unwrap().remove(file.as_str()) {
             return Err(DriveError::Unavailable);
+        }
+        if let Some(error) = self.errors.lock().unwrap().get(file.as_str()) {
+            return Err(error());
         }
         Ok(())
     }
@@ -261,6 +267,9 @@ struct Made {
     /// Whether its content was made ready; a process that dies after
     /// creating the row and before that leaves it pending.
     ready: bool,
+    /// Whether its content is stored (a pending copy can have it, when the
+    /// process died after storing and before marking it ready).
+    stored: bool,
 }
 
 /// The user's Macro in memory. Documents and files are keyed by id, and
@@ -275,10 +284,16 @@ struct Macro {
     /// Creating the item with this name signals shutdown after it is made,
     /// then fails, as a process stopping mid-call would.
     stop_after_create: Mutex<Option<(String, CancellationToken)>>,
-    /// Creating the item with this name leaves it pending (its row made,
-    /// its content not ready), signals shutdown and fails, as a process
-    /// dying mid-create would.
+    /// Creating the item with this name leaves it pending (its row made and
+    /// its content stored, not marked ready), signals shutdown and fails,
+    /// as a process dying between storing and marking would.
     stop_before_ready: Mutex<Option<(String, CancellationToken)>>,
+    /// Creating the item with this name leaves its row made with no content
+    /// stored, signals shutdown and fails, as a process dying before the
+    /// content write would.
+    stop_before_store: Mutex<Option<(String, CancellationToken)>>,
+    /// Content stored under these ids for documents that were removed.
+    orphans: Mutex<HashSet<Uuid>>,
     /// Every visibility asked for.
     visibilities: Mutex<Vec<ImportVisibility>>,
     /// Folders the owner shared with someone; what is inside is reachable.
@@ -358,12 +373,22 @@ impl Macro {
     fn create(&self, id: Uuid, mut made: Made) -> anyhow::Result<Uuid> {
         let name = made.name.clone();
         self.file(&name, made.folder)?;
+        let unstored = self
+            .stop_before_store
+            .lock()
+            .unwrap()
+            .take_if(|(stop, _)| *stop == name);
         let stop = self
             .stop_before_ready
             .lock()
             .unwrap()
-            .take_if(|(stop, _)| *stop == name);
+            .take_if(|(stop, _)| *stop == name)
+            .or(unstored.clone());
         made.ready = stop.is_none();
+        made.stored = unstored.is_none();
+        if self.orphans.lock().unwrap().contains(&id) {
+            anyhow::bail!("conflict: content is already stored under this id");
+        }
         {
             let mut documents = self.documents.lock().unwrap();
             if documents.contains_key(&id) {
@@ -397,15 +422,38 @@ impl DriveImportWriter for Macro {
         _: &MacroUserIdStr<'static>,
         id: Uuid,
     ) -> anyhow::Result<DriveTarget> {
-        let mut documents = self.documents.lock().unwrap();
+        let documents = self.documents.lock().unwrap();
         match documents.get(&id) {
             Some(made) if made.ready => Ok(DriveTarget::Complete),
-            Some(_) => {
-                documents.remove(&id);
-                Ok(DriveTarget::Free)
-            }
+            // Only markdown has stored content to finish; a file is re-sent.
+            Some(made) if made.stored && made.file_type == "md" => Ok(DriveTarget::Stored),
+            Some(_) => Ok(DriveTarget::Unfinished),
+            None if self.orphans.lock().unwrap().contains(&id) => Ok(DriveTarget::Unfinished),
             None => Ok(DriveTarget::Free),
         }
+    }
+    async fn finish_stored(&self, _: &MacroUserIdStr<'static>, id: Uuid) -> anyhow::Result<bool> {
+        let mut documents = self.documents.lock().unwrap();
+        match documents.get_mut(&id) {
+            Some(made) if !made.ready && made.stored && made.file_type == "md" => {
+                made.ready = true;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+    async fn clear_unfinished(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> anyhow::Result<DriveTarget> {
+        let mut documents = self.documents.lock().unwrap();
+        if documents.get(&id).is_some_and(|made| made.ready) {
+            return Ok(DriveTarget::Complete);
+        }
+        documents.remove(&id);
+        self.orphans.lock().unwrap().remove(&id);
+        Ok(DriveTarget::Free)
     }
     async fn folder_is_shared(
         &self,
@@ -480,6 +528,7 @@ impl DriveImportWriter for Macro {
                 folder,
                 dates,
                 ready: true,
+                stored: true,
             },
         )
     }
@@ -504,6 +553,7 @@ impl DriveImportWriter for Macro {
                 folder,
                 dates,
                 ready: true,
+                stored: true,
             },
         )
     }

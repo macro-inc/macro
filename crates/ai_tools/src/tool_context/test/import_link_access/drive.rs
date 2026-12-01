@@ -3,7 +3,9 @@
 //! filed into it or under it.
 use super::{host, users};
 use entity_access::{domain::ports::AccessRepository, outbound::PgAccessRepository};
-use import::domain::ports::{DriveImportWriter, ImportVisibility, PrivateFilingRefused};
+use import::domain::ports::{
+    DriveImportWriter, DriveTarget, ImportVisibility, PrivateFilingRefused,
+};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
@@ -206,4 +208,142 @@ async fn an_item_in_a_private_folder_reaches_only_its_owner_and_a_later_link_mar
     turn_link_on(&pool, twin, "TEAM").await?;
     assert!(writer.folder_is_shared(&users.owner, twin).await?);
     Ok(())
+}
+
+/// A document of the owner's whose content was stored (or not) by an attempt
+/// that stopped before marking it ready.
+async fn pending_document(
+    host_creator: &crate::ToolEntityCreator,
+    owner: &macro_user_id::user_id::MacroUserIdStr<'static>,
+) -> anyhow::Result<Uuid> {
+    use documents::domain::content::{DocumentContent, DocumentContentLocation};
+    use documents::domain::ports::create::DocumentCreationService as _;
+    use import::domain::ports::WorkspaceWriter as _;
+    let id = Uuid::now_v7();
+    Box::pin(host_creator.create_document(
+        owner,
+        id,
+        "Launch plan",
+        "Body",
+        &Default::default(),
+        &Default::default(),
+        None,
+        None,
+        ImportVisibility::Personal,
+    ))
+    .await?;
+    host_creator
+        .document_service
+        .set_document_content(
+            &id.to_string(),
+            DocumentContent::pending_at(DocumentContentLocation::SyncService),
+        )
+        .await?;
+    Ok(id)
+}
+
+async fn content_ready(
+    creator: &crate::ToolEntityCreator,
+    id: Uuid,
+) -> anyhow::Result<Option<bool>> {
+    use documents::domain::content::DocumentContentState;
+    use documents::domain::models::DocumentError;
+    use documents::domain::ports::DocumentService as _;
+    let basic = match creator
+        .document_service
+        .internal_get_basic_document(&id.to_string())
+        .await
+    {
+        Ok(basic) => basic,
+        Err(DocumentError::NotFound(_)) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    Ok(Some(
+        creator
+            .document_service
+            .get_document_content(&basic)
+            .await?
+            .state
+            == DocumentContentState::Ready,
+    ))
+}
+
+async fn stored(http: &wiremock::MockServer, id: Uuid) {
+    wiremock::Mock::given(wiremock::matchers::method("HEAD"))
+        .and(wiremock::matchers::path(format!("/document/{id}/exists")))
+        .respond_with(wiremock::ResponseTemplate::new(200))
+        .mount(http)
+        .await;
+    wiremock::Mock::given(wiremock::matchers::method("DELETE"))
+        .and(wiremock::matchers::path(format!("/document/{id}/delete")))
+        .respond_with(wiremock::ResponseTemplate::new(200))
+        .mount(http)
+        .await;
+}
+
+async fn deletes(http: &wiremock::MockServer) -> usize {
+    http.received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .filter(|request| request.method == wiremock::http::Method::DELETE)
+        .count()
+}
+
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn inspecting_an_interrupted_copy_never_removes_it(pool: PgPool) -> anyhow::Result<()> {
+    on_a_deep_stack(&pool, |pool| async move {
+        let users = users(&pool).await?;
+        let host = host::host(&pool).await;
+        let creator = Arc::new(host.creator);
+        let writer = crate::DriveDocumentWriter::new(
+            creator.clone(),
+            creator.document_creator.clone(),
+            host.sync.clone(),
+        );
+
+        // Content stored, never marked ready: finished in place.
+        let stored_copy = pending_document(&creator, &users.owner).await?;
+        stored(&host.http, stored_copy).await;
+        assert_eq!(
+            writer.prepare_target(&users.owner, stored_copy).await?,
+            DriveTarget::Stored
+        );
+        assert_eq!(content_ready(&creator, stored_copy).await?, Some(false));
+        assert!(writer.finish_stored(&users.owner, stored_copy).await?);
+        assert_eq!(content_ready(&creator, stored_copy).await?, Some(true));
+        assert_eq!(
+            writer.prepare_target(&users.owner, stored_copy).await?,
+            DriveTarget::Complete
+        );
+
+        // No stored content: reported, kept until the replacement is in hand.
+        let unfinished = pending_document(&creator, &users.owner).await?;
+        assert_eq!(
+            writer.prepare_target(&users.owner, unfinished).await?,
+            DriveTarget::Unfinished
+        );
+        assert_eq!(content_ready(&creator, unfinished).await?, Some(false));
+        assert_eq!(
+            writer.clear_unfinished(&users.owner, unfinished).await?,
+            DriveTarget::Free
+        );
+        assert_eq!(content_ready(&creator, unfinished).await?, None);
+
+        // Content stored for a removed document: kept until then too.
+        let orphan = Uuid::now_v7();
+        stored(&host.http, orphan).await;
+        assert_eq!(
+            writer.prepare_target(&users.owner, orphan).await?,
+            DriveTarget::Unfinished
+        );
+        assert_eq!(deletes(&host.http).await, 0, "inspecting deletes nothing");
+        assert_eq!(
+            writer.clear_unfinished(&users.owner, orphan).await?,
+            DriveTarget::Free
+        );
+        assert_eq!(deletes(&host.http).await, 1);
+        Ok(())
+    })
+    .await
 }

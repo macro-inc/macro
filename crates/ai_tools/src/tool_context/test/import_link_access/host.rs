@@ -10,7 +10,7 @@ pub(super) struct Host {
     pub creator: crate::ToolEntityCreator,
     /// The sync service the documents above were initialized through.
     pub sync: sync_service_client::SyncServiceClient,
-    _http: MockServer,
+    pub http: MockServer,
 }
 
 pub(super) async fn host(pool: &PgPool) -> Host {
@@ -153,6 +153,6 @@ pub(super) async fn host(pool: &PgPool) -> Host {
             databases_service: databases.service,
         },
         sync,
-        _http: http,
+        http,
     }
 }

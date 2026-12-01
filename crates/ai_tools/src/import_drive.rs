@@ -12,7 +12,7 @@
 use std::str::FromStr as _;
 use std::sync::Arc;
 
-use documents::domain::content::DocumentContentState;
+use documents::domain::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
 use documents::domain::create::{MarkdownSubtype, NewDocumentMetadata, NonMarkdownFileType};
 use documents::domain::models::DocumentError;
 use documents::domain::ports::DocumentService as _;
@@ -58,6 +58,27 @@ impl DriveDocumentWriter {
     }
 }
 
+impl DriveDocumentWriter {
+    /// What is under document `key`, read without changing anything;
+    /// ownership and trash are decided before content is looked up.
+    async fn earlier(&self, user: &MacroUserIdStr<'static>, key: &str) -> anyhow::Result<Earlier> {
+        let documents = &self.creator.document_service;
+        let basic = match documents.internal_get_basic_document(key).await {
+            Ok(basic) => Some(basic),
+            Err(DocumentError::NotFound(_)) => None,
+            Err(error) => return Err(error.into()),
+        };
+        let state = match &basic {
+            Some(basic) if basic.owner.is_user(user) && basic.deleted_at.is_none() => {
+                Some(documents.get_document_content(basic).await?.state)
+            }
+            Some(_) => Some(DocumentContentState::Unknown),
+            None => None,
+        };
+        Ok(earlier(user, basic.as_ref().zip(state)))
+    }
+}
+
 /// Run a filing under a scope that may not share, so the guard that files
 /// refuses a destination reachable by anyone else. A refusal is
 /// [`PrivateFilingRefused`].
@@ -87,16 +108,17 @@ async fn filed_privately<T>(
     }
 }
 
-/// What to do about what an earlier attempt left under an import's id.
+/// What an earlier attempt left under an import's id.
 #[derive(Debug, PartialEq, Eq)]
 enum Earlier {
     /// Nothing there.
     Nothing,
     /// The user's document, content ready: the import is done.
     Done,
-    /// The user's document whose content never became ready: remove it and
-    /// write it again.
-    Unfinished,
+    /// The user's markdown document whose content never became ready.
+    Pending,
+    /// The user's file document whose content never became ready.
+    PendingFile,
     /// Someone else's document holds the id; never touched.
     Foreign,
     /// The user's copy is in the trash; it is left there and the row waits
@@ -115,8 +137,12 @@ fn earlier(
         // A trashed copy, finished or not, is the user's to keep or restore.
         Some((basic, _)) if basic.deleted_at.is_some() => Earlier::Trashed,
         Some((_, DocumentContentState::Ready)) => Earlier::Done,
-        Some((_, DocumentContentState::Pending | DocumentContentState::Unknown)) => {
-            Earlier::Unfinished
+        Some((basic, DocumentContentState::Pending | DocumentContentState::Unknown)) => {
+            if basic.file_type.as_deref() == Some(FileType::Md.as_str()) {
+                Earlier::Pending
+            } else {
+                Earlier::PendingFile
+            }
         }
     }
 }
@@ -141,49 +167,75 @@ impl DriveImportWriter for DriveDocumentWriter {
         user: &MacroUserIdStr<'static>,
         id: Uuid,
     ) -> anyhow::Result<DriveTarget> {
+        let key = id.to_string();
+        let earlier = self.earlier(user, &key).await?;
+        tracing::Span::current().record("earlier", tracing::field::debug(&earlier));
+        Ok(match earlier {
+            Earlier::Done => DriveTarget::Complete,
+            Earlier::Trashed => DriveTarget::Trashed,
+            Earlier::Foreign => {
+                anyhow::bail!("another owner's document already has this import's id")
+            }
+            // Its snapshot is stored: the attempt stopped only before
+            // marking it ready.
+            Earlier::Pending if self.sync.exists(&key).await? => DriveTarget::Stored,
+            Earlier::Pending | Earlier::PendingFile => DriveTarget::Unfinished,
+            // A snapshot whose document is gone would refuse the new one.
+            Earlier::Nothing if self.sync.exists(&key).await? => DriveTarget::Unfinished,
+            Earlier::Nothing => DriveTarget::Free,
+        })
+    }
+
+    #[tracing::instrument(name = "import.drive.finish_stored", skip_all, fields(document_id = %id), err)]
+    async fn finish_stored(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> anyhow::Result<bool> {
+        let key = id.to_string();
+        if self.earlier(user, &key).await? != Earlier::Pending || !self.sync.exists(&key).await? {
+            return Ok(false);
+        }
+        self.creator
+            .document_service
+            .set_document_content(
+                &key,
+                DocumentContent::ready(DocumentContentLocation::SyncService),
+            )
+            .await?;
+        Ok(true)
+    }
+
+    #[tracing::instrument(name = "import.drive.clear_unfinished", skip_all, fields(document_id = %id), err)]
+    async fn clear_unfinished(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> anyhow::Result<DriveTarget> {
         let documents = &self.creator.document_service;
         let key = id.to_string();
-        let basic = match documents.internal_get_basic_document(&key).await {
-            Ok(basic) => Some(basic),
-            Err(DocumentError::NotFound(_)) => None,
-            Err(error) => return Err(error.into()),
-        };
-        // Ownership and trash are decided before content is looked up.
-        let state = match &basic {
-            Some(basic) if basic.owner.is_user(user) && basic.deleted_at.is_none() => {
-                Some(documents.get_document_content(basic).await?.state)
-            }
-            Some(_) => Some(DocumentContentState::Unknown),
-            None => None,
-        };
-        let found = basic.as_ref().zip(state);
-        let earlier = earlier(user, found);
-        tracing::Span::current().record("earlier", tracing::field::debug(&earlier));
-        match earlier {
-            Earlier::Done => Ok(DriveTarget::Complete),
-            Earlier::Nothing | Earlier::Unfinished => {
-                if earlier == Earlier::Unfinished {
-                    // Its row was made by an attempt that died before the
-                    // content was ready; nothing else refers to it yet.
-                    documents.cleanup_created_document(&key).await;
-                    match documents.internal_get_basic_document(&key).await {
-                        Err(DocumentError::NotFound(_)) => {}
-                        Ok(_) => anyhow::bail!("an unfinished earlier copy could not be removed"),
-                        Err(error) => return Err(error.into()),
-                    }
+        match self.earlier(user, &key).await? {
+            Earlier::Pending | Earlier::PendingFile => {
+                documents.cleanup_created_document(&key).await;
+                match documents.internal_get_basic_document(&key).await {
+                    Err(DocumentError::NotFound(_)) => {}
+                    Ok(_) => anyhow::bail!("an unfinished earlier copy could not be removed"),
+                    Err(error) => return Err(error.into()),
                 }
-                // A snapshot an earlier attempt stored before it died would
-                // refuse the new one; the id is this import's alone.
-                if self.sync.exists(&key).await? {
-                    self.sync.delete(&key).await?;
-                }
-                Ok(DriveTarget::Free)
             }
-            Earlier::Trashed => Ok(DriveTarget::Trashed),
+            Earlier::Nothing => {}
+            Earlier::Done => return Ok(DriveTarget::Complete),
+            Earlier::Trashed => return Ok(DriveTarget::Trashed),
             Earlier::Foreign => {
                 anyhow::bail!("another owner's document already has this import's id")
             }
         }
+        // The id is this import's alone: a snapshot left under it belongs to
+        // the removed copy and would refuse the new one.
+        if self.sync.exists(&key).await? {
+            self.sync.delete(&key).await?;
+        }
+        Ok(DriveTarget::Free)
     }
 
     fn file_type(&self, name: &str) -> Option<FileType> {
@@ -391,11 +443,19 @@ mod test {
         // Died between creating the row and making its content ready.
         assert_eq!(
             earlier(&me, Some((&mine, DocumentContentState::Pending))),
-            Earlier::Unfinished
+            Earlier::Pending
         );
         assert_eq!(
             earlier(&me, Some((&mine, DocumentContentState::Unknown))),
-            Earlier::Unfinished
+            Earlier::Pending
+        );
+        let file = DocumentBasic {
+            file_type: Some("pdf".to_owned()),
+            ..mine.clone()
+        };
+        assert_eq!(
+            earlier(&me, Some((&file, DocumentContentState::Pending))),
+            Earlier::PendingFile
         );
         assert_eq!(
             earlier(&me, Some((&theirs, DocumentContentState::Ready))),
