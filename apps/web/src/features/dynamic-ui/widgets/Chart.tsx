@@ -1,7 +1,7 @@
 import { PlotChart } from '@app/features/database-query/components/plot-chart';
 import { QueryChart } from '@app/features/database-query/components/query-chart';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { createMemo, createSignal, Match, Switch } from 'solid-js';
+import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useGenerativeUi } from '../context/generative-ui';
 import { chartData } from '../core/chart';
@@ -29,15 +29,12 @@ function kindLabel(kind: ChartKind): string {
 export function Chart(props: ChartProps) {
   const state = useGenerativeUi();
   const data = createMemo(() => chartData(props));
+  // The chart predates generative UI: until the flag answers it draws as it
+  // always has, never blank.
   return (
-    <Switch>
-      <Match when={state() === 'on'}>
-        <GenerativeChart chart={props} />
-      </Match>
-      <Match when={state() === 'off'}>
-        <QueryChart data={data()} />
-      </Match>
-    </Switch>
+    <Show when={state() === 'on'} fallback={<QueryChart data={data()} />}>
+      <GenerativeChart chart={props} />
+    </Show>
   );
 }
 

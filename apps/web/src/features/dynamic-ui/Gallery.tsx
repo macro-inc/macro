@@ -33,7 +33,7 @@ function GalleryReply(props: { children: JSX.Element }) {
     answer: sent,
     send: async (text) => {
       setSent(text);
-      return true;
+      return 'sent' as const;
     },
   };
   return (

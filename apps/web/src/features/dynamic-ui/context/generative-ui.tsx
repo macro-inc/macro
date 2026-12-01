@@ -51,19 +51,25 @@ export function useGenerativeUi(): Accessor<GenerativeUiState> {
   };
 }
 
+/**
+ * How a sent reply ended: taken, refused (nothing was sent, so it can be
+ * picked again), or unknown (it may have been taken, so it is not sent twice).
+ */
+export type ReplyOutcome = 'sent' | 'refused' | 'unknown';
+
 /** How a view answers the agent that showed it. */
 export type ViewReplyHost = {
-  /**
-   * Send text as the person's next message in the same conversation.
-   * Resolves whether it was sent.
-   */
-  send: (text: string) => Promise<boolean>;
+  /** Send text as the person's next message in the same conversation. */
+  send: (text: string) => Promise<ReplyOutcome>;
   /**
    * The person's first message after this view, once there is one: the
    * view's question has been answered, by a pick or by typing.
    */
   answer: Accessor<string | undefined>;
-  /** Whether this reader may write in the conversation. */
+  /**
+   * Whether a pick can be sent now: the reader may write in the
+   * conversation and the agent is not mid-turn.
+   */
   canReply: Accessor<boolean>;
 };
 

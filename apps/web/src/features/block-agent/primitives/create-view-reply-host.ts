@@ -1,4 +1,7 @@
-import type { ViewReplyHost } from '@app/features/dynamic-ui/context/generative-ui';
+import type {
+  ReplyOutcome,
+  ViewReplyHost,
+} from '@app/features/dynamic-ui/context/generative-ui';
 import { stripAgentContext } from '@macro-inc/lexical-core/utils/parsers';
 import type { FoldedMessage } from '@service-agent-fold/generated/types';
 import { ResultAsync } from 'neverthrow';
@@ -21,26 +24,39 @@ export function answerAfter(
     .trim();
 }
 
+/** No turn is open, so a pick reaches an agent that is waiting for it. */
+function turnIsOver(turn: string): boolean {
+  return turn === 'idle' || turn === 'failed';
+}
+
 /**
  * How a view the agent showed in a turn answers it: a pick is sent as the
- * person's next prompt in this session, as the composer sends one, and the
- * first message after the turn is the answer.
+ * person's next prompt in this session, as the composer sends one and
+ * tagged as a view's choice in prompt telemetry, and the first message after
+ * the turn is the answer. Picks wait while the agent is mid-turn.
  */
 export function createViewReplyHost(
   session: AgentSessionState,
   turn: () => number
 ): ViewReplyHost {
   const canReply = () =>
-    !!session.sessionId() && session.session()?.canEdit !== false;
+    !!session.sessionId() &&
+    session.session()?.canEdit !== false &&
+    turnIsOver(session.turn());
   return {
     canReply,
     answer: () => answerAfter(session.messages(), turn()),
-    send: async (text) => {
-      if (!canReply()) return false;
-      const issued = session.issue({ type: 'prompt', prompt: text });
-      if (!issued) return false;
+    send: async (text): Promise<ReplyOutcome> => {
+      if (!canReply()) return 'refused';
+      const issued = session.issue(
+        { type: 'prompt', prompt: text },
+        { submitSurface: 'view_choice' }
+      );
+      if (!issued) return 'refused';
       const result = await ResultAsync.fromPromise(issued, () => undefined);
-      return result.isOk() && result.value.isOk();
+      // A request that never answered may have been taken: not sent twice.
+      if (result.isErr()) return 'unknown';
+      return result.value.isOk() ? 'sent' : 'refused';
     },
   };
 }
