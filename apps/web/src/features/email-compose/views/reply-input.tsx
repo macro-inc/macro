@@ -125,7 +125,10 @@ export function ReplyInputView(props: ReplyInputViewProps) {
       when={!saved.loading}
       fallback={
         <PendingReply mobileCompose={props.mobileCompose}>
-          <ReplyDraftSkeleton mobile={!!props.mobileCompose} />
+          <ReplyDraftSkeleton
+            mobile={!!props.mobileCompose}
+            watermark={!props.context.hasPaidAccess()}
+          />
         </PendingReply>
       }
     >

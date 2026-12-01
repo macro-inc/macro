@@ -391,19 +391,27 @@ function PendingCompose(props: { children: JSX.Element }) {
 function ComposeDraftSkeleton() {
   return (
     <ListSkeleton.Root label="Loading draft">
-      <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-6">
         <div class="flex flex-col">
-          <div class="flex min-h-12 items-center border-b border-edge-muted mobile:hidden">
-            <ListSkeleton.Bar class="h-6 w-40" />
+          <div class="flex items-center border-b border-edge-muted py-3 mobile:hidden">
+            <div class="flex h-7 items-center">
+              <ListSkeleton.Bar class="h-6 w-40" />
+            </div>
           </div>
-          <div class="flex min-h-12 items-center border-b border-edge-muted">
-            <ListSkeleton.Bar class="w-48" />
+          <div class="flex items-center border-b border-edge-muted py-3">
+            <div class="flex h-8 items-center">
+              <ListSkeleton.Bar class="w-48" />
+            </div>
           </div>
-          <div class="flex min-h-12 items-center border-b border-edge-muted">
-            <ListSkeleton.Bar class="w-56" />
+          <div class="flex items-center border-b border-edge-muted py-3">
+            <div class="flex h-6 items-center">
+              <ListSkeleton.Bar class="w-56" />
+            </div>
           </div>
         </div>
-        <ListSkeleton.Bar class="w-2/3" />
+        <div class="flex h-6 items-center">
+          <ListSkeleton.Bar class="w-2/3" />
+        </div>
       </div>
     </ListSkeleton.Root>
   );
