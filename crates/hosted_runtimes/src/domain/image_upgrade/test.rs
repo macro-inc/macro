@@ -24,6 +24,27 @@ fn an_image_version_is_a_name_a_date_and_a_letter() {
     }
 }
 
+#[test]
+fn an_image_version_may_be_a_name_and_a_release() {
+    for version in ["macro-box/0.1.0", "macro-box/12.0.304"] {
+        assert_eq!(ImageVersion::try_new(version).unwrap().as_str(), version);
+    }
+    assert_eq!(
+        ImageVersion::release(&semver::Version::new(1, 2, 3)).as_str(),
+        "macro-box/1.2.3"
+    );
+    for version in [
+        "macro-box/1.2",
+        "macro-box/01.2.3",
+        "macro-box/1.2.3-rc.1",
+        "macro-box/1.2.3+build",
+        "macro-box/v1.2.3",
+        "macro-box/1.2.3a",
+    ] {
+        assert!(ImageVersion::try_new(version).is_err(), "{version}");
+    }
+}
+
 fn file(name: ImageFileName) -> ImageFile {
     ImageFile {
         name,
