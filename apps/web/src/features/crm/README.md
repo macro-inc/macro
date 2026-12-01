@@ -111,7 +111,9 @@ and, on touch, from the filter drawer's Sort section (`CRM_COMPANY_SORT_OPTIONS`
 `CRM_PEOPLE_SORT_OPTIONS`). The `name` sort asks Soup for `sort_method=name` in the
 chosen direction; loaded rows reorder with the same comparator (`compareSoupNames`,
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
-loaded rows.
+loaded rows. A header button carries `data-owns-enter`, so the Soup view's Enter
+hotkey leaves it to the button. The sidebar opens Companies, People and lists with
+`apply(config, { keepSort: true })`; only a saved view replaces the sort.
 CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
