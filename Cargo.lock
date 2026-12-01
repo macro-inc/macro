@@ -1866,6 +1866,7 @@ checksum = "2ccd462b64c3c72f1be8305905a85d85403d768e8690c9b8bd3b9009a5761679"
 name = "artifacts"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "anyhow",
  "aws-sdk-s3",
  "axum",
@@ -1873,6 +1874,7 @@ dependencies = [
  "bot_id",
  "bytes",
  "chrono",
+ "code_mode_assets",
  "databases",
  "entity_access",
  "entity_registry",
@@ -1891,6 +1893,7 @@ dependencies = [
  "model_owner",
  "model_user",
  "models_permissions",
+ "rate_limit",
  "rdkafka",
  "rootcause",
  "serde",
