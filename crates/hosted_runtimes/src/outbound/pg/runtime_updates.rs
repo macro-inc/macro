@@ -232,6 +232,8 @@ impl RuntimeUpdates for PgComputerRepo {
     ) -> Result<Option<RuntimeUpdateDowntime>, PgComputerError> {
         // Only the newest update counts: an older one the agent never
         // reported back from must not pair with a later, unrelated start.
+        // Ids are UUIDv7, so the largest is the newest; a computer's update
+        // history is a few rows, which `agent_runtime_update_computer` bounds.
         let row = sqlx::query!(
             r#"
             UPDATE agent_runtime_update item SET back_online_at = $2
