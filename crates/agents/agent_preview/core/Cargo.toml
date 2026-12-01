@@ -4,30 +4,28 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+test-utils = ["dep:tempfile"]
+
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_session_id = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
-entity_access = { workspace = true, features = ["ports", "inbound"] }
+entity_access_core = { workspace = true, features = ["ports", "inbound"] }
 macro_user_id = { workspace = true }
 rand = { workspace = true }
 russh = { version = "0.65.1", default-features = false, features = ["ring"] }
 serde = { workspace = true }
 sha2 = { workspace = true }
+tempfile = { version = "3", optional = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["net", "io-util", "sync", "time", "process"] }
+tokio = { workspace = true, features = ["io-util", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true, features = ["v7", "serde"] }
 
 [dev-dependencies]
-axum = { workspace = true, features = ["ws", "form"] }
-bytes = { workspace = true }
-futures-util = "0.3"
-http-body-util = { workspace = true }
 tempfile = "3"
-tokio = { workspace = true, features = ["test-util"] }
-tokio-tungstenite = { workspace = true }
-tower = { workspace = true }
+tokio = { workspace = true, features = ["net", "test-util"] }

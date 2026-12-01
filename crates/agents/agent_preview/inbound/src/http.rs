@@ -14,14 +14,24 @@ use std::{sync::Arc, time::Duration};
 const COOKIE: &str = "__Host-macro-preview";
 const AUTH_PATH: &str = "/.macro-preview/auth";
 
-impl IntoResponse for PreviewError {
+/// A [`PreviewError`] as the response a route answers with.
+pub(crate) struct Refusal(pub(crate) PreviewError);
+
+impl From<PreviewError> for Refusal {
+    fn from(error: PreviewError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for Refusal {
     fn into_response(self) -> Response {
-        let status = match self {
-            Self::Invalid => StatusCode::BAD_REQUEST,
-            Self::Denied => StatusCode::FORBIDDEN,
-            Self::Offline => StatusCode::GONE,
-            Self::Limited => StatusCode::TOO_MANY_REQUESTS,
-            Self::Unavailable => StatusCode::BAD_GATEWAY,
+        let Self(error) = self;
+        let status = match error {
+            PreviewError::Invalid => StatusCode::BAD_REQUEST,
+            PreviewError::Denied => StatusCode::FORBIDDEN,
+            PreviewError::Offline => StatusCode::GONE,
+            PreviewError::Limited => StatusCode::TOO_MANY_REQUESTS,
+            PreviewError::Unavailable => StatusCode::BAD_GATEWAY,
         };
         (
             status,
@@ -29,7 +39,7 @@ impl IntoResponse for PreviewError {
                 (header::CACHE_CONTROL, "no-store"),
                 (header::REFERRER_POLICY, "no-referrer"),
             ],
-            self.to_string(),
+            error.to_string(),
         )
             .into_response()
     }
@@ -47,7 +57,10 @@ pub fn router(service: PreviewService) -> Router {
 async fn handle(
     State(service): State<PreviewService>,
     request: Request,
-) -> Result<Response, PreviewError> {
+) -> Result<Response, Refusal> {
+    Ok(serve(service, request).await?)
+}
+async fn serve(service: PreviewService, request: Request) -> Result<Response, PreviewError> {
     let host = request
         .headers()
         .get(header::HOST)

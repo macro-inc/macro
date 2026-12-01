@@ -2,7 +2,7 @@ pub mod repository;
 use crate::{ports::*, *};
 use agent_session_id::AgentSessionId;
 use async_trait::async_trait;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission,
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -93,7 +93,7 @@ pub fn fixture_with(
             .success()
     );
     let key =
-        agent_preview_inbound::ssh::host_key(&std::fs::read_to_string(path).unwrap()).unwrap();
+        russh::keys::PrivateKey::from_openssh(&std::fs::read_to_string(path).unwrap()).unwrap();
     let store = Arc::new(repository::MemoryRepository::default());
     let authority = Arc::new(TestAuthority(AtomicBool::new(true), store.clone()));
     let mut settings = Settings {
@@ -103,7 +103,14 @@ pub fn fixture_with(
         ssh_proxy_host: None,
         ssh_host: "localhost".into(),
         ssh_port,
-        host_key: agent_preview_inbound::ssh::public_key(&key).unwrap(),
+        host_key: key
+            .public_key()
+            .to_openssh()
+            .unwrap()
+            .split_whitespace()
+            .take(2)
+            .collect::<Vec<_>>()
+            .join(" "),
         app_origin: "https://macro.test".into(),
     };
     adjust(&mut settings);
@@ -118,12 +125,22 @@ pub fn fixture_with(
         Arc::new(TestEvents),
         store,
         replica,
-        Arc::new(agent_preview_outbound::peer::TcpPeerConnector),
+        Arc::new(UnreachablePeers),
     )
     .unwrap();
     (service, authority, key)
 }
+/// Peers no fixture replica can reach: the fixture registers none that listens.
+pub struct UnreachablePeers;
+#[async_trait]
+impl PeerConnector for UnreachablePeers {
+    async fn connect(&self, _: std::net::SocketAddr) -> Result<Stream, PreviewError> {
+        Err(PreviewError::Unavailable)
+    }
+}
+#[cfg(test)]
 pub struct TcpTunnel(pub std::net::SocketAddr);
+#[cfg(test)]
 #[async_trait]
 impl Tunnel for TcpTunnel {
     async fn open(&self) -> Result<Stream, PreviewError> {

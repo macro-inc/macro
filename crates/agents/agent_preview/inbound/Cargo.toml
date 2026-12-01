@@ -28,6 +28,8 @@ tracing = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+uuid = { workspace = true, features = ["v7"] }
+agent_preview_core = { workspace = true, features = ["test-utils"] }
 agent_preview_outbound = { workspace = true, default-features = false }
 bytes = { workspace = true }
 futures-util = "0.3"

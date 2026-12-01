@@ -1,4 +1,5 @@
-use agent_preview_core::{Launch, Preview, PreviewError, PreviewService};
+use crate::http::Refusal;
+use agent_preview_core::{Launch, Preview, PreviewService};
 use axum::{
     Json, Router,
     extract::{FromRef, State},
@@ -79,27 +80,29 @@ pub fn router<Access: EntityAccessService, Auth: MacroAuthorizationService>(
 async fn read<Access: EntityAccessService, Auth: MacroAuthorizationService>(
     State(state): State<ControlState<Access, Auth>>,
     receipt: AgentSessionAccessLevelExtractor<ViewAccessLevel, Access, Auth>,
-) -> Result<Json<PreviewSnapshot>, PreviewError> {
+) -> Result<Json<PreviewSnapshot>, Refusal> {
     state
         .service
         .get(receipt.entity_access_receipt)
         .await
         .map(|preview| Json(PreviewSnapshot { preview }))
+        .map_err(Refusal)
 }
 async fn open<Access: EntityAccessService, Auth: MacroAuthorizationService>(
     State(state): State<ControlState<Access, Auth>>,
     receipt: AgentSessionAccessLevelExtractor<ViewAccessLevel, Access, Auth>,
-) -> Result<Json<Launch>, PreviewError> {
+) -> Result<Json<Launch>, Refusal> {
     state
         .service
         .launch(receipt.entity_access_receipt)
         .await
         .map(Json)
+        .map_err(Refusal)
 }
 async fn stop<Access: EntityAccessService, Auth: MacroAuthorizationService>(
     State(state): State<ControlState<Access, Auth>>,
     receipt: AgentSessionAccessLevelExtractor<EditAccessLevel, Access, Auth>,
-) -> Result<StatusCode, PreviewError> {
+) -> Result<StatusCode, Refusal> {
     state.service.stop(receipt.entity_access_receipt).await?;
     Ok(StatusCode::NO_CONTENT)
 }

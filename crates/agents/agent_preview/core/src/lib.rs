@@ -13,5 +13,7 @@ pub use service::*;
 /// Shared metadata and fenced ownership ports.
 pub mod storage;
 
-#[cfg(test)]
-mod testing;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod testing;

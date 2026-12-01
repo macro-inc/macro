@@ -4,7 +4,7 @@ use super::{
 };
 use agent_session_id::AgentSessionId;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use entity_access::domain::models::{
+use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission, ViewAccessLevel,
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -242,6 +242,27 @@ pub struct PreviewService {
 }
 use super::storage::{CredentialKind, StoredCredential, StoredPreview};
 impl PreviewService {
+    /// This replica's id, for adapter tests in other crates.
+    #[cfg(any(test, feature = "test-utils"))]
+    #[doc(hidden)]
+    pub fn replica_for_test(&self) -> uuid::Uuid {
+        self.replica
+    }
+
+    /// The slots that bound forwarded requests, for adapter tests in other crates.
+    #[cfg(any(test, feature = "test-utils"))]
+    #[doc(hidden)]
+    pub fn peer_slots_for_test(&self) -> Arc<Semaphore> {
+        self.peer_slots.clone()
+    }
+
+    /// The slots that bound forwarded upgrades, for adapter tests in other crates.
+    #[cfg(any(test, feature = "test-utils"))]
+    #[doc(hidden)]
+    pub fn peer_upgrades_for_test(&self) -> Arc<Semaphore> {
+        self.peer_upgrades.clone()
+    }
+
     /// Compose a replica with shared ownership and credential persistence.
     pub fn new(
         settings: Settings,
