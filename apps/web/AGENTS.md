@@ -388,6 +388,14 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+The video review player (the real `VideoReview` over a bundled clip and
+comments kept in memory) has a backend-free desktop and phone regression:
+timeline marks, comments at the playhead and on the whole video, regions
+drawn on a paused frame, resolving, followed comment links, read-only
+viewers, and the narrow-pane layout:
+`bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts`.
+Read `src/features/block-video/AGENTS.md` before changing the player.
+
 Pinch zoom on opened image files (Drive details and image splits) has a
 backend-free phone and tablet regression:
 `bunx playwright test --config src/features/block-image/browser-test/playwright.config.ts`.
