@@ -206,10 +206,19 @@ export type SearchOperatorGroup = {
   name: SearchOperatorName;
   values: SearchOperatorValue[];
   terms: string[];
+  /** How many operators were typed: `status:open` is one with three values. */
+  typed?: number;
 };
 
-/** The term that joins two values of one operator. */
+/** The term that joins two values of one operator, in any case. */
 const OR = 'OR';
+const isOr = (term: string) => term.toUpperCase() === OR;
+
+/**
+ * The operators an item has one value of, so their values repeated are
+ * alternatives: `type:task type:doc` is tasks or docs.
+ */
+const ONE_VALUE: readonly SearchOperatorName[] = ['type', 'status', 'priority'];
 
 const KINDS = {
   doc: 1,
@@ -284,18 +293,49 @@ function person(value: string): SearchOperatorPerson | undefined {
   return { me: false, userId: `macro|${value}` };
 }
 
-function status(value: string): SearchOperatorValue | undefined {
-  if (isOneOf(SEARCH_OPERATOR_CALL_STATUSES, value))
-    return { kind: 'call-status', status: value };
-  if (isOneOf(SEARCH_OPERATOR_TASK_STATUSES, value))
-    return { kind: 'task-status', status: value };
-  return undefined;
+/** The words people use for task statuses, by the status each names. */
+const TASK_STATUS_WORDS: Record<string, SearchOperatorTaskStatus[]> = {
+  done: ['completed'],
+  todo: ['not_started'],
+  to_do: ['not_started'],
+  cancelled: ['canceled'],
+  open: ['not_started', 'in_progress', 'in_review'],
+};
+
+/**
+ * The statuses a lowercased `value` names: a call's (`missed`), or a task's
+ * by its id (`in_progress`) or by the name the app shows, a space or a hyphen
+ * between its words (`in progress`), and the words people use for them.
+ */
+function statuses(value: string): SearchOperatorValue[] | undefined {
+  const id = value.trim().replace(/[ -]/g, '_');
+  if (isOneOf(SEARCH_OPERATOR_CALL_STATUSES, id))
+    return [{ kind: 'call-status', status: id }];
+  if (isOneOf(SEARCH_OPERATOR_TASK_STATUSES, id))
+    return [{ kind: 'task-status', status: id }];
+  return TASK_STATUS_WORDS[id]?.map((status) => ({
+    kind: 'task-status',
+    status,
+  }));
 }
 
-/** The operator `term` names, if it is one with a valid value. */
+/** Whether `term` starts a `status:` whose value may go on in the next word. */
+function isStatusStart(term: string): boolean {
+  const parsed = NAME_AND_VALUE.exec(term);
+  return (
+    !!parsed &&
+    parsed[1]?.toLowerCase() === 'status' &&
+    namesSomething(parsed[2] ?? '')
+  );
+}
+
+/**
+ * The operator `term` names, if it is one with a valid value, and the values
+ * it names: one, but `status:open` names several.
+ */
 function operator(
   term: string
-): { name: SearchOperatorName; value: SearchOperatorValue } | undefined {
+): { name: SearchOperatorName; values: SearchOperatorValue[] } | undefined {
   const parsed = NAME_AND_VALUE.exec(term);
   if (!parsed) return undefined;
   const [, typedName = '', value = ''] = parsed;
@@ -303,13 +343,17 @@ function operator(
   const name = typedName.toLowerCase();
   if (!isOneOf(SEARCH_OPERATOR_NAMES, name)) return undefined;
   const lowered = value.toLowerCase();
+  if (name === 'status') {
+    const values = statuses(lowered);
+    return values && { name, values };
+  }
   const read = match(name)
     .with('type', (): SearchOperatorValue | undefined =>
       isOneOf(SEARCH_OPERATOR_TYPES, lowered)
         ? { kind: 'type', type: lowered }
         : undefined
     )
-    .with('status', () => status(lowered))
+    .with('status', () => undefined)
     .with('priority', (): SearchOperatorValue | undefined =>
       isOneOf(SEARCH_OPERATOR_PRIORITIES, lowered)
         ? { kind: 'priority', priority: lowered }
@@ -333,7 +377,7 @@ function operator(
       return { kind: 'channel-or-label', name: value };
     })
     .exhaustive();
-  return read && { name, value: read };
+  return read && { name, values: [read] };
 }
 
 type Entry = { word: string } | { group: SearchOperatorGroup };
@@ -343,8 +387,9 @@ const isOperatorEntry = (entry: Entry | undefined) =>
 
 /**
  * `terms` as words and operators, joining an operator to the one before it
- * when `OR` stands between two of the same name, and dropping an `OR` beside
- * an operator that joins nothing.
+ * when `OR` (in any case) stands between two of the same name, and to any
+ * before it of a name in `ONE_VALUE`, and dropping an `OR` beside an operator
+ * that joins nothing.
  */
 function entries(
   terms: readonly string[],
@@ -352,11 +397,26 @@ function entries(
 ): Entry[] {
   const bound = boundTerms(bindings);
   const joined: Entry[] = [];
-  for (const term of terms) {
+  for (let index = 0; index < terms.length; index++) {
+    const term = terms[index] ?? '';
     const binding = bound.get(term);
-    const read = binding ? boundOperator(binding) : operator(term);
+    const readTerms = [term];
+    let read = binding
+      ? (({ name, value }) => ({ name, values: [value] }))(
+          boundOperator(binding)
+        )
+      : operator(term);
+    // A status the app shows in two words, typed without quotes.
+    const next = terms[index + 1];
+    if (!read && next !== undefined && isStatusStart(term)) {
+      read = operator(`${term} ${next}`);
+      if (read) {
+        readTerms.push(next);
+        index++;
+      }
+    }
     if (!read) {
-      joined.push({ word: term });
+      joined.push(...readTerms.map((word) => ({ word })));
       continue;
     }
     const or = joined.at(-1);
@@ -364,25 +424,39 @@ function entries(
     if (
       or &&
       'word' in or &&
-      or.word === OR &&
+      isOr(or.word) &&
       previous &&
       'group' in previous &&
       previous.group.name === read.name
     ) {
       joined.pop();
-      previous.group.values.push(read.value);
-      previous.group.terms.push(OR, term);
+      previous.group.values.push(...read.values);
+      previous.group.terms.push(or.word, ...readTerms);
+      previous.group.typed = (previous.group.typed ?? 1) + 1;
+      continue;
+    }
+    const name = read.name;
+    const same = ONE_VALUE.includes(name)
+      ? joined.findLast(
+          (entry): entry is { group: SearchOperatorGroup } =>
+            'group' in entry && entry.group.name === name
+        )
+      : undefined;
+    if (same) {
+      same.group.values.push(...read.values);
+      same.group.terms.push(...readTerms);
+      same.group.typed = (same.group.typed ?? 1) + 1;
       continue;
     }
     joined.push({
-      group: { name: read.name, values: [read.value], terms: [term] },
+      group: { name, values: read.values, terms: readTerms, typed: 1 },
     });
   }
   const kept: Entry[] = [];
   joined.forEach((entry, index) => {
     const strayOr =
       'word' in entry &&
-      entry.word === OR &&
+      isOr(entry.word) &&
       (isOperatorEntry(kept.at(-1)) || isOperatorEntry(joined[index + 1]));
     if (!strayOr) kept.push(entry);
   });
@@ -511,7 +585,7 @@ export function readSearchOperators(
     if ('word' in entry) {
       result.terms.push(entry.word);
     } else if (readable(entry.group, readsChannels)) {
-      result.operators += entry.group.values.length;
+      result.operators += entry.group.typed ?? entry.group.values.length;
       result.groups.push(entry.group);
     } else {
       result.terms.push(...entry.group.terms);
@@ -659,28 +733,25 @@ const readTokens = (tokens: QueryToken[]) =>
     ? tokens.filter(({ term }) => hasWord(term))
     : tokens;
 
-/**
- * Which of `terms` each of `groups` was read from: a group's terms stand
- * together, in the order the groups were read.
- */
+/** Which of `terms` each of `groups` was read from. */
 function groupTermIndexes(
   terms: readonly string[],
   groups: readonly SearchOperatorGroup[]
 ): number[][] {
-  let from = 0;
-  return groups.map((group) => {
-    for (
-      let start = from;
-      start + group.terms.length <= terms.length;
-      start++
-    ) {
-      if (group.terms.every((term, offset) => terms[start + offset] === term)) {
-        from = start + group.terms.length;
-        return group.terms.map((_, offset) => start + offset);
-      }
-    }
-    return [];
-  });
+  // A repeated operator joins the first of its name wherever it stands, so a
+  // group's terms need not be next to each other: each takes the first
+  // matching term no group has taken.
+  const taken = new Set<number>();
+  return groups.map((group) =>
+    group.terms.flatMap((term) => {
+      const index = terms.findIndex(
+        (candidate, at) => candidate === term && !taken.has(at)
+      );
+      if (index === -1) return [];
+      taken.add(index);
+      return [index];
+    })
+  );
 }
 
 /**
@@ -777,7 +848,7 @@ export function searchQueryParts(
     const besideBound =
       boundTokens.has(readable[index - 1]) ||
       boundTokens.has(readable[index + 1]);
-    if (token.term === OR && besideBound) boundTokens.add(token);
+    if (isOr(token.term) && besideBound) boundTokens.add(token);
   });
   const boundGroups = read.groups.filter(sentById);
   // Mail's operators are conditions only where email is searched.
@@ -862,7 +933,7 @@ export function searchOperatorSpans(
   return readable.flatMap(({ start, end, token, term }) => {
     const left = words.get(term) ?? 0;
     // Read as an operator in its place; an `OR` joining two stays plain.
-    if (left === 0) return term === OR ? [] : [{ start, end }];
+    if (left === 0) return isOr(term) ? [] : [{ start, end }];
     words.set(term, left - 1);
     return searchesEmail && readsAsEmailSearchOperator(token)
       ? [{ start, end }]

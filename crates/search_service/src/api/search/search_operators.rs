@@ -6,8 +6,11 @@
 //!
 //! They are read before the email operators ([`super::email_operators`]),
 //! from the same terms, so the same typed text searches the same way from
-//! every caller. `OR` between two of the same operator joins their values
-//! (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a tag:b`).
+//! every caller. `OR` (in any case) between two of the same operator joins
+//! their values (`tag:a OR tag:b`); repeated without it, each must hold
+//! (`tag:a tag:b`), except for the operators an item has one value of
+//! (`type:`, `status:`, `priority:`), whose values are alternatives however
+//! they are repeated (`type:task type:doc`).
 //! A term that names no operator, or one with an invalid value, stays a
 //! search term, and so do a `from:` and an `in:` that the email operators
 //! read.
@@ -133,6 +136,8 @@ struct Group {
     name: Name,
     values: Vec<Value>,
     terms: Vec<String>,
+    /// How many operators were typed: `status:open` is one with three values.
+    typed: usize,
 }
 
 impl Group {
@@ -264,12 +269,31 @@ fn person(value: &str) -> Option<Person> {
     Some(Person::User(user_id.as_ref().to_string()))
 }
 
-fn status(value: &str) -> Option<Value> {
-    Some(match value {
-        "missed" => Value::CallStatus(CallStatus::Missed),
-        "attended" => Value::CallStatus(CallStatus::Attended),
-        "unattended" => Value::CallStatus(CallStatus::Unattended),
-        _ => Value::TaskStatus(StatusOption::try_from(value).ok()?),
+/// The statuses a lowercased `value` names: a call's (`missed`), or a task's
+/// by its id (`in_progress`) or by the name the app shows, a space or a
+/// hyphen between its words (`in progress`), and the words people use for
+/// them: `done` is completed, `todo` not started, `cancelled` canceled, and
+/// `open` every status of a task still being worked on.
+fn statuses(value: &str) -> Option<Vec<Value>> {
+    let id: String = value
+        .trim()
+        .chars()
+        .map(|c| if c == ' ' || c == '-' { '_' } else { c })
+        .collect();
+    let task = |status| vec![Value::TaskStatus(status)];
+    Some(match id.as_str() {
+        "missed" => vec![Value::CallStatus(CallStatus::Missed)],
+        "attended" => vec![Value::CallStatus(CallStatus::Attended)],
+        "unattended" => vec![Value::CallStatus(CallStatus::Unattended)],
+        "done" => task(StatusOption::Completed),
+        "todo" | "to_do" => task(StatusOption::NotStarted),
+        "cancelled" => task(StatusOption::Canceled),
+        "open" => vec![
+            Value::TaskStatus(StatusOption::NotStarted),
+            Value::TaskStatus(StatusOption::InProgress),
+            Value::TaskStatus(StatusOption::InReview),
+        ],
+        id => task(StatusOption::try_from(id).ok()?),
     })
 }
 
@@ -283,8 +307,9 @@ fn priority(value: &str) -> Option<PriorityOption> {
     })
 }
 
-/// The operator `term` names, if it is one with a valid value.
-fn operator(term: &str) -> Option<(Name, Value)> {
+/// The operator `term` names, if it is one with a valid value, and the
+/// values it names: one, but `status:open` names several.
+fn operator(term: &str) -> Option<(Name, Vec<Value>)> {
     let (name, value) = name_and_value(term).ok()?;
     if !names_something(value) {
         return None;
@@ -302,9 +327,12 @@ fn operator(term: &str) -> Option<(Name, Value)> {
         "from" => Name::From,
         _ => return None,
     };
+    if name == Name::Status {
+        return Some((name, statuses(&lowered)?));
+    }
     let value = match name {
         Name::Type => Value::Kind(Kinds::named(&lowered)?),
-        Name::Status => status(&lowered)?,
+        Name::Status => return None,
         Name::Priority => Value::Priority(priority(&lowered)?),
         Name::Assignee | Name::Author | Name::From => Value::Person(person(&lowered)?),
         Name::Tag => Value::Name(value.to_string()),
@@ -317,7 +345,17 @@ fn operator(term: &str) -> Option<(Name, Value)> {
             None => Value::ChannelOrLabel(value.to_string()),
         },
     };
-    Some((name, value))
+    Some((name, vec![value]))
+}
+
+/// Whether an item has one value of the operator `name`, so its values
+/// repeated are alternatives: `type:task type:doc` is tasks or docs.
+fn takes_one_value(name: Name) -> bool {
+    matches!(name, Name::Type | Name::Status | Name::Priority)
+}
+
+fn is_or(term: &str) -> bool {
+    term.eq_ignore_ascii_case(OR)
 }
 
 enum Entry {
@@ -326,8 +364,9 @@ enum Entry {
 }
 
 /// `terms` as words and operators, joining an operator to the one before it
-/// when `OR` stands between two of the same name. An `OR` beside an operator
-/// that joins nothing is dropped: it means the operators' `OR`, not a word to
+/// when `OR` stands between two of the same name, and to any before it of
+/// the same name that [`takes_one_value`]. An `OR` beside an operator that
+/// joins nothing is dropped: it means the operators' `OR`, not a word to
 /// find.
 fn entries(terms: Vec<String>) -> Vec<Entry> {
     let mut entries = joined_entries(terms);
@@ -335,7 +374,7 @@ fn entries(terms: Vec<String>) -> Vec<Entry> {
     let mut kept: Vec<Entry> = Vec::with_capacity(entries.len());
     let mut rest = entries.drain(..).peekable();
     while let Some(entry) = rest.next() {
-        let stray_or = matches!(&entry, Entry::Word(word) if word == OR)
+        let stray_or = matches!(&entry, Entry::Word(word) if is_or(word))
             && (is_operator(kept.last()) || is_operator(rest.peek()));
         if !stray_or {
             kept.push(entry);
@@ -346,31 +385,69 @@ fn entries(terms: Vec<String>) -> Vec<Entry> {
 
 fn joined_entries(terms: Vec<String>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
-    for term in terms {
-        let Some((name, value)) = operator(&term) else {
-            entries.push(Entry::Word(term));
+    let mut terms = terms.into_iter().peekable();
+    while let Some(term) = terms.next() {
+        let mut read_terms = vec![term];
+        let read = match operator(&read_terms[0]) {
+            Some(read) => Some(read),
+            // A status the app shows in two words, typed without quotes.
+            None => match terms.peek() {
+                Some(next) if is_status_start(&read_terms[0]) => {
+                    let joined = format!("{} {next}", read_terms[0]);
+                    let read = operator(&joined);
+                    if read.is_some()
+                        && let Some(next) = terms.next()
+                    {
+                        read_terms.push(next);
+                    }
+                    read
+                }
+                _ => None,
+            },
+        };
+        let Some((name, values)) = read else {
+            entries.extend(read_terms.into_iter().map(Entry::Word));
             continue;
         };
         let joins = matches!(
             entries.as_slice(),
-            [.., Entry::Operator(group), Entry::Word(or)] if group.name == name && or == OR
+            [.., Entry::Operator(group), Entry::Word(or)] if group.name == name && is_or(or)
         );
         if joins
             && let Some(Entry::Word(or)) = entries.pop()
             && let Some(Entry::Operator(group)) = entries.last_mut()
         {
-            group.values.push(value);
+            group.values.extend(values);
             group.terms.push(or);
-            group.terms.push(term);
+            group.terms.extend(read_terms);
+            group.typed += 1;
+            continue;
+        }
+        if takes_one_value(name)
+            && let Some(group) = entries.iter_mut().rev().find_map(|entry| match entry {
+                Entry::Operator(group) if group.name == name => Some(group),
+                _ => None,
+            })
+        {
+            group.values.extend(values);
+            group.terms.extend(read_terms);
+            group.typed += 1;
             continue;
         }
         entries.push(Entry::Operator(Group {
             name,
-            values: vec![value],
-            terms: vec![term],
+            values,
+            terms: read_terms,
+            typed: 1,
         }));
     }
     entries
+}
+
+/// Whether `term` starts a `status:` whose value may go on in the next word.
+fn is_status_start(term: &str) -> bool {
+    name_and_value(term)
+        .is_ok_and(|(name, value)| name.eq_ignore_ascii_case("status") && names_something(value))
 }
 
 /// A search's terms with its operators read out of them.
@@ -423,7 +500,7 @@ pub(in crate::api::search) fn read_search_operators(
         match entry {
             Entry::Word(word) => read.terms.push(word),
             Entry::Operator(group) if readable(&group, reads_channels) => {
-                read.operators += group.values.len();
+                read.operators += group.typed;
                 read.groups.push(group);
             }
             Entry::Operator(group) => read.terms.extend(group.terms),

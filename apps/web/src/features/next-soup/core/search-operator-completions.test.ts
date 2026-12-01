@@ -179,7 +179,10 @@ describe('searchOperatorCompletions', () => {
     ]);
     expect(inserts('type:call priority:')).toEqual([]);
     expect(inserts('type:task priority:h')).toEqual(['priority:high']);
-    expect(inserts('type:task type:call status:')).toEqual([]);
+    expect(
+      inserts('type:task type:call status:'),
+      'tasks or calls, so the statuses of both'
+    ).toHaveLength(8);
     expect(inserts('status:').length).toBe(8);
   });
 

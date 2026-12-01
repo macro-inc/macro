@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { SearchIndexId } from './search-filters';
 import {
   isUnfinishedSearchOperator,
   leavesOutName,
   readSearchOperators,
+  SEARCH_OPERATOR_TYPES,
   type SearchOperatorScope,
+  type SearchOperatorType,
   searchBindingsIn,
   searchOperatorIndexes,
   searchOperatorSpans,
@@ -14,7 +17,14 @@ import {
   splitSearchTerms,
 } from './search-operators';
 
-type TypedQuery = { typed: string; operators: number };
+type TypedQuery = {
+  typed: string;
+  operators: number;
+  /** The kinds the query reaches, by the names `type:` gives them. */
+  kinds?: SearchOperatorType[];
+  /** The words left to search for. */
+  terms?: string[];
+};
 
 // The search service's tests read the same cases, so the field reads exactly
 // the operators the service reads.
@@ -32,13 +42,36 @@ const TYPED_QUERIES: TypedQuery[] = JSON.parse(
   )
 );
 
+/** The Search view's type for each kind `type:` names. */
+const TYPE_INDEX: Record<SearchOperatorType, SearchIndexId> = {
+  task: 'task',
+  doc: 'document-or-file',
+  email: 'email',
+  channel: 'channels',
+  call: 'calls',
+  folder: 'folders',
+  agent: 'agent',
+  calendar: 'calendar',
+};
+
 const read = (query: string, reachesChannels = true) =>
   readSearchOperators(splitSearchTerms(query), reachesChannels);
 
 describe('readSearchOperators', () => {
-  it.each(TYPED_QUERIES)('$typed: $operators', ({ typed, operators }) => {
-    expect(read(typed).operators).toBe(operators);
-  });
+  it.each(TYPED_QUERIES)(
+    '$typed: $operators',
+    ({ typed, operators, kinds, terms }) => {
+      const query = read(typed);
+      expect(query.operators).toBe(operators);
+      if (kinds)
+        expect(searchOperatorIndexes(query)).toEqual(
+          SEARCH_OPERATOR_TYPES.filter((type) => kinds.includes(type)).map(
+            (type) => TYPE_INDEX[type]
+          )
+        );
+      if (terms) expect(query.terms).toEqual(terms);
+    }
+  );
 
   it('leaves the words around operators in order, dropping an OR that joins nothing', () => {
     expect(read('launch type:task OR notes tag:a OR').terms).toEqual([
@@ -138,7 +171,10 @@ describe('searchOperatorIndexes', () => {
     expect(searchOperatorIndexes(read('tag:finance launch'))).not.toContain(
       'channels'
     );
-    expect(searchOperatorIndexes(read('type:task type:email'))).toEqual([]);
+    expect(
+      searchOperatorIndexes(read('type:task type:email')),
+      'an item has one type, so repeated types are alternatives'
+    ).toEqual(['task', 'email']);
   });
 });
 

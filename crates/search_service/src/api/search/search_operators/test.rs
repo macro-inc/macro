@@ -5,7 +5,7 @@ use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::{
-    MAX_CHANNEL_NAMES, SearchOperators, TagFilter, TypedConditions, apply_names,
+    Kinds, MAX_CHANNEL_NAMES, SearchOperators, TagFilter, TypedConditions, apply_names,
     apply_search_operators, reaches_beyond_email, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
@@ -69,6 +69,28 @@ fn filter_values(conditions: &TypedConditions, definition: Uuid) -> Vec<Vec<Stri
 struct TypedQuery {
     typed: String,
     operators: usize,
+    /// The kinds the query reaches, by the names `type:` gives them.
+    kinds: Option<Vec<String>>,
+    /// The words left to search for.
+    terms: Option<Vec<String>>,
+}
+
+/// `kinds` by the names `type:` gives them, in the field's order.
+fn kind_names(kinds: Kinds) -> Vec<String> {
+    [
+        ("task", Kinds::TASKS),
+        ("doc", Kinds::DOCUMENTS),
+        ("email", Kinds::EMAIL),
+        ("channel", Kinds::CHANNELS),
+        ("call", Kinds::CALLS),
+        ("folder", Kinds::FOLDERS),
+        ("agent", Kinds::AGENTS),
+        ("calendar", Kinds::CALENDAR),
+    ]
+    .into_iter()
+    .filter(|(_, kind)| kinds.has(*kind))
+    .map(|(name, _)| name.to_string())
+    .collect()
 }
 
 /// Typed queries and how many operators each holds: each is read as the
@@ -82,8 +104,15 @@ fn typed_queries_read_exactly_the_operators_listed() {
         .iter()
         .filter_map(|case| {
             let read = read_search_operators(terms(&case.typed), true);
-            (read.operators != case.operators)
-                .then(|| format!("{} read {} operators", case.typed, read.operators))
+            let kinds = kind_names(read.kinds());
+            let wrong_kinds = case.kinds.as_ref().is_some_and(|want| *want != kinds);
+            let wrong_terms = case.terms.as_ref().is_some_and(|want| *want != read.terms);
+            (read.operators != case.operators || wrong_kinds || wrong_terms).then(|| {
+                format!(
+                    "{} read {} operators, kinds {kinds:?}, terms {:?}",
+                    case.typed, read.operators, read.terms
+                )
+            })
         })
         .collect();
 
@@ -132,16 +161,46 @@ fn type_names_the_kinds_searched() {
     assert_eq!(kinds(&filters), ["folders"]);
 }
 
+/// An item has one type, so types repeated without `OR` are alternatives, as
+/// GitHub's `is:issue is:pr` is.
 #[test]
-fn types_repeated_without_or_must_all_hold() {
+fn types_repeated_without_or_are_alternatives() {
     let (filters, read, _) = apply("type:task type:email launch");
 
-    assert!(
-        kinds(&filters).is_empty(),
-        "no item is both: {:?}",
-        kinds(&filters)
-    );
+    assert_eq!(kinds(&filters), ["documents", "emails"]);
+    assert_eq!(filters.document_filters.sub_types, ["task"]);
     assert_eq!(read.terms, ["launch"]);
+}
+
+/// Repeated statuses are alternatives too, one status filter of any of them,
+/// while repeated tags must each hold.
+#[test]
+fn statuses_repeated_without_or_are_alternatives() {
+    let (_, _, conditions) = apply("status:in_progress status:completed launch");
+
+    assert_eq!(
+        filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
+        [vec![
+            StatusOption::InProgress.uuid().to_string(),
+            StatusOption::Completed.uuid().to_string(),
+        ]]
+    );
+}
+
+/// `open` names every status a task is still worked on in.
+#[test]
+fn open_names_the_statuses_still_worked_on() {
+    let (_, read, conditions) = apply("status:open launch");
+
+    assert_eq!(read.operators, 1);
+    assert_eq!(
+        filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
+        [vec![
+            StatusOption::NotStarted.uuid().to_string(),
+            StatusOption::InProgress.uuid().to_string(),
+            StatusOption::InReview.uuid().to_string(),
+        ]]
+    );
 }
 
 #[test]

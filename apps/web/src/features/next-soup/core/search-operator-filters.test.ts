@@ -96,11 +96,13 @@ describe('searchOperatorFilters', () => {
     expect(filters.matchesNothing).toBe(false);
   });
 
-  it('matches nothing when repeated operators can not all hold', () => {
-    expect(compile('status:in_progress status:completed').matchesNothing).toBe(
-      true
-    );
-    expect(compile('type:task type:email').matchesNothing).toBe(true);
+  it('reads repeated operators an item has one value of as alternatives', () => {
+    const statuses = compile('status:in_progress status:completed');
+    expect(statuses.matchesNothing).toBe(false);
+    expect(statuses.state.task.status).toHaveLength(2);
+    const types = compile('type:task type:email');
+    expect(types.matchesNothing).toBe(false);
+    expect(types.indexes).toEqual(['task', 'email']);
   });
 
   it('matches nothing when a name reaches nothing', () => {
