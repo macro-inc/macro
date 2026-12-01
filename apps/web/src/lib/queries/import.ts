@@ -213,7 +213,9 @@ function workspaceImportReportQueryOptions(
 
 /** A reviewed workspace report, isolated by source and refreshed on pushes. */
 export function useWorkspaceImportReportQuery(
-  source: Accessor<'notion' | 'linear' | 'jira' | 'hubspot' | 'attio' | 'clickup'>
+  source: Accessor<
+    'notion' | 'linear' | 'jira' | 'hubspot' | 'attio' | 'clickup'
+  >
 ) {
   createConnectionWebsocketEffect((message) => {
     if (message.type !== IMPORT_UPDATED_MESSAGE_TYPE) return;
@@ -229,7 +231,9 @@ export function useWorkspaceImportReportQuery(
 
 /** Cancel only the workspace source displayed by this review. */
 export function useCancelWorkspaceImportMutation(
-  source: Accessor<'notion' | 'linear' | 'jira' | 'hubspot' | 'attio' | 'clickup'>
+  source: Accessor<
+    'notion' | 'linear' | 'jira' | 'hubspot' | 'attio' | 'clickup'
+  >
 ) {
   return useMutation(() => ({
     mutationFn: async () => {
