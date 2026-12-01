@@ -27,6 +27,7 @@ import {
 } from '../../../graphql-cache/protocol';
 import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import { createSoupLiveQuery } from './create-soup-live-query';
+import type { SoupEntityRef } from './entity-input';
 import { recoverActiveGraphqlSoupQueries } from './recover-queries';
 
 export const REVISION_0 = '0';
@@ -183,6 +184,38 @@ export function mountById(
   } = {}
 ) {
   const pageSize = typeof limit === 'function' ? limit : () => limit;
+  const fakes = installByIdHost(filter);
+  const mounted = createRoot((dispose) => ({
+    dispose,
+    query: createSoupLiveQuery(
+      () => {
+        const size = pageSize();
+        return size === undefined
+          ? undefined
+          : { sortMethod: 'CREATED_AT', limit: size };
+      },
+      () => ({
+        enabled: enabled(),
+        networkPaused: networkPaused(),
+        projection: 'channel-list',
+        cacheFirstEntities: BY_ID_ENTITIES,
+      })
+    ),
+  }));
+  return { ...mounted, ...fakes };
+}
+/** The channels every by-ID read in these tests looks up. */
+export const BY_ID_ENTITIES: readonly SoupEntityRef[] = [
+  { entityType: 'CHANNEL', entityId: 'cached' },
+  { entityType: 'CHANNEL', entityId: 'direct-only' },
+];
+/**
+ * Fake urql clients and a cache host whose entity-filter answers come from
+ * `filter`, for a test that mounts its own reader.
+ */
+export function installByIdHost(
+  filter: (args: EntityFilterCacheArgs) => Promise<unknown>
+) {
   const network = makeFakeClient();
   const wrapped = makeFakeClient();
   const generations = new Set<() => void>();
@@ -211,28 +244,7 @@ export function mountById(
   vi.mocked(getGraphqlSoupCacheHost).mockImplementation(
     activeHost as typeof getGraphqlSoupCacheHost
   );
-  const mounted = createRoot((dispose) => ({
-    dispose,
-    query: createSoupLiveQuery(
-      () => {
-        const size = pageSize();
-        return size === undefined
-          ? undefined
-          : { sortMethod: 'CREATED_AT', limit: size };
-      },
-      () => ({
-        enabled: enabled(),
-        networkPaused: networkPaused(),
-        projection: 'channel-list',
-        cacheFirstEntities: [
-          { entityType: 'CHANNEL', entityId: 'cached' },
-          { entityType: 'CHANNEL', entityId: 'direct-only' },
-        ],
-      })
-    ),
-  }));
   return {
-    ...mounted,
     network,
     wrapped,
     generations,
@@ -275,12 +287,16 @@ export const holding = (keys: readonly string[], revision = REVISION_0) => ({
   optimistic: false,
 });
 /** The cache's contents changed: every live query reads again. */
-export async function changeCache(read: ReturnType<typeof mountById>) {
+export async function changeCache(
+  read: Pick<ReturnType<typeof installByIdHost>, 'revisions'>
+) {
   for (const cb of [...read.revisions]) cb(REVISION_1);
   await vi.advanceTimersByTimeAsync(0);
 }
 /** The cache owner moved: a new generation. */
-export async function changeOwner(read: ReturnType<typeof mountById>) {
+export async function changeOwner(
+  read: Pick<ReturnType<typeof installByIdHost>, 'generations'>
+) {
   for (const changed of [...read.generations])
     if (read.generations.has(changed)) changed();
   await vi.advanceTimersByTimeAsync(0);
