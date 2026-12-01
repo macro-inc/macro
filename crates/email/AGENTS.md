@@ -903,6 +903,22 @@ tools — hexagonal, heavily feature-gated.
   does a transient provider failure (Graph 5xx or 408, a request Graph never
   answered) or a lock timeout once its backoff is at 30 minutes, so a provider
   outage or a busy mailbox never abandons a message.
+- `claim_projection` takes every event that is not an import's message (new
+  mail, removals, organization and link changes) before import messages, each
+  in the order they came due, so new mail's projection (its list refresh and
+  notification) never waits behind an import's backlog. Whether an event is an
+  import message is read from its payload (`is_import`) through the
+  expression index `email_projection_outbox_claim`; keep the claim's
+  expression and the index's identical. The link is checked per row, which
+  keeps the index read in order even when statistics are stale.
+- A projection pass claims all of a message's attachment uploads before it
+  downloads any, and one that stops at a failure releases the claims of the
+  attachments it never reached (`release_unprocessed` in email-service's
+  `outbound/mailbox_projection.rs`). Left claimed, every later try found them
+  pending as if another worker held them (`attachment_upload_pending`) and
+  waited out the three-minute claim: a download the request gate refused
+  while the mailbox imported delayed the message about three and a half
+  minutes.
 - A projection event that keeps failing is given up as a message read is:
   `MailboxProjectionService::project_leased` decides with `message_retry`
   (backoff included), and `finish_projection` gives an uncounted claim back to

@@ -17,6 +17,7 @@ mod notified_reads;
 mod outlook_import;
 mod outlook_subscriptions;
 mod poll_schedule;
+mod projection_order;
 mod projection_retries;
 mod reauthorization;
 mod retries;

@@ -238,6 +238,9 @@ the gateway `/email` prefix.
   in a line of its own (`live_waiting`; twelve places for Gmail, six for
   Outlook), so a burst of conversions from an agent is paced rather than
   refused. One still refused answers 429 with `Retry-After`.
+  The Outlook projection releases the upload claims of the attachments a
+  pass did not reach when it stops at a refused download, and the event's
+  next try takes them again.
   Inbox sync releases the upload claims of a refused attachment fetch and
   requeues the upsert, because a claimed attachment is never offered again.
 - An attachment row can be deleted after it is claimed: a Gmail draft gets a
