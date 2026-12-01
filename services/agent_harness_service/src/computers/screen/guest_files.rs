@@ -59,13 +59,10 @@ const WRITE_SCRIPT: &str = r#"dir=$(dirname "$1"); [ -d "$dir" ] || exit 0; [ "$
 /// (`screen-driver`), each atomically. Says `gated` when the agent's
 /// runtime keeps the gate (`screen-gate`), `told` when it doesn't, and
 /// `absent` for a guest without the directory (not an agent's computer).
-const TELL_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || { echo absent; exit 0; }; printf '%s
-' "$3" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json" && printf '%s
-' "$2" > "$dir/screen-driver.tmp" && mv -f "$dir/screen-driver.tmp" "$dir/screen-driver" || exit 1; if [ -s "$dir/screen-gate" ]; then echo gated; else echo told; fi"#;
+const TELL_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || { echo absent; exit 0; }; printf '%s\n' "$3" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json" && printf '%s\n' "$2" > "$dir/screen-driver.tmp" && mv -f "$dir/screen-driver.tmp" "$dir/screen-driver" || exit 1; if [ -s "$dir/screen-gate" ]; then echo gated; else echo told; fi"#;
 /// Tell the agent in `$1` the drive ended: its record `$2` (with the
 /// hand-back), then remove the advisory.
-const RELEASE_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || exit 0; printf '%s
-' "$2" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json"; rm -f "$dir/screen-driver""#;
+const RELEASE_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || exit 0; printf '%s\n' "$2" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json"; rm -f "$dir/screen-driver""#;
 /// Ask the pause helper to `$1` (freeze, keep or thaw) the agent for drive
 /// `$2`. A computer with no helper can't freeze anything: a freeze fails on
 /// an agent's computer (an image from before the helper) and is idle on any
