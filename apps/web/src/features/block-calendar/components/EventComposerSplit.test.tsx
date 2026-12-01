@@ -124,6 +124,12 @@ vi.mock(
             >
               Use Paris time
             </button>
+            <button type="button" onClick={() => composer.when.open('when')}>
+              Open the date picker
+            </button>
+            <button type="button" onClick={() => composer.when.close()}>
+              Close the date picker
+            </button>
             <footer>{props.footerLeading}</footer>
             <button type="button" onClick={props.onClose}>
               Cancel
@@ -316,6 +322,69 @@ describe("a new event's zone, known only after it opened", () => {
 
     expect(screen.getByLabelText('Time zone').textContent).toBe('Europe/Paris');
     expect(screen.getByLabelText('Start').textContent).toBe('2030-01-07T10:00');
+  });
+
+  it('waits for an open picker to close before moving the draft', async () => {
+    render(() => <EventComposerSplit initialValues={OPENED} />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open the date picker' })
+    );
+
+    zoneArrives('Asia/Tokyo');
+    await settle();
+    expect(screen.getByLabelText('Time zone').textContent).toBe(
+      'Europe/London'
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close the date picker' })
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo')
+    );
+    expect(screen.getByLabelText('Start').textContent).toBe('2030-01-07T19:00');
+  });
+
+  it('moves a suggestion that came first to the zone that came after', async () => {
+    const { pending, resolve } = suggestion();
+    render(() => (
+      <EventComposerSplit initialValues={OPENED} suggestedValues={pending} />
+    ));
+    resolve({ start: '2030-01-08T14:00', end: '2030-01-08T15:00' });
+    await waitFor(() =>
+      expect(screen.getByLabelText('Start').textContent).toBe(
+        '2030-01-08T14:00'
+      )
+    );
+
+    zoneArrives('Asia/Tokyo');
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Start').textContent).toBe(
+        '2030-01-08T23:00'
+      )
+    );
+    expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo');
+  });
+
+  it('puts a suggestion that comes after the zone in that zone', async () => {
+    const { pending, resolve } = suggestion();
+    render(() => (
+      <EventComposerSplit initialValues={OPENED} suggestedValues={pending} />
+    ));
+    zoneArrives('Asia/Tokyo');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo')
+    );
+
+    resolve({ start: '2030-01-08T14:00', end: '2030-01-08T15:00' });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Start').textContent).toBe(
+        '2030-01-08T23:00'
+      )
+    );
+    expect(screen.getByLabelText('Time zone').textContent).toBe('Asia/Tokyo');
   });
 
   it("stays in the device's zone when the person's zone could not be read", async () => {

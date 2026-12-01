@@ -135,6 +135,7 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
   if (!isEdit()) {
     const lateTimeZone = createComposerLateTimeZone({
       known: defaultTimeZone.known,
+      busy: () => model.when.state.active !== undefined || editor.pending(),
       isDirty: model.isDirty,
       apply: () => {
         const zone = personalZoneOf(defaultTimeZone.timeZone());
@@ -143,10 +144,10 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
           : undefined;
         if (!zone || !inZone) return;
         batch(() => {
-          model.replaceTimeZone(zone);
+          if (!model.replaceTimeZone(zone)) return;
           controller.replaceFromExternal(inZone);
+          newEventTimeZone = zone;
         });
-        newEventTimeZone = zone;
       },
     });
     fireAndForget(lateTimeZone.completion, 'calendar-composer-time-zone');
