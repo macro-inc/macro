@@ -58,7 +58,7 @@ block is
 ## Boundaries
 
 - Depends on: `entity_access` receipts, `model_owner::CreationPrincipal`,
-  `feature_flags` (`enable-artifacts`), `databases` ports (its own database,
+  `feature_flags` (`enable-artifacts`; on for everyone in local stacks), `databases` ports (its own database,
   through `outbound/service_databases.rs`), `rate_limit` (credentials and
   database writes per artifact and viewer, public routes per address),
   `code_mode_assets` (runtime 2); with `consumer`, `kafka_util` and

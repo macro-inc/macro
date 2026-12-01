@@ -13,8 +13,10 @@ phases 2 (static artifacts), 3 (the runtime), 4 (its own database), 5
 
 Everything here is behind the `enable-artifacts` flag: the web app hides the
 block and its creation, and the backend refuses to create, save or restore
-for a person without it. Reading and viewing an artifact someone shared stay
-open; a flag is never an access check.
+for a person without it. Local stacks skip the flag on both sides: the web
+app turns it on in local builds and the backend treats everyone as enabled.
+Reading and viewing an artifact someone shared stay open; a flag is never an
+access check.
 
 ## An artifact is a document
 

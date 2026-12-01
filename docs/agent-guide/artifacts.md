@@ -1,8 +1,9 @@
 # Artifacts
 
 An artifact is an HTML page an agent published as a Macro document (file type
-`artifact`). Behind the `enable-artifacts` flag (on in local and dev builds;
-`VITE_ENABLE_ARTIFACTS` overrides it). How it works:
+`artifact`). Behind the `enable-artifacts` flag (on in local and dev web
+builds, `VITE_ENABLE_ARTIFACTS` overrides it; the backend is on for everyone
+in local stacks and follows PostHog elsewhere). How it works:
 [architecture](../architecture/artifacts.md).
 
 ## Route

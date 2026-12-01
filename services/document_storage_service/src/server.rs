@@ -2272,7 +2272,13 @@ async fn run_server() -> anyhow::Result<()> {
                         config.document_storage_bucket.to_string(),
                     ),
                     documents: artifact_documents.clone(),
-                    rollout: artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
+                    rollout: if matches!(config.environment, Environment::Local) {
+                        artifacts::outbound::flagged_rollout::FlaggedArtifacts::on_for_everyone(
+                            flags.clone(),
+                        )
+                    } else {
+                        artifacts::outbound::flagged_rollout::FlaggedArtifacts::new(flags.clone())
+                    },
                     records: artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
                     databases: artifacts::outbound::service_databases::ServiceDatabases(
                         databases_service.clone(),
