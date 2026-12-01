@@ -20,7 +20,7 @@ import IconTrello from '@icon/import/trello.svg';
 import IconGithub from '@icon/mcp-github.svg';
 import IconLinear from '@icon/mcp-linear.svg';
 import IconSlack from '@icon/slack-color.svg';
-import IconAddressBook from '@phosphor/address-book.svg';
+import IconAddressBook from '@icon/system/regular/address-book.svg';
 import type {
   ImportCategory,
   ImportCategoryConfig,
@@ -164,7 +164,7 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         ledger: 'attio',
         // Off until the REST reader is proved against a real Attio workspace.
         flag: enableAttioImport,
-        // No Attio logo in the icon set yet.
+        // No Attio logo in the icon set yet: Macro's address-book glyph.
         icon: IconAddressBook as ImportIcon,
       },
       {
