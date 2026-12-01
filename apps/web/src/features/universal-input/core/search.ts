@@ -156,13 +156,14 @@ export function searchHeldIn(text: string, held: readonly string[]): string[] {
 /** An operator term that names a person, and the person it names. */
 type SearchPersonNamed = { term: string; value: string };
 
+const WHOLE_ADDRESS = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 /**
  * The operators in text that need someone (`assignee:`, `author:`, or
  * `from:` where it names a sender rather than Mail's) and name them other
- * than by `me` or a whole address: by a name, or by an address still being
- * typed.
+ * than by `me`: by a name, an address, or an address still being typed.
  */
-function searchPeopleNamed(text: string): SearchPersonNamed[] {
+function searchPeopleOperators(text: string): SearchPersonNamed[] {
   const terms = splitSearchTerms(text);
   const types = readSearchOperators(terms)
     .groups.filter((group) => group.name === 'type')
@@ -186,11 +187,17 @@ function searchPeopleNamed(text: string): SearchPersonNamed[] {
     if (!parsed) return [];
     const name = (parsed[1] ?? '').toLowerCase();
     const value = (parsed[2] ?? '').replaceAll('"', '');
-    const address = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
-    if (value.toLowerCase() === 'me' || address) return [];
+    if (value.toLowerCase() === 'me') return [];
     if (name === 'from' && !senders) return [];
     return [{ term, value }];
   });
+}
+
+/** The people text names other than by a whole address. */
+function searchPeopleNamed(text: string): SearchPersonNamed[] {
+  return searchPeopleOperators(text).filter(
+    ({ value }) => !WHOLE_ADDRESS.test(value)
+  );
 }
 
 /**
@@ -238,7 +245,7 @@ export function searchDraftText(
   if (!fields.searchFilters) {
     // A person the model extracted that an edit left as it was still holds.
     const kept = parseSearchHeld(fields.searchHeld ?? '');
-    const held = searchPeopleNamed(fields.query).filter(({ term }) =>
+    const held = searchPeopleOperators(fields.query).filter(({ term }) =>
       kept.includes(term)
     );
     return {
@@ -269,6 +276,9 @@ export function searchDraftText(
   // directory matched to no one or several, or one the model wrote into its
   // words (`from:Pat`), which no lookup asks about: each holds the search.
   const named = searchPeopleNamed(text);
+  const unresolved = [
+    ...new Set([...filters.unresolved, ...named.map(({ value }) => value)]),
+  ];
   return {
     text,
     bindings: operators.bindings.filter((binding) => {
@@ -280,9 +290,10 @@ export function searchDraftText(
             : [];
       return !ids.some((id) => unmatched.has(id));
     }),
-    unresolved: [
-      ...new Set([...filters.unresolved, ...named.map(({ value }) => value)]),
-    ],
-    held: named.map(({ term }) => term),
+    unresolved,
+    // An address the directory doesn't know holds through edits too.
+    held: searchPeopleOperators(text).flatMap(({ term, value }) =>
+      unresolved.includes(value) ? [term] : []
+    ),
   };
 }

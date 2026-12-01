@@ -243,6 +243,36 @@ describe('searchDraftText', () => {
     ).toEqual([]);
   });
 
+  it('keeps holding an address the model extracted that the directory doesn’t know', () => {
+    const extracted = searchDraftText(
+      {
+        query: 'budget',
+        searchFilters: taskFilters({ assignees: ['pat@example.com'] }),
+        searchBindings: '',
+      },
+      lookups
+    );
+    expect(extracted.unresolved).toEqual(['pat@example.com']);
+    expect(extracted.held).toEqual(['assignee:pat@example.com']);
+    const edited = (query: string) =>
+      searchDraftText(
+        {
+          query,
+          searchFilters: '',
+          searchBindings: '',
+          searchHeld: JSON.stringify(searchHeldIn(query, extracted.held)),
+        },
+        lookups
+      );
+    expect(
+      edited('type:task assignee:pat@example.com budget plan').unresolved
+    ).toEqual(['pat@example.com']);
+    // An address typed in its place is the person's own.
+    expect(
+      edited('type:task assignee:ana@example.com budget plan').unresolved
+    ).toEqual([]);
+  });
+
   it('holds a sender the model wrote with no type:, which the search reads as a sender', () => {
     for (const query of ['from:Pat budget', 'in:#sales from:Pat budget']) {
       const draft = searchDraftText(
