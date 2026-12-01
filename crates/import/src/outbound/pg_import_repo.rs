@@ -762,7 +762,6 @@ impl From<sqlx::Error> for ImportError {
     }
 }
 
-/// The sources whose reviewed workspace runs the discovery reapers skip.
 /// Move the user's `importing` row `id` back to `staged` with `error`,
 /// dropping its team claim, and release the rows waiting on it, in the
 /// caller's transaction. Returns whether it moved.
@@ -792,6 +791,7 @@ async fn fail_importing_in(
     Ok(moved)
 }
 
+/// The sources whose reviewed workspace runs the discovery reapers skip.
 fn workspace_sources() -> Vec<String> {
     ImportSource::all()
         .into_iter()

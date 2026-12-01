@@ -2,7 +2,7 @@
 //! resumable Docs and files, and settlement.
 
 use super::*;
-use crate::domain::ports::{DriveCopy, DriveRowFailure, RunAttempt};
+use crate::domain::ports::{DriveCopy, DriveReservation, DriveRowFailure, RunAttempt};
 use documents::domain::content::DocumentContentLocation;
 
 /// Kinds in write order: folders before what is filed in them.
@@ -77,6 +77,7 @@ where
             twins: HashMap::new(),
             attempt,
             control,
+            reserved: HashSet::new(),
         };
         let mut failed = 0;
         let mut written = 0;
@@ -369,28 +370,54 @@ where
         Ok(())
     }
 
-    /// Record, before creating it, the document `row` writes as `copy`'s
-    /// generation. The marker keeps the row (and so its id) through the next
-    /// plan, so an item whose copy was made but whose row could not be marked
-    /// imported is settled later, never copied twice.
-    async fn record_intent(
+    /// Reserve `copy`'s generation for this write before creating it
+    /// ([`NotionRunRepo::reserve_drive_copy`], fenced on the attempt). A
+    /// generation reserved before belongs to an earlier attempt, which may
+    /// still create it, so this write takes the next one and removes the
+    /// earlier one once its own copy is published. A generation this write
+    /// already reserved (a filing retried in a private twin) is kept.
+    async fn reserve_copy(
         &self,
         user: &MacroUserIdStr<'static>,
         row: &ImportEntity,
         copy: &Copy,
-    ) -> Result<()> {
-        self.repo
-            .record_written(
-                user,
-                &[WrittenObject {
-                    import_id: row.id,
-                    kind: WrittenKind::Document,
-                    object: copy_key(copy.generation),
-                    macro_id: copy.id,
-                }],
-            )
-            .await?;
-        Ok(())
+        state: &mut WriteState<'_>,
+    ) -> Result<Copy> {
+        let mut copy = copy.clone();
+        for _ in 0..MAX_RESERVATIONS {
+            if state.reserved.contains(&copy.id) {
+                return Ok(copy);
+            }
+            match self
+                .repo
+                .reserve_drive_copy(
+                    user,
+                    state.attempt,
+                    row.id,
+                    &copy_key(copy.generation),
+                    copy.id,
+                )
+                .await?
+            {
+                DriveReservation::Reserved => {
+                    state.reserved.insert(copy.id);
+                    return Ok(copy);
+                }
+                DriveReservation::Taken => {
+                    copy.superseded.push(copy.id);
+                    copy.generation += 1;
+                    copy.id = generation_id(row.id, copy.generation);
+                }
+                DriveReservation::NotImporting => {
+                    return Err(ImportError::NotReady(COPY_CHANGED));
+                }
+                DriveReservation::Superseded => {
+                    state.control.superseded();
+                    return Err(ImportError::NotReady(SUPERSEDED));
+                }
+            }
+        }
+        Err(ImportError::NotReady(COPY_CHANGED))
     }
 
     /// Where `row` is filed. Its folder when that folder is in Macro, kept
@@ -515,6 +542,8 @@ where
             _ => None,
         };
         let visibility = ImportVisibility::Personal;
+        // The generation this write reserved and creates, for a Doc or file.
+        let mut reserved: Option<Copy> = None;
         let id = match &meta.object {
             DriveObject::Folder => match state.earlier.get(&row.id).copied() {
                 // A folder made before a crash is reused, never made again.
@@ -542,19 +571,19 @@ where
                 let exported = String::from_utf8(exported)
                     .map_err(|_| DriveError::Decode("a Doc's markdown export is not UTF-8"))?;
                 let markdown = without_embedded_images(&exported);
-                let copy = copy.ok_or(ImportError::NotReady(NO_TARGET))?;
-                self.record_intent(user, row, copy).await?;
+                let copy = self
+                    .reserve_copy(
+                        user,
+                        row,
+                        copy.ok_or(ImportError::NotReady(NO_TARGET))?,
+                        state,
+                    )
+                    .await?;
+                let id = copy.id;
+                reserved = Some(copy);
                 drive
                     .writer
-                    .create_markdown(
-                        user,
-                        copy.id,
-                        &meta.title,
-                        &markdown,
-                        folder,
-                        dates,
-                        visibility,
-                    )
+                    .create_markdown(user, id, &meta.title, &markdown, folder, dates, visibility)
                     .await?
             }
             DriveObject::File {
@@ -569,13 +598,21 @@ where
                     }
                     None => drive.reader.download(user, &file, FILE_LIMIT).await?,
                 };
-                let copy = copy.ok_or(ImportError::NotReady(NO_TARGET))?;
-                self.record_intent(user, row, copy).await?;
+                let copy = self
+                    .reserve_copy(
+                        user,
+                        row,
+                        copy.ok_or(ImportError::NotReady(NO_TARGET))?,
+                        state,
+                    )
+                    .await?;
+                let id = copy.id;
+                reserved = Some(copy);
                 drive
                     .writer
                     .create_file(
                         user,
-                        copy.id,
+                        id,
                         &meta.title,
                         *file_type,
                         bytes,
@@ -591,7 +628,7 @@ where
                 ));
             }
         };
-        match copy {
+        match reserved {
             // A Doc or file is published and settled together, fenced.
             Some(copy) => {
                 if self
@@ -646,6 +683,8 @@ pub(super) struct WriteState<'a> {
     pub(super) attempt: RunAttempt,
     /// The write's job, stopped when the attempt turns out superseded.
     pub(super) control: &'a JobControl,
+    /// Copies this write reserved (by document id).
+    pub(super) reserved: HashSet<Uuid>,
 }
 
 /// Where a row is filed.
@@ -712,6 +751,7 @@ pub(super) fn refused(error: &ImportError) -> bool {
 
 /// What a Doc or file row writes: the document id of its generation and
 /// the earlier generations' ids to remove once the row points at it.
+#[derive(Clone)]
 pub(super) struct Copy {
     id: Uuid,
     generation: u32,
@@ -752,6 +792,9 @@ pub(super) fn copy_generation(key: &str) -> Option<u32> {
     }
     key.strip_prefix("generation:")?.parse().ok()
 }
+
+/// Generations one copy tries to reserve before giving up for this run.
+const MAX_RESERVATIONS: usize = 8;
 
 /// The reason a row whose copy changed while it was being settled waits.
 pub(super) const COPY_CHANGED: &str =

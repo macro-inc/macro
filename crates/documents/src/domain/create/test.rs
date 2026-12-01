@@ -778,3 +778,83 @@ async fn an_awaited_markdown_creation_never_reads_ready_without_its_snapshot() {
     // The row is removed and never marked ready.
     assert_eq!(*lifecycle.lock().unwrap(), ["create", "cleanup"]);
 }
+
+/// Every span field and event value recorded while it is installed.
+#[derive(Clone, Default)]
+struct RecordedFields(Arc<Mutex<Vec<String>>>);
+
+struct FieldText<'a>(&'a mut Vec<String>);
+
+impl tracing::field::Visit for FieldText<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.push(format!("{}={value:?}", field.name()));
+    }
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for RecordedFields {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _: &tracing::span::Id,
+        _: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        attrs.record(&mut FieldText(&mut self.0.lock().unwrap()));
+    }
+
+    fn on_record(
+        &self,
+        _: &tracing::span::Id,
+        values: &tracing::span::Record<'_>,
+        _: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        values.record(&mut FieldText(&mut self.0.lock().unwrap()));
+    }
+
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        event.record(&mut FieldText(&mut self.0.lock().unwrap()));
+    }
+}
+
+#[tokio::test]
+async fn an_import_pending_create_never_records_the_importing_user() {
+    use tracing::instrument::WithSubscriber as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let user = MacroUserIdStr::try_from("macro|span-probe@example.com".to_string()).unwrap();
+    let principal = CreationPrincipal::User(user);
+    let recorded = RecordedFields::default();
+    let subscriber = tracing_subscriber::registry().with(recorded.clone());
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService::default(),
+        FakeMarkdownInitializer,
+        FakeBytesUploader,
+        &tracker,
+    );
+
+    async {
+        creator
+            .create_markdown_text_pending(&principal, task_document("Body"))
+            .await
+            .unwrap();
+        // The fake creation service hands out no upload URL, so the file
+        // create stops after its span opened; that span is what is checked.
+        let _ = creator
+            .create_file_pending(
+                &principal,
+                NewDocumentMetadata::new("brief"),
+                super::NonMarkdownFileType::new(FileType::Pdf).unwrap(),
+                b"%PDF".to_vec(),
+            )
+            .await;
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    let fields = recorded.0.lock().unwrap();
+    assert!(!fields.is_empty(), "the creates were traced");
+    assert!(
+        fields.iter().all(|field| !field.contains("span-probe")),
+        "{fields:?}"
+    );
+}

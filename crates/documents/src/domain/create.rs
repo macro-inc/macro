@@ -676,7 +676,7 @@ where
     /// failure leaves the Pending row for the import's recovery instead of
     /// removing it, so a failed attempt never deletes what another attempt
     /// may since have published.
-    #[tracing::instrument(skip(self, document), err)]
+    #[tracing::instrument(skip(self, principal, document), err)]
     pub async fn create_markdown_text_pending(
         &self,
         principal: &CreationPrincipal,
@@ -917,7 +917,7 @@ where
     /// document itself: the bytes are uploaded but the document stays
     /// Pending, and a failure leaves the Pending row for the import's
     /// recovery instead of removing it.
-    #[tracing::instrument(skip(self, metadata, bytes), fields(bytes = bytes.len()), err)]
+    #[tracing::instrument(skip(self, principal, metadata, bytes), fields(bytes = bytes.len()), err)]
     pub async fn create_file_pending(
         &self,
         principal: &CreationPrincipal,

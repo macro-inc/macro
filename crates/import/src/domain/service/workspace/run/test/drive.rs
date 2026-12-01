@@ -159,7 +159,8 @@ struct Reader {
     listing_error: Option<fn() -> DriveError>,
     /// Listing My Drive takes this long.
     listing_delay: Option<Duration>,
-    /// Downloading the file with this id pauses here, once.
+    /// Reading (exporting or downloading) the file with this id pauses
+    /// here, once.
     download_pauses: Mutex<HashMap<String, Arc<Pause>>>,
 }
 
@@ -255,6 +256,11 @@ impl DriveConnections for Reader {
             crate::domain::service::drive_workspace::EXPORT_LIMIT,
             "an export asks for Google's export cap"
         );
+        let pause = self.download_pauses.lock().unwrap().remove(file.as_str());
+        if let Some(pause) = pause {
+            pause.reached.notify_one();
+            pause.release.notified().await;
+        }
         self.fetch(file)?;
         if self.too_large.contains(file.as_str()) {
             return Err(DriveError::ExportTooLarge);
@@ -310,6 +316,8 @@ struct Pause {
     release: tokio::sync::Notify,
     /// Whether the upload fails once released.
     fails: std::sync::atomic::AtomicBool,
+    /// Pause before the document row is made instead of after.
+    before_row: std::sync::atomic::AtomicBool,
 }
 
 impl Pause {
@@ -326,7 +334,16 @@ impl Pause {
         pause
     }
 
-    /// Hold the next download of Drive file `file` on `reader`.
+    /// Hold the next create of `name` on `writer` before its row is made.
+    fn before_row(writer: &Macro, name: &str) -> Arc<Self> {
+        let pause = Self::on(writer, name);
+        pause
+            .before_row
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        pause
+    }
+
+    /// Hold the next read of Drive file `file` on `reader`.
     fn on_download(reader: &Reader, file: &str) -> Arc<Self> {
         let pause = Arc::new(Self::default());
         reader
@@ -524,6 +541,15 @@ impl Macro {
             .unwrap()
             .get_mut(&name)
             .and_then(std::collections::VecDeque::pop_front);
+        // A create held before its row is made goes on as an ordinary one.
+        let pause = match pause {
+            Some(pause) if pause.before_row.load(std::sync::atomic::Ordering::SeqCst) => {
+                pause.reached.notify_one();
+                pause.release.notified().await;
+                None
+            }
+            pause => pause,
+        };
         made.ready = false;
         made.stored = unstored.is_none() && pause.is_none();
         if self.orphans.lock().unwrap().contains(&id) {

@@ -545,3 +545,88 @@ async fn a_failure_is_marked_only_by_the_attempt_holding_the_run(pool: PgPool) {
     a_jobs.close();
     a_jobs.wait().await;
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_adopter_never_creates_where_a_superseded_writer_still_can(pool: PgPool) {
+    for a_reserved_first in [false, true] {
+        let case = if a_reserved_first {
+            "A reserved the free generation before B adopted"
+        } else {
+            "A was still reading Drive when B adopted"
+        };
+        let owner = teammate(
+            &pool,
+            &format!("drive-fence-free-{a_reserved_first}"),
+            Uuid::now_v7(),
+        )
+        .await;
+        let reader = Arc::new(reader());
+        let writer = Arc::new(Macro::default());
+        // A stops while the Doc's first generation is free: reading it from
+        // Drive, or about to create it after reserving it.
+        let a_read = (!a_reserved_first).then(|| Pause::on_download(&reader, PLAN_DOC));
+        let a_create = a_reserved_first.then(|| Pause::before_row(&writer, "Launch plan"));
+        let a_jobs = TaskTracker::new();
+        let a = drive_service(&pool, reader.clone(), writer.clone(), a_jobs.clone());
+        begin_write(&pool, &a, &owner).await;
+        match (&a_read, &a_create) {
+            (Some(pause), _) | (_, Some(pause)) => pause.reached.notified().await,
+            (None, None) => unreachable!(),
+        }
+
+        // B adopts and prepares the same Doc, held reading it from Drive.
+        let b_read = Pause::on_download(&reader, PLAN_DOC);
+        expire_lease(&pool, &owner).await;
+        let b_jobs = TaskTracker::new();
+        let b = drive_service(&pool, reader.clone(), writer.clone(), b_jobs.clone());
+        b.workspace_import_report(&owner, ImportSource::GoogleDrive)
+            .await
+            .unwrap();
+        b_read.reached.notified().await;
+
+        // A goes on first, then B.
+        for pause in [&a_read, &a_create].into_iter().flatten() {
+            pause.release.notify_one();
+        }
+        a_jobs.close();
+        a_jobs.wait().await;
+        b_read.release.notify_one();
+        b_jobs.close();
+        b_jobs.wait().await;
+        writer.refresh().await;
+
+        // B finishes the row in the same run, with one live copy.
+        let report = b
+            .workspace_import_report(&owner, ImportSource::GoogleDrive)
+            .await
+            .unwrap();
+        assert_eq!(
+            report.status,
+            Some(RunStatus::Completed),
+            "{case}: {report:?}"
+        );
+        assert!(report.failures.is_empty(), "{case}: {report:?}");
+        let (row, status, entity) = plan_row(&pool, &owner).await;
+        assert_eq!(status, "imported", "{case}");
+        let live: Vec<Uuid> = writer
+            .documents
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, made)| made.name == "Launch plan")
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(live.len(), 1, "{case}: {live:?}");
+        assert_eq!(entity, Some(live[0].to_string()), "{case}");
+        assert!(writer.documents.lock().unwrap()[&live[0]].ready, "{case}");
+        let first = generation(&pool, row, "").await;
+        if a_reserved_first {
+            // A's copy of the first generation was removed once B published.
+            assert_ne!(live[0], first, "{case}");
+            assert_eq!(document_rows(&pool, first).await, 0, "{case}");
+        } else {
+            // A never reserved: B took the first generation itself.
+            assert_eq!(live[0], first, "{case}");
+        }
+    }
+}

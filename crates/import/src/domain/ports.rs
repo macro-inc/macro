@@ -1540,8 +1540,9 @@ pub trait NotionRunRepo: Send + Sync + 'static {
     /// Mark Drive row `row` failed with `error` (back to `staged`), fenced
     /// like [`publish_drive_copy`](Self::publish_drive_copy) in one
     /// transaction: the run row locked and still `importing` under
-    /// `attempt`, then the row updated. `false` when another attempt holds
-    /// the run (nothing changed) or the row is not `importing`.
+    /// `attempt`, then the row updated. [`DriveRowFailure::Superseded`] when
+    /// another attempt holds the run, [`DriveRowFailure::NotImporting`] when
+    /// the row is not `importing`; neither changes anything.
     fn fail_drive_row(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1549,6 +1550,22 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         row: Uuid,
         error: &str,
     ) -> impl Future<Output = Result<DriveRowFailure>> + Send;
+
+    /// Reserve generation `generation` (a `WrittenKind::Document` marker
+    /// with that object, naming `document`) of Drive row `row` for `attempt`
+    /// before its copy is created, in one transaction fenced like
+    /// [`publish_drive_copy`](Self::publish_drive_copy) (run, then ledger
+    /// row). [`DriveReservation::Taken`] when that generation was reserved
+    /// before (by an earlier attempt, which may still create it): the caller
+    /// takes the next one.
+    fn reserve_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        generation: &str,
+        document: Uuid,
+    ) -> impl Future<Output = Result<DriveReservation>> + Send;
 
     /// Publish a Drive copy and settle its row in one transaction, fenced on
     /// `attempt`: locks the run row, then the ledger row, then the document,
@@ -1762,6 +1779,19 @@ pub struct PrivateFilingRefused;
 /// lost the run can tell however the run came back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunAttempt(pub Uuid);
+
+/// What reserving a Drive copy's generation did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveReservation {
+    /// The generation is this attempt's to create.
+    Reserved,
+    /// The generation was reserved before; take the next one.
+    Taken,
+    /// The row is not `importing`; nothing changed.
+    NotImporting,
+    /// Another attempt holds the run; nothing changed.
+    Superseded,
+}
 
 /// What a fenced Drive row failure did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

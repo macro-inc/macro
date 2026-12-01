@@ -19,7 +19,8 @@ use crate::domain::models::{
 use documents::import_copies;
 
 use crate::domain::ports::{
-    DriveCopy, DriveRowFailure, ImportError, NotionRunRepo, Result, RunAttempt, WrittenObjects,
+    DriveCopy, DriveReservation, DriveRowFailure, ImportError, NotionRunRepo, Result, RunAttempt,
+    WrittenObjects,
 };
 
 mod outage;
@@ -486,6 +487,58 @@ impl NotionRunRepo for PgImportRepo {
         )
         .fetch_one(&self.pool)
         .await?)
+    }
+
+    #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, outcome = tracing::field::Empty), err)]
+    async fn reserve_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        generation: &str,
+        document: Uuid,
+    ) -> Result<DriveReservation> {
+        let mut tx = self.pool.begin().await?;
+        let outcome = if !lock_attempt(&mut tx, user, attempt).await? {
+            DriveReservation::Superseded
+        } else if sqlx::query_scalar!(
+            r#"
+            SELECT id FROM import_entity
+            WHERE id = $2 AND user_id = $1 AND status = 'importing'
+            FOR UPDATE
+            "#,
+            user.as_ref(),
+            row,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .is_none()
+        {
+            DriveReservation::NotImporting
+        } else if sqlx::query_scalar!(
+            r#"
+            INSERT INTO import_entity_written (import_id, kind, object, macro_id)
+            VALUES ($1, 'document', $2, $3)
+            ON CONFLICT DO NOTHING
+            RETURNING import_id
+            "#,
+            row,
+            generation,
+            document,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .is_some()
+        {
+            DriveReservation::Reserved
+        } else {
+            DriveReservation::Taken
+        };
+        if outcome == DriveReservation::Reserved {
+            tx.commit().await?;
+        }
+        tracing::Span::current().record("outcome", tracing::field::debug(outcome));
+        Ok(outcome)
     }
 
     #[tracing::instrument(skip_all, fields(import_id = %row, outcome = tracing::field::Empty), err)]
