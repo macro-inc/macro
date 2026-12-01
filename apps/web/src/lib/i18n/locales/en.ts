@@ -58,6 +58,7 @@ import teamAgents from './en/team-agents';
 import teamMembers from './en/team-members';
 import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
+import video from './en/video';
 import viewMenus from './en/view-menus';
 
 /**
@@ -125,5 +126,6 @@ export default {
   teamMembers,
   timeTracking,
   tutorials,
+  video,
   viewMenus,
 };

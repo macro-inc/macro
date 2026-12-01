@@ -17165,6 +17165,23 @@ export const ReadContentResponse = z.object({
             y: z.number(),
             type: z.literal('fig'),
           }),
+          z.object({
+            timeMs: z.number().int().gte(0),
+            region: z
+              .union([
+                z
+                  .object({
+                    x: z.number(),
+                    y: z.number(),
+                    width: z.number(),
+                    height: z.number(),
+                  })
+                  .strict(),
+                z.null(),
+              ])
+              .optional(),
+            type: z.literal('video'),
+          }),
         ];
         const errors = schemas.reduce<z.ZodError[]>(
           (errors, schema) =>

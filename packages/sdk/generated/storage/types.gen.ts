@@ -16240,6 +16240,13 @@ export type NewThreadAnchor = {
      * Vertical offset, measured like `x`.
      */
     y: number;
+} | {
+    region?: null | VideoRegion;
+    /**
+     * Playback position, in milliseconds from the start.
+     */
+    timeMs: number;
+    type: 'video';
 };
 
 /**
@@ -23922,6 +23929,13 @@ export type ThreadAnchor = {
      * Vertical offset, measured like `x`.
      */
     y: number;
+} | {
+    region?: null | VideoRegion;
+    /**
+     * Playback position, in milliseconds from the start.
+     */
+    timeMs: number;
+    type: 'video';
 };
 
 /**
@@ -25212,6 +25226,29 @@ export type VersionedTable = {
      * Its version.
      */
     version: TableVersion;
+};
+
+/**
+ * A rectangle on a video frame, in fractions of the frame's width and height
+ * measured from its top-left corner, so it holds at any playback size.
+ */
+export type VideoRegion = {
+    /**
+     * Height, as a fraction of the frame height.
+     */
+    height: number;
+    /**
+     * Width, as a fraction of the frame width.
+     */
+    width: number;
+    /**
+     * Left edge, as a fraction of the frame width.
+     */
+    x: number;
+    /**
+     * Top edge, as a fraction of the frame height.
+     */
+    y: number;
 };
 
 export type View = {

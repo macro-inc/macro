@@ -4,7 +4,7 @@ import type {
 } from '@service-scheduled-action/generated/schemas';
 import { cleanup, fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CheckoutReturn } from '../core/checkout';
+import type { CheckoutHandoff, CheckoutReturn } from '../core/checkout';
 import type { EmailAccount } from '../core/email-accounts';
 import type { OnboardingStep } from '../core/steps';
 import {
@@ -104,11 +104,15 @@ function setup(
     checkoutReturn?: CheckoutReturn;
     /** Keeps only the team list loading this long. */
     teamsLatencyMs?: number;
+    /** How the host hands off checkout; the web page leaves by default. */
+    checkoutHandoff?: CheckoutHandoff;
   } = {}
 ) {
   if (options.resume) saveStep(FAKE_VIEWER_ID, options.resume);
   const navigate = vi.fn();
-  const redirect = vi.fn();
+  const redirect = vi.fn(
+    (_url: string): CheckoutHandoff => options.checkoutHandoff ?? 'page-leaving'
+  );
   const signedOut = vi.fn();
   const { fake } = renderWithFakeOnboarding(
     () => (
@@ -626,6 +630,35 @@ describe('onboarding flow', () => {
         'https://checkout.stripe.test/premium'
       )
     );
+  });
+
+  it('keeps the plan step usable after checkout opens in the system browser', async () => {
+    const { fake, navigate, redirect } = setup({
+      resume: 'plan',
+      checkoutHandoff: 'opened-in-browser',
+    });
+    await heading('Free Claude & GPT for 30 days.');
+    click('Start 30 day trial');
+    await waitFor(() => expect(redirect).toHaveBeenCalledOnce());
+    // Closing that browser must leave both ways forward open: checkout again,
+    // or Free.
+    const trial = screen.getByRole('button', { name: 'Start 30 day trial' });
+    await waitFor(() => expect(trial.hasAttribute('disabled')).toBe(false));
+    click('Start 30 day trial');
+    await waitFor(() => expect(redirect).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('button', { name: 'Continue with Free' })
+          .at(-1)!
+          .hasAttribute('disabled')
+      ).toBe(false)
+    );
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Continue with Free' }).at(-1)!
+    );
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home'));
+    expect(fake.calls()).toContain('completeOnboarding');
   });
 
   it('preserves team inputs and focus when onboarding suggestions refresh', async () => {

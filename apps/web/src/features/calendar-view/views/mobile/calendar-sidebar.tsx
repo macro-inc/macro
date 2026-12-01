@@ -16,7 +16,7 @@ import {
   bookingLinksSearch,
   bookingLinksSearchCodec,
 } from '@app/features/scheduling/booking-links-search';
-import { useSchedulingProfileWithAutoSetupQuery } from '@app/features/scheduling/queries/source';
+import { usePersonalBookingProfile } from '@app/features/scheduling/queries/source';
 import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
@@ -46,15 +46,9 @@ const VIEWS = [
 function MobileBookingLinks() {
   const user = useUserId();
   const navigate = useNavigate();
-  const source = useSchedulingProfileWithAutoSetupQuery(
-    () => ({
-      id: user() ?? 'me',
-      name: t('viewMenus.personal'),
-      canEdit: true,
-      canManageBookings: true,
-    }),
-    () => user() ?? ''
-  );
+  const connect = useAddInboxFlow();
+  const personal = usePersonalBookingProfile(() => user() ?? '');
+  const source = personal.profile;
   const profile = () => (source.isSuccess ? source.data : undefined);
   const copy = async (slug: string) => {
     const owner = profile();
@@ -116,19 +110,41 @@ function MobileBookingLinks() {
           {t('calendar.retryBookingLinks')}
         </Button>
       </Show>
-      <For each={profile()?.eventTypes.filter((event) => event.enabled) ?? []}>
-        {(event) => (
+      <Show
+        when={personal.canTakeBookings() !== false}
+        fallback={
           <ViewSidebar.Item
             onClick={(e) => {
               e.preventDefault();
-              fireAndForget(copy(event.slug), 'calendar-booking-copy');
+              fireAndForget(
+                connect({ scopes: 'gmail_and_calendar' }),
+                'calendar-connect'
+              );
             }}
           >
-            <span class="min-w-0 flex-1 truncate">{event.title}</span>
-            <CopyIcon class="size-5" />
+            <span class="min-w-0 flex-1 truncate">
+              {t('calendar.connectCalendar')}
+            </span>
+            <PlusIcon class="size-5" />
           </ViewSidebar.Item>
-        )}
-      </For>
+        }
+      >
+        <For
+          each={profile()?.eventTypes.filter((event) => event.enabled) ?? []}
+        >
+          {(event) => (
+            <ViewSidebar.Item
+              onClick={(e) => {
+                e.preventDefault();
+                fireAndForget(copy(event.slug), 'calendar-booking-copy');
+              }}
+            >
+              <span class="min-w-0 flex-1 truncate">{event.title}</span>
+              <CopyIcon class="size-5" />
+            </ViewSidebar.Item>
+          )}
+        </For>
+      </Show>
       <CopyAvailabilityButton
         class="w-full justify-start"
         size="lg"
