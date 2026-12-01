@@ -37,6 +37,8 @@ vi.mock('@core/cross-tab/tab-leader', () => ({
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: vi.fn(),
+}));
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
   hydrateGraphqlSoup: vi.fn(),
 }));
 

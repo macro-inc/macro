@@ -3,7 +3,7 @@ import { getChannelParams } from '@app/features/block-channel/utils/link';
 import { openCalendarView } from '@app/features/calendar-view/calendar-navigation';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { URL_PARAMS as EMAIL_URL_PARAMS } from '@app/features/email-thread/core/location';
-import { projectHostedContent } from '@app/features/projects/open-project';
+import { projectHostedContent } from '@app/features/projects/project-content';
 import type {
   SplitContent,
   SplitManager,

@@ -7,19 +7,24 @@ import { stack } from '../../packages/shared';
 export const OPENBAO_ACCOUNT_ID = '169344408001';
 
 /**
- * Pulumi runs with main-account credentials and assumes this environment's
- * deploy role (`openbao:deployRoleArn`, the account bootstrap's
- * `openbao-deploy-<env>`) for everything in the OpenBao account. The deploy
- * roles deny touching anything tagged for the other environment.
+ * This environment's deploy role (the account bootstrap's
+ * `openbao-deploy-<env>`). Only the stack's key policies name it, as their
+ * administrator; how Pulumi authenticates doesn't depend on it.
  */
+export const DEPLOY_ROLE_ARN = new pulumi.Config().require('deployRoleArn');
+
+/**
+ * The AWS profile with the OpenBao account's credentials. `deploy-openbao.yml`
+ * writes it from its own GitHub OIDC session in that account: the deploy role
+ * for `up`, the read-only preview role for a preview. Nothing in the main
+ * account can assume into the OpenBao account. The default provider uses the
+ * `main` profile the same workflow writes.
+ */
+export const OPENBAO_PROFILE = 'openbao';
+
 export const openbaoAccount = new aws.Provider(`openbao-account-${stack}`, {
   region: aws.config.requireRegion(),
   allowedAccountIds: [OPENBAO_ACCOUNT_ID],
-  assumeRoles: [
-    {
-      roleArn: new pulumi.Config().require('deployRoleArn'),
-      sessionName: `pulumi-openbao-${stack}`,
-    },
-  ],
+  profile: OPENBAO_PROFILE,
   defaultTags: { tags: { 'openbao:env': stack } },
 });

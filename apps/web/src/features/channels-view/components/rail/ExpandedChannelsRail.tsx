@@ -16,15 +16,20 @@ import type { ChannelEntity } from '@entity';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg';
+import { createElementSize } from '@solid-primitives/resize-observer';
 import { createDroppable } from '@thisbeyond/solid-dnd';
 import { cn, EmptyStatePanel, Hotkey, type TabOption, Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
   type Accessor,
+  createEffect,
+  createMemo,
   createSignal,
   For,
   type JSX,
   Match,
+  on,
+  onCleanup,
   Show,
   Switch,
 } from 'solid-js';
@@ -320,10 +325,35 @@ function ExpandedSearchResults(props: { search: ChannelRailSearch }) {
   );
 }
 
+/** Rows past the viewport counted as on screen, the list's own overscan. */
+const ROWS_OVERSCAN_PX = 240;
+
 const labelRowOf = (row: ChannelSectionRow) =>
   row.kind === 'label' ? row : undefined;
 const channelRowOf = (row: ChannelSectionRow) =>
   row.kind === 'conversation' ? row : undefined;
+
+/**
+ * A list rendered by row key, so a row whose object was replaced keeps its
+ * mounted option, focus and open menu: channel rows are immutable values, a
+ * new object on every change.
+ */
+function keyedRows<T>(rows: Accessor<readonly T[]>, keyOf: (row: T) => string) {
+  const byKey = createMemo(
+    () => new Map(rows().map((row) => [keyOf(row), row]))
+  );
+  const keys = createMemo(() => rows().map(keyOf), [], {
+    equals: (previous, next) =>
+      previous.length === next.length &&
+      previous.every((key, index) => key === next[index]),
+  });
+  return { keys, row: (key: string) => byKey().get(key) };
+}
+
+const sectionRowKey = (row: ChannelSectionRow) =>
+  row.kind === 'label'
+    ? `label-heading:${row.label.id}`
+    : rowKeyForChannel(row.channel.id, row.labelId);
 
 /**
  * The Team channels section body: an optional "new label" draft, then one
@@ -339,6 +369,7 @@ function ChannelsSectionRows(props: {
   emptyLabel: string;
   children: JSX.Element;
 }) {
+  const sectionRows = keyedRows(() => props.rows, sectionRowKey);
   const rail = useChannelsRail();
   const droppable = createDroppable(`${rail.railId}:channel-label:unlabelled`, {
     dragType: 'channel-label-target',
@@ -367,6 +398,34 @@ function ChannelsSectionRows(props: {
     );
   };
 
+  // The rows on screen tell the rail which labels' members to look up.
+  const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
+  const registerVirtualizer = (handle?: VirtualizerHandle) => {
+    setVirtualizer(handle);
+    props.registerVirtualizer(handle);
+  };
+  const viewport = createElementSize(() => props.scrollRoot);
+  const reportRowsOnScreen = () => {
+    const handle = virtualizer();
+    if (!handle) return;
+    const top = handle.scrollOffset;
+    const bottom = top + (viewport.height ?? 0);
+    rail.reportSectionRange('team_channels', {
+      start: handle.findItemIndex(Math.max(0, top - ROWS_OVERSCAN_PX)),
+      end: Math.min(
+        props.rows.length,
+        handle.findItemIndex(bottom + ROWS_OVERSCAN_PX) + 1
+      ),
+    });
+  };
+  createEffect(
+    on(
+      [virtualizer, () => viewport.height, () => props.rows.length],
+      reportRowsOnScreen
+    )
+  );
+  onCleanup(() => rail.reportSectionRange('team_channels', undefined));
+
   return (
     <div ref={droppable.ref} class="flex min-h-full flex-col">
       <Show
@@ -378,35 +437,44 @@ function ChannelsSectionRows(props: {
         }
       >
         <Virtualizer
-          ref={props.registerVirtualizer}
-          data={props.rows}
+          ref={registerVirtualizer}
+          data={sectionRows.keys()}
           scrollRef={props.scrollRoot}
           itemSize={34}
-          bufferSize={240}
+          bufferSize={ROWS_OVERSCAN_PX}
           keepMounted={props.keepMounted}
-          onScroll={props.onScroll}
+          onScroll={(offset) => {
+            props.onScroll(offset);
+            reportRowsOnScreen();
+          }}
         >
-          {(row, index) => (
-            <div class={groupHighlight(row, index())}>
-              <Switch>
-                <Match when={labelRowOf(row)}>
-                  {(labelRow) => <ChannelLabelRow label={labelRow().label} />}
-                </Match>
-                <Match when={channelRowOf(row)}>
-                  {(channelRow) => (
-                    <ChannelOption
-                      channel={channelRow().channel}
-                      labelId={channelRow().labelId}
-                      rowId={rowKeyForChannel(
-                        channelRow().channel.id,
-                        channelRow().labelId
+          {(key, index) => (
+            <Show when={sectionRows.row(key)}>
+              {(row) => (
+                <div class={groupHighlight(row(), index())}>
+                  <Switch>
+                    <Match when={labelRowOf(row())}>
+                      {(labelRow) => (
+                        <ChannelLabelRow label={labelRow().label} />
                       )}
-                      draggable={canLabelChannel(channelRow().channel)}
-                    />
-                  )}
-                </Match>
-              </Switch>
-            </div>
+                    </Match>
+                    <Match when={channelRowOf(row())}>
+                      {(channelRow) => (
+                        <ChannelOption
+                          channel={channelRow().channel}
+                          labelId={channelRow().labelId}
+                          rowId={rowKeyForChannel(
+                            channelRow().channel.id,
+                            channelRow().labelId
+                          )}
+                          draggable={canLabelChannel(channelRow().channel)}
+                        />
+                      )}
+                    </Match>
+                  </Switch>
+                </div>
+              )}
+            </Show>
           )}
         </Virtualizer>
         {props.children}
@@ -458,6 +526,10 @@ function ExpandedGroupSection(props: {
     setScrollRoot(element);
     rail.registerScrollRef(props.config.group, element);
   };
+  const items = keyedRows(
+    () => section().items,
+    (channel) => channel.id
+  );
 
   return (
     <CollapsibleSection.Root
@@ -585,17 +657,21 @@ function ExpandedGroupSection(props: {
           <Match when={section().items.length > 0}>
             <Virtualizer
               ref={pagination.registerVirtualizer}
-              data={section().items}
+              data={items.keys()}
               scrollRef={scrollRoot()}
               itemSize={34}
               bufferSize={240}
               keepMounted={section().keepMounted}
               onScroll={pagination.loadMoreNearEnd}
             >
-              {(channel) => (
-                <div class="pb-0.5">
-                  <ChannelOption channel={channel} />
-                </div>
+              {(id) => (
+                <Show when={items.row(id)}>
+                  {(channel) => (
+                    <div class="pb-0.5">
+                      <ChannelOption channel={channel()} />
+                    </div>
+                  )}
+                </Show>
               )}
             </Virtualizer>
             <Show when={section().source.isLoadingMore()}>

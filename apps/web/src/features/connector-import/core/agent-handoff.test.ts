@@ -44,6 +44,20 @@ describe('agent import handoff', () => {
     expect(instructions).not.toContain('CreateImportEntity');
   });
 
+  it('uses the reviewed Asana importer once its ledger is offered', () => {
+    const tasks = IMPORT_CATEGORIES.tasks;
+    const asana = tasks.providers.find((p) => p.appSlug === 'asana')!;
+    expect(agentImportHandoff(tasks, asana).instructions).toContain(
+      'ImportFromAsana'
+    );
+    const handedOff = agentImportHandoff(tasks, {
+      ...asana,
+      ledger: undefined,
+    });
+    expect(handedOff.instructions).toContain('Asana connector tools');
+    expect(handedOff.instructions).not.toContain('ImportFromAsana');
+  });
+
   it('uses the reviewed Jira importer', () => {
     const tasks = IMPORT_CATEGORIES.tasks;
     const jira = tasks.providers.find((p) => p.appSlug === 'jira')!;
@@ -52,14 +66,13 @@ describe('agent import handoff', () => {
     );
   });
 
-  it('uses the ClickUp connector to select and create tasks', () => {
+  it('uses the reviewed ClickUp importer', () => {
     const tasks = IMPORT_CATEGORIES.tasks;
     const clickup = tasks.providers.find((p) => p.appSlug === 'clickup')!;
     const { instructions } = agentImportHandoff(tasks, clickup);
-    expect(instructions).toContain('Use the ClickUp connector tools');
-    expect(instructions).toContain('ask which ones to bring over');
-    expect(instructions).toContain('CreateDocument and isTask true');
+    expect(instructions).toContain('ImportFromClickup');
     expect(instructions).not.toContain('ListImportEntities');
+    expect(instructions).not.toContain('CreateDocument');
   });
 });
 

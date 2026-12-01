@@ -159,7 +159,13 @@ remote `enable-crm-member-access-changes` flag, never denial enforcement.
 Use `crmAccessAllowed` for navigation and create entry points, and
 `crmAccessAuthority.allowed` for record data and `CrmContext.canAccess`; pending
 or failed proofs keep entry points visible while workspace content shows its
-loading or retry state. Preserve the team-less join-team empty state. Exercise
+loading or retry state. Fields that link a task to CRM records (the task
+composer's Customer / Contact pill, a task's, project's or document's
+Companies and Contacts rows and pinned title pills, set or not) use
+`useCanUseCrm` (`features/crm/can-use-crm.ts`): signed in, in a team with CRM,
+and access proven (`crmAccessAuthority.provenAllowed`), so they stay hidden
+while a first proof is pending or after it fails, and a later re-check keeps
+them until it proves a denial. Preserve the team-less join-team empty state. Exercise
 the real workspace and shell in `features/crm/browser-test/member-access`, with
 synthetic records and the privacy preview adapters, rather than duplicating its
 permission gate in the fixture.
@@ -267,10 +273,24 @@ people holding the search, typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
+Command K's drafts (a search written in operators staying a search however
+long, a draft title without the editor's Markdown escapes, and a failed
+extraction leaving **Search for** with the typed words and searching them; the
+fixture's `extract-fail` stands in for the failure) are in the same suite's
+`command-drafts.browser.e2e.ts`.
+CI doesn't run that suite, so run all of it before merging a change to the
+universal input, Command K or the composers it hosts:
+`bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts --project chromium`
+(under `tests/view-parity/isolated-network.sh ""` where interfaces change).
 
 Agent image attachments preserve external and inline image URLs; only configured
 static-file endpoints receive thumbnail sizing. The backend-free regression is
 `bunx playwright test --config src/features/block-agent/browser-test/attachments.playwright.config.ts`.
+
+A task's pull request pill keeps its title readable on a phone, cutting
+`owner/repo#n` before the title, and shows everything when it fits. The
+backend-free regression is
+`bunx playwright test --config src/features/block-md/browser-test/playwright.config.ts pr-pill.browser.e2e.ts --project chromium --project phone`.
 
 Split dragging and composer reflow have a backend-free browser regression:
 `bunx playwright test --config src/lib/core/component/Resize/browser-test/playwright.config.ts`.
@@ -623,13 +643,31 @@ above the event whenever a late section changes its height. Keep the guest
 editors' `overlap`: without it their height follows the room below the button,
 so they never overflow, never flip, and squeeze the chosen people to nothing.
 
+A calendar's color, picked from the Calendar sidebar's dot over the real
+calendar list, occurrence and color queries, has a backend-free regression: it
+saves for the account, recolors the calendar's events on the grid, holds after
+a fresh load, resets to the provider's color, and leaves showing and hiding to
+the row's checkbox and name. The same suite opens the picker from a row halfway
+down a 900px and a 640px window, in the sidebar and in Settings → Calendar's
+list (`?surface=settings`, the real `ConnectedCalendars`; `?top=<px>` moves
+the list down), and from the keyboard, and checks the whole picker stays in the
+window:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts colors.browser.e2e.ts`.
+Key calendar rows by calendar id: the source list is rebuilt on every color
+change, and a remounted row closes its open picker. Keep the picker's `overlap`:
+without it a picker with no room for all of it above or below its square runs
+off the window.
+
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
 booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. `SCHEDULING_SCREENSHOT_DIR` saves
+processing says the page updates by itself. Its receipt cases: one that can't be
+read offers Try again, and a cancellation whose answer was lost reads
+Cancelling your booking until the booking reads cancelled, then drops the
+private-link line. `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
@@ -871,8 +909,9 @@ their view tabs from `createViewControls`;
 `databaseTitleMenuRows`) on touch, `TopBar` on desktop; both read
 `createDatabaseHeader` and `createDatabaseTransfers`. `DatabasePageRecords`
 provides `ColumnMenuContext` on touch, so `DatabaseColumnHeader` draws its menu
-as `ColumnMenuDrawer`, where Change type opens in the same sheet; embedded
-grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
+as `ColumnMenuDrawer`, where Change type opens in the same sheet; a CRM
+pipeline's page (`PipelineDatabaseEditor`) wraps its records in it too, and
+embedded grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
 the real header through that sheet.
 A touch menu item that opens a dialog, starts a rename or switches tables does
 so from the menu's `onCloseAutoFocus`: a Kobalte menu closing over an open
@@ -1085,11 +1124,16 @@ not to account-wide paired machine count; a user can pair several computers.
 - All Mail previews exclude spam/junk and trash. Keep draft edits from restoring
   an excluded preview or timestamp, including synced Macro drafts; Drafts and
   Sent retain their own canonical membership.
-- Spam and Trash use scoped REST pages without shared preview normalization or
-  service search; restore through the provider-neutral thread-state mutation.
-  Refresh these isolated lists after read-state writes, provider sync events, and
-  settled Outlook operations; shared-cache updates cannot reach them. Preserve
-  newer selections when a pending folder restore finishes.
+- Spam and Trash are GraphQL server pages (`emailView: SPAM | TRASH`) with no
+  local predicate or service search. Their rows show the folder message and date
+  from `pagePreview(page: $page)`, keyed by the list (view, filters, sort),
+  because opening the thread or reading another view rewrites the shared
+  `name`, `snippet` and `sortTs`;
+  restore through the provider-neutral thread-state mutation. The cache cannot
+  keep their membership current, so read-state writes pass them as unmaintained
+  revalidations, and provider sync events, settled Outlook operations, inbox
+  backfill and inbox removal call `revalidateMailFolderLists`. Preserve newer selections when a
+  pending folder restore finishes.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
 resolved session ID; keep the existing `AgentSessionProvider` subscription to
@@ -1280,7 +1324,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   comes back online, and terminates a socket that does not answer within five
   seconds (close 4499, retried). A phone can wake to a socket that reads open but
   is dead; the reconnect is what tells followers such as agent sessions
-  (`subscribeGraphqlSoupReconnected`) to refetch what they missed.
+  (`subscribeGraphqlSoupReconnected`) to refetch what they missed. Mounted
+  lists that show mail read their first page again then, and when the
+  subscriptions reattach on a socket that stayed open, a few seconds after
+  the server listens and once the tab is visible, one pass at a time
+  (`email.lists.catch_up`).
   `graphqlSoupCacheUpdatesLiveSince()` says since when updates have reached the
   cache without a break (socket open for a few seconds, no subscription ended,
   failed or lost a cache write since),
@@ -1307,7 +1355,14 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   streamed compile that fails other than on an invalid binary is reported as a
   failed download and retried once from bytes.
 - Drain browser cache engines once their last visible consumer has been hidden
-  for a second, then park without retiring clients; end a drain that takes 15 s
+  for a second while another tab is visible, or for `HIDDEN_OWNER_IDLE_MS` (3 min)
+  while none is, except in WebKit and Gecko on Android, which may freeze a hidden
+  page unannounced;
+  an owner page that hears `freeze` leaves as for the back-forward cache. Then
+  park without retiring clients, unless a queue head one of
+  their pages claimed is still out: an engine of this build, hidden if need be,
+  keeps the lock until it settles or its lease ends, so a newer build asks for
+  the database rather than opening it under the head; end a drain that takes 15 s
   while a page is visible like a departed owner, keeping its files; queue
   background work until a visible owner reopens storage, retaining accepted
   mutation settlements even if their caller leaves.
@@ -1370,7 +1425,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Cmd+K and mobile name search show **Searching…** under the listed rows (`isSearchingEntities`, through `createSteadyFlag`) while the cache has not answered the typed query, since contacts, sessions and commands list first; only a slow search says so. A replay of an answered window is not a pending search, and `isLoadingEntities` still means an empty list is loading. A search refused while the cache changes owner (`owner-handoff-blocked`) stays pending and `createProjectedList` replays it when `onCacheGenerationChanged` reports the replacement engine; nothing else would until the next cache write.
 - Cmd+K and mobile name search take task projects from the Quick Access `initiative` bucket (typed All queries and the Projects category), searched from the GraphQL cache like other entities. Don't give them a per-query server search: its rows drop out while each new query loads, so projects flash as you type.
 - Merge the channel directory's joined channels (`useChannelDirectory`) into Quick Access even with the GraphQL cache enabled; preserve newer viewed timestamps and apply the channel boost before the extra DM boost in shared command/mobile name ranking.
-- Include all channel metadata in Quick Access item versions; record complete, cached-recent, and merged channel counts plus the last index-build duration on cache-search traces.
+- Compare every channel field when deciding whether a Quick Access channel item changed (`showsQuickAccessChannel`; its test fails on a field it does not compare); record complete, cached-recent, and merged channel counts plus the last index-build duration on cache-search traces.
 - Virtualize mobile name results like desktop Command Menu; local Quick Access sources are unbounded, and mounting them all stalls iOS keyboard focus during layout. Load additional search pages near the scroll end instead of reserving a paging bar.
 - Reconcile mobile full-text rows by entity ID so appending a page preserves DOM rows and scroll position; restore item anchors after responsive row measurement and disable browser scroll anchoring so layout changes cannot override restoration.
 - Reserve the safe area plus the category row above mobile Search, and only the safe area above flag-off Channels; let the flagged Channels header own its top inset without reserving it again in the list.
@@ -1491,7 +1546,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   a replace, so a visit the router yields to the claiming pane leaves that pane
   active, and `createNewSplit` activates the claiming pane the router hands a
   Shift-click's new split to (`tests/claimed-replace.test.ts`).
-- Bound Discussion comment readiness waits to ten seconds; recover from initial layout interruptions until the message is visible, and release the target on user input (including scrollbar pointer-down), timeout, or successful arrival.
+- A linked Discussion message is waited for however long its host or messages take to load (`scrollToRenderedTarget`, and the hosts' `scrollReady` waits); once it renders, its scroll has ten seconds to land. Recover from initial layout interruptions until the message is visible, and release the target on user input (including scrollbar pointer-down), that timeout, or successful arrival.
 - Keep early DOCX opens loading while exports return processing (409); retry only
   that response, with a bounded wait. See the Word editor walkthrough in
   `docs/agent-guide/documents.md` at the repository root.
@@ -1528,14 +1583,28 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep desktop OAuth consent in the system browser with a `macro://` return:
   `macro:///inbox-link-callback` for Gmail and Outlook inboxes,
   `macro:///github-link-callback` for GitHub (consumed by the navigation
-  bridge without changing the route). Webview origins are not desktop
+  bridge without changing the route). An inbox consent returns to
+  `/app/inbox-link-return.html` on the web origin (a separate Vite entry, no
+  Macro browser login, like `pipedream-connect.html`), which says how the
+  connect ended, opens `macro:///inbox-link-callback` with the callback's
+  query itself and keeps **Return to Macro** as the fallback link; a direct
+  `macro://` redirect leaves the provider's last page on screen. The callback
+  records each `link_id` it handles, and the bridge drops a repeat
+  (`isRepeatedInboxLinkCallback`), so a later click on that link only brings
+  the app forward. Webview origins are not desktop
   callbacks. Settings → Integrations refetches connection status on window
   `focus`, because returning from the browser does not change page visibility.
   A route the split router takes a navigation over for (a deep link, or any
   in-app navigation into it) mounts before Solid Router's location shows it,
   so `useSearchParams` first returns the previous route's query. Never act on
   a missing parameter until the location shows the route, as
-  `EmailLinkCallback` does (`features/auth/tests/inbox-link-deep-link.test.tsx`).
+  `EmailLinkCallback` and `TeamInviteAcceptance` do
+  (`features/auth/tests/inbox-link-deep-link.test.tsx`,
+  `features/team-invitations/invite-after-sign-in.test.tsx`). App chrome that
+  needs the page being shown reads the split router
+  (`router.layoutHref(router.layoutSnapshot())`), not `useLocation`; that
+  address drops query the route doesn't encode, so `useFirstRunSetup` keeps
+  the location's address once it shows the same page.
 - Keep send reservations, leases, and cancellation in the email journal; the general GraphQL queue handles draft autosaves only.
 - Always persist composer sends in account-scoped IndexedDB and dispatch through the fetch-only email client, without a feature flag; cache health and unrelated mutation queues must not gate delivery. See `docs/architecture/email.md` for state and rollout invariants.
 - Retain sender ownership, draft signal settings, and primary-inbox selection in the same viewer-scoped inbox snapshot used by the composer; pending catalog refreshes must not block saves or sends, and account changes must clear that snapshot.
@@ -1575,6 +1644,16 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `V19_CONTRACTS`. Read and write a lane's checkpoint through
   `queries/soup/backfill-checkpoint.ts` with the lane itself, never a
   checkpoint id: the channel directory reads `CHANNEL_DIRECTORY_LANE`.
+- An engine replacement starts the sync again (`onCacheGenerationChanged`).
+  When it pages from the start (`runCacheSync` without the streamed sync or a
+  host that has one), a lane a pass of this tab completed is skipped while its
+  checkpoint is that completed pass in the current storage generation, and the
+  rest resume from their checkpoints. Only a page load, storage that was
+  reset, or a change that says `storage: 'reset'` (a page back from the
+  back-forward cache or a freeze) runs a completed lane's pass again; a lane
+  that restarts every run always runs. Paging after a stream that ran skips no
+  lane, since the stream stopped short of some, and what it completes counts
+  for no later run (a reset told meanwhile would not reach it).
 - Refresh the channel list's bounded unread and mention edges when opening a
   conversation, including an empty unread result after a read on another
   device. Include off-page favorites in unread presence without adding them to
@@ -1608,8 +1687,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Animate section reorder with the shared layout animation engine; preserve unanimated measurement wrappers, reduced-motion preferences, and cancellation on scrolling. Show a card preview and subdued source while dragging.
   Name the team-channel section after the current team, falling back to Team channels while its name is unavailable.
   Keep every joined team channel in the team section regardless of custom-section assignments; use the same complete membership for bulk notification actions.
-  Keep available channel rows visible on desktop and phone during section hydration and refetches; retain each by-ID batch's resolved rows while pending, discard batch snapshots on account resets, drop removed IDs immediately while keeping untouched 500-ID batches mounted on membership churn, and key virtualized rows by stable IDs so updates cannot interrupt a click. Pass server-returned member IDs to `queries/channel/by-ids`, whose single Soup owner selects cached rows and fetches missing records. Keep entity-ID hydration generic in Soup, with channel identities, batching, and unread refreshes in the channel query layer; append per-section skeletons only while unresolved members load.
-  Compile each by-ID batch's filter once per membership change and reuse it through loading and notification updates.
+  Keep available channel rows visible on desktop and phone during section hydration and refetches; show the channel directory's records and look up by ID only the rows on screen, with a few beyond each end, in open sections (desktop) or the selected section tab (phone), through `useChannelWindow` (`queries/channel/window`: at most 200 IDs in at most 16 chunks of at most 25, a sparse list's neighbouring blocks sharing one, a chunk's lookup kept while its IDs only shrink, its rows kept while it reloads and dropped on account resets), and key virtualized rows by stable IDs so updates cannot interrupt a click. Members no source holds are discovered from a forward cursor, 25 at a time, pausing for Load more after 100 misses (`features/channels-view/AGENTS.md`). Never pass a whole membership to the exact-set hooks in `queries/channel/by-ids` (ast-grep `ts-/tsx-channel-by-id-reads-windowed`, CI error); each chunk's single Soup owner selects cached rows and fetches missing records; after a second of visible time without the cache's answer it reads the whole chunk from the server directly (`queries/cache-read-policy.ts`), until the cache's own answer replaces those rows whole; never show a mix of the two sources. Keep entity-ID hydration generic in Soup, with channel identities, batching, and unread refreshes in the channel query layer; append per-section skeletons only while unresolved members load.
+  Compile each by-ID chunk's filter once per membership change and reuse it through loading and notification updates.
   Keep legacy `/channel-labels` and flagged `/channel-sections` queries in separate account-scoped caches; invalidate both after shared-storage writes and refetch authoritative memberships rather than patching explicit picks as effective membership.
   Show lock icons for private conversations and visible per-section options; keep empty sections usable as drop targets without an all-sections management menu.
   Create flagged sections in the shared section dialog after the initiating menu closes, append them before All channels without re-sorting existing sections, and reveal the new heading; use the same dialog for Edit section instead of separate rename and rule editors. Keep Only me/current-team visibility as exclusive checkbox choices. Pass the verified current team ID to desktop and phone sharing even when the team has no sections. Preserve the original dialogs when the sidebar flag is off, section identity during scope changes, complete membership eligibility checks, and one unsharing confirmation.
@@ -1655,9 +1734,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   cache activity in `cache-activity-telemetry.ts`. Never start a root span per
   cache revision or choose a root by comparing no-op span identity.
 - Reactive GraphQL reads use `createLiveQuery` for a document and
-  `useSoupAstItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
+  `useSoupItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
   [choosing a reactive read](docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
   Keep predicate failure recovery generic: bound stale reads, retain same-scope rows, hydrate only missing identities, and preserve revision/generation fences; projection selection must not change recovery policy.
+  Call baselines sort by `startedAt` for creation and `endedAt` for recency,
+  falling back to `startedAt` when the server returns a null `endedAt`.
 - Reconcile cached Mail pages with same-query server membership; missing local
   previews are unknown, not proof that a fetched email left the inbox. Keep
   local pagination cursors independent of retained server rows. Preserve live
@@ -1682,7 +1763,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep Tasks date ranges on view-owned date-bucket boundaries in `features/tasks-view/core/task-due-date.ts`; send `sort_method=property` with the selected definition and direction, use keyed `date_ranges` grouping, and restart pages when midnight/timezone/resume changes the query key; preserve text-search ordering.
 - Render Tasks due dates in an editable list-property column with a calendar icon for set dates and a slashed calendar for no due date; show only the icon on phones and narrow panes, preserve urgency colors for set dates, keep the current date visible in its dropdown, and limit warning urgency to today and tomorrow.
 - Revalidate Soup queries whose selected sort/group property or date predicate matches an edited definition; compute loaded date-group movement in TypeScript, then refetch authoritative counts and unloaded rows. Keep property sorts and date filters out of the timestamp-only WASM projection.
-- Keep REST grouped Soup item pools and `itemIds` keyed by raw entity IDs, matching Tasks readers and the normalized cache.
+- Keep grouped GraphQL Soup `itemIds` keyed by raw entity IDs, matching Tasks readers and the normalized cache.
 
 - Memory tool results use expandable rows on desktop and mobile; explicit preferences and activity reports remain inspectable after each tool call.
 
@@ -1744,7 +1825,7 @@ pixel ratio; keep dialog centering separate from animated transforms. Verify the
 changing this editor.
 
 ## Notes
-- Don't shy away from pulling good examples into context. In the case of solid-primtiives/kobalte try reading documentation, or just temp clone into /tmp to reference
+- Don't shy away from pulling good examples into context. In the case of solid-primitives/kobalte try reading documentation, or just temp clone into /tmp to reference
 
 ## iOS release signing
 
@@ -2049,7 +2130,7 @@ The same suite opens a tool group in the real `Transcript` while a reply streams
 below it (`transcript.browser.e2e.ts`): the press must land and the group must
 stay put, which `ThreadList`'s `holdOnDisclosure` provides.
 
-Reuse the responsive import review for Notion, Linear and Jira; scope report
+Reuse the responsive import review for Notion, Linear, Jira, Asana and ClickUp; scope report
 queries and cancellation to the saved draft source. Compare edits with the latest
 queued draft, including a reversion to the saved value while a save is in flight.
 Approval flushes those edits before submitting their acknowledged revision; keep

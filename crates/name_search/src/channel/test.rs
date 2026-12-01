@@ -697,3 +697,71 @@ async fn a_left_out_word_drops_channels_whose_name_as_the_viewer_sees_it_holds_i
     assert_eq!(ids(&exact), [MACRO_PLANNING, MACRO]);
     Ok(())
 }
+
+/// Every field of the `search_channel_names` span, as recorded when it opens.
+#[derive(Clone, Default)]
+struct ChannelSearchSpanFields(
+    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<&'static str, String>>>,
+);
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for ChannelSearchSpanFields {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _id: &tracing::span::Id,
+        _ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if attrs.metadata().name() == "search_channel_names" {
+            attrs.record(&mut FieldValues(
+                &mut self.0.lock().expect("span fields lock poisoned"),
+            ));
+        }
+    }
+}
+
+struct FieldValues<'a>(&'a mut std::collections::BTreeMap<&'static str, String>);
+
+impl tracing::field::Visit for FieldValues<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name(), format!("{value:?}"));
+    }
+}
+
+/// The channel name search span says how the search was scoped and sized,
+/// never who searched: a user id is an email address.
+#[sqlx::test]
+async fn the_search_span_leaves_out_the_user_id() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let fields = ChannelSearchSpanFields::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(fields.clone()));
+    tracing::callsite::rebuild_interest_cache();
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/unused")
+        .expect("a lazy pool never connects");
+    let user_id = MacroUserId::parse_from_str("macro|searcher@example.com")
+        .map(|l| l.lowercase())
+        .unwrap();
+
+    let result = search_channel_names(
+        &db,
+        &user_id,
+        ChannelNameSearchScope::default(),
+        " , ".to_string(),
+        false,
+        10,
+        None,
+    )
+    .await;
+
+    assert!(matches!(result, Err(NameSearchError::EmptySearchTerm)));
+    let span = fields.0.lock().expect("span fields lock poisoned").clone();
+    assert_eq!(
+        span.get("term_len").map(String::as_str),
+        Some("3"),
+        "{span:?}"
+    );
+    assert!(!span.contains_key("user_id"), "{span:?}");
+    assert!(span.values().all(|value| !value.contains('@')), "{span:?}");
+}

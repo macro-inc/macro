@@ -1,4 +1,4 @@
-# The agent teammate (packages/starter-agent on packages/muppet): one agent
+# The agent teammate (packages/starter-agent on @macro-inc/teammate and packages/muppet): one agent
 # per computer. `macrod enroll` writes the agent's environment to
 # `agentEnvironment` when the enrollment carries an agent and rewrites it on
 # re-enrollment; without an agent the file is absent and nothing runs.
@@ -153,8 +153,11 @@ let
       command = lib.getExe cfg.computerUse.package;
       args = [ "mcp" ];
       env = desktopEnvironment // {
-        # The agent's desktop is plain X11 under Openbox.
+        # The agent's desktop is plain X11 under Openbox. Without the session
+        # type the server sends pointer input through ydotool, which isn't
+        # there: every click that isn't an accessibility action failed.
         COMPUTER_USE_LINUX_SCREENSHOT_BACKEND = "x11";
+        XDG_SESSION_TYPE = "x11";
       };
     };
   };
@@ -432,6 +435,11 @@ in
       # `socat STDIO TCP:127.0.0.1:5901` over the fleet's exec, whose PATH is
       # the system profile.
       pkgs.socat
+      # A native app for the agent's desktop: a small GTK text editor, which
+      # the desktop tools drive through its accessibility tree. Its polkit
+      # "open as root" action can't serve the agent (NoNewPrivileges, no
+      # SUID), and its build has no switch to leave it out.
+      pkgs.mousepad
     ];
     users.groups.${agentGroup} = { };
     # macro's own desktop and browser are for macro's sessions, not the

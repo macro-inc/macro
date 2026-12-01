@@ -6,6 +6,7 @@ mod host_scope;
 mod image_upgrade;
 mod moves;
 mod redeploy;
+mod runtime_update;
 mod setup_notice;
 
 use macro_user_id::user_id::MacroUserIdStr;
@@ -88,6 +89,49 @@ struct FakeFleet {
     put_back_images: Mutex<Vec<String>>,
     /// Each computer's system disk: image, previous image, running.
     system_disks: Mutex<HashMap<ComputerId, (String, Option<String>, bool)>>,
+    /// What a runtime update reports as it runs, first to last.
+    runtime_progress: Vec<crate::domain::runtime_update::RuntimeUpdateProgress>,
+    /// When set, a runtime update waits for it after its progress.
+    runtime_release: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+}
+
+impl crate::domain::runtime_update::GuestRuntimeUpdate for FakeFleet {
+    type Err = FakeFleetError;
+
+    /// Reports `runtime_progress`, waits for `runtime_release` and applies.
+    async fn update_guest_runtime(
+        &self,
+        computer: ComputerId,
+        update: Uuid,
+        bundle: &crate::domain::runtime_update::RuntimeBundle,
+        progress: tokio::sync::mpsc::UnboundedSender<
+            crate::domain::runtime_update::RuntimeUpdateProgress,
+        >,
+    ) -> Result<crate::domain::runtime_update::GuestRuntimeUpdateReport, FakeFleetError> {
+        self.calls.lock().unwrap().push(format!(
+            "update runtime {computer} {update} {}",
+            bundle.version
+        ));
+        let mut from_version = None;
+        for step in &self.runtime_progress {
+            if let crate::domain::runtime_update::RuntimeUpdateProgress::Replacing(version) = step {
+                from_version = Some(version.clone());
+            }
+            progress.send(step.clone()).unwrap();
+        }
+        let release = self.runtime_release.lock().unwrap().take();
+        if let Some(release) = release {
+            release.await.unwrap();
+        }
+        Ok(crate::domain::runtime_update::GuestRuntimeUpdateReport {
+            outcome: crate::domain::runtime_update::RuntimeUpdateOutcome::Applied,
+            from_version,
+        })
+    }
+
+    async fn runtime_update_settled(&self, _computer: ComputerId) -> Result<(), FakeFleetError> {
+        Ok(())
+    }
 }
 
 const BASE_IMAGE: &str = "macro-box/2026-11-01";

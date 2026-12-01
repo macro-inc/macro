@@ -190,6 +190,36 @@ describe('inbox consent return', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/home'));
   });
 
+  it('brings the app forward for a deep link it already handled, without connecting again', async () => {
+    window.history.replaceState(null, '', '/#/home');
+    const view = render(() => <DesktopApp />);
+    await view.findByText('Home');
+    await waitFor(() => expect(mocks.listen).toHaveBeenCalled());
+    rememberInboxLinkReturn(LINK_ID, { url: '/home', scopes: 'gmail' });
+    const callback = {
+      payload: {
+        path: '/inbox-link-callback',
+        query: `link_id=${LINK_ID}&token=${LINK_ID}`,
+      },
+    };
+    deliver(callback);
+    await waitFor(() =>
+      expect(mocks.track).toHaveBeenCalledWith('email_link_callback_result', {
+        outcome: 'connected',
+      })
+    );
+    await waitFor(() => expect(window.location.hash).toBe('#/home'));
+
+    // The browser page's Return to Macro, clicked after the app opened.
+    deliver(callback);
+
+    await view.findByText('Home');
+    expect(window.location.hash).toBe('#/home');
+    expect(mocks.init).toHaveBeenCalledOnce();
+    expect(mocks.track).toHaveBeenCalledOnce();
+    expect(mocks.failure).not.toHaveBeenCalled();
+  });
+
   it('provisions the link a web callback page load names', async () => {
     window.history.replaceState(
       null,
