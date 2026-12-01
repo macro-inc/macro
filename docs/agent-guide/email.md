@@ -104,7 +104,12 @@ field, in an open thread, and in another mailbox, whose header has no tabs,
 `Tab` is browser focus order. Leaving the
 search field (`Escape`, `ArrowDown`, `Enter`, or picking a recent search)
 hands the keyboard to the view; a search shows no tabs, so `Tab` and `1`–`3`
-switch them again once it closes. Calendar mail
+switch them again once it closes. `j`/`k`, `e` and `Cmd+K` keep working after
+a click on Saved views' `+` or Create view, and after the Save view or routine
+suggestions dialog closes, which hands focus back to the button that opened
+it, or to Mail's split when the empty list's Create view has gone; `Enter` on
+a focused button presses it.
+Calendar mail
 remains available through
 the calendar filter and existing Calendar route. Touch shows the same Inbox
 pills as desktop: Signal and Noise, with Focus first when enabled. Other
@@ -360,8 +365,9 @@ draft (`s0.email-compose.draft` for the first pane): reloading reopens it with
 its From, including after a From switch. The draft stays in the URL across
 further reloads, even while an offline edit is still queued.
 
-Opening an attachment opens it in a split from its Drive copy, except a
-calendar file: it opens its event (see the calendar invitations section of the
+Opening an attachment opens it in a split from its Drive copy (the chip shows a
+spinner until the split opens, and an image or PDF starts loading as soon as
+the copy is found), except a calendar file: it opens its event (see the calendar invitations section of the
 calendar guide), or downloads when Macro could not read one, and creates no
 Drive file. Every received attachment chip, of any file type, has a download
 button joined to the filename that saves the file without opening it. Images

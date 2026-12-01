@@ -64,7 +64,7 @@ import { useUniversalInputEnabled } from '../universal-input/use-universal-input
 import { actOnCurrentSelection } from './act-on-current-selection';
 import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
-import { shouldUseUniversalInput } from './core/universal-input-mode';
+import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
 import { createCommandResultOpener } from './open-command-result';
 import { trackCommandUsage } from './recency';
 import { CommandState } from './state';
@@ -256,7 +256,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
       !composing &&
       input?.isConnected &&
       eligible() &&
-      shouldUseUniversalInput(input.value, expanded())
+      shouldUseUniversalInputForSearch(input.value, expanded())
     )
       setExpanded(true);
   };
@@ -281,7 +281,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
     if (
       !composing &&
       eligible() &&
-      shouldUseUniversalInput(element.value, expanded())
+      shouldUseUniversalInputForSearch(element.value, expanded())
     ) {
       if (ready) promote();
       else fireAndForget(prepareComposer(), 'command-menu');

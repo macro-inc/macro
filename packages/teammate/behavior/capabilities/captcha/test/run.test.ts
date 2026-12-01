@@ -1,6 +1,7 @@
 /**
  * solveCaptcha around the solver run, with a stand-in run: what it answers
- * when the run ends, and what it tells the harness the page did.
+ * when the run ends, what it tells the harness the page did, and what
+ * whoever waits on the running task is told around it.
  */
 import { afterAll, afterEach, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -8,7 +9,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { passthrough } from '../../../agent/claude.ts';
 import type { Shell } from '../../../context/shell.ts';
+import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
+import { claim, created } from '../../jobs/digest.ts';
+import { jobStore } from '../../jobs/store.ts';
 import { solveCaptcha } from '../index.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
@@ -24,6 +28,11 @@ const failingEnd = startFixture({
   solve,
   end: () => new Response('down', { status: 503 }),
 });
+/** A harness that refuses every run, as one over the agent's solve budget does. */
+const refusingStart = startFixture({
+  solve,
+  start: () => new Response('over budget', { status: 429 }),
+});
 const directories: string[] = [];
 
 afterEach(async () => {
@@ -33,6 +42,7 @@ afterEach(async () => {
 afterAll(() => {
   fixture.stop();
   failingEnd.stop();
+  refusingStart.stop();
 });
 
 /** The bodies solveCaptcha sent to end the stand-in run, since `before`. */
@@ -43,16 +53,42 @@ const endBodies = (before: number) =>
     .map(({ body }) => body);
 
 /**
- * Runs solveCaptcha on a found reCAPTCHA, the solver run being `during`
- * (given the screen advisory and the run's record file) and then a
- * timed-out exit.
+ * Runs solveCaptcha while task j1, asked in channel dm1, is running: the tab
+ * shows `page` (a found reCAPTCHA unless given), and the solver run is
+ * `during` (given the screen advisory and the run's record file) and then a
+ * timed-out exit. `posted` collects each line said, with how many solver
+ * runs had started by then.
  */
 const solveWith = async (
   during: (advisory: string, record: string) => Promise<void>,
-  harness = fixture
+  harness = fixture,
+  page?: object,
+  posted: { channelId: string; text: string; runsStarted: number }[] = []
 ) => {
   const directory = await mkdtemp(join(tmpdir(), 'captcha-run-'));
   directories.push(directory);
+  const clock = fixedClock('2026-01-05T10:00:00Z');
+  const jobs = jobStore({
+    disk: memoryDisk(),
+    join,
+    directory: 'state/jobs',
+    locks: 'run/jobs',
+    lock: async () => ({ release: () => {} }),
+  });
+  await jobs.change('j1', () =>
+    claim(
+      created({
+        id: 'j1',
+        label: 'sign in to the shop',
+        request: 'Sign in to the shop.',
+        asker: { channelId: 'dm1' },
+        now: clock.now(),
+      }),
+      'boot-1',
+      clock.now()
+    )
+  );
+  const runs = { started: 0 };
   const advisory = join(directory, 'screen-driver');
   const driving = driverPorts({
     advisory,
@@ -61,6 +97,7 @@ const solveWith = async (
   });
   const shell: Shell = {
     run: async () => {
+      runs.started += 1;
       await during(
         advisory,
         join(directory, 'runs', standInRunId, 'record.jsonl')
@@ -84,17 +121,19 @@ const solveWith = async (
         browserEndpoint: 'http://127.0.0.1:1',
         screenDriver: advisory,
         withPage: <Value>() =>
-          Promise.resolve({
-            targetId: 'tab-1',
-            url: `${harness.origin}/recaptcha`,
-            pageUrl: `${harness.origin}/recaptcha`,
-            challenge: {
-              kind: 'recaptchaV2',
-              siteKey: recaptchaTestKey,
-              invisible: false,
-              enterprise: false,
-            },
-          } as Value),
+          Promise.resolve(
+            (page ?? {
+              targetId: 'tab-1',
+              url: `${harness.origin}/recaptcha`,
+              pageUrl: `${harness.origin}/recaptcha`,
+              challenge: {
+                kind: 'recaptchaV2',
+                siteKey: recaptchaTestKey,
+                invisible: false,
+                enterprise: false,
+              },
+            }) as Value
+          ),
         driving,
         fetch: (request) => fetch(request),
       },
@@ -106,10 +145,17 @@ const solveWith = async (
         Promise.resolve({ url: harness.origin, token: 'relay-capability' }),
       macro: () => Promise.reject(new Error('no web app in this test')),
       trace: passthrough,
+      jobs,
+      clock,
+      agentBoot: async () => 'boot-1',
+      post: async ({ channelId }, text) => {
+        posted.push({ channelId, text, runsStarted: runs.started });
+        return { messageId: `m${posted.length}` };
+      },
     },
     { reason: 'signing in to the shop' }
   );
-  return { answer, driving };
+  return { answer, driving, posted, runs };
 };
 
 test('a run the owner cut short by taking the screen answers ownerDriving', async () => {
@@ -184,4 +230,81 @@ test('a run the harness fails to end still answers what the page did', async () 
       ({ path }) => path === `/brain/captcha/runs/${standInRunId}/end`
     ).length
   ).toBe(1);
+});
+
+test('whoever waits on the task hears the solve start before the solver runs, and how it went after', async () => {
+  const host = new URL(fixture.origin).hostname;
+  const { posted, runs } = await solveWith(() => Promise.resolve());
+  expect(runs.started).toBe(1);
+  expect(posted).toEqual([
+    {
+      channelId: 'dm1',
+      text: `Working through a human check on ${host}; this takes a few minutes.`,
+      runsStarted: 0,
+    },
+    {
+      channelId: 'dm1',
+      text: `Couldn't get past the human check on ${host} on my own; a person has to complete it.`,
+      runsStarted: 1,
+    },
+  ]);
+});
+
+test('a tab with no human check says nothing and starts no solver run', async () => {
+  const { answer, posted, runs } = await solveWith(
+    () => Promise.resolve(),
+    fixture,
+    { outcome: 'noChallenge' }
+  );
+  expect(answer).toEqual({
+    outcome: 'noChallenge',
+    next: 'No human check on this tab.',
+  });
+  expect(runs.started).toBe(0);
+  expect(posted).toEqual([]);
+});
+
+test('a solver run that throws still tells whoever waits how it went', async () => {
+  const host = new URL(fixture.origin).hostname;
+  const posted: { channelId: string; text: string; runsStarted: number }[] = [];
+  await expect(
+    solveWith(
+      () => Promise.reject(new Error('sandbox gone')),
+      fixture,
+      undefined,
+      posted
+    )
+  ).rejects.toThrow('sandbox gone');
+  expect(posted.map(({ text }) => text)).toEqual([
+    `Working through a human check on ${host}; this takes a few minutes.`,
+    `Couldn't get past the human check on ${host} on my own; a person has to complete it.`,
+  ]);
+});
+
+test('a run the harness refuses to start says nothing, since nobody waited', async () => {
+  const { answer, posted, runs } = await solveWith(
+    () => Promise.resolve(),
+    refusingStart
+  );
+  expect(answer.outcome).toBe('refused');
+  expect(runs.started).toBe(0);
+  expect(posted).toEqual([]);
+});
+
+test('a page with no host is called "the page"', async () => {
+  const { posted } = await solveWith(() => Promise.resolve(), fixture, {
+    targetId: 'tab-1',
+    url: 'about:blank',
+    pageUrl: `${fixture.origin}/recaptcha`,
+    challenge: {
+      kind: 'recaptchaV2',
+      siteKey: recaptchaTestKey,
+      invisible: false,
+      enterprise: false,
+    },
+  });
+  expect(posted.map(({ text }) => text)).toEqual([
+    'Working through a human check on the page; this takes a few minutes.',
+    "Couldn't get past the human check on the page on my own; a person has to complete it.",
+  ]);
 });

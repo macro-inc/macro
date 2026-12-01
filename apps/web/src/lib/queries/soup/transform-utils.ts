@@ -711,32 +711,25 @@ export const isDisplayableSoupItem = (
  * soup view's sort and the row date fall back to their own column
  * (`updatedAt`/`createdAt`/`viewedAt`) instead of pinning the thread to 1970.
  */
-function normalizeSentinelTs(
+export function normalizeSentinelTs(
   ts: string | null | undefined
 ): string | undefined {
   if (!ts) return undefined;
   return Date.parse(ts) > 0 ? ts : undefined;
 }
 
-function isCalendarAttachment(attachment: SoupAttachment): boolean {
+export function isCalendarAttachment(
+  attachment: Pick<SoupAttachment, 'mimeType' | 'filename'>
+): boolean {
   return (
     attachment.mimeType === 'text/calendar' ||
     attachment.filename?.toLowerCase().endsWith('.ics') === true
   );
 }
 
-function withRawNotifications<T extends SoupEntity>(
-  entity: T,
-  item: DisplayableSoupItem
-): T {
-  const notifications = (item as SoupItemWithOptionalNotifications).data
-    .notifications;
-  if (!Array.isArray(notifications)) return entity;
-  return { ...entity, notifications } as T;
-}
-
-function calendarReminderTimestamp(
-  item: Extract<DisplayableSoupItem, { tag: 'calendarEvent' }>
+export function calendarReminderTimestamp(
+  lastReminderFiredAt: string | null | undefined,
+  notifications: readonly Notification[] | null | undefined
 ): string | undefined {
   let latest: string | undefined;
   let latestMs = -Infinity;
@@ -748,9 +741,7 @@ function calendarReminderTimestamp(
     }
   };
 
-  include(item.data.lastReminderFiredAt);
-  const notifications = (item as SoupItemWithOptionalNotifications).data
-    .notifications;
+  include(lastReminderFiredAt);
   for (const notification of notifications ?? []) {
     if (
       !notification.deleted_at &&
@@ -1049,28 +1040,56 @@ export const mapApiSoupItemToEntity = (
       ownerId: '',
     }));
 
-  // Attached once for every tag: only touched_by_me pages carry the field,
-  // and the Recent feed's client sort reads it off the entity. Resolved
-  // through the own-touch floor so a touched refetch that outran the
-  // activity consumer can't move a freshly-touched row back down.
-  const touchedAt = resolveOwnTouch(entity.id, item.touched_at ?? null);
+  const notifications = (item as SoupItemWithOptionalNotifications).data
+    .notifications;
+  return finishSoupEntity(entity, {
+    serverTouchedAt: item.touched_at,
+    serverNotifiedAt:
+      item.notified_at ??
+      (item.tag === 'calendarEvent'
+        ? calendarReminderTimestamp(
+            item.data.lastReminderFiredAt,
+            notifications
+          )
+        : null),
+    isFavorited: item.is_favorited,
+    notifications,
+  });
+};
+
+/**
+ * The facts every Soup entity carries beside its own fields, applied after
+ * its kind is mapped.
+ */
+export function finishSoupEntity<T extends SoupEntity>(
+  entity: T,
+  facts: {
+    serverTouchedAt: string | null | undefined;
+    serverNotifiedAt: string | null | undefined;
+    isFavorited: boolean | undefined;
+    notifications: Notification[] | null | undefined;
+  }
+): T {
+  // Only touched_by_me pages carry the field, and the Recent feed's client
+  // sort reads it off the entity. Resolved through the own-touch floor so a
+  // touched refetch that outran the activity consumer can't move a
+  // freshly-touched row back down.
+  const touchedAt = resolveOwnTouch(entity.id, facts.serverTouchedAt ?? null);
   const touched = touchedAt ? { ...entity, touchedAt } : entity;
   // Calendar sync can update old events long after their reminders fired.
-  // Without the server's notified_at sort, use the attached reminder's
-  // delivery time (or REST delivery stamp) rather than that metadata update.
-  // The explicit server stamp and newer websocket floor still take priority.
-  const notifiedAt = resolveNotifiedAt(
-    entity.id,
-    item.notified_at ??
-      (item.tag === 'calendarEvent' ? calendarReminderTimestamp(item) : null)
-  );
+  // Without the server's notified_at sort, the caller passes the attached
+  // reminder's delivery time (or REST delivery stamp) rather than that
+  // metadata update. The explicit server stamp and newer websocket floor
+  // still take priority.
+  const notifiedAt = resolveNotifiedAt(entity.id, facts.serverNotifiedAt);
   const notified = notifiedAt ? { ...touched, notifiedAt } : touched;
-
-  return withRawNotifications(
-    { ...notified, isFavorited: item.is_favorited },
-    item
-  );
-};
+  const finished = { ...notified, isFavorited: facts.isFavorited };
+  return (
+    Array.isArray(facts.notifications)
+      ? { ...finished, notifications: facts.notifications }
+      : finished
+  ) as T;
+}
 
 const toCalendarEventTime = (
   time: SoupCalendarEventTime
