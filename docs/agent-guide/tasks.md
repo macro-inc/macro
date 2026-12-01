@@ -239,13 +239,15 @@ people who get the composer's **Customer / Contact** pill) also see
 empty until set: each row's **Add** opens its company or contact picker, and the
 first pick saves the property. They are the first list rows, above Subtasks,
 Depends On and Relevant Docs, and offer no remove action until they hold a
-value; removing a set row brings the empty row back. Neither is pinned below
-the title by default, and the panel's **Add property** doesn't offer them.
+value; removing a set row, or its last value, brings the plain empty row back,
+on a phone too. Neither is pinned below the title by default, and the panel's
+**Add property** doesn't offer them.
 Signed-out viewers, people in no team, and members whose access is denied,
-or whose first check is still running or failed, get neither empty row (the
-rows appear once the check proves access, and a later re-check keeps them
-until it proves a denial); a value already set still shows, like any other
-property.
+or whose first check is still running or failed, see neither row, even on a
+task that holds a value or once held one, nor a Companies or Contacts pill
+pinned below the title, and **Add property** doesn't offer them either; the
+values stay stored. The rows appear once the check proves access, and a later
+re-check keeps them until it proves a denial.
 Enter activates a pill or any other document control holding focus, including one
 that gets focus back when its picker or menu closes, however it closed. After a
 mouse click on a control, Enter still moves to the editor. Tab reaches an editable
@@ -1508,7 +1510,8 @@ project access. People who can use CRM (the task panel's audience) also see
 empty **Companies** and **Contacts** rows there, desktop and phone, as on a
 task: **Add** opens the company or contact picker, the first pick saves, and
 the panel's **Add property** doesn't offer them; the record's **Projects** tab
-then lists the project (see the CRM guide). Editors can rename the project; its owner can delete it.
+then lists the project (see the CRM guide). Everyone else sees neither row,
+set or not, as on a task. Editors can rename the project; its owner can delete it.
 Deleting a project leaves its tasks in the workspace.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
@@ -1521,6 +1524,23 @@ with Try again, also when it is deleted while its request view is open.
 Project information panels start closed and float over the content at every
 width, both in the Tasks project view and standalone initiative blocks. Opening
 the panel does not resize the content; use its toggle or click outside to close.
+
+After Properties, the panel lists **Referenced by**: the database and pipeline
+rows whose Projects cell names the project (GraphQL `referencingDatabaseRows`
+and `referencingPipelineRows` on the initiative, each at most 200), only those
+the viewer can open (a database grant; for a pipeline, its own grants). A
+read that succeeds with no rows shows no section, so a project nothing
+references has none. A read that fails with nothing to show keeps the section
+with "Couldn't load what references this project." and Retry. A row is the
+References row: its icon and title (a deal's company or contact, named through
+its pipeline when the viewer can't open the record, as the pipeline's own
+cells do; a database row's first column, `Untitled row` when that holds no
+text) with the database or pipeline name after it. Clicking (Shift-click for a
+new split) opens it where it lives: a deal on its company's or contact's page,
+a generic pipeline's row on its pipeline (pipeline routes cannot target a row
+yet), any other row in its database at the row. The 200 counts only rows the
+viewer can open: each read takes up to 2,000 matches before checking access. The list reads `cache-and-network` as the project opens and again when a
+Projects cell is written here or projects revalidate (pushes, reconnects).
 
 Share (or Cmd+S) opens the same Share menu as tasks and documents: the
 `To: Email or group` field, optional message, access choice, and `Share`

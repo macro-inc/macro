@@ -24,7 +24,9 @@ import type { AvailabilityCalendarBody } from '@service-calendar/generated/schem
 import type { AvailabilityCalendarsResponse } from '@service-calendar/generated/schemas/availabilityCalendarsResponse';
 import { CalendarMutationErrorCode } from '@service-calendar/generated/schemas/calendarMutationErrorCode';
 import type { SetCalendarColorBody } from '@service-calendar/generated/schemas/setCalendarColorBody';
+import type { SetTimeZoneSettingsBody } from '@service-calendar/generated/schemas/setTimeZoneSettingsBody';
 import type { TeamCalendarSharingBody } from '@service-calendar/generated/schemas/teamCalendarSharingBody';
+import type { TimeZoneSettings } from '@service-calendar/generated/schemas/timeZoneSettings';
 import type { Result } from 'neverthrow';
 import type {
   AddDraftAttachmentRequest,
@@ -33,6 +35,7 @@ import type {
   ApiPaginatedThreadCursor,
   CreateDraftRequest,
   CreateDraftResponse,
+  EmailFilterDeletePushStatus,
   GetAttachmentDocumentIDResponse,
   GetAttachmentResponse,
   GetScheduledResponse,
@@ -794,10 +797,13 @@ export const emailClient = {
     ).map((result) => result);
   },
   async deleteEmailFilter(args: { id: string }, linkId?: string) {
-    return emailFetch(`/email/filters/${args.id}`, {
-      method: 'DELETE',
-      headers: emailLinkHeaders(linkId),
-    });
+    return emailFetch<EmailFilterDeletePushStatus>(
+      `/email/filters/${args.id}?include_push_status=true`,
+      {
+        method: 'DELETE',
+        headers: emailLinkHeaders(linkId),
+      }
+    );
   },
   async prepareCalendarReplacement(
     eventId: string,
@@ -883,6 +889,20 @@ export const emailClient = {
       `${calendarHost}/team-sharing`,
       { method: 'PUT', body: JSON.stringify(body) }
     );
+  },
+
+  async getCalendarTimeZone(signal?: AbortSignal) {
+    return fetchWithToken<TimeZoneSettings>(`${calendarHost}/time-zone`, {
+      method: 'GET',
+      signal,
+    });
+  },
+
+  async setCalendarTimeZone(body: SetTimeZoneSettingsBody) {
+    return fetchWithToken<TimeZoneSettings>(`${calendarHost}/time-zone`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
   },
 
   async getAvailabilityCalendars(signal?: AbortSignal) {

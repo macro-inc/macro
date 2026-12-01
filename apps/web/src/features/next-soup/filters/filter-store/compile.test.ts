@@ -205,6 +205,14 @@ describe('compileToAst', () => {
     );
   });
 
+  it('compiles a company search onto the CRM company filter', () => {
+    const ast = compileToAst(
+      queryStateFrom({ include: { crmCompanySearch: 'acme' } })
+    );
+
+    expect(ast.ccf).toEqual({ l: { search: 'acme' } });
+  });
+
   it('compiles channel message thread ids onto regular channel filters', () => {
     const ast = compileToAst(
       queryStateFrom({

@@ -176,9 +176,22 @@ const streamed = (model: string, turn: ReturnType<ChatTurn>): Response => {
 export const startFixture = ({
   solve,
   chat,
+  end = () => Response.json({ outcome: 'ended' }),
+  start = () =>
+    Response.json({
+      outcome: 'started',
+      runId: standInRunId,
+      expiresAt: '2026-11-20T00:06:00Z',
+      modelCalls: 16,
+      solves: 2,
+    }),
 }: {
   readonly solve: (body: unknown) => unknown | Promise<unknown>;
   readonly chat?: ChatTurn;
+  /** The answer to ending a run; `ended` unless a test says otherwise. */
+  readonly end?: () => Response;
+  /** The answer to starting a run; a started stand-in run unless a test says otherwise. */
+  readonly start?: () => Response;
 }) => {
   const seen: BrainSeen[] = [];
   const server = Bun.serve({
@@ -194,16 +207,8 @@ export const startFixture = ({
         run: request.headers.get('x-macro-solver-run'),
         body,
       });
-      if (/^\/brain\/captcha\/runs\/[^/]+\/end$/.test(pathname))
-        return Response.json({ outcome: 'ended' });
-      if (pathname === '/brain/captcha/runs')
-        return Response.json({
-          outcome: 'started',
-          runId: standInRunId,
-          expiresAt: '2026-11-20T00:06:00Z',
-          modelCalls: 16,
-          solves: 2,
-        });
+      if (/^\/brain\/captcha\/runs\/[^/]+\/end$/.test(pathname)) return end();
+      if (pathname === '/brain/captcha/runs') return start();
       if (pathname === '/brain/captcha/solve')
         return Response.json(await solve(body));
       if (

@@ -1,12 +1,18 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { Show } from 'solid-js';
+import { createRoot, createSignal, Show } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { connectorDescription, ImportAction } from './import-action';
 
 const access = vi.hoisted(() => ({ allowed: true }));
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => access.allowed,
+}));
+
+// A rollout flag the test can flip while the action stays mounted.
+const flag = createRoot(() => createSignal(false));
+vi.mock('@app/features/connector-import/primitives/import-flags', () => ({
+  useImportFlags: () => () => flag[0](),
 }));
 
 // Stands in for the lazily loaded import dialog host.
@@ -29,6 +35,7 @@ vi.mock('@app/features/connector-import/connector-import-dialog', () => ({}));
 afterEach(() => {
   cleanup();
   access.allowed = true;
+  flag[1](false);
 });
 
 it('opens the importer for just the chosen app', async () => {
@@ -61,7 +68,29 @@ it('withholds the CRM import from a member whose CRM access is off', () => {
     screen.queryByRole('button', { name: 'Import from HubSpot' })
   ).toBeNull();
   expect(screen.getByRole('button', { name: 'Import from Jira' })).toBeTruthy();
-  expect(connectorDescription('hubspot', 'HubSpot')).toBe(
+  expect(connectorDescription('hubspot', 'HubSpot', () => true)).toBe(
     'Agents can use HubSpot when you ask them to. Nothing is copied into Macro.'
   );
+});
+
+it('follows the ClickUp rollout flag while mounted', async () => {
+  const button = () =>
+    screen.queryByRole('button', { name: 'Import from ClickUp' });
+  render(() => <ImportAction appSlug="clickup" name="ClickUp" />);
+  expect(button()).toBeNull();
+
+  flag[1](true);
+  expect(button()).toBeTruthy();
+  fireEvent.click(button() as HTMLElement);
+  expect(
+    (await screen.findByRole('dialog', { name: 'Import tasks' })).textContent
+  ).toBe('ClickUp');
+
+  // Withdrawn while open: the importer closes and stays closed.
+  flag[1](false);
+  expect(button()).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  flag[1](true);
+  expect(button()).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });

@@ -31,12 +31,19 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
   since right before the token went in, or the challenge is gone. The widget's callback running is
   not evidence (the solver runs it). `injected` means the token is in the form and the challenge is
   still shown. What `solveCaptcha` returns is the best attempt in the MCP server's record file,
-  never the model's text.
+  never the model's text. Ending the run tells the harness that outcome's kind (and a `solved`
+  one's evidence, nothing else of it), which it keeps on the run; a failed end doesn't fail the call.
 - **Bounded.** One OpenCode run per call, at most 8 model steps and 2 solves, and 5 minutes,
   enforced by `timeout` inside the sandbox so OpenCode and its MCP server stop too. No
   subagents, shell, files or web. The harness enforces each agent's solve budgets.
 - **One driver.** The solver holds the browser lease for the run, so the agent's own browser steps
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
   beats both, and the MCP server checks it again before it touches the page.
+- **Never silent.** The run blocks for minutes, so once the harness has started it, `solveCaptcha`
+  tells whoever waits on the task under way a line, and one with how it went after (also when the
+  run throws). It goes through `tellRunningTask` in `later`, the one place this area depends on
+  another: the running agent's task (its boot id from the boot record, so a run a restart cut off is
+  nobody's), as milestones that skip the ten-minute rule but never repeat the last line posted. A
+  refused start says nothing: nobody waited. No task running (a shell): nobody is told.
 - **Spans:** `captcha.solve_captcha` and `captcha.solve`, with the kind, host, outcome, evidence
   and CapSolver task id. Never the token, site key, path or query.

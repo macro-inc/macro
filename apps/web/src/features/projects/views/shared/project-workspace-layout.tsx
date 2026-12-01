@@ -7,6 +7,7 @@ import { type ParentProps, Show } from 'solid-js';
 import type { ProjectWorkspaceProps } from '../../context/project-workspace';
 import { useProjectsContext } from '../../context/projects-context';
 import { canEditProject } from '../../core/project';
+import { ProjectReferencedBy } from './project-referenced-by';
 
 const PROJECT_PROPERTY_ORDER = [
   SYSTEM_PROPERTY_IDS.STATUS,
@@ -37,7 +38,12 @@ export function ProjectWorkspaceLayout(
   const projects = useProjectsContext();
   const definitions = projects.createPropertyDefinitionsSource();
   const startDateEnabled = () => projects.startDatesEnabled?.() ?? false;
-  const crmRecordProperties = () => projects.crmRecordProperties?.() ?? [];
+  // Made once for the layout: a source read inside a JSX prop would be made
+  // again, with its own query, on every read of that prop.
+  const references = projects.createReferencesSource?.(() => props.project.id);
+  const crmRecordProperties = () => projects.crmRecordRows?.defaults() ?? [];
+  const hiddenCrmRecordIds = () =>
+    projects.crmRecordRows?.hiddenDefinitionIds() ?? CRM_RECORD_ORDER;
   return (
     <SidePanel.Layout headerToggle={false} floating defaultOpen={false}>
       <SidePanel.Footer>
@@ -68,11 +74,13 @@ export function ProjectWorkspaceLayout(
                     : []),
                   ...crmRecordProperties(),
                 ]}
-                addPropertyHiddenDefinitionIds={() =>
-                  crmRecordProperties().map(
+                hidePropertyDefinitionIds={hiddenCrmRecordIds()}
+                addPropertyHiddenDefinitionIds={() => [
+                  ...crmRecordProperties().map(
                     (property) => property.propertyDefinitionId
-                  )
-                }
+                  ),
+                  ...hiddenCrmRecordIds(),
+                ]}
                 requiredPropertyDefinitionIds={PROJECT_PROPERTY_ORDER}
                 pinnedPropertyDefinitionOrder={[
                   ...(startDateEnabled()
@@ -88,6 +96,9 @@ export function ProjectWorkspaceLayout(
           </Show>
         )}
       />
+      <Show when={references}>
+        {(source) => <ProjectReferencedBy source={source()} />}
+      </Show>
       {props.children}
     </SidePanel.Layout>
   );

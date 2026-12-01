@@ -908,7 +908,10 @@ Development/local builds enable the flag by default. Use
 `VITE_ENABLE_UNIVERSAL_INPUT` for a local override; deployed builds follow PostHog.
 
 Command K’s Lexical input supports rich text and **@** mentions; there are no formatting
-or mention instruction cues and no Suggestions list beneath it.
+or mention instruction cues and no Suggestions list beneath it. Its text is
+Markdown, but every draft field except a body shows it as typed, without
+Markdown escapes (`in_progress`, not `in\_progress`), names and addresses in
+**Search for** and recipients included; inline code keeps its backslashes.
 Type directly; predictions refresh while typing, at most once every 200 ms with
 separate classification and field-extraction queues. Each queue keeps one request
 in flight and coalesces updates to the latest text; field extraction never blocks
@@ -979,9 +982,11 @@ Sender-only message scopes and speaker-only call scopes keep their operators
 in **Search for** and request search text: channel/call browsing cannot enforce
 those message-level filters. No unfiltered browse results appear while keywords
 are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
-**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails,
-results and submission pause until **Search for** is edited, so a provider
-failure cannot silently broaden the search.
+**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails
+or times out (or the client rejects its answer), **Search for** keeps the
+typed words, without filters from an earlier extraction, and its results and submission run on them, while the draft
+says automatic suggestions are unavailable; the person sees exactly what is
+searched and can add operators.
 
 Click a result or message snippet to open its actual location, or use **Up/Down**
 and then **Enter**. Keyboard selection scrolls into view while the editor keeps
@@ -1789,11 +1794,20 @@ edited on its page or through the SDK.
 
 Opens a dialog with a focused `Search...` textbox and bubble-style category radios
 (All / Command / Agents / Files / Tasks / Projects / Channels / People). Type a name, press Enter to open
-the top hit. Also exposes commands: `Create`, `Change theme`, `MCP setup`. Keys: Tab cycles
-category, Esc closes. The category strip and footer have transparent backgrounds.
+the top hit. The top hit is selected only when its names hold every typed word
+(`meeting notes` in a chat title); a row the cache matched letter by letter, and
+any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leave
+**Search for** selected, so Enter searches. `#launch` lists channels named like
+`launch`, from All or Channels. Also exposes commands: `Create`, `Change theme`,
+`MCP setup`. Keys: Tab cycles category, Esc closes; the menu opens on All again,
+except that a category shortcut opens it on its category. Enter and Shift+Enter
+never add a line break to the field, rows or not. The category strip and
+footer have transparent backgrounds.
 
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
-(word count does not matter) turns the menu into the shared Universal Input composer. The current
+(word count does not matter; search operators such as `type:task` or
+`assignee:me` don't count, as in phone Search, so an operator search stays a
+search) turns the menu into the shared Universal Input composer. The current
 text and insertion point transfer to its rich input in the same header row, with
 the same type size and padding. There is no additional title. The Macro logo hides
 when the rich input wraps or contains multiple lines, then returns on one line;
@@ -1980,7 +1994,9 @@ with those letters; then type the first name of a teammate you DM and check
 they lead the never-messaged accounts with the same first name.
 Other contacts show their email and open the contact page; Enter and
 click open in place, Shift+Enter in a new split. A server match that arrives after
-typing takes the default selection from the Search for… row. Global Search does not
+typing takes the default selection from the Search for… row when it holds every
+typed word, and hands it back when a weaker row takes its place first, unless the
+person picked a row themselves. Global Search does not
 list CRM contacts; Search for… from People still opens the Channels search. Verify
 a contact outside the cached rows, an email-only query, rapid query changes (rows
 from an earlier query must disappear unless they still match), scrolling or Down
@@ -2142,8 +2158,12 @@ An Agents conversation route counts as the same entity as its agent or chat bloc
 Following a mention or notification reuses the existing split or inline detail,
 activates its workspace, and navigates to any specified location without a toast.
 Explicit entity selections from lists or Cmd+K also reuse the existing view, but
-show the duplicate-content toast to explain the move. A list whose detail cannot
-claim that entity keeps its previous selection and history.
+show the duplicate-content toast to explain the move. On desktop, a click or
+Enter on a Notifications row whose item is open in another split leaves that
+split active with keyboard focus, though the press focused the list first; a
+preview following the arrow keys activates it and leaves focus in the list
+(`createPreviewSelectionGuard.focus.test.tsx`).
+A list whose detail cannot claim that entity keeps its previous selection and history.
 Opening an entity already in a split focuses that split when activation is
 requested; the sidebar's **Open in new split** also shows a **Content already open** toast.
 Selecting an entity owned by another view from a detail view leaves the current

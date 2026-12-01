@@ -16,7 +16,7 @@ pub(super) async fn enrich_agent_sessions(
         return Ok(Vec::new());
     }
     let user = MacroUserId::parse_from_str(user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_owned()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
     let ids: Vec<_> = hits.iter().map(|hit| hit.entity_id).collect();
     let sessions = ctx
