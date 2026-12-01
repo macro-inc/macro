@@ -2,6 +2,10 @@ import {
   type FlagOn,
   importSourceFor,
 } from '@app/features/connector-import/core/catalog';
+import type {
+  ImportCategoryConfig,
+  ImportProvider,
+} from '@app/features/connector-import/core/providers';
 import { useImportFlags } from '@app/features/connector-import/primitives/import-flags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
@@ -36,48 +40,69 @@ function availableImportSource(appSlug: string, flagOn: FlagOn) {
 export function ImportAction(props: { appSlug: string; name: string }) {
   const flagOn = useImportFlags();
   const source = () => availableImportSource(props.appSlug, flagOn);
+
+  return (
+    <Show when={source()}>
+      {(found) => (
+        <OfferedImportAction
+          appSlug={props.appSlug}
+          name={props.name}
+          config={found().config}
+          provider={found().provider}
+        />
+      )}
+    </Show>
+  );
+}
+
+/**
+ * The Import action and its dialog, while the import is offered. It owns the
+ * dialog's state, so an import withdrawn and offered again comes back closed.
+ */
+function OfferedImportAction(props: {
+  appSlug: string;
+  name: string;
+  config: ImportCategoryConfig;
+  provider: ImportProvider;
+}) {
   const [open, setOpen] = createSignal(false);
   // The dialog's code loads on first open.
   const [opened, setOpened] = createSignal(false);
   const [opener, setOpener] = createSignal<HTMLElement>();
 
   return (
-    <Show when={source()}>
-      {(found) => (
-        <>
-          <ConnectAction
-            label="Import"
-            variant="neutral"
-            ariaLabel={`Import from ${props.name}`}
-            onClick={() => {
-              const active = document.activeElement;
-              setOpener(active instanceof HTMLElement ? active : undefined);
-              // Mount only once the dialog's code has loaded, so a failed
-              // chunk load leaves Import available to retry.
-              fireAndForget(
-                Telemetry.span('connector_import.open', async (span) => {
-                  span.setAttr('connector.app_slug', props.appSlug);
-                  await loadDialog();
-                  setOpened(true);
-                  setOpen(true);
-                }),
-                'connections-settings'
-              );
-            }}
+    <>
+      <ConnectAction
+        label="Import"
+        variant="neutral"
+        ariaLabel={`Import from ${props.name}`}
+        onClick={() => {
+          const active = document.activeElement;
+          setOpener(active instanceof HTMLElement ? active : undefined);
+          // Mount only once the dialog's code has loaded, so a failed
+          // chunk load leaves Import available to retry.
+          fireAndForget(
+            Telemetry.span('connector_import.open', async (span) => {
+              span.setAttr('connector.app_slug', props.appSlug);
+              await loadDialog();
+              setOpened(true);
+              setOpen(true);
+            }),
+            'connections-settings'
+          );
+        }}
+      />
+      <Show when={opened()}>
+        <Suspense>
+          <ConnectorImportDialogHost
+            config={{ ...props.config, providers: [props.provider] }}
+            open={open()}
+            onOpenChange={setOpen}
+            opener={opener()}
           />
-          <Show when={opened()}>
-            <Suspense>
-              <ConnectorImportDialogHost
-                config={{ ...found().config, providers: [found().provider] }}
-                open={open()}
-                onOpenChange={setOpen}
-                opener={opener()}
-              />
-            </Suspense>
-          </Show>
-        </>
-      )}
-    </Show>
+        </Suspense>
+      </Show>
+    </>
   );
 }
 

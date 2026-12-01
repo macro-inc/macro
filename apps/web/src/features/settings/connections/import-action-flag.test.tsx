@@ -1,7 +1,14 @@
 /** @vitest-environment jsdom */
 import { IMPORT_CATEGORIES } from '@app/features/connector-import/core/catalog';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
+import { Show } from 'solid-js';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { ImportAction } from './import-action';
 
@@ -38,7 +45,14 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => true,
 }));
-vi.mock('@core/util/lazyNamed', () => ({ lazyNamed: () => () => null }));
+// Stands in for the lazily loaded import dialog host.
+vi.mock('@core/util/lazyNamed', () => ({
+  lazyNamed: () => (props: { open: boolean }) => (
+    <Show when={props.open}>
+      <div role="dialog" aria-label="Import" />
+    </Show>
+  ),
+}));
 vi.mock('@app/features/connector-import/connector-import-dialog', () => ({}));
 
 const FLAG = 'enable-example-import';
@@ -69,4 +83,26 @@ it('offers a flagged import once its flag arrives, and withdraws it when the fla
 
   posthog.deliver([]);
   await waitFor(() => expect(action()).toBeNull());
+});
+
+it('brings a withdrawn import back closed when its flag returns', async () => {
+  render(() => (
+    <PosthogProvider>
+      <ImportAction appSlug="hubspot" name="HubSpot" />
+    </PosthogProvider>
+  ));
+  posthog.deliver([FLAG]);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Import from HubSpot' })
+  );
+  expect(await screen.findByRole('dialog', { name: 'Import' })).toBeTruthy();
+
+  posthog.deliver([]);
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Import' })).toBeNull()
+  );
+  posthog.deliver([FLAG]);
+  await screen.findByRole('button', { name: 'Import from HubSpot' });
+  expect(screen.queryByRole('dialog', { name: 'Import' })).toBeNull();
+  posthog.deliver([]);
 });
