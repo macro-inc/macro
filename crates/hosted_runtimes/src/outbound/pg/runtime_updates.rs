@@ -62,8 +62,8 @@ impl RuntimeUpdates for PgComputerRepo {
         }
         let id = sqlx::query_scalar!(
             r#"
-            INSERT INTO agent_runtime_update (computer_id, version, digest, source_url, id)
-            SELECT $1, $2, $3, $4, $5
+            INSERT INTO agent_runtime_update (computer_id, version, digest, source_url, id, kind)
+            SELECT $1, $2, $3, $4, $5, $6
             WHERE NOT EXISTS (
                 SELECT 1 FROM computer_move WHERE computer_id = $1
                   AND stage IN ('seeding', 'cutting_over', 'verifying', 'rolling_back')
@@ -83,6 +83,7 @@ impl RuntimeUpdates for PgComputerRepo {
             bundle.digest,
             bundle.url,
             Uuid::now_v7(),
+            bundle.kind.as_ref(),
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -129,7 +130,8 @@ impl RuntimeUpdates for PgComputerRepo {
             SET lease_holder = $1, lease_until = now() + $2::bigint * interval '1 second'
             FROM candidate WHERE item.id = candidate.id
             RETURNING item.id, item.computer_id, item.version, item.digest,
-                      item.source_url AS "source_url!", item.deadline_at, candidate.attempted AS "attempted!"
+                      item.source_url AS "source_url!", item.kind, item.deadline_at,
+                      candidate.attempted AS "attempted!"
             "#,
             holder,
             lease.num_seconds(),
@@ -137,17 +139,23 @@ impl RuntimeUpdates for PgComputerRepo {
         )
         .fetch_optional(&self.pool)
         .await?;
-        Ok(row.map(|row| RuntimeUpdate {
-            id: row.id,
-            computer: ComputerId::new_from_uuid(row.computer_id),
-            bundle: RuntimeBundle {
-                version: row.version,
-                digest: row.digest,
-                url: row.source_url,
-            },
-            deadline: row.deadline_at,
-            attempted: row.attempted,
-        }))
+        row.map(|row| {
+            Ok(RuntimeUpdate {
+                id: row.id,
+                computer: ComputerId::new_from_uuid(row.computer_id),
+                bundle: RuntimeBundle {
+                    version: row.version,
+                    digest: row.digest,
+                    url: row.source_url,
+                    kind: row.kind.parse().map_err(|_| {
+                        PgComputerError::Corrupt("invalid runtime update kind".to_owned())
+                    })?,
+                },
+                deadline: row.deadline_at,
+                attempted: row.attempted,
+            })
+        })
+        .transpose()
     }
 
     async fn defer_runtime_update_settlement(

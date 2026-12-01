@@ -7,7 +7,7 @@ use clap::Parser;
 use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::lifecycle::BillingPolicy;
 use hosted_runtimes::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateOutcome, RuntimeUpdates,
+    RuntimeBundle, RuntimeUpdateKind, RuntimeUpdateOutcome, RuntimeUpdates,
 };
 use hosted_runtimes::outbound::pg::PgComputerRepo;
 use rootcause::Report;
@@ -25,6 +25,9 @@ struct Args {
     computer: ComputerId,
     #[arg(long)]
     request: PathBuf,
+    /// `migrate` first moves a fat teammate repository to the thin template.
+    #[arg(long, default_value = "update")]
+    kind: RuntimeUpdateKind,
     #[arg(long)]
     database_url_file: PathBuf,
 }
@@ -33,7 +36,8 @@ struct Args {
 async fn main() -> Result<(), Report> {
     let args = Args::parse();
     let Environment::Dev = args.environment;
-    let bundle: RuntimeBundle = serde_json::from_slice(&std::fs::read(args.request)?)?;
+    let bundle = serde_json::from_slice::<RuntimeBundle>(&std::fs::read(args.request)?)?
+        .with_kind(args.kind);
     if !bundle.valid() {
         return Err(rootcause::report!("invalid runtime bundle request"));
     }
