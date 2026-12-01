@@ -22,7 +22,10 @@ spec is "Packaged skills for agent teammates" (bead mac-goz5.22).
 | `context.ts`  | The area's context: the package's skills and a run with the real kit. |
 
 The package's skills live in `packages/teammate/skills/<name>/`, listed in
-`skills/index.ts`.
+`skills/index.ts`. Guides (Agent Skills, `plugin/skills/<name>/SKILL.md`,
+which the brain loads and applies itself, such as the vendored humanizer)
+are listed in `skills/guides.ts` with their origin and license: findSkills
+and describeSkill know them as `macro/<name>`, and runSkill refuses them.
 
 - **A skill never holds a value or a selector.** Steps are high level; a
   vault value goes from the vault to the clipboard to the field, inside the

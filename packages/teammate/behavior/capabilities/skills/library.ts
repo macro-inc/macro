@@ -84,6 +84,23 @@ const words = (text: string): ReadonlySet<string> =>
       .filter((word) => word.length >= 3 && !stopwords.has(word))
   );
 
+/**
+ * A guide in the library: an Agent Skill the brain loads itself, listed so
+ * findSkills and describeSkill know it. It is never run.
+ */
+export type GuideListed = {
+  readonly name: string;
+  readonly useWhen: string;
+  readonly never: string;
+  readonly origin: 'vendored' | 'macro';
+  readonly license: string;
+  /** Its SKILL.md. */
+  readonly file: string;
+};
+
+/** A guide's full name: package guides are `macro/<name>`, whoever wrote them. */
+export const guideName = (guide: GuideListed): string => `macro/${guide.name}`;
+
 /** The most skills a search returns. */
 export const mostFound = 3;
 
@@ -101,9 +118,18 @@ export type Found = {
  */
 export const findByText = (
   skills: readonly Listed[],
-  task: string
+  task: string,
+  guides: readonly GuideListed[] = []
 ): readonly Found[] => {
   const wanted = words(task);
+  const scored = (name: string, useWhen: string, offered: string) => ({
+    name,
+    useWhen,
+    score: [...wanted].filter((word) => words(offered).has(word)).length,
+  });
+  const guided = guides.map((guide) =>
+    scored(guideName(guide), guide.useWhen, `${guide.name} ${guide.useWhen}`)
+  );
   return skills
     .filter((listed) => listed.off === undefined)
     .map((listed) => {
@@ -115,6 +141,7 @@ export const findByText = (
         score,
       };
     })
+    .concat(guided)
     .filter((found) => found.score > 0)
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
     .slice(0, mostFound);
@@ -154,18 +181,37 @@ export const contract = (listed: Listed): string => {
   ].join('\n\n');
 };
 
+/** A guide's description: what it is for and never for, and where its instructions are. */
+export const guideContract = (guide: GuideListed): string =>
+  [
+    `## ${guideName(guide)} (guide, ${guide.origin === 'vendored' ? `vendored, ${guide.license}` : guide.license})`,
+    guide.useWhen,
+    guide.never,
+    `It isn't run with runSkill: your brain loads it and applies it when it fits. Its instructions: ${guide.file}.`,
+  ].join('\n\n');
+
 /** The skills as catalog entries, so `describe` knows them by full name. */
 export const catalogEntries = (
-  skills: readonly Listed[]
-): readonly CatalogSkill[] =>
-  skills.map((listed) =>
+  skills: readonly Listed[],
+  guides: readonly GuideListed[] = []
+): readonly CatalogSkill[] => [
+  ...skills.map((listed) =>
     catalogSkill({
       name: fullOf(listed),
       version: listed.skill.version,
       summary: listed.skill.useWhen,
       docs: contract(listed),
     })
-  );
+  ),
+  ...guides.map((guide) =>
+    catalogSkill({
+      name: guideName(guide),
+      version: 1,
+      summary: guide.useWhen,
+      docs: guideContract(guide),
+    })
+  ),
+];
 
 /** What a run returns to the agent. */
 export type SkillRun = {

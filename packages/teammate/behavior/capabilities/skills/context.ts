@@ -7,6 +7,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../../../package.json' with { type: 'json' };
+import { guideFile, guides } from '../../../skills/guides.ts';
 import { packageSkills } from '../../../skills/index.ts';
 import type { Base } from '../../context/index.ts';
 import type { BrowserContext } from '../browser/context.ts';
@@ -253,8 +254,13 @@ export const skillsContext = (
     configDirectory,
     switchesFile
   );
+  const listedGuides = guides.map((guide) => ({
+    ...guide,
+    file: guideFile(base.join, guide),
+  }));
   const skills: Skills = {
     all: () => listed,
+    guides: () => listedGuides,
     // Read on every use, so the owner's switch takes effect without a restart.
     list: async () =>
       switched(

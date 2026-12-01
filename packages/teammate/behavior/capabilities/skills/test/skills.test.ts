@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import type { Stepped } from '../../browser/browse.ts';
-import { describeSkill, findSkills, type Skills } from '../index.ts';
+import { describeSkill, findSkills, runSkill, type Skills } from '../index.ts';
 import {
   catalogEntries,
   contract,
@@ -272,8 +272,18 @@ describe('the library', () => {
 });
 
 describe('the functions', () => {
+  const humanizer = {
+    name: 'humanizer',
+    useWhen:
+      'Use when you have drafted prose a person will read and want it to read like you wrote it.',
+    never: 'Never for code or data.',
+    origin: 'vendored' as const,
+    license: 'MIT',
+    file: '/pkg/plugin/skills/humanizer/SKILL.md',
+  };
   const withSwitches = (config: SkillsConfig): Skills => ({
     all: () => listed,
+    guides: () => [humanizer],
     list: async () => switched(listed, config),
     suggest: async () => [],
     run: async () => {
@@ -295,6 +305,27 @@ describe('the functions', () => {
     await expect(describeSkill({ skills }, { name: 'nope' })).rejects.toThrow(
       'no skill "nope". Skills: macro/open-site, macro/sneaky'
     );
+  });
+
+  test('a guide is found and described, never run', async () => {
+    expect(
+      (
+        await findSkills(
+          { skills },
+          { task: 'make this prose read like I wrote it' }
+        )
+      )[0]?.name
+    ).toBe('macro/humanizer');
+    const text = await describeSkill({ skills }, { name: 'humanizer' });
+    expect(text).toContain('## macro/humanizer (guide, vendored, MIT)');
+    expect(text).toContain('Never for code or data.');
+    expect(text).toContain('/pkg/plugin/skills/humanizer/SKILL.md');
+    expect(() =>
+      runSkill({ skills }, { name: 'macro/humanizer', input: {} })
+    ).toThrow('macro/humanizer is a guide, not run');
+    expect(catalogEntries([], [humanizer]).map((entry) => entry.name)).toEqual([
+      'macro/humanizer',
+    ]);
   });
 
   test("a skill the owner turned off isn't found, says so, and is blocked without running", async () => {

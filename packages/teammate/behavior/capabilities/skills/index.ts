@@ -11,6 +11,9 @@ import {
   contract,
   type Found,
   findByText,
+  type GuideListed,
+  guideContract,
+  guideName,
   type Listed,
   resolve,
   type SkillRun,
@@ -22,6 +25,8 @@ import { suggestion } from './routing.ts';
 export type Skills = {
   /** Every skill the agent has, the package's and its own, whether on or off: for the catalog. */
   readonly all: () => readonly Listed[];
+  /** The package's guides: Agent Skills the brain applies itself, never run. */
+  readonly guides: () => readonly GuideListed[];
   /** Every skill the agent has, with the ones turned off now marked. */
   readonly list: () => Promise<readonly Listed[]>;
   /**
@@ -51,7 +56,7 @@ export const findSkills = async (
   { task }: { readonly task: string }
 ): Promise<readonly Found[]> => {
   if (task.trim() === '') throw new Error('task: empty');
-  return findByText(await skills.list(), task);
+  return findByText(await skills.list(), task, skills.guides());
 };
 
 /**
@@ -65,8 +70,10 @@ export const describeSkill = async (
 ): Promise<string> => {
   const all = await skills.list();
   const listed = resolve(all, name);
-  if (listed === undefined) throw new Error(unknownSkill(name, all));
-  return contract(listed);
+  if (listed !== undefined) return contract(listed);
+  const guide = guideOf(skills.guides(), name);
+  if (guide !== undefined) return guideContract(guide);
+  throw new Error(unknownSkill(name, all));
 };
 
 /**
@@ -81,8 +88,20 @@ export const runSkill = (
   request: { readonly name: string; readonly input: unknown }
 ): Promise<SkillRun> => {
   if (request.name.trim() === '') throw new Error('name: empty');
+  const guide = guideOf(skills.guides(), request.name);
+  if (guide !== undefined)
+    throw new Error(
+      `${guideName(guide)} is a guide, not run: your brain applies it when it fits. ${guide.never}`
+    );
   return skills.run(request);
 };
+
+/** The guide `name` means: `humanizer` or `macro/humanizer`. */
+const guideOf = (
+  guides: readonly GuideListed[],
+  name: string
+): GuideListed | undefined =>
+  guides.find((guide) => guide.name === name || guideName(guide) === name);
 
 export const skillsModule = module({
   name: 'skills',
