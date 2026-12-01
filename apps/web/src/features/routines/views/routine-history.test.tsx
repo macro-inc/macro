@@ -505,7 +505,7 @@ describe('runs list', () => {
     // A touch's click comes a moment after its release.
     fireEvent.pointerUp(more, { pointerId: 1 });
     expect(rowNames()).toEqual(before);
-    fireEvent.click(more);
+    fireEvent.click(more, { detail: 1 });
     expect(more.getAttribute('aria-expanded')).toBe('true');
     expect(rowNames()).toHaveLength(before.length + 4);
     expect(rowButton('3 more skipped')).toBe(more);
@@ -546,12 +546,82 @@ describe('runs list', () => {
     fireEvent.pointerDown(document.body, { pointerId: 2 });
     fireEvent.pointerCancel(window, { pointerId: 2 });
     fireEvent.pointerUp(window, { pointerId: 2 });
-    fireEvent.click(document.body);
+    fireEvent.click(document.body, { detail: 1 });
     expect(rowNames()).toEqual(before);
     fireEvent.pointerUp(more, { pointerId: 1 });
-    fireEvent.click(more);
+    fireEvent.click(more, { detail: 1 });
     expect(more.getAttribute('aria-expanded')).toBe('true');
     expect(rowButton('3 more skipped')).toBe(more);
+  });
+
+  it('keeps a press held while another pointer presses a row and lets go', () => {
+    const source = sources();
+    const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const more = rowButton('3 more skipped');
+    const triage = rowButton('Invoice is overdue');
+    const before = rowNames();
+    fireEvent.pointerDown(more, { pointerId: 1 });
+    setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
+    // A pen taps another row while the finger stays down.
+    fireEvent.pointerDown(triage, { pointerId: 2 });
+    fireEvent.pointerUp(triage, { pointerId: 2 });
+    fireEvent.click(triage, { detail: 1 });
+    expect(rowNames()).toEqual(before);
+    // Another touch goes down in the list and is cancelled.
+    fireEvent.pointerDown(triage, { pointerId: 3 });
+    fireEvent.pointerCancel(triage, { pointerId: 3 });
+    expect(rowNames()).toEqual(before);
+    fireEvent.pointerUp(more, { pointerId: 1 });
+    fireEvent.click(more, { detail: 1 });
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(rowButton('3 more skipped')).toBe(more);
+  });
+
+  it('lets a released press go only for a click of its own', () => {
+    const source = sources();
+    const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const more = rowButton('3 more skipped');
+    const newerRuns = () =>
+      rowNames().filter((name) => name === 'Invoice is overdue').length - 1;
+    fireEvent.pointerDown(more, { pointerId: 1 });
+    setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
+    fireEvent.pointerUp(more, { pointerId: 1 });
+    // A mouse clicks another row, and Space presses the fold's row, before
+    // the touch's click arrives.
+    fireEvent.click(rowButton('Invoice is overdue'), { detail: 1 });
+    fireEvent.click(more, { detail: 0 });
+    expect(newerRuns()).toBe(0);
+    fireEvent.click(more, { detail: 1 });
+    expect(newerRuns()).toBe(1);
+    expect(rowButton('3 more skipped')).toBe(more);
+  });
+
+  it('lets the rows move after a context menu takes the release', () => {
+    vi.useFakeTimers();
+    try {
+      const source = sources();
+      const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+      render(() => (
+        <RoutineHistory {...source} records={records()} isPending={false} />
+      ));
+      const more = rowButton('3 more skipped');
+      const before = rowNames();
+      fireEvent.pointerDown(more, { pointerId: 1 });
+      setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
+      fireEvent.contextMenu(more);
+      vi.advanceTimersByTime(999);
+      expect(rowNames()).toEqual(before);
+      vi.advanceTimersByTime(1);
+      expect(rowNames()).toHaveLength(before.length + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps focus on a filter as the runs refetch', () => {
