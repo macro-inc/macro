@@ -1511,6 +1511,14 @@ where
         )
         .await?;
         let review = company_review(targets, &facts, people.as_ref());
+        // Named no people where people share an address: refused for that,
+        // whichever review it confirmed. One that chose whom a group keeps
+        // differs from this one, and reviewing again would not say why.
+        if let (true, Some(block @ MergeBlock::SameAddressPeople { .. })) =
+            (command.people.is_empty(), review.preview.blocked.as_ref())
+        {
+            return Err(MergeError::Conflict(block.clone()));
+        }
         if review.preview.revision != command.revision {
             return Err(MergeError::PreviewStale);
         }

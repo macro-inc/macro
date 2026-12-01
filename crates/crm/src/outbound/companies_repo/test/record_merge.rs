@@ -2819,6 +2819,20 @@ async fn whom_each_group_keeps_is_chosen_in_the_review(pool: PgPool) {
         Err(MergeError::PreviewStale)
     ));
 
+    // Confirming that review without its people says they share an address,
+    // not that the review changed.
+    let unnamed = MergeCommand {
+        targets: merge.clone(),
+        revision: chosen.revision.clone(),
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &unnamed).await,
+        Err(MergeError::Conflict(MergeBlock::SameAddressPeople { .. }))
+    ));
+
     let command = MergeCommand {
         revision: chosen.revision.clone(),
         request_key: Uuid::now_v7(),
@@ -3020,6 +3034,19 @@ async fn more_groups_than_one_merge_takes_are_counted_not_reviewed(pool: PgPool)
     assert!(matches!(
         preview.blocked,
         Some(MergeBlock::SameAddressPeople { .. })
+    ));
+
+    // The commit is refused before taking the groups' domain locks.
+    let command = MergeCommand {
+        targets: merge,
+        revision: preview.revision.clone(),
+        request_key: Uuid::now_v7(),
+        sharing_rules: SharingRulesChoice::Keep,
+        people: Vec::new(),
+    };
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &command).await,
+        Err(MergeError::Conflict(MergeBlock::SameAddressPeople { .. }))
     ));
 }
 

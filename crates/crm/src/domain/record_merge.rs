@@ -395,8 +395,10 @@ pub struct PeopleMergeGroup {
     pub addresses: Vec<String>,
     /// Everyone in the group, in id order.
     pub people: Vec<GroupedPerson>,
-    /// The person kept: as chosen with `keepPeople`, else the one under the
-    /// company that stays.
+    /// The person kept: as chosen with `keepPeople`; else someone not
+    /// archived, under the company that stays when the group has someone
+    /// there, else under the merged company named first, the lowest id among
+    /// equals.
     pub keep: Uuid,
     /// The people merge for `keep`; absent while the group is blocked.
     pub review: Option<PeopleMergeReview>,

@@ -12,8 +12,8 @@ use super::CompaniesRepositoryImpl;
 use crate::domain::{
     model::CrmError,
     record_merge::{
-        MergeError, MergeTargets,
-        plan::{self, FiledPerson},
+        MAX_PEOPLE_MERGES, MergeError, MergeTargets,
+        plan::{self, FiledPerson, SameAddressGroup},
     },
 };
 use crate::outbound::record_merge::MergeChange;
@@ -107,7 +107,7 @@ impl CompaniesRepositoryImpl {
         for domain in state.kept_out() {
             Self::guard_team_domain_exclusion(&mut *conn, team, &domain).await?;
         }
-        let groups = plan::same_address_groups(&state.people);
+        let groups = mergeable_groups(&state.people);
         let mut domains: Vec<String> = state
             .sources
             .iter()
@@ -160,7 +160,7 @@ impl CompaniesRepositoryImpl {
         // people merge wait for that domain while holding these rows, so the
         // merge is refused instead: its review changed anyway.
         let state = Self::company_merge_state(conn, team, targets).await?;
-        let unlocked = plan::same_address_groups(&state.people)
+        let unlocked = mergeable_groups(&state.people)
             .iter()
             .flat_map(|group| group.domains().map(str::to_owned).collect::<Vec<_>>())
             .any(|domain| domains.binary_search(&domain).is_err());
@@ -517,4 +517,14 @@ impl CompaniesRepositoryImpl {
             .map(|row| MergeChange::new("crm", "crm_companies", json!({ "id": row.id }), row.row))
             .collect())
     }
+}
+
+/// The groups of people sharing an address whose domains a commit locks: none
+/// past the cap, where the merge is refused without merging any of them.
+fn mergeable_groups(people: &[FiledPerson]) -> Vec<SameAddressGroup> {
+    let groups = plan::same_address_groups(people);
+    if groups.len() > MAX_PEOPLE_MERGES {
+        return Vec::new();
+    }
+    groups
 }

@@ -14928,9 +14928,13 @@ export type MergeBlock = {
 export type MergeCommitRequest = {
     /**
      * For a company merge whose review lists `peopleMerges`: one entry per
-     * group, merging its people in the same commit. This is how the
+     * group, its `keep` as `survivorId` and its other people as
+     * `sourceIds`, merging them in the same commit. This is how the
      * review's `same_address_people` block is resolved; without it the
-     * merge is refused with `merge_conflict`.
+     * merge is refused with `merge_conflict`. It resolves only a review
+     * with no `tooManyGroups` and no group `blocked`: until an archived
+     * person is restored, or the merge takes fewer companies, the merge
+     * stays refused.
      */
     people?: Array<PeopleMergeRequest>;
     /**
@@ -15112,8 +15116,10 @@ export type MergePreview = {
 export type MergePreviewRequest = {
     /**
      * For a company merge whose review lists `peopleMerges`: whom each
-     * group keeps, one contact from each group. A group left out keeps the
-     * person under the company that stays.
+     * group keeps, one contact from each group (of several, the lowest id).
+     * A group left out keeps its default `keep`: someone not archived,
+     * under the company that stays when the group has someone there, else
+     * under the merged company named first.
      */
     keepPeople?: Array<string>;
     /**
@@ -18009,8 +18015,10 @@ export type PeopleMergeGroup = {
     addresses: Array<string>;
     blocked?: null | PeopleGroupBlock;
     /**
-     * The person kept: as chosen with `keepPeople`, else the one under the
-     * company that stays.
+     * The person kept: as chosen with `keepPeople`; else someone not
+     * archived, under the company that stays when the group has someone
+     * there, else under the merged company named first, the lowest id among
+     * equals.
      */
     keep: string;
     /**

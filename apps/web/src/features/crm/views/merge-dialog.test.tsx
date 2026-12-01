@@ -219,6 +219,10 @@ vi.mock('@ui', async () => {
     Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
       <button type="button" {...props} />
     ),
+    Card: Object.assign(
+      (props: ParentProps) => <div data-card>{props.children}</div>,
+      { Body: (props: ParentProps) => <div>{props.children}</div> }
+    ),
     Checkbox,
     Dialog: (
       props: ParentProps<{
@@ -685,6 +689,45 @@ it('reviews again in place when someone else is kept, and merges that review', a
     }),
     expect.any(Function)
   );
+});
+
+it('asks to keep one person per group when a group grows between reviews', async () => {
+  const pair = sharedPeopleReview('pat-kept').peopleMerges?.groups[0]?.people;
+  const people = [
+    ...(pair ?? []),
+    {
+      contactId: 'pat-new',
+      name: 'Pat New',
+      companyId: 'old',
+      addresses: ['pat@shared.example.com'],
+      archived: false,
+    },
+  ];
+  const reviewMerge = vi
+    .fn<MergeCommands['review']>()
+    .mockResolvedValueOnce({ ok: true, value: sharedPeopleReview('pat-kept') })
+    .mockResolvedValueOnce({
+      ok: true,
+      value: sharedPeopleReview('pat-old', { people }),
+    })
+    .mockResolvedValue({
+      ok: true,
+      value: sharedPeopleReview('pat-old', { people, keep: 'pat-new' }),
+    });
+  fixture.commands = { review: reviewMerge, commit: vi.fn() };
+  open();
+  await reviewKeeping('Kept Co');
+
+  fireEvent.click(screen.getByRole('radio', { name: /Pat Old in Old Co/ }));
+  // Someone else was filed with the address meanwhile: the group grows.
+  fireEvent.click(
+    await screen.findByRole('radio', { name: /Pat New in Old Co/ })
+  );
+  expect(reviewMerge).toHaveBeenLastCalledWith({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    keepPeople: ['pat-new'],
+  });
 });
 
 it('keeps the block for people who can’t be merged yet, and says why', async () => {

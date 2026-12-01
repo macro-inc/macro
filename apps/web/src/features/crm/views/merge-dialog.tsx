@@ -14,6 +14,7 @@ import WarningIcon from '@icon/system/regular/warning.svg';
 import {
   Badge,
   Button,
+  Card,
   Checkbox,
   Dialog,
   Input,
@@ -35,6 +36,8 @@ import {
 import { match } from 'ts-pattern';
 import { useCrmContext } from '../context/crm-context';
 import {
+  chooseKept,
+  keptChoices,
   MAX_MERGE_SOURCES,
   type MergeBlock,
   type MergeCandidate,
@@ -355,6 +358,9 @@ export function MergeDialog(props: MergeDialogProps) {
       return;
     }
     setAttempted(undefined);
+    setKeepPeople(
+      keptChoices(keepPeople(), answer.value.peopleMerges?.groups ?? [])
+    );
     if (answer.value.sharingRules && !answer.value.sharingRules.keepFits)
       setSharing('stop');
     // A group whose teammates' sharing can't be kept stops it.
@@ -388,7 +394,7 @@ export function MergeDialog(props: MergeDialogProps) {
     peopleSharing()[peopleGroupKey(group)] ?? 'keep';
   const chooseKeep = (group: MergePeopleGroup, contactId: string) => {
     if (contactId === keepFor(group)) return;
-    setKeepPeople({ ...keepPeople(), [peopleGroupKey(group)]: contactId });
+    setKeepPeople(chooseKept(keepPeople(), group, contactId));
     fireAndForget(load(true), 'crm');
   };
 
@@ -1368,65 +1374,64 @@ function PeopleGroup(props: {
     props.group.people.find((candidate) => candidate.contactId === id);
   const addresses = () => joinNames(props.group.addresses);
   return (
-    <div
-      class="space-y-3 rounded-lg border border-edge-divider p-3"
-      data-merge-people-group
-    >
-      <p class="text-sm font-medium break-all text-ink">{addresses()}</p>
-      <RadioGroup
-        size="md"
-        aria-label={t('crm.mergePeopleGroupKeepLabel', {
-          address: addresses(),
-        })}
-        class="grid gap-1.5"
-        value={props.keep}
-        disabled={props.locked}
-        onChange={props.onKeep}
-      >
-        <For each={ids()}>
-          {(id) => (
-            <RadioGroup.Item value={id}>
-              <RadioGroup.ItemControl />
-              <RadioGroup.ItemLabel class="min-w-0 break-words">
-                {t('crm.mergePeopleGroupPerson', {
-                  name: person(id)?.name || person(id)?.addresses[0] || '',
-                  company: props.companyName(person(id)?.companyId ?? ''),
-                })}
-                <Show when={person(id)?.archived}>
-                  {' '}
-                  <Badge variant="secondary" size="sm">
-                    {t('crm.mergeArchived')}
-                  </Badge>
-                </Show>
-              </RadioGroup.ItemLabel>
-            </RadioGroup.Item>
+    <Card variant="filled" depth={3} data-merge-people-group>
+      <Card.Body class="space-y-3">
+        <p class="text-sm font-medium break-all text-ink">{addresses()}</p>
+        <RadioGroup
+          size="md"
+          aria-label={t('crm.mergePeopleGroupKeepLabel', {
+            address: addresses(),
+          })}
+          class="grid gap-1.5"
+          value={props.keep}
+          disabled={props.locked}
+          onChange={props.onKeep}
+        >
+          <For each={ids()}>
+            {(id) => (
+              <RadioGroup.Item value={id}>
+                <RadioGroup.ItemControl />
+                <RadioGroup.ItemLabel class="min-w-0 break-words">
+                  {t('crm.mergePeopleGroupPerson', {
+                    name: person(id)?.name || person(id)?.addresses[0] || '',
+                    company: props.companyName(person(id)?.companyId ?? ''),
+                  })}
+                  <Show when={person(id)?.archived}>
+                    {' '}
+                    <Badge variant="secondary" size="sm">
+                      {t('crm.mergeArchived')}
+                    </Badge>
+                  </Show>
+                </RadioGroup.ItemLabel>
+              </RadioGroup.Item>
+            )}
+          </For>
+        </RadioGroup>
+        <Show when={props.group.review}>
+          {(review) => (
+            <div class="space-y-3" classList={{ 'opacity-60': props.busy }}>
+              <ReviewSections
+                copy={COPY.contact}
+                review={review()}
+                survivor={review().survivor.name}
+                valueLabel={props.valueLabel}
+              />
+              <Show when={review().sharingRules}>
+                {(rules) => (
+                  <SharingChoice
+                    copy={COPY.contact}
+                    rules={rules()}
+                    value={props.sharing}
+                    locked={props.locked}
+                    onChange={props.onSharing}
+                  />
+                )}
+              </Show>
+            </div>
           )}
-        </For>
-      </RadioGroup>
-      <Show when={props.group.review}>
-        {(review) => (
-          <div class="space-y-3" classList={{ 'opacity-60': props.busy }}>
-            <ReviewSections
-              copy={COPY.contact}
-              review={review()}
-              survivor={review().survivor.name}
-              valueLabel={props.valueLabel}
-            />
-            <Show when={review().sharingRules}>
-              {(rules) => (
-                <SharingChoice
-                  copy={COPY.contact}
-                  rules={rules()}
-                  value={props.sharing}
-                  locked={props.locked}
-                  onChange={props.onSharing}
-                />
-              )}
-            </Show>
-          </div>
-        )}
-      </Show>
-    </div>
+        </Show>
+      </Card.Body>
+    </Card>
   );
 }
 

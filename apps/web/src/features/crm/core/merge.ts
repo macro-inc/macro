@@ -153,6 +153,43 @@ export function peopleGroupKey(group: MergePeopleGroup): string {
 }
 
 /**
+ * Whom each group keeps, by group key: for every group holding a chosen
+ * person, the one the review kept. Choices for groups the records no longer
+ * form drop out, so a later review never names two people of one group.
+ */
+export function keptChoices(
+  chosen: Record<string, string>,
+  groups: MergePeopleGroup[]
+): Record<string, string> {
+  const ids = Object.values(chosen);
+  return Object.fromEntries(
+    groups
+      .filter((group) =>
+        group.people.some((person) => ids.includes(person.contactId))
+      )
+      .map((group) => [peopleGroupKey(group), group.keep])
+  );
+}
+
+/**
+ * A new choice of whom a group keeps, replacing any earlier choice of
+ * someone in it, whatever group that choice was made under.
+ */
+export function chooseKept(
+  chosen: Record<string, string>,
+  group: MergePeopleGroup,
+  contactId: string
+): Record<string, string> {
+  const members = group.people.map((person) => person.contactId);
+  return {
+    ...Object.fromEntries(
+      Object.entries(chosen).filter(([, id]) => !members.includes(id))
+    ),
+    [peopleGroupKey(group)]: contactId,
+  };
+}
+
+/**
  * The people merges that resolve a review's block, when every group can
  * merge; otherwise none, and the block stands.
  */

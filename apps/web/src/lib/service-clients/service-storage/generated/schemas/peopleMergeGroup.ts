@@ -18,8 +18,10 @@ export interface PeopleMergeGroup {
   /** The addresses held by people under more than one of the companies. */
   addresses: string[];
   blocked?: PeopleMergeGroupBlocked;
-  /** The person kept: as chosen with `keepPeople`, else the one under the
-company that stays. */
+  /** The person kept: as chosen with `keepPeople`; else someone not
+archived, under the company that stays when the group has someone
+there, else under the merged company named first, the lowest id among
+equals. */
   keep: string;
   /** Everyone in the group, in id order. */
   people: GroupedPerson[];

@@ -10988,7 +10988,7 @@ export const commitCrmMergeBody = zod
       .max(commitCrmMergeBodyPeopleMax)
       .optional()
       .describe(
-        "For a company merge whose review lists `peopleMerges`: one entry per\ngroup, merging its people in the same commit. This is how the\nreview's `same_address_people` block is resolved; without it the\nmerge is refused with `merge_conflict`."
+        "For a company merge whose review lists `peopleMerges`: one entry per\ngroup, its `keep` as `survivorId` and its other people as\n`sourceIds`, merging them in the same commit. This is how the\nreview's `same_address_people` block is resolved; without it the\nmerge is refused with `merge_conflict`. It resolves only a review\nwith no `tooManyGroups` and no group `blocked`: until an archived\nperson is restored, or the merge takes fewer companies, the merge\nstays refused."
       ),
     recordType: zod
       .enum(['company', 'contact'])
@@ -11066,7 +11066,7 @@ export const previewCrmMergeBody = zod
       .array(zod.uuid())
       .optional()
       .describe(
-        'For a company merge whose review lists `peopleMerges`: whom each\ngroup keeps, one contact from each group. A group left out keeps the\nperson under the company that stays.'
+        'For a company merge whose review lists `peopleMerges`: whom each\ngroup keeps, one contact from each group (of several, the lowest id).\nA group left out keeps its default `keep`: someone not archived,\nunder the company that stays when the group has someone there, else\nunder the merged company named first.'
       ),
     recordType: zod
       .enum(['company', 'contact'])
@@ -11311,7 +11311,7 @@ export const previewCrmMergeResponse = zod
                     keep: zod
                       .uuid()
                       .describe(
-                        'The person kept: as chosen with `keepPeople`, else the one under the\ncompany that stays.'
+                        'The person kept: as chosen with `keepPeople`; else someone not\narchived, under the company that stays when the group has someone\nthere, else under the merged company named first, the lowest id among\nequals.'
                       ),
                     people: zod
                       .array(

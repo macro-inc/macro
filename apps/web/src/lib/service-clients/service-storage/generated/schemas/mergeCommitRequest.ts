@@ -15,9 +15,13 @@ import type { SharingRulesChoice } from './sharingRulesChoice';
 export interface MergeCommitRequest {
   /**
    * For a company merge whose review lists `peopleMerges`: one entry per
-group, merging its people in the same commit. This is how the
+group, its `keep` as `survivorId` and its other people as
+`sourceIds`, merging them in the same commit. This is how the
 review's `same_address_people` block is resolved; without it the
-merge is refused with `merge_conflict`.
+merge is refused with `merge_conflict`. It resolves only a review
+with no `tooManyGroups` and no group `blocked`: until an archived
+person is restored, or the merge takes fewer companies, the merge
+stays refused.
    * @maxItems 50
    */
   people?: PeopleMergeRequest[];
