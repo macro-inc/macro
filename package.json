@@ -95,6 +95,7 @@
 			"tooling/sync-sim",
 			"packages/sdk",
 			"packages/muppet",
+			"packages/teammate",
 			"packages/starter-agent"
 		],
 		"catalog": {

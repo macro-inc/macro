@@ -96,6 +96,7 @@ vi.mock('../../client', async () => {
           prune: async () => {},
           flush: async () => {},
           clear: async () => {},
+          dispose: () => {},
         },
       },
     ],

@@ -575,6 +575,17 @@ export const enableSoupGroupBy = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Typed search in the Search view: operators in its field with their
+ * suggestions and tips, and the phone's operator pills. Off, the Search view
+ * filters from its filter row and phone Search by its category pills.
+ */
+export const enableSearchOperators = defineFlag({
+  key: 'enable-search-operators',
+  env: 'ENABLE_SEARCH_OPERATORS',
+  default: onInDev,
+});
+
 // Persist soup filters, predicates and tabs across reloads. PostHog controls
 // production rollout; VITE_ENABLE_SOUP_FILTER_PERSISTENCE overrides locally.
 export const enableSoupFilterPersistence = defineFlag({
@@ -1019,4 +1030,15 @@ export const enablePasswords = defineFlag({
   key: 'enable-passwords-v1',
   env: 'ENABLE_PASSWORDS',
   default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * The ClickUp import: its row in the tasks import dialog. The backend refuses
+ * ImportFromClickup with the same key off. Off everywhere, dev included,
+ * until a real ClickUp workspace has been imported; follows PostHog. Override
+ * locally with VITE_ENABLE_CLICKUP_IMPORT=true.
+ */
+export const enableClickupImport = defineFlag({
+  key: 'enable-clickup-import',
+  env: 'ENABLE_CLICKUP_IMPORT',
 });

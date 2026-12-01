@@ -4,6 +4,7 @@ import {
 } from '@app/components/view-shell/search-operator-text';
 import { SearchTipsSheet } from '@app/components/view-shell/search-tips';
 import { SEARCH_OPERATORS_DOCS_URL } from '@app/constants/docs-links';
+import { searchTokenAtEnd } from '@app/features/next-soup/core/search-operator-completions';
 import {
   type SearchOperatorBinding,
   searchOperatorSpans,
@@ -20,10 +21,11 @@ import { lazyNamed } from '@core/util/lazyNamed';
 import InfoIcon from '@icon/system/regular/info.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { CommandMenuSearchInput } from '@ui';
+import { CommandMenuSearchInput, cn } from '@ui';
 import { createEffect, createSignal, on, Show, Suspense } from 'solid-js';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
 import { SearchState } from './mobileSearchState';
+import { useTypedSearch } from './use-typed-search';
 
 /** The field's text with the operators the search reads marked, to draw. */
 function operatorParts(
@@ -60,6 +62,7 @@ export function MobileSearchInput() {
   const [shown, setShown] = createSignal(SearchState.query());
   const [tipsOpen, setTipsOpen] = createSignal(false);
   createEffect(on(SearchState.query, setShown));
+  const typedSearch = useTypedSearch();
 
   const foregroundView = useForegroundMobileView();
   const navigate = useMobileNavNavigate();
@@ -70,27 +73,48 @@ export function MobileSearchInput() {
   // notably the category pills, so switching categories keeps the keyboard up.
   usePreserveFocusOnButtonTaps(container);
 
+  const composing = () =>
+    universalInputEnabled() && SearchState.session().universalInputActive();
+
   // The X explicitly ends search: close() resets
   // the query and unmounts the search row with its input (dropping the
   // keyboard). The Search view only exists for searching, so exiting from it
   // returns to the default view.
   const handleClear = () => {
-    if (universalInputEnabled() && SearchState.session().universalInputActive())
-      SearchState.session().setQuery('');
+    if (composing()) SearchState.session().setQuery('');
     SearchState.close();
     if (foregroundView() === 'search') navigate('home');
   };
 
+  // The keyboard's Search key runs the full-text search and drops the
+  // keyboard to show the results, as Mail's field does. It is read from the
+  // line break Return would insert, which an input method's committing Return
+  // never inserts. With typed search, an operator still at the end gets a
+  // space, as the opener gives its search, so its suggestions give way to the
+  // results. Universal Input's form makes the field its editor, where Return
+  // adds a line.
+  const handleBeforeInput = (event: InputEvent) => {
+    if (composing() || event.isComposing) return;
+    if (
+      event.inputType !== 'insertLineBreak' &&
+      event.inputType !== 'insertParagraph'
+    )
+      return;
+
+    event.preventDefault();
+    const text = SearchState.query();
+    if (typedSearch() && searchTokenAtEnd(text)?.includes(':'))
+      SearchState.setQuery(`${text} `);
+    // The category the results show: typed search reads its own from `type:`.
+    SearchState.searchFullText(
+      typedSearch() ? 'all' : SearchState.session().category()
+    );
+    inputRef?.blur();
+  };
+
   return (
     <>
-      <Show
-        when={
-          universalInputEnabled() &&
-          SearchState.session().universalInputActive() &&
-          SearchState.session()
-        }
-        keyed
-      >
+      <Show when={composing() && SearchState.session()} keyed>
         {(session) => (
           <Suspense>
             <MobileUniversalInput
@@ -132,12 +156,14 @@ export function MobileSearchInput() {
       >
         {/* Operators (`type:task`) are drawn as tokens behind the text. */}
         <div class="relative flex min-w-0 flex-1">
-          <SearchOperatorOverlay
-            multiline
-            parts={operatorParts(shown(), SearchState.session().bindings())}
-            input={() => inputRef}
-            class="py-1.5 text-base text-ink"
-          />
+          <Show when={typedSearch()}>
+            <SearchOperatorOverlay
+              multiline
+              parts={operatorParts(shown(), SearchState.session().bindings())}
+              input={() => inputRef}
+              class="py-1.5 text-base text-ink"
+            />
+          </Show>
           <CommandMenuSearchInput
             as="textarea"
             ref={inputRef}
@@ -149,8 +175,11 @@ export function MobileSearchInput() {
             }
             readOnly={sending()}
             aria-busy={sending()}
-            enterkeyhint="enter"
-            class="min-h-9 max-h-32 py-1.5 text-base text-transparent caret-ink"
+            enterkeyhint={composing() ? 'enter' : 'search'}
+            class={cn(
+              'min-h-9 max-h-32 py-1.5 text-base',
+              typedSearch() ? 'text-transparent caret-ink' : 'text-ink'
+            )}
             placeholder={t('commandMenu.mobileSearchPlaceholder')}
             value={SearchState.query()}
             // Blurring never ends the session — the keyboard drops but search
@@ -162,10 +191,11 @@ export function MobileSearchInput() {
             onCompositionEnd={(e) =>
               SearchState.setQuery(e.currentTarget.value)
             }
+            onBeforeInput={handleBeforeInput}
           />
         </div>
         {/* The empty field offers its tips beside the X, as Mail's does. */}
-        <Show when={!shown().trim()}>
+        <Show when={typedSearch() && !shown().trim()}>
           <button
             type="button"
             class="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted"

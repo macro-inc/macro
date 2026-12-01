@@ -31,24 +31,31 @@ interface SingleNotificationActionsProps {
 
 type MarkStackDoneVariables = { notificationIds: string[] };
 
-type MarkStackDoneContext = {
-  /** Settles once the done lands (true) or fails (false). */
+type PendingStackWrite = {
+  /** Settles once the latest done or redo lands (true) or fails (false). */
   written: Promise<boolean>;
   finish: (written: boolean) => void;
+};
+
+type MarkStackDoneContext = PendingStackWrite & {
   /** Shows the stack again when the done fails. */
   rollback: () => void;
   handle?: UndoHandle;
 };
 
-function createMarkStackDoneContext(
-  notificationIds: string[]
-): MarkStackDoneContext {
+function createPendingStackWrite(): PendingStackWrite {
   let finish!: (written: boolean) => void;
   const written = new Promise<boolean>((resolve) => {
     finish = resolve;
   });
+  return { written, finish };
+}
+
+function createMarkStackDoneContext(
+  notificationIds: string[]
+): MarkStackDoneContext {
   const rollback = setDoneOverride(notificationIds, true);
-  return { written, finish, rollback };
+  return { ...createPendingStackWrite(), rollback };
 }
 
 export const reportNotificationActionError = (error: unknown) =>
@@ -118,7 +125,19 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
         }
         await undone;
       },
-      redo: () => executeMarkNotificationsDone(ids),
+      redo: async () => {
+        const write = createPendingStackWrite();
+        context.written = write.written;
+        try {
+          await executeMarkNotificationsDone(ids);
+        } catch (err) {
+          dismiss();
+          write.finish(false);
+          throw err;
+        }
+        write.finish(true);
+      },
+      redoAppliesAtOnce: true,
       onRedone: showToast,
     });
     const handle: UndoHandle = {

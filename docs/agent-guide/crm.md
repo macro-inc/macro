@@ -27,8 +27,11 @@ The read is saved in the background; a failed request restores the dot so openin
 it again can retry. Marking read does not mark the notification done.
 
 Records lists Sales Tasks, Sales Email, Sales Notes and Sales Calls beside Companies
-and People. Members with CRM access receive its task-composer preset and the
-Customer / Contact pill when creating tasks. Global task creation uses the standard
+and People. Members with CRM access receive its task-composer preset. Members
+whose access is proven get the Customer / Contact pill when creating tasks, and
+empty **Companies** and **Contacts** rows in every task's Properties panel (see
+the Tasks guide); neither shows while the access check is pending or after it
+fails. Global task creation uses the standard
 composer; record-level New task still associates the new task with that record.
 Task creation opens immediately from the focused pane's registered preset,
 without fetching record details. Contact company prefills use already-loaded
@@ -118,7 +121,13 @@ Companies lists every visible company, grouped by Stage by default, with Owner,
 Revenue and Last Interaction columns. A Stage column is off by default; turn it
 on, or hide Owner or Revenue, under **Display options**. The Customer and Last
 Interaction column headers sort: the first click sorts by name A to Z or by
-newest interaction, the next click reverses it, and the arrow turns up. Names
+newest interaction, the next click reverses it, and the arrow turns up. Only
+the sorted column shows its arrow; another sortable header shows it on hover
+or keyboard focus. Enter on a header reached by keyboard sorts like Space
+instead of opening the list's highlighted row; after a mouse click focus
+returns to the list. Companies, People and lists share one sort, kept when one
+of them is picked in the sidebar (even the open one); applying a saved or
+default view sets its own. Names
 are ordered on the server (case-insensitive, accents with their letter): a
 company's name, else its primary domain; one with neither comes last both
 ways. Reversing Last Interaction reorders only the rows already loaded. On
@@ -160,6 +169,11 @@ Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider
 domains must still be rejected as company domains.
 
+With the client cache available, the standalone company and contact dialogs can
+queue a create while offline. The dialog closes with a queued confirmation and
+the record appears in CRM after reconnection. Adding a new record directly to a
+pipeline waits for the server to assign its record ID.
+
 Team admins and owners merge duplicate companies while `enable-crm-merge` is
 on for them. Select two or more companies in a Companies list and press Merge
 in the selection toolbar, or choose Merge companies (several selected) or Merge
@@ -175,14 +189,20 @@ naming no company, count or person, which opens Settings → CRM. People under
 different companies with the same address block the merge, archived ones
 included. A review that changed before the confirm is fetched again with a
 notice; when the merge flag couldn't be read, the review stays open with a
-"try again" notice (or Try again, if the review itself hit it). The dialog
+"try again" notice (or Try again, if the review itself hit it). A review that
+gets no answer (a dropped connection) says it couldn't load and offers Try
+again; a confirm that gets none keeps the review and says to merge again under
+the same request key. Refusals keep their own message. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
 one "merged … into this" entry with the team-visible values it dropped. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
-Verify with two throwaway companies on desktop and at phone width.
+Verify with two throwaway companies on desktop and at phone width. The dialog's
+unanswered review and confirm, and a refused review, have a backend-free
+desktop/phone regression over scripted answers:
+`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts merge-review.browser.e2e.ts`.
 
 Duplicate people merge the same way from a People list: Merge in the selection
 toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,
@@ -218,7 +238,7 @@ row navigates in place.
 
 Verify touch spacing with a nonzero top safe area (for example 47px): the CRM
 tab strip clears the status bar, while standalone company/contact Overview and
-Team, Emails, Files, Tasks, and Calls clear both the status bar and floating
+Team, Emails, Files, Tasks, Projects, and Calls clear both the status bar and floating
 record navigation. Switch tabs and check the first title/search control is
 visible and tappable. Scroll to the end to check content clears the dock. Repeat
 at tablet width; desktop retains its usual spacing. An embedded record header
@@ -406,14 +426,14 @@ the toggle to dismiss it; the open state is not restored on a later visit.
 It copies the record's direct URL and shows a confirmation toast; this is also
 available in the embedded company and contact breadcrumb header.
 
-The Team, Emails, Files, Tasks, and Calls views share a compact
+The Team, Emails, Files, Tasks, Projects, and Calls views share a compact
 toolbar. On desktop, search stays on the left with existing filters and creation
 actions on the right. On touch, search has 16px of space below the header and
 fills the row beside the filter button, or the whole row without filters.
 Email importance and inbox choices open in the shared filter drawer.
 Section creation actions appear at the bottom right above the navigation dock,
 replacing the default app-wide action: Add contact, New email, New note, New task,
-or New call. Add contact is available once the company is loaded and visible,
+New project, or New call. Add contact is available once the company is loaded and visible,
 including companies without a domain; contact emails may use any valid domain.
 Email-sync gates, recipients, and task associations still apply. With company email
 sync off, New email stays visible but disabled; New company must not replace it.
@@ -476,7 +496,9 @@ with the new card in Pipelines; a stage with required fields opens **Add deal**
 matching pipelines the menu says `No company pipelines yet` (or contact).
 Team lists the contacts with `Add contact`. Emails keeps the
 `Signal`/`All` and `Team`/`Me` toggles; `Team` shows teammates' threads even to
-a viewer with no connected mailbox. Files, Tasks, and Calls list items
+a viewer with no connected mailbox. It leaves out a teammate's thread that
+copies a contact of a company with email sync off, and, for a plain member,
+one that copies a hidden contact or a contact of a hidden company. Files, Tasks, and Calls list items
 *associated* with the company: its `Companies` property names the company, its
 `Contacts` property names one of the company's contacts, or it @mentions (or a
 message attaches) the company or one of those contacts. Tasks and References
@@ -489,6 +511,12 @@ and an item matching several ways appears once. Files lists non-task documents
 plus attachments of emails with the company's domains. Tasks is the Tasks list
 with that scope, grouping, and Load more; `Search tasks` matches task names
 within the scope (not content). Its `New task` composer pre-fills the company.
+Projects lists the projects whose `Companies` or `Contacts` property names the
+company or one of its contacts, or whose Discussion mentions it, as the Projects
+view's rows (status groups, row menus, Load more); `Search projects` matches
+project names.
+A row opens the project in its own route (Shift-click in a new split), and
+`New project` opens the project composer with the company in `Companies`.
 Calls includes calls linked automatically from their participants and calls
 whose thread mentions the company. The side panel keeps Properties and Sharing,
 and adds **References**: associated items of any type (documents, tasks,
@@ -502,17 +530,17 @@ When a record list fails to refresh (for example, the record became
 inaccessible), it replaces its rows with `Couldn't load this list.` and
 `Try again` reloads it; a failed later page keeps the rows and shows `Couldn't
 load more.`
-A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`, and
-`Calls`: Overview pills show the email, the company (opens it) and `Last
-interacted`, followed by the contact's Pipelines cards. Its Files, Tasks, Calls,
-and References show items associated with the contact itself (its `Contacts`
+A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
+`Projects`, and `Calls`: Overview pills show the email, the company (opens it) and `Last
+interacted`, followed by the contact's Pipelines cards. Its Files, Tasks, Projects,
+Calls, and References show items associated with the contact itself (its `Contacts`
 property, an @mention of it, or for a task a custom entity property that names
 it), not everything associated with its company;
 Files also includes attachments of emails with its address. Contacts without an
 email still list their associated non-task files; they send no email-attachment
 participant filter. Verify both an empty list and linked files on desktop and phone.
-Tasks created from a
-contact also reference its company. The side panel contains References, with no
+Tasks and projects created from
+a contact also reference its company. The side panel contains References, with no
 empty Sharing section.
 
 In workspace activity and a company or contact's embedded sections, clicking a
@@ -1022,9 +1050,16 @@ After denial, company/contact routes and contact pages, CRM lists, search, CRM
 activity, references, and CRM-derived email thread grants require current access
 on each request. Batched record previews omit denied records too.
 Whole-team pipeline grants no longer apply. Individually or channel-shared
-pipelines retain their own values and opaque company/contact IDs, but resolving
-record names or opening records requires separate CRM access. Text previously
-copied into a pipeline cell remains visible as pipeline content.
+pipelines retain their own values, and each row's company or person keeps its
+name on desktop and phone (agents and the SDK also get its domain or email):
+`POST /crm/pipelines/{id}/previews` names, for anyone who can view the
+pipeline, only the records its rows reference, of a team the viewer belongs
+to, and never an archived company or hidden contact for a member. Clicking
+one opens the record's access-denied state; opening records still requires
+CRM access. Add deal, Add contact, the board's add-to-column action and the
+CRM import under **Settings > Integrations** are hidden only on a proven
+denial, and the server refuses those writes. Text previously copied into a
+pipeline cell remains visible as pipeline content.
 The denied records screen keeps navigation to these pipelines available on
 desktop and phone, including when access is revoked while a record is open.
 An open pipeline record's denied state retains the desktop navigation control,
@@ -1037,8 +1072,8 @@ still arrive under the existing notification policy. Opening the record requires
 current access. Exercise denial and regrant through direct API and agent requests
 as well as the UI. At desktop and phone widths, open records and an individually
 shared pipeline before denial, trigger fresh proof in each view and wait for local
-retirement, then verify record access is denied while the pipeline's own values
-remain visible. Check
+retirement, then verify record access is denied while the pipeline's own values and
+its rows' record names remain visible. Check
 Quick Access, email, references, and structured agent activity for stale results.
 Regrant and verify fresh results return. Offline authored drafts and unrelated
 documents must survive this transition. Native verification requires a binary

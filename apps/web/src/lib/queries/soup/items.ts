@@ -26,7 +26,7 @@ import {
   type StaleTime,
   useInfiniteQuery,
 } from '@tanstack/solid-query';
-import { type Accessor, onCleanup } from 'solid-js';
+import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import type { QueryRevalidation } from '../../graphql-cache/exchange/optimistic';
 import { queryClient } from '../client';
 import { registerActiveGraphqlSoupQuery } from './graphql/active-queries';
@@ -89,7 +89,7 @@ export interface SoupItemsQueryOptions {
   onBeforeGraphqlRefresh?: () => void;
   /**
    * The reader neither shows nor filters or sorts by notification or read
-   * state, so writes that change only that state skip reading it again.
+   * state, so it reads the lighter preview projection.
    */
   ignoresNotifications?: boolean;
 }
@@ -133,6 +133,16 @@ export type SoupAstItemsData = {
 };
 
 type RestSoupAstItemsMeta = SoupItemsQueryOptions['meta'];
+
+/** The REST insert predicates, applied to rows inserted into GraphQL feeds. */
+function feedInsertFilter(
+  itemFilter: SoupApiItemFilter | undefined,
+  insertFilter: SoupApiItemFilter | undefined
+): SoupApiItemFilter | undefined {
+  if (!itemFilter && !insertFilter) return undefined;
+  return (item) =>
+    (!itemFilter || itemFilter(item)) && (!insertFilter || insertFilter(item));
+}
 
 async function fetchRestSoupAstItemsPage(
   args: SoupAstItemsQueryArgs,
@@ -397,6 +407,13 @@ export function useSoupAstItemsQuery(
 ): SoupAstItemsQuery {
   const queryEnabled = () => options?.().enabled !== false;
   const graphqlRequested = () => args().transport !== 'rest';
+  // One combined predicate while the list's own predicates stay the same, so
+  // reading its options again does not filter its inserted rows again.
+  const itemFilter = createMemo(() => options?.().meta?.itemFilter);
+  const metaInsertFilter = createMemo(() => options?.().meta?.insertFilter);
+  const insertFilter = createMemo(() =>
+    feedInsertFilter(itemFilter(), metaInsertFilter())
+  );
 
   const graphqlFlatQuery = createGraphqlSoupAstItemsQuery(
     () => ({ params: args().params, body: args().body }),
@@ -410,6 +427,10 @@ export function useSoupAstItemsQuery(
       localReconciliation: options?.().graphqlLocalReconciliation,
       showSupportedForeignEntities: options?.().showSupportedForeignEntities,
       staleTime: graphqlStaleTime(options?.().staleTime),
+      insertFilter: insertFilter(),
+      // As the registry refresh below does: a read of the flat list replaces
+      // pages the caller loaded beside it.
+      beforeNetworkRevalidation: options?.().onBeforeGraphqlRefresh,
     })
   );
   const graphqlGroupedQuery = createGraphqlGroupedSoupAstItemsQuery(
@@ -453,10 +474,10 @@ export function useSoupAstItemsQuery(
       // The refresh refetches every loaded page in cursor order and keeps the
       // old pages on screen until their replacements arrive, so a mutation
       // never collapses a scrolled list to its first page.
-      refresh: async () => {
+      refresh: async (trace) => {
         if (args().groupBy === undefined)
           options?.().onBeforeGraphqlRefresh?.();
-        await activeGraphqlQuery().refresh();
+        return activeGraphqlQuery().refresh(trace);
       },
       body: () => ({
         ...args().body,
@@ -465,7 +486,17 @@ export function useSoupAstItemsQuery(
       }),
       // Grouped lists don't report it yet, so writes still read them again.
       cacheMaintained: () => activeGraphqlQuery().cacheMaintained?.() ?? false,
-      ignoresNotifications: () => options?.().ignoresNotifications ?? false,
+      // Feed inserts go to flat lists only: a grouped list never takes one
+      // (`feed-inserts.ts`), so an own-touch write reads it again.
+      holds: (key) =>
+        args().groupBy === undefined && graphqlFlatQuery.holds?.(key) === true,
+      insertTarget: () =>
+        args().groupBy === undefined
+          ? graphqlFlatQuery.insertTarget?.()
+          : undefined,
+      takesInserts: async (key) =>
+        args().groupBy === undefined &&
+        ((await graphqlFlatQuery.takesInserts?.(key)) ?? false),
     })
   );
 

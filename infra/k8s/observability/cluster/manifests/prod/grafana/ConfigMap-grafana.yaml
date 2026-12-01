@@ -65,6 +65,7 @@ data:
     enforce_domain = true
     http_addr = 0.0.0.0
     root_url = https://grafana.macro-internal.com/
+    router_logging = true
     [unified_alerting]
     enabled = true
     ha_advertise_address = $__env{POD_IP}:9094

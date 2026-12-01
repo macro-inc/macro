@@ -43,6 +43,8 @@ pub enum ImportReviewSource {
     Jira,
     /// A HubSpot plan, staged by ImportFromHubspot.
     Hubspot,
+    /// A ClickUp plan, staged by ImportFromClickup.
+    Clickup,
 }
 
 impl From<ImportReviewSource> for import::domain::models::ImportSource {
@@ -52,6 +54,7 @@ impl From<ImportReviewSource> for import::domain::models::ImportSource {
             ImportReviewSource::Linear => Self::Linear,
             ImportReviewSource::Jira => Self::Jira,
             ImportReviewSource::Hubspot => Self::Hubspot,
+            ImportReviewSource::Clickup => Self::Clickup,
         }
     }
 }

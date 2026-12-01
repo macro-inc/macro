@@ -8,10 +8,11 @@ Each wake uses the agent's saved identity (`state/memory/identity/identity.md`)
 when present. With a name-only invite, the agent already knows its name from
 `agent.json` and DMs its owner to ask what to take on first.
 
-- `AGENT.md` is its owner's standing instructions, inside the charter
-  (`behavior/prompt/`): how it works. It says nothing about who it is.
-- `ARCHITECTURE.md` is how the code is laid out and the rules it keeps.
-- `ENGINEERING.md` is how a change or a bug fix is made.
+- What it does is the teammate package (`@macro-inc/teammate`, in
+  `node_modules`): its capabilities, prompts and charter, with their own
+  `ARCHITECTURE.md` and `ENGINEERING.md`.
+- `AGENT.md` is its owner's standing instructions, inside that charter. It
+  says nothing about who it is.
 - `CLAUDE.md` is where a Claude Code session in this repository starts.
 - This file is how one is made and run.
 
@@ -87,7 +88,7 @@ One process, `bin/agent run`, under the computer's agent service, which sets
 every wake gets (e.g. computer use), `MUPPET_MCP_SERVERS_JSON`. None has a
 default: a missing or invalid one exits 78, which the service retries (and
 rolls back only when the code changed since the last good boot). It runs Claude Code as the `claude` on PATH. It builds
-the behavior in `behavior/`, shows the agent online in Macro, and waits on its
+the teammate package's behavior, shows the agent online in Macro, and waits on its
 event sources. A handler decides cheaply what each event needs, and wakes the
 agent (Claude Code, with its charter and who it is as its system prompt) only
 when it is needed.
@@ -118,18 +119,14 @@ the same messages.
 
 ## Layout
 
-    index.ts, cli.ts, bin/agent    build the behavior; run the agent, or call any function
+    cli.ts, bin/agent              run the agent, or call any function (the teammate package's `cli.ts`)
+    package.json                   `teammate`: the package version this repository was made for
     AGENT.md                       the owner's standing instructions, part of every run's charter
     agent.json                     who it is in Macro, who owns it, the name it commits under
+    config/screen.json             the relevance screen, which the agent tunes
+    config/persona.json            what the invite said about it (job, personality), as data
+    capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
     secrets.enc.json, .sops.yaml   credentials, encrypted with SOPS (age)
-    behavior/
-      index.ts                     the whole behavior, composed from the areas
-      context/                     the one place IO happens: disk, clock, shell, credentials, Macro
-      agent/                       the agent as Claude Code, its limits per event, its guards
-      events/sources/<area>.ts     where events come from
-      events/handlers/<area>.ts    what happens when one fires
-      prompt/                      the charter and how prompt files are filled in
-      capabilities/<area>/         what it can do, its prompts (`*.md`), and all of the area's logic
     state/
       memory/<owner>/              committed: what it knows
       private/<owner>/             committed: people, their messages
@@ -139,8 +136,9 @@ the same messages.
 ## The runtime contract (with the computer's image)
 
 The image's launcher clones this repository into `AGENT_WORKSPACE`, places
-`@macro-inc/muppet`, `@macro-inc/sdk`, `@macro-inc/observability` and the
-packages `bun.lock` locks in `node_modules`, and runs `bun cli.ts run` as the
+`@macro-inc/teammate`, `@macro-inc/muppet`, `@macro-inc/sdk`,
+`@macro-inc/observability` and the packages the teammate package's
+`bun.lock` locks in `node_modules`, and runs `bun cli.ts run` as the
 agent's service.
 
 | Variable | Required | What it is |

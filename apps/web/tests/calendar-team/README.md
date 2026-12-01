@@ -1,6 +1,6 @@
 # Team calendar browser verification
 
-This harness loads the complete bundled app and intercepts auth, team, and calendar HTTP traffic with synthetic identities. It blocks nonlocal requests and websocket traffic. It does not verify the Rust service or Google permissions. Own-calendar reads use the existing REST fallback.
+This harness loads the complete bundled app and intercepts auth, team, and calendar HTTP traffic with synthetic identities. It blocks nonlocal requests and websocket traffic. It does not verify the Rust service or Google permissions. Own-calendar reads are answered as the `CalendarOccurrences` GraphQL read a calendar without the local cache makes.
 
 It uses a live clock and checks that loading placeholders disappear before capture. It checks that no surface reads teammate calendars or shows team calendar controls, that the `Team out of office` checkbox hides and restores a teammate's out-of-office chip while the sidebar keeps listing it, and exercises the Team sharing select and the per-calendar Busy switches in Connected calendars, failing if any change flashes a loading state.
 
