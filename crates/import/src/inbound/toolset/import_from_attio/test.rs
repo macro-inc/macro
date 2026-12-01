@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::models::{ImportKind, NotionReportItem};
 
 #[test]
 fn a_ready_plan_is_presented_with_its_counts() {
@@ -38,6 +39,28 @@ fn a_hubspot_section_is_not_read_as_attio_counts() {
         ..NotionImportReport::default()
     };
     assert!(message(NotionImportAction::Plan, &report).contains("no records"));
+}
+
+#[test]
+fn a_finished_write_counts_every_failure_not_just_the_sample() {
+    let report = NotionImportReport {
+        status: Some(RunStatus::Completed),
+        imported: 10,
+        failures: vec![
+            NotionReportItem {
+                import_id: uuid::Uuid::nil(),
+                title: "Company".into(),
+                kind: ImportKind::AttioCompany,
+                url: None,
+                reason: Some("The company could not be written.".into()),
+            };
+            50
+        ],
+        failure_count: 51,
+        ..NotionImportReport::default()
+    };
+    let text = message(NotionImportAction::Status, &report);
+    assert!(text.contains("10 records written; 51 failed"), "{text}");
 }
 
 #[test]

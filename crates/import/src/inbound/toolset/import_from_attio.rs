@@ -136,7 +136,7 @@ fn message(action: NotionImportAction, report: &NotionImportReport) -> String {
         (_, Some(RunStatus::Completed)) => format!(
             "The Attio import finished: {} records written; {} failed.{}",
             report.imported,
-            report.failures.len(),
+            report.failure_count,
             report
                 .error
                 .as_ref()
