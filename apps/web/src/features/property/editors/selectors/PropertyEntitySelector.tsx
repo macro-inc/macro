@@ -105,6 +105,8 @@ function getEntityTypePluralLabel(
       return 'emails';
     case 'TASK':
       return 'tasks';
+    case 'INITIATIVE':
+      return 'projects';
     default:
       return 'entities';
   }
