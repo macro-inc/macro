@@ -34,7 +34,7 @@ use tracing::{Instrument, Span, field::Empty};
 use usage::{SseUsage, TokenUsage};
 
 pub(crate) mod brain;
-mod screen_notices;
+pub(crate) mod screen_notices;
 mod usage;
 
 #[cfg(test)]

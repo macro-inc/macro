@@ -1,7 +1,8 @@
 //! A dev server for benchmarking an agent teammate's brain routes without
 //! the rest of the harness: `/brain/captcha/runs`, `/brain/captcha/solve` and
-//! `/brain/fireworks/v1/chat/completions` over the real router constructors,
-//! the real CapSolver and Fireworks adapters and the Postgres solver-run
+//! `/brain/fireworks/v1/chat/completions`, and the teammate brain's
+//! `/brain/openai/v1/responses`, over the real router constructors, the real
+//! CapSolver, Fireworks and OpenAI adapters and the Postgres solver-run
 //! store, behind a fixed bench key.
 //!
 //! - `--database-url` (required): a migrated MacroDB holding the solver
@@ -12,6 +13,8 @@
 //!   makes every model call a 503 and every run `notConfigured`.
 //! - `CAPSOLVER_API_KEY` (optional): unset or empty answers `notConfigured`;
 //!   `OVERRIDE_CAPSOLVER_API_URL` points it at `capsolver_emulator`.
+//! - `OPENAI_API_KEY` (optional): forwarded to OpenAI; unset leaves
+//!   `/brain/openai` unmounted. The bench has no screens, so no notices.
 //!
 //! Every usage row is printed to stdout as one JSON line and served as a JSON
 //! array at `GET /_bench/usage`. Never deployed: the binary needs the
@@ -46,8 +49,13 @@ macro_env_var::env_vars!(
     struct BrainBenchKey;
 );
 
+macro_env_var::maybe_env_vars!(
+    /// Macro's OpenAI key; unset leaves `/brain/openai` unmounted.
+    struct OpenaiApiKey;
+);
+
 #[derive(Parser)]
-#[command(about = "Serve the brain CAPTCHA and Fireworks routes for benchmarking")]
+#[command(about = "Serve the brain CAPTCHA, Fireworks and OpenAI routes for benchmarking")]
 struct Args {
     /// Address to serve on.
     #[arg(long, default_value = "127.0.0.1:8490")]
@@ -199,6 +207,30 @@ async fn serve() -> anyhow::Result<()> {
             tasks: tokio_util::task::TaskTracker::new(),
         },
     );
+    let openai_key = OpenaiApiKey::new();
+    let openai_key = openai_key
+        .as_ref()
+        .and_then(OpenaiApiKey::value)
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
+    tracing::info!(openai = openai_key.is_some(), "brain bench OpenAI");
+    let openai = openai_key
+        .map(|key| {
+            anyhow::Ok(brain_gateway::inbound::axum_router::openai_router(
+                brain_gateway::domain::service::BrainGateway::new(
+                    brain_gateway::outbound::openai::OpenaiWire::new(
+                        brain_gateway::outbound::openai::OPENAI_API_URL,
+                        key,
+                    )?,
+                    crate::brain_gateways::AccessCallers(access.clone()),
+                    Arc::new(brain_gateway::domain::ports::NoScreenNotices),
+                    recorder.clone(),
+                    tokio_util::task::TaskTracker::new(),
+                ),
+            ))
+        })
+        .transpose()?
+        .unwrap_or_default();
     let fireworks = fireworks_gateway::FireworksGateway::new(
         access,
         recorder.clone(),
@@ -210,6 +242,7 @@ async fn serve() -> anyhow::Result<()> {
 
     let app = captcha_gateway::router(captcha)
         .merge(fireworks_gateway::router(fireworks))
+        .merge(openai)
         .merge(
             Router::new()
                 .route("/_bench/usage", get(usage))

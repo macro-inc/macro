@@ -208,9 +208,15 @@ impl BrainAccess {
         let bearer = headers
             .typed_get::<Authorization<Bearer>>()
             .ok_or(BrainRefusal::Unauthenticated)?;
+        self.authorize_key(bearer.token()).await
+    }
+
+    /// The agent `key` belongs to, checked as [`Self::authorize`] checks a
+    /// bearer key.
+    pub(crate) async fn authorize_key(&self, key: &str) -> Result<BrainCaller, BrainRefusal> {
         let brain = self
             .brains
-            .authenticate(bearer.token())
+            .authenticate(key)
             .await
             .map_err(|error| match error {
                 BrainLookupError::Held { retry_after } => BrainRefusal::Held { retry_after },

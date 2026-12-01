@@ -103,7 +103,7 @@ struct Framed<'a> {
 
 /// The frame of one notice. The JSON escapes `<`, `>` and `&`, so a note
 /// or a name can't close the frame early.
-fn frame(pending: &PendingNotice) -> String {
+pub(crate) fn frame(pending: &PendingNotice) -> String {
     let framed = Framed {
         id: pending.claim.id,
         notice: &pending.notice,

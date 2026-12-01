@@ -42,6 +42,10 @@ macro_env_var::env_vars!(
     pub struct LivekitApiKey;
     /// LiveKit project secret; never leaves the speech gateway.
     pub struct LivekitApiSecret;
+    /// Macro's OpenAI key, which `/brain/openai` forwards agent teammates'
+    /// Responses calls with (the same key `crates/agent` runs OpenAI
+    /// models on); never leaves the gateway.
+    pub struct OpenaiApiKey;
 );
 
 macro_env_var::maybe_env_vars!(
@@ -209,6 +213,8 @@ pub struct Config {
     pub livekit_api_secret: LivekitApiSecret,
     /// Fireworks key for agent teammates' CAPTCHA model calls; optional.
     pub firework_api_key: FireworkApiKey,
+    /// OpenAI key for agent teammates' brains on OpenAI models.
+    pub openai_api_key: OpenaiApiKey,
     /// CapSolver key for agent teammates' CAPTCHA solves; optional.
     pub capsolver_api_key: CapsolverApiKey,
     /// Opt-in for the Gemini 4 catalog, pending replay and billing readiness.
