@@ -130,6 +130,7 @@ async fn imported_access(
                             kind,
                             "Body",
                             &task_properties,
+                            None,
                             visibility,
                         )
                         .await?
@@ -451,6 +452,7 @@ async fn teamless_shared_imports_keep_markdown_defaults(pool: PgPool) -> anyhow:
                             kind,
                             "Body",
                             &Default::default(),
+                            None,
                             visibility,
                         )
                         .await?
@@ -498,6 +500,7 @@ async fn shared_imports_keep_assignee_access_with_links_off(pool: PgPool) -> any
                         "Assigned task",
                         "Body",
                         &properties,
+                        None,
                         ImportVisibility::Shared,
                     )
                     .await?
@@ -560,6 +563,7 @@ async fn omitted_personal_assignees_are_counted_once_in_the_import_report(
                         "Personal task",
                         "Body",
                         &properties,
+                        None,
                         ImportVisibility::Personal,
                     )
                     .await?
