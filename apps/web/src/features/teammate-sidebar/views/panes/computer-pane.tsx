@@ -1,11 +1,11 @@
+import { HandBackDialog } from '@app/features/agent-screen/components/hand-back-dialog';
+import { StatusPill } from '@app/features/agent-screen/components/status-pill';
 import { AgentScreenScope } from '@app/features/agent-screen/route-views';
 import { useOpenAgentScreen } from '@app/features/agent-screen/screen-user-action';
-import { StatusPill } from '@app/features/agent-screen/components/status-pill';
-import { HandBackDialog } from '@app/features/agent-screen/components/hand-back-dialog';
+import type { AgentScreenModel } from '@app/features/agent-screen/views/shared/agent-screen-model';
 import { driverLabel } from '@app/features/agent-screen/views/shared/labels';
 import { ScreenControls } from '@app/features/agent-screen/views/shared/screen-controls';
 import { ScreenPicture } from '@app/features/agent-screen/views/shared/screen-picture';
-import type { AgentScreenModel } from '@app/features/agent-screen/views/shared/agent-screen-model';
 import { ComputerUsageLine } from '@app/features/settings/computers/components/computer-usage';
 import {
   computerSpecs,

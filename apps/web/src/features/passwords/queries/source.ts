@@ -26,7 +26,6 @@ import type { PasswordVersion as VersionDto } from '@service-storage/generated/s
 import type { PasswordWriteItem } from '@service-storage/generated/schemas/passwordWriteItem';
 import { queryOptions } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
-import { passwordKeys } from './keys';
 import type {
   ImportBatchResult,
   ImportRequestFailure,
@@ -39,6 +38,7 @@ import type {
   PasswordGrant,
   PasswordItem,
 } from '../core/types';
+import { passwordKeys } from './keys';
 
 function metadata(item: PasswordItemMetadata): PasswordItem {
   return {

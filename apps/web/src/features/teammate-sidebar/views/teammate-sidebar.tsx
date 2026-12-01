@@ -3,16 +3,15 @@ import {
   useDmAgentAccount,
   useTeamAgentStatus,
 } from '@app/features/settings/primitives/team-agent-status';
-import type { TeamAgent } from '@service-auth/team-agents';
 import { t } from '@app/lib/i18n';
+import { usePreference } from '@app/lib/preferences/use-preference';
 import { HeaderActionButton } from '@components/app/HeaderActionButton';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { lazy } from '@core/util/lazy';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
-import XIcon from '@icon/system/regular/x.svg';
-import { usePreference } from '@app/lib/preferences/use-preference';
+import type { TeamAgent } from '@service-auth/team-agents';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { Button, cn } from '@ui';
+import { cn } from '@ui';
 import {
   createSignal,
   type JSX,
@@ -20,18 +19,14 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
-import { parseTeammatePane, type TeammatePane } from '../core/panes';
 import {
   TeammateSidebarStateProvider,
   useTeammateSidebar,
 } from '../context/teammate-sidebar';
-import { PaneLoading } from './panes/pane-states';
+import { parseTeammatePane, type TeammatePane } from '../core/panes';
 
-const TeammateSidebarBody = lazy(async () => ({
-  default: (await import('./shared/teammate-sidebar-body')).TeammateSidebarBody,
-}));
-const MobileTeammateSidebar = lazy(async () => ({
-  default: (await import('./mobile/teammate-sidebar')).MobileTeammateSidebar,
+const TeammateSidebarPanel = lazy(async () => ({
+  default: (await import('../teammate-sidebar-panel')).TeammateSidebarPanel,
 }));
 
 /**
@@ -143,44 +138,9 @@ export function TeammateSidebarFrame(props: { children: JSX.Element }) {
       </div>
       <Show when={sidebar?.teammate()}>
         {(agent) => (
-          <Show
-            when={!isTouchDevice()}
-            fallback={
-              <Suspense>
-                <MobileTeammateSidebar agent={agent()} />
-              </Suspense>
-            }
-          >
-            <Show when={sidebar?.isOpen()}>
-              <aside
-                aria-label={t('teammateSidebar.label', {
-                  name: agent().name,
-                })}
-                data-teammate-sidebar
-                data-docked={docked() ? '' : undefined}
-                class={cn(
-                  'relative flex min-h-0 w-[min(360px,100%)] shrink-0 flex-col border-l border-edge-muted bg-surface',
-                  !docked() && 'absolute inset-y-0 right-0 z-split-panel-chrome shadow-xl'
-                )}
-              >
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t('teammateSidebar.hide')}
-                  tooltip={t('teammateSidebar.hide')}
-                  class="absolute top-2 right-2 z-10"
-                  onClick={() => sidebar?.setOpen(false)}
-                >
-                  <XIcon class="size-4" />
-                </Button>
-                <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                  <Suspense fallback={<PaneLoading />}>
-                    <TeammateSidebarBody agent={agent()} />
-                  </Suspense>
-                </div>
-              </aside>
-            </Show>
-          </Show>
+          <Suspense>
+            <TeammateSidebarPanel agent={agent()} docked={docked()} />
+          </Suspense>
         )}
       </Show>
     </div>

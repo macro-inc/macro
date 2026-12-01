@@ -51,7 +51,9 @@ async function shot(page: Page, name: string) {
 
 test('the header shows the teammate, its role and status', async ({ page }) => {
   const { errors, sidebar } = await open(page, 'pane=tasks');
-  await expect(sidebar.getByText('Ops teammate: watches cloud costs')).toBeVisible();
+  await expect(
+    sidebar.getByText('Ops teammate: watches cloud costs')
+  ).toBeVisible();
   await expect(sidebar.getByRole('status').getByText('Online')).toBeVisible();
   await expect(
     sidebar.getByRole('radio', { name: 'Tasks', checked: true })
@@ -64,7 +66,9 @@ test('Tasks lists the tasks assigned to the teammate', async ({ page }) => {
   await expect(
     sidebar.getByText('Find why the AWS bill jumped 18%')
   ).toBeVisible();
-  await expect(sidebar.getByText('Weekly cost report for #finance')).toBeVisible();
+  await expect(
+    sidebar.getByText('Weekly cost report for #finance')
+  ).toBeVisible();
   await shot(page, 'tasks');
   expect(errors).toEqual([]);
 });
@@ -82,7 +86,9 @@ test('Computer shows the live screen and takes over', async ({ page }) => {
   await expect(sidebar.getByText('Standard')).toBeVisible();
   await shot(page, 'computer');
   await sidebar.getByRole('button', { name: 'Take over' }).click();
-  await expect(sidebar.getByRole('button', { name: 'Hand back' })).toBeVisible();
+  await expect(
+    sidebar.getByRole('button', { name: 'Hand back' })
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -90,9 +96,7 @@ test('Mail lists the mailbox and opens a message read-only', async ({
   page,
 }) => {
   const { errors, sidebar } = await open(page, 'pane=mail');
-  await expect(
-    sidebar.getByText('atlas-7f2c@agents.macro.test')
-  ).toBeVisible();
+  await expect(sidebar.getByText('atlas-7f2c@agents.macro.test')).toBeVisible();
   await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(3);
   await shot(page, 'mail');
   await sidebar.getByText('Re: Who owns export-nightly?').click();
@@ -150,9 +154,7 @@ test('desktop: closing the sidebar keeps the conversation', async ({
   await sidebar.getByRole('button', { name: 'Hide teammate details' }).click();
   await expect(page.locator('[data-teammate-sidebar]')).toHaveCount(0);
   await expect(page.getByText('Can you dig into why')).toBeVisible();
-  await page
-    .getByRole('button', { name: 'Show teammate details' })
-    .click();
+  await page.getByRole('button', { name: 'Show teammate details' }).click();
   await expect(page.locator('[data-teammate-sidebar]')).toBeVisible();
 });
 

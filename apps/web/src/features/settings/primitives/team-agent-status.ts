@@ -1,6 +1,6 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { useChannelParticipants } from '@channel/use-channel-participants';
 import { t } from '@app/lib/i18n';
+import { useChannelParticipants } from '@channel/use-channel-participants';
 import { toast } from '@core/component/Toast/Toast';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';

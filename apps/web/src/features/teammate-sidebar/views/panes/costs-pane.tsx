@@ -3,12 +3,13 @@ import { thrownResultErrorHasCode } from '@core/util/result';
 import { useTeamAgentCostsQuery } from '@queries/team-agents/oversight';
 import type { TeamAgent, TeamAgentCostDay } from '@service-auth/team-agents';
 import { For, Match, Show, Switch } from 'solid-js';
+import { currentCostMonth, daysSoFar, formatCents } from '../../core/costs';
 import {
-  currentCostMonth,
-  daysSoFar,
-  formatCents,
-} from '../../core/costs';
-import { PaneError, PaneHeading, PaneLoading, PaneMessage } from './pane-states';
+  PaneError,
+  PaneHeading,
+  PaneLoading,
+  PaneMessage,
+} from './pane-states';
 
 /**
  * What the teammate cost this month: AI models at API prices and its
@@ -37,7 +38,9 @@ export function CostsPane(props: { agent: TeamAgent }) {
           <PaneLoading rows={4} />
         </Match>
         <Match
-          when={costs.isError && thrownResultErrorHasCode(costs.error, 'FORBIDDEN')}
+          when={
+            costs.isError && thrownResultErrorHasCode(costs.error, 'FORBIDDEN')
+          }
         >
           <PaneMessage title={t('teammateSidebar.adminsOnly')} />
         </Match>

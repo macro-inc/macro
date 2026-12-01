@@ -4,7 +4,10 @@ import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@app/features/property/identifiers';
-import type { TasksDataSource, TasksDataSourceItem } from '../../../tasks-view/queries/use-tasks-query';
+import type {
+  TasksDataSource,
+  TasksDataSourceItem,
+} from '../../../tasks-view/queries/use-tasks-query';
 import {
   boardEntity,
   boardProperty,
@@ -45,7 +48,12 @@ const GROUPS = [
     id: STATUS.IN_PROGRESS,
     label: 'In progress',
     tasks: [
-      task('ops-142', 'Find why the AWS bill jumped 18%', STATUS.IN_PROGRESS, '2026-12-03T17:00:00Z'),
+      task(
+        'ops-142',
+        'Find why the AWS bill jumped 18%',
+        STATUS.IN_PROGRESS,
+        '2026-12-03T17:00:00Z'
+      ),
       task('ops-147', 'Tag the RDS snapshots with owners', STATUS.IN_PROGRESS),
     ],
   },
@@ -53,7 +61,12 @@ const GROUPS = [
     id: STATUS.NOT_STARTED,
     label: 'Not started',
     tasks: [
-      task('ops-151', 'Weekly cost report for #finance', STATUS.NOT_STARTED, '2026-12-05T17:00:00Z'),
+      task(
+        'ops-151',
+        'Weekly cost report for #finance',
+        STATUS.NOT_STARTED,
+        '2026-12-05T17:00:00Z'
+      ),
     ],
   },
   {

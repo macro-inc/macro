@@ -19,7 +19,12 @@ import { useQuery } from '@tanstack/solid-query';
 import { Button, Dropdown } from '@ui';
 import { createMemo, For, type JSX, onCleanup, Show } from 'solid-js';
 import { createAgentAccess } from '../../primitives/agent-access';
-import { PaneError, PaneHeading, PaneLoading, PaneMessage } from './pane-states';
+import {
+  PaneError,
+  PaneHeading,
+  PaneLoading,
+  PaneMessage,
+} from './pane-states';
 
 /**
  * What the teammate can reach: passwords it waits for or holds, which the
@@ -123,10 +128,7 @@ function PasswordAccess(props: {
           {t('passwords.agentActionFailed')}
         </p>
       </Show>
-      <Show
-        when={!access.isPending()}
-        fallback={<PaneLoading rows={2} />}
-      >
+      <Show when={!access.isPending()} fallback={<PaneLoading rows={2} />}>
         <Show
           when={!access.error()}
           fallback={
@@ -295,10 +297,7 @@ function TeammateChannels(props: { agent: TeamAgent }) {
       <Show
         when={channels().length > 0}
         fallback={
-          <Show
-            when={directory.complete()}
-            fallback={<PaneLoading rows={2} />}
-          >
+          <Show when={directory.complete()} fallback={<PaneLoading rows={2} />}>
             <PaneMessage
               title={t('teammateSidebar.channelsEmpty', {
                 name: props.agent.name,

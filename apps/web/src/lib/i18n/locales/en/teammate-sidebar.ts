@@ -32,7 +32,8 @@ export default {
   mailEmpty: 'No mail yet',
   mailEmptyDescription: 'Mail sent to {{address}} shows here.',
   mailNoMailbox: 'No mailbox yet',
-  mailNoMailboxDescription: '{{name}} gets an address the first time it uses mail.',
+  mailNoMailboxDescription:
+    '{{name}} gets an address the first time it uses mail.',
   mailFailed: 'Mail couldn’t be loaded.',
   mailBack: 'Back to mail',
   mailFrom: 'From',

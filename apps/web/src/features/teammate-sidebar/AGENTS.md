@@ -9,9 +9,11 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 ## Start here
 
 - `views/teammate-sidebar.tsx`: `useDmTeammate`, the provider (open state and
-  pane, persisted on desktop), the header toggle, and the frame that docks the
-  sidebar beside the conversation, overlays it in a narrow pane, or (touch)
-  opens `views/mobile/teammate-sidebar.tsx`, a bottom sheet.
+  pane, persisted on desktop), the header toggle, and the frame around the
+  conversation that measures whether the sidebar docks.
+- `teammate-sidebar-panel.tsx`: the device switch: the desktop column
+  (`views/teammate-sidebar-panel.tsx`, beside the conversation or over it in a
+  narrow pane) or the bottom sheet (`views/mobile/teammate-sidebar.tsx`).
 - `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
 - `views/panes/`: one file per pane.
 

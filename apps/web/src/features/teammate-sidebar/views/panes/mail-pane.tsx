@@ -15,7 +15,12 @@ import type {
 } from '@service-auth/team-agents';
 import { Button, CopyButton } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
-import { PaneError, PaneHeading, PaneLoading, PaneMessage } from './pane-states';
+import {
+  PaneError,
+  PaneHeading,
+  PaneLoading,
+  PaneMessage,
+} from './pane-states';
 
 function formatMailTime(value: string | null | undefined): string {
   if (!value) return '';
@@ -123,7 +128,9 @@ function MailList(props: {
 }) {
   const mail = useTeamAgentMailQuery(() => props.agentUserId);
   const messages = (): TeamAgentMailSummary[] =>
-    mail.isPending ? [] : (mail.data?.pages ?? []).flatMap((page) => page.messages);
+    mail.isPending
+      ? []
+      : (mail.data?.pages ?? []).flatMap((page) => page.messages);
 
   return (
     <Switch>
@@ -145,7 +152,10 @@ function MailList(props: {
         />
       </Match>
       <Match when={messages().length > 0}>
-        <ul class="flex flex-col px-2 pb-3" aria-label={t('teammateSidebar.mail')}>
+        <ul
+          class="flex flex-col px-2 pb-3"
+          aria-label={t('teammateSidebar.mail')}
+        >
           <For each={messages()}>
             {(message) => (
               <li>

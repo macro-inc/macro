@@ -17,12 +17,10 @@ const STUBBED_FILES: Record<string, string> = {
   [`${src}lib/core/user/displayName.ts`]: stub('display-name.ts'),
   [`${src}lib/queries/auth/use-query-account.ts`]: stub('use-query-account.ts'),
   [`${src}lib/queries/auth/account-scope.ts`]: stub('account-scope.ts'),
-  [`${src}features/tasks-view/queries/use-tasks-query.ts`]: stub(
-    'use-tasks-query.ts'
-  ),
-  [`${src}features/passwords/queries/agent-requests.ts`]: stub(
-    'agent-requests.ts'
-  ),
+  [`${src}features/tasks-view/queries/use-tasks-query.ts`]:
+    stub('use-tasks-query.ts'),
+  [`${src}features/passwords/queries/agent-requests.ts`]:
+    stub('agent-requests.ts'),
   [`${src}features/passwords/queries/source.ts`]: stub('password-source.ts'),
   [`${src}features/agent-screen/route-views.tsx`]: stub('route-views.tsx'),
   [`${src}features/agent-screen/screen-user-action.ts`]: stub(

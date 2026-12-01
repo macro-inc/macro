@@ -1,7 +1,7 @@
+import { teamAgentRunState } from '@app/features/settings/core/team-agent-setup';
 import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isMobile } from '@core/mobile/isMobile';
-import { teamAgentRunState } from '@app/features/settings/core/team-agent-setup';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Tabs } from '@ui';
 import { Match, Suspense, Switch } from 'solid-js';
@@ -10,8 +10,8 @@ import {
   TeammateIdentity,
   type TeammateTone,
 } from '../../components/teammate-identity';
-import { TEAMMATE_PANES, type TeammatePane } from '../../core/panes';
 import { useTeammateSidebarOrThrow } from '../../context/teammate-sidebar';
+import { TEAMMATE_PANES, type TeammatePane } from '../../core/panes';
 import { AccessPane } from '../panes/access-pane';
 import { ComputerPane } from '../panes/computer-pane';
 import { CostsPane } from '../panes/costs-pane';

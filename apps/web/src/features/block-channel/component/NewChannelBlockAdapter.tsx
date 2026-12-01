@@ -1,10 +1,3 @@
-import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
-import {
-  TeammateSidebarFrame,
-  TeammateSidebarProvider,
-  TeammateSidebarToggle,
-  useDmTeammate,
-} from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import {
   DmScreenButton,
   useDmScreenHarnessId,
@@ -19,6 +12,13 @@ import {
   useBlockEntityCommands,
 } from '@app/features/next-soup/actions';
 import { AgentDmRuntimeStatus } from '@app/features/runtime-sharing/views/AgentDmRuntimeStatus';
+import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
+import {
+  TeammateSidebarFrame,
+  TeammateSidebarProvider,
+  TeammateSidebarToggle,
+  useDmTeammate,
+} from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import { t } from '@app/lib/i18n';
 import { createSearchParams } from '@app/lib/split-router';
 import { TraceFlow } from '@app/observability/flow';
@@ -725,72 +725,75 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
           onHandled={() => setPendingJoinCall(undefined)}
         />
         <TeammateSidebarProvider channelId={channelId} teammate={teammate()}>
-        <TeammateSidebarFrame>
-        <div
-          class={cn(
-            'h-full flex flex-col px-2 touch:px-0',
-            // The channel block is full-frame on mobile (messages scroll
-            // behind the chrome); the other tabs still need to start below
-            // the status bar + floating header.
-            activeTab() !== 'messages' &&
-              'touch:pt-(--mobile-content-inset-top)'
-          )}
-        >
-          <div class="flex min-h-0 flex-1 flex-col" data-channel-tab-content>
-            <Switch>
-              <Match when={activeTab() === 'messages'}>
-                <Suspense fallback={<ChannelLoading />}>
-                  <TraceFlow name="channel.messages.view">
-                    <ChannelMessages
-                      autofocus={
-                        (canAutofocusSplitContent && !navigatedFromJK()) ||
-                        (preview?.focusRequest() ?? 0) > 0
-                      }
-                      composerFocusRequest={preview?.focusRequest()}
-                      onEscapeToList={preview?.onEscapeToList}
-                    />
-                  </TraceFlow>
-                </Suspense>
-              </Match>
-              <Match when={activeTab() === 'attachments'}>
-                <TraceFlow name="channel.attachments.view">
-                  <ChannelAttachmentsTab channelId={channelId} />
-                </TraceFlow>
-              </Match>
-              <Match when={activeTab() === 'calls' && ENABLE_CALLS}>
-                <TraceFlow name="channel.calls.view">
-                  <ChannelCallsTab channelId={channelId} />
-                </TraceFlow>
-              </Match>
-              <Match when={activeTab() === 'participants'}>
-                <TraceFlow name="channel.participants.view">
-                  <ChannelParticipantsTab
-                    channelId={channelId}
-                    onCreateBot={botManagement.openCreateBot}
-                    inviteBotFocusRequest={botManagement.inviteFocusRequest()}
-                    onOpenBot={botManagement.openBot}
-                  />
-                </TraceFlow>
-              </Match>
-              <Match
-                when={
-                  activeTab() === 'call' &&
-                  canUseInlineCallTab(!!prejoinCallId())
-                }
+          <TeammateSidebarFrame>
+            <div
+              class={cn(
+                'h-full flex flex-col px-2 touch:px-0',
+                // The channel block is full-frame on mobile (messages scroll
+                // behind the chrome); the other tabs still need to start below
+                // the status bar + floating header.
+                activeTab() !== 'messages' &&
+                  'touch:pt-(--mobile-content-inset-top)'
+              )}
+            >
+              <div
+                class="flex min-h-0 flex-1 flex-col"
+                data-channel-tab-content
               >
-                <TraceFlow name="channel.call.view">
-                  <ChannelCallTab
-                    channelId={channelId}
-                    callId={prejoinCallId()}
-                    pendingJoin={() => !!pendingJoinCall()}
-                  />
-                </TraceFlow>
-              </Match>
-            </Switch>
-          </div>
-          <NewTop channelId={channelId} />
-        </div>
-        </TeammateSidebarFrame>
+                <Switch>
+                  <Match when={activeTab() === 'messages'}>
+                    <Suspense fallback={<ChannelLoading />}>
+                      <TraceFlow name="channel.messages.view">
+                        <ChannelMessages
+                          autofocus={
+                            (canAutofocusSplitContent && !navigatedFromJK()) ||
+                            (preview?.focusRequest() ?? 0) > 0
+                          }
+                          composerFocusRequest={preview?.focusRequest()}
+                          onEscapeToList={preview?.onEscapeToList}
+                        />
+                      </TraceFlow>
+                    </Suspense>
+                  </Match>
+                  <Match when={activeTab() === 'attachments'}>
+                    <TraceFlow name="channel.attachments.view">
+                      <ChannelAttachmentsTab channelId={channelId} />
+                    </TraceFlow>
+                  </Match>
+                  <Match when={activeTab() === 'calls' && ENABLE_CALLS}>
+                    <TraceFlow name="channel.calls.view">
+                      <ChannelCallsTab channelId={channelId} />
+                    </TraceFlow>
+                  </Match>
+                  <Match when={activeTab() === 'participants'}>
+                    <TraceFlow name="channel.participants.view">
+                      <ChannelParticipantsTab
+                        channelId={channelId}
+                        onCreateBot={botManagement.openCreateBot}
+                        inviteBotFocusRequest={botManagement.inviteFocusRequest()}
+                        onOpenBot={botManagement.openBot}
+                      />
+                    </TraceFlow>
+                  </Match>
+                  <Match
+                    when={
+                      activeTab() === 'call' &&
+                      canUseInlineCallTab(!!prejoinCallId())
+                    }
+                  >
+                    <TraceFlow name="channel.call.view">
+                      <ChannelCallTab
+                        channelId={channelId}
+                        callId={prejoinCallId()}
+                        pendingJoin={() => !!pendingJoinCall()}
+                      />
+                    </TraceFlow>
+                  </Match>
+                </Switch>
+              </div>
+              <NewTop channelId={channelId} />
+            </div>
+          </TeammateSidebarFrame>
         </TeammateSidebarProvider>
       </ChannelTabProvider>
     </ChannelSurface>

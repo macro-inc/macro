@@ -1,5 +1,5 @@
-import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { t } from '@app/lib/i18n';
+import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Suspense } from 'solid-js';
 import { useTeammateSidebarOrThrow } from '../../context/teammate-sidebar';

@@ -1,33 +1,33 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { analytics } from '@app/lib/analytics/analytics';
-import { type PaneId, SplitRouter } from '@app/lib/split-router';
-import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
-import { MemoryRouter, Route } from '@solidjs/router';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { type PaneId, SplitRouter } from '@app/lib/split-router';
+import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
+import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import {
   SplitLayoutContext,
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
-import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
-import type { BlockOrchestrator } from '@core/orchestrator';
-import { EntityProvider } from '@entity';
-import type { NotificationSource } from '@notifications';
-import { MutationUndoProvider } from '@queries/undo';
+import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
-import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import type { BlockOrchestrator } from '@core/orchestrator';
+import { EntityProvider } from '@entity';
+import type { NotificationSource } from '@notifications';
+import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
 import { teamKeys } from '@queries/team/keys';
 import { teamAgentKeys } from '@queries/team-agents/keys';
+import { MutationUndoProvider } from '@queries/undo';
 import type { ComputerStatus, ComputerUsage } from '@service-auth/computers';
 import type {
   TeamAgent,
@@ -36,7 +36,7 @@ import type {
   TeamAgentMailbox,
   TeamAgentMailPage,
 } from '@service-auth/team-agents';
-import { queryClient } from '@queries/client';
+import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
@@ -253,8 +253,7 @@ function Fixture() {
         entryState: () => undefined,
       } as Record<string | symbol, unknown>,
       {
-        get: (target, key) =>
-          key in target ? target[key] : () => () => {},
+        get: (target, key) => (key in target ? target[key] : () => () => {}),
       }
     ),
     splitHotkeyScope: scopeId,
@@ -276,44 +275,50 @@ function Fixture() {
   };
   return (
     <div ref={(element) => attachGlobalDOMScope(element)}>
-    <SplitLayoutContext.Provider value={layout}>
-    <div ref={attachSplit}>
-    <SplitPanelContext.Provider value={panel}>
-    <SplitRouter.Scope pane={DM_PANE}>
-    <TeammateSidebarProvider channelId={CHANNEL_ID} teammate={agent}>
-      <div
-        data-testid="pane"
-        class="flex flex-col overflow-hidden bg-panel text-ink not-touch:m-4 not-touch:rounded-xl not-touch:border not-touch:border-edge-frame touch:h-dvh"
-        style={
-          isTouchDevice()
-            ? undefined
-            : { width: `${params.get('width') ?? 1100}px`, height: '760px' }
-        }
-      >
-        <TeammateSidebarFrame>
-          <header class="flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted px-4 touch:pt-2">
-            <span class="font-semibold">{AGENT_NAME}</span>
-            <span class="text-sm text-ink-muted">{agent.jobDescription}</span>
-            <span class="ml-auto">
-              <TeammateSidebarToggle />
-            </span>
-          </header>
-          <div class="flex flex-1 flex-col justify-end gap-3 p-4 text-sm">
-            <p>
-              <b>Wolf</b> Can you dig into why the AWS bill jumped this month?
-            </p>
-            <p>
-              <b>{AGENT_NAME}</b> On it. I made a task and I’m starting with
-              Cost Explorer.
-            </p>
-          </div>
-        </TeammateSidebarFrame>
-      </div>
-    </TeammateSidebarProvider>
-    </SplitRouter.Scope>
-    </SplitPanelContext.Provider>
-    </div>
-    </SplitLayoutContext.Provider>
+      <SplitLayoutContext.Provider value={layout}>
+        <div ref={attachSplit}>
+          <SplitPanelContext.Provider value={panel}>
+            <SplitRouter.Scope pane={DM_PANE}>
+              <TeammateSidebarProvider channelId={CHANNEL_ID} teammate={agent}>
+                <div
+                  data-testid="pane"
+                  class="flex flex-col overflow-hidden bg-panel text-ink not-touch:m-4 not-touch:rounded-xl not-touch:border not-touch:border-edge-frame touch:h-dvh"
+                  style={
+                    isTouchDevice()
+                      ? undefined
+                      : {
+                          width: `${params.get('width') ?? 1100}px`,
+                          height: '760px',
+                        }
+                  }
+                >
+                  <TeammateSidebarFrame>
+                    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted px-4 touch:pt-2">
+                      <span class="font-semibold">{AGENT_NAME}</span>
+                      <span class="text-sm text-ink-muted">
+                        {agent.jobDescription}
+                      </span>
+                      <span class="ml-auto">
+                        <TeammateSidebarToggle />
+                      </span>
+                    </header>
+                    <div class="flex flex-1 flex-col justify-end gap-3 p-4 text-sm">
+                      <p>
+                        <b>Wolf</b> Can you dig into why the AWS bill jumped
+                        this month?
+                      </p>
+                      <p>
+                        <b>{AGENT_NAME}</b> On it. I made a task and I’m
+                        starting with Cost Explorer.
+                      </p>
+                    </div>
+                  </TeammateSidebarFrame>
+                </div>
+              </TeammateSidebarProvider>
+            </SplitRouter.Scope>
+          </SplitPanelContext.Provider>
+        </div>
+      </SplitLayoutContext.Provider>
     </div>
   );
 }
@@ -334,19 +339,19 @@ if (root)
               }
               blockOrchestrator={{} as BlockOrchestrator}
             >
-            <EntityProvider>
-            <UserContextProvider>
-              <MutationUndoProvider>
-              <EmailLinksContextProvider>
-                <SplitRouterProvider router={ROUTER}>
-                  <MemoryRouter>
-                    <Route path="*" component={Fixture} />
-                  </MemoryRouter>
-                </SplitRouterProvider>
-              </EmailLinksContextProvider>
-              </MutationUndoProvider>
-            </UserContextProvider>
-            </EntityProvider>
+              <EntityProvider>
+                <UserContextProvider>
+                  <MutationUndoProvider>
+                    <EmailLinksContextProvider>
+                      <SplitRouterProvider router={ROUTER}>
+                        <MemoryRouter>
+                          <Route path="*" component={Fixture} />
+                        </MemoryRouter>
+                      </SplitRouterProvider>
+                    </EmailLinksContextProvider>
+                  </MutationUndoProvider>
+                </UserContextProvider>
+              </EntityProvider>
             </GlobalAppStateProvider>
           </PosthogProvider>
         </AnalyticsContextProvider>
