@@ -44,6 +44,8 @@ calendar account metadata and other conferencing providers keep their original U
   rapid presses advance immediately without animation backlog. Reduced motion
   aligns immediately. Native wheel/touch timing is unchanged. Event drag/resize
   locks horizontal paging.
+  `j`/`n` and Right page forward; `k`/`p` and Left page backward. Focused
+  date grids, text fields, menus, and other arrow-key widgets keep their keys.
 - Resizing preserves the period and last visible hour. One fixed phone time column
   sits beside the pager; hour labels retain their geometry during horizontal motion.
   The current-time marker starts at the boundary between that column and the days.

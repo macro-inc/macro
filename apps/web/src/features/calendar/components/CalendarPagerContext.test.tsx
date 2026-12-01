@@ -1,13 +1,16 @@
 import { WheelColumn } from '@components/app/mobile/wheel-picker/WheelPicker';
 import { WHEEL_ROW_HEIGHT } from '@components/app/mobile/wheel-picker/wheel-values';
+import { useHotKeyRoot } from '@core/hotkey/hotkeys';
+import { setActiveScope, setPressedKeys } from '@core/hotkey/state';
 import { Calendar, type DatesSetArg } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
-import { createSignal, onCleanup, onMount } from 'solid-js';
+import { createRoot, createSignal, onCleanup, onMount } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarLoadingSkeleton } from '../../calendar-view/components/CalendarLoadingSkeleton';
+import { useCalendarHotkeys } from '../hooks/use-calendar-hotkeys';
 import { createMonthWheelPicker } from '../primitives/create-month-wheel-picker';
 import type { CalendarGridPeriodView } from '../types';
 import {
@@ -657,5 +660,101 @@ describe('phone month/year selector alignment', () => {
     expect(pager().activeDate().getFullYear()).toBe(2040);
     expect(year.scrollTop).toBe((2040 - 1970) * WHEEL_ROW_HEIGHT);
     expect(year.style.scrollSnapType).toBe('');
+  });
+});
+
+describe('calendar period keyboard routing', () => {
+  it('routes letter and arrow keys to fast page commands without taking widget arrow keys', async () => {
+    device.touch = false;
+    const { pager } = mountCalendar('dayGridMonth');
+    setActiveScope('global');
+    setPressedKeys(new Set<string>());
+    const dispose = createRoot((dispose) => {
+      useHotKeyRoot();
+      useCalendarHotkeys({
+        scopeId: 'global',
+        previousPeriod: () => pager().previousPeriod(),
+        nextPeriod: () => pager().nextPeriod(),
+        changeView: vi.fn(),
+        navigateToToday: vi.fn(),
+        goToDate: vi.fn(),
+      });
+      return dispose;
+    });
+    try {
+      for (const [key, expected] of [
+        ['j', 1],
+        ['ArrowRight', 2],
+        ['k', 1],
+        ['ArrowLeft', 0],
+        ['n', 1],
+        ['p', 0],
+      ] as const) {
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        );
+        document.dispatchEvent(
+          new KeyboardEvent('keyup', { key, bubbles: true })
+        );
+        await vi.advanceTimersByTimeAsync(208);
+        expect(pager().pager.position()).toBe(expected);
+        expect(pager().pager.phase()).toBe('idle');
+        await vi.advanceTimersByTimeAsync(400);
+      }
+      for (const role of [
+        'grid',
+        'dialog',
+        'listbox',
+        'menu',
+        'spinbutton',
+        'tablist',
+        'combobox',
+        'tree',
+        'toolbar',
+        'radiogroup',
+        'slider',
+      ]) {
+        const widget = document.createElement('div');
+        widget.setAttribute('role', role);
+        document.body.append(widget);
+        const event = new KeyboardEvent('keydown', {
+          key: 'ArrowRight',
+          bubbles: true,
+          cancelable: true,
+        });
+        widget.dispatchEvent(event);
+        widget.dispatchEvent(
+          new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })
+        );
+        expect(event.defaultPrevented).toBe(false);
+        expect(pager().pager.phase()).toBe('idle');
+        expect(pager().pager.position()).toBe(0);
+        widget.remove();
+      }
+      const trigger = document.createElement('button');
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.setAttribute('aria-expanded', 'true');
+      document.body.append(trigger);
+      try {
+        const event = new KeyboardEvent('keydown', {
+          key: 'ArrowLeft',
+          bubbles: true,
+          cancelable: true,
+        });
+        trigger.dispatchEvent(event);
+        trigger.dispatchEvent(
+          new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true })
+        );
+        expect(event.defaultPrevented).toBe(false);
+        expect(pager().pager.phase()).toBe('idle');
+        expect(pager().pager.position()).toBe(0);
+      } finally {
+        trigger.remove();
+      }
+    } finally {
+      dispose();
+      setActiveScope('global');
+      setPressedKeys(new Set<string>());
+    }
   });
 });
