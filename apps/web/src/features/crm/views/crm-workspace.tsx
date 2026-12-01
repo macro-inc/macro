@@ -536,22 +536,24 @@ export function CrmWorkspaceView(props: {
                 )}
               </Show>
               <Show when={pipelineId() && !activePipeline()}>
-                <Show
-                  when={!pipelines.loading()}
-                  fallback={<CrmListSkeleton label="Loading pipeline" />}
-                >
-                  <CrmListError
-                    title={
-                      pipelines.error()
-                        ? 'Could not load this pipeline.'
-                        : 'This pipeline is unavailable or you no longer have access.'
-                    }
-                    onRetry={() => pipelines.refresh()}
-                  />
-                  <Button variant="ghost" onClick={() => navigate('active')}>
-                    Back to companies
-                  </Button>
-                </Show>
+                <div class="flex min-h-0 min-w-0 flex-1 flex-col touch:pt-(--mobile-content-inset-top)">
+                  <Show
+                    when={!pipelines.loading()}
+                    fallback={<CrmListSkeleton label="Loading pipeline" />}
+                  >
+                    <CrmListError
+                      title={
+                        pipelines.error()
+                          ? 'Could not load this pipeline.'
+                          : 'This pipeline is unavailable or you no longer have access.'
+                      }
+                      onRetry={() => pipelines.refresh()}
+                    />
+                    <Button variant="ghost" onClick={() => navigate('active')}>
+                      Back to companies
+                    </Button>
+                  </Show>
+                </div>
               </Show>
               <Show when={!pipelineId() && activityTab()} keyed>
                 {(tab) => (

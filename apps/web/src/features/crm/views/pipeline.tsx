@@ -110,7 +110,7 @@ export function PipelineView(props: {
     }
   };
   return (
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col touch:pb-[max(var(--safe-bottom,0px),var(--mobile-content-inset-bottom,0px))]">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col touch:pt-(--mobile-content-inset-top) touch:pb-[max(var(--safe-bottom,0px),var(--mobile-content-inset-bottom,0px))] touch:[&>*]:[--mobile-content-inset-top:0px]">
       <Show when={!isTouchDevice()}>
         <div class="flex h-12 min-w-0 shrink-0 items-center gap-2 px-4">
           {props.navigation}
