@@ -25,6 +25,12 @@ import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { repositoryOf } from './capabilities/heartbeat/live.ts';
+import {
+  nextWakeListener,
+  type ReportNextWake,
+  unreported,
+  wakesComputer,
+} from './capabilities/heartbeat/next-wake.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import {
   wakes as wakeDigest,
@@ -81,7 +87,9 @@ export const assistant = (
   /** Restarts the agent onto code that landed; none outside a supervisor. */
   restart?: () => Promise<void>,
   /** Which wake ran for which event: the agent's process passes the one its agent reports to. */
-  wakes: Wakes = wakeRegistry()
+  wakes: Wakes = wakeRegistry(),
+  /** Tells the control plane the next scheduled wake, so a hibernated computer is woken for it. */
+  reportNextWake: ReportNextWake = unreported
 ) => {
   // Outgoing chat checks the agent's own function names, known once the
   // catalog below is built.
@@ -95,6 +103,11 @@ export const assistant = (
     }),
     clock: base.clock,
     tz: base.config.timeZone,
+    // Only these, the agent's own schedules, wake its computer; not the
+    // heartbeat's tick, which runs whenever the computer is awake anyway, or
+    // it would never hibernate.
+    onNextWake: nextWakeListener({ reportNextWake, log: base.log }),
+    wakes: wakesComputer,
   });
   // Why the process is up, once per boot: first boot, restart, crash, update.
   const bootRecord = base.join(base.state.run(bootOwner), bootRecordFile);
@@ -156,7 +169,7 @@ export const assistant = (
   const mailbox = mailboxContext(base);
   const built = behavior()
     .decorate(base)
-    .decorate({ agent, wakes })
+    .decorate({ agent, wakes, reportNextWake })
     .use(failureHandlers())
     .use(booted)
     .use(lifecycleHandlers(booted))

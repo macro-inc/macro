@@ -11,6 +11,7 @@ import {
   type Needs,
   repositoryOf,
 } from '../../capabilities/heartbeat/live.ts';
+import { lateLine, lateRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
   actionOf,
   tick,
@@ -72,7 +73,11 @@ export const heartbeatHandlers = (clock: {
       (sources) => sources.schedules,
       async (fired, context) => {
         const { heartbeat, log, schedules, chat, config, disk } = context;
-        await log.event(logs.schedules, { name: fired.name, due: fired.due });
+        await log.event(logs.schedules, {
+          name: fired.name,
+          due: fired.due,
+          ...(fired.late === undefined ? {} : { late: true }),
+        });
 
         if (fired.name === tick) {
           // One tick at a time: a run can outlast the half hour to the next.
@@ -120,8 +125,16 @@ export const heartbeatHandlers = (clock: {
         const finish = async (): Promise<void> => {
           if (action.thenRemove || once) await schedules.remove(fired.name);
         };
+        // Past its grace, e.g. slept through: it says so, and how late.
+        const now = context.clock.now();
+        const text =
+          fired.late !== true
+            ? action.text
+            : action.kind === 'dm'
+              ? lateLine({ text: action.text, due: fired.due, now })
+              : lateRequest({ request: action.text, due: fired.due, now });
         if (action.kind === 'dm') {
-          await chat.dm(config.owner, action.text);
+          await chat.dm(config.owner, text);
           await finish();
           return;
         }
@@ -137,7 +150,8 @@ export const heartbeatHandlers = (clock: {
                 );
                 if (queued !== undefined)
                   span.set('agent.schedule.late_ms', queued);
-                const woke = await context.wake(action.text);
+                if (fired.late === true) span.set('agent.schedule.late', true);
+                const woke = await context.wake(text);
                 recordOutcome(span, 'agent.schedule', woke);
                 return woke;
               },
