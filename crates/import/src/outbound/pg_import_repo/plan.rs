@@ -365,8 +365,13 @@ impl NotionPlanRepo for PgImportRepo {
         source: ImportSource,
         review_id: Uuid,
     ) -> Result<RunStatus> {
-        let mut connection = self.pool.acquire().await?;
-        match fence_reviewed_write(&mut connection, user, source, review_id).await? {
+        // The fence's connection goes back to the pool before the refusal
+        // reads the run on another, so refusals never wait on each other.
+        let fenced = {
+            let mut connection = self.pool.acquire().await?;
+            fence_reviewed_write(&mut connection, user, source, review_id).await?
+        };
+        match fenced {
             Some(from) => Ok(from),
             None => Err(self.write_refusal(user, source).await),
         }
