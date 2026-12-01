@@ -204,7 +204,7 @@ pub enum CalloutTone {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 pub struct Step {
     pub title: String,
-    /// One line of detail.
+    /// One line of extra detail; never the status again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub description: Option<String>,

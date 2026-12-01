@@ -126,11 +126,11 @@ pub enum Widget {
     /// sentence or two. Chart a Macro database's rows with a saved query
     /// instead, which stays live.
     Chart {
-        /// "bar" compares amounts, a few dozen at most; "line" shows a trend
-        /// over time and suits a longer series; "area" is a line whose filled
-        /// volume matters, such as a total built from parts; "donut" shows
-        /// the shares of one whole: one series of two to eight non-negative
-        /// values.
+        /// "bar" compares amounts across categories, a few dozen at most, or
+        /// up to about 14 days; "line" shows a trend over time and suits more
+        /// days than that, as do weekly buckets; "area" shows a running total
+        /// or a volume over time; "donut" shows the shares of one whole (two
+        /// to eight parts of a total, as one series of non-negative values).
         kind: ChartKind,
         title: String,
         /// The points along the axis in order, one per value, or a donut's

@@ -2429,15 +2429,15 @@ export type NotificationEvent_Serialize =
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals. Give money style "currency" and shares style
- *  "percent".
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
  */
 export type NumberFormat = NumberFormat_Serialize | NumberFormat_Deserialize;
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals. Give money style "currency" and shares style
- *  "percent".
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
  */
 export type NumberFormat_Deserialize = {
   /**
@@ -2464,8 +2464,8 @@ export type NumberFormat_Deserialize = {
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals. Give money style "currency" and shares style
- *  "percent".
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
  */
 export type NumberFormat_Serialize = {
   /**
@@ -3153,7 +3153,7 @@ export type StepStatus = 'done' | 'active' | 'todo' | 'blocked';
 /**  One step of a plan. */
 export type Step_Deserialize = {
   title: string;
-  /**  One line of detail. */
+  /**  One line of extra detail; never the status again. */
   description?: string;
   status: StepStatus;
   /**  Who does it, by name. */
@@ -3168,7 +3168,7 @@ export type Step_Deserialize = {
 /**  One step of a plan. */
 export type Step_Serialize = {
   title: string;
-  /**  One line of detail. */
+  /**  One line of extra detail; never the status again. */
   description?: string;
   status: StepStatus;
   /**  Who does it, by name. */
@@ -4841,11 +4841,11 @@ export type Widget_Deserialize =
   | ({
       type: 'chart';
       /**
-       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
-       *  over time and suits a longer series; "area" is a line whose filled
-       *  volume matters, such as a total built from parts; "donut" shows
-       *  the shares of one whole: one series of two to eight non-negative
-       *  values.
+       *  "bar" compares amounts across categories, a few dozen at most, or
+       *  up to about 14 days; "line" shows a trend over time and suits more
+       *  days than that, as do weekly buckets; "area" shows a running total
+       *  or a volume over time; "donut" shows the shares of one whole (two
+       *  to eight parts of a total, as one series of non-negative values).
        */
       kind: ChartKind;
       title: string;
@@ -5668,11 +5668,11 @@ export type Widget_Serialize =
   | ({
       type: 'chart';
       /**
-       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
-       *  over time and suits a longer series; "area" is a line whose filled
-       *  volume matters, such as a total built from parts; "donut" shows
-       *  the shares of one whole: one series of two to eight non-negative
-       *  values.
+       *  "bar" compares amounts across categories, a few dozen at most, or
+       *  up to about 14 days; "line" shows a trend over time and suits more
+       *  days than that, as do weekly buckets; "area" shows a running total
+       *  or a volume over time; "donut" shows the shares of one whole (two
+       *  to eight parts of a total, as one series of non-negative values).
        */
       kind: ChartKind;
       title: string;
