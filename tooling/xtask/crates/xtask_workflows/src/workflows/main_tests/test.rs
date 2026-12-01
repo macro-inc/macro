@@ -1,0 +1,224 @@
+use std::process::Command;
+
+use super::*;
+
+fn yaml() -> String {
+    main_tests().to_string().expect("workflow yaml")
+}
+
+fn workflow() -> serde_yaml::Value {
+    serde_yaml::from_str(&yaml()).expect("workflow parses")
+}
+
+/// Pushes to `main` queue one run at a time, keeping only the newest waiting;
+/// a run is never cancelled for a newer push, so every run that starts ends
+/// with a verdict.
+#[test]
+fn runs_after_pushes_to_main_one_at_a_time_nightly_and_by_hand() {
+    let workflow = workflow();
+    let on = &workflow["on"];
+    assert_eq!(on["push"]["branches"][0], "main");
+    assert_eq!(on["schedule"][0]["cron"], NIGHTLY);
+    assert!(on["workflow_dispatch"].is_mapping(), "{on:?}");
+    assert!(on["pull_request"].is_null(), "not a PR check: {on:?}");
+    assert_eq!(workflow["concurrency"]["cancel-in-progress"], false);
+    assert_eq!(workflow["permissions"]["contents"], "read");
+}
+
+/// The filters that decide whether a suite, or a step of it, runs.
+const GATING: &[&str] = &[
+    "should_run",
+    "i18n_changed",
+    "database_grid_changed",
+    "calendar_details_changed",
+    "agent_screen_changed",
+];
+
+/// The push paths are a superset of both suites' path filters: a change one
+/// suite would test always starts a run.
+#[test]
+fn push_paths_cover_every_suite_input() {
+    let paths: Vec<&str> = MAIN_PATHS.iter().map(|path| path.as_str()).collect();
+    let covered = |path: &str| {
+        paths.iter().any(|glob| {
+            glob.strip_suffix("**")
+                .map_or(*glob == path, |dir| path.starts_with(dir))
+        })
+    };
+    let suites = [
+        crate::workflows::web_app_tests::web_app_tests(),
+        crate::workflows::cloud_storage_tests::cloud_storage_tests(),
+    ];
+    for suite in suites {
+        let yaml = suite.to_string().expect("suite yaml");
+        let filters = yaml
+            .split("filters: |")
+            .nth(1)
+            .and_then(|rest| rest.split("\n          base:").next())
+            .expect("suite path filter");
+        // Only the filters that start a suite or one of its steps.
+        let mut gating = false;
+        for line in filters.lines() {
+            if let Some(key) = line.trim().strip_suffix(':') {
+                gating = GATING.contains(&key);
+                continue;
+            }
+            let Some(path) = line.trim().strip_prefix("- ") else {
+                continue;
+            };
+            if !gating {
+                continue;
+            }
+            let path = path.trim_matches('\'').trim_start_matches('!');
+            if path.starts_with(".github/workflows/") {
+                continue;
+            }
+            let prefix = path.split('*').next().unwrap_or(path);
+            assert!(covered(prefix), "{path} is not a push path");
+        }
+    }
+}
+
+/// Both suites test the changes since the commit the base job finds, and read
+/// no secret; the alert follows every job and reads the suites' JUnit reports.
+#[test]
+fn suites_get_the_last_pass_and_the_alert_follows_them() {
+    let workflow = workflow();
+    let jobs = &workflow["jobs"];
+    for (id, file) in [
+        ("web-app", "./.github/workflows/web-app-tests.yml"),
+        (
+            "cloud-storage",
+            "./.github/workflows/cloud_storage_tests.yml",
+        ),
+    ] {
+        let call = &jobs[id];
+        assert_eq!(call["uses"], file);
+        assert_eq!(call["with"]["base"], "${{ needs.base.outputs.sha }}");
+        assert!(call["secrets"].is_null(), "{id} gets no secret: {call:?}");
+    }
+    let alert = &jobs["email-e2e-alert"];
+    let needs: Vec<&str> = alert["needs"]
+        .as_sequence()
+        .expect("needs")
+        .iter()
+        .filter_map(|need| need.as_str())
+        .collect();
+    assert_eq!(needs, ["base", "web-app", "cloud-storage"]);
+    let download = &alert["steps"][0];
+    assert_eq!(download["with"]["pattern"], REPORTS);
+    let decide = serde_yaml::to_string(&alert["steps"][1]).expect("decide step");
+    assert!(decide.contains(WHAT_TO_DO), "{decide}");
+}
+
+/// The base job reads only runs and commits.
+#[test]
+fn base_job_reads_only() {
+    let workflow = workflow();
+    let base = &workflow["jobs"]["base"];
+    assert_eq!(base["permissions"]["actions"], "read");
+    assert_eq!(base["permissions"]["contents"], "read");
+    assert_eq!(base["outputs"]["sha"], "${{ steps.find.outputs.sha }}");
+}
+
+/// Runs `scripts/main_tests_base.sh` with `gh` faked by `runs` (the shas of
+/// passing runs, newest first) and `statuses` (the compare API's status for
+/// each sha; a missing sha fails, like an unknown commit). Returns what it
+/// wrote to its outputs and its log.
+fn find_base(event: &str, runs: &[&str], statuses: &[(&str, &str)]) -> (String, String) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fake = dir.path().join("gh");
+    let statuses: String = statuses
+        .iter()
+        .map(|(sha, status)| format!("{sha} {status}\n"))
+        .collect();
+    std::fs::write(dir.path().join("runs"), runs.join("\n") + "\n").expect("runs");
+    std::fs::write(dir.path().join("statuses"), statuses).expect("statuses");
+    std::fs::write(
+        &fake,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+case "$2" in
+  */runs\?*) cat "$FAKE/runs" ;;
+  */compare/*)
+    sha=${2##*/compare/}; sha=${sha%%...*}
+    line=$(grep "^$sha " "$FAKE/statuses") || exit 1
+    echo "${line#* }"
+    ;;
+  *) echo "unexpected: $*" >&2; exit 2 ;;
+esac
+"#,
+    )
+    .expect("fake gh");
+    let chmod = Command::new("chmod")
+        .arg("+x")
+        .arg(&fake)
+        .status()
+        .expect("chmod");
+    assert!(chmod.success());
+    let output_file = dir.path().join("output");
+    std::fs::write(&output_file, "").expect("output");
+    let path = format!(
+        "{}:{}",
+        dir.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let run = Command::new("bash")
+        .arg("-c")
+        .arg(include_str!("../scripts/main_tests_base.sh"))
+        .env("PATH", path)
+        .env("FAKE", dir.path())
+        .env("EVENT", event)
+        .env("GITHUB_OUTPUT", &output_file)
+        .env("GITHUB_REPOSITORY", "owner/repo")
+        .env("GITHUB_SHA", "head")
+        .env("WORKFLOW_FILE", FILE)
+        .output()
+        .expect("script runs");
+    assert!(run.status.success(), "{run:?}");
+    (
+        std::fs::read_to_string(output_file).expect("output"),
+        String::from_utf8_lossy(&run.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn a_push_tests_the_changes_since_the_newest_pass_it_descends_from() {
+    let (output, log) = find_base(
+        "push",
+        &["rewritten", "older", "oldest"],
+        &[
+            ("rewritten", "diverged"),
+            ("older", "ahead"),
+            ("oldest", "ahead"),
+        ],
+    );
+    assert_eq!(output, "sha=older\n", "{log}");
+}
+
+#[test]
+fn a_push_of_the_commit_that_passed_compares_with_itself() {
+    let (output, _) = find_base("push", &["head"], &[("head", "identical")]);
+    assert_eq!(output, "sha=head\n");
+}
+
+#[test]
+fn an_unknown_commit_is_skipped() {
+    let (output, _) = find_base("push", &["gone", "older"], &[("older", "ahead")]);
+    assert_eq!(output, "sha=older\n");
+}
+
+#[test]
+fn with_no_pass_to_compare_with_every_suite_runs() {
+    let (output, log) = find_base("push", &["other"], &[("other", "behind")]);
+    assert_eq!(output, "sha=\n");
+    assert!(log.contains("running every suite"), "{log}");
+}
+
+#[test]
+fn the_sweep_and_a_run_by_hand_test_everything() {
+    for event in ["schedule", "workflow_dispatch"] {
+        let (output, _) = find_base(event, &["older"], &[("older", "ahead")]);
+        assert_eq!(output, "sha=\n", "{event}");
+    }
+}

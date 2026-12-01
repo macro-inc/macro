@@ -14,6 +14,11 @@ If the label starts nothing and `CI gate` says `PR CI can't start`, the PR
 conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
+`PR CI` runs the static, verification and code generation checks: lint,
+types, clippy, ast-grep rules, generated code, migrations and schemas. It
+runs no test suite; [Main tests](#main-tests) run them after the merge. Run
+the tests your change affects before you ask for CI.
+
 `PR CI` builds no web bundle and no service binary: Typecheck catches what
 fails a web build, and every push to `main` builds the real bundle and
 binaries for the dev deploy. A limit only the bundle checks, such as the
@@ -35,6 +40,50 @@ The [`run-ci` skill](../../.agents/skills/run-ci/SKILL.md) has the commands,
 what each `CI gate` state means, re-runs, and fork PRs. The workflows are
 generated from Rust; see the
 [workflows rule](../../.agents/rules/infra/github-workflows.md).
+
+## Main tests
+
+`Main Tests` (`main_tests.yml`) runs the suites that used to run on every pull
+request: the web app's Vitest shards, functional and browser suites
+(`web-app-tests.yml`) and the workspace's nextest suite against Postgres and
+Redis (`cloud_storage_tests.yml`). It runs on pushes to `main` that change
+what they test, queued like the email suites below (one run at a time, never
+cancelled, only the newest push waiting), nightly at 03:00 UTC, and by hand
+(`gh workflow run main_tests.yml`, on `main` only: the alert reads `main`'s
+runs).
+
+A push tests the changes since the newest commit `Main Tests` passed at that
+`main` still descends from (its first job, `Find the last pass`), not just
+the pushed commit: the path filters and the nextest package selection read
+that range, so the pushes it skipped or replaced, and the failing ones until
+a run passes, are covered. The nightly run, a run by hand, and a push with no
+pass to compare with run every suite.
+
+A run by hand on a branch (`gh workflow run main_tests.yml --ref <branch>`)
+tests everything on that branch and posts nothing; use it before merging a
+change you expect to break the suites, as you would run them locally.
+
+### When main tests fail
+
+The last job, `Tell Macro Alerts`, is the email suites' alert job (below):
+it posts when the pushes or the nightly run turn red, and `✅ Resolved` when
+they pass again. The message names the commit, the commit `Main Tests` last
+passed at, the commits since with their pull requests and authors, the jobs
+that failed with their step, and the test cases the JUnit reports name
+(artifacts `main-tests-report-*`).
+
+1. Open the run and the failed job's log. Each test job keeps its JUnit
+   report as an artifact.
+2. Run the failing test locally: `bun run test <file>` in `apps/web`,
+   `bun run test:functional`, the browser suite's `just test-*-browser`
+   recipe, or `cargo nextest run -p <package> <test>`.
+3. Find the change among the commits the alert lists; its author fixes it
+   forward, or reverts it, with a pull request as usual. Never revert a
+   migration: fix forward.
+4. It passes on a re-run: it is flaky. Re-run the failed jobs to clear the
+   alert, and fix or delete the flaky test.
+
+`CI gate`, and so merging, does not wait for `Main Tests`.
 
 ## Email end-to-end suites
 

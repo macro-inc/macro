@@ -6,9 +6,11 @@
 //! volume backends onto Namespace's official remote sccache (so there are no
 //! AWS credentials anywhere).
 //!
-//! Critical path: `path-check` (no Rust compile on a warm binary cache) →
-//! `test`. `check` (fmt + clippy), `doppler-config`, and
-//! `graphql-schema-compat` run alongside `test`.
+//! `path-check` (no Rust compile on a warm binary cache) starts `check` (fmt +
+//! clippy), `doppler-config`, and `graphql-schema-compat`. The nextest suite is
+//! built here but is not a PR check: `cloud_storage_tests` runs it for
+//! `main_tests` after a push to `main`, over the packages the changes since
+//! `main` last passed affect.
 //!
 //! No job builds the services' real binaries: the test job compiles each
 //! service's library, and the push to `main` deploys dev from real builds, so a
@@ -16,7 +18,7 @@
 //! instantiating a `run` body) shows up in that deploy.
 
 use gh_workflow::expr::typed::{
-    Bool, Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, env,
+    Bool, Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, always, env, github,
 };
 use gh_workflow::{Container, Env, Event, Job, Port, Run, Step, Workflow, WorkflowCall};
 use xtask_paths::RuntimePath;
@@ -31,7 +33,7 @@ use crate::workflows::{
 #[cfg(test)]
 mod test;
 
-struct PathCheckOutputs {
+pub(crate) struct PathCheckOutputs {
     /// Whether the cloud storage checks should run at all.
     should_run: JobOutput<Flag>,
     /// Whether a change could affect a service's Doppler config contract.
@@ -46,7 +48,7 @@ struct PathCheckOutputs {
     query_data: JobOutput<Flag>,
 }
 
-const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
+pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
     "path-check",
     PathCheckOutputs {
         should_run: JobOutput::new("path-check", "should_run"),
@@ -60,7 +62,7 @@ const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
 
 const CHECK: JobHandle<()> = JobHandle::new("check", ());
 const DOPPLER_CONFIG: JobHandle<()> = JobHandle::new("doppler-config", ());
-const TEST: JobHandle<()> = JobHandle::new("test", ());
+pub(crate) const TEST: JobHandle<()> = JobHandle::new("test", ());
 const GRAPHQL_SCHEMA_COMPAT: JobHandle<()> = JobHandle::new("graphql-schema-compat", ());
 
 struct FilterOutputs {
@@ -119,9 +121,12 @@ pub fn code_check_cloud_storage() -> Workflow {
         .add_job(PATH_CHECK, path_check())
         .add_job(CHECK, check())
         .add_job(DOPPLER_CONFIG, doppler_config())
-        .add_job(TEST, test())
         .add_job(GRAPHQL_SCHEMA_COMPAT, graphql_schema_compat())
 }
+
+/// Where the test job leaves the suite's JUnit report.
+const NEXTEST_JUNIT: RuntimePath<'static> =
+    xtask_paths::runtime_path!("/tmp/main-tests-reports/nextest.xml");
 
 /// Where `path-check` keeps the release `xtask_nextest_filter` binary (keyed by
 /// its source trees and `Cargo.lock`) and the target dir that builds it.
@@ -133,12 +138,42 @@ const FILTER_CACHE_DIR: RuntimePath<'static> =
 /// The sccache step supplies only that cache's credentials; nothing compiles through
 /// it here.
 fn path_check() -> Job {
+    path_check_against(None)
+}
+
+/// [`path_check`], against `base` instead of the pull request's base: with
+/// none (`""`), everything runs.
+pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
+    let every = base.clone().map(|base| base.eq(""));
+    let should_run = match &every {
+        Some(every) => every.clone().or(FILTER.outputs.should_run.read().is_set()),
+        None => FILTER.outputs.should_run.read().is_set(),
+    };
+    // PR merge commits need both parents for `git merge-base`; fetching the
+    // entire repo (every branch) is not required. Against an older commit of
+    // `main` the history reaches back to it, without blobs.
+    let checkout = match &base {
+        Some(_) => steps::checkout_action(true, false).filter("blob:none"),
+        None => steps::checkout_action(false, false).fetch_depth(2),
+    };
+    let filter = match (&base, &every) {
+        (Some(base), Some(every)) => paths_filter()
+            .base(base.clone())
+            .r#ref(github().sha())
+            .step()
+            .if_condition(!every.clone()),
+        _ => paths_filter().step(),
+    };
+    let changed_files = match &base {
+        Some(base) => compute_changed_files().add_env(("MAIN_TESTS_BASE", base.clone())),
+        None => compute_changed_files(),
+    };
     Job::default()
         .timeout_minutes(10u32)
         .runs_on(runners::Runner::Small.with_cache_tag(vars::CI_CACHE_TAG))
         .add_output(
             PATH_CHECK.outputs.should_run.name(),
-            FILTER.outputs.should_run.read(),
+            should_run.clone().then_else("true", "false"),
         )
         .add_output(
             PATH_CHECK.outputs.doppler_candidates.name(),
@@ -160,24 +195,19 @@ fn path_check() -> Job {
             PATH_CHECK.outputs.skip_tests.name(),
             NEXTEST_FILTER.outputs.skip_tests.read(),
         )
-        // PR merge commits need both parents for `git merge-base`; fetching
-        // the entire repo (every branch) is not required.
-        .add_step(steps::checkout_action(false, false).fetch_depth(2))
+        .add_step(checkout)
         .add_step(steps::setup_rust_light())
-        .add_step(paths_filter())
-        .add_step(compute_changed_files().if_condition(FILTER.outputs.should_run.read().is_set()))
+        .add_step(filter.id(FILTER.id()))
+        .add_step(changed_files.if_condition(should_run.clone()))
         .add_step(
             steps::mount_nextest_filter_cache(FILTER_CACHE_DIR).if_condition(
-                FILTER
-                    .outputs
-                    .should_run
-                    .read()
-                    .is_set()
+                should_run
+                    .clone()
                     .and(steps::trusted_namespace_sccache_context()),
             ),
         )
         .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
-        .add_step(compute_nextest_filter())
+        .add_step(compute_nextest_filter().if_condition(should_run))
 }
 
 /// Why a job that keeps its cargo `target` rebuilds every workspace crate
@@ -284,7 +314,7 @@ fn graphql_schema_compat() -> Job {
 /// cargo nextest against postgres + redis service containers. Skipped when
 /// the path filter selected no Rust packages (Nix-only / unmapped files) or
 /// when `skip_tests` is set (`.sqlx`-only diffs still clippy the snapshot).
-fn test() -> Job {
+pub(crate) fn test() -> Job {
     steps::gated_job(&PATH_CHECK.outputs.should_run)
         .timeout_minutes(20u32)
         .cond(
@@ -300,6 +330,8 @@ fn test() -> Job {
         .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))
         .add_env(("RUST_PACKAGES", PATH_CHECK.outputs.rust_packages.read()))
         .add_env(("NEXTEST_TEST_THREADS", vars::NEXTEST_TEST_THREADS))
+        // The default profile, plus a JUnit report (`.config/nextest.toml`).
+        .add_env(("NEXTEST_PROFILE", "ci"))
         .add_env(("REDIS_URI", "redis://127.0.0.1:6379"))
         .map(with_test_compile_env)
         // The default 10-minute idle timeout can stop the server during long
@@ -319,6 +351,13 @@ fn test() -> Job {
         .add_step(configure_postgres())
         .add_step(prepare_tests())
         .add_step(run_tests())
+        .add_step(keep_junit_report())
+        .add_step(
+            steps::upload_artifact("main-tests-report-cloud-storage", NEXTEST_JUNIT)
+                .add_with(("if-no-files-found", "ignore"))
+                .add_with(("retention-days", 7))
+                .if_condition(always()),
+        )
         .add_step(setup_execution_runtime())
         .add_step(test_execution_runtime())
         .add_step(steps::create_search_indices().if_condition(runs_opensearch_tests()))
@@ -326,6 +365,18 @@ fn test() -> Job {
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
         .add_step(steps::seal_cargo_target())
+}
+
+/// The main run's JUnit report, before the Deno and OpenSearch runs write
+/// theirs over it, for the alert to name the tests that failed.
+fn keep_junit_report() -> Step<Run> {
+    Step::new("Keep the JUnit report")
+        .run(indoc::indoc! {r#"
+            mkdir -p "$(dirname "$NEXTEST_JUNIT")"
+            cp target/nextest/ci/junit.xml "$NEXTEST_JUNIT" || echo "No JUnit report was written"
+        "#})
+        .add_env(("NEXTEST_JUNIT", NEXTEST_JUNIT.as_str()))
+        .if_condition(always())
 }
 
 /// The selections that include `opensearch_client`, whose content search
@@ -389,7 +440,7 @@ fn test_execution_runtime() -> Step<Run> {
 /// Detect whether cloud-storage-relevant paths changed, and whether any
 /// change could affect a service's Doppler config contract (a superset of
 /// what `xtask doppler-bins` checks, so the gate never hides a bin).
-fn paths_filter() -> Step<gh_workflow::Use> {
+fn paths_filter() -> DornyPathsFilter {
     DornyPathsFilter::new(
         "Filter changed paths",
         indoc::indoc! {r#"
@@ -436,8 +487,6 @@ fn paths_filter() -> Step<gh_workflow::Use> {
                   - '**/.sqlx/**'
             "#},
     )
-    .step()
-    .id(FILTER.id())
 }
 
 /// Compute the changed-file set and write it to `/tmp/changed-files`. Stacked
@@ -470,7 +519,6 @@ fn compute_nextest_filter() -> Step<Run> {
     Step::new("compute nextest package filter")
         .run(include_str!("scripts/compute_nextest_filter.sh"))
         .id(NEXTEST_FILTER.id())
-        .if_condition(FILTER.outputs.should_run.read().is_set())
         .add_env(("FILTER_CACHE_DIR", FILTER_CACHE_DIR.as_str()))
         .shell("bash")
 }

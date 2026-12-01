@@ -73,9 +73,10 @@ fn namespace_sccache_allows_a_slow_backend_check_at_startup() {
 }
 
 /// PR jobs write the `node_modules` kept on the volume, and `bun install` trusts
-/// whatever versions it finds there, so only PR checks that hold no deploy
-/// credentials may mount it: never a deploy, nor the web Build, which deploys
-/// the preview.
+/// whatever versions it finds there, so only jobs that hold no more than a PR
+/// check may mount it: the web PR checks and the web test suites `main_tests`
+/// calls without secrets; never a deploy, nor the web Build, which deploys the
+/// preview.
 #[test]
 fn only_pr_checks_mount_the_node_modules_volume() {
     for workflow in crate::workflows::WORKFLOWS {
@@ -87,7 +88,8 @@ fn only_pr_checks_mount_the_node_modules_volume() {
             let mounts = serde_yaml::to_string(job)
                 .expect("job serializes")
                 .contains(&vars::node_modules_volume_dir());
-            let allowed = workflow.file_name == "web-app-check-main.yml" && id != "build";
+            let allowed = (workflow.file_name == "web-app-check-main.yml" && id != "build")
+                || workflow.file_name == "web-app-tests.yml";
             assert!(
                 !mounts || allowed,
                 "{} job {id} mounts the PR-written node_modules",
