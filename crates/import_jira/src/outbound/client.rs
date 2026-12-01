@@ -409,6 +409,7 @@ impl<S: ApiConnectionsService> Client<S> {
                 priority: fields.priority.map(|p| p.name),
                 assignee_email: fields.assignee.and_then(|u| u.email_address),
                 due_date: fields.duedate,
+                due_at: None,
                 labels: fields.labels,
                 estimate: None,
                 parent: parent.clone().or_else(|| epic.clone()),

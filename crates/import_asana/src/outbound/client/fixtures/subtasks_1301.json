@@ -8,7 +8,7 @@
       "name": "Get legal sign-off",
       "notes": "",
       "completed": false,
-      "due_on": null,
+      "due_on": null, "due_at": null,
       "assignee": {"gid": "1002", "resource_type": "user"},
       "parent": {"gid": "1301", "resource_type": "task"},
       "memberships": [],

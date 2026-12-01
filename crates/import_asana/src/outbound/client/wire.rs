@@ -83,7 +83,9 @@ pub(super) struct Ref {
 #[derive(Deserialize)]
 pub(super) struct Named {
     pub gid: ObjectId,
-    pub name: String,
+    /// Missing when the projection was not honoured; the reference stands.
+    #[serde(default)]
+    pub name: Field<String>,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +126,8 @@ pub(super) struct Task {
     #[serde(default)]
     pub due_on: Field<Option<String>>,
     #[serde(default)]
+    pub due_at: Field<Option<String>>,
+    #[serde(default)]
     pub assignee: Field<Option<Ref>>,
     #[serde(default)]
     pub parent: Field<Option<Ref>>,
@@ -146,6 +150,7 @@ impl Task {
     pub fn degraded(&self) -> bool {
         self.notes.is_missing()
             || self.due_on.is_missing()
+            || self.due_at.is_missing()
             || self.assignee.is_missing()
             || self.parent.is_missing()
             || self.memberships.is_missing()

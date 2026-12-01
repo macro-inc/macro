@@ -41,12 +41,21 @@ flips; the stand-in does not prove it. A 401 anywhere fails the import as
 lost access; a 403 on the member list degrades to unassigned tasks with a
 warning (a guest, or a grant without `users:read`).
 
-A field the reader asked for and did not get is counted, never read as
+A field the mapping depends on and did not get is counted, never read as
 empty: a task without `num_subtasks` still has its subtasks listed, one
-without memberships stays in the project that listed it, and a membership
-without `section` is not an unsectioned task. Warnings carry kinds, counts and
-gids only. A task deleted mid-read is a counted loss; a 404 on a required
-listing still fails the import.
+without memberships stays in the project that listed it, a membership without
+`section` (or a section without its name) is not an unsectioned task, and a
+team without its name keeps its projects under "Untitled Asana team". Fields
+that only fill details (`resource_subtype`, `permalink_url`, a custom field's
+`display_value`) fall back silently. Warnings carry kinds, counts and gids
+only. A task deleted mid-read is a counted loss that keeps what was read of
+its comments or subtasks; a 404 on a required listing still fails the import,
+and a workspace or project listing where nothing could be read fails it too.
+A deadline is `due_on` (a date) or `due_at` (a UTC time): a time keeps its
+timestamp in the task's details, its UTC date becomes the Due property, and
+it is counted. Requests are paced per user and app in one process (400 ms
+apart); other replicas and other consumers of the same Asana token are not
+coordinated, and a 429's `Retry-After` holds reads already waiting too.
 
 Mapping: teams (or the workspace, for a project without a team) and projects
 are groups; tasks and subtasks are issues; the section of a task's home

@@ -28,7 +28,7 @@ const API: &str = "https://app.asana.com/api/1.0";
 /// The largest page Asana serves (https://developers.asana.com/docs/pagination).
 const PAGE_SIZE: &str = "100";
 /// Every task field the mapping reads, for project tasks and subtasks alike.
-const TASK_FIELDS: &str = "name,notes,completed,due_on,assignee,parent,memberships.project,memberships.section.name,tags.name,custom_fields.display_value,dependencies,num_subtasks,permalink_url,resource_subtype";
+const TASK_FIELDS: &str = "name,notes,completed,due_on,due_at,assignee,parent,memberships.project,memberships.section.name,tags.name,custom_fields.display_value,dependencies,num_subtasks,permalink_url,resource_subtype";
 
 /// The closed set of Asana reads, all GETs on [`API`]; callers cannot supply
 /// a path, method or body.
@@ -137,6 +137,18 @@ impl AsanaRead {
         }
     }
 
+    /// Whether this read lists what is under one task, which may have been
+    /// deleted since it was listed.
+    fn under_task(&self) -> bool {
+        match self {
+            Self::Subtasks { .. } | Self::Stories { .. } => true,
+            Self::Workspaces { .. }
+            | Self::Users { .. }
+            | Self::Projects { .. }
+            | Self::Tasks { .. } => false,
+        }
+    }
+
     /// What this read lists, for warnings and errors.
     fn noun(&self) -> &'static str {
         match self {
@@ -217,6 +229,10 @@ struct Losses {
     multi_homed: usize,
     /// Tasks whose response left out a requested field.
     degraded: usize,
+    /// Tasks due at a time of day: Macro's Due property keeps the date.
+    timed_deadlines: usize,
+    /// Teams that came back without their name.
+    unnamed_teams: usize,
     /// Tasks deleted, or made unreadable, between being listed and read.
     vanished: usize,
     comments_without_text: usize,
@@ -225,6 +241,9 @@ struct Losses {
     /// Unreadable items by kind, with the gids that could be read.
     unreadable: BTreeMap<&'static str, (usize, Vec<ObjectId>)>,
 }
+
+/// The title of a team Asana sent without its name.
+const UNNAMED_TEAM: &str = "Untitled Asana team";
 
 /// Most gids named in one unreadable-items warning.
 const NAMED_GIDS: usize = 5;
@@ -284,11 +303,27 @@ impl Losses {
                 "came back without some of their fields; those were left empty.",
             ));
         }
+        match self.unnamed_teams {
+            0 => {}
+            1 => warnings.push(format!(
+                "1 Asana team came back without its name; its projects are under \"{UNNAMED_TEAM}\"."
+            )),
+            count => warnings.push(format!(
+                "{count} Asana teams came back without their names; their projects are under \"{UNNAMED_TEAM}\"."
+            )),
+        }
+        if self.timed_deadlines > 0 {
+            warnings.push(tasks(
+                self.timed_deadlines,
+                "is due at a time of day; its Due date keeps the date, and its details keep the time.",
+                "are due at a time of day; their Due dates keep the date, and their details keep the time.",
+            ));
+        }
         if self.vanished > 0 {
             warnings.push(tasks(
                 self.vanished,
-                "could not be read again after it was listed, so its comments or subtasks were not imported.",
-                "could not be read again after they were listed, so their comments or subtasks were not imported.",
+                "could not be read again after it was listed, so its comments or subtasks were not all imported.",
+                "could not be read again after they were listed, so their comments or subtasks were not all imported.",
             ));
         }
         if self.comments_without_text > 0 {
@@ -358,12 +393,28 @@ impl<S: ApiConnectionsService> Client<S> {
         losses: &mut Losses,
     ) -> Result<Vec<T>, TrackerError> {
         let noun = read.noun();
+        // The workspaces and projects carry everything else: a listing of
+        // them where nothing could be read fails the import, rather than
+        // planning an empty workspace.
+        let required = matches!(
+            read,
+            AsanaRead::Workspaces { .. } | AsanaRead::Projects { .. }
+        );
         let mut items = Vec::new();
+        let mut unreadable = 0_usize;
         let mut offsets = HashSet::new();
         loop {
-            let page: Page =
-                serde_json::from_value(self.0.read(Method::GET, &read.url(), None).await?)
-                    .map_err(|_| TrackerError::Decode(format!("malformed Asana {noun} page")))?;
+            let value = match self.0.read(Method::GET, &read.url(), None).await {
+                // A task deleted after it was listed is that task's loss,
+                // not the workspace's; what was read of it is kept.
+                Err(TrackerError::Upstream { status: 404, .. }) if read.under_task() => {
+                    losses.vanished += 1;
+                    return Ok(items);
+                }
+                value => value?,
+            };
+            let page: Page = serde_json::from_value(value)
+                .map_err(|_| TrackerError::Decode(format!("malformed Asana {noun} page")))?;
             for raw in page.data {
                 let gid = raw
                     .get("gid")
@@ -372,6 +423,7 @@ impl<S: ApiConnectionsService> Client<S> {
                 match serde_json::from_value(raw) {
                     Ok(item) => items.push(item),
                     Err(_) => {
+                        unreadable += 1;
                         let (count, gids) = losses.unreadable.entry(noun).or_default();
                         *count += 1;
                         if let Some(gid) = gid
@@ -383,6 +435,11 @@ impl<S: ApiConnectionsService> Client<S> {
                 }
             }
             let Some(next) = page.next_page else {
+                if required && items.is_empty() && unreadable > 0 {
+                    return Err(TrackerError::Decode(format!(
+                        "no Asana {noun} could be read"
+                    )));
+                }
                 return Ok(items);
             };
             if next.offset.is_empty() {
@@ -396,22 +453,6 @@ impl<S: ApiConnectionsService> Client<S> {
                 )));
             }
             read = read.at(next.offset);
-        }
-    }
-
-    /// A listing under a task that may have been deleted since it was found:
-    /// a 404 is that one task's loss, not the workspace's.
-    async fn under_task<T: DeserializeOwned>(
-        &self,
-        read: AsanaRead,
-        losses: &mut Losses,
-    ) -> Result<Vec<T>, TrackerError> {
-        match self.list(read, losses).await {
-            Err(TrackerError::Upstream { status: 404, .. }) => {
-                losses.vanished += 1;
-                Ok(Vec::new())
-            }
-            result => result,
         }
     }
 
@@ -474,9 +515,16 @@ impl<S: ApiConnectionsService> Client<S> {
             let parent = match project.team {
                 Some(team) => {
                     if parents.insert(team.gid.clone()) {
+                        let title = match team.name {
+                            Field::Present(name) => name,
+                            Field::Missing => {
+                                losses.unnamed_teams += 1;
+                                UNNAMED_TEAM.into()
+                            }
+                        };
                         inventory.groups.push(Group {
                             id: team.gid.clone(),
-                            title: team.name,
+                            title,
                             kind: GroupKind::Team,
                             parent: None,
                             url: None,
@@ -538,7 +586,7 @@ impl<S: ApiConnectionsService> Client<S> {
             .collect();
         while let Some(parent) = pending.pop_front() {
             let subtasks: Vec<Task> = self
-                .under_task(
+                .list(
                     AsanaRead::Subtasks {
                         task: parent.clone(),
                         offset: None,
@@ -572,7 +620,7 @@ impl<S: ApiConnectionsService> Client<S> {
         losses: &mut Losses,
     ) -> Result<Vec<Comment>, TrackerError> {
         let stories: Vec<Story> = self
-            .under_task(
+            .list(
                 AsanaRead::Stories {
                     task: task.clone(),
                     offset: None,
@@ -669,7 +717,18 @@ fn issue(
     let (group, section) = match homes_of.into_iter().next() {
         Some((project, section)) => {
             let section = match section {
-                Field::Present(section) => section.map(|section| section.name),
+                Field::Present(Some(Named {
+                    name: Field::Present(name),
+                    ..
+                })) => Some(name),
+                Field::Present(None) => None,
+                Field::Present(Some(Named {
+                    name: Field::Missing,
+                    ..
+                })) => {
+                    degraded = true;
+                    None
+                }
                 Field::Missing => {
                     degraded = true;
                     None
@@ -690,6 +749,20 @@ fn issue(
     }
     if let Some(group) = &group {
         homes.insert(task.gid.clone(), group.clone());
+    }
+    // Asana sets `due_on` (its local date) or `due_at` (a UTC time). A
+    // time keeps its timestamp for the task's details, and the date
+    // property takes the UTC date when `due_on` is absent.
+    let due_at = task.due_at.or_default();
+    let due_date = task.due_on.or_default().or_else(|| {
+        due_at.as_deref().and_then(|at| {
+            chrono::DateTime::parse_from_rfc3339(at)
+                .ok()
+                .map(|at| at.to_utc().date_naive().to_string())
+        })
+    });
+    if due_at.is_some() {
+        losses.timed_deadlines += 1;
     }
     let status = section.unwrap_or_else(|| {
         if task.completed {
@@ -721,7 +794,8 @@ fn issue(
             .assignee
             .or_default()
             .and_then(|assignee| emails.get(&assignee.gid).cloned()),
-        due_date: task.due_on.or_default(),
+        due_date,
+        due_at,
         labels: task
             .tags
             .or_default()

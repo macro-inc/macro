@@ -8,7 +8,7 @@
       "name": "Pick a domain",
       "notes": "",
       "completed": true,
-      "due_on": null,
+      "due_on": null, "due_at": null,
       "assignee": null,
       "parent": null,
       "memberships": [
@@ -28,7 +28,7 @@
       "name": "Archive old pages",
       "notes": "",
       "completed": false,
-      "due_on": null,
+      "due_on": null, "due_at": null,
       "assignee": null,
       "parent": null,
       "memberships": [

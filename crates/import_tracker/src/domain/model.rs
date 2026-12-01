@@ -127,6 +127,10 @@ pub struct Issue {
     pub assignee_email: Option<String>,
     /// ISO date.
     pub due_date: Option<String>,
+    /// The source's due date-time (RFC 3339) when it is due at a time, kept
+    /// in the task's details; `due_date` holds its date.
+    #[serde(default)]
+    pub due_at: Option<String>,
     /// Source labels.
     pub labels: Vec<String>,
     /// Estimate in source units.

@@ -47,7 +47,7 @@ fn every_read_is_a_fixed_get_on_asanas_api_with_only_the_mapped_fields() {
             offset: None
         }
         .url(),
-        "https://app.asana.com/api/1.0/tasks?project=1201&limit=100&opt_fields=name%2Cnotes%2Ccompleted%2Cdue_on%2Cassignee%2Cparent%2Cmemberships.project%2Cmemberships.section.name%2Ctags.name%2Ccustom_fields.display_value%2Cdependencies%2Cnum_subtasks%2Cpermalink_url%2Cresource_subtype"
+        "https://app.asana.com/api/1.0/tasks?project=1201&limit=100&opt_fields=name%2Cnotes%2Ccompleted%2Cdue_on%2Cdue_at%2Cassignee%2Cparent%2Cmemberships.project%2Cmemberships.section.name%2Ctags.name%2Ccustom_fields.display_value%2Cdependencies%2Cnum_subtasks%2Cpermalink_url%2Cresource_subtype"
     );
     assert!(
         AsanaRead::Subtasks {
@@ -231,25 +231,21 @@ async fn a_workspace_maps_into_the_tracker_inventory() {
     );
 }
 
-/// One project in one workspace, its single task page as given, and no
-/// comments: the reads every single-task test below shares.
-fn one_task(task: serde_json::Value) -> Vec<ApiResponse> {
-    vec![
-        support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
-        support::ok(json!({"data": [], "next_page": null})),
-        support::ok(
-            json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
-        ),
-        support::ok(json!({"data": [task], "next_page": null})),
-    ]
-}
-
 /// A task whose response leaves out its subtask count, memberships and
 /// section is still read whole: its subtasks are listed anyway, it stays in
 /// the project that listed it, and the gap is counted.
 #[tokio::test(start_paused = true)]
 async fn a_task_missing_requested_fields_keeps_what_its_listings_proved() {
-    let mut responses = one_task(json!({"gid": "1301", "name": "Bare", "completed": false}));
+    let mut responses = vec![
+        support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+        support::ok(json!({"data": [], "next_page": null})),
+        support::ok(
+            json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
+        ),
+        support::ok(
+            json!({"data": [json!({"gid": "1301", "name": "Bare", "completed": false})], "next_page": null}),
+        ),
+    ];
     responses.push(support::ok(json!({"data": [
         {"gid": "1305", "name": "Child", "completed": false, "num_subtasks": 0, "memberships": [], "parent": null}
     ], "next_page": null})));
@@ -286,12 +282,23 @@ async fn a_null_section_is_unsectioned_and_a_missing_one_is_counted() {
     for (membership, degraded) in [
         (json!({"project": {"gid": "1201"}, "section": null}), false),
         (json!({"project": {"gid": "1201"}}), true),
+        (
+            json!({"project": {"gid": "1201"}, "section": {"gid": "1401"}}),
+            true,
+        ),
     ] {
-        let mut responses = one_task(json!({
-            "gid": "1301", "name": "T", "completed": true, "notes": "", "due_on": null,
+        let mut responses = vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+            support::ok(
+                json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
+            ),
+            support::ok(json!({"data": [json!({
+            "gid": "1301", "name": "T", "completed": true, "notes": "", "due_on": null, "due_at": null,
             "assignee": null, "parent": null, "memberships": [membership], "tags": [],
             "custom_fields": [], "dependencies": [], "num_subtasks": 0,
-        }));
+        })], "next_page": null})),
+        ];
         responses.push(support::ok(json!({"data": [], "next_page": null})));
         let (_, service) = support::connected("asana", responses);
         let inventory = AsanaConnections::new(service)
@@ -388,7 +395,16 @@ async fn a_member_list_refusal_degrades_and_lost_access_fails() {
 async fn an_unreadable_task_is_counted_without_its_contents() {
     let (_, service) = support::connected(
         "asana",
-        one_task(json!({"gid": "1301", "name": "T", "completed": "SENTINEL-provider-text"})),
+        vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+            support::ok(
+                json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
+            ),
+            support::ok(
+                json!({"data": [json!({"gid": "1301", "name": "T", "completed": "SENTINEL-provider-text"})], "next_page": null}),
+            ),
+        ],
     );
     let inventory = AsanaConnections::new(service)
         .inventory(&support::user(), &|_, _| {})
@@ -413,11 +429,18 @@ async fn an_unreadable_task_is_counted_without_its_contents() {
 /// task's counted loss; the rest of the workspace still imports.
 #[tokio::test(start_paused = true)]
 async fn a_task_that_vanished_mid_read_is_a_counted_loss() {
-    let mut responses = one_task(json!({
-        "gid": "1301", "name": "Gone", "completed": false, "notes": "", "due_on": null,
+    let mut responses = vec![
+        support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+        support::ok(json!({"data": [], "next_page": null})),
+        support::ok(
+            json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
+        ),
+        support::ok(json!({"data": [json!({
+        "gid": "1301", "name": "Gone", "completed": false, "notes": "", "due_on": null, "due_at": null,
         "assignee": null, "parent": null, "memberships": [], "tags": [],
         "custom_fields": [], "dependencies": [], "num_subtasks": 0,
-    }));
+    })], "next_page": null})),
+    ];
     responses.push(support::answer(
         StatusCode::NOT_FOUND,
         json!({"errors": [{"message": "task: Unknown object: 1301"}]}),
@@ -465,4 +488,195 @@ async fn an_inventory_needs_a_connection_with_api_access() {
         Err(TrackerError::NotConnected)
     ));
     assert!(overlaid.api_calls().is_empty());
+}
+
+/// Asana gives a deadline as a date (`due_on`) or a UTC time (`due_at`). A
+/// date stays a date; a time becomes its UTC date for the Due property, keeps
+/// its timestamp for the details, and is counted; no deadline stays none.
+#[tokio::test(start_paused = true)]
+async fn a_deadline_is_a_date_a_time_or_none() {
+    let task = |gid: &str, due_on: serde_json::Value, due_at: serde_json::Value| {
+        json!({
+            "gid": gid, "name": gid, "completed": false, "notes": "", "due_on": due_on,
+            "due_at": due_at, "assignee": null, "parent": null,
+            "memberships": [{"project": {"gid": "1201"}, "section": null}], "tags": [],
+            "custom_fields": [], "dependencies": [], "num_subtasks": 0,
+        })
+    };
+    let (_, service) = support::connected(
+        "asana",
+        vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+            support::ok(
+                json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
+            ),
+            support::ok(json!({"data": [
+                task("1301", json!("2026-12-15"), json!(null)),
+                task("1302", json!(null), json!("2026-12-15T23:30:00.000Z")),
+                task("1303", json!(null), json!(null)),
+            ], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+        ],
+    );
+    let inventory = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap();
+    let deadlines: Vec<(Option<&str>, Option<&str>)> = inventory
+        .issues
+        .iter()
+        .map(|issue| (issue.due_date.as_deref(), issue.due_at.as_deref()))
+        .collect();
+    assert_eq!(
+        deadlines,
+        [
+            (Some("2026-12-15"), None),
+            (Some("2026-12-15"), Some("2026-12-15T23:30:00.000Z")),
+            (None, None),
+        ]
+    );
+    assert!(
+        inventory
+            .warnings
+            .contains(&"1 Asana task is due at a time of day; its Due date keeps the date, and its details keep the time.".to_string()),
+        "{:?}",
+        inventory.warnings
+    );
+}
+
+/// Workspaces and projects carry everything else, so a listing of them where
+/// nothing can be read fails the import instead of planning an empty one.
+#[tokio::test(start_paused = true)]
+async fn a_wholly_unreadable_required_listing_fails() {
+    let (_, service) = support::connected(
+        "asana",
+        vec![support::ok(
+            json!({"data": [{"gid": "bad/gid", "name": "Acme"}], "next_page": null}),
+        )],
+    );
+    let error = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, TrackerError::Decode(message) if message == "no Asana workspace could be read"),
+        "{error:?}"
+    );
+
+    let (_, service) = support::connected(
+        "asana",
+        vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+            support::ok(json!({"data": [{"gid": "1201"}, {"gid": "1202"}], "next_page": null})),
+        ],
+    );
+    let error = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, TrackerError::Decode(message) if message == "no Asana project could be read"),
+        "{error:?}"
+    );
+}
+
+/// A task deleted between two pages of its comments keeps the comments
+/// already read, and the gap is counted.
+#[tokio::test(start_paused = true)]
+async fn comments_read_before_a_task_vanished_are_kept() {
+    let (_, service) = support::connected(
+        "asana",
+        vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+            support::ok(
+                json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
+            ),
+            support::ok(json!({"data": [{
+                "gid": "1301", "name": "Gone", "completed": false, "notes": "", "due_on": null,
+                "due_at": null, "assignee": null, "parent": null, "memberships": [], "tags": [],
+                "custom_fields": [], "dependencies": [], "num_subtasks": 0,
+            }], "next_page": null})),
+            support::ok(json!({
+                "data": [{
+                    "gid": "1701", "resource_subtype": "comment_added", "text": "First.",
+                    "created_at": "2026-11-20T10:00:00.000Z", "created_by": {"name": "Ben Builder"},
+                }],
+                "next_page": {"offset": "page-2", "path": "/tasks/1301/stories?offset=page-2", "uri": "https://app.asana.com/api/1.0/tasks/1301/stories?offset=page-2"},
+            })),
+            support::answer(
+                StatusCode::NOT_FOUND,
+                json!({"errors": [{"message": "task: Unknown object: 1301"}]}),
+            ),
+        ],
+    );
+    let inventory = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap();
+    let bodies: Vec<&str> = inventory.issues[0]
+        .comments
+        .iter()
+        .map(|comment| comment.body.as_str())
+        .collect();
+    assert_eq!(bodies, ["First."]);
+    assert!(
+        inventory
+            .warnings
+            .iter()
+            .any(|warning| warning.starts_with("1 Asana task could not be read again")),
+        "{:?}",
+        inventory.warnings
+    );
+}
+
+/// A team Asana sends without its name keeps its projects under it, titled
+/// as untitled, and the gap is counted.
+#[tokio::test(start_paused = true)]
+async fn a_team_without_its_name_keeps_its_projects() {
+    let (_, service) = support::connected(
+        "asana",
+        vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            support::ok(json!({"data": [], "next_page": null})),
+            support::ok(
+                json!({"data": [{"gid": "1201", "name": "P", "team": {"gid": "1101"}}], "next_page": null}),
+            ),
+            support::ok(json!({"data": [], "next_page": null})),
+        ],
+    );
+    let inventory = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap();
+    let groups: Vec<(&str, &str, Option<&str>)> = inventory
+        .groups
+        .iter()
+        .map(|group| {
+            (
+                group.id.as_str(),
+                group.title.as_str(),
+                group.parent.as_ref().map(ObjectId::as_str),
+            )
+        })
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            ("1101", "Untitled Asana team", None),
+            ("1201", "P", Some("1101")),
+        ]
+    );
+    assert!(
+        inventory.warnings.contains(
+            &"1 Asana team came back without its name; its projects are under \"Untitled Asana team\"."
+                .to_string()
+        ),
+        "{:?}",
+        inventory.warnings
+    );
 }

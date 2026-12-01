@@ -1,5 +1,5 @@
 {
-  "_reference": "https://developers.asana.com/reference/getprojects with opt_fields=name,notes,permalink_url,archived,team.name; next_page per https://developers.asana.com/docs/pagination",
+  "_reference": "https://developers.asana.com/reference/getprojects with opt_fields=name,notes,permalink_url,team.name; next_page per https://developers.asana.com/docs/pagination",
   "data": [
     {
       "gid": "1201",
