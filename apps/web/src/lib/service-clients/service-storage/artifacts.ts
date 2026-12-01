@@ -1,3 +1,5 @@
+import { type ResultError, ThrownResultError } from '@core/util/result';
+import { type BaseFetchErrorCode, statusError } from '@core/util/safeFetch';
 import type { dssFetch } from './client';
 import type { ApproveSharedReadRequest } from './generated/schemas/approveSharedReadRequest';
 import type { ArtifactConsentResponse } from './generated/schemas/artifactConsentResponse';
@@ -44,6 +46,38 @@ export type ArtifactRailPin = ArtifactRailPinResponse;
  * public view and report routes take no credential; the fetch sends a
  * session only when there is one, so they answer a signed-out visitor too.
  */
+/** A refusal of a person's own view: only the artifact's link lets them in. */
+export type LinkOnlyError = ResultError<BaseFetchErrorCode> & {
+  linkOnly: true;
+};
+
+/** Words a refusal by status, marking the `link_only` one. */
+async function viewErrorHandler(
+  response: Response
+): Promise<ResultError<BaseFetchErrorCode>> {
+  const body = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  const error = statusError(response.status);
+  if (body?.code !== 'link_only') return error;
+  const linkOnly: LinkOnlyError = { ...error, linkOnly: true };
+  return linkOnly;
+}
+
+/**
+ * Whether `error` is the service refusing a person their own view because
+ * only the artifact's link lets them in, so they get the visitor's view.
+ */
+export function isLinkOnly(error: unknown): boolean {
+  return (
+    error instanceof ThrownResultError &&
+    error.errors.some(
+      (entry) =>
+        'linkOnly' in entry && (entry as Partial<LinkOnlyError>).linkOnly
+    )
+  );
+}
+
 export function createArtifactsClient(fetch: typeof dssFetch) {
   const base = (documentId: string) =>
     `/artifacts/${encodeURIComponent(documentId)}`;
@@ -65,6 +99,7 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
       return await fetch<ArtifactViewResponse>(`${base(documentId)}/view`, {
         method: 'POST',
         body: JSON.stringify(request),
+        errorResponseHandler: viewErrorHandler,
       });
     },
     /** A short-lived credential for the frame to run the page's requests. */

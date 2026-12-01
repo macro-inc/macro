@@ -1,14 +1,17 @@
 import { liveThemeMode } from '@app/features/theme/signals/themeSignals';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
-import { thrownResultErrorHasCode } from '@core/util/result';
 import { createEffect, Match, on, Show, Switch } from 'solid-js';
 import {
   type ArtifactViewFetcher,
   createArtifactFrame,
 } from '../primitives/create-artifact-frame';
 import { createArtifactRuntime } from '../primitives/create-artifact-runtime';
-import { fetchArtifactView, useArtifact } from '../queries/artifact';
+import {
+  fetchArtifactView,
+  isLinkOnly,
+  useArtifact,
+} from '../queries/artifact';
 import { ArtifactFrame } from './artifact-frame';
 import { ConsentNotice } from './consent-notice';
 
@@ -67,7 +70,13 @@ function Notice(props: { text: string }) {
  * artifact block and a document embed both show a page through this.
  */
 export function ArtifactSurface(props: ArtifactSurfaceProps) {
-  const artifact = useArtifact(() => props.documentId);
+  // A visitor holds no session to read the artifact with; their surface
+  // needs nothing from it (no own database, and the name comes with the
+  // public view).
+  const artifact = useArtifact(
+    () => props.documentId,
+    () => props.visitor !== true
+  );
   let runtime: ReturnType<typeof createArtifactRuntime> | undefined;
   const frame = createArtifactFrame({
     documentId: () => props.documentId,
@@ -96,9 +105,9 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
 
   createEffect(
     on(frame.error, (error) => {
-      if (error !== undefined && thrownResultErrorHasCode(error, 'FORBIDDEN')) {
-        props.onLinkOnly?.();
-      }
+      // Only the link-only refusal; any other refusal keeps the no-access
+      // state.
+      if (error !== undefined && isLinkOnly(error)) props.onLinkOnly?.();
     })
   );
 

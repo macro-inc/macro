@@ -9,6 +9,8 @@
 
 pub mod database;
 pub mod public;
+#[cfg(test)]
+mod test;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -415,6 +417,25 @@ fn page_input(page: ArtifactPageRequest) -> Result<PageInput, ArtifactError> {
     })
 }
 
+/// Why a person is refused their own view of an artifact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtifactAccessErrorCode {
+    /// Only the artifact's public link lets them in and they are outside its
+    /// owner's organization: they get the visitor's view instead.
+    LinkOnly,
+}
+
+/// A refusal of a person's own view, with a code the app acts on.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactAccessErrorResponse {
+    /// What happened, in words.
+    pub message: String,
+    /// Which refusal.
+    pub code: ArtifactAccessErrorCode,
+}
+
 /// Why a shared read is not served, for the page to tell its viewer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -454,6 +475,16 @@ impl IntoResponse for ArtifactError {
                         message: error.to_string(),
                         code: SharedReadErrorCode::WaitingForApproval,
                         owner: owner.clone(),
+                    }),
+                )
+                    .into_response();
+            }
+            Self::LinkOnly => {
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(ArtifactAccessErrorResponse {
+                        message: error.to_string(),
+                        code: ArtifactAccessErrorCode::LinkOnly,
                     }),
                 )
                     .into_response();
@@ -836,7 +867,7 @@ where
     responses(
         (status = 200, body = ArtifactViewResponse),
         (status = 401, body = ErrorResponse),
-        (status = 403, description = "The caller opens this artifact only as a visitor on its public link", body = ErrorResponse),
+        (status = 403, description = "The caller opens this artifact only as a visitor on its public link (`link_only`)", body = ArtifactAccessErrorResponse),
         (status = 404, body = ErrorResponse),
     )
 )]
@@ -924,6 +955,8 @@ impl<L: RateLimitService> PublicLimiter for L {
         public::review_reports_handler,
     ),
     components(schemas(
+        ArtifactAccessErrorResponse,
+        ArtifactAccessErrorCode,
         public::VisitorViewRequest,
         public::ArtifactVisitorViewResponse,
         public::ReportArtifactRequest,
