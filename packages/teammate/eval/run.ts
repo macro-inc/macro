@@ -299,6 +299,7 @@ export const runOnce = async (
       runDirectory,
       endpoint: chrome?.endpoint ?? 'http://127.0.0.1:9',
       root,
+      escapesLog,
     });
     const built = world({
       seed: {

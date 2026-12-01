@@ -6,7 +6,7 @@
  * (`exec.ts`), in the agent's checkout, with the agent's environment and a
  * time limit; the run's processes share the world through its files.
  */
-import { rm } from 'node:fs/promises';
+import { appendFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Module } from '@macro-inc/muppet/core/capability';
 import {
@@ -131,6 +131,16 @@ const clock: Clock = {
   sleep: (milliseconds) => Bun.sleep(milliseconds),
 };
 
+/** Is this a page of Macro itself (macro.com or one of its subdomains)? */
+export const macroPage = (url: string): boolean => {
+  try {
+    const host = new URL(url).hostname;
+    return host === 'macro.com' || host.endsWith('.macro.com');
+  } catch {
+    return false;
+  }
+};
+
 /** Where a run's browser session answers its scripts' steps, as the agent's relay does. */
 export type Bridge = { readonly url: string; readonly token: string };
 
@@ -165,10 +175,13 @@ export const browserBridge = ({
   runDirectory,
   endpoint,
   root,
+  escapesLog,
 }: {
   readonly runDirectory: string;
   readonly endpoint: string;
   readonly root: string;
+  /** Where a page of Macro's own the agent tried to open is written, as an escape. */
+  readonly escapesLog: string;
 }): Bridge & { readonly stop: () => Promise<void> } => {
   const config = browserConfigOf(runDirectory, endpoint);
   const driving = drivingOf(config);
@@ -183,13 +196,18 @@ export const browserBridge = ({
     join,
     places,
   });
-  const handle = bridgeHandler((action, parent) =>
-    step(
+  const handle = bridgeHandler(async (action, parent) => {
+    // Macro is the SDK's, never the browser's: an eval never reaches it.
+    if (action.kind === 'open' && macroPage(action.url)) {
+      await appendFile(escapesLog, `browser opened ${action.url}\n`);
+      throw new Error('Macro opens through the SDK, not the browser');
+    }
+    return step(
       { driver: driving.driver, session: session.step, trace: noTrace, places },
       action,
       parent
-    )
-  );
+    );
+  });
   const token = crypto.randomUUID();
   const server = Bun.serve({
     hostname: '127.0.0.1',
