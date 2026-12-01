@@ -43,7 +43,12 @@ impl DecisionService for Indexed {
 
 fn questions(count: usize) -> BTreeMap<String, String> {
     (0..count)
-        .map(|index| (format!("q{index:03}"), format!("Is element {index} the target?")))
+        .map(|index| {
+            (
+                format!("q{index:03}"),
+                format!("Is element {index} the target?"),
+            )
+        })
         .collect()
 }
 
@@ -113,7 +118,8 @@ async fn every_request_failing_fails_the_batch() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error, DecisionError::Failed);
+    // Every request failed the same way: the batch says how, not just that it failed.
+    assert_eq!(error, DecisionError::Busy);
 }
 
 #[tokio::test]

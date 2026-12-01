@@ -3,6 +3,7 @@
 //! deadline ([`decide_in_batches`]). A request that fails or is late loses
 //! only its own questions, which come back as `unanswered`.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use macro_user_id::user_id::MacroUserIdStr;
@@ -35,14 +36,27 @@ pub async fn decide_batch<Service: DecisionService + ?Sized>(
     request.validate()?;
     let BatchDecisionRequest { input, questions } = request;
     let (names, questions): (Vec<String>, Vec<String>) = questions.into_iter().unzip();
+    // The first request's error, so a batch every request of which failed says why (402, 503).
+    let first_error: Mutex<Option<DecisionError>> = Mutex::new(None);
     let decision = decide_in_batches(&input, &questions, deadline, |batch| {
-        service.decide(owner.clone(), batch)
+        let first_error = &first_error;
+        let decided = service.decide(owner.clone(), batch);
+        async move {
+            decided.await.inspect_err(|error| {
+                if let Ok(mut first) = first_error.lock() {
+                    first.get_or_insert(*error);
+                }
+            })
+        }
     })
     .await;
     match decision.outcome() {
         BatchedOutcome::Answered => {}
         BatchedOutcome::TimedOut => return Err(DecisionError::Timeout),
-        BatchedOutcome::Failed => return Err(DecisionError::Failed),
+        BatchedOutcome::Failed => {
+            let first = first_error.lock().ok().and_then(|first| *first);
+            return Err(first.unwrap_or(DecisionError::Failed));
+        }
     }
     let mut response = BatchDecisionResponse {
         probabilities: Default::default(),

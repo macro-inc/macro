@@ -79,14 +79,16 @@ impl BatchDecisionRequest {
                 "the compact batched decision request must fit in 192 KiB",
             ));
         }
+        // Each request as `decide_in_batches` builds it: keyed by position in the whole batch.
         let questions: Vec<&String> = self.questions.values().collect();
-        for chunk in questions.chunks(MAX_QUESTIONS) {
+        for (batch, chunk) in questions.chunks(MAX_QUESTIONS).enumerate() {
+            let first = batch * MAX_QUESTIONS;
             DecisionRequest {
                 input: self.input.clone(),
                 questions: chunk
                     .iter()
                     .enumerate()
-                    .map(|(index, question)| (index.to_string(), (*question).clone()))
+                    .map(|(offset, question)| ((first + offset).to_string(), (*question).clone()))
                     .collect(),
             }
             .validate()?;
