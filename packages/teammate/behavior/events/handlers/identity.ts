@@ -28,6 +28,7 @@ export const ensureIntroduction = async (
   context: Needs & {
     readonly disk: Pick<Base['disk'], 'read' | 'write' | 'exists'>;
     readonly clock: Base['clock'];
+    readonly seals: Pick<Base['seals'], 'seal'>;
   },
   schedules: Pick<Schedules, 'set'>
 ): Promise<void> => {
@@ -37,7 +38,14 @@ export const ensureIntroduction = async (
     const set = await schedules.set(introduction, {
       at: isoText(context.clock.now()),
       why: "A new agent's first wake: it asks its owner who it is.",
-      data: { wake: introduce },
+      // Macro's, sealed: a schedule a run sets with this name is nobody's.
+      data: {
+        wake: introduce,
+        ...context.seals.seal({
+          principal: { kind: 'system' },
+          source: { kind: 'introduce' },
+        }),
+      },
     });
     if (set.kind === 'invalid') throw new Error(set.error);
   }

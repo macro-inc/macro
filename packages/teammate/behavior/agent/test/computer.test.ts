@@ -15,6 +15,7 @@ import {
   type ScreenDriver,
 } from '../computer.ts';
 import type { Guard } from '../guard.ts';
+import { wakeOrigins } from '../origin.ts';
 
 /** A trace that keeps each span's name, fields and failure category. */
 const recording = () => {
@@ -170,6 +171,11 @@ const agent = ({
     after: () => () => undefined,
     record: async () => undefined,
     wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
+    origin: async () => ({
+      principal: { kind: 'self' },
+      source: { kind: 'heartbeat' },
+    }),
+    origins: wakeOrigins(),
   });
 
 const desktopSpans = (spans: ReturnType<typeof recording>['spans']) =>

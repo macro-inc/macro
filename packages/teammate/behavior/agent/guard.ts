@@ -4,6 +4,7 @@
  * The same guards serve runs inside this process, through the SDK's hooks,
  * and Claude Code sessions outside it, through `bin/agent guard`.
  */
+import type { Origin } from './origin.ts';
 export type ToolCall = {
   /** The tool's name, e.g. `Bash`, `Write`, or an MCP tool's full name. */
   readonly tool: string;
@@ -17,6 +18,8 @@ export type ToolCall = {
     readonly name: string;
     readonly payload: unknown;
   };
+  /** Who and what woke the run, as the runtime recorded it. Absent for a session outside the agent's process. */
+  readonly origin?: Origin;
 };
 
 export type Guard = {

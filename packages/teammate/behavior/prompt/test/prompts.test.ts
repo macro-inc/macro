@@ -72,6 +72,11 @@ const said = [
   },
 ];
 
+const senders = new Map([
+  ['macro|owner@example.com', 'owner' as const],
+  ['macro|teammate@example.com', 'member' as const],
+]);
+
 test('identity sections', () => {
   expect(unknown(undefined)).toMatchSnapshot('unknown, no name');
   expect(unknown('Ada')).toMatchSnapshot('unknown, named');
@@ -82,8 +87,12 @@ test('identity sections', () => {
 });
 
 test('wake requests', () => {
-  expect(replyPrompt(conversation, history)).toMatchSnapshot('chat reply');
-  expect(rescueTask(conversation, 'failed')).toMatchSnapshot('chat rescue');
+  expect(replyPrompt(conversation, history, senders)).toMatchSnapshot(
+    'chat reply'
+  );
+  expect(rescueTask(conversation, 'failed', senders)).toMatchSnapshot(
+    'chat rescue'
+  );
   expect(
     tickRequest({ notes: 'state/memory/shared/notes.md', repository: true })
   ).toMatchSnapshot('heartbeat tick');

@@ -12,6 +12,7 @@ import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { passthrough, type Trace } from '../../agent/claude.ts';
+import type { Sealed, Seals } from '../../agent/origin.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import noReport from './no-report.md' with { type: 'text' };
@@ -63,6 +64,10 @@ type Needs = {
   readonly post: Post;
   /** Spans: a task's hand-over, whose trace the run that does it joins. */
   readonly trace?: Trace;
+  /** The sealed origin of the wake this process runs in, if any: see `Base.wakeOrigin`. */
+  readonly current: () => Sealed | undefined;
+  /** Seals an origin a caller gives: see `Base.seals`. */
+  readonly seals: Pick<Seals, 'seal'>;
 };
 
 /** The span of a task's hand-over; the run that does it is `agent.task`, its child. */
@@ -114,16 +119,27 @@ export const later = ({
   tasks,
   post,
   trace = passthrough,
+  current,
+  seals,
 }: Needs): Work => ({
   // In the trace of whatever handed it over (a reply run's script, a call),
   // which the run that does it joins through the schedule's traceparent.
-  start: (asked) =>
+  start: (asked, given) =>
     trace(queueSpan, async (span) => {
+      // Who asked: the runtime's record, sealed, kept in the task's schedule
+      // so the run that does it knows. A task nobody recorded wakes as
+      // legacy, and one whose seal doesn't hold as unverified.
+      const sealed = given === undefined ? current() : seals.seal(given);
       const name = `${prefix}${id()}`;
       span.set('agent.task_id', name);
       span.set('agent.task.reports_back', asked.channelId !== undefined);
       if (asked.channelId !== undefined)
         span.set('chat.channel_id', asked.channelId);
+      span.set(
+        'agent.task.handed_by',
+        sealed?.origin.principal.kind ?? 'unknown'
+      );
+      span.set('agent.task.sealed', sealed?.seal !== undefined);
       const traceparent = span.traceparent();
       const task: Task = {
         id: name,
@@ -143,6 +159,7 @@ export const later = ({
         data: {
           wake: request(asked, name),
           ...(traceparent === undefined ? {} : { traceparent }),
+          ...(sealed === undefined ? {} : sealed),
         },
       });
       if (set.kind === 'invalid') throw new Error(set.error);

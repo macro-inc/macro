@@ -136,6 +136,7 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
         query,
         claude,
         config,
+        owner: () => base.authority.owner(),
         charter: async () =>
           charter(
             (await disk.read(config.charter).catch(() => undefined)) ?? ''

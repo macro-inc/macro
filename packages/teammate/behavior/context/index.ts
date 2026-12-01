@@ -31,6 +31,13 @@ import {
 } from '../agent/authority.ts';
 import type { Trace } from '../agent/claude.ts';
 import {
+  originFromEnvironment,
+  type Principals,
+  principals,
+  type Sealed,
+  type Seals,
+} from '../agent/origin.ts';
+import {
   type Addresses,
   addresses as addressesFrom,
   type Hosts,
@@ -48,6 +55,7 @@ import type { Disk } from './disk.ts';
 import { agentEnvironment } from './identity.ts';
 import { type Log, log as makeLog } from './log.ts';
 import { startRelay } from './relay.ts';
+import { seals as makeSeals, sealKey } from './seals.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
@@ -58,6 +66,8 @@ import { trace } from './telemetry.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
+/** The log a failed sender lookup is noted in. */
+const originLog = 'origin';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -65,6 +75,16 @@ export type Base = {
   readonly config: Config;
   /** Who gives orders; the agent's own process refreshes it before each wake. */
   readonly authority: Authority;
+  /** Who a Macro sender is to the agent: its owner, a person, or an agent account. */
+  readonly principals: Principals;
+  /**
+   * The sealed origin of the wake this process runs in: a script's process
+   * is started with it (`originVariable`). Undefined in the agent's own
+   * process and outside a wake.
+   */
+  readonly wakeOrigin: () => Sealed | undefined;
+  /** Seals origins (only in the agent's own process) and checks them. */
+  readonly seals: Seals;
   readonly state: State;
   readonly disk: Disk;
   /** The same disk, under the name lib's utilities ask for. */
@@ -468,10 +488,41 @@ export const base = (
       await channel.send(text);
     },
   });
+  const decided = owners;
+  const logs = makeLog({ directory: state.log(logOwner), join, disk, clock });
+  // Whether a sender is an agent account is Macro's record of them; a
+  // lookup that fails counts them as a person, never as the owner.
+  const who = principals({
+    owner: () => decided.owner(),
+    // One span per lookup Macro is asked for (the cache answers the rest),
+    // recording what it said, never whom it was about.
+    isAgent: (id) =>
+      trace('agent.origin.lookup', async (span) => {
+        try {
+          const agent = await (await macroClient()).users.byId(id).isAgent();
+          span.set('agent.origin.lookup.agent', agent);
+          return agent;
+        } catch (error) {
+          span.fail?.('lookup_failed');
+          throw error;
+        }
+      }),
+    clock,
+    failed: (error) => {
+      void logs.event(originLog, {
+        lookup: 'failed',
+        error: error instanceof Error ? error.name : 'unknown',
+      });
+    },
+  });
   return configured({
     base: {
       config,
-      authority: owners,
+      authority: decided,
+      principals: who,
+      wakeOrigin: () => originFromEnvironment(process.env),
+      // Only the agent's own process (no relay given) holds a key.
+      seals: makeSeals(given === undefined ? sealKey() : undefined),
       state,
       disk,
       files: disk,
@@ -479,7 +530,7 @@ export const base = (
       shell,
       credentials,
       join,
-      log: makeLog({ directory: state.log(logOwner), join, disk, clock }),
+      log: logs,
       macro: macroClient,
       environment: () => agentEnvironment({ config, credentials }),
       relay: async () => given ?? (await ownRelay()),

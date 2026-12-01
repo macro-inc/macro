@@ -4,6 +4,7 @@
  * decorates the context with it. Nothing else crosses between areas except
  * events, hooks, and capabilities called by name.
  */
+import type { HandedBy } from './agent/origin.ts';
 import type { Entry } from './capabilities/chat/entry.ts';
 
 /** Work handed to a later run of its own, which reports back where it was asked. */
@@ -25,9 +26,15 @@ export type Acknowledged = 'posted' | 'failed' | 'none';
 
 /** Provided by the later area as `work`. */
 export type Work = {
-  /** Saves the task, then posts its acknowledgement. Throws, posting nothing, if it can't be saved. */
+  /**
+   * Saves the task, then posts its acknowledgement. Throws, posting nothing,
+   * if it can't be saved. `handedBy` is who asked, as the runtime knows it;
+   * without it, the origin of the wake this process runs in. Never from a
+   * model's input.
+   */
   readonly start: (
-    request: WorkRequest
+    request: WorkRequest,
+    handedBy?: HandedBy
   ) => Promise<{ readonly id: string; readonly ack: Acknowledged }>;
   /** The tasks waiting, running or just finished, with their latest update, as text for a prompt. "None." if there is none. */
   readonly inFlight: () => Promise<string>;

@@ -12,7 +12,8 @@ export type DataKind =
   | 'email'
   | 'page'
   | 'document'
-  | 'program';
+  | 'program'
+  | 'event';
 
 /** Invisible characters a tag could be split with. */
 const invisible = '[\\s\\u00ad\\u200b-\\u200f\\u2060\\ufeff]*';

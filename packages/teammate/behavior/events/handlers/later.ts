@@ -4,9 +4,14 @@ import type { Source } from '@macro-inc/muppet/core/event';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Trace } from '../../agent/claude.ts';
+import { chatOrigin, handedBy, type Principals } from '../../agent/origin.ts';
 import type { Conversation } from '../../capabilities/chat/entry.ts';
 import type { History } from '../../capabilities/chat/history.ts';
-import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
+import {
+  rescueTask,
+  sendersOf,
+  threadOf,
+} from '../../capabilities/chat/prompt.ts';
 import { actionOf } from '../../capabilities/heartbeat/schedules.ts';
 import tasksText from '../../capabilities/later/handed.md' with {
   type: 'text',
@@ -277,18 +282,28 @@ export const rescue = async (
   {
     work,
     history,
+    principals,
   }: Pick<LaterContext, 'work'> & {
     readonly history: Pick<History, 'answered'>;
+    readonly principals: Pick<Principals, 'of'>;
   }
 ): Promise<void> => {
   const last = conversation.messages.at(-1);
   if (last === undefined) return;
-  await work.start({
-    task: rescueTask(conversation, 'failed'),
-    label: rescueLabel,
-    channelId: conversation.channelId,
-    root: threadOf(last),
-  });
+  // The rescue keeps who wrote: the run that answers is theirs, not the agent's.
+  await work.start(
+    {
+      task: rescueTask(
+        conversation,
+        'failed',
+        await sendersOf(conversation.messages, principals)
+      ),
+      label: rescueLabel,
+      channelId: conversation.channelId,
+      root: threadOf(last),
+    },
+    handedBy(await chatOrigin(conversation, principals))
+  );
   await history.answered(
     conversation.channelId,
     conversation.messages.map(({ id }) => id)
@@ -305,6 +320,7 @@ export const laterHandlers = (
       readonly trace: Trace;
       readonly log: Log;
       readonly history: Pick<History, 'answered'>;
+      readonly principals: Pick<Principals, 'of'>;
     }
   >()
     .use(chat)

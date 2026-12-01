@@ -14,6 +14,7 @@ import type {
   Woke,
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
+import { whoWokeYou } from '../prompt/origin.ts';
 import {
   desktopActions,
   desktopStatus,
@@ -21,7 +22,9 @@ import {
   failedResult,
   type ScreenDriver,
 } from './computer.ts';
+import { asData } from './data.ts';
 import { type Guard, refusal } from './guard.ts';
+import { type Origin, originAttributes, type WakeOrigins } from './origin.ts';
 
 /** The name of the agent's own MCP server, which no server it is given may take. */
 export const capabilityServer = 'agent';
@@ -103,6 +106,8 @@ export const agentClaude = ({
   record,
   sandbox,
   wakeId,
+  origin: originOf,
+  origins,
   trace = passthrough,
   screenDriver = async () => 'agent',
   started,
@@ -136,6 +141,10 @@ export const agentClaude = ({
   };
   /** A fresh UUIDv7 for each wake: its scripts' calls carry it, and its span records it. */
   readonly wakeId: () => string;
+  /** Who and what woke it, from the event as Macro and the runtime recorded it, never from the request's text. */
+  readonly origin: (event: EventContext) => Promise<Origin>;
+  /** Where each running wake's origin is kept, by wake id, for its scripts' processes. */
+  readonly origins: WakeOrigins;
   /** Runs `run` inside a span named `name`; spans record ids, counts and outcomes, never content. */
   readonly trace?: Trace;
   /** Who drives the computer's screen, recorded on each desktop action's span. */
@@ -148,7 +157,8 @@ export const agentClaude = ({
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
     id: string,
-    span: TraceSpan
+    span: TraceSpan,
+    origin: Origin
   ): Promise<Woke> => {
     const capabilities = createSdkMcpServer({
       name: server,
@@ -197,15 +207,19 @@ export const agentClaude = ({
       abort.abort();
     });
 
-    // A request that already shows its event's data gets only its name, so
-    // the model reads each message once.
-    const prompt = shownInRequest.includes(event.name)
-      ? [request, `This was prompted by a "${event.name}" event.`].join('\n\n')
-      : [
-          request,
-          `This was prompted by a "${event.name}" event:`,
-          JSON.stringify(event.payload, null, 2),
-        ].join('\n\n');
+    // Who woke it comes first, in the runtime's words. A request that already
+    // shows its event's data gets only the event's name, so the model reads
+    // each message once; any other event's data comes as a data block.
+    const prompt = [
+      whoWokeYou(origin),
+      request,
+      ...(shownInRequest.includes(event.name)
+        ? [`This was prompted by a "${event.name}" event.`]
+        : [
+            `This was prompted by a "${event.name}" event:`,
+            asData('event', JSON.stringify(event.payload, null, 2)).block,
+          ]),
+    ].join('\n\n');
 
     try {
       for await (const message of run({
@@ -246,6 +260,7 @@ export const agentClaude = ({
                       cwd: input.cwd,
                       environment: env,
                       event,
+                      origin,
                     });
                     desktop.start(input.tool_use_id, input.tool_name);
                     if (reason !== undefined)
@@ -345,9 +360,17 @@ export const agentClaude = ({
         started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
-        const woke = await wakeOnce(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
+        const origin = await originOf(wake.event);
+        for (const [name, value] of Object.entries(originAttributes(origin)))
+          span.set(name, value);
+        origins.set(id, origin);
+        try {
+          const woke = await wakeOnce(wake, id, span, origin);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          origins.delete(id);
+        }
       }),
   };
 };

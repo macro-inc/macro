@@ -414,6 +414,9 @@ export const sdkChat = ({
             dm: facts.dm,
             from: await senderName(sender, async () => event.sender?.name()),
             sender_id: sender,
+            ...(metadata.triggered_by == null
+              ? {}
+              : { triggered_by: metadata.triggered_by }),
             at: metadata.created_at,
             text: metadata.content,
             ...attachmentsOf(metadata.attachments),
@@ -444,6 +447,9 @@ export const sdkChat = ({
             dm: facts.dm,
             from: await senderName(author.id, () => author.name()),
             sender_id: author.id,
+            ...(record?.triggered_by == null
+              ? {}
+              : { triggered_by: record.triggered_by }),
             at,
             text: await message.content(),
             ...attachmentsOf(record?.attachments ?? []),

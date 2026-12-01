@@ -18,7 +18,12 @@ export const laterContext = (
     disk,
     join,
     state,
-  }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join'> & {
+    wakeOrigin,
+    seals,
+  }: Pick<
+    Base,
+    'clock' | 'trace' | 'disk' | 'join' | 'wakeOrigin' | 'seals'
+  > & {
     readonly state: Pick<Base['state'], 'run'>;
   },
   schedules: Pick<Schedules, 'set' | 'list'>,
@@ -60,6 +65,8 @@ export const laterContext = (
       tasks,
       post,
       trace,
+      current: wakeOrigin,
+      seals,
     }),
   });
 };

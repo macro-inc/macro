@@ -3,6 +3,13 @@ import type { Woke } from '@macro-inc/muppet/core/agent';
 import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import { invoke } from '../../../../test/invoke.ts';
 import type { TraceSpan } from '../../../agent/claude.ts';
+import {
+  type HandedBy,
+  type Principals,
+  type Sealed,
+  Sealed as SealedSchema,
+} from '../../../agent/origin.ts';
+import { sealKey, seals } from '../../../context/seals.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   checkQuiet,
@@ -25,6 +32,11 @@ import {
 import { forTask, tasks as taskRecords } from '../tasks.ts';
 
 const start = '2026-01-05T10:00:00Z';
+const sealing = seals(sealKey());
+const nobody = (): Sealed | undefined => undefined;
+const asMember: Pick<Principals, 'of'> = {
+  of: async (id) => ({ kind: 'member', userId: id }),
+};
 
 /** Spans as plain records, so a test reads what was set on them. */
 const spans = () => {
@@ -62,7 +74,13 @@ const spans = () => {
 };
 
 /** The later area over memory: a real scheduler and records, a chat that notes what was posted. */
-const area = (options: { readonly failPosts?: boolean } = {}) => {
+const area = (
+  options: {
+    readonly failPosts?: boolean;
+    readonly current?: () => Sealed | undefined;
+  } = {}
+) => {
+  const current = options.current ?? nobody;
   const clock = fixedClock(start);
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
   const disk = memoryDisk();
@@ -101,9 +119,13 @@ const area = (options: { readonly failPosts?: boolean } = {}) => {
     tasks,
     post,
     trace: traced.trace,
+    current,
+    seals: sealing,
   });
   const logged: object[] = [];
   return {
+    current,
+    seals: sealing,
     clock,
     schedules,
     tasks,
@@ -173,6 +195,8 @@ test('a task is saved, put on the clock, and only then acknowledged where it was
         'agent.task_id': `${prefix}1`,
         'agent.task.reports_back': true,
         'chat.channel_id': 'c1',
+        'agent.task.handed_by': 'unknown',
+        'agent.task.sealed': false,
         'agent.task.ack': 'posted',
       },
     },
@@ -493,6 +517,8 @@ test('the acknowledgement leaves a receipt under the wake that handed the task o
       trace: (_name, run) =>
         run({ set: () => undefined, traceparent: () => undefined }),
       state: { run: (owner: string) => `run/${owner}` },
+      wakeOrigin: nobody,
+      seals: sealing,
     },
     schedules,
     {
@@ -723,9 +749,105 @@ test('a rescue forgets the messages it answers only once its task is saved', asy
     },
   });
   await expect(
-    rescue(conversation, { work: failing, history })
+    rescue(conversation, { work: failing, history, principals: asMember })
   ).rejects.toThrow('store is full');
   expect(answered).toEqual([]);
-  await rescue(conversation, { work: area().work, history });
+  await rescue(conversation, {
+    work: area().work,
+    history,
+    principals: asMember,
+  });
   expect(answered).toEqual(['m1']);
+});
+
+const fromAna: HandedBy = {
+  principal: { kind: 'member', userId: 'macro|ana@example.com' },
+  source: {
+    kind: 'chat',
+    channelId: 'c1',
+    channel: 'launch',
+    messageIds: ['m1'],
+    dm: false,
+    mentioned: true,
+  },
+};
+const anasWake: Sealed = sealing.seal(fromAna);
+
+test("a task keeps its wake's sealed origin, so the run it starts knows who asked", async () => {
+  const context = area({ current: () => anasWake });
+  await context.work.start({ task: 'x', label: 'y' });
+  const [status] = await context.schedules.list();
+  expect(status?.schedule.data).toMatchObject(anasWake);
+  expect(context.spans.recorded.at(-1)?.attributes).toMatchObject({
+    'agent.task.handed_by': 'member',
+    'agent.task.sealed': true,
+  });
+});
+
+test("who asked comes from the runtime: what the caller gives wins over the wake's, and doLater can't give one", async () => {
+  const context = area({ current: () => anasWake });
+  const owner: HandedBy = {
+    principal: { kind: 'owner', userId: 'macro|owner@example.com' },
+    source: { kind: 'call', callId: 'call-1' },
+  };
+  await context.work.start({ task: 'x', label: 'y' }, owner);
+  // A model passing an origin in doLater's input: refused by its types.
+  expect(
+    (
+      await invoke(laterModule, 'doLater', context, {
+        task: 'x',
+        label: 'y',
+        origin: owner,
+      })
+    ).kind
+  ).toBe('invalid');
+  await invoke(laterModule, 'doLater', context, { task: 'z', label: 'w' });
+  const [first, second] = (await context.schedules.list()).map(({ schedule }) =>
+    JSON.stringify(schedule.data)
+  );
+  expect(first).toContain('"principal":{"kind":"owner"');
+  expect(second).toContain('"principal":{"kind":"member"');
+});
+
+test('outside a wake a task records no origin, and wakes as legacy', async () => {
+  const context = area();
+  await context.work.start({ task: 'x', label: 'y' });
+  const [status] = await context.schedules.list();
+  expect(status?.schedule.data).not.toHaveProperty('origin');
+});
+
+test('a rescue keeps who wrote the messages it answers', async () => {
+  const context = area();
+  await rescue(
+    {
+      channelId: 'c1',
+      channel: 'launch',
+      messages: [
+        {
+          id: 'm1',
+          root: 'm1',
+          thread: null,
+          dm: false,
+          from: 'Ana',
+          sender_id: 'macro|ana@example.com',
+          at: start,
+          text: 'hello',
+          channel_id: 'c1',
+          channel: 'launch',
+          mentioned: true,
+          p: {},
+        },
+      ],
+    },
+    {
+      work: context.work,
+      history: { answered: async () => undefined },
+      principals: asMember,
+    }
+  );
+  const [status] = await context.schedules.list();
+  expect(status?.schedule.data).toMatchObject({
+    origin: { principal: { kind: 'member', userId: 'macro|ana@example.com' } },
+  });
+  expect(sealing.verify(SealedSchema.parse(status?.schedule.data))).toBe(true);
 });

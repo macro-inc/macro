@@ -1,7 +1,7 @@
 {
   "name": "@macro-inc/starter-agent",
   "private": true,
-  "teammate": "0.1.0",
+  "teammate": "0.2.0",
   "type": "module",
   "scripts": {
     "start": "bun cli.ts run",

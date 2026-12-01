@@ -1,6 +1,7 @@
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import type { Principals } from '../../agent/origin.ts';
 import type { Wakes } from '../../agent/wakes.ts';
 import type { ChatContext } from '../../capabilities/chat/context.ts';
 import type {
@@ -9,7 +10,11 @@ import type {
   Queued,
 } from '../../capabilities/chat/entry.ts';
 import { judge, screenAttributes } from '../../capabilities/chat/listen.ts';
-import { replyPrompt, threadOf } from '../../capabilities/chat/prompt.ts';
+import {
+  replyPrompt,
+  sendersOf,
+  threadOf,
+} from '../../capabilities/chat/prompt.ts';
 import { deliveryIn } from '../../capabilities/chat/receipts.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import type { chatSources } from '../sources/chat.ts';
@@ -36,12 +41,22 @@ export type Listening = {
   readonly relevanceScreen: ChatContext['relevanceScreen'];
   readonly config: { readonly identity: { readonly name: string } };
   readonly trace: ChatContext['trace'];
+  readonly principals: Pick<Principals, 'of'>;
 };
 
 /** The listener: records every message, and queues the ones that are for the agent. */
 export const listen = async (
   incoming: Incoming,
-  { chat, history, waiting, log, relevanceScreen, config, trace }: Listening
+  {
+    chat,
+    history,
+    waiting,
+    log,
+    relevanceScreen,
+    config,
+    trace,
+    principals,
+  }: Listening
 ): Promise<void> => {
   const { channelId, channel, entry } = incoming;
   // A replayed or caught-up message the agent already judged.
@@ -61,6 +76,7 @@ export const listen = async (
       history: recent,
       screen: relevanceScreen,
       decide: chat.decide,
+      isAgent: async (sender) => (await principals.of(sender)).kind === 'agent',
       failed: (error) => {
         span.set('chat.screen.retried', true);
         return log.event(listenLog, {
@@ -256,9 +272,17 @@ export const chatHandlers = (sources: ReturnType<typeof chatSources>) =>
         if (last === undefined)
           return context.waiting.release(conversation.channelId);
         context.typing.start(conversation.channelId, threadOf(last));
+        const recent = await context.history.recent(
+          conversation.channelId,
+          promptHistory
+        );
         const request = replyPrompt(
           conversation,
-          await context.history.recent(conversation.channelId, promptHistory)
+          recent,
+          await sendersOf(
+            [...conversation.messages, ...recent],
+            context.principals
+          )
         );
         void trackMaintenanceTask(() =>
           replyTurn(conversation, request, context)

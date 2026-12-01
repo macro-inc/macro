@@ -328,7 +328,7 @@ const unlessEmpty = (
  * with removeSchedule. `dmOwner`, `wake` and `ifFile` mustn't be empty.
  */
 export const scheduleAction = async (
-  { schedules }: Needs,
+  { schedules, wakeOrigin }: Pick<Needs, 'schedules' | 'wakeOrigin'>,
   input: {
     readonly name: string;
     readonly schedule: Schedule;
@@ -348,7 +348,13 @@ export const scheduleAction = async (
     ...(wake === undefined ? {} : { wake }),
     ...(ifFile === undefined ? {} : { ifFile }),
   };
-  return schedules.set(name, { ...schedule, data: act });
+  // The wake that set it is kept beside it: a later wake carries its
+  // weight, no more. Never from this function's input.
+  const setBy = wakeOrigin();
+  return schedules.set(name, {
+    ...schedule,
+    data: { ...act, ...(setBy === undefined ? {} : setBy) },
+  });
 };
 
 const reportMax = 500;

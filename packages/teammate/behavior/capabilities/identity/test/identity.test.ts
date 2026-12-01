@@ -5,6 +5,7 @@ import { source } from '@macro-inc/muppet/core/event';
 import { simple } from '@macro-inc/muppet/runtimes/simple';
 import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import { invoke } from '../../../../test/invoke.ts';
+import { sealKey, seals } from '../../../context/seals.ts';
 import {
   ensureIntroduction,
   introduction,
@@ -17,6 +18,8 @@ import { introduce, known } from '../prompt.ts';
 const now = Temporal.Instant.from('2026-01-05T10:00:00Z');
 const clock = { now: () => now, sleep: async () => {} };
 
+const introSeals = seals(sealKey());
+
 const fake = () => {
   const files = new Map<string, string>();
   const join = (...parts: readonly string[]) => parts.join('/');
@@ -24,6 +27,7 @@ const fake = () => {
     files,
     clock,
     join,
+    seals: introSeals,
     state: { memory: (owner: string) => `/state/memory/${owner}` },
     config: { root: '/repo', identity: { name: 'Sam' } },
     disk: {
@@ -161,7 +165,18 @@ test('a new agent is woken once to introduce itself, and never again', async () 
   await ensureIntroduction(context, schedules);
   expect(
     (await schedules.list()).map(({ name, schedule }) => [name, schedule.data])
-  ).toEqual([[introduction, { wake: introduce }]]);
+  ).toEqual([
+    [
+      introduction,
+      {
+        wake: introduce,
+        ...introSeals.seal({
+          principal: { kind: 'system' },
+          source: { kind: 'introduce' },
+        }),
+      },
+    ],
+  ]);
   await schedules.remove(introduction);
   await ensureIntroduction(context, schedules);
   expect(await schedules.list()).toEqual([]);
