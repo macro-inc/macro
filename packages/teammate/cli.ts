@@ -150,9 +150,13 @@ const run = async (): Promise<void> => {
             configured(() => base.credentials.get(macroKey))
           );
           process.on('SIGTERM', () => {
-            void Telemetry.flush().finally(() =>
-              process.exit(exitCodes.stopped)
-            );
+            // An orderly stop is on record first, so the next boot is a
+            // restart, not a crash, and work it cuts off is told apart.
+            void assistant.decorations.boot
+              .stopping()
+              .catch(() => undefined)
+              .then(() => Telemetry.flush())
+              .finally(() => process.exit(exitCodes.stopped));
           });
           // Once presence is open, the agent tells Macro it is up: its row turns
           // Running and its inviter hears it is ready.

@@ -7,7 +7,9 @@ import type { Agent } from '@macro-inc/muppet/core/agent';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Module } from '@macro-inc/muppet/core/capability';
 import type { Script as ScriptOf } from '@macro-inc/muppet/core/code';
+import { boot } from '@macro-inc/muppet/utilities/boot';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
+import packageJson from '../package.json' with { type: 'json' };
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
@@ -50,6 +52,7 @@ import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
+import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
@@ -59,6 +62,10 @@ import { chatSources } from './events/sources/chat.ts';
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
 const schedulesFile = 'schedules.json';
+/** The owner of the boot record: per computer, never committed. */
+const bootOwner = 'boot';
+const bootRecordFile = 'record.json';
+const cleanStopFile = 'clean-stop.json';
 
 export const assistant = (
   base: Base,
@@ -84,6 +91,15 @@ export const assistant = (
     }),
     clock: base.clock,
     tz: base.config.timeZone,
+  });
+  // Why the process is up, once per boot: first boot, restart, crash, update.
+  const booted = boot({
+    files: base.files,
+    record: base.join(base.state.run(bootOwner), bootRecordFile),
+    cleanStop: base.join(base.state.run(bootOwner), cleanStopFile),
+    clock: base.clock,
+    versions: { runtime: packageJson.version },
+    id: () => crypto.randomUUID(),
   });
   // Other areas hand the heartbeat their snapshot sections and prune rules here.
   const heartbeat = heartbeatContext(base, {
@@ -136,6 +152,8 @@ export const assistant = (
     .decorate(base)
     .decorate({ agent, wakes })
     .use(failureHandlers())
+    .use(booted)
+    .use(lifecycleHandlers(booted))
     .use(scheduled)
     .use(chat)
     .use(chatEvents)
