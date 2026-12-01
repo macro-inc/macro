@@ -8,8 +8,8 @@ permissions:
 jobs:
   check-teammate-runtime-version:
     name: teammate runtime version
-    runs-on: namespace-profile-linux-small;overrides.cache-tag=nix-checks
-    timeout-minutes: 20
+    runs-on: namespace-profile-linux-small
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -20,25 +20,18 @@ jobs:
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Mount /nix cache volume
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
-        with:
-          cache: nix
-        continue-on-error: true
-      - name: Setup Nix
-        uses: ./.github/actions/setup-nix
-      - name: Check the teammate version against the runtime change
+      - name: Check the teammate version against the template contract
         run: |
           node --disable-warning=ExperimentalWarning --input-type=module-typescript <<'NODE_SCRIPT'
-          // The PR check `PR CI` runs when the teammate runtime's inputs change. When
-          // `.#macro-agent-runtime`'s derivation at HEAD differs from the base's
-          // (`BASE_REV`), packages/teammate's `version` must be a greater SemVer
-          // version than the base's, so the Teammate runtime release can publish it
-          // under a new name. When the template's dependency fields change (the ones
-          // the guest updater compares, `verify_revision` in
-          // nix/macro-box/files/agent-runtime-update), the major must go up too:
-          // agents on the old template can't take the new runtime. Only evaluates the
-          // derivations; builds nothing.
+          // The PR check `PR CI` runs when packages/teammate's or the starter
+          // template's package.json changes. It guards the template contract: when
+          // the template's dependency fields (the ones the guest updater compares,
+          // `verify_revision` in nix/macro-box/files/agent-runtime-update) or
+          // packages/teammate's `muppetApi` change against the base (`BASE_REV`), the
+          // teammate's major must go up, since agents on the old contract can't take
+          // the new runtime. Ordinary runtime changes need no bump: the Teammate
+          // runtime release workflow numbers their patches on main. The version must
+          // stay plain major.minor.patch, which is all that workflow releases.
 
           import { execFileSync } from 'node:child_process';
 
@@ -55,82 +48,20 @@ jobs:
 
           const MAX_OUTPUT = 64 * 1024 * 1024;
 
-          /// A SemVer 2.0.0 version without build metadata, which would let two
-          /// releases share a precedence.
-          export type Version = {
-            major: bigint;
-            minor: bigint;
-            patch: bigint;
-            prerelease: string[];
-          };
+          /// A plain major.minor.patch version.
+          export type Version = { major: bigint; minor: bigint; patch: bigint };
 
-          const IDENTIFIER = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
-          const SEMVER = new RegExp(
-            `^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-(${IDENTIFIER}(?:\\.${IDENTIFIER})*))?$`,
-          );
+          const PLAIN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
           export function parseVersion(text: unknown): Version | undefined {
             if (typeof text !== 'string') {
               return undefined;
             }
-            const match = SEMVER.exec(text);
+            const match = PLAIN.exec(text);
             if (!match) {
               return undefined;
             }
-            return {
-              major: BigInt(match[1]),
-              minor: BigInt(match[2]),
-              patch: BigInt(match[3]),
-              prerelease: match[4] ? match[4].split('.') : [],
-            };
-          }
-
-          export function formatVersion(version: Version): string {
-            const core = `${version.major}.${version.minor}.${version.patch}`;
-            return version.prerelease.length > 0 ? `${core}-${version.prerelease.join('.')}` : core;
-          }
-
-          function compareIdentifiers(a: string, b: string): number {
-            const numeric = /^\d+$/;
-            if (numeric.test(a) && numeric.test(b)) {
-              const [x, y] = [BigInt(a), BigInt(b)];
-              return x === y ? 0 : x < y ? -1 : 1;
-            }
-            if (numeric.test(a) !== numeric.test(b)) {
-              return numeric.test(a) ? -1 : 1;
-            }
-            return a === b ? 0 : a < b ? -1 : 1;
-          }
-
-          /// SemVer precedence: negative when `a` is lower, zero when equal.
-          export function compareVersions(a: Version, b: Version): number {
-            for (const field of ['major', 'minor', 'patch'] as const) {
-              if (a[field] !== b[field]) {
-                return a[field] < b[field] ? -1 : 1;
-              }
-            }
-            if (a.prerelease.length === 0 || b.prerelease.length === 0) {
-              return b.prerelease.length - a.prerelease.length;
-            }
-            for (let i = 0; i < Math.min(a.prerelease.length, b.prerelease.length); i++) {
-              const order = compareIdentifiers(a.prerelease[i], b.prerelease[i]);
-              if (order !== 0) {
-                return order;
-              }
-            }
-            return a.prerelease.length - b.prerelease.length;
-          }
-
-          /// The smallest ordinary bump past `base`: its release for a prerelease,
-          /// else the next patch.
-          export function nextVersion(base: Version): Version {
-            return base.prerelease.length > 0
-              ? { ...base, prerelease: [] }
-              : { ...base, patch: base.patch + 1n, prerelease: [] };
-          }
-
-          export function nextMajor(base: Version): Version {
-            return { major: base.major + 1n, minor: 0n, patch: 0n, prerelease: [] };
+            return { major: BigInt(match[1]), minor: BigInt(match[2]), patch: BigInt(match[3]) };
           }
 
           /// JSON with object keys sorted, so equal values compare equal as text.
@@ -153,56 +84,58 @@ jobs:
             return TEMPLATE_DEPENDENCY_KEYS.filter((key) => canonical(base[key]) !== canonical(head[key]));
           }
 
+          /// The base's and head's packages/teammate and template package.json.
           export type Input = {
-            base: string;
-            head: unknown;
-            runtimeChanged: boolean;
-            templateKeys: string[];
-            changedFiles: string[];
+            baseTeammate: Record<string, unknown>;
+            headTeammate: Record<string, unknown>;
+            baseTemplate: Record<string, unknown>;
+            headTemplate: Record<string, unknown>;
           };
 
           export type Verdict = { ok: boolean; message: string };
 
-          /// Whether HEAD's version is right for its runtime change, and why.
+          /// Whether HEAD's version is right for its contract change, and why.
           export function verdict(input: Input): Verdict {
-            const base = parseVersion(input.base);
+            const baseText = String(input.baseTeammate.version);
+            const base = parseVersion(baseText);
             if (!base) {
-              throw new Error(`the base's ${TEAMMATE_PACKAGE} "version" ${input.base} is not SemVer`);
+              throw new Error(`the base's ${TEAMMATE_PACKAGE} "version" ${baseText} is not major.minor.patch`);
             }
-            if (!input.runtimeChanged) {
-              return {
-                ok: true,
-                message: "The teammate runtime's derivation is the base's, so its version needn't change.",
-              };
-            }
-            const files =
-              input.changedFiles.length === 0
-                ? ''
-                : `: ${input.changedFiles.slice(0, 5).join(', ')}${input.changedFiles.length > 5 ? ', …' : ''}`;
-            const templateChanged = input.templateKeys.length > 0;
-            const reason = templateChanged
-              ? `the template's dependencies changed (${TEMPLATE_PACKAGE}: ${input.templateKeys.join(', ')})`
-              : `the teammate runtime changed (.#macro-agent-runtime's derivation differs from the base's${files})`;
-            const minimum = formatVersion(templateChanged ? nextMajor(base) : nextVersion(base));
-            const ask =
-              `${TEAMMATE_PACKAGE}: ${reason}, so bump "version" from ${input.base} to at least ${minimum}` +
-              (templateChanged ? '' : ` (or ${formatVersion(nextMajor(base))} if the template's dependencies changed)`);
-
-            const head = parseVersion(input.head);
+            const head = parseVersion(input.headTeammate.version);
             if (!head) {
               return {
                 ok: false,
-                message: `${ask}. It is ${JSON.stringify(input.head)}, which is not a SemVer version (major.minor.patch, optionally -prerelease, without +build).`,
+                message:
+                  `${TEAMMATE_PACKAGE}: "version" ${JSON.stringify(input.headTeammate.version)} must be ` +
+                  'major.minor.patch, without a prerelease or build metadata: the Teammate runtime release ' +
+                  `publishes only those. Set it back to ${baseText}, or to a new major or minor.`,
               };
             }
-            const raised = compareVersions(head, base) > 0;
-            if (!raised || (templateChanged && head.major <= base.major)) {
-              const now = formatVersion(head) === input.base ? '' : ` (it is ${formatVersion(head)})`;
-              return { ok: false, message: `${ask}${now}.` };
+
+            const reasons: string[] = [];
+            const templateKeys = changedTemplateKeys(input.baseTemplate, input.headTemplate);
+            if (templateKeys.length > 0) {
+              reasons.push(`the template's dependencies changed (${TEMPLATE_PACKAGE}: ${templateKeys.join(', ')})`);
+            }
+            const [baseApi, headApi] = [input.baseTeammate.muppetApi, input.headTeammate.muppetApi];
+            if (canonical(baseApi) !== canonical(headApi)) {
+              reasons.push(`"muppetApi" changed from ${canonical(baseApi)} to ${canonical(headApi)}`);
+            }
+            if (reasons.length === 0) {
+              return {
+                ok: true,
+                message: "The template contract is unchanged; the release workflow numbers this runtime's patch.",
+              };
+            }
+            if (head.major > base.major) {
+              return {
+                ok: true,
+                message: `The template contract changed and "version" goes from ${baseText} to a new major.`,
+              };
             }
             return {
-              ok: true,
-              message: `The teammate runtime changed and "version" goes from ${input.base} to ${formatVersion(head)}.`,
+              ok: false,
+              message: `${TEAMMATE_PACKAGE}: bump "version" from ${baseText} to ${base.major + 1n}.0.0: ${reasons.join(', and ')}.`,
             };
           }
 
@@ -214,45 +147,17 @@ jobs:
             return value;
           }
 
-          function git(...args: string[]): string {
-            return execFileSync('git', args, { encoding: 'utf8', maxBuffer: MAX_OUTPUT });
-          }
-
-          function packageAt(sha: string, path: string): Record<string, unknown> {
-            return JSON.parse(git('show', `${sha}:${path}`));
-          }
-
-          /// The runtime's derivation at `sha`, evaluated from the commit itself.
-          function derivation(root: string, sha: string): string {
-            return execFileSync(
-              'nix',
-              ['eval', '--raw', `git+file://${root}?rev=${sha}&shallow=1#macro-agent-runtime.drvPath`],
-              { encoding: 'utf8', maxBuffer: MAX_OUTPUT, stdio: ['ignore', 'pipe', 'inherit'] },
-            ).trim();
+          function packageAt(rev: string, path: string): Record<string, unknown> {
+            return JSON.parse(execFileSync('git', ['show', `${rev}:${path}`], { encoding: 'utf8', maxBuffer: MAX_OUTPUT }));
           }
 
           export async function main() {
-            const root = git('rev-parse', '--show-toplevel').trim();
-            const baseSha = git('rev-parse', '--verify', `${env('BASE_REV')}^{commit}`).trim();
-            const headSha = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
-            const [baseDrv, headDrv] = [derivation(root, baseSha), derivation(root, headSha)];
-            console.log(`base ${baseSha}: ${baseDrv}\nhead ${headSha}: ${headDrv}`);
-
-            const pathspecs = env('RUNTIME_PATHS')
-              .split('\n')
-              .filter(Boolean)
-              .map((glob) => `:(glob)${glob}`);
+            const base = env('BASE_REV');
             const result = verdict({
-              base: String(packageAt(baseSha, TEAMMATE_PACKAGE).version),
-              head: packageAt(headSha, TEAMMATE_PACKAGE).version,
-              runtimeChanged: baseDrv !== headDrv,
-              templateKeys: changedTemplateKeys(
-                packageAt(baseSha, TEMPLATE_PACKAGE),
-                packageAt(headSha, TEMPLATE_PACKAGE),
-              ),
-              changedFiles: git('diff', '--name-only', baseSha, headSha, '--', ...pathspecs)
-                .split('\n')
-                .filter(Boolean),
+              baseTeammate: packageAt(base, TEAMMATE_PACKAGE),
+              headTeammate: packageAt('HEAD', TEAMMATE_PACKAGE),
+              baseTemplate: packageAt(base, TEMPLATE_PACKAGE),
+              headTemplate: packageAt('HEAD', TEMPLATE_PACKAGE),
             });
             if (result.ok) {
               console.log(result.message);
@@ -267,19 +172,3 @@ jobs:
         shell: bash
         env:
           BASE_REV: HEAD^1
-          RUNTIME_PATHS: |-
-            packages/teammate/**
-            packages/muppet/**
-            packages/observability/package.json
-            packages/observability/src/**
-            packages/sdk/package.json
-            packages/sdk/tsconfig.json
-            packages/sdk/tsconfig.build.json
-            packages/sdk/scripts/build.ts
-            packages/sdk/src/**
-            packages/sdk/generated/**
-            packages/starter-agent/package.json
-            nix/macro-box/_agent-runtime.nix
-      - name: Teardown Nix
-        if: always()
-        uses: ./.github/actions/teardown-nix

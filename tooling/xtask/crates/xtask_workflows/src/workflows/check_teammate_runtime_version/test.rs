@@ -5,7 +5,7 @@ fn the_version_script_contains_no_actions_expressions() {
 }
 
 #[test]
-fn a_runtime_change_needs_a_greater_teammate_version() {
+fn a_template_contract_change_needs_a_new_major() {
     let output = std::process::Command::new("node")
         .args(["--test", "teammate_runtime_version.test.ts"])
         .current_dir(concat!(
