@@ -145,7 +145,9 @@ task's schedule keeps; the run that does it is an `agent.task` span in that
 trace (task id, lateness, outcome); any other schedule that wakes the agent
 is an `agent.scheduled_wake`. The agent's Macro SDK clients send the active
 trace context (`traceContext`), through the relay too, so each service's
-`http.request` span joins the trace. That context is the agent's claim;
+`http.request` span joins the trace, and so do its model calls: the wake
+sends its `traceparent` with each (`ANTHROPIC_CUSTOM_HEADERS`), and the
+harness's model gateways adopt it. That context is the agent's claim;
 who the request really was is the service's own finding, on the same span:
 `auth.credential` (`user_api_key` for an agent), `auth.principal_id` (the
 verified account's FusionAuth id) and, for an agent's account,
