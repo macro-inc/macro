@@ -127,6 +127,15 @@ try {
     return top;
   };
   const advice = "Calls already started, writes included, may have taken effect: check what they did before running anything again. Then rewrite the program: stop iterating once you have what you need (break out of for await loops), read each item once and reuse it, prefer list and batch reads over one read per item, or narrow the search.";
+  // A loop that reads each search result's item, or every message and thread
+  // of a channel, is the usual way past the budget; say how to avoid it.
+  const searched = () => [...calls.keys()].some(key => key.startsWith("search."));
+  const readHint = (key) => {
+    if (key.startsWith("search.")) return "";
+    if (searched()) return " Search results carry each item's metadata in r.hit (names, times, a message's sender and mentions): filter and sort on r.hit, and read only the items you keep.";
+    if (key.startsWith("storage.entityMessage")) return " To find channel messages by sender, mention, date or words, search with macro.search and its channels filter instead of reading every message or thread.";
+    return "";
+  };
   const stop = (message) => {
     emit({type: "error", message});
     exit(0);
@@ -135,7 +144,7 @@ try {
     const key = `${service}.${operation}`;
     const count = (calls.get(key) ?? 0) + 1;
     if (count > maxCallsPerOperation) {
-      stop(`Stopped: this program called ${key} more than ${maxCallsPerOperation} times, so it is probably looping. ${advice} A job that truly needs more calls of one operation must be split into smaller jobs.`);
+      stop(`Stopped: this program called ${key} more than ${maxCallsPerOperation} times, so it is probably looping. ${advice}${readHint(key)} A job that truly needs more calls of one operation must be split into smaller jobs.`);
     }
     calls.set(key, count);
     if (dryRun && catalog.get(key)?.write !== false) return {skip: {data: {}}};
