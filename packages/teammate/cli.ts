@@ -283,16 +283,11 @@ switch (command) {
           'agent.capability_script.context',
           () => built()
         );
-        let rejected = false;
-        const ran = await execute(decorations, async (script) => {
-          const loaded = await scripts.load(script);
-          rejected = loaded.kind === 'rejected';
-          return loaded;
-        })(source);
+        const ran = await execute(decorations, scripts.load)(source);
         span.set('agent.script_outcome', ran.kind);
         // Why it failed, as a class: the error's text went to the agent.
-        if (ran.kind === 'failed')
-          span.set('agent.script_failure', rejected ? 'type_errors' : 'threw');
+        if (ran.kind === 'failed' && ran.reason !== undefined)
+          span.set('agent.script_failure', ran.reason);
         return ran;
       })
     );
