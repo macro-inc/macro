@@ -37,6 +37,10 @@ import {
 import { BookingWorkspaceView } from '../views/booking-workspace-view';
 import { PublicBookingView } from '../views/public-booking-view';
 
+/** `?calendar=none`: a new account that has connected no calendar yet. */
+const NO_CALENDAR =
+  new URLSearchParams(location.search).get('calendar') === 'none';
+
 function Fixture() {
   const [settingsTab, setSettingsTab] = createSignal<SettingsTab>('Calendar');
   const [settingsSearch, setSettingsSearch] = createSignal('');
@@ -106,15 +110,24 @@ function Fixture() {
   const [profileStore, setProfiles] = createStore<
     Record<string, SchedulingProfile>
   >({
-    me: {
-      id: '00000000-0000-4000-8000-000000000001',
-      name: 'Alex Morgan',
-      description: 'Find a time that works for you.',
-      schedules: [schedule],
-      defaultScheduleId: schedule.id,
-      eventTypes: [event],
-      revision: 1,
-    },
+    me: NO_CALENDAR
+      ? {
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'My calendar',
+          description: '',
+          schedules: [],
+          eventTypes: [],
+          revision: 0,
+        }
+      : {
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'Alex Morgan',
+          description: 'Find a time that works for you.',
+          schedules: [schedule],
+          defaultScheduleId: schedule.id,
+          eventTypes: [event],
+          revision: 1,
+        },
     team: {
       id: '00000000-0000-4000-8000-000000000002',
       name: 'Design team',
@@ -157,46 +170,49 @@ function Fixture() {
   const [active, setActive] = createSignal('me');
   type PreviewBooking = Booking & { profileId: string };
   const sampleBookings = Object.values(profiles()).flatMap((profile, owner) =>
-    Array.from({ length: 34 }, (_, i): PreviewBooking => {
-      const date = new Date();
-      date.setUTCHours(14 + (i % 5), 0, 0, 0);
-      date.setUTCDate(date.getUTCDate() - 12 + Math.floor(i / 2));
-      const cancelled = i % 9 === 0;
-      return {
-        id: `sample-${owner}-${i}`,
-        profileId: profile.id,
-        eventTypeId: profile.eventTypes[0].id,
-        title: profile.eventTypes[0].title,
-        name: ['Jordan Lee', 'Taylor Chen', 'Casey Williams', 'Morgan Patel'][
-          i % 4
-        ],
-        email: `guest${i}@example.com`,
-        startsAt: date.toISOString(),
-        endsAt: new Date(date.getTime() + 1800000).toISOString(),
-        timeZone: 'America/New_York',
-        hosts: profile.eventTypes[0].hosts,
-        status: cancelled
-          ? 'cancelled'
-          : i > 28 && i % 2 === 0
-            ? 'pending'
-            : 'confirmed',
-        location: 'Google Meet',
-        answers: {},
-        rescheduleCount: i % 7 === 0 ? 1 : 0,
-        rescheduledAt:
-          i % 7 === 0
-            ? new Date(date.getTime() - 86400000).toISOString()
-            : null,
-        attendance:
-          date < new Date() && !cancelled
-            ? i % 11 === 0
-              ? 'guestNoShow'
-              : i % 13 === 0
-                ? 'hostNoShow'
-                : 'attended'
-            : 'unknown',
-      };
-    })
+    Array.from(
+      { length: profile.eventTypes.length ? 34 : 0 },
+      (_, i): PreviewBooking => {
+        const date = new Date();
+        date.setUTCHours(14 + (i % 5), 0, 0, 0);
+        date.setUTCDate(date.getUTCDate() - 12 + Math.floor(i / 2));
+        const cancelled = i % 9 === 0;
+        return {
+          id: `sample-${owner}-${i}`,
+          profileId: profile.id,
+          eventTypeId: profile.eventTypes[0].id,
+          title: profile.eventTypes[0].title,
+          name: ['Jordan Lee', 'Taylor Chen', 'Casey Williams', 'Morgan Patel'][
+            i % 4
+          ],
+          email: `guest${i}@example.com`,
+          startsAt: date.toISOString(),
+          endsAt: new Date(date.getTime() + 1800000).toISOString(),
+          timeZone: 'America/New_York',
+          hosts: profile.eventTypes[0].hosts,
+          status: cancelled
+            ? 'cancelled'
+            : i > 28 && i % 2 === 0
+              ? 'pending'
+              : 'confirmed',
+          location: 'Google Meet',
+          answers: {},
+          rescheduleCount: i % 7 === 0 ? 1 : 0,
+          rescheduledAt:
+            i % 7 === 0
+              ? new Date(date.getTime() - 86400000).toISOString()
+              : null,
+          attendance:
+            date < new Date() && !cancelled
+              ? i % 11 === 0
+                ? 'guestNoShow'
+                : i % 13 === 0
+                  ? 'hostNoShow'
+                  : 'attended'
+              : 'unknown',
+        };
+      }
+    )
   );
   const [bookings, setBookings] =
     createSignal<PreviewBooking[]>(sampleBookings);
@@ -237,6 +253,9 @@ function Fixture() {
   const [readOnlyTeam, setReadOnlyTeam] = createSignal(false);
   const capabilities: SchedulingCapabilities = {
     userId: () => 'macro|alex@example.com',
+    canTakeBookings: () => !NO_CALENDAR,
+    connectCalendar: () =>
+      setNotice('Connect calendar selected (preview only)'),
     bookingAccounts: () => [
       {
         emailLinkId: 'fixture-personal-inbox',
