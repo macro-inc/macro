@@ -400,18 +400,22 @@ describe('run list', () => {
     skip('f'),
   ];
   const rows = (open: string[], fold?: boolean) =>
-    foldSkips(records, (key) => open.includes(key), fold).map((entry) =>
+    foldSkips(
+      records,
+      (folded) => folded.some((record) => open.includes(record.id ?? '')),
+      fold
+    ).map((entry) =>
       entry.kind === 'run'
         ? entry.record.id
-        : `${entry.records.length} more after ${entry.key}`
+        : `${entry.records.length} more as ${entry.key}`
     );
 
   it('folds the skips after the first of a run of them, and lists them when open', () => {
-    expect(rows([])).toEqual(['a', 'b', '2 more after skips:b', 'e', 'f']);
-    expect(rows(['skips:b'])).toEqual([
+    expect(rows([])).toEqual(['a', 'b', '2 more as skips:d', 'e', 'f']);
+    expect(rows(['c'])).toEqual([
       'a',
       'b',
-      '2 more after skips:b',
+      '2 more as skips:d',
       'c',
       'd',
       'e',
@@ -420,13 +424,21 @@ describe('run list', () => {
     expect(rows([], false)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
   });
 
-  it('asks whether a fold is open with its key and the runs in it', () => {
+  it('asks whether a fold is open with the runs in it', () => {
     const asked: string[] = [];
-    foldSkips(records, (key, folded) => {
-      asked.push(`${key}: ${folded.map((record) => record.id).join(',')}`);
+    foldSkips(records, (folded) => {
+      asked.push(folded.map((record) => record.id).join(','));
       return false;
     });
-    expect(asked).toEqual(['skips:b: c,d']);
+    expect(asked).toEqual(['c,d']);
+  });
+
+  it("keeps a fold's key when a newer skip arrives above it", () => {
+    const key = (list: HistoryRecord[]) =>
+      foldSkips(list, () => false).find((entry) => entry.kind === 'moreSkipped')
+        ?.key;
+    expect(key([skip('b'), skip('c'), skip('d')])).toBe('skips:d');
+    expect(key([skip('x'), skip('b'), skip('c'), skip('d')])).toBe('skips:d');
   });
 
   it('lists two skips in a row without folding either', () => {

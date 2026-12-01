@@ -40,6 +40,8 @@ export function OutcomeDot(props: {
 
 /** One run in the list: how it ended, what it was about, when, and what it did. */
 export function RunListRow(props: {
+  /** Marks the row, so the list can tell which run has focus. */
+  runId?: string;
   outcome: RunOutcome;
   title: string;
   summary?: string;
@@ -55,7 +57,7 @@ export function RunListRow(props: {
   const quiet = () =>
     props.outcome === 'skipped' || props.outcome === 'nothing';
   return (
-    <div role="listitem" aria-label={props.title}>
+    <div role="listitem" aria-label={props.title} data-run-id={props.runId}>
       <button
         type="button"
         disabled={!props.onSelect}

@@ -1656,8 +1656,9 @@ time, and a line with what it did (**Add label, Create draft, Asked AI**), its
 failure in red, or why it was skipped (**Condition not met · 12% likely yes**,
 **Condition couldn’t be checked**). Of three or more skips in a row the first
 shows and the rest fold into **N more skipped**, which lists them when clicked
-(not under **Skipped**); a fold holding the chosen run stays open until
-closed. Every run, including one that only asked AI, opens on the right;
+(not under **Skipped**). A fold stays as it was last opened or closed when
+newer runs arrive; until then it opens around the chosen or focused run, and
+newer runs never push either off the page. Every run, including one that only asked AI, opens on the right;
 until one is chosen it is the newest run that wasn't skipped. The run shows its
 outcome (**Failed at step N**), time, how long it took and waited, **Code acted
 as you** or **Code acted as the agent** for runs with code, what started it
