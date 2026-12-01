@@ -1,3 +1,4 @@
+import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import {
   DiscardTimerDocument,
@@ -9,9 +10,9 @@ import {
   type StopTimerMutation,
   type TimeTrackingFieldsFragment,
 } from '@service-storage/graphql/generated/graphql';
-import type { Client } from '@urql/core';
+import type { Client, OperationResult } from '@urql/core';
 import { err, ok, type Result } from 'neverthrow';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createSignal } from 'solid-js';
 import { authoritativeWriteResult, type TimeWriteResult } from './write-result';
 
 /** The viewer's running timer with the task it times, or null when none runs. */
@@ -19,20 +20,35 @@ export type RunningTimer = NonNullable<
   TimeTrackingFieldsFragment['runningTimer']
 >;
 
+/** The server's clock in a reply, and when this device received the reply. */
+export type ServerClockReading = { serverNow: string; receivedAt: number };
+
 function timeTrackingOf(data: RunningTimerQuery): TimeTrackingFieldsFragment {
   return data.user.timeTracking;
 }
 
 /**
+ * Whether the server sent `result` in reply to this page's request just now.
+ * The normalized cache hands the same data out again later (a re-read when
+ * another tab writes it, a replay marked stale), and its `serverNow` is then
+ * as old as the reply it was stored from.
+ */
+function isServerReply(result: OperationResult): boolean {
+  const source = normalizedCacheResultMetadata(result)?.source;
+  return (source === undefined || source === 'live-network') && !result.stale;
+}
+
+/**
  * The viewer's running timer, read through the GraphQL cache and refreshed
  * from the server when it mounts. Timer writes replace it from their reply.
- * `serverNow` is the server's clock when a response arrived; a cached copy
- * says nothing about the current time.
+ * `serverClock` is the server's time in the latest reply to this page's own
+ * read, taken as it arrives; a cached copy says nothing about the current time.
  */
 export function createRunningTimerQuery(
   enabled: Accessor<boolean>,
   client: Accessor<Client>
 ) {
+  const [serverClock, setServerClock] = createSignal<ServerClockReading>();
   const query = createLiveQuery(
     RunningTimerDocument,
     () => (enabled() ? {} : undefined),
@@ -40,15 +56,18 @@ export function createRunningTimerQuery(
       client: client(),
       requestPolicy: 'cache-and-network',
       select: timeTrackingOf,
+      onResult: (result) => {
+        const serverNow = result.data?.user.timeTracking.serverNow;
+        if (serverNow && isServerReply(result)) {
+          setServerClock({ serverNow, receivedAt: Date.now() });
+        }
+      },
     })
   );
   return {
     timer: (): RunningTimer | undefined =>
       query.isPending ? undefined : (query.data?.runningTimer ?? undefined),
-    serverNow: (): string | undefined =>
-      query.isSuccess ? query.data?.serverNow : undefined,
-    /** Whether the data came from the server just now, not from the cache. */
-    fresh: () => query.isSuccess && !query.stale,
+    serverClock,
     pending: () => query.isPending,
     refetch: () => query.refetch({ requestPolicy: 'network-only' }),
   };
