@@ -2,8 +2,11 @@
 
 `solveCaptcha` clears a reCAPTCHA (v2, v3) or Cloudflare Turnstile check on the browser's current
 tab, and says what the page did after. Anything else and any failure go to a person: the agent stops
-without retrying and asks its owner to Take over the screen, complete the check, and Hand back
-(`handOff` in `index.ts`).
+without retrying and asks its owner, in one message (its blocker in a task, its reply in a reply),
+to Take over the screen, complete the check, Hand back and reply (`handOff` in `index.ts`, words in
+`hand-off.md`). Why it goes to a person is a `HandOffWhy` key, one of our own sentences in
+`why-*.md`: a solver (a model-driven fallback, say) names one, never its own words, so page text
+never reaches the agent this way.
 
 ```
 solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/captcha/runs)
@@ -41,8 +44,9 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
   beats both, and each attempt checks it again before it touches the page.
 - **Never silent.** The run blocks for a minute or more, so once the harness has started it, `solveCaptcha`
-  tells whoever waits on the task under way a line, and one with how it went after (also when the
-  run throws). It goes through `tellRunningTask` in `later`, the one place this area depends on
+  tells whoever waits on the task under way a line, and one with how it went after, except when the
+  check goes to a person: then the agent's one hand-off message says it, so the owner reads the start
+  line and that message, never a third (`captcha.outcome_line=handOff` on the span). It goes through `tellRunningTask` in `later`, the one place this area depends on
   another: the running agent's task (its boot id from the boot record, so a run a restart cut off is
   nobody's), as milestones that skip the ten-minute rule but never repeat the last line posted. A
   refused start says nothing: nobody waited. No task running (a shell): nobody is told.

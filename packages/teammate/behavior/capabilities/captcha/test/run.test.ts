@@ -15,7 +15,7 @@ import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
-import { solveCaptcha } from '../index.ts';
+import { nextStep, solveCaptcha } from '../index.ts';
 import { type Page, withCurrentPage } from '../page.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
@@ -434,7 +434,7 @@ test.skipIf(!available)(
   }
 );
 
-test('a solver that throws ends the run as a solver failure, hands the check to a person, and still tells whoever waits, calling a page with no host "the page"', async () => {
+test('a solver that throws ends the run as a solver failure and hands the check to a person: whoever waits heard the start, and the agent says the rest in one message', async () => {
   const before = fixture.seen.length;
   const found = {
     targetId: 'tab-1',
@@ -456,7 +456,7 @@ test('a solver that throws ends the run as a solver failure, hands the check to 
   });
   expect(answer).toEqual({
     outcome: 'solverFailed',
-    next: "The solver could not clear this check. Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
+    next: nextStep({ outcome: 'solverFailed' }),
   });
   expect(await driving.driver()).toEqual({ kind: 'agent' });
   expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(0);
@@ -465,6 +465,8 @@ test('a solver that throws ends the run as a solver failure, hands the check to 
   });
   expect(posted.map(({ text }) => text)).toEqual([
     'Working through a human check on the page; this can take a minute or two.',
-    "Couldn't get past the human check on the page on my own; a person has to complete it.",
   ]);
+  expect(spans['captcha.solve_captcha']?.['captcha.outcome_line']).toBe(
+    'handOff'
+  );
 });
