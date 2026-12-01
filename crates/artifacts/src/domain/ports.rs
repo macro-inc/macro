@@ -20,6 +20,12 @@ pub trait VersionSaved: Send + Sync + 'static {
     ) -> impl Future<Output = ()> + Send;
 }
 
+impl<T: VersionSaved> VersionSaved for std::sync::Arc<T> {
+    async fn saved(&self, base: Option<&ArtifactVersion>, version: &ArtifactVersion) {
+        T::saved(self, base, version).await
+    }
+}
+
 /// Nobody listens.
 impl VersionSaved for () {
     async fn saved(&self, _base: Option<&ArtifactVersion>, _version: &ArtifactVersion) {}

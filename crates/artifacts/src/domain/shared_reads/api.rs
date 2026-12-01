@@ -93,3 +93,50 @@ pub trait SharedReadsApi: Send + Sync + 'static {
         database_id: Uuid,
     ) -> impl Future<Output = Result<Vec<ExposingArtifact>, ArtifactError>> + Send;
 }
+
+/// Keeping stored answers current: the refresher and the database-event
+/// consumer drive these.
+pub trait SharedReadMaintenance: Send + Sync + 'static {
+    /// Refresh up to `limit` due reads; how many were taken.
+    fn refresh_due(
+        &self,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> impl Future<Output = Result<usize, ArtifactError>> + Send;
+
+    /// The database's rows or schema changed; how many reads became due.
+    fn database_changed(
+        &self,
+        database_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
+
+    /// The database is gone; how many reads stopped.
+    fn database_deleted(
+        &self,
+        database_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
+}
+
+impl<T: SharedReadMaintenance> SharedReadMaintenance for std::sync::Arc<T> {
+    async fn refresh_due(&self, now: DateTime<Utc>, limit: i64) -> Result<usize, ArtifactError> {
+        T::refresh_due(self, now, limit).await
+    }
+
+    async fn database_changed(
+        &self,
+        database_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<u64, ArtifactError> {
+        T::database_changed(self, database_id, now).await
+    }
+
+    async fn database_deleted(
+        &self,
+        database_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<u64, ArtifactError> {
+        T::database_deleted(self, database_id, now).await
+    }
+}

@@ -17,6 +17,16 @@ inbound = [
   "dep:utoipa",
   "entity_access/inbound",
 ]
+# The `macro.databases` consumer and refresher that keep shared reads current.
+consumer = [
+  "dep:databases",
+  "dep:kafka_util",
+  "dep:macro_event_broker",
+  "dep:rdkafka",
+  "dep:tokio",
+  "inbound",
+  "macro_event_broker/outbound",
+]
 # Postgres versions, S3 files and the per-user rollout flag.
 outbound = ["dep:aws-sdk-s3", "dep:feature_flags", "dep:sqlx"]
 
@@ -27,6 +37,7 @@ axum = { workspace = true, optional = true }
 base64 = { workspace = true }
 bot_id = { path = "../bot_id" }
 bytes = { workspace = true }
+databases = { path = "../databases", default-features = false, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 entity_access = { path = "../entity_access", default-features = false, features = ["ports"] }
 entity_registry = { path = "../entity_registry/entity_registry", optional = true }
@@ -34,18 +45,22 @@ feature_flags = { path = "../feature_flags", optional = true }
 hex = { workspace = true }
 hmac = { workspace = true }
 jsonwebtoken = { workspace = true }
+kafka_util = { path = "../kafka_util", optional = true }
 lru = { workspace = true }
+macro_event_broker = { path = "../macro_event_broker", default-features = false, optional = true }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false, features = ["axum"] }
 macro_user_id = { path = "../macro_user_id" }
 model = { path = "../model", optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
 model_owner = { path = "../model_owner" }
 models_permissions = { path = "../models_permissions" }
+rdkafka = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, optional = true, features = ["time", "macros"] }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }

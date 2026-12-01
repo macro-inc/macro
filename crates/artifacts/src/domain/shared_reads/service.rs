@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{ArtifactVersion, Declares};
 use crate::domain::ports::{ArtifactDocument, ArtifactDocuments, ArtifactVersions, VersionSaved};
-use crate::domain::shared_reads::api::{SharedReadReader, SharedReadsApi};
+use crate::domain::shared_reads::api::{SharedReadMaintenance, SharedReadReader, SharedReadsApi};
 use crate::domain::shared_reads::models::{
     Exposure, ExposingArtifact, GrantConfig, Person, QueryRun, REFRESH_INTERVAL, REFRESH_LEASE,
     REFRESH_RETRY, RevokeReason, ServedRead, SharedReadGrant, SharedReadPreview, SharedReadState,
@@ -297,11 +297,22 @@ where
             }
         }
     }
+}
 
+impl<Store, Versions, Documents, Queries, People, Notices> SharedReadMaintenance
+    for SharedReadsService<Store, Versions, Documents, Queries, People, Notices>
+where
+    Store: SharedReadStore,
+    Versions: ArtifactVersions,
+    Documents: ArtifactDocuments,
+    Queries: SharedQueries,
+    People: SharedReadPeople,
+    Notices: SharedReadNotices,
+{
     /// Refresh up to `limit` reads that are due, leasing each so replicas
     /// never run one twice at once. How many were taken.
     #[tracing::instrument(name = "artifact.shared_read.refresh_due", skip_all, fields(claimed = Empty), err)]
-    pub async fn refresh_due(&self, now: DateTime<Utc>, limit: i64) -> Result<usize, ArtifactError> {
+    async fn refresh_due(&self, now: DateTime<Utc>, limit: i64) -> Result<usize, ArtifactError> {
         let due = self
             .store
             .claim_due(now, now + REFRESH_LEASE, limit)
@@ -316,7 +327,7 @@ where
     /// The database's rows or schema changed: its kept-up-to-date reads are
     /// due now.
     #[tracing::instrument(name = "artifact.shared_read.database_changed", skip(self, now), fields(due = Empty), err)]
-    pub async fn database_changed(
+    async fn database_changed(
         &self,
         database_id: Uuid,
         now: DateTime<Utc>,
@@ -328,7 +339,7 @@ where
 
     /// The database is gone: every read of it stops.
     #[tracing::instrument(name = "artifact.shared_read.database_deleted", skip(self, now), fields(stopped = Empty), err)]
-    pub async fn database_deleted(
+    async fn database_deleted(
         &self,
         database_id: Uuid,
         now: DateTime<Utc>,
