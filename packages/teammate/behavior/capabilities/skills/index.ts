@@ -6,6 +6,7 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import type { Section } from '../../events/handlers/prompt.ts';
 import {
   contract,
   type Found,
@@ -15,6 +16,7 @@ import {
   type SkillRun,
   unknownSkill,
 } from './library.ts';
+import { suggestion } from './routing.ts';
 
 /** What the skills area gives its functions. */
 export type Skills = {
@@ -22,6 +24,14 @@ export type Skills = {
   readonly all: () => readonly Listed[];
   /** Every skill the agent has, with the ones turned off now marked. */
   readonly list: () => Promise<readonly Listed[]>;
+  /**
+   * The skills that fit a wake's request, routed by the decision model;
+   * none when it is slow or down.
+   */
+  readonly suggest: (wake: {
+    readonly event: string;
+    readonly request: string;
+  }) => Promise<readonly Listed[]>;
   /** Runs a skill with the agent's real steps (`library.ts` `run`, in a span, with a work-log line). */
   readonly run: (request: {
     readonly name: string;
@@ -88,3 +98,15 @@ export const skillsModule = module({
 
 export const skillsCapabilities =
   behavior<SkillsContext>().capability(skillsModule);
+
+/** The wake's suggested skills, at the end of its system prompt: nothing when none fits. */
+export const showSkills: Section<SkillsContext> = async (
+  { wake, add },
+  { skills }
+) => {
+  const suggested = await skills.suggest({
+    event: wake.event.name,
+    request: wake.request,
+  });
+  if (suggested.length > 0) add(suggestion(suggested));
+};

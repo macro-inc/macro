@@ -275,6 +275,7 @@ describe('the functions', () => {
   const withSwitches = (config: SkillsConfig): Skills => ({
     all: () => listed,
     list: async () => switched(listed, config),
+    suggest: async () => [],
     run: async () => {
       throw new Error('not run here');
     },
