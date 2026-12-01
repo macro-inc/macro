@@ -428,6 +428,10 @@ export const startRelay = ({
     hostname: loopback,
     port: 0,
     fetch: (request, server) => {
+      // A local route (a browser step) may be quiet for longer than Bun's
+      // idle timeout while it waits its turn and runs: it ends on its own.
+      if (new URL(request.url).pathname.startsWith(`/${localPrefix}/`))
+        server.timeout(request, 0);
       if (!isUpgrade(request)) return http(request);
       const target = socket(request);
       if (target instanceof Response) return target;
