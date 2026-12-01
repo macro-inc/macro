@@ -106,6 +106,7 @@ export const agentClaude = ({
   trace = passthrough,
   screenDriver = async () => 'agent',
   started,
+  shownInRequest = [],
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -141,6 +142,8 @@ export const agentClaude = ({
   readonly screenDriver?: () => Promise<ScreenDriver>;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void;
+  /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
+  readonly shownInRequest?: readonly string[];
 }): Agent => {
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
@@ -194,11 +197,15 @@ export const agentClaude = ({
       abort.abort();
     });
 
-    const prompt = [
-      request,
-      `This was prompted by a "${event.name}" event:`,
-      JSON.stringify(event.payload, null, 2),
-    ].join('\n\n');
+    // A request that already shows its event's data gets only its name, so
+    // the model reads each message once.
+    const prompt = shownInRequest.includes(event.name)
+      ? [request, `This was prompted by a "${event.name}" event.`].join('\n\n')
+      : [
+          request,
+          `This was prompted by a "${event.name}" event:`,
+          JSON.stringify(event.payload, null, 2),
+        ].join('\n\n');
 
     try {
       for await (const message of run({

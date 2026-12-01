@@ -108,7 +108,7 @@ const tick = (
       done.push('prune');
     },
     people: async () => '',
-    request: 'TICK',
+    request: () => 'TICK',
     wake: async (prompt): Promise<Woke> => {
       prompts.push(prompt);
       return { kind: 'done', reply: 'ok' };
