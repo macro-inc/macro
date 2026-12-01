@@ -18,6 +18,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
                       ─ relay /brain/captcha/solve ─ harness ─ CapSolver createTask / getTaskResult
                       ─ token into the widget's field, its callback run (`data-callback`, or for a
                         widget rendered from script the one in `___grecaptcha_cfg`), the page looked at again
+  │  ends the run ─ relay /brain/captcha/runs/<runId>/end {observed} ─ harness keeps it on the run
   ← observed outcome + `next` (+ the owner's screen link when it's theirs to do)
 ```
 
@@ -33,7 +34,11 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
   not evidence, since the solver runs it itself. `injected` means the token is in the form (and the
   callback ran) but the challenge is still shown, so the agent submits it. Of two attempts in a
   run, the better outcome is the one reported. The result comes from the MCP server's record of what it
-  did, never from the model's words.
+  did, never from the model's words. Ending the run sends that outcome's kind (and, for `solved`,
+  its evidence) as `{"observed": {"outcome", "evidence"?}}`; the harness keeps it on the run row
+  (`agent_captcha_runs.observed_outcome` / `observed_evidence`) and on its `captcha_gateway.end_run`
+  span, so a solve CapSolver answered `solved` whose page stayed challenged shows up as `injected`
+  or `stillChallenged` there. A failed end only delays the next run.
 - **The owner as fallback.** A Cloudflare interstitial, hCaptcha, DataDome, AWS WAF, GeeTest,
   Arkose, PerimeterX and image puzzles come back `unsupported`. Those and every failure tell the
   agent to stop, not retry, and tell its owner that a person has to complete the check in its browser: **Take over** its screen
