@@ -4,7 +4,8 @@
  * ref that stays on its element for the run, and the few things done to
  * one by ref (look, click, drag). Nothing else on the page is ever handed
  * out or pressed: only what is inside the check's own frames, widget or
- * puzzle, or a Verify-like button in the widget's form or right beside it,
+ * puzzle, or a Verify-type button in the widget's form or right beside it
+ * (never Continue, Confirm, Submit or Next, the page's own action),
  * never one any of whose labels reads like buying, paying or deleting. That
  * is decided in the page when a ref is handed out, and again at the very
  * point a click or drag lands, just before it does. Reads no page text
@@ -28,12 +29,40 @@ const mostPerFrame = 300;
 const besidePx = 150;
 
 /**
- * Labels of a button that submits the check. Whole labels only, and every
- * label the button has must be one; `submit` counts only in the widget's
- * own form.
+ * Whole labels of a button that only answers the check, by language. Never
+ * Continue, Confirm, Submit or Next: those are the page's own action, which
+ * the calling agent presses knowing what its owner wants.
  */
-const submitsCheck =
-  /^(verify( me| now| you are human)?|continue|next|confirm|submit|i'?m not a robot|i am not a robot|i'?m (a )?human|i am (a )?human)\W*$/;
+const verifyLabels: Readonly<Record<string, readonly string[]>> = {
+  en: [
+    'verify',
+    'verify me',
+    'verify you are human',
+    "i'm not a robot",
+    'im not a robot',
+    'i am not a robot',
+    "i'm human",
+    'i am human',
+    'check',
+  ],
+  de: [
+    'verifizieren',
+    'überprüfen',
+    'ich bin kein roboter',
+    'ich bin ein mensch',
+  ],
+  es: ['verificar', 'no soy un robot', 'soy humano'],
+  fr: ['vérifier', 'je ne suis pas un robot', 'je suis humain'],
+  it: ['verifica', 'non sono un robot', 'sono umano'],
+  pt: ['verificar', 'não sou um robô', 'sou humano'],
+};
+const escaped = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A whole label that only answers the check, with trailing punctuation allowed. */
+const verifiesCheck = new RegExp(
+  `^(${Object.values(verifyLabels).flat().map(escaped).join('|')})[\\s.!?…→]*$`,
+  'u'
+);
 /** Words that make a pressable control never ours, wherever it is: deciding these is a person's. */
 const neverPress =
   /\b(buy|pay|payment|purchase|order|checkout|check out|delete|remove|cancel|unsubscribe|subscribe|subscription|transfer|send|money|donate|withdraw|close account|sign out|log ?out)\b/;
@@ -88,7 +117,7 @@ type ClassifyArguments = {
     readonly host: string;
     readonly path: string;
   }[];
-  readonly submitsCheck: string;
+  readonly verifiesCheck: string;
   readonly neverPress: string;
   readonly besidePx: number;
   readonly labelLength: number;
@@ -245,7 +274,8 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
                 : 'button');
 
   const denied = new RegExp(given.neverPress);
-  const submitter = new RegExp(given.submitsCheck);
+  const verifier = new RegExp(given.verifiesCheck, 'u');
+  const normal = (text: string): string => text.normalize('NFKC').toLowerCase();
   // A click on a control is a click on every control around it: any of them denied denies it.
   const deniedAround = (): boolean => {
     let around: Node | null = node;
@@ -276,10 +306,10 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
     const inWidget = widgets.some((widget) => widget.contains(node));
     if (role === 'slider' || role === 'checkbox')
       return holder !== undefined || inWidget;
-    // A button: every label it has must submit a check.
+    // A button: every label it has must only answer the check.
     if (
       labels.length === 0 ||
-      !labels.every((text) => submitter.test(text.toLowerCase()))
+      !labels.every((text) => verifier.test(normal(text)))
     )
       return false;
     if (holder !== undefined || inWidget) return true;
@@ -294,8 +324,6 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
       return form === null ? [] : [form];
     });
     if (forms.length > 0) return forms.some((form) => form.contains(node));
-    if (labels.some((text) => text.toLowerCase().startsWith('submit')))
-      return false;
     const box = node.getBoundingClientRect();
     return anchors.some(
       (anchor) => gap(anchor.getBoundingClientRect(), box) <= given.besidePx
@@ -368,6 +396,12 @@ export type Controls = {
   readonly drag: (ref: string, dx: number, dy: number) => Promise<boolean>;
   /** Clicks a point only if what is there is one of the check's own controls: a clicker's only way to click. */
   readonly clickAt: (point: Point) => Promise<boolean>;
+  /**
+   * Whether the widget's form, or the space right beside a widget with no
+   * form, has a button of the page's own (Continue, Submit and the like)
+   * that the calling agent presses, never the fallback.
+   */
+  readonly pageButtonWaits: () => Promise<boolean>;
 };
 
 export const controlsOf = (page: Page): Controls => {
@@ -397,7 +431,7 @@ export const controlsOf = (page: Page): Controls => {
       tiles: tileElements,
       checkFrame: isCheckFrame(frame.url()),
       checkFrames,
-      submitsCheck: submitsCheck.source,
+      verifiesCheck: verifiesCheck.source,
       neverPress: neverPress.source,
       besidePx,
       labelLength,
@@ -589,6 +623,82 @@ export const controlsOf = (page: Page): Controls => {
       }
       return true;
     },
+    pageButtonWaits: () =>
+      page.mainFrame().evaluate(
+        ({ frames, besidePx, verifiesCheck }) => {
+          type Rect = {
+            readonly left: number;
+            readonly right: number;
+            readonly top: number;
+            readonly bottom: number;
+          };
+          type Node = {
+            closest(selector: string): Node | null;
+            querySelectorAll(selector: string): ArrayLike<Node>;
+            getBoundingClientRect(): Rect;
+            readonly textContent: string | null;
+            readonly value?: string;
+            readonly src?: string;
+            matches(selector: string): boolean;
+          };
+          const { document } = globalThis as unknown as {
+            document: { querySelectorAll(selector: string): ArrayLike<Node> };
+          };
+          const buttons =
+            'button, input[type="submit"], input[type="button"], [role="button"]';
+          const verifier = new RegExp(verifiesCheck, 'u');
+          const pageButton = (button: Node): boolean => {
+            const text = (
+              button.matches('input')
+                ? (button.value ?? '')
+                : (button.textContent ?? '')
+            )
+              .replace(/\s+/g, ' ')
+              .trim()
+              .normalize('NFKC')
+              .toLowerCase();
+            return text !== '' && !verifier.test(text);
+          };
+          const anchors = [
+            ...Array.from(document.querySelectorAll('[data-sitekey]')),
+            ...Array.from(document.querySelectorAll('iframe')).filter(
+              (frame) => {
+                try {
+                  const url = new URL(frame.src ?? '');
+                  return frames.some(
+                    ({ host, path }) =>
+                      url.host === host && url.pathname.startsWith(path)
+                  );
+                } catch {
+                  return false;
+                }
+              }
+            ),
+          ];
+          return anchors.some((anchor) => {
+            const form = anchor.closest('form');
+            if (form !== null)
+              return Array.from(form.querySelectorAll(buttons)).some(
+                pageButton
+              );
+            const box = anchor.getBoundingClientRect();
+            return Array.from(document.querySelectorAll(buttons)).some(
+              (button) => {
+                const other = button.getBoundingClientRect();
+                const gap = Math.max(
+                  box.left - other.right,
+                  other.left - box.right,
+                  box.top - other.bottom,
+                  other.top - box.bottom,
+                  0
+                );
+                return gap <= besidePx && pageButton(button);
+              }
+            );
+          });
+        },
+        { frames: checkFrames, besidePx, verifiesCheck: verifiesCheck.source }
+      ),
     clickAt: async (point) => {
       if (!(await ownsPoint(point))) return false;
       await page.mouse.click(point.x, point.y);

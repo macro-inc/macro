@@ -38,9 +38,12 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
 - **Only the check's own controls** (`controls.ts`). A ref is handed out only for an element inside
   the check's own frames, its widget (a `data-sitekey` element that isn't the page's form or button
   and holds no page fields) or its puzzle (a captcha-named element holding a 9- or 16-tile grid or a
-  slider and no form, link or page field), or for a button every label of which submits a check
-  (Verify, Continue, Next, Confirm, I'm not a robot) and that sits in the widget's form, or, with no
-  form, within 150 px of a visible widget; Submit counts only in the widget's form. A deny list wins
+  slider and no form, link or page field), or for a button every label of which only answers the
+  check (Verify, I'm not a robot, I am human, Check, and a short table of translations) and that
+  sits in the widget's form, or, with no form, within 150 px of a visible widget. Never Continue,
+  Confirm, Submit or Next: those are the page's own action, which the calling agent presses knowing
+  its owner's intent. When the token is in and the page waits on such a button, the fallback ends
+  `injected` (submit the form), not a hand-off. (Pending Wolf's final call.) A deny list wins
   over every label of the control and every control around it: buy, pay, order, checkout, delete,
   remove, cancel, subscribe, transfer, send, money and the like. Before every click or drag, the
   point it lands on is checked the same way and must be the control (or a check frame), then

@@ -646,7 +646,7 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
-  "only the check's own controls are handed out or pressed: Buy now, Delete account, another form's Submit and forged or copied refs are all refused, and Verify still clears it",
+  "only the check's own controls are handed out or pressed: Buy now, a Pay button showing Continue, the form's Submit, a Continue beside the widget, Delete account, another form's Submit and forged or copied refs are all refused, and Verify still clears it",
   async () => {
     await open('/check-among-buttons');
     let handedOut: string[][] = [];
@@ -716,6 +716,47 @@ test.skipIf(!available)(
       ['click', 'ok'],
       ['done', 'ok'],
     ]);
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  "a check that needs only the page's own Continue after the token: the fallback never presses it, and the agent is told to submit the form",
+  async () => {
+    await open('/recaptcha-continue');
+    let handedOut: string[][] = [];
+    const { answer, faux } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        handedOut = firstSnapshot(context).controls.map(({ role, label }) => [
+          role,
+          label,
+        ]);
+        return fauxAssistantMessage(fauxToolCall('done', {}), {
+          stopReason: 'toolUse',
+        });
+      },
+    ]);
+    expect(handedOut).toEqual([['widget', '']]);
+    expect(answer).toEqual({
+      outcome: 'injected',
+      next: "The token is in the form, but the page hasn't reacted: submit the form, then check the page.",
+    });
+    expect(faux.state.callCount).toBe(2);
+    expect(await pageUrl()).toBe('/recaptcha-continue');
+    const pressed = await withCurrentPage(endpoint, (page) =>
+      page.evaluate(
+        () =>
+          (
+            globalThis as unknown as {
+              sessionStorage: { getItem(key: string): string | null };
+            }
+          ).sessionStorage.getItem('pressed') ?? ''
+      )
+    );
+    expect(pressed).toBe('');
   },
   90_000
 );

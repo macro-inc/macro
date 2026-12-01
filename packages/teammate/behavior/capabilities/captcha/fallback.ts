@@ -100,7 +100,7 @@ const prompt = (trigger: Trigger): string =>
     .with(
       'injected',
       () =>
-        "A solved token is already in the page's check, but the page didn't react. Find what the page wants to accept it, such as a Verify or Continue button by the check, and do it."
+        "A solved token is already in the page's check, but the page didn't react. If the check has its own Verify-type button, press it. Never press the page's own Continue, Confirm, Submit or Next: you get no refs for them, and the agent that called you presses them."
     )
     .with(
       'stillChallenged',
@@ -256,6 +256,8 @@ const drive = async (
       }
     | undefined;
   let tokensAsked = 0;
+  /** Whether the run's own fresh token went into the widget's field. */
+  let injectedHere = false;
   const parent = span.traceparent();
 
   const tool = <Shape extends z.ZodRawShape>(
@@ -510,6 +512,7 @@ const drive = async (
               });
               // A token is single-use.
               fresh = undefined;
+              injectedHere = injected.filled > 0;
               return said('ok', {
                 filled: injected.filled,
                 callback: injected.callback,
@@ -583,6 +586,14 @@ const drive = async (
       evidence:
         solvePageUrl(page.url()) === startPage ? 'challengeGone' : 'navigated',
     };
+  // The token is in and the page waits on its own Continue or Submit: that
+  // button is the calling agent's to press, knowing what its owner wants.
+  if (
+    after.kind === 'supported' &&
+    (trigger === 'injected' || injectedHere) &&
+    (await controls.pageButtonWaits())
+  )
+    return { outcome: 'injected' };
   // Read by code, not from what the model happened to look at.
   const buttons = (await controls.snapshot()).controls.filter(
     ({ role }) => role === 'button'

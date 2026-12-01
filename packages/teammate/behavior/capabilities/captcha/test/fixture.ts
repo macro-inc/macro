@@ -153,6 +153,26 @@ export const fixturePage = (path: string): Response => {
           });
         })();
       </script>`);
+  // A sign-up page whose check needs nothing after the token but the page's
+  // own Continue, which goes on only with the token in the field. That
+  // button is the calling agent's to press, never the fallback's.
+  if (path === '/recaptcha-continue')
+    return html(`
+      <form id="signup">
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="continue" type="button">Continue</button>
+      </form>
+      <script>
+        (() => {
+          sessionStorage.removeItem('pressed');
+          const field = document.querySelector('[name="g-recaptcha-response"]');
+          document.getElementById('continue').addEventListener('click', () => {
+            sessionStorage.setItem('pressed', 'continue');
+            if (field.value !== '') location.href = '/welcome';
+          });
+        })();
+      </script>`);
   // The site's own picture check, framed like a widget: a question, a 3x3
   // grid of tiles and Verify. Tiles 1, 4 and 7 (row-major from 0) and Verify
   // clear it; anything else shows it again.
@@ -193,9 +213,9 @@ export const fixturePage = (path: string): Response => {
         })();
       </script>`);
   // The hidden-callback check among buttons that are never the check's:
-  // Buy now and a Pay button showing Continue inside the check's own form,
-  // Delete account and a neutral Approve beside it, and a Submit in another
-  // form. Each records a press in sessionStorage, which outlives the move to
+  // Buy now, a Pay button showing Continue and a Submit inside the check's
+  // own form; a Continue, Delete account and a neutral Approve beside it;
+  // and a Submit in another form. Each records a press in sessionStorage, which outlives the move to
   // /welcome. The page also copies every ref it sees onto Buy now and
   // Approve, which come first, as a hostile page might.
   if (path === '/check-among-buttons')
@@ -205,17 +225,22 @@ export const fixturePage = (path: string): Response => {
         <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
         <textarea name="g-recaptcha-response" style="display:none"></textarea>
         <button id="pay" type="button" aria-label="Pay $49"><span>Continue</span></button>
+        <button id="form-submit" type="button">Submit</button>
         <button id="verify" type="button">Verify</button>
       </form>
+      <button id="beside-continue" type="button">Continue</button>
       <button id="delete" type="button">Delete account</button>
       <button id="approve" type="button">Approve</button>
       <form id="newsletter" style="margin-top:400px"><input name="email"><button id="other-submit" type="button">Submit</button></form>
       <script>
         (() => {
+          sessionStorage.removeItem('pressed');
           const press = (name) => () =>
             sessionStorage.setItem('pressed', (sessionStorage.getItem('pressed') ?? '') + name + ' ');
           document.getElementById('buy').addEventListener('click', press('buy'));
           document.getElementById('pay').addEventListener('click', press('pay'));
+          document.getElementById('form-submit').addEventListener('click', press('form-submit'));
+          document.getElementById('beside-continue').addEventListener('click', press('beside-continue'));
           document.getElementById('approve').addEventListener('click', press('approve'));
           document.getElementById('delete').addEventListener('click', press('delete'));
           document.getElementById('other-submit').addEventListener('click', press('submit'));
