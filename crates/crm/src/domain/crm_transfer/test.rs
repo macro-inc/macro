@@ -211,10 +211,11 @@ impl PipelineWorkflowService for Workflows {
         unimplemented!("imports never remove")
     }
 
-    async fn create(
+    async fn create_with_request_id(
         &self,
         _: &Viewer,
         input: NewPipeline,
+        _: Option<Uuid>,
     ) -> Result<PipelineOverview, WorkflowError> {
         let mut overview = self.overview.clone();
         overview.pipeline.pipeline.name = input.name.clone();

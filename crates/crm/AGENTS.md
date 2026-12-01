@@ -34,6 +34,12 @@ tools/HTTP/GraphQL surfaces over them.
   the pipeline is created, since its stages are set only after it exists. An
   existing deal entry is found from its company's entries
   (`record_entries`, indexed by record), never by scanning the pipeline.
+  Every create takes the importer's request id: companies and contacts
+  through `create_*_with_request_id`, pipelines through
+  `PipelineWorkflowService::create_with_request_id`, which reaches
+  `PipelineService::create_with_request_id` (the pipeline's id is
+  `UUIDv5(team, "pipeline:<request>")`, so a repeated request returns that
+  pipeline and sets only the stages and fields the first call did not).
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
 - `../graphql_crm/src/mutations.rs`: the web's GraphQL company and contact
   creates, company rename, domain edits, and merge commits use these domain

@@ -120,6 +120,18 @@ pub trait PipelineWorkflowService: Send + Sync + 'static {
         &self,
         viewer: &Viewer,
         input: NewPipeline,
+    ) -> impl Future<Output = Result<PipelineOverview, WorkflowError>> + Send {
+        self.create_with_request_id(viewer, input, None)
+    }
+
+    /// [`Self::create`], returning the pipeline an earlier call with the same
+    /// `request_id` made on the viewer's team, with whatever of its stages and
+    /// fields that call did not get to set.
+    fn create_with_request_id(
+        &self,
+        viewer: &Viewer,
+        input: NewPipeline,
+        request_id: Option<Uuid>,
     ) -> impl Future<Output = Result<PipelineOverview, WorkflowError>> + Send;
 
     /// Rename, share, or change the fields of a pipeline.
@@ -477,9 +489,21 @@ where
 fn schema_ops(
     overview: &PipelineOverview,
     input: &NewPipeline,
+    replay: bool,
 ) -> Result<Vec<DatabaseOp>, WorkflowError> {
     let mut ops = Vec::new();
-    if !input.stages.is_empty() && input.record_type.is_none() {
+    // On a replay, what an earlier call already set stays as it is.
+    let present = |name: &str| replay && overview.field(name).is_ok();
+    let stages_set = replay
+        && overview.field(STAGE_FIELD).is_ok_and(|stage| {
+            stage
+                .options
+                .iter()
+                .map(|(_, label)| label)
+                .eq(input.stages.iter())
+        });
+    let set_stages = !input.stages.is_empty() && !stages_set;
+    if set_stages && input.record_type.is_none() {
         ops.push(add_field(
             overview,
             &NewField {
@@ -488,7 +512,7 @@ fn schema_ops(
                 options: input.stages.clone(),
             },
         )?);
-    } else if !input.stages.is_empty() {
+    } else if set_stages {
         let stage = overview.field(STAGE_FIELD)?;
         ops.extend(stage.options.iter().map(|(option, _)| DatabaseOp::Column {
             table: overview.pipeline.pipeline.table_id,
@@ -497,7 +521,7 @@ fn schema_ops(
         }));
         ops.push(add_options(overview, stage, &input.stages));
     }
-    for field in &input.fields {
+    for field in input.fields.iter().filter(|field| !present(&field.name)) {
         ops.push(add_field(overview, field)?);
     }
     Ok(ops)
@@ -944,21 +968,23 @@ where
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn create(
+    async fn create_with_request_id(
         &self,
         viewer: &Viewer,
         input: NewPipeline,
+        request_id: Option<Uuid>,
     ) -> Result<PipelineOverview, WorkflowError> {
         let team = self.team(viewer).await?.ok_or(WorkflowError::NoTeam)?;
         let created = self
             .pipelines
-            .create(
+            .create_with_request_id(
                 team,
                 CreatePipeline {
                     name: input.name.clone(),
                     record_type: input.record_type,
                     sharing: input.sharing,
                 },
+                request_id,
             )
             .await?;
         let id = created.pipeline.id;
@@ -976,7 +1002,11 @@ where
                 overview.pipeline.pipeline.name
             ))
         };
-        let ops = schema_ops(&overview, &input).map_err(created)?;
+        // A repeated request sets only what the first did not get to.
+        let ops = schema_ops(&overview, &input, request_id.is_some()).map_err(created)?;
+        if ops.is_empty() {
+            return Ok(overview);
+        }
         let receipt = self.receipt::<EditAccessLevel>(viewer, id).await?;
         self.apply(receipt, viewer, OpBatch::from(ops))
             .await

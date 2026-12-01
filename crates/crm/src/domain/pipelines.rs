@@ -332,6 +332,18 @@ pub trait PipelineService: Send + Sync + 'static {
         &self,
         team: CrmTeamReceipt<MemberTeamRole>,
         input: CreatePipeline,
+    ) -> impl Future<Output = Result<AccessiblePipeline, PipelineError>> + Send {
+        self.create_with_request_id(team, input, None)
+    }
+    /// Create a pipeline, returning the one an earlier call with the same
+    /// `request_id` made in this team instead of making another: a caller
+    /// that cannot tell whether its create committed retries with the same
+    /// request, whoever on the team retries it.
+    fn create_with_request_id(
+        &self,
+        team: CrmTeamReceipt<MemberTeamRole>,
+        input: CreatePipeline,
+        request_id: Option<Uuid>,
     ) -> impl Future<Output = Result<AccessiblePipeline, PipelineError>> + Send;
     /// Visible, live pipelines of this CRM.
     fn list(
@@ -560,13 +572,20 @@ impl<R: PipelineRepo, D, A, S> PipelineServiceImpl<R, D, A, S> {
 
 /// Build the initial schema without performing I/O. Callers validate the name.
 /// `labels` are a tracked pipeline's stages.
+/// The pipeline id a create for `request_id` takes in `team_id`. A caller's
+/// request never selects another record's id.
+fn requested_pipeline_id(team_id: Uuid, request_id: Uuid) -> Uuid {
+    Uuid::new_v5(&team_id, format!("pipeline:{request_id}").as_bytes())
+}
+
 pub(crate) fn pipeline_blueprint(
     team_id: Uuid,
     creator: MacroUserIdStr<'static>,
     input: CreatePipeline,
     labels: Vec<String>,
+    id: Option<Uuid>,
 ) -> PipelineBlueprint {
-    let id = macro_uuid::generate_uuid_v7();
+    let id = id.unwrap_or_else(macro_uuid::generate_uuid_v7);
     let primary_column_id = ColumnId::new();
     // Only a pipeline that tracks a record holds deals; a generic one is a free-form table.
     let (columns, commercial_fields) = match input.record_type {
@@ -594,6 +613,32 @@ pub(crate) fn pipeline_blueprint(
     }
 }
 
+impl<R: PipelineRepo, D, A: AccessiblePipelines, S> PipelineServiceImpl<R, D, A, S> {
+    /// The pipeline an earlier create for this request made in `team_id`,
+    /// with the creator's grant on it. One trashed since, or one the creator
+    /// can no longer see, is refused rather than made again.
+    async fn requested(
+        &self,
+        creator: &MacroUserIdStr<'static>,
+        team_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<AccessiblePipeline>, PipelineError> {
+        let Some(pipeline) = self.repo.get_many(&[id]).await.map_err(storage)?.pop() else {
+            return Ok(None);
+        };
+        if pipeline.team_id != team_id || pipeline.trashed_at.is_some() {
+            return Err(PipelineError::NotFound);
+        }
+        let grant = *self
+            .access
+            .pipelines_access(creator, &[id])
+            .await?
+            .get(&id)
+            .ok_or(PipelineError::NotFound)?;
+        Ok(Some(AccessiblePipeline { pipeline, grant }))
+    }
+}
+
 impl<R, D, A, S> PipelineService for PipelineServiceImpl<R, D, A, S>
 where
     R: PipelineRepo,
@@ -601,14 +646,23 @@ where
     A: EntityAccessService + AccessiblePipelines,
     S: StageDefinitionStore,
 {
-    async fn create(
+    #[tracing::instrument(name = "crm.pipeline.create", skip_all, fields(team_id = %team.team_id(), replayed = tracing::field::Empty), err)]
+    async fn create_with_request_id(
         &self,
         team: CrmTeamReceipt<MemberTeamRole>,
         input: CreatePipeline,
+        request_id: Option<Uuid>,
     ) -> Result<AccessiblePipeline, PipelineError> {
         let name = name(&input.name)?;
         team.check_access(&self.repo).await?;
         let creator = actor(team.receipt())?;
+        let id = request_id.map(|request| requested_pipeline_id(team.team_id(), request));
+        if let Some(id) = id
+            && let Some(existing) = self.requested(&creator, team.team_id(), id).await?
+        {
+            tracing::Span::current().record("replayed", true);
+            return Ok(existing);
+        }
         if !self
             .repo
             .crm_enabled(team.team_id())
@@ -643,9 +697,19 @@ where
             creator.clone(),
             CreatePipeline { name, ..input },
             labels,
+            id,
         );
         let id = blueprint.id;
-        self.repo.create(&blueprint).await.map_err(storage)?;
+        if let Err(error) = self.repo.create(&blueprint).await {
+            // The same request made it meanwhile, from another process.
+            if request_id.is_some() {
+                if let Some(existing) = self.requested(&creator, team.team_id(), id).await? {
+                    tracing::Span::current().record("replayed", true);
+                    return Ok(existing);
+                }
+            }
+            return Err(storage(error));
+        }
         let pipeline = self
             .repo
             .get_many(&[id])
