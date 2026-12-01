@@ -40,6 +40,12 @@ export function createArtifactFrame(options: {
   scene: Accessor<string | undefined>;
   theme: Accessor<FrameTheme>;
   fetchView: ArtifactViewFetcher;
+  /**
+   * Always show the current version: renewals ask for the current one, and
+   * when it is newer than the version shown the frame reloads on it instead
+   * of taking the token. A public page's visitor never keeps an old version.
+   */
+  followCurrentVersion?: boolean;
 }) {
   const [target, setTarget] = createSignal<FrameTarget>();
   const [error, setError] = createSignal<unknown>();
@@ -69,18 +75,29 @@ export function createArtifactFrame(options: {
         });
 
         // Renewal names the version the frame shows, not "current": a save
-        // while the page is open must not switch its files under it.
+        // while the page is open must not switch its files under it. A frame
+        // that follows the current version asks for the current one instead,
+        // and a token for a newer version opens that version's frame (a new
+        // frame URL), since the page's files would no longer match it.
         const scheduleRenewal = (view: ArtifactViewResponse) => {
           timer = setTimeout(
             async () => {
               try {
                 const renewed = await options.fetchView(
                   id,
-                  view.version,
+                  options.followCurrentVersion ? undefined : view.version,
                   scene
                 );
                 if (!active) return;
-                post(tokenMessage(renewed.token));
+                if (renewed.version === view.version) {
+                  post(tokenMessage(renewed.token));
+                } else {
+                  setReady(false);
+                  setTarget({
+                    frameUrl: renewed.frameUrl,
+                    version: renewed.version,
+                  });
+                }
                 scheduleRenewal(renewed);
               } catch (cause) {
                 if (active) setError(cause);

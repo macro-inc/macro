@@ -60,6 +60,45 @@ describe('createArtifactFrame', () => {
     });
   });
 
+  it('reloads on a newer current version instead of renewing in place', async () => {
+    const newer: ArtifactViewResponse = {
+      frameUrl: `https://frame.artifacts.example.com/${DOCUMENT}?v=4#page`,
+      pageUrl: `https://${DOCUMENT}.artifacts.example.com/t/second/index.html`,
+      token: 'second',
+      expiresAt: '2026-11-30T12:08:00Z',
+      version: 4,
+    };
+    const fetchView = vi
+      .fn()
+      .mockResolvedValueOnce(view('first', '2026-11-30T12:05:00Z'))
+      .mockResolvedValueOnce(newer);
+    const posted: unknown[] = [];
+    const frameWindow = {
+      postMessage: (message: unknown) => posted.push(message),
+    } as unknown as Window;
+
+    await createRoot(async (dispose) => {
+      const frame = createArtifactFrame({
+        documentId: () => DOCUMENT,
+        version: () => undefined,
+        scene: () => undefined,
+        theme: () => 'light',
+        fetchView,
+        followCurrentVersion: true,
+      });
+      await vi.waitFor(() => expect(frame.src()).toBeDefined());
+      frame.attach(frameWindow);
+      posted.length = 0;
+
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(fetchView).toHaveBeenLastCalledWith(DOCUMENT, undefined, undefined);
+      expect(posted).toEqual([]);
+      expect(frame.version()).toBe(4);
+      expect(new URL(frame.src() ?? '').searchParams.get('v')).toBe('4');
+      dispose();
+    });
+  });
+
   it('ends the frame when a renewal is refused', async () => {
     const fetchView = vi
       .fn()
