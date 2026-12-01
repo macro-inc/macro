@@ -98,9 +98,12 @@ export interface InitiativeListing {
 /**
  * Initiatives in the caller's workspace; filter them by name, status,
  * priority, assignee or due date with one `list()` iteration, which also
- * carries each one's name, properties and task progress.
+ * carries each one's name, properties and task progress. Read and set one
+ * initiative's properties as a task's: `initiative.properties()` and
+ * `initiative.setProperty()`, whose Companies and Contacts link it to the
+ * companies and people it is for.
  *
- * @routing Use when grouping tasks and members into initiatives, finding initiatives by status, priority, assignee or due date, or reading an initiative's description, tasks or discussion; not a single task.
+ * @routing Use when grouping tasks and members into initiatives, finding initiatives by status, priority, assignee or due date, reading an initiative's description, tasks or discussion, or setting its properties, such as the companies and contacts it is for; not a single task.
  */
 export class InitiativeNamespace {
   constructor(private readonly client: MacroClient) {}

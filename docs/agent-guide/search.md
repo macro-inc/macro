@@ -8,6 +8,16 @@ desktop Search lists nothing and shows its empty state, which points to `⌘K`
 filter live as you type; no Enter needed. `Ctrl+K` is usually faster for
 jump-to-entity; `/` opens workspace search when no editor is focused.
 
+Typed search is behind the `enable-search-operators` flag: on in dev and local
+builds, the Experimental Features cohort in production. With it off, the Search
+view shows its facet filter row under the header instead (`Type`, then the
+picked type's facets, and `Tags`; `F` opens `Type`); on touch the header holds
+an **Open search filters** button whose drawer has the same facets. The app
+doesn't read operators in the field then: it draws, suggests and tips none and
+sends the text as typed, which the search service still parses. A tag or a
+Command K category opens Search on that filter. The rest of this section
+describes the flag on.
+
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
@@ -21,7 +31,18 @@ nothing there, so the query searched is the text the field shows; find in a chan
 **Search for** share the field. The field draws every whole operator in the accent colour and offers operator
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
-move, Enter or a click writes the row, Escape hides them. As in Mail, a plain word
+move the highlight and leave the cursor where it is, Enter, Tab or a click writes
+the highlighted row, and Escape hides them. With no row highlighted, Enter and
+Tab write the first row while an operator is still being typed (`assignee:pi`,
+`type:`); a plain word, or an operator typed whole beside a longer one
+(`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
+Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
+last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
+closes them, and they come back when focus returns to the field. In the
+Command K **Search for** field the open rows take these keys before its
+results and its Escape, which closes the rows rather than the menu; in find in
+a channel the rows keep the arrows and the find bar steps matches only once
+they are closed. As in Mail, a plain word
 offers the filter it stands for first (`tasks` gives `type:task`, also `email`,
 `docs`, `unread`), and a word of three letters or more that starts a person's
 name offers `from:` and `assignee:` them; Enter alone still searches the words.
@@ -59,8 +80,12 @@ empty recency list and out of Home, Drive and Tasks searches.
 
 On touch devices, the dock's **Search** button opens a persistent **Search…**
 input in `/app/search`. It starts with Command Menu-style Quick Access name
-search across every kind. The field is the whole search, as on desktop: it
-draws typed operators and reads them by the same rules. Starters **From, Type,
+search across every kind. With `enable-search-operators` off, the pill row
+holds the categories **All, Email, Agents, Files, Tasks, Projects, Channels,
+People** instead, names and full text are searched in the picked one, and the
+field is plain text searched as typed. With it on, the field is the whole
+search, as on desktop: it draws typed operators and reads them by the same
+rules. Starters **From, Type,
 Tag, Date, Unread** sit in a horizontal pill row at the top, below the
 status-bar safe area; the query input stays in the bottom dock. A starter writes
 its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
