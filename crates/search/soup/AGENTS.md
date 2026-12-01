@@ -9,20 +9,20 @@ rows, initiatives, ...) and get back a single unified, paginated result.
 
 ## Start here
 
-- `src/domain/service.rs`: the main query service; `src/domain/ports.rs` for
+- `core/src/service.rs`: the main query service; `core/src/ports.rs` for
   its repository/collaborator traits.
-- `src/domain/models.rs` (+ `grouping.rs`, `exclusions.rs`, `contact_listing.rs`):
+- `core/src/models.rs` (+ `grouping.rs`, `exclusions.rs`, `contact_listing.rs`):
   the unified `SoupItem`/grouping/exclusion shapes.
-- `src/domain/models/sort.rs`: property/timestamp sort descriptors and ordinary
+- `core/src/models/sort.rs`: property/timestamp sort descriptors and ordinary
   position cursors; timestamp encodings remain backward-compatible.
-- `src/domain/service/favorites.rs`, `agent_metadata.rs`: entity-kind-specific
+- `core/src/service/favorites.rs`, `agent_metadata.rs`: entity-kind-specific
   query logic layered onto the core service.
-- `src/outbound/pg_soup_repo.rs`: the Postgres repo, split by entity kind
+- `outbound/src/pg_soup_repo.rs`: the Postgres repo, split by entity kind
   (`database_row.rs`, `calendar_event.rs`, `agent_session.rs`, `initiative.rs`,
   `harness.rs`, `team.rs`,
   `attention.rs`, `notified.rs`, `touched.rs`) and by shape
   (`expanded/` hydrated, `unexpanded/` id-only).
-- `src/inbound/axum_router.rs` + `src/inbound/toolset/list_entities.rs`: the
+- `inbound/src/axum_router.rs` + `inbound/src/toolset/list_entities.rs`: the
   HTTP route and the AI-tool surface over the same service.
 
 ## Scope
@@ -51,15 +51,15 @@ conversions for those records go away.
 
 ## Recipes
 
-- Add a new queryable entity kind: `src/domain/models.rs` (variant) →
-  `src/outbound/pg_soup_repo/<kind>.rs` (expanded + unexpanded if both apply) →
-  `src/domain/service.rs` wiring → `src/domain/ports.rs` if a new
+- Add a new queryable entity kind: `core/src/models.rs` (variant) →
+  `outbound/src/pg_soup_repo/<kind>.rs` (expanded + unexpanded if both apply) →
+  `core/src/service.rs` wiring → `core/src/ports.rs` if a new
   collaborator is needed.
 - Add a filter/sort option: `item_filters`/`filter_ast` (the filter language) →
-  `src/domain/models.rs` → the matching `src/outbound/pg_soup_repo/*` query.
+  `core/src/models.rs` → the matching `outbound/src/pg_soup_repo/*` query.
 - Change which candidates attention feeds (Home's work feed, the
   notifications inbox) page:
-  `src/domain/service/tests/attention.rs` → `src/outbound/pg_soup_repo/attention.rs`
+  `core/src/service/tests/attention.rs` → `outbound/src/pg_soup_repo/attention.rs`
   (`attention/query.sql`). Channel-thread keying applies only to
   `AttentionKeying::ThreadScoped`; keep it in step with `attention_feed`'s
   `keying.rs`. A read of known items (`only`) reads by key: pending
@@ -71,7 +71,7 @@ conversions for those records go away.
   `a_read_of_known_items_matches_the_whole_feed_for_every_item` test checks
   that a read of known items returns what the whole feed has for them.
 - Find where a viewer's unread rows may be without paging a feed:
-  `src/outbound/pg_soup_repo/attention_unread.rs`. It is neither gated nor
+  `outbound/src/pg_soup_repo/attention_unread.rs`. It is neither gated nor
   filtered and runs for every signed-in viewer; its two reads are bounded by
   their `limit` and must stay so.
 - Give a kind with no list of its own (runtimes, teams) inbox rows: an

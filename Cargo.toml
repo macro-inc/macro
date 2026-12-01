@@ -534,6 +534,10 @@ members = [
   "crates/search/attention_feed/core",
   "crates/search/attention_feed/inbound",
   "crates/search/attention_feed/outbound",
+  "crates/search/soup",
+  "crates/search/soup/core",
+  "crates/search/soup/inbound",
+  "crates/search/soup/outbound",
 ]
 
 [workspace.dependencies]
@@ -1382,6 +1386,9 @@ skills = { path = "crates/agents/skills", default-features = false }
 slack_integration = { path = "crates/comms/slack_integration" }
 sns_client = { path = "crates/aws/sns_client" }
 soup = { path = "crates/search/soup" }
+soup_core = { path = "crates/search/soup/core", default-features = false }
+soup_inbound = { path = "crates/search/soup/inbound", default-features = false }
+soup_outbound = { path = "crates/search/soup/outbound", default-features = false }
 soup-filter-cache-adapter = { path = "crates/soup_filter_cache_adapter" }
 soup-filter-projection = { path = "crates/soup_filter_projection", default-features = false }
 soup_property = { path = "crates/types/soup_property" }

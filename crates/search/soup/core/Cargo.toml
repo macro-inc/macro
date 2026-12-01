@@ -1,0 +1,81 @@
+[package]
+edition = "2024"
+name = "soup_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = [
+  "email/ai_tools",
+  "email/inbound",
+  "email/outbound",
+  "soup_types/schema",
+  "outbound",
+  "ports",
+]
+all = [
+  "ai_tools",
+  "axum",
+  "inbound",
+  "outbound",
+  "ports",
+]
+axum = [
+  "dep:utoipa",
+  "email/axum",
+  "email/inbound",
+  "item_filters/schema",
+  "pagination_types/axum",
+  "soup_types/schema",
+]
+inbound = ["email/inbound", "entity_access/inbound", "ports"]
+outbound = ["crm/outbound", "ports", "properties/outbound"]
+ports = ["crm/ports", "dep:tokio", "frecency_core/ports"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+anyhow = { workspace = true }
+call = { workspace = true, features = ["ports"] }
+channels = { workspace = true, features = ["list"] }
+chrono = { workspace = true }
+cowlike = { workspace = true }
+crm = { workspace = true }
+either = { workspace = true }
+email = { workspace = true, features = ["ports"] }
+entity_access = { workspace = true }
+entity_kind = { workspace = true }
+favorites = { workspace = true, features = ["ports"] }
+filter_ast = { workspace = true }
+foreign_entity = { workspace = true, features = ["ports"] }
+frecency_core = { workspace = true }
+github_pull_requests = { workspace = true, features = ["ports"] }
+grouping_types = { workspace = true }
+indexmap = { workspace = true }
+item_filters = { workspace = true, default-features = true }
+macro_user_id = { workspace = true }
+non_empty = { workspace = true }
+pagination_types = { workspace = true }
+properties = { workspace = true }
+properties_types = { workspace = true }
+recursion = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+soup_types = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros"], optional = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+cool_asserts = "2"
+document_sub_type = { workspace = true, default-features = true }
+filter_ast = { workspace = true }
+frecency = { workspace = true, features = ["mock", "outbound"] }
+item_filters = { workspace = true, default-features = true, features = ["mock"] }
+mockall = { workspace = true }
+model_owner = { workspace = true }
+ordered-float = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }

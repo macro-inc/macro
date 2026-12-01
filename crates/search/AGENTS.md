@@ -27,6 +27,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`search_service/outbound`](search_service/outbound/AGENTS.md) (package `search_service_outbound`) | Part of `search_service`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`search_types`](search_types/AGENTS.md) | Part of the Search feature. |
 | [`soup`](soup/AGENTS.md) | Backs the Home, Recent, Signal/work-feed, and GraphQL Soup query surfaces. |
+| [`soup/core`](soup/core/AGENTS.md) (package `soup_core`) | Part of `soup`: the domain: models, ports and services. No I/O. |
+| [`soup/inbound`](soup/inbound/AGENTS.md) (package `soup_inbound`) | Part of `soup`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`soup/outbound`](soup/outbound/AGENTS.md) (package `soup_outbound`) | Part of `soup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`soup_realtime_core`](soup_realtime_core/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal). |
 | [`soup_realtime_inbound`](soup_realtime_inbound/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): the Kafka consumer that maps document/project/chat/email/channel/property/call/pull-request events to … |
 | [`soup_realtime_outbound`](soup_realtime_outbound/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): the adapters behind `soup_realtime_core`'s ports. |
