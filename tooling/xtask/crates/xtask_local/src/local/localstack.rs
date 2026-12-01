@@ -13,17 +13,41 @@ use super::resources;
 /// up a Tokio runtime so the orchestrator stays synchronous.
 pub fn provision(instance: &Instance) -> Result<()> {
     let url = format!("http://localhost:{}/", instance.port(Port::LocalStack));
-    let passwords_public_key = instance
-        .ensure_artifact_dir()?
-        .join("passwords-jwt.public.pem");
+    let artifact_dir = instance.ensure_artifact_dir()?;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .context("building tokio runtime")?;
-    rt.block_on(provision_async(&url, &passwords_public_key))
+    rt.block_on(provision_async(&url, &artifact_dir))
 }
 
-async fn provision_async(url: &str, passwords_public_key: &std::path::Path) -> Result<()> {
+/// The OpenBao login keys: each signs one service's ES256 JWTs, and its
+/// public PEM lands in the instance directory under this file name.
+const JWT_SIGNING_KEYS: &[JwtSigningKey] = &[
+    JwtSigningKey {
+        alias: resources::PASSWORDS_JWT_KMS_ALIAS,
+        description: "Passwords OpenBao JWT signing key (local)",
+        public_key_file: PASSWORDS_JWT_PUBLIC_KEY_FILE,
+    },
+    JwtSigningKey {
+        alias: resources::OPENBAO_PROVISIONER_JWT_KMS_ALIAS,
+        description: "OpenBao team-vault provisioner JWT signing key (local)",
+        public_key_file: OPENBAO_PROVISIONER_JWT_PUBLIC_KEY_FILE,
+    },
+];
+
+/// The document storage service's public key, in the instance directory.
+pub const PASSWORDS_JWT_PUBLIC_KEY_FILE: &str = "passwords-jwt.public.pem";
+/// The team-vault provisioner's public key, in the instance directory.
+pub const OPENBAO_PROVISIONER_JWT_PUBLIC_KEY_FILE: &str = "openbao-provisioner-jwt.public.pem";
+
+struct JwtSigningKey {
+    alias: &'static str,
+    description: &'static str,
+    public_key_file: &'static str,
+}
+
+async fn provision_async(url: &str, artifact_dir: &std::path::Path) -> Result<()> {
     let cfg = macro_aws_config::local_aws_config(url).await;
 
     let sqs = aws_sdk_sqs::Client::new(&cfg);
@@ -36,18 +60,18 @@ async fn provision_async(url: &str, passwords_public_key: &std::path::Path) -> R
     );
 
     // The groups are independent — run them concurrently.
-    let (q, t, b, k, p) = tokio::join!(
+    let (q, t, b, k, j) = tokio::join!(
         create_queues(&sqs),
         create_tables(&ddb),
         create_buckets(&s3),
         create_kms_keys(&kms),
-        create_passwords_jwt_key(&kms, passwords_public_key)
+        create_jwt_signing_keys(&kms, artifact_dir)
     );
     q?;
     t?;
     b?;
     k?;
-    p?;
+    j?;
 
     // Dependent: wire doc-storage ObjectCreated -> document-upload-finalizer-queue.
     wire_upload_finalizer(&sqs, &s3).await?;
@@ -132,18 +156,30 @@ async fn create_kms_keys(kms: &aws_sdk_kms::Client) -> Result<()> {
     Ok(())
 }
 
-/// The asymmetric P-256 key DSS signs OpenBao login JWTs with, plus its public
-/// half as PEM at `public_key_path` for `infra/local/openbao/bootstrap.py`.
-/// Idempotent by alias, like [`create_kms_keys`]. Tearing LocalStack down loses
-/// the key: rerun the bootstrap for each team so OpenBao trusts the new one.
-async fn create_passwords_jwt_key(
+async fn create_jwt_signing_keys(
     kms: &aws_sdk_kms::Client,
+    artifact_dir: &std::path::Path,
+) -> Result<()> {
+    for key in JWT_SIGNING_KEYS {
+        create_jwt_signing_key(kms, key, &artifact_dir.join(key.public_key_file)).await?;
+    }
+    Ok(())
+}
+
+/// An asymmetric P-256 key a service signs its OpenBao login JWTs with, plus
+/// its public half as PEM at `public_key_path` for
+/// `infra/local/openbao/bootstrap.py`. Idempotent by alias, like
+/// [`create_kms_keys`]. Tearing LocalStack down loses the key: rerun the
+/// bootstrap (`just passwords_provision`) so OpenBao trusts the new one.
+async fn create_jwt_signing_key(
+    kms: &aws_sdk_kms::Client,
+    key: &JwtSigningKey,
     public_key_path: &std::path::Path,
 ) -> Result<()> {
     use aws_sdk_kms::types::{KeySpec, KeyUsageType};
     use p256::pkcs8::{DecodePublicKey, EncodePublicKey, LineEnding};
 
-    let alias = resources::PASSWORDS_JWT_KMS_ALIAS;
+    let alias = key.alias;
     let existing = kms
         .list_aliases()
         .send()
@@ -154,15 +190,15 @@ async fn create_passwords_jwt_key(
         .iter()
         .any(|entry| entry.alias_name() == Some(alias))
     {
-        let key = kms
+        let created = kms
             .create_key()
             .key_spec(KeySpec::EccNistP256)
             .key_usage(KeyUsageType::SignVerify)
-            .description("Passwords OpenBao JWT signing key (local)")
+            .description(key.description)
             .send()
             .await
-            .context("creating local Passwords JWT signing key")?;
-        let key_id = key
+            .with_context(|| format!("creating local JWT signing key {alias}"))?;
+        let key_id = created
             .key_metadata()
             .map(|metadata| metadata.key_id())
             .context("kms create_key returned no key metadata")?;
@@ -182,15 +218,16 @@ async fn create_passwords_jwt_key(
         .key_id(alias)
         .send()
         .await
-        .context("reading the local Passwords JWT public key")?;
+        .with_context(|| format!("reading the public key of {alias}"))?;
     let der = public_key
         .public_key()
         .context("kms get_public_key returned no key")?;
     let pem = p256::PublicKey::from_public_key_der(der.as_ref())
-        .context("local Passwords JWT key is not P-256")?
+        .with_context(|| format!("{alias} is not P-256"))?
         .to_public_key_pem(LineEnding::LF)
-        .context("encoding the local Passwords JWT public key")?;
-    std::fs::write(public_key_path, pem).context("writing the local Passwords JWT public key")
+        .with_context(|| format!("encoding the public key of {alias}"))?;
+    std::fs::write(public_key_path, pem)
+        .with_context(|| format!("writing {}", public_key_path.display()))
 }
 
 async fn create_queues(sqs: &aws_sdk_sqs::Client) -> Result<()> {

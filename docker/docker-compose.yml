@@ -389,6 +389,31 @@ services:
       start_period: 10s
 
   # ============================================================================
+  # openbao-provisioner (Port 8104)
+  # Creates a team's Passwords vault in OpenBao when the document storage
+  # service asks; nothing else calls it. Its signing key is a LocalStack KMS
+  # key and the vault trusts it once `bootstrap.py` runs after stack up. No
+  # depends_on: OpenBao and LocalStack are generated per instance, and the
+  # service dials neither until a request arrives.
+  # ============================================================================
+  openbao-provisioner:
+    <<: [*common-env, *rust-services-image]
+    command: ["/app/out/openbao_provisioner"]
+    restart: on-failure
+    ports:
+      - "8104:8080"
+    networks:
+      services:
+        aliases:
+          - openbao-provisioner
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ============================================================================
   static_file_service:
     <<: [*common-env, *rust-services-image]
     command: ["/app/out/static_file_service"]

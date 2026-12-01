@@ -24,6 +24,10 @@ use super::{Mode, frontend, identity, proxy, resources};
 /// Issuer of the local Passwords service JWTs that OpenBao team roles trust.
 pub const PASSWORDS_JWT_ISSUER: &str = "macro-local-passwords";
 
+/// Issuer of the team-vault provisioner's login JWTs, which the vault's
+/// `macro-provisioner` mount binds (`bootstrap.py --provisioner-issuer`).
+pub const OPENBAO_PROVISIONER_JWT_ISSUER: &str = "macro-local-openbao-provisioner";
+
 /// The public hostnames `--with-cf-tunnel` minted for this run.
 ///
 /// Both exist for the same reason: an agent that is not on this machine — a
@@ -147,6 +151,16 @@ impl LocalEnv {
         env.insert(
             "PASSWORDS_JWT_KMS_KEY_ID".into(),
             resources::PASSWORDS_JWT_KMS_ALIAS.into(),
+        );
+        // The team-vault provisioner's identity: its own LocalStack key, by
+        // alias for the same reason.
+        env.insert(
+            "OPENBAO_PROVISIONER_JWT_ISSUER".into(),
+            OPENBAO_PROVISIONER_JWT_ISSUER.into(),
+        );
+        env.insert(
+            "OPENBAO_PROVISIONER_KMS_KEY_ID".into(),
+            resources::OPENBAO_PROVISIONER_JWT_KMS_ALIAS.into(),
         );
         env.insert("COMPOSE_PROJECT_NAME".into(), self.project_name.clone());
         env.insert("PORT".into(), "8080".into());
@@ -415,6 +429,17 @@ impl InfraEnv {
             "OVERRIDE_AI_EDITING_WORKER_URL".into(),
             "http://ai-editing-worker:8933".into(),
         );
+        // The vault and its provisioner: `OpenBaoServiceUrl` and
+        // `OpenBaoProvisionerServiceUrl` default to their host ports, which
+        // inside a container are the caller itself.
+        env.insert(
+            "OVERRIDE_OPEN_BAO_SERVICE_URL".into(),
+            "http://openbao:8200".into(),
+        );
+        env.insert(
+            "OVERRIDE_OPEN_BAO_PROVISIONER_SERVICE_URL".into(),
+            "http://openbao-provisioner:8080".into(),
+        );
         // The alias LocalStack provisions for the Cursor API key CMK. Named by
         // alias rather than key id because `CreateKey` mints a random id every
         // run, and KMS accepts an alias anywhere a key id goes. Required by
@@ -602,6 +627,10 @@ struct ServiceAuthEnv {
     doc_perm_jwt: String,
     internal_call: String,
     url_signing: String,
+    /// The team-vault provisioner's inbound key. Its own value, unlike the
+    /// shared internal key: deployed, only the document storage service
+    /// holds it.
+    openbao_provisioner: String,
 }
 
 impl ServiceAuthEnv {
@@ -613,6 +642,7 @@ impl ServiceAuthEnv {
             doc_perm_jwt: "local".to_string(),
             internal_call: identity::instance_secret("internal-call", name),
             url_signing: identity::instance_secret("url-signing", name),
+            openbao_provisioner: identity::instance_secret("openbao-provisioner", name),
         }
     }
 
@@ -657,6 +687,10 @@ impl ServiceAuthEnv {
         env.insert("DOCUMENT_PERMISSION_JWT".into(), self.doc_perm_jwt.clone());
         env.insert("INTERNAL_CALL_SECRET".into(), self.internal_call.clone());
         env.insert("URL_SIGNING_HMAC".into(), self.url_signing.clone());
+        env.insert(
+            "OPENBAO_PROVISIONER_AUTH_KEY".into(),
+            self.openbao_provisioner.clone(),
+        );
     }
 }
 

@@ -3,11 +3,12 @@ use super::*;
 #[test]
 fn local_binaries_are_unique_and_complete() {
     let bins = local_binaries();
-    assert_eq!(bins.len(), 19, "{bins:?}");
+    assert_eq!(bins.len(), 20, "{bins:?}");
     assert!(bins.contains(&"gmail_emulator"));
     assert!(bins.contains(&"outlook_emulator"));
     assert!(bins.contains(&"model_emulator"));
     assert!(bins.contains(&"whatsapp_session_service"));
+    assert!(bins.contains(&"openbao_provisioner"));
     assert!(bins.contains(&"pubsub_workers"));
     assert!(bins.contains(&"seed_cli"));
     assert!(bins.contains(&"document_upload_finalizer_local_worker"));
@@ -88,6 +89,7 @@ fn dev_mode_excludes_workers_and_optin() {
     assert!(!dev.contains(&"email_pubsub_workers"));
     assert!(!dev.contains(&"search_processing_service"));
     assert!(!dev.contains(&"scheduled_action_service"));
+    assert!(!dev.contains(&"openbao-provisioner"));
     assert!(dev.contains(&"authentication-service"));
 }
 

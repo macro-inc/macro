@@ -317,6 +317,20 @@ pub const RUST_SERVICES: &[RustService] = &[
         modes: &[Mode::Local],
         opt_in: false,
     },
+    RustService {
+        compose_name: "openbao-provisioner",
+        cargo_bin: "openbao_provisioner",
+        package: "openbao_provisioner",
+        // Only the document storage service calls it, in-network; the host
+        // port is for checks by hand. No proxy route: no browser caller.
+        host_port: Some(Port::OpenBaoProvisioner),
+        path_prefix: None,
+        is_websocket: false,
+        // Local-only: the vault it provisions, OpenBao, runs only in the
+        // self-contained local stack.
+        modes: &[Mode::Local],
+        opt_in: false,
+    },
 ];
 
 /// The Rust services that participate in `mode` (opt-in services list no modes,

@@ -42,6 +42,9 @@ fn appended_port_offsets_stay_stable() {
     assert_eq!(Port::OpenBao.fixed(), 8200);
     assert_eq!(Port::ComputerGateway.offset(), 34);
     assert_eq!(Port::ComputerGateway.fixed(), 8112);
+    assert_eq!(Port::ModelEmulator.offset(), 37);
+    assert_eq!(Port::OpenBaoProvisioner.offset(), 38);
+    assert_eq!(Port::OpenBaoProvisioner.fixed(), 8104);
 }
 
 #[test]

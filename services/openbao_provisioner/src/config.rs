@@ -5,7 +5,7 @@ use macro_env_var::env_vars;
 
 env_vars! {
     /// The KMS key that signs the provisioner's login JWTs: a key ARN, or
-    /// (local stacks only) `alias/openbao-provisioner-jwt` in LocalStack.
+    /// (local stacks only) `alias/macro-local-openbao-provisioner-jwt` in LocalStack.
     pub struct OpenbaoProvisionerKmsKeyId;
     /// `iss` of those JWTs, which the vault's `macro-provisioner` mount binds.
     pub struct OpenbaoProvisionerJwtIssuer;

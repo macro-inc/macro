@@ -340,6 +340,11 @@ fn emits_in_network_service_url_overrides() {
             "OVERRIDE_AI_EDITING_WORKER_URL",
             "http://ai-editing-worker:8933",
         ),
+        ("OVERRIDE_OPEN_BAO_SERVICE_URL", "http://openbao:8200"),
+        (
+            "OVERRIDE_OPEN_BAO_PROVISIONER_SERVICE_URL",
+            "http://openbao-provisioner:8080",
+        ),
     ] {
         assert_eq!(env.get(key).map(String::as_str), Some(expected));
     }
@@ -418,6 +423,11 @@ fn instance_secrets_are_scoped_but_identity_is_fixed() {
         a.get("INTERNAL_CALL_SECRET"),
         b.get("INTERNAL_CALL_SECRET"),
         "per-instance secrets should differ between instances"
+    );
+    assert_ne!(
+        a.get("OPENBAO_PROVISIONER_AUTH_KEY"),
+        b.get("OPENBAO_PROVISIONER_AUTH_KEY"),
+        "the provisioner's key should differ between instances"
     );
     assert_eq!(
         a.get("FUSIONAUTH_API_KEY_SECRET_KEY"),
@@ -733,4 +743,34 @@ fn a_static_stack_presigns_files_for_this_machines_name() {
             super::super::frontend::https_origin(&instance).unwrap()
         )
     );
+}
+
+/// The team-vault provisioner's identity is code-owned: its signing key alias
+/// and issuer match what `localstack.rs` and `bootstrap.py` set up, and its
+/// inbound key is its own, not the shared internal key.
+#[test]
+fn the_openbao_provisioner_gets_its_own_identity() {
+    let instance = Instance::derive(None, None).unwrap();
+    let local = LocalEnv::for_instance(Mode::Local, &instance, true, Tunnels::default()).unwrap();
+    let env = local.to_env();
+    assert_eq!(
+        env.get("OPENBAO_PROVISIONER_KMS_KEY_ID")
+            .map(String::as_str),
+        Some(resources::OPENBAO_PROVISIONER_JWT_KMS_ALIAS)
+    );
+    assert_eq!(
+        env.get("OPENBAO_PROVISIONER_JWT_ISSUER")
+            .map(String::as_str),
+        Some("macro-local-openbao-provisioner")
+    );
+    let key = env.get("OPENBAO_PROVISIONER_AUTH_KEY").unwrap();
+    assert_ne!(key, env.get("INTERNAL_API_KEY").unwrap());
+    let stubs = local.boot_stub_env();
+    for name in [
+        "OPENBAO_PROVISIONER_KMS_KEY_ID",
+        "OPENBAO_PROVISIONER_JWT_ISSUER",
+        "OPENBAO_PROVISIONER_AUTH_KEY",
+    ] {
+        assert!(!stubs.contains_key(name), "{name} is code-owned");
+    }
 }

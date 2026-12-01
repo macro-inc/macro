@@ -126,6 +126,9 @@ pub enum Port {
     /// The model emulator's control API, where a test scripts the assistant's
     /// model.
     ModelEmulator = 8482,
+    /// `openbao_provisioner`, the internal team-vault provisioner. Nothing
+    /// outside the stack calls it; the host port is for checks by hand.
+    OpenBaoProvisioner = 8104,
 }
 
 impl Port {
