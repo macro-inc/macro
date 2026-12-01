@@ -42,6 +42,7 @@ use model_notifications::{
     NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata, ReminderMetadata,
     RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata, RoutineRunOutcome,
     RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
+    ArtifactSharedReadWaitingMetadata,
 };
 
 /// GraphQL channel type used by notification metadata.
@@ -994,6 +995,23 @@ impl GraphqlPingMetadata {
     }
 }
 
+/// GraphQL wrapper for an artifact's shared reads waiting for its owner.
+pub struct GraphqlArtifactSharedReadWaitingMetadata(ArtifactSharedReadWaitingMetadata);
+
+/// Shared reads on the recipient's artifact that wait for their approval.
+#[Object]
+impl GraphqlArtifactSharedReadWaitingMetadata {
+    /// The artifact's name.
+    async fn artifact_name(&self) -> &str {
+        &self.0.artifact_name
+    }
+
+    /// The names of the reads that wait.
+    async fn reads(&self) -> &[String] {
+        &self.0.reads
+    }
+}
+
 /// GraphQL wrapper for removed runtime access metadata.
 pub struct GraphqlRuntimeAccessRemovedMetadata(RuntimeAccessRemovedMetadata);
 
@@ -1611,6 +1629,8 @@ pub enum GraphqlNotifEvent {
     WhatsappGroupMessage(GraphqlWhatsappGroupMessageMetadata),
     /// Removed runtime access that stopped the recipient's agents.
     RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata),
+    /// Shared reads on the recipient's artifact waiting for their approval.
+    ArtifactSharedReadWaiting(GraphqlArtifactSharedReadWaitingMetadata),
 }
 
 impl From<NotifEvent> for GraphqlNotifEvent {
@@ -1684,6 +1704,9 @@ impl From<NotifEvent> for GraphqlNotifEvent {
             NotifEvent::RuntimeAccessRemoved(metadata) => {
                 Self::RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata(metadata))
             }
+            NotifEvent::ArtifactSharedReadWaiting(metadata) => Self::ArtifactSharedReadWaiting(
+                GraphqlArtifactSharedReadWaitingMetadata(metadata),
+            ),
             NotifEvent::InboxReauthRequired(metadata) => {
                 Self::InboxReauthRequired(GraphqlInboxReauthRequiredMetadata(metadata))
             }

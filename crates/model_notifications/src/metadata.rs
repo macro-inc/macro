@@ -1,5 +1,6 @@
 mod access_request;
 mod agent_sign_in;
+mod artifact_shared_read;
 mod calendar_join_request;
 mod channel_push;
 mod computer_setup;
@@ -10,6 +11,7 @@ pub use access_request::{
     RequestedAccessLevel, RuntimeAccessRemovedMetadata, StoppedAgent,
 };
 pub use agent_sign_in::{AgentSignInExpiryMetadata, AgentSignInExpiryStage};
+pub use artifact_shared_read::ArtifactSharedReadWaitingMetadata;
 pub use calendar_join_request::CalendarEventJoinRequestMetadata;
 use chrono::{DateTime, NaiveDate, Utc};
 pub use computer_setup::{ComputerSetupAgent, ComputerSetupMetadata, ComputerSetupOutcome};

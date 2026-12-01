@@ -502,6 +502,9 @@ fn place_event(notification: &FeedNotification, now: DateTime<Utc>) -> Option<(S
         NotifEvent::RuntimeAccessRemoved(_) => {
             (Slot::AccessRemoved(notification.notification_id), true)
         }
+        // A request to the artifact's owner, listed with the artifact's own
+        // activity.
+        NotifEvent::ArtifactSharedReadWaiting(_) => (Slot::TopLevel, true),
         NotifEvent::NewEmail(_) | NotifEvent::Reminder(_) => (Slot::Email, true),
         NotifEvent::TaskAssigned(_) => (Slot::Task, true),
         NotifEvent::CalendarEventReminder(reminder) => {

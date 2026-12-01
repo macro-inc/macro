@@ -185,6 +185,20 @@ fn to_typed_row_runtime_access_removed() {
 }
 
 #[test]
+fn to_typed_row_artifact_shared_read_waiting() {
+    let metadata = serde_json::json!({
+        "artifactName": "Quota board",
+        "reads": ["quotas"]
+    });
+    let row = make_row("artifact_shared_read_waiting", metadata);
+    let typed = to_typed_row(row).expect("should deserialize artifact_shared_read_waiting");
+    assert!(matches!(
+        typed.notification_metadata,
+        NotifEvent::ArtifactSharedReadWaiting(_)
+    ));
+}
+
+#[test]
 fn to_typed_row_computer_setup() {
     let metadata = serde_json::json!({
         "computerId": "00000000-0000-0000-0000-000000000001",
