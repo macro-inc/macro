@@ -1,6 +1,7 @@
 /** Heartbeat ticks, tasks handed over, the first introduction, and secrets decided. */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { repositoryHeading } from '../../behavior/capabilities/heartbeat/collect.ts';
 import { tickRequest } from '../../behavior/capabilities/heartbeat/prompt.ts';
 import { tickPrompt } from '../../behavior/capabilities/heartbeat/tick.ts';
 import { introduce } from '../../behavior/capabilities/identity/prompt.ts';
@@ -37,7 +38,11 @@ const tick = (snapshot: string, diff: string) => ({
   event: scheduled('heartbeat'),
   request: () =>
     tickPrompt({
-      request: tickRequest({ notes: notesPath }),
+      request: tickRequest({
+        notes: notesPath,
+        // As the live tick decides: the repository's recipes come with its section.
+        repository: snapshot.startsWith(repositoryHeading),
+      }),
       people: '',
       reason: 'the snapshot changed',
       snapshot,
