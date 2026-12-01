@@ -760,12 +760,20 @@ where
             });
             let columns: Arc<[ColumnDetail]> = table.columns.into();
             entries.extend(group.iter().filter_map(|reference| {
+                // The reference was found before the guard. A row whose record
+                // changed since then no longer tracks this one, and naming
+                // the record through it would name one the pipeline dropped.
+                let row_cells = cells.get(&reference.row_id)?;
+                let current = records::record_id(row_cells.get(&pipeline.primary_column_id));
+                if current != Some(reference.record_id) {
+                    return None;
+                }
                 Some(PipelineEntry {
                     row_id: reference.row_id,
                     record_id: reference.record_id,
                     pipeline: shared.clone(),
                     columns: columns.clone(),
-                    cells: cells.get(&reference.row_id)?.clone(),
+                    cells: row_cells.clone(),
                 })
             }));
         }
