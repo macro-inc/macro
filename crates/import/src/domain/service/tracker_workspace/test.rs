@@ -153,3 +153,25 @@ fn an_asana_task_status_comes_from_completed_then_its_section() {
         "an open task in a Done section is not complete"
     );
 }
+
+/// A tracker's refusal reads by its status alone: lost access, a refused
+/// part of the workspace (premium-only or legally restricted objects too),
+/// something missing, or a rate limit.
+#[test]
+fn tracker_failures_are_classified_by_status() {
+    use crate::domain::models::RunErrorKind;
+    use crate::domain::ports::ImportError;
+    use import_tracker::domain::model::{TrackerError, UpstreamReason};
+    let kind = |status| {
+        crate::domain::service::failure_kind(&ImportError::Tracker(TrackerError::Upstream {
+            status,
+            reason: UpstreamReason::Other,
+        }))
+    };
+    assert_eq!(kind(401), RunErrorKind::AccessLost);
+    assert_eq!(kind(402), RunErrorKind::Forbidden);
+    assert_eq!(kind(404), RunErrorKind::NotFound);
+    assert_eq!(kind(429), RunErrorKind::RateLimited);
+    assert_eq!(kind(451), RunErrorKind::Forbidden);
+    assert_eq!(kind(500), RunErrorKind::Unreachable);
+}

@@ -1045,6 +1045,11 @@ fn tracker_failure_kind(error: &import_tracker::domain::model::TrackerError) -> 
         TrackerError::Forbidden { .. } => RunErrorKind::Forbidden,
         TrackerError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
         TrackerError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
+        // A premium-only object (402) or a legal restriction (451): the
+        // connection cannot read that part of the workspace.
+        TrackerError::Upstream {
+            status: 402 | 451, ..
+        } => RunErrorKind::Forbidden,
         TrackerError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
         TrackerError::Upstream { .. } | TrackerError::Transport(_) => RunErrorKind::Unreachable,
         TrackerError::Decode(_) => RunErrorKind::Internal,

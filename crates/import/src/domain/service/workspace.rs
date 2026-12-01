@@ -19,7 +19,8 @@ mod events;
 pub(super) mod run;
 pub(super) mod scan;
 
-/// Source-independent entry points for reviewed Notion, Linear and Jira imports.
+/// Source-independent entry points for reviewed workspace imports: Notion,
+/// the issue trackers and the CRMs.
 pub trait WorkspaceImporter: NotionWorkspaceImporter {
     /// Read a connected workspace and stage a plan. No Macro entities are
     /// created until the owner approves the resulting review.
