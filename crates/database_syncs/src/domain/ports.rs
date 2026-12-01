@@ -125,13 +125,19 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         sync_id: SyncId,
     ) -> impl Future<Output = Result<Vec<RowMapping>, rootcause::Report>> + Send;
 
-    /// Whether a run still holds the sync's lease: the sync exists and no
-    /// other worker took it over.
-    fn holds_lease(
+    /// Run `work` while holding the sync's lease, so the sync is neither
+    /// deleted nor taken over until `work` is done: `None`, without running
+    /// it, when the run no longer holds the lease (another worker took it
+    /// over, the sync is gone, or the lease ran out).
+    fn while_holding<Work>(
         &self,
         sync_id: SyncId,
         lease: uuid::Uuid,
-    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+        work: Work,
+    ) -> impl Future<Output = Result<Option<Work::Output>, rootcause::Report>> + Send
+    where
+        Work: Future + Send,
+        Work::Output: Send;
 
     /// Reserve row ids for inserts about to be sent, so a run cut short
     /// retries them under the same ids. Like every row write here, it
@@ -143,12 +149,21 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         rows: &[(String, RowId)],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
-    /// Record rows as written with these cells.
+    /// Record rows as written with these cells, at these source revisions.
     fn record_rows(
         &self,
         sync_id: SyncId,
         lease: uuid::Uuid,
-        rows: &[(String, RowId, Fingerprint)],
+        rows: &[WrittenRow],
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+
+    /// Stamp source rows as read by scan `generation`.
+    fn mark_seen(
+        &self,
+        sync_id: SyncId,
+        lease: uuid::Uuid,
+        generation: i64,
+        external_ids: &[String],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
     /// Mark source rows as refused by the table now, so later runs retry
@@ -169,9 +184,9 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         external_ids: &[String],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
-    /// Claim a synced database's create under its sync id, before its
-    /// database exists: the claim stored under the id, this one or an
-    /// earlier attempt's.
+    /// Claim a synced database's create under its sync id, before anything
+    /// is made: the claim stored under the id, this one or an earlier
+    /// attempt's.
     fn claim_create(
         &self,
         sync_id: SyncId,
@@ -179,16 +194,14 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         source: &SyncSource,
     ) -> impl Future<Output = Result<CreateClaim, rootcause::Report>> + Send;
 
-    /// Give a claim the database its attempt made, unless another attempt
-    /// gave it one first: the database the claim holds afterwards.
-    fn claim_database(
+    /// A claim whose create neither finished nor was retried for a while,
+    /// for the worker to finish; it is not handed out again for `retry_in`.
+    fn abandoned_create(
         &self,
-        sync_id: SyncId,
-        database_id: DatabaseId,
-        starter_table: TableId,
-    ) -> impl Future<Output = Result<Option<(DatabaseId, TableId)>, rootcause::Report>> + Send;
+        retry_in: std::time::Duration,
+    ) -> impl Future<Output = Result<Option<(SyncId, CreateClaim)>, rootcause::Report>> + Send;
 
-    /// Remove a claim once its sync is stored.
+    /// Remove a claim once its sync is stored, or once the worker gives up.
     fn drop_claim(
         &self,
         sync_id: SyncId,
@@ -210,9 +223,22 @@ pub struct CreateClaim {
     pub created_by: MacroUserIdStr<'static>,
     /// What it syncs.
     pub source: SyncSource,
-    /// The database an attempt made for it, and that database's starter
-    /// table.
-    pub database: Option<(DatabaseId, TableId)>,
+    /// When.
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// A row as written: its source id, table row, cells' fingerprint, and the
+/// source's revision of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WrittenRow {
+    /// The source's id for the row.
+    pub external_id: String,
+    /// The table row.
+    pub row_id: RowId,
+    /// The written cells' fingerprint.
+    pub fingerprint: Fingerprint,
+    /// The source's revision of the row, when it has one.
+    pub revision: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// A database and its tables, as the syncs service reads them.
@@ -258,18 +284,14 @@ pub trait SyncTables: Send + Sync + 'static {
         ops: Vec<DatabaseOp>,
     ) -> impl Future<Output = Result<Vec<OpResult>, DatabaseError>> + Send;
 
-    /// Create a database for `owner`; its id and its starter table.
+    /// Create the database `database_id` for `owner`, or find the one an
+    /// earlier attempt made under that id: its starter table.
     fn create_database(
         &self,
         owner: &MacroUserIdStr<'static>,
-        name: String,
-    ) -> impl Future<Output = Result<(DatabaseId, TableId), DatabaseError>> + Send;
-
-    /// Remove a database for good: undoing a create that could not finish.
-    fn delete_database(
-        &self,
         database_id: DatabaseId,
-    ) -> impl Future<Output = Result<(), DatabaseError>> + Send;
+        name: String,
+    ) -> impl Future<Output = Result<TableId, DatabaseError>> + Send;
 }
 
 /// The user's Granola meetings imported into Macro.

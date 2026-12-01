@@ -36,8 +36,15 @@ CREATE TABLE database_syncs (
     -- stops reading early writes what it read and deletes nothing.
     last_read_complete BOOLEAN NOT NULL DEFAULT true,
     -- Where the next run resumes reading the source, when the last one
-    -- stopped early; NULL starts from the beginning.
+    -- stopped early; NULL starts a new scan from the beginning.
     read_cursor TEXT,
+    -- The scan of the source in progress, or last finished: a scan may span
+    -- runs, and each row it reads is stamped with it, so the run that ends
+    -- it deletes exactly the rows no part of it read.
+    scan_generation BIGINT NOT NULL DEFAULT 0,
+    -- Whether every part of that scan read every row it was given; only a
+    -- clean scan deletes rows.
+    scan_clean BOOLEAN NOT NULL DEFAULT true,
     -- The W3C traceparent of the request that last made the sync due, so
     -- the run links to it.
     due_traceparent TEXT CHECK (octet_length(due_traceparent) <= 256),
@@ -71,26 +78,29 @@ CREATE TABLE database_sync_rows (
     -- Later runs retry refused rows after the others, least recently
     -- refused first, so none holds the others back or waits forever.
     refused_at TIMESTAMPTZ,
+    -- The source's revision of the row as last written (its edit time), so
+    -- an older read never overwrites a newer one.
+    source_revision TIMESTAMPTZ,
+    -- The last scan that read the row.
+    seen_generation BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (sync_id, external_id)
 );
 
--- A synced database being created: claimed under the sync's client-minted
--- id before its database exists, so a retry or a concurrent attempt reuses
--- the database the first one made instead of making another. Removed once
--- the sync is stored; a claim whose database is deleted goes with it.
+-- A synced database being created, claimed under the sync's client-minted
+-- id before anything is made. The database's id derives from the sync's,
+-- so every attempt (a retry, a parallel request, the worker finishing an
+-- abandoned one) makes or finds the same database and none is made twice.
+-- Removed once the sync is stored.
 CREATE TABLE database_sync_creates (
     sync_id UUID PRIMARY KEY,
     created_by TEXT NOT NULL REFERENCES "User"(id) ON DELETE CASCADE ON UPDATE CASCADE,
     source TEXT NOT NULL CHECK (source IN ('granola_meetings', 'notion_data_source')),
     source_config JSONB NOT NULL CHECK (jsonb_typeof(source_config) = 'object'),
-    database_id UUID REFERENCES database_entities(database_id) ON DELETE CASCADE,
-    -- The starter table the new database came with, which the synced table
-    -- replaces.
-    starter_table_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CHECK ((database_id IS NULL) = (starter_table_id IS NULL))
+    -- When the worker next finishes the create, should its request not.
+    retry_at TIMESTAMPTZ NOT NULL DEFAULT now() + interval '10 minutes'
 );
 
--- For the cascades from "User" and database_entities.
+-- The worker's pick of abandoned creates, and the cascade from "User".
+CREATE INDEX database_sync_creates_retry_at_idx ON database_sync_creates(retry_at);
 CREATE INDEX database_sync_creates_created_by_idx ON database_sync_creates(created_by);
-CREATE INDEX database_sync_creates_database_id_idx ON database_sync_creates(database_id);
