@@ -5,7 +5,7 @@ use agent_session_core::{
     agent_conversation::{AgentConversation, AgentConversationRepo},
     error::{AgentSessionError, Result},
 };
-use bots::domain::ports::{AgentDmEligibility, BotError};
+use bots_core::ports::{AgentDmEligibility, BotError};
 use channels_core::channel_agents::{ChannelAgentKind, ChannelAgentRepo};
 use messages_core::{events::MessagePostedMetadata, models::MessageParent};
 

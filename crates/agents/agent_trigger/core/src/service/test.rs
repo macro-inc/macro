@@ -9,7 +9,7 @@ mod task_assignment;
 use agent_session_core::error::AgentSessionError;
 use agent_session_core::model::{AgentSession, AgentSessionId, SessionStatus, ThreadSession};
 use agent_session_core::ports::MockAgentSessionRepo;
-use bots::domain::models::{Agent, AgentChannelScope, AgentMcpServers, Bot, BotKind, BotOwner};
+use bots_core::models::{Agent, AgentChannelScope, AgentMcpServers, Bot, BotKind, BotOwner};
 use channel_sender::ChannelSender;
 use chrono::Utc;
 use macro_user_id::cowlike::CowLike;

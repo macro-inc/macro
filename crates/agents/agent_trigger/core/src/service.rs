@@ -16,7 +16,7 @@ use agent_session_core::error::Result;
 use agent_session_core::model::{AgentSession, AgentSessionId, ThreadSession};
 use agent_session_core::ports::AgentSessionRepo;
 use bot_id::BotId;
-use bots::domain::models::{Agent, AgentChannelScope, Bot, BotKind, BotOwner};
+use bots_core::models::{Agent, AgentChannelScope, Bot, BotKind, BotOwner};
 use entity_access_core::models::EntityAccessReceipt;
 use messages_core::mentions::bot_mention_ids;
 use messages_core::service::MessageWrite;

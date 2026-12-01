@@ -16,7 +16,7 @@ ai_usage_core = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
-bots = { workspace = true, features = ["ports"] }
+bots_core = { workspace = true, features = ["ports"] }
 channel_sender = { workspace = true }
 channels_core = { workspace = true, default-features = true, features = ["ports"] }
 chrono = { workspace = true }

@@ -75,6 +75,7 @@ utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+bots_core = { workspace = true, features = ["test-utils"] }
 async-trait = { workspace = true }
 bot_id = { workspace = true, features = ["schema"] }
 bots_outbound = { workspace = true, default-features = false }

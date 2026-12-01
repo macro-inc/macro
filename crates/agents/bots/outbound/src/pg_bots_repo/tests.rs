@@ -7,7 +7,8 @@ use bots_core::{
         UpdateAgentRequest,
     },
     ports::{BotError, BotService, McpAppCatalog},
-    service::{BotServiceImpl, test::TeamAgentHarnesses},
+    service::BotServiceImpl,
+    testing::TeamAgentHarnesses,
 };
 use entity_access::domain::models::{
     Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole,

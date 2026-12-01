@@ -1,5 +1,5 @@
 use ::activity_core::{Activity, Actor, EntityType, Ingest};
-use bots::domain::models::BotId;
+use bots_core::models::BotId;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
 

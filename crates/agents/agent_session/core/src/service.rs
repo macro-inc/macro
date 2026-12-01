@@ -56,7 +56,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument as _;
 use tracing::instrument::WithSubscriber as _;
 
-use bots::domain::models::BotId;
+use bots_core::models::BotId;
 
 use super::coding_preferences::CodingPreferences;
 use super::connection::{RuntimeAttachment, RuntimeConnectionId};
@@ -2286,10 +2286,7 @@ where
         self.repo.find_by_egress_token_hash(egress_token_hash).await
     }
 
-    async fn session_bot(
-        &self,
-        id: bots::domain::models::BotId,
-    ) -> Result<super::model::SessionBot> {
+    async fn session_bot(&self, id: bots_core::models::BotId) -> Result<super::model::SessionBot> {
         self.repo.session_bot(id).await
     }
 
@@ -2304,7 +2301,7 @@ where
     async fn find_for_thread(
         &self,
         thread_id: Option<Uuid>,
-        bot_id: Option<bots::domain::models::BotId>,
+        bot_id: Option<bots_core::models::BotId>,
     ) -> Result<super::model::ThreadSession> {
         self.repo.find_for_thread(thread_id, bot_id).await
     }

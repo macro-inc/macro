@@ -735,7 +735,7 @@ pub struct ChannelWebhookRequest {
     pub content: String,
     /// Who hears about the message; `Silent` notifies no one.
     #[serde(default)]
-    pub notification_policy: messages::domain::models::PostMessageNotificationPolicy,
+    pub notification_policy: messages_core::models::PostMessageNotificationPolicy,
 }
 
 /// Response returned after posting a channel webhook message.

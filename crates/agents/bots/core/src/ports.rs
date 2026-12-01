@@ -8,7 +8,7 @@ use super::models::{
     PatchAgentRequest, PatchBotRequest, ReplacedAgent, UpdateAgentRequest,
 };
 use bearer_token::HashedBotToken;
-use entity_access::domain::models::{EntityAccessReceipt, MemberParticipantRole};
+use entity_access_core::models::{EntityAccessReceipt, MemberParticipantRole};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::{collections::HashMap, future::Future};
@@ -455,7 +455,7 @@ pub trait BotService: Send + Sync + 'static {
         bot_id: BotId,
         channel_id: Uuid,
     ) -> impl Future<
-        Output = Result<EntityAccessReceipt<messages::domain::service::MessageWrite>, BotError>,
+        Output = Result<EntityAccessReceipt<messages_core::service::MessageWrite>, BotError>,
     > + Send;
 
     /// Authenticate a raw bearer token.

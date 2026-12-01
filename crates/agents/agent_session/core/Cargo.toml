@@ -39,7 +39,7 @@ ai_admission = { workspace = true, default-features = false, optional = true }
 ai_usage_core = { workspace = true, default-features = false, optional = true }
 anyhow = { workspace = true }
 bot_id = { workspace = true }
-bots = { workspace = true }
+bots_core = { workspace = true }
 chrono = { workspace = true }
 dashmap = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, features = ["ports"] }

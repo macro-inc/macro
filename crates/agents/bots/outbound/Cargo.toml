@@ -45,6 +45,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+bots_core = { workspace = true, features = ["test-utils"] }
 entity_access = { workspace = true, features = ["ports"] }
 macro_db_migrator = { workspace = true }
 macro_event_broker = { workspace = true }

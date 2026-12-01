@@ -352,7 +352,7 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
         .returning(|_| Box::pin(async { Ok(None) }));
     bots.expect_get_bot().once().returning(|id| {
         Box::pin(async move {
-            Ok(Some(bots::domain::models::Bot::system(
+            Ok(Some(bots_core::models::Bot::system(
                 bot_id::system_bot(id).unwrap(),
             )))
         })

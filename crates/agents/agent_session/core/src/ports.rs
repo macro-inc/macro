@@ -10,7 +10,7 @@ use agent_fold_core::model::TurnSignal;
 use agent_runtime_protocol_core::action::{AgentAction, AgentActionId, PromptAttachment};
 use agent_runtime_protocol_core::ports::Transport;
 use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use bots::domain::models::BotId;
+use bots_core::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::{Owner, OwnerType};

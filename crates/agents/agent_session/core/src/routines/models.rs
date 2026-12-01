@@ -1,7 +1,7 @@
 //! Transport-independent routine commands and sanitized results.
 
 use agent_runtime_protocol_core::action::AgentActionId;
-use bots::domain::models::BotId;
+use bots_core::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 

@@ -553,7 +553,7 @@ fn real_router(pool: PgPool, user_id: &str) -> Router {
     let bot_service = BotServiceImpl::new(
         PgBotsRepo::new(pool.clone()),
         NoopMacroEventBroker,
-        bots_core::service::test::TeamAgentHarnesses::default(),
+        bots_core::testing::TeamAgentHarnesses::default(),
     );
     let access_service = EntityAccessServiceImpl::new(PgAccessRepository::new(pool));
     let bearer_token = user_id.to_string();
@@ -1001,7 +1001,7 @@ async fn bot_owner_can_list_and_remove_bot_channels_via_bot_routes(
     let bot_service = BotServiceImpl::new(
         PgBotsRepo::new(pool.clone()),
         NoopMacroEventBroker,
-        bots_core::service::test::TeamAgentHarnesses::default(),
+        bots_core::testing::TeamAgentHarnesses::default(),
     );
     let bot = bot_service
         .create_bot(
@@ -1105,7 +1105,7 @@ async fn channel_admin_can_add_and_remove_owned_bot_via_http(pool: PgPool) -> an
     let bot_service = BotServiceImpl::new(
         PgBotsRepo::new(pool.clone()),
         NoopMacroEventBroker,
-        bots_core::service::test::TeamAgentHarnesses::default(),
+        bots_core::testing::TeamAgentHarnesses::default(),
     );
     let bot = bot_service
         .create_bot(

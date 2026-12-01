@@ -17,4 +17,7 @@ pub mod profile_fanout;
 /// Bot service.
 pub mod service;
 /// Token utilities.
+#[cfg(all(feature = "ports", any(test, feature = "test-utils")))]
+#[doc(hidden)]
+pub mod testing;
 pub mod tokens;

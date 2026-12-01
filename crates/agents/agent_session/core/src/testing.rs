@@ -21,7 +21,7 @@ use crate::ports::{
 };
 use agent_client_protocol::schema::v1::SessionId;
 use agent_runtime_protocol_core::schema::v0::ToServerMessage;
-use bots::domain::models::BotId;
+use bots_core::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use std::collections::HashMap;

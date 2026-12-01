@@ -1,5 +1,5 @@
 use super::{BotDirectory, BotFacts, ManagedPersonaError, SelectedPersona, persona_for_owner};
-use bots::domain::models::BotId;
+use bots_core::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::Owner;

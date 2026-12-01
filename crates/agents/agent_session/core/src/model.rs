@@ -1,6 +1,6 @@
 use agent_client_protocol::schema::v1::SessionId;
 use agent_runtime_protocol_core::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
-use bots::domain::models::BotId;
+use bots_core::models::BotId;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -173,7 +173,7 @@ pub enum SessionStatus {
 /// it resolves to are re-listed before each prompt, so an app the owner
 /// connects mid-session reaches a live agent that can `session/resume`;
 /// editing the agent's selection applies to its next session.
-pub use bots::domain::models::{AgentMcpServer, AgentMcpServers};
+pub use bots_core::models::{AgentMcpServer, AgentMcpServers};
 
 /// Why a session is created, which decides where it is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
