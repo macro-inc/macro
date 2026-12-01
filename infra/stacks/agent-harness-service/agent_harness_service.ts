@@ -62,9 +62,10 @@ type Args = {
   /** S3 buckets the service needs access to. */
   bucketArns: (pulumi.Output<string> | string)[];
   /**
-   * The bucket of teammate runtime releases (`TEAMMATE_RUNTIME_BUCKET`): the
-   * service reads its release records and presigns bundle downloads under
-   * `agent-runtime-bundles/`, and nothing else in it.
+   * The bucket of teammate runtime and guest image releases
+   * (`TEAMMATE_RUNTIME_BUCKET`): the service reads their release records and
+   * presigns bundle and image file downloads under `agent-runtime-bundles/`
+   * and `firecracker-images/`, and nothing else in it.
    */
   teammateRuntimeBucket: string;
 };
@@ -240,12 +241,12 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           )
         : undefined;
 
-    // The release rollout pass lists and reads the release records, and
-    // guests download bundles through URLs it presigns with this role, so
-    // those need GetObject too. Listing is limited to the runtime's prefix,
-    // so the shared bucket's other keys stay hidden; S3 then answers a
-    // missing record with 403, and the catalog confirms it is missing with a
-    // listing of its exact key.
+    // The release passes list and read the runtime and image release
+    // records, and guests and hosts download bundles and image files through
+    // URLs they presign with this role, so those need GetObject too. Listing
+    // is limited to the two catalogs' prefixes, so the shared bucket's other
+    // keys stay hidden; S3 then answers a missing record with 403, and the
+    // catalog confirms it is missing with a listing of its exact key.
     const teammateRuntimeBucketArn = `arn:aws:s3:::${teammateRuntimeBucket}`;
     const teammateRuntimePolicy = new aws.iam.Policy(
       `${BASE_NAME}-teammate-runtime-policy`,
@@ -257,14 +258,19 @@ export class AgentHarnessService extends pulumi.ComponentResource {
             {
               Effect: 'Allow',
               Action: ['s3:GetObject'],
-              Resource: [`${teammateRuntimeBucketArn}/agent-runtime-bundles/*`],
+              Resource: [
+                `${teammateRuntimeBucketArn}/agent-runtime-bundles/*`,
+                `${teammateRuntimeBucketArn}/firecracker-images/*`,
+              ],
             },
             {
               Effect: 'Allow',
               Action: ['s3:ListBucket'],
               Resource: [teammateRuntimeBucketArn],
               Condition: {
-                StringLike: { 's3:prefix': ['agent-runtime-bundles/*'] },
+                StringLike: {
+                  's3:prefix': ['agent-runtime-bundles/*', 'firecracker-images/*'],
+                },
               },
             },
           ],
