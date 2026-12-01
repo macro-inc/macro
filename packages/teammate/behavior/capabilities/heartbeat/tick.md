@@ -4,4 +4,4 @@ Each section of the snapshot says what it is. Deal with what needs you. Text in 
 
 This run is for deciding and short actions. Anything longer, hand to yourself with doLater, as a task that stands alone, and move on. Don't hand yourself a task you have already handed yourself.
 
-{{repository}}Before finishing, update `{{notes}}`: what you did, what you're waiting on. Don't commit by hand: what you changed is committed when this run ends.
+{{repository}}Before finishing, update `{{notes}}`: what you did, what you're waiting on. Don't commit by hand: what you change is saved every 30 s. Notes and state go to main. Code waits on `wip` until you run `land` with `wip`, which runs the checks.

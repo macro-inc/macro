@@ -1,7 +1,13 @@
 import { afterEach, expect, test } from 'bun:test';
 import { shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
-import { commit, concerns, selfEditMessage, wakeMessage } from '../commit.ts';
+import {
+  commit,
+  concerns,
+  selfEditMessage,
+  unsaved,
+  wakeMessage,
+} from '../commit.ts';
 import { conflictLine } from '../guard.ts';
 import { githubRepo } from '../repository.ts';
 import { type Sandbox, sandbox } from './sandbox.ts';
@@ -18,9 +24,9 @@ afterEach(async () => {
 
 const wait = 0;
 
-test('commits changes and pushes; a clean tree is a no-op', async () => {
+test('commits state to main and pushes; a clean tree is a no-op', async () => {
   const box = await setup();
-  await box.write(`${box.live}/notes.md`, 'n\n');
+  await box.write(`${box.live}/state/memory/notes.md`, 'more\n');
   expect(await commit(box.repository(), 'tick: ok', wait)).toBe('pushed');
   expect(await box.subjects(box.live, 'origin/main')).toBe('tick: ok\ninit\n');
   expect(await commit(box.repository(), 'again', wait)).toBe('clean');
@@ -82,10 +88,11 @@ test('two clones pushing: the commit pulls theirs with --rebase, then pushes on 
   expect(box.sent).toEqual([]);
 });
 
-test('a rebase conflict is aborted: local commits stay, nothing is pushed, one alarm, and the next wake retries', async () => {
+test('a rebase conflict is aborted: local commits stay, nothing is pushed, one alarm, said every time, and the next commit retries', async () => {
   const box = await setup();
-  const theirs = await box.theirs('code.ts', 'one\ntwo\nthree\nfour\nTHEIRS\n');
-  await box.write(`${box.live}/code.ts`, 'one\ntwo\nthree\nfour\nMINE\n');
+  const notes = 'state/memory/notes.md';
+  const theirs = await box.theirs(notes, 'THEIRS\n');
+  await box.write(`${box.live}/${notes}`, 'MINE\n');
   expect(await commit(box.repository(), 'mine', wait)).toBe('rebase-conflict');
   // No rebase left half done, the agent's commit and tree as they were.
   expect(
@@ -93,32 +100,132 @@ test('a rebase conflict is aborted: local commits stay, nothing is pushed, one a
       .code
   ).not.toBe(0);
   expect(await box.git(box.live, 'status', '--porcelain')).toBe('');
+  expect(await box.git(box.live, 'worktree', 'list')).not.toContain(
+    'agent-replay'
+  );
   expect(await box.subjects(box.live)).toBe('mine\ninit\n');
-  expect(await box.read(`${box.live}/code.ts`)).toContain('MINE');
+  expect(await box.read(`${box.live}/${notes}`)).toBe('MINE\n');
   expect(await box.remoteSha()).toBe(theirs);
   expect(box.sent).toEqual([conflictLine(theirs)]);
   expect(box.marker.sha).toBe(theirs);
+  expect(box.stayed).toEqual([
+    { lane: 'state', reason: 'rebase-conflict', theirs },
+  ]);
 
-  // The next wake tries again; still conflicting, it says nothing new.
-  await box.write(`${box.live}/state/memory/notes.md`, 'later\n');
+  // The next commit tries again; still conflicting, the owner hears nothing
+  // new, and the log and span say it again.
+  await box.write(`${box.live}/state/memory/other.md`, 'later\n');
   expect(await commit(box.repository(), 'later', wait)).toBe('rebase-conflict');
   expect(box.sent).toHaveLength(1);
+  expect(box.stayed).toHaveLength(2);
   expect(await box.subjects(box.live)).toBe('later\nmine\ninit\n');
 
   // The owner backs their change out: the next commit goes through, and the alarm clears.
-  await box.theirs('code.ts', 'one\ntwo\nthree\nfour\nfive\n');
+  await box.theirs(notes, 'n\n');
   expect(await commit(box.repository(), 'none', wait)).toBe('pushed');
   expect(box.marker.sha).toBe('');
-  expect(await box.read(`${box.live}/code.ts`)).toContain('MINE');
+  expect(await box.read(`${box.live}/${notes}`)).toBe('MINE\n');
   expect(await box.subjects(box.remote)).toStartWith('later\nmine\ntheirs');
 
   // A new conflict is news again.
-  await box.theirs('code.ts', 'one\ntwo\nthree\nfour\nTHEIRS 2\n');
-  await box.write(`${box.live}/code.ts`, 'one\ntwo\nthree\nfour\nMINE 2\n');
+  await box.theirs(notes, 'THEIRS 2\n');
+  await box.write(`${box.live}/${notes}`, 'MINE 2\n');
   expect(await commit(box.repository(), 'mine 2', wait)).toBe(
     'rebase-conflict'
   );
   expect(box.sent).toHaveLength(2);
+});
+
+test("the owner's change to a file with unsaved code edits stays out: refused, not lost, and said", async () => {
+  const box = await setup();
+  const theirs = await box.theirs('code.ts', 'one\ntwo\nthree\nfour\nTHEIRS\n');
+  await box.write(`${box.live}/code.ts`, 'one\ntwo\nthree\nfour\nMINE\n');
+  await box.write(`${box.live}/state/memory/notes.md`, 'mine\n');
+  expect(await commit(box.repository(), 'mine', wait)).toBe('rebase-conflict');
+  expect(await box.read(`${box.live}/code.ts`)).toContain('MINE');
+  expect(await box.subjects(box.live)).toBe('mine\ninit\n');
+  expect(box.stayed).toEqual([
+    { lane: 'state', reason: 'checkout-in-the-way', theirs },
+  ]);
+  expect(box.sent).toEqual([conflictLine(theirs)]);
+  // The code is saved on wip all the same.
+  expect(await box.git(box.remote, 'show', 'wip:code.ts')).toContain('MINE');
+});
+
+test('code goes to wip, never main: the checkout stays on main with the edit in its tree', async () => {
+  const box = await setup();
+  await box.write(`${box.live}/code.ts`, 'one\ntwo\nthree\nfour\nFIVE\n');
+  await box.write(`${box.live}/new.ts`, 'new\n');
+  expect(await commit(box.repository(), 'edit', wait)).toBe('pushed');
+  expect(await box.subjects(box.remote)).toBe('init\n');
+  expect(await box.subjects(box.remote, 'wip')).toBe('edit\ninit\n');
+  expect(await box.git(box.remote, 'show', 'wip:new.ts')).toBe('new\n');
+  // main's state is in wip's tree too.
+  expect(await box.git(box.remote, 'show', 'wip:state/memory/notes.md')).toBe(
+    'n\n'
+  );
+  expect(
+    (await box.git(box.live, 'symbolic-ref', '--short', 'HEAD')).trim()
+  ).toBe('main');
+  expect(await box.git(box.live, 'status', '--porcelain')).toBe(
+    ' M code.ts\n?? new.ts\n'
+  );
+
+  // Nothing new: no commit and no push.
+  expect(await commit(box.repository(), 'again', wait, 'when-ahead')).toBe(
+    'clean'
+  );
+  expect(await box.subjects(box.live, 'wip')).toBe('edit\ninit\n');
+
+  // State moves main: the next code save takes main as a second parent, so
+  // pushing wip is a fast-forward.
+  await box.write(`${box.live}/state/memory/notes.md`, 'more\n');
+  expect(await commit(box.repository(), 'notes', wait)).toBe('pushed');
+  await box.write(`${box.live}/new.ts`, 'newer\n');
+  expect(await commit(box.repository(), 'edit 2', wait)).toBe('pushed');
+  const parents = (
+    await box.git(box.remote, 'rev-list', '--parents', '-n', '1', 'wip')
+  )
+    .trim()
+    .split(' ');
+  expect(parents).toHaveLength(3);
+  expect(parents[2]).toBe(await box.remoteSha());
+  expect(await box.git(box.remote, 'show', 'wip:state/memory/notes.md')).toBe(
+    'more\n'
+  );
+  // A state change alone makes no wip commit.
+  await box.write(`${box.live}/state/memory/notes.md`, 'again\n');
+  await commit(box.repository(), 'notes 2', wait);
+  expect((await box.subjects(box.live, 'wip')).split('\n')[0]).toBe('edit 2');
+});
+
+test('unsaved: a changed tree, state or code, and commits to push; nothing else', async () => {
+  const box = await setup();
+  // Before wip's first save every file is news to its index: one commit
+  // finds nothing new and makes none.
+  expect(await unsaved(box.repository())).toBe(true);
+  expect(await commit(box.repository(), 'first look', wait)).toBe('clean');
+  expect(await unsaved(box.repository())).toBe(false);
+  await box.write(`${box.live}/code.ts`, 'edited\n');
+  expect(await unsaved(box.repository())).toBe(true);
+  await commit(box.repository(), 'edit', wait);
+  expect(await unsaved(box.repository())).toBe(false);
+  await box.write(`${box.live}/state/memory/notes.md`, 'more\n');
+  expect(await unsaved(box.repository())).toBe(true);
+  await commit(box.repository(), 'notes', wait);
+  expect(await unsaved(box.repository())).toBe(false);
+  // Committed but not pushed.
+  await box.git(
+    box.live,
+    'remote',
+    'set-url',
+    'origin',
+    `${box.root}/gone.git`
+  );
+  await box.write(`${box.live}/state/memory/notes.md`, 'later\n');
+  await commit(box.repository(), 'later', wait);
+  await box.git(box.live, 'remote', 'set-url', 'origin', box.remote);
+  expect(await unsaved(box.repository())).toBe(true);
 });
 
 test('a pull that fails for any other reason is not an alarm; the next commit retries', async () => {
@@ -130,7 +237,7 @@ test('a pull that fails for any other reason is not an alarm; the next commit re
     'origin',
     `${box.root}/gone.git`
   );
-  await box.write(`${box.live}/notes.md`, 'n\n');
+  await box.write(`${box.live}/state/memory/notes.md`, 'more\n');
   expect(await commit(box.repository(), 'state', wait)).toBe('pull-failed');
   expect(box.logged).toEqual(['commit: pull failed; will retry']);
   expect(box.sent).toEqual([]);
@@ -143,7 +250,7 @@ test('a pull that fails for any other reason is not an alarm; the next commit re
 test('a remote with no main yet: nothing to pull, and the first push makes it', async () => {
   const box = await setup();
   await box.git(box.remote, 'update-ref', '-d', 'refs/heads/main');
-  await box.write(`${box.live}/notes.md`, 'n\n');
+  await box.write(`${box.live}/state/memory/notes.md`, 'more\n');
   expect(await commit(box.repository(), 'first', wait)).toBe('pushed');
   expect(await box.subjects(box.remote)).toBe('first\ninit\n');
 });
@@ -160,7 +267,7 @@ test('someone pushing between the pull and the push: no alarm, the next commit p
       return box.repository().git(args, options);
     },
   });
-  await box.write(`${box.live}/notes.md`, 'n\n');
+  await box.write(`${box.live}/state/memory/notes.md`, 'more\n');
   expect(await commit(racing, 'state', wait)).toBe('push-failed');
   expect(box.sent).toEqual([]);
   expect(await commit(box.repository(), 'none', wait)).toBe('pushed');
@@ -187,13 +294,15 @@ test('the conflict alarm is one plain line naming the SHA', () => {
 
 test('no identity: nothing is committed or pushed, and the work stays staged', async () => {
   const box = await setup();
-  await box.write(`${box.live}/x`, 'x\n');
+  await box.write(`${box.live}/state/memory/x`, 'x\n');
   const before = await box.git(box.live, 'rev-parse', 'HEAD');
   box.env.GIT_AUTHOR_NAME = '';
   box.env.GIT_COMMITTER_NAME = '';
   expect(await commit(box.repository(), 'm', wait)).toBe('commit-failed');
   expect(await box.git(box.live, 'rev-parse', 'HEAD')).toBe(before);
-  expect(await box.git(box.live, 'status', '--porcelain')).toContain('A  x');
+  expect(await box.git(box.live, 'status', '--porcelain')).toContain(
+    'A  state/memory/x'
+  );
   expect(box.logged[0]).toContain('not committed');
 });
 

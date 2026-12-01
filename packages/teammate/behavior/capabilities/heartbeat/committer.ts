@@ -20,7 +20,7 @@
  * up to five minutes.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import type { CommitResult } from './commit.ts';
+import type { CommitResult, Pull } from './commit.ts';
 
 /** Why the library wants a commit: what changed, and for which job. */
 export type Change = {
@@ -137,8 +137,8 @@ export const committer = ({
   log,
   pace = pacing,
 }: {
-  /** The heartbeat's commit, under the git lock, with this message. */
-  readonly commit: (message: string) => Promise<CommitResult>;
+  /** The heartbeat's commit, under the git lock, with this message; `always` takes in the remote's main even with nothing to push. */
+  readonly commit: (message: string, pull: Pull) => Promise<CommitResult>;
   /** Whether the tree changed or main has commits to push; read without the lock. */
   readonly unsaved: () => Promise<boolean>;
   readonly clock: Pick<Clock, 'now' | 'sleep'>;
@@ -198,7 +198,10 @@ export const committer = ({
         log(`committer: ${why}; retrying in ${wait.total('seconds')} s`);
       };
       try {
-        const result = await commit(batchMessage(batch));
+        const result = await commit(
+          batchMessage(batch),
+          always === undefined ? 'when-ahead' : 'always'
+        );
         if (
           result === 'pushed' ||
           result === 'clean' ||

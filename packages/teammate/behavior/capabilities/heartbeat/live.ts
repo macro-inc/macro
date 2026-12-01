@@ -10,6 +10,7 @@ import { readJson, writeJson } from '../../context/disk.ts';
 import { githubToken } from '../../context/identity.ts';
 import { output } from '../../context/shell.ts';
 import type { People } from '../../contracts.ts';
+import { lifecycleLog } from '../../events/handlers/lifecycle.ts';
 import type { Chat } from '../chat/macro.ts';
 import {
   type RepositoryState,
@@ -67,10 +68,11 @@ export const repositoryOf = (context: Needs): Repository => {
   // Commits are the agent's own whether or not it has a GitHub account: its
   // name and email come from its settings. The remote authenticates through
   // the credential helper its supervisor set up, never a token here.
-  const git: Repository['git'] = async (args, { cwd } = {}) =>
+  const git: Repository['git'] = async (args, { cwd, env } = {}) =>
     context.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
       env: {
         ...(await context.environment()),
+        ...env,
         GIT_AUTHOR_NAME: config.identity.name,
         GIT_AUTHOR_EMAIL: config.identity.email,
         GIT_COMMITTER_NAME: config.identity.name,
@@ -95,8 +97,26 @@ export const repositoryOf = (context: Needs): Repository => {
     hold: (waitMs) => heartbeat.lock(heartbeat.paths.gitLock, waitMs),
     clock,
     log: (line) => log.event(logs.heartbeat, { line }),
+    // Never silent: a lifecycle line a person reads, and an error span.
+    stayingLocal: async ({ lane, reason, theirs }) => {
+      const remote = theirs.slice(0, 12);
+      await log
+        .event(lifecycleLog, { commit: 'staying_local', lane, reason, remote })
+        .catch(() => undefined);
+      await context
+        .trace(stayingLocalSpan, async (span) => {
+          span.set('agent.commit.lane', lane);
+          span.set('agent.commit.reason', reason);
+          span.set('agent.commit.remote_sha', remote);
+          span.fail?.(reason);
+        })
+        .catch(() => undefined);
+    },
   };
 };
+
+/** A commit on main that stays local: the remote's main couldn't be taken in. */
+const stayingLocalSpan = 'agent.commit.staying_local';
 
 /** What is wrong with the agent's repository: a pull that conflicts, and files git keeps that it shouldn't. */
 export const repositoryStateOf = async (

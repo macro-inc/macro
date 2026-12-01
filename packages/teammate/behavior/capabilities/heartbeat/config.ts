@@ -10,6 +10,19 @@ export const owner = 'heartbeat';
 /** The streams the heartbeat logs to, read back with `clockReport`. */
 export const logs = { heartbeat: 'heartbeat', schedules: 'schedules' } as const;
 
+/**
+ * Which lane a changed path takes. Paths under `state` are committed
+ * straight to main; everything else (code, `agent.json`, the agent's own
+ * skills) to `wip`, and reaches main only through land, which runs the
+ * checks.
+ */
+export const lanes = {
+  /** Straight to main. */
+  state: ['state/'],
+  /** To this ref, and to main only through land. Everything not in `state`. */
+  wip: 'refs/heads/wip',
+} as const;
+
 export const settings = {
   /** Where the agent's own repository is pulled from and pushed to, and the only branch that is. */
   remote: 'origin',

@@ -3,6 +3,13 @@
  * local branch that is green, main is pulled and pushed like any commit, and
  * the agent restarts onto the new code.
  *
+ * `wip` (the code the agent edited in the live checkout, which the committer
+ * saves to `lanes.wip`) lands through a throwaway branch `land/<time>`: one
+ * squashed commit on main with wip's code. wip itself is never rewritten;
+ * its next save takes the new main as a second parent. The live checkout
+ * already holds that code, so landing it moves main and the index only, and
+ * an edit made since stays in the tree for the next save.
+ *
  * Green is the repository's own check (`bun run check`) passing in a fresh
  * worktree of exactly that SHA, under `.worktrees/` so it resolves the
  * packages the live checkout has. A red check refuses and main doesn't move.
@@ -18,7 +25,8 @@
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Ran } from '../../context/shell.ts';
-import { commitLocked, syncMain } from './commit.ts';
+import { commitLocked, syncMain, wipTree } from './commit.ts';
+import { lanes } from './config.ts';
 import { branchRef, type Repository } from './repository.ts';
 
 export type CheckRun = {
@@ -292,6 +300,19 @@ export const worktreeCheck =
     }
   };
 
+/** Moves main to `sha`, a descendant, and the index with it; the tree is left as it is. */
+const forwardKeepingTree = async (
+  { git, main }: Repository,
+  sha: string
+): Promise<Ran> => {
+  const from = (await git(['rev-parse', `refs/heads/${main}`])).stdout.trim();
+  const ahead = await git(['merge-base', '--is-ancestor', from, sha]);
+  if (ahead.code !== 0) return ahead;
+  const moved = await git(['update-ref', `refs/heads/${main}`, sha, from]);
+  if (moved.code !== 0) return moved;
+  return git(['reset', '-q']);
+};
+
 /** Lands the branch, then restarts the agent onto it once the git lock is free again. */
 export const land = async (
   repository: Repository,
@@ -304,9 +325,44 @@ export const land = async (
   return landed;
 };
 
+/** The branch a land of wip makes: `land/20261201T180405Z`. */
+export const landBranchName = (at: Temporal.Instant): string =>
+  `${landPrefix}${isoText(at).replace(/[-:]/g, '').replace(/\.\d+/, '')}`;
+
+const landPrefix = 'land/';
+const wipName = lanes.wip.replace(/^refs\/heads\//, '');
+
+/**
+ * wip's code as one commit on main, on a branch of its own; undefined when
+ * there is nothing to land. The git lock must be held, and the code just
+ * saved.
+ */
+const squashWip = async (
+  repository: Repository,
+  what: string
+): Promise<string | undefined> => {
+  const { git, main } = repository;
+  const tree = await wipTree(repository);
+  if (tree === undefined) return undefined;
+  const made = await git([
+    '-c',
+    'commit.gpgsign=false',
+    'commit-tree',
+    tree,
+    '-p',
+    main,
+    '-m',
+    `land: ${what || 'wip'}`,
+  ]);
+  if (made.code !== 0) return undefined;
+  const name = landBranchName(repository.clock.now());
+  const branched = await git(['branch', '-f', name, made.stdout.trim()]);
+  return branched.code === 0 ? name : undefined;
+};
+
 const landHeld = async (
   repository: Repository,
-  branch: string,
+  given: string,
   what: string,
   deps: LandDeps
 ): Promise<Landed> => {
@@ -317,17 +373,19 @@ const landHeld = async (
     return refuse(
       `the live checkout is on ${head.trim() || 'a detached HEAD'}, not ${main}.`
     );
+  const fromWip = given === wipName;
   if (
-    branch === main ||
-    branch.startsWith('-') ||
-    (await git(['rev-parse', '--verify', '-q', branchRef(branch)])).code !== 0
+    given === main ||
+    given.startsWith('-') ||
+    (!fromWip &&
+      (await git(['rev-parse', '--verify', '-q', branchRef(given)])).code !== 0)
   )
-    return refuse(`no local branch ${branch} to land.`);
-  const pr = await github?.pr(branch);
-  if (github !== undefined) {
+    return refuse(`no local branch ${given} to land.`);
+  if (!fromWip && github !== undefined) {
+    const pr = await github.pr(given);
     if (pr === undefined)
       return refuse(
-        `${branch} has no open PR, so CI won't run on it. Push it and open one.`
+        `${given} has no open PR, so CI won't run on it. Push it and open one.`
       );
     if (pr.baseRefName !== main)
       return refuse(`PR #${pr.number} targets ${pr.baseRefName}, not ${main}.`);
@@ -336,6 +394,25 @@ const landHeld = async (
   const held = await repository.hold(deps.lockWaitMs);
   if (held === undefined) return refuse('the git lock stayed busy; rerun.');
   try {
+    let branch = given;
+    if (fromWip) {
+      // What is in the live checkout now is what lands: save it first.
+      await commitLocked(repository, `land: save before ${wipName}`);
+      const squashed = await squashWip(repository, what);
+      if (squashed === undefined)
+        return refuse(
+          `nothing to land: the code saved on ${wipName} is ${main}'s already.`
+        );
+      branch = squashed;
+      if (github !== undefined)
+        return refuse(
+          `${wipName} is on ${branch}, one commit on ${main}. CI runs on a PR: push ${branch}, open a PR against ${main}, then land ${branch}.`
+        );
+    }
+    // A land branch is the live checkout's own saved code: main moves to it
+    // without touching the tree.
+    const saved = branch.startsWith(landPrefix);
+    const pr = await github?.pr(branch);
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       // Anything uncommitted goes on main first, and main takes in the
       // remote's, so the branch lands on top of both. A pull that conflicts
@@ -387,8 +464,12 @@ const landHeld = async (
           `the check didn't finish on ${short(sha)} in time; ${main} didn't move. Rerun.`
         );
 
-      // Touches only the files the branch changed; refuses rather than overwrite someone's uncommitted edit.
-      const forwarded = await git(['merge', '-q', '--ff-only', sha]);
+      // Touches only the files the branch changed; refuses rather than
+      // overwrite an unsaved edit. A land branch's files are the tree's own
+      // already: main and the index move, and the tree stays.
+      const forwarded = saved
+        ? await forwardKeepingTree(repository, sha)
+        : await git(['merge', '-q', '--ff-only', sha]);
       if (forwarded.code !== 0) {
         await repository.log(
           `land: fast-forward refused, trying again: ${forwarded.stderr.trim().slice(0, 300)}`
@@ -403,6 +484,7 @@ const landHeld = async (
           localRow(branch, sha, at, what || `landed ${short(sha)}`)
         );
         await commitLocked(repository, `merge log: ${branch}`);
+        if (saved) await git(['branch', '-q', '-D', branch]);
         return {
           status: 'landed',
           sha,
@@ -440,10 +522,11 @@ const landHeld = async (
         )
       );
       await commitLocked(repository, `merge log: #${pr.number}`);
+      if (saved) await git(['branch', '-q', '-D', branch]);
       return { status: 'landed', sha, pr: pr.number, merged, restarting };
     }
     return refuse(
-      `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. Look at its uncommitted changes.`
+      `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. It has unsaved code edits in files ${branch} changes: land ${wipName} first, or undo them.`
     );
   } finally {
     held.release();

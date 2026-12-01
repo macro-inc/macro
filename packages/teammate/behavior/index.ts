@@ -127,7 +127,8 @@ export const assistant = (
       chat: chat.decorations.chat,
     });
   const commits = committer({
-    commit: (message) => commit(repository(), message, limits.commitLockWait),
+    commit: (message, pull) =>
+      commit(repository(), message, limits.commitLockWait, pull),
     unsaved: () => unsaved(repository()),
     clock: base.clock,
     // The log is where the committer reports; a line that can't be written

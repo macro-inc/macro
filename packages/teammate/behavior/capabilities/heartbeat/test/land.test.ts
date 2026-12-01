@@ -76,8 +76,8 @@ test('the worktree that has a branch out', () => {
 test('lands by fast-forward: same SHA on main, live tree updated, HEAD untouched, GitHub told', async () => {
   const { box, worktree } = await setup();
   const sha = (await box.git(worktree, 'rev-parse', 'HEAD')).trim();
-  // Committed by the flush, like any state.
-  await box.write(`${box.live}/untracked.tmp`, 'keep');
+  // Committed to main by the flush, like any state.
+  await box.write(`${box.live}/state/memory/untracked.md`, 'keep');
   const landed = await land(
     box.repository(),
     'feat',
@@ -199,32 +199,28 @@ test("a commit racing a landing can't move main: it stays out, and its edit land
   );
 });
 
-test('an uncommitted edit to a file the branch changes stops the fast-forward, then lands on top of it', async () => {
-  const { box, worktree } = await setup();
-  let first = true;
+test('an unsaved code edit to a file the branch changes stops the fast-forward: it is never overwritten', async () => {
+  const { box } = await setup();
+  const before = await box.git(box.live, 'rev-parse', 'main');
   const landed = await land(
     box.repository(),
     'feat',
     '',
     box.landDeps({
       ci: async () => {
-        if (first)
-          await box.write(
-            `${box.live}/code.ts`,
-            'ONE\ntwo\nthree\nfour\nfive\n'
-          );
-        first = false;
+        await box.write(`${box.live}/code.ts`, 'ONE\ntwo\nthree\nfour\nfive\n');
         return 'green';
       },
     })
   );
-  expect(landed.status).toBe('landed');
+  expect(landed).toMatchObject({
+    status: 'refused',
+    reason: expect.stringContaining('land wip first'),
+  });
   expect(await box.read(`${box.live}/code.ts`)).toBe(
-    'ONE\ntwo\nthree\nfour\nFIVE\n'
+    'ONE\ntwo\nthree\nfour\nfive\n'
   );
-  expect(await box.subjects(worktree, 'HEAD')).toStartWith(
-    'feat: change\nland: state before feat\ninit'
-  );
+  expect(await box.git(box.live, 'rev-parse', 'main')).toBe(before);
 });
 
 test('the check red, or never finished: main stays put', async () => {
@@ -297,8 +293,8 @@ test('refuses without a PR, with the wrong base, for main itself, and off main',
 
 test('a conflicting rebase is aborted; branch and main unchanged', async () => {
   const { box, worktree } = await setup();
-  await box.write(`${box.live}/code.ts`, 'one\ntwo\nthree\nfour\nTHEIRS\n');
-  await commit(box.repository(), 'edit', 0);
+  // The owner changed the same line on main: land takes it in, then the rebase conflicts.
+  await box.theirs('code.ts', 'one\ntwo\nthree\nfour\nTHEIRS\n');
   const branch = await box.git(worktree, 'rev-parse', 'HEAD');
   expect(
     await land(box.repository(), 'feat', '', box.landDeps())
@@ -477,4 +473,80 @@ test('a package.json change that leaves its dependencies alone is checked and la
   expect(await land(box.repository(), 'feat', '', deps)).toMatchObject({
     status: 'landed',
   });
+});
+
+test('wip lands through a squashed land branch: main gets the saved code, the tree is untouched, wip is never rewritten', async () => {
+  const { box } = await setup();
+  await box.write(`${box.live}/code.ts`, 'one\ntwo\nthree\nfour\nSAVED\n');
+  await box.write(`${box.live}/new.ts`, 'new\n');
+  await commit(box.repository(), 'edit', 0);
+  await commit(box.repository(), 'edit again', 0);
+  const wip = await box.git(box.live, 'rev-parse', 'wip');
+  let checked = '';
+  const landed = await land(
+    box.repository(),
+    'wip',
+    'the fix',
+    box.landDeps({
+      github: undefined,
+      ci: async (sha) => {
+        checked = sha;
+        // An edit made during the check stays in the tree for the next save.
+        await box.write(`${box.live}/new.ts`, 'newer\n');
+        return 'green';
+      },
+    })
+  );
+  expect(landed).toMatchObject({ status: 'landed', pr: undefined });
+  expect(await box.git(box.live, 'rev-parse', 'main')).not.toBe(wip);
+  expect((await box.subjects(box.remote)).split('\n').slice(0, 2)).toEqual([
+    'merge log: land/20261109T150000Z',
+    'land: the fix',
+  ]);
+  expect(checked).toBe((await box.git(box.live, 'rev-parse', 'main~1')).trim());
+  expect(await box.git(box.remote, 'show', 'main:code.ts')).toContain('SAVED');
+  expect(await box.git(box.remote, 'show', 'main:new.ts')).toBe('new\n');
+  // Main and the index moved; the tree kept the newer edit.
+  expect(await box.read(`${box.live}/new.ts`)).toBe('newer\n');
+  expect(await box.git(box.live, 'status', '--porcelain')).toBe(' M new.ts\n');
+  expect(await box.git(box.live, 'branch', '--list', 'land/*')).toBe('');
+  expect(box.merges[0]).toContain('land/20261109T150000Z');
+
+  // wip was never rewritten: the newer edit is saved on top of it, with the
+  // new main as a second parent, so pushing it is still a fast-forward.
+  const parents = (
+    await box.git(box.remote, 'rev-list', '--parents', '-n', '1', 'wip')
+  )
+    .trim()
+    .split(' ');
+  expect(parents.slice(1)).toEqual([
+    wip.trim(),
+    (await box.remoteSha()).trim(),
+  ]);
+  expect(await box.git(box.remote, 'show', 'wip:new.ts')).toBe('newer\n');
+});
+
+test('wip with nothing new to land, or no wip at all, is refused', async () => {
+  const { box } = await setup();
+  expect(
+    await land(box.repository(), 'wip', '', box.landDeps({ github: undefined }))
+  ).toMatchObject({
+    status: 'refused',
+    reason: expect.stringContaining('nothing to land'),
+  });
+});
+
+test('wip with GitHub: the land branch is made, and CI needs its PR', async () => {
+  const { box } = await setup();
+  const before = await box.git(box.live, 'rev-parse', 'main');
+  await box.write(`${box.live}/code.ts`, 'one\ntwo\nthree\nfour\nSAVED\n');
+  const landed = await land(box.repository(), 'wip', '', box.landDeps());
+  expect(landed).toMatchObject({
+    status: 'refused',
+    reason: expect.stringContaining('land land/20261109T150000Z'),
+  });
+  expect(await box.git(box.live, 'rev-parse', 'main')).toBe(before);
+  expect(
+    await box.git(box.live, 'show', 'land/20261109T150000Z:code.ts')
+  ).toContain('SAVED');
 });

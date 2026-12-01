@@ -152,7 +152,8 @@ const setup = (trace: Trace = passthrough) => {
   const repository = repositoryOf({ ...base, schedules, heartbeat, chat });
   // The agent's one committer, as the composition makes it.
   const commits = committer({
-    commit: (message) => commit(repository, message, limits.commitLockWait),
+    commit: (message, pull) =>
+      commit(repository, message, limits.commitLockWait, pull),
     unsaved: () => unsaved(repository),
     clock,
     log: () => {},

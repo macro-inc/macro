@@ -13,8 +13,11 @@ Change what you do rather than relying on remembering to behave differently.
   exact commit again and refuses if it fails. When it lands and you are
   supervised you restart onto the new code (its result says `restarting`), so
   make the landing the last thing a run does.
-- Your memory and your standing instructions (`AGENT.md`) are edited in
-  place, and committed after each wake.
+- What you change in this checkout is saved every 30 s; don't commit by
+  hand. Your memory and state (`state/`) go straight to `main`. Everything
+  else, `AGENT.md` and `agent.json` included, waits on `wip` until you run
+  `land` with branch `wip`, which checks it like any branch. Land it when a
+  change is done, as the last thing a run does.
 - What you are built on, the teammate package and muppet
   (`node_modules/@macro-inc/`), is a dependency, updated with your computer.
   Never modify it. When something in it is wrong, tell your owner what and

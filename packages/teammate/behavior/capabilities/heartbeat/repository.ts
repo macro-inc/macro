@@ -14,8 +14,24 @@ import type { Ran } from '../../context/shell.ts';
 /** Runs git in the repository, as the agent. */
 export type Git = (
   args: readonly string[],
-  options?: { readonly cwd?: string }
+  options?: {
+    readonly cwd?: string;
+    /** Added to git's environment, e.g. `GIT_INDEX_FILE` for an index of its own. */
+    readonly env?: Readonly<Record<string, string>>;
+  }
 ) => Promise<Ran>;
+
+/**
+ * Main's lane couldn't take in the remote's main, and its commits stay
+ * local: a rebase that conflicts, or the live checkout's unsaved code in the
+ * way of the owner's change. Ids and classes only.
+ */
+export type StayingLocal = {
+  readonly lane: 'state';
+  readonly reason: 'rebase-conflict' | 'checkout-in-the-way';
+  /** The remote's main that couldn't be taken in. */
+  readonly theirs: string;
+};
 
 /** The remote SHA a pull last conflicted on, once the owner has been told. Cleared when a pull goes through. */
 export type Marker = {
@@ -39,6 +55,8 @@ export type Repository = {
   readonly hold: (waitMs: number) => Promise<Held | undefined>;
   readonly clock: Pick<Clock, 'now' | 'sleep'>;
   readonly log: (line: string) => Promise<void>;
+  /** Says, every time, that main's commits stay local: a lifecycle line and a span. Never throws. */
+  readonly stayingLocal: (why: StayingLocal) => Promise<void>;
 };
 
 /** The remote's main as the last pull or push saw it. */

@@ -7,7 +7,11 @@ import { disk, shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
 import type { LandDeps } from '../land.ts';
-import { gitCommand, type Repository } from '../repository.ts';
+import {
+  gitCommand,
+  type Repository,
+  type StayingLocal,
+} from '../repository.ts';
 
 const identity = {
   GIT_AUTHOR_NAME: 't',
@@ -24,8 +28,14 @@ export const sandbox = async () => {
   const other = `${root}/other`;
   const remote = `${root}/remote.git`;
   const env: Record<string, string | undefined> = { ...identity };
-  const raw = (directory: string, args: readonly string[]) =>
-    shell.run(gitCommand('git', directory, args), { env });
+  const raw = (
+    directory: string,
+    args: readonly string[],
+    extra: Readonly<Record<string, string>> = {}
+  ) =>
+    shell.run(gitCommand('git', directory, args), {
+      env: { ...env, ...extra },
+    });
   /** Runs git, throws if it fails, and returns what it printed. */
   const git = (directory: string, ...args: readonly string[]) =>
     output(shell, ['git', '-C', directory, ...args], { env: identity });
@@ -43,6 +53,8 @@ export const sandbox = async () => {
 
   const sent: string[] = [];
   const logged: string[] = [];
+  /** Each time main's commits stayed local. */
+  const stayed: StayingLocal[] = [];
   const merges: string[] = [];
   const marker = { sha: '' };
   const lock = { held: false };
@@ -51,7 +63,7 @@ export const sandbox = async () => {
 
   /** The live checkout as the code under test sees it. */
   const repository = (over: Partial<Repository> = {}): Repository => ({
-    git: (args, { cwd } = {}) => raw(cwd ?? live, args),
+    git: (args, { cwd, env: extra } = {}) => raw(cwd ?? live, args, extra),
     remote: 'origin',
     main: 'main',
     hasRemote: async () =>
@@ -80,6 +92,9 @@ export const sandbox = async () => {
     clock,
     log: async (line) => {
       logged.push(line);
+    },
+    stayingLocal: async (why) => {
+      stayed.push(why);
     },
     ...over,
   });
@@ -121,6 +136,7 @@ export const sandbox = async () => {
     exists: (path: string) => disk.exists(path),
     sent,
     logged,
+    stayed,
     merges,
     marker,
     lock,

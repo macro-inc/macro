@@ -88,20 +88,23 @@ const filled = (value: string, what: string): string => {
 };
 
 /**
- * Commit everything changed in your own repository, then pull its remote's
- * main with --rebase and push.
+ * Save what changed in your own repository now, and take in what your
+ * owner pushed: state (`state/`) is committed to main, which is brought
+ * level with the remote's and pushed; everything else is saved to `wip`,
+ * and reaches main only when you land `wip`.
  *
  * This happens by itself within 30 s of any change, and on every heartbeat
  * tick, so you rarely need it: use it when a change must be in history
- * before something else reads it, or to take in what your owner pushed. Only main is pulled
- * and pushed. Results: clean (nothing to commit or push), committed (local
- * only: no remote, or not on main), pushed, commit-failed (it stays staged),
+ * before something else reads it, or to take in what your owner pushed.
+ * Results: clean (nothing to commit or push), committed (local only: no
+ * remote, or not on main), pushed, commit-failed (it stays in the tree),
  * pull-failed and push-failed (retried by the next commit), rebase-conflict
- * (your commits and the remote's conflict: the rebase was aborted, your
- * commits stay local, your owner has one alarm, and the next commit tries
- * again), locked (a landing holds the lock; the change waits for the next
- * commit). Never pull, rebase or reset main in this checkout yourself.
- * `message` mustn't be blank.
+ * (the remote's main can't be taken in: your commits on main conflict with
+ * it, or it changes a file you have unsaved code edits in; your commits stay
+ * local, your owner has one alarm, and the next commit tries again), locked
+ * (a landing holds the lock; the change waits for the next commit). Never
+ * pull, rebase or reset main in this checkout yourself. `message` mustn't be
+ * blank.
  */
 export const commit = async (
   context: Needs,
@@ -170,9 +173,18 @@ export const commitSelfEdit = async (
  * merge log, and pushes. Then, when you are supervised, you restart onto the
  * new code (`restarting`): this run ends there.
  *
+ * Code you changed in this checkout itself is saved to `wip` every 30 s;
+ * land it with branch `wip`. That saves what is in the tree now, makes
+ * `land/<time>`, one commit on main with wip's code, and lands that the same
+ * way; your tree isn't touched, and an edit made since stays for the next
+ * save. A branch you land must not change a file you have unsaved edits in
+ * here: land `wip` first.
+ *
  * Only with a GitHub remote and the AGENT_GITHUB_TOKEN credential is green
  * instead CI's `check` job on the branch's open PR against main, which GitHub
  * marks merged by itself once main is pushed. Never merge a PR on GitHub.
+ * There, landing `wip` makes `land/<time>` and stops: push it, open its PR,
+ * and land `land/<time>`.
  *
  * Run it from the live checkout (the one on main). A refusal, a red check
  * included, says why and leaves main where it was. `branch` mustn't be blank.
