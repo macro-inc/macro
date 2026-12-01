@@ -18,6 +18,7 @@ vi.mock('livekit-client', () => ({
     };
     remoteParticipants = new Map();
     on() {}
+    off() {}
     removeAllListeners() {}
     connect = connectRoom;
     disconnect = vi.fn(async () => undefined);
@@ -60,6 +61,12 @@ function track() {
   };
 }
 
+// Each controller listens for `pagehide` on the shared window until disposed.
+const liveControllers: Array<{ dispose: () => void }> = [];
+afterEach(() => {
+  for (const controller of liveControllers.splice(0)) controller.dispose();
+});
+
 function setup(state?: { connectionState: string; room?: Room }) {
   let room: Room | null = state?.room ?? null;
   const setInitialMediaState = vi.fn();
@@ -94,7 +101,14 @@ function setup(state?: { connectionState: string; room?: Room }) {
     setScreenSharing: () => undefined,
     playSound,
   });
-  return { controller, finishLocalMediaSetup, setInitialMediaState, playSound };
+  liveControllers.push(controller);
+  return {
+    controller,
+    finishLocalMediaSetup,
+    setInitialMediaState,
+    playSound,
+    room: () => room,
+  };
 }
 
 describe('livekit call controller prejoin tracks', () => {
@@ -180,12 +194,51 @@ describe('livekit call controller prejoin tracks', () => {
   it('stops prejoin tracks on a duplicate connect to the active room', async () => {
     const { controller, finishLocalMediaSetup } = setup({
       connectionState: 'connected',
-      room: {} as Room,
+      room: {
+        disconnect: async () => undefined,
+        removeAllListeners: () => undefined,
+      } as unknown as Room,
     });
     const localTracks = { camera: track() };
     await controller.connect(token, { localTracks });
     expect(finishLocalMediaSetup).not.toHaveBeenCalled();
     expect(localTracks.camera.stop).toHaveBeenCalledOnce();
+  });
+});
+
+describe('livekit call controller page leave', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  beforeEach(() => {
+    connectRoom.mockReset();
+    connectRoom.mockResolvedValue(undefined);
+  });
+
+  it('keeps the call through a navigation that never leaves the page', async () => {
+    const { controller, room } = setup();
+    await controller.connect(token);
+    expect(roomOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ disconnectOnPageLeave: false })
+    );
+
+    // The desktop app cancels the navigation after `beforeunload` ran; the
+    // page, and the user, stay.
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(room()?.disconnect).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(room()?.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('stops listening for page leave once disposed', async () => {
+    const { controller, room } = setup();
+    await controller.connect(token);
+    controller.dispose();
+    const connected = room();
+    vi.mocked(connected!.disconnect).mockClear();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(connected?.disconnect).not.toHaveBeenCalled();
   });
 });
 
