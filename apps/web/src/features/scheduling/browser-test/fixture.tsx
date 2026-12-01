@@ -25,6 +25,7 @@ import {
 } from '../context/scheduling-context';
 import { bookingLinkAgentSeed } from '../core/booking-agent';
 import type { ChangeStatus } from '../core/booking-change';
+import type { ReceiptFailure } from '../core/booking-error';
 import {
   type Booking,
   type BookingReceipt,
@@ -52,6 +53,12 @@ function Fixture() {
   const [lostAnswers, setLostAnswers] = createSignal(0);
   const [answerProcessing, setAnswerProcessing] = createSignal(false);
   const [receiptUnavailable, setReceiptUnavailable] = createSignal(false);
+  const [receiptLinkInvalid, setReceiptLinkInvalid] = createSignal(false);
+  const receiptFailure = (): ReceiptFailure | undefined => {
+    if (receiptLinkInvalid()) return 'invalid-link';
+    if (receiptUnavailable()) return 'unreachable';
+    return undefined;
+  };
   const [loseCancelAnswer, setLoseCancelAnswer] = createSignal(false);
   const [change, setChange] = createSignal<ChangeStatus>();
   const receipts = new Map<string, BookingReceipt>();
@@ -419,6 +426,13 @@ function Fixture() {
         </button>
         <button
           type="button"
+          aria-pressed={receiptLinkInvalid()}
+          onClick={() => setReceiptLinkInvalid(!receiptLinkInvalid())}
+        >
+          Receipt link not valid
+        </button>
+        <button
+          type="button"
           aria-pressed={loseCancelAnswer()}
           onClick={() => setLoseCancelAnswer(!loseCancelAnswer())}
         >
@@ -547,8 +561,12 @@ function Fixture() {
         </Show>
         <Show when={screen() === 'receipt'}>
           <BookingReceiptView
-            receipt={receiptUnavailable() ? undefined : receipt()}
-            unavailable={receiptUnavailable()}
+            receipt={
+              receiptUnavailable() || receiptLinkInvalid()
+                ? undefined
+                : receipt()
+            }
+            failure={receiptFailure()}
             onRetry={() => setReceiptUnavailable(false)}
             change={change()}
             cancel={async () => {

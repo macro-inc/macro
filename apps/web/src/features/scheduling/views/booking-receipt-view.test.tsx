@@ -45,7 +45,6 @@ function renderReceipt(afterCancel: BookingReceipt, returned?: Booking) {
   render(() => (
     <BookingReceiptView
       receipt={current()}
-      unavailable={false}
       onRetry={() => {}}
       cancel={cancel}
       loadSlots={async () => []}
@@ -123,7 +122,6 @@ it('says a processing booking updates by itself, and a cancelled one does not', 
   render(() => (
     <BookingReceiptView
       receipt={current()}
-      unavailable={false}
       onRetry={() => {}}
       cancel={vi.fn()}
       loadSlots={async () => []}
@@ -146,7 +144,7 @@ it('offers Try again when the booking could not be loaded', async () => {
   const onRetry = vi.fn();
   render(() => (
     <BookingReceiptView
-      unavailable
+      failure="unreachable"
       onRetry={onRetry}
       cancel={vi.fn()}
       loadSlots={async () => []}
@@ -167,7 +165,6 @@ it('drops the reschedule-or-cancel line once the booking is cancelled', async ()
   render(() => (
     <BookingReceiptView
       receipt={current()}
-      unavailable={false}
       onRetry={() => {}}
       cancel={vi.fn()}
       loadSlots={async () => []}
@@ -191,7 +188,6 @@ function renderChange(booking: BookingReceipt, change: ChangeStatus) {
   render(() => (
     <BookingReceiptView
       receipt={booking}
-      unavailable={false}
       onRetry={() => {}}
       change={change}
       cancel={vi.fn()}
@@ -248,7 +244,6 @@ it('follows a move whose answer was lost until it settles', () => {
   render(() => (
     <BookingReceiptView
       receipt={receipt({ status: 'processing', abandonedAt: null })}
-      unavailable={false}
       onRetry={() => {}}
       change={change()}
       cancel={vi.fn()}
@@ -263,4 +258,23 @@ it('follows a move whose answer was lost until it settles', () => {
   expect(screen.getByRole('alert').textContent).toBe(
     'Rescheduling failed. Your booking stays at its original time. Please try again.'
   );
+});
+
+it('says a link that names no booking is not valid, without Try again', () => {
+  render(() => (
+    <BookingReceiptView
+      failure="invalid-link"
+      onRetry={() => {}}
+      cancel={vi.fn()}
+      loadSlots={async () => []}
+      reschedule={async () => {}}
+    />
+  ));
+  expect(
+    screen.getByText(
+      'This booking link isn’t valid. Open it again from your calendar invitation.'
+    )
+  ).toBeTruthy();
+  expect(screen.queryByText(/We could not load this booking/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 });
