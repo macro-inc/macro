@@ -551,6 +551,31 @@ describe('mouse', () => {
     );
     expect(effects.map((effect) => effect.type)).toEqual(['viewport']);
   });
+
+  test('a watcher who drags the view away and back before letting go has panned, not clicked', () => {
+    const { effects } = run(
+      [
+        {
+          type: 'down',
+          pointer: { id: 1, kind: 'mouse', x: 10, y: 10, buttons: 1, time: 0 },
+        },
+        {
+          type: 'move',
+          pointer: { id: 1, kind: 'mouse', x: 60, y: 10, buttons: 1, time: 10 },
+        },
+        {
+          type: 'move',
+          pointer: { id: 1, kind: 'mouse', x: 12, y: 10, buttons: 1, time: 20 },
+        },
+        {
+          type: 'up',
+          pointer: { id: 1, kind: 'mouse', x: 12, y: 10, buttons: 0, time: 30 },
+        },
+      ],
+      { ...WATCHING, viewport: { zoom: 2, panX: 0, panY: 0 } }
+    );
+    expect(effects.some((effect) => effect.type === 'watcherTap')).toBe(false);
+  });
 });
 
 describe('wheel', () => {

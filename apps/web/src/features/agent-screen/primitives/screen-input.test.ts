@@ -416,7 +416,7 @@ describe('createScreenInput while watching with Take over on offer', () => {
       input.onKeyDown(event);
       return event;
     };
-    return { sent, asked, click, key, dispose };
+    return { sent, asked, click, key, dispose, input };
   }
 
   it('a click asks at once, and reaches nothing', () => {
@@ -460,6 +460,35 @@ describe('createScreenInput while watching with Take over on offer', () => {
     expect(key({ key: 'h', code: 'KeyH' }).defaultPrevented).toBe(true);
     expect(key({ key: 'Enter', code: 'Enter' }).defaultPrevented).toBe(true);
     expect(asked).toHaveBeenCalledTimes(2);
+    // A held key repeats: that's the key already asked about.
+    key({ key: 'Enter', code: 'Enter', repeat: true });
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  test('an AltGr character (Ctrl+Alt on Windows) and an input method commit ask too', () => {
+    const { sent, asked, dispose, input } = setup(() => true);
+    const altGr = new KeyboardEvent('keydown', {
+      key: '@',
+      code: 'KeyQ',
+      ctrlKey: true,
+      altKey: true,
+      cancelable: true,
+    });
+    Object.defineProperty(altGr, 'getModifierState', {
+      value: (name: string) => name === 'AltGraph',
+    });
+    input.onKeyDown(altGr);
+    expect(asked).toHaveBeenCalledOnce();
+
+    const field = document.createElement('textarea');
+    field.value = '日本';
+    const committed = new CompositionEvent('compositionend', { data: '日本' });
+    Object.defineProperty(committed, 'currentTarget', { value: field });
+    input.onCompositionEnd(committed);
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(field.value).toBe('');
     expect(sent).toEqual([]);
     dispose();
   });

@@ -128,9 +128,14 @@ function composingKey(event: KeyboardEvent): boolean {
 /** Keys a watcher presses that don't read as typing at the computer. */
 const NOT_TYPING_KEYS = [...MODIFIER_KEYS, 'Tab', 'Escape', 'Unidentified'];
 
-/** A key a watcher typed at the picture, not a browser shortcut or navigation. */
-function isTypingAtGuest(event: KeyboardEvent): boolean {
-  if (event.ctrlKey || event.metaKey || composingKey(event)) return false;
+/**
+ * A key a watcher typed at the picture, not a browser shortcut or
+ * navigation. Windows reports AltGr as Ctrl+Alt: its characters are typing.
+ * A repeat is the key already asked about.
+ */
+function isTypingAtGuest(event: KeyboardEvent, altGraph: boolean): boolean {
+  if (event.repeat || composingKey(event)) return false;
+  if ((event.ctrlKey && !altGraph) || event.metaKey) return false;
   return !NOT_TYPING_KEYS.includes(event.key);
 }
 
@@ -492,7 +497,8 @@ export function createScreenInput(options: ScreenInputOptions) {
       // The way out works even while a dropped drive reconnects.
       if (!altGraph && isReleaseChord(event)) return leaveKeyboard(event);
       if (!options.sendsInput()) {
-        if (!options.offersTakeOver?.() || !isTypingAtGuest(event)) return;
+        if (!options.offersTakeOver?.() || !isTypingAtGuest(event, altGraph))
+          return;
         event.preventDefault();
         options.onWatcherInput?.();
         return;
@@ -540,7 +546,12 @@ export function createScreenInput(options: ScreenInputOptions) {
     onCompositionEnd(event: CompositionEvent) {
       const field = event.currentTarget;
       if (field instanceof HTMLTextAreaElement) field.value = '';
-      if (!options.sendsInput() || !event.data) return;
+      if (!event.data) return;
+      // A watcher typing through an input method: ask, and send nothing.
+      if (!options.sendsInput()) {
+        if (options.offersTakeOver?.()) options.onWatcherInput?.();
+        return;
+      }
       options.send({ kind: 'text', text: event.data });
     },
     onBlur() {
