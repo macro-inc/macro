@@ -525,6 +525,14 @@ reply that held them is lost). Other sessions of the same person
 re-read on the gateway's `time_tracking_changed`, and every session re-reads
 when its live connection comes back.
 
+Every surface counts from the timer's stored start, from its first paint: on
+opening the task, after a reload, in a second tab or split, and when a hidden
+tab shows again. The count corrects for the device's clock only with the
+server's time in this page's own replies, taken as they arrive, never with a
+copy the cache hands out again later (another tab's reply, a re-read after the
+page was hidden), which would move the count back by that copy's age. While
+the running timer is still being read, Start is disabled and no count shows.
+
 To test the over-limit dialog, start a timer through the API with `startedAt`
 nine hours back (the start accepts any time in the last 24 hours), then stop it
 in the app.

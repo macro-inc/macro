@@ -151,7 +151,9 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
                     variant="row"
                     running={timingThis()}
                     seconds={timer.seconds()}
-                    disabled={timer.busy() || timer.offline()}
+                    disabled={
+                      timer.busy() || timer.offline() || timer.pending()
+                    }
                     disabledReason={
                       timer.offline()
                         ? t('timeTracking.timerOffline')
