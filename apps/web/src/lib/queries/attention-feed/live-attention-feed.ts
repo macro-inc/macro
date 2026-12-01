@@ -124,9 +124,7 @@ export function createLiveAttentionFeed<
     for (const batch of pending) for (const landed of batch.landed) landed();
     pending = [];
   };
-  createEffect(
-    on(() => cacheSessionGeneration.state().epoch, dropPending)
-  );
+  createEffect(on(() => cacheSessionGeneration.state().epoch, dropPending));
   const placeByReading = async (batch: PendingAttentionFeedBatch<Patch>) => {
     await refetch();
     for (const landed of batch.landed) landed();

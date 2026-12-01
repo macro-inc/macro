@@ -14,9 +14,9 @@ import {
 import { createLiveAttentionFeed } from '@queries/attention-feed/live-attention-feed';
 import {
   NotificationInboxDocument,
+  type NotificationInboxPatchFieldsFragment,
   type NotificationInboxQuery,
   type NotificationInboxQueryVariables,
-  type NotificationInboxPatchFieldsFragment,
   type NotificationInboxScopeInput,
   NotificationInboxUpdatesDocument,
 } from '@service-storage/graphql/generated/graphql';
@@ -288,17 +288,23 @@ export function createNotificationInboxSource(
     (previous) => {
       const restores = restored();
       const rowsById = new Map(listed().map((row) => [row.id, row]));
-      return heldRestoreKeys(previous, restores, heldScope(), reads(), (key) => {
-        const copy = restores.get(key)?.copy;
-        const row = copy && rowsById.get(copy.row.id);
-        if (!row) return false;
-        return (
-          copy.notificationId === undefined ||
-          row.content.notifications.some(
-            ({ id }) => id === copy.notificationId
-          )
-        );
-      });
+      return heldRestoreKeys(
+        previous,
+        restores,
+        heldScope(),
+        reads(),
+        (key) => {
+          const copy = restores.get(key)?.copy;
+          const row = copy && rowsById.get(copy.row.id);
+          if (!row) return false;
+          return (
+            copy.notificationId === undefined ||
+            row.content.notifications.some(
+              ({ id }) => id === copy.notificationId
+            )
+          );
+        }
+      );
     },
     [],
     { equals: sameRestoreKeys }

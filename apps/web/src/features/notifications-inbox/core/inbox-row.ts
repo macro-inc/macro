@@ -204,7 +204,9 @@ export function withRestoredInboxRows<
     // Newest first, as the copy had them; any the copy lacks are newer.
     const order = copy.content.notifications.map(({ id }) => id);
     const position = order.indexOf(notification.id);
-    const at = notifications.findIndex(({ id }) => order.indexOf(id) > position);
+    const at = notifications.findIndex(
+      ({ id }) => order.indexOf(id) > position
+    );
     const next = [...notifications];
     next.splice(at < 0 ? next.length : at, 0, notification);
     shown = [...shown];
