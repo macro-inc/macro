@@ -133,8 +133,20 @@ quietly, `admin_consent_required` shows the Microsoft approval dialog,
 screen, so nothing was connected and the auth service tried, best effort, to
 revoke the partial grant at Google unless an inbox for that address still
 works on it) shows a persistent `Email access required`
-prompt whose `Try again` reopens `Connect email`, and anything else shows a
-failure toast.
+prompt whose `Try again` reopens `Connect email`, `expired` (the browser
+finished a consent whose attempt had expired, or that a newer connect had
+replaced) shows `Account not connected` with `Connect again`, and anything else
+shows a failure toast.
+
+Starting a Gmail or Outlook connect replaces that provider's earlier attempts
+that never came back from the provider, so closing a consent page never blocks
+the next try. A connect still refused because five attempts are pending (ones
+that came back but were never finished, or other providers') shows `Too many
+inbox connections in progress` with the time it can start again. To check,
+start a connect and leave its consent page open, then start five more,
+closing each of their consent pages, and confirm the last one still opens its
+consent page; then finish the consent in the first tab and confirm the app
+shows `Account not connected`.
 
 ## Signup in Develop
 
@@ -323,7 +335,8 @@ For a safe local walkthrough with simulated connections and billing, use the rea
 view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
-The steps are workspace color, feature interests, security, work Google account,
+The steps are workspace color (titled **Welcome to &lt;team name&gt;** for someone
+who joined a team; see [onboarding](onboarding.md#welcome--apponboarding)), feature interests, security, work Google account,
 personal Google account, tools, team, and plan selection. Color selection forks
 the default Macro Light or Macro Dark theme for the current mode and pins the
 custom accent palette; it does not modify a built-in theme. Cream mode hides

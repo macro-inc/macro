@@ -12,6 +12,7 @@ import { HomeDateGroupHeader } from '@app/features/home/components/HomeDateGroup
 import type { CalendarPreviewSelection } from '@app/features/next-soup/utils';
 import { t } from '@app/lib/i18n';
 import { SplitRouter } from '@app/lib/split-router';
+import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
 import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { MobileTopEdgeFade } from '@components/app/mobile/MobileEdgeFade';
@@ -253,7 +254,11 @@ export function NotificationsView(props: NotificationsViewProps) {
 
   const markSeen = (row: NotificationInboxRow) => {
     if (!row.unseen) return;
-    fireAndForget(feed.markSeen([row]), 'notifications-inbox');
+    // An email row stays unread while its mail does, so with "Mark as read
+    // when opened" off, opening it clears its notifications but leaves it
+    // unread.
+    const showSeen = row.type !== 'email' || markEmailReadOnOpen();
+    fireAndForget(feed.markSeen([row], { showSeen }), 'notifications-inbox');
   };
 
   /**
