@@ -1,4 +1,5 @@
 use super::{client_id_mapping, message, thread};
+use crate::domain::draft_reply::{MacroDraftInsert, MacroDraftOrigin};
 use crate::domain::models::{
     EmailErr, ResolvedDraftInput, SettledDraftIds, ThreadRow, UpsertedContacts,
 };
@@ -84,6 +85,74 @@ pub(crate) async fn insert_message(
         tx.commit().await.map_err(anyhow::Error::from)?;
     }
     Ok(settled)
+}
+
+/// Insert a reply draft Macro wrote, with its origin row, unless the message
+/// already has an unsent reply draft in the inbox. A transaction advisory lock
+/// on the replied-to message serializes Macro's own inserts, and the draft
+/// lookup runs again under it, so a user's save that committed first is kept.
+#[tracing::instrument(skip(pool, input, contacts, new_thread, origin), err)]
+pub(crate) async fn insert_macro_reply_draft(
+    pool: &PgPool,
+    input: &ResolvedDraftInput,
+    contacts: &UpsertedContacts,
+    link_id: Uuid,
+    new_thread: Option<ThreadRow>,
+    origin: &MacroDraftOrigin,
+) -> Result<MacroDraftInsert, EmailErr> {
+    let mut tx = super::begin(pool).await.map_err(anyhow::Error::from)?;
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('email_macro_reply_draft:' || $1::uuid::text, 0))",
+        origin.replying_to_id,
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?;
+    if let Some(existing) = message::get_draft_replying_to(&mut *tx, link_id, origin.replying_to_id)
+        .await
+        .map_err(anyhow::Error::from)?
+    {
+        return Ok(MacroDraftInsert::Existing(existing.db_id));
+    }
+
+    let Some(settled) =
+        insert_message_in_transaction(&mut tx, input, contacts, link_id, new_thread, true).await?
+    else {
+        return Ok(MacroDraftInsert::Rejected);
+    };
+    let trigger: &str = origin.trigger.into();
+    let recorded = sqlx::query_scalar!(
+        r#"
+        INSERT INTO email_draft_reply_origins
+            (draft_id, replying_to_id, link_id, user_id, trigger, model)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (replying_to_id) DO NOTHING
+        RETURNING draft_id
+        "#,
+        settled.message_db_id,
+        origin.replying_to_id,
+        link_id,
+        origin.user_id,
+        trigger,
+        origin.model,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?;
+    if recorded.is_none() {
+        // Macro already wrote a reply to this message that is no longer an
+        // unsent draft (sending it is still on its way): write no second one.
+        let earlier = sqlx::query_scalar!(
+            "SELECT draft_id FROM email_draft_reply_origins WHERE replying_to_id = $1",
+            origin.replying_to_id,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        return Ok(MacroDraftInsert::Existing(earlier));
+    }
+    tx.commit().await.map_err(anyhow::Error::from)?;
+    Ok(MacroDraftInsert::Inserted(settled))
 }
 
 pub(super) async fn insert_message_in_transaction(

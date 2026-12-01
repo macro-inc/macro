@@ -75,6 +75,14 @@ tools — hexagonal, heavily feature-gated.
 - `src/outbound/email_pg_repo/dynamic/filters/address_queries.rs`: shared
   address-index streams for owned and Team reads; Team selection queries live
   beside `dynamic/query/team_scope.rs`.
+- `src/domain/draft_reply.rs` (feature `ports`): Draft reply. One operation
+  for the web's click and the Focus worker's ahead-of-time request: the
+  person's own inbox, the latest message's reply draft first, the writer
+  port (the agent harness's `email_reply_writer`, through
+  `email_service`'s `outbound/draft_reply.rs`), then a create-only save
+  (`service/reply_draft.rs`, `EmailRepo::insert_macro_reply_draft`) that
+  records the origin row and publishes the thread's reindex.
+  `outbound/draft_reply_pg.rs` holds settings, origins and the thread read.
 - `src/outbound/email_pg_repo.rs`, `src/outbound/invitation_pg.rs`: Postgres
   adapters (feature `outbound`); `src/outbound/email_service_http.rs`: calls
   into `email_service`; `src/outbound/s3_draft_attachment_storage.rs`: staged
@@ -132,6 +140,13 @@ tools — hexagonal, heavily feature-gated.
   [native ast-grep tests](../../docs/development/style-guide.md#email-backend-boundary-checks).
 
 ## Gotchas
+
+- Macro's reply drafts never replace a draft: the ordinary draft save adopts
+  and overwrites the reply draft to the same message, so
+  `insert_macro_reply_draft` takes a transaction advisory lock on the
+  replied-to message, looks for a reply draft again under it, and inserts
+  only when there is none. A person's save doesn't take that lock, so one
+  committing in the same instant can still sit beside Macro's draft.
 
 - Gmail and Outlook decide new-email notifications separately: Gmail in
   `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),

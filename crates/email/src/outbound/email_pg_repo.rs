@@ -538,6 +538,19 @@ impl EmailRepo for EmailPgRepo {
             .map_err(contended)
     }
 
+    async fn insert_macro_reply_draft(
+        &self,
+        input: &ResolvedDraftInput,
+        contacts: &UpsertedContacts,
+        link_id: Uuid,
+        new_thread: Option<ThreadRow>,
+        origin: &crate::domain::draft_reply::MacroDraftOrigin,
+    ) -> Result<crate::domain::draft_reply::MacroDraftInsert, EmailErr> {
+        draft::insert_macro_reply_draft(&self.pool, input, contacts, link_id, new_thread, origin)
+            .await
+            .map_err(contended)
+    }
+
     async fn get_label_by_id(
         &self,
         label_id: Uuid,

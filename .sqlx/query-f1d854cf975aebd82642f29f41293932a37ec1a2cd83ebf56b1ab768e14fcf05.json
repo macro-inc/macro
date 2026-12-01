@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT o.draft_id, o.trigger, o.opened_at IS NOT NULL AS \"opened!\"\n            FROM email_messages m\n            JOIN email_draft_reply_origins o ON o.draft_id = m.id\n            WHERE m.thread_id = $1\n              AND m.is_draft\n              AND NOT m.is_sent\n              AND o.user_id = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "draft_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "trigger",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "opened!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "f1d854cf975aebd82642f29f41293932a37ec1a2cd83ebf56b1ab768e14fcf05"
+}
