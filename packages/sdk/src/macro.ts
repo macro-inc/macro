@@ -502,8 +502,11 @@ export {
   type ArtifactPageOptions,
   type ArtifactPropDeclaration,
   type ArtifactScene,
+  type ArtifactSharedAnswer,
+  type ArtifactSharedRead,
   type ArtifactVersion,
   type ArtifactVersionSummary,
+  type SharedReadStatus,
 } from './entities/artifacts/artifact';
 export {
   Bot,

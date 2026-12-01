@@ -1434,6 +1434,21 @@ export type ApprovePairingRequest = {
 };
 
 /**
+ * `POST /artifacts/{document_id}/shared/{name}/approve`.
+ */
+export type ApproveSharedReadRequest = {
+    /**
+     * Store today's answer once and never re-run it.
+     */
+    frozen?: boolean;
+    /**
+     * The saved query the owner reviewed; refused with 409 when the artifact
+     * now declares another.
+     */
+    savedQueryId: string;
+};
+
+/**
  * What a version declares to Macro before its page runs. It never lists the
  * calls the page makes: those run as the viewer and are limited by the
  * viewer's level, not by a declaration.
@@ -1454,9 +1469,13 @@ export type ArtifactDeclares = {
         [key: string]: ArtifactPropDeclaration;
     };
     /**
-     * Names of the reads the owner shares with everyone who can open it.
+     * The reads the owner shares with everyone who can open it, by the name
+     * the page asks for. Declaring one shares nothing: it waits until the
+     * artifact's owner approves it.
      */
-    shared?: Array<string>;
+    shared?: {
+        [key: string]: ArtifactSharedReadDeclaration;
+    };
 };
 
 /**
@@ -1614,6 +1633,16 @@ export type ArtifactScene = {
      * What a person sees in the scene picker.
      */
     title: string;
+};
+
+/**
+ * One read a version asks its owner to share: a saved query.
+ */
+export type ArtifactSharedReadDeclaration = {
+    /**
+     * The saved query whose answer is shared.
+     */
+    savedQuery: string;
 };
 
 /**
@@ -11003,6 +11032,34 @@ export type ExportDocumentResponse = {
 };
 
 /**
+ * One artifact serving reads of a database.
+ */
+export type ExposingArtifactResponse = {
+    /**
+     * The artifact document.
+     */
+    documentId: string;
+    /**
+     * Its name.
+     */
+    name: string;
+    /**
+     * Its live reads of the database.
+     */
+    reads: Array<string>;
+};
+
+/**
+ * `GET /artifacts/databases/{database_id}/exposing`.
+ */
+export type ExposingArtifactsResponse = {
+    /**
+     * The artifacts, by name.
+     */
+    artifacts: Array<ExposingArtifactResponse>;
+};
+
+/**
  * Explicit request to add a chat; the provider account is selected
  * server-side. The chat's name always follows the provider.
  */
@@ -20206,6 +20263,30 @@ export type SectionCount = {
 };
 
 /**
+ * `GET /artifacts/{document_id}/shared/{name}`: the stored answer.
+ */
+export type ServedSharedReadResponse = {
+    /**
+     * Whether it is frozen.
+     */
+    frozen: boolean;
+    /**
+     * When the answer was run.
+     */
+    refreshedAt: string;
+    /**
+     * The answer: columns, rows, row count and whether a read was cut short.
+     */
+    result: {
+        [key: string]: unknown;
+    };
+    /**
+     * Who shared it.
+     */
+    sharedBy: SharedByResponse;
+};
+
+/**
  * The session was deleted.
  */
 export type SessionDeletedMetadata = {
@@ -20579,6 +20660,16 @@ export type ShareWithChannelRequest = {
 };
 
 /**
+ * Who shared a read.
+ */
+export type SharedByResponse = {
+    /**
+     * Their name.
+     */
+    name: string;
+};
+
+/**
  * Controls whether shared email threads are included in results.
  */
 export type SharedEmailFilter = 'exclude' | 'include' | 'only';
@@ -20618,6 +20709,155 @@ export type SharedPipeline = {
      * Pipeline id.
      */
     pipelineId: string;
+};
+
+/**
+ * Why a shared read is not served, for the page to tell its viewer.
+ */
+export type SharedReadErrorCode = 'waiting_for_approval' | 'not_shared';
+
+/**
+ * A shared read's refusal: the message, and a code a page can act on.
+ */
+export type SharedReadErrorResponse = {
+    /**
+     * Which refusal.
+     */
+    code: SharedReadErrorCode;
+    /**
+     * What happened, in words.
+     */
+    message: string;
+    /**
+     * Who must approve it, by name, while it waits.
+     */
+    owner?: string | null;
+};
+
+/**
+ * Who gains a read.
+ */
+export type SharedReadExposureResponse = {
+    /**
+     * People who can open the artifact.
+     */
+    audience: number;
+    /**
+     * People who can open the artifact and not the database.
+     */
+    cannotOpen: number;
+};
+
+/**
+ * A person, by name.
+ */
+export type SharedReadPersonResponse = {
+    /**
+     * Their name.
+     */
+    name: string;
+    /**
+     * Their user id.
+     */
+    userId: string;
+};
+
+/**
+ * `GET /artifacts/{document_id}/shared/{name}/preview`.
+ */
+export type SharedReadPreviewResponse = {
+    /**
+     * The database it reads.
+     */
+    databaseName: string;
+    /**
+     * Who gains it: advice, counted now.
+     */
+    exposure: SharedReadExposureResponse;
+    /**
+     * The name the page asks for.
+     */
+    name: string;
+    /**
+     * Its answer today, with the owner's access: columns and rows.
+     */
+    result: {
+        [key: string]: unknown;
+    };
+    /**
+     * How many rows it has.
+     */
+    rowCount: number;
+    /**
+     * The declared saved query; approve it by this id.
+     */
+    savedQueryId: string;
+};
+
+/**
+ * One shared read, as the Access tab lists it.
+ */
+export type SharedReadResponse = {
+    /**
+     * When it was approved.
+     */
+    approvedAt?: string | null;
+    /**
+     * The database the served query reads.
+     */
+    databaseName?: string | null;
+    /**
+     * The saved query the current version declares.
+     */
+    declaredQueryId?: string | null;
+    /**
+     * Whether the served answer is frozen.
+     */
+    frozen?: boolean | null;
+    /**
+     * The saved query approved and served.
+     */
+    grantedQueryId?: string | null;
+    /**
+     * The name the page asks for.
+     */
+    name: string;
+    /**
+     * When the served answer was run.
+     */
+    refreshedAt?: string | null;
+    /**
+     * How many rows the served answer has.
+     */
+    rowCount?: number | null;
+    /**
+     * Where it stands.
+     */
+    status: SharedReadStatus;
+};
+
+/**
+ * Where a shared read stands.
+ */
+export type SharedReadStatus = 'approved' | 'waiting' | 'changed' | 'undeclared';
+
+/**
+ * `GET /artifacts/{document_id}/shared`.
+ */
+export type SharedReadsResponse = {
+    /**
+     * How many people can open the artifact now.
+     */
+    audience: number;
+    /**
+     * Whether the caller is that owner.
+     */
+    callerIsOwner: boolean;
+    owner?: null | SharedReadPersonResponse;
+    /**
+     * Every read declared or served.
+     */
+    reads: Array<SharedReadResponse>;
 };
 
 /**
@@ -26905,6 +27145,31 @@ export type CreateArtifactResponses = {
 
 export type CreateArtifactResponse = CreateArtifactResponses[keyof CreateArtifactResponses];
 
+export type ListArtifactsExposingDatabaseData = {
+    body?: never;
+    path: {
+        /**
+         * The database
+         */
+        database_id: string;
+    };
+    query?: never;
+    url: '/artifacts/databases/{database_id}/exposing';
+};
+
+export type ListArtifactsExposingDatabaseErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type ListArtifactsExposingDatabaseError = ListArtifactsExposingDatabaseErrors[keyof ListArtifactsExposingDatabaseErrors];
+
+export type ListArtifactsExposingDatabaseResponses = {
+    200: ExposingArtifactsResponse;
+};
+
+export type ListArtifactsExposingDatabaseResponse = ListArtifactsExposingDatabaseResponses[keyof ListArtifactsExposingDatabaseResponses];
+
 export type GetArtifactData = {
     body?: never;
     path: {
@@ -26929,6 +27194,195 @@ export type GetArtifactResponses = {
 };
 
 export type GetArtifactResponse = GetArtifactResponses[keyof GetArtifactResponses];
+
+export type ListArtifactSharedReadsData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/shared';
+};
+
+export type ListArtifactSharedReadsErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type ListArtifactSharedReadsError = ListArtifactSharedReadsErrors[keyof ListArtifactSharedReadsErrors];
+
+export type ListArtifactSharedReadsResponses = {
+    200: SharedReadsResponse;
+};
+
+export type ListArtifactSharedReadsResponse = ListArtifactSharedReadsResponses[keyof ListArtifactSharedReadsResponses];
+
+export type GetArtifactSharedReadData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The shared read's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/shared/{name}';
+};
+
+export type GetArtifactSharedReadErrors = {
+    401: ErrorResponse;
+    /**
+     * Not shared
+     */
+    404: SharedReadErrorResponse;
+    /**
+     * Waiting for the owner's approval
+     */
+    409: SharedReadErrorResponse;
+};
+
+export type GetArtifactSharedReadError = GetArtifactSharedReadErrors[keyof GetArtifactSharedReadErrors];
+
+export type GetArtifactSharedReadResponses = {
+    200: ServedSharedReadResponse;
+};
+
+export type GetArtifactSharedReadResponse = GetArtifactSharedReadResponses[keyof GetArtifactSharedReadResponses];
+
+export type ApproveArtifactSharedReadData = {
+    body: ApproveSharedReadRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The shared read's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/shared/{name}/approve';
+};
+
+export type ApproveArtifactSharedReadErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * The artifact now declares another query
+     */
+    409: ErrorResponse;
+};
+
+export type ApproveArtifactSharedReadError = ApproveArtifactSharedReadErrors[keyof ApproveArtifactSharedReadErrors];
+
+export type ApproveArtifactSharedReadResponses = {
+    200: SharedReadResponse;
+};
+
+export type ApproveArtifactSharedReadResponse = ApproveArtifactSharedReadResponses[keyof ApproveArtifactSharedReadResponses];
+
+export type PreviewArtifactSharedReadData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The shared read's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/shared/{name}/preview';
+};
+
+export type PreviewArtifactSharedReadErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type PreviewArtifactSharedReadError = PreviewArtifactSharedReadErrors[keyof PreviewArtifactSharedReadErrors];
+
+export type PreviewArtifactSharedReadResponses = {
+    200: SharedReadPreviewResponse;
+};
+
+export type PreviewArtifactSharedReadResponse = PreviewArtifactSharedReadResponses[keyof PreviewArtifactSharedReadResponses];
+
+export type RefreshArtifactSharedReadData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The shared read's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/shared/{name}/refresh';
+};
+
+export type RefreshArtifactSharedReadErrors = {
+    /**
+     * The read is frozen
+     */
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type RefreshArtifactSharedReadError = RefreshArtifactSharedReadErrors[keyof RefreshArtifactSharedReadErrors];
+
+export type RefreshArtifactSharedReadResponses = {
+    200: SharedReadResponse;
+};
+
+export type RefreshArtifactSharedReadResponse = RefreshArtifactSharedReadResponses[keyof RefreshArtifactSharedReadResponses];
+
+export type RevokeArtifactSharedReadData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The shared read's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/shared/{name}/revoke';
+};
+
+export type RevokeArtifactSharedReadErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type RevokeArtifactSharedReadError = RevokeArtifactSharedReadErrors[keyof RevokeArtifactSharedReadErrors];
+
+export type RevokeArtifactSharedReadResponses = {
+    204: void;
+};
+
+export type RevokeArtifactSharedReadResponse = RevokeArtifactSharedReadResponses[keyof RevokeArtifactSharedReadResponses];
 
 export type ListArtifactVersionsData = {
     body?: never;
