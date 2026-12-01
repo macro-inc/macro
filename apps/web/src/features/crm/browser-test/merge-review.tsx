@@ -1,4 +1,6 @@
 import '@app/index.css';
+import { toast } from '@core/component/Toast/Toast';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -16,7 +18,9 @@ import { MergeDialog } from '../views/merge-dialog';
 // The real merge dialog over scripted answers, with made-up companies and
 // people. `drop=review,commit` loses the first answer of each, as a dropped
 // connection does (no merge code comes back); `refuse=<code>` refuses every
-// review with that server code.
+// review with that server code. A commit made offline waits for the
+// connection, as the app's mutation queue holds it, then answers, refused
+// with `commitRefuse=<code>` when given.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -24,6 +28,13 @@ const recordType: MergeRecordType =
   params.get('kind') === 'contact' ? 'contact' : 'company';
 const drops = (params.get('drop') ?? '').split(',');
 const refuse = params.get('refuse');
+const commitRefuse = params.get('commitRefuse');
+
+const online = () =>
+  new Promise<void>((resolve) => {
+    if (navigator.onLine) resolve();
+    else window.addEventListener('online', () => resolve(), { once: true });
+  });
 
 const RECORDS: Record<MergeRecordType, MergeCandidate[]> = {
   company: [
@@ -106,9 +117,17 @@ function Fixture() {
       sourceIds,
       requestKey,
     }): Promise<MergeAnswer<{ survivorId: string; mergedIds: string[] }>> {
+      if (!navigator.onLine) {
+        log('commit:held');
+        await online();
+      }
       if (dropped('commit')) {
         log(`commit:dropped:${requestKey.slice(0, 8)}`);
         return { ok: false, refusal: { code: 'merge_unconfirmed' } };
+      }
+      if (commitRefuse) {
+        log(`commit:${commitRefuse}`);
+        return { ok: false, refusal: { code: commitRefuse } };
       }
       log(`commit:ok:${requestKey.slice(0, 8)}`);
       return { ok: true, value: { survivorId, mergedIds: sourceIds } };
@@ -138,6 +157,7 @@ function Fixture() {
         </ol>
         <p aria-label="Merged">{merged()}</p>
       </main>
+      <ToastRegion />
       <MergeDialog
         open={open()}
         onOpenChange={setOpen}
@@ -148,6 +168,7 @@ function Fixture() {
             `${gone.map((record) => record.name).join(', ')} into ${survivor.name}`
           )
         }
+        onClosedMergeFailed={(message) => toast.failure(message)}
       />
     </CrmProvider>
   );

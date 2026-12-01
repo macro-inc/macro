@@ -961,9 +961,13 @@ operators before the keywords, and it reads, draws and suggests operators the
 same way. Extraction first selects the search type, then uses its schema:
 Channels has In/From; Tasks has status, priority, assignees and creators; Calls
 has In/From/attendance; Email has importance (written as `in:signal` or
-`in:noise`) and connected inboxes. Other types extract keywords. Task assignees
-and creators are distinct, and unsupported filter wording (including tags)
-remains in the keyword query. Results wait for extraction; no local language
+`in:noise`) and connected inboxes; Documents have authors, who wrote, own or
+shared them, written as `author:` beside `type:doc`. Other types extract
+keywords. Task assignees and creators are distinct, a person named "me" (assigned
+to me) is the viewer, written `assignee:me`, and unsupported filter wording
+(including tags) remains in the keyword query, except that a document search
+drops when the documents were written or shared, which it cannot filter (“the
+frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`). Results wait for extraction; no local language
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
