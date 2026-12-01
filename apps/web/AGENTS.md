@@ -1514,8 +1514,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   (`features/auth/tests/inbox-link-deep-link.test.tsx`,
   `features/team-invitations/invite-after-sign-in.test.tsx`). App chrome that
   needs the page being shown reads the split router
-  (`router.layoutHref(router.layoutSnapshot())`), not `useLocation`, as
-  `useFirstRunSetup` does.
+  (`router.layoutHref(router.layoutSnapshot())`), not `useLocation`; that
+  address drops query the route doesn't encode, so `useFirstRunSetup` keeps
+  the location's address once it shows the same page.
 - Keep send reservations, leases, and cancellation in the email journal; the general GraphQL queue handles draft autosaves only.
 - Always persist composer sends in account-scoped IndexedDB and dispatch through the fetch-only email client, without a feature flag; cache health and unrelated mutation queues must not gate delivery. See `docs/architecture/email.md` for state and rollout invariants.
 - Retain sender ownership, draft signal settings, and primary-inbox selection in the same viewer-scoped inbox snapshot used by the composer; pending catalog refreshes must not block saves or sends, and account changes must clear that snapshot.
