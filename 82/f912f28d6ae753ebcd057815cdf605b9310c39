@@ -1,0 +1,34 @@
+apps/web/src/features/crm/components/record-visibility-filter.tsx
+  s_0fe1043bf13603::t_11fb905b9a488a 26-29
+docs/agent-guide/ui-conventions.md
+  s_0fe1043bf13603::t_887b2e9dffedac 68-71
+apps/web/AGENTS.md
+  s_0fe1043bf13603::t_887b2e9dffedac 265-272
+apps/web/src/lib/core/signal/create-label-collapse.ts
+  s_0fe1043bf13603::t_eecbbca5f69777 113-114,120,125-131,153,160,164,167
+  s_0fe1043bf13603::t_11fb905b9a488a 111-112,115-118,124,141-151,174
+apps/web/src/features/crm/browser-test/header-collapse.browser.e2e.ts
+  s_0fe1043bf13603::t_50a493d2e8cc59 1-111
+apps/web/src/features/crm/browser-test/header-collapse.tsx
+  s_0fe1043bf13603::t_b98a259fda5ba5 39-43,66
+  s_0fe1043bf13603::t_50a493d2e8cc59 1-2,4-11,13-38,44-65,67-89
+  s_0fe1043bf13603::t_2c824b36d43c7d 3,12
+apps/web/src/features/crm/browser-test/header-collapse.html
+  s_0fe1043bf13603::t_bb34c70671a038 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "82f912f28d6ae753ebcd057815cdf605b9310c39",
+  "prompts": {},
+  "sessions": {
+    "s_0fe1043bf13603": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2688a1ae-036f-45cb-998d-1d271a792e77",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
