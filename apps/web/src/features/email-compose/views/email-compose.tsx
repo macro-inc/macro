@@ -399,7 +399,10 @@ function PendingCompose(props: { mobile: boolean; children: JSX.Element }) {
           />
         </SplitHeaderRight>
       </Show>
-      <div class="relative flex size-full min-h-0 flex-col overflow-hidden text-sm">
+      <div
+        class="relative flex size-full min-h-0 flex-col overflow-hidden text-sm"
+        data-holds-prompts
+      >
         <ComposeCard>
           <div class="size-full p-4 touch:min-h-full touch:bg-surface touch:pt-[calc(var(--mobile-content-inset-top)+.5rem)]">
             {props.children}
@@ -413,27 +416,27 @@ function PendingCompose(props: { mobile: boolean; children: JSX.Element }) {
 /**
  * Shimmer where the draft's sender, recipients, subject and text appear once it
  * loads: From, To and Subject on desktop; To, Cc/Bcc and From, and Subject on
- * phones.
+ * touch devices.
  */
 function ComposeDraftSkeleton() {
   return (
     <ListSkeleton.Root label="Loading draft">
       <div class="flex flex-col gap-6">
         <div class="flex flex-col">
-          <div class="flex flex-col mobile:gap-2">
-            <div class="flex items-center border-b border-edge-muted py-3 mobile:py-1">
-              <div class="flex h-7 items-center mobile:h-9">
-                <ListSkeleton.Bar class="h-6 w-40 mobile:h-2.5" />
+          <div class="flex flex-col touch:gap-2">
+            <div class="flex items-center border-b border-edge-muted py-3 touch:py-1">
+              <div class="flex h-7 items-center touch:h-9">
+                <ListSkeleton.Bar class="h-6 w-40 touch:h-2.5" />
               </div>
             </div>
-            <div class="flex items-center border-b border-edge-muted py-3 mobile:py-1">
-              <div class="flex h-8 items-center mobile:h-9">
+            <div class="flex items-center border-b border-edge-muted py-3 touch:py-1">
+              <div class="flex h-8 items-center touch:h-9">
                 <ListSkeleton.Bar class="w-48" />
               </div>
             </div>
           </div>
-          <div class="flex items-center border-b border-edge-muted py-3 mobile:py-2">
-            <div class="flex h-6 items-center mobile:h-7">
+          <div class="flex items-center border-b border-edge-muted py-3 touch:py-2">
+            <div class="flex h-6 items-center touch:h-7">
               <ListSkeleton.Bar class="w-56" />
             </div>
           </div>

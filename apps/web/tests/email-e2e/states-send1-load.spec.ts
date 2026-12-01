@@ -19,16 +19,11 @@ import {
 import { expect, test } from './harness/fixtures';
 import { replyEditor } from './harness/send';
 import { draftStorage, hold } from './harness/states-send1';
+import { unreadable } from './harness/ways-faults';
 import { saw } from './ledger/record';
 
 function loadingDraft(page: Page) {
   return page.getByRole('status', { name: 'Loading draft' });
-}
-
-function unreadable(page: Page) {
-  return page
-    .getByRole('alert')
-    .filter({ hasText: 'Unable to load this draft' });
 }
 
 function emailTab(page: Page, name: 'Inbox' | 'Drafts') {
