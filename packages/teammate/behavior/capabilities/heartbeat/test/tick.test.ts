@@ -390,3 +390,17 @@ test('a check while the rest went empty forgets the last snapshot, so its return
   expect(checks).toHaveLength(1);
   expect(state.last).toBe('');
 });
+
+test('a check its limits hold back wakes nobody, and is tried again next tick', async () => {
+  const { deps, state, logged } = tick(
+    {
+      collect: async () => 'S',
+      stuck: async () => [stalled('2026-11-03T09:15:00Z')],
+      check: async () => ({ kind: 'held', why: 'recent' }),
+    },
+    { cursor: { ...quiet('S'), stuck: [] } }
+  );
+  expect(await beat(deps)).toEqual({ kind: 'asleep' });
+  expect(state.cursor?.stuck).toEqual([]);
+  expect(logged).toEqual([{ woke: false, reason: 'stuck', held: 'recent' }]);
+});

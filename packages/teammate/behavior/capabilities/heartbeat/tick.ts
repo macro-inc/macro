@@ -144,8 +144,11 @@ export type Beat = {
   readonly stuck: () => Promise<readonly Finding[]>;
   /** The request of a check on stale work, for its section. */
   readonly stuckRequest: (section: string) => string;
-  /** Wakes the agent to check on stale work: a short run of its own. */
-  readonly check: (prompt: string, stale: Stale) => Promise<Woke>;
+  /**
+   * Wakes the agent to check on stale work, a short run of its own, or
+   * says why its limits held it back.
+   */
+  readonly check: (prompt: string, stale: Stale) => Promise<Checked>;
   readonly cursor: {
     readonly read: () => Promise<Cursor | undefined>;
     readonly write: (cursor: Cursor) => Promise<void>;
@@ -169,6 +172,9 @@ export type Stale = {
   readonly kinds: readonly StuckKind[];
   readonly fresh: number;
 };
+
+/** A check that went ahead (and how its run ended), or one its limits held back. */
+export type Checked = Woke | { readonly kind: 'held'; readonly why: string };
 
 export type Beaten =
   | { readonly kind: 'asleep' }
@@ -249,16 +255,34 @@ export const beat = async (deps: Beat): Promise<Beaten> => {
       // rest went empty meanwhile, that is remembered as on the quiet path.
       if (restHash !== cursor?.restHash) await deps.last.write('');
       const kinds = [...new Set(findings.map(({ kind }) => kind))];
+      const checked = await deps
+        .check(`${deps.stuckRequest(section)}\n\n${section}`, {
+          kinds,
+          fresh: fresh.length,
+        })
+        .catch(
+          (error: unknown): Checked => ({
+            kind: 'failed',
+            error: String(error),
+          })
+        );
+      if (checked.kind === 'held') {
+        // Not seen: the next tick tries again, within the limits.
+        await deps.cursor.write({
+          ...remembered(cursor?.lastRun),
+          stuck: [...(cursor?.stuck ?? [])],
+        });
+        await deps.log({ woke: false, reason: 'stuck', held: checked.why });
+        return { kind: 'asleep' };
+      }
       return {
         kind: 'woke',
         reason: 'stuck',
-        finished: recorded(
-          deps.check(`${deps.stuckRequest(section)}\n\n${section}`, {
-            kinds,
-            fresh: fresh.length,
-          }),
-          { reason: 'stuck', kinds, fresh: fresh.length }
-        ),
+        finished: recorded(Promise.resolve(checked), {
+          reason: 'stuck',
+          kinds,
+          fresh: fresh.length,
+        }),
       };
     }
     // Gone empty, or only less stuck: remembered, so the same thing coming

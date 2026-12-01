@@ -14,6 +14,29 @@ import type { Digest } from '../jobs/digest.ts';
 
 export const stuckHeading = '## Is anything stuck?';
 
+/** The event a stuck check's wake is for: its own, so it gets its own short profile. */
+export const stuckEvent = 'stuckChecks';
+
+/**
+ * How often a check may wake the agent, and what it may spend: the same
+ * guard as a diagnosis (`telemetry/diagnosis.ts` `withinLimits`).
+ */
+export const stuckLimits = {
+  sameEvery: Temporal.Duration.from({ hours: 1 }),
+  perDay: 6,
+  spentShare: 0.8,
+  budgetUsd: 0.5,
+  maxTurns: 8,
+  timeoutMs: 10 * 60_000,
+} as const;
+
+/** A check the heartbeat decided on: the request, and what it is about. */
+export type StuckCheck = {
+  readonly prompt: string;
+  readonly kinds: readonly string[];
+  readonly fresh: number;
+};
+
 /** What kind of thing has gone stale. */
 export type StuckKind =
   /** A job running with nothing said or done for a while. */
