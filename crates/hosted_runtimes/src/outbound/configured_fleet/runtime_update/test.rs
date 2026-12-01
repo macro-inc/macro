@@ -316,11 +316,20 @@ fn a_fat_repository_ends_a_plain_update_as_needing_migration() {
         terminal_outcome(Some("macro-agent-runtime-result=7"), 7),
         Ok(RuntimeUpdateOutcome::NeedsMigration)
     ));
-    // Reserved for the rollout, not results yet.
-    for code in ["5", "6"] {
-        assert!(matches!(
-            terminal_outcome(Some(&format!("macro-agent-runtime-result={code}")), 1),
-            Err(RuntimeUpdateTransportError::Interrupted(1))
-        ));
-    }
+}
+
+#[test]
+fn a_busy_or_incompatible_guest_ends_the_update_without_changing_it() {
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=5"), 5),
+        Ok(RuntimeUpdateOutcome::Busy)
+    ));
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=6"), 6),
+        Ok(RuntimeUpdateOutcome::Incompatible)
+    ));
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=4"), 4),
+        Err(RuntimeUpdateTransportError::Interrupted(4))
+    ));
 }

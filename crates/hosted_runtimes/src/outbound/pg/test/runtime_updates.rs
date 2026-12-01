@@ -256,3 +256,33 @@ async fn a_migrate_request_is_claimed_as_one_and_can_end_needing_migration(pool:
     assert_eq!(claimed.id, migrate);
     assert_eq!(claimed.bundle.kind, RuntimeUpdateKind::Migrate);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_busy_or_incompatible_update_is_recorded_as_such(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    for outcome in [
+        RuntimeUpdateOutcome::Busy,
+        RuntimeUpdateOutcome::Incompatible,
+    ] {
+        let update = repo
+            .request_runtime_update(computer, &bundle(&"d".repeat(40)))
+            .await
+            .unwrap()
+            .unwrap();
+        let holder = Uuid::now_v7();
+        repo.claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            repo.finish_runtime_update(holder, update, outcome)
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            repo.runtime_update_outcome(update).await.unwrap(),
+            Some(outcome)
+        );
+    }
+}
