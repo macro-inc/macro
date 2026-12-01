@@ -58,11 +58,11 @@ export type Query = (params: {
 const sdkTool = <Shape extends z.ZodRawShape>(wakeTool: WakeTool<Shape>) =>
   tool(wakeTool.name, wakeTool.description, wakeTool.shape, async (input) => {
     // The SDK has checked the input against the shape; parsing it again gives it zod's type.
-    const { text, isError } = await wakeTool.run(
+    const { content, isError } = await wakeTool.run(
       z.object(wakeTool.shape).parse(input)
     );
     return {
-      content: [{ type: 'text' as const, text }],
+      content: [...content],
       ...(isError ? { isError } : {}),
     };
   });

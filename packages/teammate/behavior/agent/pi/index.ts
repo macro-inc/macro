@@ -35,6 +35,7 @@ import {
 import type { Guard } from '../guard.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
+  answerText,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
@@ -115,9 +116,11 @@ const piTool = <Shape extends z.ZodRawShape>(wakeTool: WakeTool<Shape>) => {
     description: wakeTool.description,
     parameters: Type.Unsafe<z.infer<typeof schema>>(z.toJSONSchema(schema)),
     execute: async (_id, input) => {
-      const { text, isError } = await wakeTool.run(schema.parse(input));
-      if (isError) throw new Error(text);
-      return { content: [{ type: 'text', text }], details: {} };
+      const answer = await wakeTool.run(schema.parse(input));
+      // Pi shows a thrown error to the model as the tool's failed result.
+      if (answer.isError) throw new Error(answerText(answer));
+      // Text, then the images a capability showed: pi-ai's TextContent and ImageContent.
+      return { content: [...answer.content], details: {} };
     },
   });
 };
