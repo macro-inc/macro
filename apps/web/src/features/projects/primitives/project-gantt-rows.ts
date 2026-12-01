@@ -3,6 +3,7 @@ import {
   isSoupRowVisible,
 } from '@app/features/soup/collection/rows';
 import type { SoupGroup } from '@app/features/soup/collection/types';
+import { t } from '@app/lib/i18n';
 import type { Property } from '@property/types';
 import { type Accessor, createMemo } from 'solid-js';
 import type {
@@ -10,6 +11,13 @@ import type {
   ProjectListGroupBy,
   ProjectListItem,
 } from './project-collection';
+
+function emptyGroupLabel(grouping: Exclude<ProjectListGroupBy, 'none'>) {
+  if (grouping === 'assignee') return 'Unassigned';
+  // Tag groups are new and translated; the others keep this view's English.
+  if (grouping === 'tag') return t('viewMenus.noTag');
+  return `No ${grouping}`;
+}
 
 /** Gantt-only destinations; the ordinary list keeps its existing loaded groups. */
 export function createProjectGanttRows(options: {
@@ -47,7 +55,7 @@ export function createProjectGanttRows(options: {
       }
     }
     if (!property?.isRequired) {
-      add('', grouping === 'assignee' ? 'Unassigned' : `No ${grouping}`);
+      add('', emptyGroupLabel(grouping));
     }
     return [...current.values()];
   });

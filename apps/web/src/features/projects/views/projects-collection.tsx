@@ -35,6 +35,7 @@ import { TagDot } from '@property/tags/TagDot';
 import { rescheduledStartDue } from '@property/utils/start-due';
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import { ProjectCollectionControls } from '../components/project-collection-controls';
 import { ProjectsEmptyState } from '../components/projects-empty-state';
 import { useProjectSavedViews } from '../context/project-saved-views-context';
@@ -400,19 +401,20 @@ export function ProjectsCollection(props: {
       onChange={collection.setGroupBy}
     />
   );
-  const isFilterSelected = (group: FilterGroup, id: string) => {
-    if (group === 'assignee') return collection.mine();
-    if (group === 'tag') return collection.tagIds().includes(id);
-    return (
-      (group === 'status' ? collection.status() : collection.priority()) === id
-    );
-  };
-  const selectFilter = (group: FilterGroup, id: string, selected: boolean) => {
-    if (group === 'assignee') collection.setMine(selected);
-    else if (group === 'tag') collection.selectTag(id, selected);
-    else if (group === 'status') collection.setStatus(selected ? id : '');
-    else collection.setPriority(selected ? id : '');
-  };
+  const isFilterSelected = (group: FilterGroup, id: string) =>
+    match(group)
+      .with('assignee', () => collection.mine())
+      .with('tag', () => collection.tagIds().includes(id))
+      .with('status', () => collection.status() === id)
+      .with('priority', () => collection.priority() === id)
+      .exhaustive();
+  const selectFilter = (group: FilterGroup, id: string, selected: boolean) =>
+    match(group)
+      .with('assignee', () => collection.setMine(selected))
+      .with('tag', () => collection.selectTag(id, selected))
+      .with('status', () => collection.setStatus(selected ? id : ''))
+      .with('priority', () => collection.setPriority(selected ? id : ''))
+      .exhaustive();
   const filterControl = () => (
     <ListFilterDropdown
       grouped

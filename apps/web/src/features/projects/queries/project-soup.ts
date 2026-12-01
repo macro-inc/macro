@@ -8,7 +8,10 @@ import {
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
 } from '@queries/soup/graphql/active-queries';
-import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
+import {
+  balancedOr,
+  buildGraphqlEntitySoupInput,
+} from '@queries/soup/graphql/entity-input';
 import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import {
   type GraphqlCrmAssociation,
@@ -45,20 +48,6 @@ function crmAssociation(
 }
 
 /** Use the same bounded, authorized Soup cursor as tasks, scoped to initiatives. */
-/**
- * ORs clauses as a balanced tree: the server caps filter nesting, which a
- * left-leaning chain of a few dozen tags would exceed.
- */
-function anyOf(
-  clauses: readonly GraphqlFilterPropertiesExpr[]
-): GraphqlFilterPropertiesExpr | undefined {
-  if (clauses.length <= 1) return clauses[0];
-  const middle = Math.ceil(clauses.length / 2);
-  const left = anyOf(clauses.slice(0, middle));
-  const right = anyOf(clauses.slice(middle));
-  return left && right ? { or: { left, right } } : left;
-}
-
 export function projectSoupInput(filters: ProjectFilters): SoupInput {
   const input = buildGraphqlEntitySoupInput(
     'INITIATIVE',
@@ -97,7 +86,9 @@ export function projectSoupInput(filters: ProjectFilters): SoupInput {
       },
     })
   );
-  const anyTag = anyOf(tagClauses);
+  // Balanced, since the server caps filter nesting and a left-leaning chain
+  // of a few dozen tags would exceed it.
+  const anyTag = balancedOr(tagClauses);
   if (anyTag) properties.push(anyTag);
   if (filters.assignee)
     properties.push({
