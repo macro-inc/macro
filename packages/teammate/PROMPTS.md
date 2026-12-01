@@ -66,10 +66,15 @@ Per-function docs reach the model only on demand, through
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never patch the package). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:146` | 90 |
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"
 (without `traceparent`), and again in the event JSON (with it).
+
+A diagnosis wake's payload (the failure) is left out of its user message,
+(`shownInRequest`, `index.ts:424`): its request already
+names the failure's fields.
 
 ### Calls (voice)
 

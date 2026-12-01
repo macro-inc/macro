@@ -54,6 +54,7 @@ import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
+import { diagnosisHandlers } from './events/handlers/diagnose.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
@@ -208,6 +209,7 @@ export const assistant = (
     .use(telemetry)
     .use(telemetryCapabilities)
     .use(telemetryHandlers(telemetry))
+    .use(diagnosisHandlers(telemetry))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

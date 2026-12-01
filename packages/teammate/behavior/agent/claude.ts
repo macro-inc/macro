@@ -89,6 +89,8 @@ export type Query = (params: {
 export type Profile = {
   readonly budgetUsd: number;
   readonly timeoutMs: number;
+  /** At most this many turns, when the wake is held to a few. */
+  readonly maxTurns?: number;
   readonly cwd: string;
   /** Other directories the run may work in. */
   readonly directories: readonly string[];
@@ -188,7 +190,7 @@ export const agentClaude = ({
       ],
     });
 
-    const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
+    const { budgetUsd, timeoutMs, maxTurns, cwd, directories } = profile(event);
     const env = mainLoop(
       Object.fromEntries(
         Object.entries(await environment()).flatMap(([name, value]) =>
@@ -228,6 +230,7 @@ export const agentClaude = ({
           cwd,
           additionalDirectories: [...directories],
           maxBudgetUsd: budgetUsd,
+          ...(maxTurns === undefined ? {} : { maxTurns }),
           abortController: abort,
           env,
           pathToClaudeCodeExecutable: claude(),

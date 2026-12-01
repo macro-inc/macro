@@ -1,6 +1,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { channel } from '@macro-inc/muppet/core/event';
 import type { SpanReader } from '@macro-inc/muppet/utilities/telemetry';
+import { agentLedger, dayAt } from '../../agent/budget.ts';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import type { WatchedRing } from '../../context/telemetry.ts';
@@ -70,6 +71,9 @@ const made = new WeakMap<Base, Made>();
 export const telemetryContext = (base: Base) => {
   const known = made.get(base) ?? make(base);
   made.set(base, known);
+  // The ledger the budget keeps (`agent/budget.ts`), read for what today spent.
+  const ledger = agentLedger(base);
+
   return behavior<Base>()
     .decorate({
       spans: known.spans,
@@ -78,6 +82,15 @@ export const telemetryContext = (base: Base) => {
         join: base.join,
         directory: failuresAt(base.state, base.join),
       }),
+      budgetToday: async () => {
+        const { timeZone, budget } = base.config;
+        const day = dayAt(base.clock.now(), timeZone);
+        return {
+          spent: await ledger.spent(day),
+          perDayUsd: budget.perDayUsd,
+          began: day.toZonedDateTime({ timeZone }).toInstant(),
+        };
+      },
     })
     .source({ capabilityFailures: known.failures.source });
 };

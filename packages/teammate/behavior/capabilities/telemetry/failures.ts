@@ -145,6 +145,21 @@ export const runFailure = ({
   };
 };
 
+/** Why a failure didn't wake the agent. */
+export const skipReasons = [
+  /** It happened in a diagnosis. */
+  'diagnosis',
+  /** The wake it happened in ran a script that worked, after it. */
+  'recovered',
+  /** A failure of the same kind and class was diagnosed within the hour. */
+  'recent',
+  /** The day's diagnoses are spent. */
+  'daily',
+  /** The day's budget is mostly spent. */
+  'budget',
+] as const;
+export type SkipReason = (typeof skipReasons)[number];
+
 /** One line of the failure records. */
 export const FailureLine = z.object({
   at: z.string(),
@@ -156,6 +171,9 @@ export const FailureLine = z.object({
   ourMessage: z.string(),
   traceId: z.string().optional(),
   wakeId: z.string().optional(),
+  /** What came of it, on a second line: a diagnosis, or why there was none. */
+  wake: z.enum(['diagnosed', 'skipped']).optional(),
+  why: z.enum(skipReasons).optional(),
 });
 export type FailureLine = z.infer<typeof FailureLine>;
 
@@ -175,9 +193,23 @@ export const failuresAt = (
   join: (...parts: readonly string[]) => string
 ): string => join(state.memory(telemetryOwner), failuresDirectory);
 
+/** What came of a failure. */
+export type Outcome =
+  | { readonly wake: 'diagnosed' }
+  | { readonly wake: 'skipped'; readonly why: SkipReason };
+
 export type TelemetryRecords = {
   /** Adds the failure to its day's file. */
   readonly failure: (failed: CapabilityFailed) => Promise<void>;
+  /**
+   * Adds what came of it, decided at `at`: a line like its own, with the
+   * outcome, in the day it was decided.
+   */
+  readonly decided: (
+    failed: CapabilityFailed,
+    outcome: Outcome,
+    at: Temporal.Instant
+  ) => Promise<void>;
   /** Every line so far, oldest day first; lines that don't parse are skipped. */
   readonly lines: () => Promise<readonly FailureLine[]>;
 };
@@ -199,6 +231,8 @@ export const telemetryRecords = ({
     );
   return {
     failure: append,
+    decided: (failed, outcome, at) =>
+      append({ ...failed, ...outcome, at: isoText(at) }),
     lines: async () =>
       (
         await Promise.all(

@@ -123,17 +123,8 @@ call carries the wake id as `X-Macro-Agent-Session-Id`.
 
 The teammate's own tracer provider (`behavior/context/telemetry.ts`, under
 `@macro-inc/observability`'s `Telemetry` facade) exports OTLP when the
-computer sets the standard `OTEL_EXPORTER_OTLP_*` variables, and keeps a
-summary of each finished span (ids, timings, outcomes, an error's class,
-never its message) in a ring of the last 30 minutes, which the agent reads
-with the `telemetry` capability; a script reads the agent's ring over the
-relay. The ring holds the agent process's spans: a script's own (its exec,
-its calls) stay in the script's process for now. A failure the ring sees (a
-script's run that failed: its class on `agent.capability_script`), and a
-handler or wake that threw or ran out of time (a wake the budget refused
-isn't one), is recorded in a file a day under
-`state/memory/telemetry/failures/`: what failed, its class, our own fixed
-words for it, its trace and wake ids, never the error's text. The start is an `agent.start`
+computer sets the standard `OTEL_EXPORTER_OTLP_*` variables (its own spans,
+and what the agent keeps of them, are below). The start is an `agent.start`
 span from the image's `start-agent` (its steps, which it times in
 `MACRO_LAUNCH_TIMINGS`, are `agent.launch.*`) to a healthy boot, with a
 child per step, in the computer's setup trace when the image passes
@@ -181,6 +172,26 @@ stream a `chat.events.reconnect` span from the drop until the stream reopens
 (at most a minute, `chat.events.reopened` false if it is still down), with the
 process's running count.
 The agent's account appears only as a hash.
+
+The agent's process also keeps a summary of each of its finished spans
+(ids, timings, outcomes, a failure's class, never its message) in a ring of
+the last 30 minutes, which the agent reads with the `telemetry` capability;
+a script reads the agent's ring over the relay. The ring holds the agent
+process's spans: a script's own (its exec, its calls) stay in the script's
+process for now. A failure the ring sees (a script's run that failed: its
+class on `agent.capability_script`), and a handler or wake that threw or ran
+out of time (a wake the budget refused isn't one), is recorded in a file a
+day under `state/memory/telemetry/failures/`: what failed, its class, our
+own fixed words for it, its trace and wake ids, never the error's text.
+
+A failed script may then wake the agent to diagnose it (`capabilityFailures`,
+a short wake: $0.50 and 8 turns, an `agent.diagnosis` span for each
+decision): once the wake it happened in has ended (or no wake could still be
+running), and only if that wake didn't go on to run a script that worked;
+at most once an hour per kind and class (every script is
+`RunCapabilityScript`) and six times a day; never once the day has spent 80%
+of its cap; never for a diagnosis's own failure. What came of each failure
+is a line beside it, dated when it was decided.
 
 ## Defaults, for review
 

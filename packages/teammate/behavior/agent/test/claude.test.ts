@@ -240,3 +240,22 @@ test("a request that already shows its event's data isn't sent it twice", async 
     'say hello\n\nThis was prompted by a "conversations" event:\n\n{\n  "id": "m1"\n}',
   ]);
 });
+
+test("a profile's turn limit reaches the SDK, and none is set without one", async () => {
+  const held = recording();
+  await agentClaude({
+    ...agentOptions,
+    query: held.query,
+    profile: () => ({
+      budgetUsd: 0.5,
+      timeoutMs: 60_000,
+      maxTurns: 8,
+      cwd: '/w',
+      directories: [],
+    }),
+  }).wake(wake);
+  const free = recording();
+  await agentClaude({ ...agentOptions, query: free.query }).wake(wake);
+  expect(held.calls[0]?.maxTurns).toBe(8);
+  expect(free.calls[0]?.maxTurns).toBeUndefined();
+});
