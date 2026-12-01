@@ -16,6 +16,10 @@ import {
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
 import {
+  ownerNotice,
+  wakeNotice,
+} from '../../capabilities/migration/notice.ts';
+import {
   appraisePrompt,
   reflectPrompt,
 } from '../../capabilities/people/appraise.ts';
@@ -237,6 +241,20 @@ test('side models', () => {
       telemetry: { agentId: 'agent-1', environment: {} },
     }).agent
   ).toMatchSnapshot('captcha solver');
+});
+
+test('a move to the thin template', () => {
+  const record = {
+    from: 'a'.repeat(40),
+    version: '0.2.0',
+    dropped: ['behavior/index.ts', 'test/weather.test.ts'],
+    unloadable: ['weather'],
+  };
+  expect(ownerNotice(record)).toMatchSnapshot('owner, left out');
+  expect(wakeNotice(record)).toMatchSnapshot('wake, left out');
+  const clean = { ...record, dropped: [], unloadable: [] };
+  expect(ownerNotice(clean)).toMatchSnapshot('owner, nothing left out');
+  expect(wakeNotice(clean)).toMatchSnapshot('wake, nothing left out');
 });
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */

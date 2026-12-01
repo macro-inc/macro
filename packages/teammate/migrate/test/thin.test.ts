@@ -228,6 +228,17 @@ for (const fixture of fixtures)
     expect(
       await Bun.file(join(repository, 'capabilities/weather/index.ts')).exists()
     ).toBe(!fixture.fat);
+    // What the move left out, for the teammate to tell its owner and itself.
+    expect(
+      await Bun.file(
+        join(repository, 'state/memory/migration/moved.json')
+      ).json()
+    ).toEqual({
+      from: head,
+      version: teammatePackage.version,
+      dropped: fixture.fat ? ['behavior/index.ts'] : [],
+      unloadable: fixture.fat ? ['weather'] : [],
+    });
     if (fixture.fat) {
       expect(
         await Bun.file(join(repository, 'capabilities/tides/tide.ts')).exists()
