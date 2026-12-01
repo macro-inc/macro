@@ -8,6 +8,7 @@ import {
   memoryStore,
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
+import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
 import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
@@ -78,6 +79,7 @@ const setup = (trace: Trace = passthrough) => {
     disk,
     files: disk,
     clock,
+    ring: spanRing({ clock }),
     shell,
     credentials: memoryCredentials(),
     log: makeLog({ directory: state.log('agent'), join, disk, clock }),

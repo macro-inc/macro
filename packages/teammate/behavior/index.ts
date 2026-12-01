@@ -62,6 +62,8 @@ import {
   skillsCapabilities,
 } from './capabilities/skills/index.ts';
 import { catalogEntries } from './capabilities/skills/library.ts';
+import { telemetryContext } from './capabilities/telemetry/context.ts';
+import { telemetryCapabilities } from './capabilities/telemetry/index.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
@@ -190,6 +192,7 @@ export const assistant = (
     decide: chat.decorations.chat.decide,
     schedules: scheduled.decorations.schedules,
   });
+  const telemetry = telemetryContext(base);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -241,6 +244,8 @@ export const assistant = (
     .use(mailboxCapabilities)
     .use(skills)
     .use(skillsCapabilities)
+    .use(telemetry)
+    .use(telemetryCapabilities)
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
