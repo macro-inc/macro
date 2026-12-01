@@ -330,6 +330,11 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         request: &ImportRequest,
         kind: ImportRecordKind,
     ) -> impl Future<Output = Result<Option<ImportReceipt>, Self::Error>> + Send;
+    /// The receipt `request` was reserved with, if it was, of whatever kind.
+    fn read_import_request(
+        &self,
+        request: &ImportRequest,
+    ) -> impl Future<Output = Result<Option<ImportReceipt>, Self::Error>> + Send;
     /// Mark an import `request`'s record made and its create finished.
     fn complete_import_request(
         &self,
@@ -392,6 +397,17 @@ pub trait PipelineService: Send + Sync + 'static {
         team: &CrmTeamReceipt<MemberTeamRole>,
         request: ImportRequest,
     ) -> impl Future<Output = Result<ImportReceipt, PipelineError>> + Send {
+        let _ = (team, request);
+        async { Err(PipelineError::Invalid("This CRM does not take imports.")) }
+    }
+    /// The receipt another CRM's import `request` for a pipeline entry was
+    /// reserved with, if it was. A caller no longer in the request's team is
+    /// refused.
+    fn read_import_entry(
+        &self,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> impl Future<Output = Result<Option<ImportReceipt>, PipelineError>> + Send {
         let _ = (team, request);
         async { Err(PipelineError::Invalid("This CRM does not take imports.")) }
     }
@@ -819,6 +835,25 @@ where
     ) -> Result<ImportReceipt, PipelineError> {
         check_request_team(&request, team)?;
         self.reserve(&request, ImportRecordKind::DealEntry).await
+    }
+
+    async fn read_import_entry(
+        &self,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> Result<Option<ImportReceipt>, PipelineError> {
+        check_request_team(&request, team)?;
+        match self
+            .repo
+            .read_import_request(&request)
+            .await
+            .map_err(storage)?
+        {
+            Some(receipt) if receipt.kind != ImportRecordKind::DealEntry => Err(
+                PipelineError::Invalid("This import request already made another kind of record."),
+            ),
+            receipt => Ok(receipt),
+        }
     }
 
     async fn complete_import_entry(

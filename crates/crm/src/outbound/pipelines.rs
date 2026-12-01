@@ -438,9 +438,16 @@ where
         request: &ImportRequest,
         kind: ImportRecordKind,
     ) -> Result<Option<ImportReceipt>, Self::Error> {
-        Ok(super::import_requests::reserve(&self.pool, request, kind)
-            .await?
-            .of_kind(kind))
+        let receipt = super::import_requests::reserve(&self.pool, request, kind).await?;
+        Ok((receipt.kind == kind).then_some(receipt))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn read_import_request(
+        &self,
+        request: &ImportRequest,
+    ) -> Result<Option<ImportReceipt>, Self::Error> {
+        Ok(super::import_requests::read(&self.pool, request).await?)
     }
 
     #[tracing::instrument(skip_all, err)]

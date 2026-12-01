@@ -2,7 +2,7 @@
 //! [`crate::outbound::import_requests`]).
 
 use super::*;
-use crate::outbound::import_requests::{mark, reserve};
+use crate::outbound::import_requests::{mark, read, reserve};
 
 impl CompaniesRepositoryImpl {
     /// Stamp `import`'s receipt in the transaction that makes its record.
@@ -29,15 +29,31 @@ impl CompaniesRepositoryImpl {
         request: &ImportRequest,
         kind: ImportRecordKind,
     ) -> Result<ImportReceipt, CrmError> {
-        reserve(&self.pool, request, kind)
+        let receipt = reserve(&self.pool, request, kind)
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            .of_kind(kind)
-            .ok_or_else(|| {
-                CrmError::InvalidRequest(
-                    "This import request already made another kind of record.".into(),
-                )
-            })
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if receipt.kind != kind {
+            return Err(CrmError::InvalidRequest(
+                "This import request already made another kind of record.".into(),
+            ));
+        }
+        Ok(receipt)
+    }
+
+    pub(super) async fn read_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportReceipt>, CrmError> {
+        let receipt = read(&self.pool, request)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        match receipt {
+            Some(receipt) if receipt.kind != kind => Err(CrmError::InvalidRequest(
+                "This import request already made another kind of record.".into(),
+            )),
+            receipt => Ok(receipt),
+        }
     }
 
     pub(super) async fn complete_request(&self, request: &ImportRequest) -> Result<(), CrmError> {

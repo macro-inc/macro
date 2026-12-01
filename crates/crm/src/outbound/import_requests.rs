@@ -6,8 +6,8 @@
 use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest};
 use uuid::Uuid;
 
-/// A receipt as stored, before its kind is checked.
-pub(crate) struct StoredReceipt {
+/// A receipt as stored, before its kind is parsed.
+struct StoredReceipt {
     kind: String,
     record_id: Uuid,
     made: bool,
@@ -15,11 +15,12 @@ pub(crate) struct StoredReceipt {
 }
 
 impl StoredReceipt {
-    /// The receipt, when it is for a record of `kind`; `None` when the
-    /// request already made another kind of record.
-    pub(crate) fn of_kind(self, kind: ImportRecordKind) -> Option<ImportReceipt> {
-        (self.kind == kind.as_ref()).then_some(ImportReceipt {
-            kind,
+    fn receipt(self) -> sqlx::Result<ImportReceipt> {
+        Ok(ImportReceipt {
+            kind: self
+                .kind
+                .parse::<ImportRecordKind>()
+                .map_err(|error| sqlx::Error::Decode(Box::new(error)))?,
             record_id: self.record_id,
             made: self.made,
             completed: self.completed,
@@ -30,10 +31,24 @@ impl StoredReceipt {
 /// Reserve `request` for a record of `kind` with a new record id, or read the
 /// receipt it was reserved with before.
 pub(crate) async fn reserve(
+    pool: &sqlx::PgPool,
+    request: &ImportRequest,
+    kind: ImportRecordKind,
+) -> sqlx::Result<ImportReceipt> {
+    // A concurrent first reserve that commits while this one waits on the
+    // conflict is in neither half of the statement's snapshot; the read
+    // after it sees it.
+    match try_reserve(pool, request, kind).await? {
+        Some(stored) => stored.receipt(),
+        None => read(pool, request).await?.ok_or(sqlx::Error::RowNotFound),
+    }
+}
+
+async fn try_reserve(
     executor: impl sqlx::PgExecutor<'_>,
     request: &ImportRequest,
     kind: ImportRecordKind,
-) -> sqlx::Result<StoredReceipt> {
+) -> sqlx::Result<Option<StoredReceipt>> {
     sqlx::query_as!(
         StoredReceipt,
         r#"
@@ -57,8 +72,29 @@ pub(crate) async fn reserve(
         kind.as_ref(),
         Uuid::now_v7(),
     )
-    .fetch_one(executor)
+    .fetch_optional(executor)
     .await
+}
+
+/// The receipt `request` was reserved with, if it was; its stored kind is
+/// returned as is.
+pub(crate) async fn read(
+    executor: impl sqlx::PgExecutor<'_>,
+    request: &ImportRequest,
+) -> sqlx::Result<Option<ImportReceipt>> {
+    let stored = sqlx::query_as!(
+        StoredReceipt,
+        r#"
+        SELECT kind, record_id, made_at IS NOT NULL AS "made!", completed_at IS NOT NULL AS "completed!"
+        FROM crm_import_requests
+        WHERE team_id = $1 AND request_id = $2
+        "#,
+        request.team_id,
+        request.id,
+    )
+    .fetch_optional(executor)
+    .await?;
+    stored.map(StoredReceipt::receipt).transpose()
 }
 
 /// Stamp `import`'s receipt in the transaction that makes its record: made

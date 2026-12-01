@@ -381,6 +381,14 @@ pub trait CompaniesRepository:
         kind: ImportRecordKind,
     ) -> impl Future<Output = Result<ImportReceipt, CrmError>> + Send;
 
+    /// The receipt `request` was reserved with for a record of `kind`, if it
+    /// was; a receipt of another kind is refused.
+    fn read_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportReceipt>, CrmError>> + Send;
+
     /// Mark `request`'s create finished.
     fn complete_import_request(
         &self,

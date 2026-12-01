@@ -233,6 +233,14 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
+    async fn read_import_request(
+        &self,
+        _request: &crate::domain::import_requests::ImportRequest,
+        _kind: crate::domain::import_requests::ImportRecordKind,
+    ) -> Result<Option<crate::domain::import_requests::ImportReceipt>, CrmError> {
+        unimplemented!()
+    }
+
     async fn complete_import_request(
         &self,
         _request: &crate::domain::import_requests::ImportRequest,

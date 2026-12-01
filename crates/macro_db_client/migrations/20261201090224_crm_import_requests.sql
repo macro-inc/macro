@@ -11,6 +11,8 @@
 --
 -- Receipts never expire. A team's receipts go with the team, as its CRM
 -- records do.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE crm_import_requests (
     team_id      UUID        NOT NULL REFERENCES team (id) ON DELETE CASCADE,
     request_id   UUID        NOT NULL,

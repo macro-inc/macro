@@ -261,13 +261,14 @@ where
     ) -> Result<Option<ImportedRecord>, CrmError> {
         check_request_team(&request, access.team_id())?;
         access.check_access(&self.companies_repository).await?;
-        let receipt = self
+        let Some(receipt) = self
             .companies_repository
-            .reserve_import_request(&request, kind)
-            .await?;
-        if !receipt.made {
+            .read_import_request(&request, kind)
+            .await?
+            .filter(|receipt| receipt.made)
+        else {
             return Ok(None);
-        }
+        };
         self.made_record(&request, kind, receipt.record_id, receipt.completed)
             .await
             .map(Some)

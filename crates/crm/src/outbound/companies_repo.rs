@@ -1255,6 +1255,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         self.reserve_request(request, kind).await
     }
 
+    async fn read_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportReceipt>, CrmError> {
+        self.read_request(request, kind).await
+    }
+
     async fn complete_import_request(&self, request: &ImportRequest) -> Result<(), CrmError> {
         self.complete_request(request).await
     }

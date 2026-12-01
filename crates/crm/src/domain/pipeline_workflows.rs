@@ -919,10 +919,14 @@ where
         request: ImportRequest,
     ) -> Result<Option<ImportedEntry>, WorkflowError> {
         let team = self.team(viewer).await?.ok_or(WorkflowError::NoTeam)?;
-        let receipt = self.pipelines.reserve_import_entry(&team, request).await?;
-        if !receipt.made {
+        let Some(receipt) = self
+            .pipelines
+            .read_import_entry(&team, request)
+            .await?
+            .filter(|receipt| receipt.made)
+        else {
             return Ok(None);
-        }
+        };
         let view = self
             .import_pipeline_view(viewer, pipeline, &request)
             .await?;
