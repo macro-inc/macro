@@ -1913,11 +1913,11 @@ async fn run_server() -> anyhow::Result<()> {
             )
             .with_admission(admission.clone()),
         ),
-        Arc::new(channel_bots::outbound::PrimaryCalendarTimeZones::new(
-            Arc::new(calendar_events::domain::service::CalendarService::new(
+        Arc::new(channel_bots::outbound::CalendarTimeZones::new(Arc::new(
+            calendar_events::domain::service::CalendarService::new(
                 calendar_events::outbound::pg::PgCalendarRepository::new(readonly_db.clone()),
-            )),
-        )),
+            ),
+        ))),
         Arc::new(channel_bots::outbound::LexicalCommentMarks::new(
             (*lexical_client).clone(),
         )),

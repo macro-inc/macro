@@ -1,3 +1,4 @@
+import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
 import { t } from '@app/lib/i18n';
 import { ProgressChip } from '@core/component/LexicalMarkdown/component/status/Progress';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -73,9 +74,14 @@ export function InlineTaskProperties() {
     defaultDefinitionIds,
     pairsDates
   );
+  const crmRecordRows = useCrmRecordRows();
   const titleProperties = () => {
-    const fetched = properties();
-    if (documentKind !== 'task') return fetched;
+    if (documentKind !== 'task') return properties();
+    // Someone who can't use CRM sees no Companies or Contacts pill either.
+    const hidden = crmRecordRows.hiddenDefinitionIds();
+    const fetched = properties().filter(
+      (property) => !hidden.includes(property.propertyDefinitionId)
+    );
     const has = (definitionId: string) =>
       fetched.some(
         (property) => property.propertyDefinitionId === definitionId

@@ -8,12 +8,12 @@ use calendar_events::domain::ports::CalendarOccurrenceService;
 use crate::domain::ports::UserTimeZones;
 
 /// [`UserTimeZones`] backed by the calendar read service: a user's time zone
-/// is their primary calendar's.
-pub struct PrimaryCalendarTimeZones<O> {
+/// is their calendar settings' default, else their primary calendar's.
+pub struct CalendarTimeZones<O> {
     calendars: Arc<O>,
 }
 
-impl<O> PrimaryCalendarTimeZones<O> {
+impl<O> CalendarTimeZones<O> {
     /// Create the lookup from the calendar occurrence read service.
     pub fn new(calendars: Arc<O>) -> Self {
         Self { calendars }
@@ -21,18 +21,19 @@ impl<O> PrimaryCalendarTimeZones<O> {
 }
 
 #[async_trait]
-impl<O> UserTimeZones for PrimaryCalendarTimeZones<O>
+impl<O> UserTimeZones for CalendarTimeZones<O>
 where
     O: CalendarOccurrenceService,
 {
-    async fn primary_time_zone(&self, user_id: &str) -> Option<String> {
+    async fn time_zone(&self, user_id: &str) -> Option<String> {
         self.calendars
-            .primary_time_zone(user_id)
+            .time_zone(user_id)
             .await
             .inspect_err(|error| {
-                tracing::warn!(error=?error, "failed to resolve a primary calendar time zone");
+                tracing::warn!(error=?error, "failed to resolve a user's time zone");
             })
             .ok()
             .flatten()
+            .map(|zone| zone.time_zone.name().to_owned())
     }
 }
