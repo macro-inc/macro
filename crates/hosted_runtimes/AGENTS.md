@@ -104,9 +104,13 @@ read it before changing behaviour.
   `hosted_runtime.runtime_channel` (NULL: the default channel) and
   `runtime_version` (NULL: the image's runtime). A channel's major is
   fixed; its candidate becomes its target only through `promote_candidate`;
+  storage never checks a version against the release catalog, so callers
+  of `set_candidate` and `promote_candidate` do;
+  `mark_pause_notified` names the pause it paged about (`paused_at`);
   `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
   by the `release-channel` binary (`src/bin/release_channel.rs`, feature
-  `release-channel-cli`); no operator acts on channels yet. See the
+  `release-channel-cli`; writes need `--yes`); no operator acts on
+  channels yet. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope
