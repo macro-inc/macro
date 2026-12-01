@@ -8,6 +8,10 @@ import type {
   AgentVoice,
   CreateTeamAgent,
   TeamAgent,
+  TeamAgentCosts,
+  TeamAgentMail,
+  TeamAgentMailbox,
+  TeamAgentMailPage,
   TeamAgents,
 } from './generated/schemas';
 import {
@@ -19,50 +23,15 @@ export type {
   AgentVoice,
   CreateTeamAgent,
   TeamAgent,
+  TeamAgentCostDay,
+  TeamAgentCosts,
+  TeamAgentMail,
+  TeamAgentMailbox,
+  TeamAgentMailPage,
+  TeamAgentMailSummary,
   TeamAgentStatus,
   TeamAgents,
 } from './generated/schemas';
-
-// Mirrors of crates/team_agents domain/oversight.rs until the client is
-// regenerated from the auth service's OpenAPI document.
-export type TeamAgentMailbox = {
-  address?: string | null;
-  notice?: string | null;
-};
-export type TeamAgentMailDirection = 'inbound' | 'outbound';
-export type TeamAgentMailSummary = {
-  id: string;
-  threadId?: string | null;
-  direction: TeamAgentMailDirection;
-  from: string;
-  to: string[];
-  cc: string[];
-  subject: string;
-  preview?: string | null;
-  createdAt?: string | null;
-};
-export type TeamAgentMail = Omit<TeamAgentMailSummary, 'preview'> & {
-  textBody?: string | null;
-};
-export type TeamAgentMailPage = {
-  messages: TeamAgentMailSummary[];
-  nextCursor?: string | null;
-};
-export type TeamAgentCostDay = {
-  date: string;
-  modelCostCents: number;
-  computerCostCents?: number | null;
-  computerMinutes?: number | null;
-};
-export type TeamAgentCosts = {
-  month: string;
-  currency: 'usd';
-  totalCostCents: number;
-  modelCostCents: number;
-  computerCostCents?: number | null;
-  computerMinutes?: number | null;
-  days: TeamAgentCostDay[];
-};
 
 export type CreateTeamAgentErrorCode =
   | 'INVALID_AGENT'
