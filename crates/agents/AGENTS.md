@@ -24,6 +24,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_code_mode/outbound`](agent_code_mode/outbound/AGENTS.md) (package `agent_code_mode_outbound`) | Part of `agent_code_mode`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_credentials`](agent_credentials/AGENTS.md) | Validated bootstrap credentials shared by agent git, team-agent provisioning and the standalone brain gateway, and the agent teammates rollout for agent accounts. |
 | [`agent_egress`](agent_egress/AGENTS.md) | Part of agent sessions: the security boundary for sandboxed coding agents. |
+| [`agent_egress/core`](agent_egress/core/AGENTS.md) (package `agent_egress_core`) | Part of `agent_egress`: the domain: models, ports and services. No I/O. |
+| [`agent_egress/inbound`](agent_egress/inbound/AGENTS.md) (package `agent_egress_inbound`) | Part of `agent_egress`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_egress/outbound`](agent_egress/outbound/AGENTS.md) (package `agent_egress_outbound`) | Part of `agent_egress`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_fold`](agent_fold/AGENTS.md) | Core to the agent sessions feature: collapses an agent session's raw ACP/ARP protocol log into the renderable message vocabulary every caller (harness, web, exports) … |
 | [`agent_fold/core`](agent_fold/core/AGENTS.md) (package `agent_fold_core`) | Part of `agent_fold`: the domain: models, ports and services. No I/O. |
 | [`agent_fold/inbound`](agent_fold/inbound/AGENTS.md) (package `agent_fold_inbound`) | Part of `agent_fold`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

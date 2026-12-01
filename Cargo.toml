@@ -514,6 +514,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/agents/agent_egress/core",
+  "crates/agents/agent_egress/inbound",
+  "crates/agents/agent_egress/outbound",
 ]
 
 [workspace.dependencies]
@@ -908,6 +911,9 @@ agent_code_mode_outbound = { path = "crates/agents/agent_code_mode/outbound", de
 agent_correlation = { path = "crates/platform/agent_correlation" }
 agent_credentials = { path = "crates/agents/agent_credentials" }
 agent_egress = { path = "crates/agents/agent_egress" }
+agent_egress_core = { path = "crates/agents/agent_egress/core", default-features = false }
+agent_egress_inbound = { path = "crates/agents/agent_egress/inbound", default-features = false }
+agent_egress_outbound = { path = "crates/agents/agent_egress/outbound", default-features = false }
 agent_fold = { path = "crates/agents/agent_fold", default-features = false }
 agent_fold_core = { path = "crates/agents/agent_fold/core", default-features = false }
 agent_fold_inbound = { path = "crates/agents/agent_fold/inbound", default-features = false }

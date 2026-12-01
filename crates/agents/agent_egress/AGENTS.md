@@ -11,9 +11,9 @@ MCP app, a custom server, or a GitHub installation token) on each request.
 
 - `src/lib.rs` doc comment: the full request flow (session token → grant →
   credential port → forward).
-- `src/domain/service/actor.rs`: per-call requester/owner selection and cross-account approval policy.
-- `src/outbound/actor_mcp.rs`: independent authenticated MCP sessions for tool listing/calls; credentials never share upstream session state.
-- `src/outbound/budgeted_mcp.rs`: wraps the actor transport. One in-memory
+- `core/src/service/actor.rs`: per-call requester/owner selection and cross-account approval policy.
+- `outbound/src/actor_mcp.rs`: independent authenticated MCP sessions for tool listing/calls; credentials never share upstream session state.
+- `outbound/src/budgeted_mcp.rs`: wraps the actor transport. One in-memory
   lane per account and upstream (URL plus scope headers), shared by that
   account's sessions on this instance only, so each replica grants its own
   budget: 4 in flight, starts 100 ms apart, a lane-wide `Retry-After`
@@ -22,11 +22,11 @@ MCP app, a custom server, or a GitHub installation token) on each request.
   permit and listings never queue. The sandbox proxy shares the lanes: a
   routine's burst can make the owner's interactive agent wait up to 25 s on
   the same app, by design, since they spend one quota.
-- `src/domain/service.rs`: `EgressServiceImpl` — steps 2 and 3 (token → grant,
+- `core/src/service.rs`: `EgressServiceImpl` — steps 2 and 3 (token → grant,
   grant → credential).
-- `src/domain/ports.rs`: `SessionAuthority`, `McpCredentials`, `GithubTokens`,
+- `core/src/ports.rs`: `SessionAuthority`, `McpCredentials`, `GithubTokens`,
   `Forwarder`.
-- `src/outbound/mcp_credentials.rs` / `macro_mcp.rs` / `github_tokens.rs`:
+- `outbound/src/mcp_credentials.rs` / `macro_mcp.rs` / `github_tokens.rs`:
   the credential resolvers. Connected apps and custom servers resolve only
   through `connectors::McpConnectionsService` (`connections_to(owner,
   sought).scoped(selection).permit(key)` then `upstream`); never read a connection
@@ -46,8 +46,8 @@ MCP app, a custom server, or a GitHub installation token) on each request.
   answers the connect prompt. A `how_to_connect` call that reaches a
   connected app or server is answered locally too (the upstream has no
   such tool), saying its tools arrive with the next session.
-- `src/inbound/axum_router.rs`: the HTTP entry point the sandbox calls.
-- `SessionMcpExchange` (`src/domain/service/actor.rs`): in-process
+- `inbound/src/axum_router.rs`: the HTTP entry point the sandbox calls.
+- `SessionMcpExchange` (`core/src/service/actor.rs`): in-process
   `tools/list`/`tools/call` on a connected app or custom server for a caller
   that authorized against the session itself (code executions'
   `macro.connectedApps`). It reads the grant by session id
@@ -64,7 +64,7 @@ MCP app, a custom server, or a GitHub installation token) on each request.
 
 - Owns: resolving a session token to a scoped upstream credential and
   deciding whether a request is allowed; never names a destination itself.
-- Not here: byte-shovelling the forwarded request — `src/outbound/forwarder.rs`
+- Not here: byte-shovelling the forwarded request — `outbound/src/forwarder.rs`
   is a thin port deliberately kept separate so the decision logic is testable
   without a socket.
 
@@ -75,9 +75,9 @@ MCP app, a custom server, or a GitHub installation token) on each request.
 
 ## Recipes
 
-- Add a new upstream credential type: `src/domain/ports.rs` (new port) →
-  `src/outbound/` (adapter) → `src/domain/service.rs` (dispatch) →
-  `src/domain/approval.rs` if it needs owner approval.
+- Add a new upstream credential type: `core/src/ports.rs` (new port) →
+  `outbound/src/` (adapter) → `core/src/service.rs` (dispatch) →
+  `core/src/approval.rs` if it needs owner approval.
 
 Require `acting_as: requester | owner` on account-using session MCP calls;
 resolve it before credentials, strip it before upstream dispatch, and ask for
