@@ -5,7 +5,13 @@
  * `SessionManager` per file, and a second open of a file it has open gets
  * the same one, never a second writer on a stale leaf.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 import {
   CURRENT_SESSION_VERSION,
@@ -15,6 +21,35 @@ import {
 import type { SessionKind, Sessions } from '../agent/pi/index.ts';
 
 const extension = '.jsonl';
+const lockExtension = '.lock';
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Takes a session's lock file for this process: the one writer across
+ * processes (a script or `bin/agent` may only read a session). A lock left by
+ * a process that is gone is taken over; one a live process holds refuses.
+ */
+const lock = (path: string): void => {
+  try {
+    writeFileSync(path, String(process.pid), { flag: 'wx' });
+    return;
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST'))
+      throw error;
+  }
+  const holder = Number(readFileSync(path, 'utf8'));
+  if (holder !== process.pid && alive(holder))
+    throw new Error(`the session ${path} is open in process ${holder}`);
+  writeFileSync(path, String(process.pid));
+};
 
 export const sessionFiles = ({
   directory,
@@ -36,6 +71,8 @@ export const sessionFiles = ({
   const live = new Map<string, SessionManager>();
   const file = (kind: SessionKind, id: string) =>
     join(directory, kind, `${id}${extension}`);
+  const lockFile = (kind: SessionKind, id: string) =>
+    join(directory, kind, `${id}${lockExtension}`);
   return {
     file,
     open: (kind, id) => {
@@ -44,6 +81,8 @@ export const sessionFiles = ({
       if (open !== undefined) return open;
       // A new session's file starts with its header, so Pi opens it under
       // our id and path (one it made itself would be named after its time).
+      mkdirSync(dirname(path), { recursive: true });
+      lock(lockFile(kind, id));
       if (!existsSync(path)) {
         const header: SessionHeader = {
           type: 'session',
@@ -52,7 +91,6 @@ export const sessionFiles = ({
           timestamp: now(),
           cwd,
         };
-        mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, `${JSON.stringify(header)}\n`, { flag: 'wx' });
       }
       const manager = SessionManager.open(path, dirname(path), cwd);
@@ -60,7 +98,8 @@ export const sessionFiles = ({
       return manager;
     },
     release: (kind, id) => {
-      live.delete(file(kind, id));
+      if (live.delete(file(kind, id)))
+        rmSync(lockFile(kind, id), { force: true });
     },
   };
 };
