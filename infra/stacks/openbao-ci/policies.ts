@@ -172,7 +172,8 @@ export function previewPolicy(): PolicyDocument {
  * `openbao-deploy-main-<env>`: exactly the main-account resources the
  * openbao stack manages for this environment, and nothing in the OpenBao
  * account: the roles there trust GitHub, not this role, so a main-account
- * administrator who rewrites this role still can't enter that account. Everything it creates in EC2 carries the stack's
+ * administrator who rewrites this role still can't enter that account.
+ * Everything it creates in EC2 carries the stack's
  * `project` and `environment` tags, and only tagged resources can change.
  * It holds no IAM write but `PassRole` of the Firehose role to Logs: in
  * particular nothing on the document storage role, whose signing statement

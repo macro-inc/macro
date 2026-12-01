@@ -15,7 +15,9 @@ OpenBao.
   environment, with no IAM write but `PassRole` of the Firehose role to Logs.
   It can't assume anything in the OpenBao account.
 - `openbao-preview-main` trusts this workflow on any branch and reads
-  metadata only.
+  metadata only. Anyone who can push a branch can edit the workflow there and
+  get these read-only credentials (and `openbao-preview`'s); that is accepted
+  so branches can be previewed.
 - `openbao-passwords-jwt-sign`, an inline policy on each existing
   `cloud-storage-service-role-<env>` (managed here by role name; the role
   stays `cloud-storage-service`'s): `kms:Sign` (ES256), `kms:GetPublicKey`

@@ -11,7 +11,7 @@
 //! then for the `openbao-<env>` GitHub environment's reviewers, and runs only
 //! from `main`, with the same stack config the preview showed.
 
-use gh_workflow::expr::typed::{Expr, StepHandle, Str, always, github, input};
+use gh_workflow::expr::typed::{Expr, Str, always, github, input};
 use gh_workflow::{
     Concurrency, Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow,
     WorkflowDispatch, WorkflowInput,
@@ -29,11 +29,6 @@ const STACK_DIR: &str = "infra/stacks/openbao";
 const MAIN_ACCOUNT_ID: &str = "569036502058";
 const OPENBAO_ACCOUNT_ID: &str = "169344408001";
 const REGION: &str = "us-east-1";
-
-/// The OpenBao-account session, written as the `openbao` profile.
-const OPENBAO_CREDENTIALS: StepHandle<()> = StepHandle::new("openbao-credentials", ());
-/// The main-account session, written as the `main` profile.
-const MAIN_CREDENTIALS: StepHandle<()> = StepHandle::new("main-credentials", ());
 
 /// The `env` input: which stack, `dev` or `prod`.
 fn environment() -> Expr<Str> {
@@ -167,20 +162,20 @@ fn pulumi_setup(job: Job, openbao_role: String, main_role: String) -> Job {
     .add_step(PulumiActions::new("Install Pulumi"))
     .add_step(credentials(
         "Assume the OpenBao-account role",
-        &OPENBAO_CREDENTIALS,
+        "openbao",
         openbao_role,
     ))
     .add_step(credentials(
         "Assume the main-account role",
-        &MAIN_CREDENTIALS,
+        "main",
         main_role,
     ))
-    .add_step(write_profiles())
 }
 
-/// A session handed back as step outputs only, never as `AWS_*` variables:
-/// with no environment credentials, each provider uses exactly its profile.
-fn credentials(name: &str, handle: &StepHandle<()>, role: String) -> Step<Use> {
+/// A session written only to the AWS profile `profile`, never to `AWS_*`
+/// variables: with no environment credentials, each provider uses exactly
+/// its profile. One hour, more than the `up` job's timeout.
+fn credentials(name: &str, profile: &str, role: String) -> Step<Use> {
     AwsActionsConfigureAwsCredentials::new(name, REGION)
         .role_to_assume(role)
         .role_session_name(format!(
@@ -189,69 +184,15 @@ fn credentials(name: &str, handle: &StepHandle<()>, role: String) -> Step<Use> {
             github().run_id()
         ))
         .role_duration_seconds(3600)
-        .output_credentials(true)
+        .aws_profile(profile)
         .output_env_credentials(false)
         .step()
-        .id(handle.id())
-}
-
-fn write_profiles() -> Step<Run> {
-    Step::new("Write the AWS profiles")
-        .run(indoc::indoc! {r#"
-            set -euo pipefail
-            umask 077
-            mkdir -p ~/.aws
-            cat > ~/.aws/credentials <<EOF
-            [openbao]
-            aws_access_key_id = $OPENBAO_ACCESS_KEY_ID
-            aws_secret_access_key = $OPENBAO_SECRET_ACCESS_KEY
-            aws_session_token = $OPENBAO_SESSION_TOKEN
-
-            [main]
-            aws_access_key_id = $MAIN_ACCESS_KEY_ID
-            aws_secret_access_key = $MAIN_SECRET_ACCESS_KEY
-            aws_session_token = $MAIN_SESSION_TOKEN
-            EOF
-        "#})
-        .shell("bash")
-        .add_env((
-            "OPENBAO_ACCESS_KEY_ID",
-            AwsActionsConfigureAwsCredentials::aws_access_key_id_output(OPENBAO_CREDENTIALS.id())
-                .read(),
-        ))
-        .add_env((
-            "OPENBAO_SECRET_ACCESS_KEY",
-            AwsActionsConfigureAwsCredentials::aws_secret_access_key_output(
-                OPENBAO_CREDENTIALS.id(),
-            )
-            .read(),
-        ))
-        .add_env((
-            "OPENBAO_SESSION_TOKEN",
-            AwsActionsConfigureAwsCredentials::aws_session_token_output(OPENBAO_CREDENTIALS.id())
-                .read(),
-        ))
-        .add_env((
-            "MAIN_ACCESS_KEY_ID",
-            AwsActionsConfigureAwsCredentials::aws_access_key_id_output(MAIN_CREDENTIALS.id())
-                .read(),
-        ))
-        .add_env((
-            "MAIN_SECRET_ACCESS_KEY",
-            AwsActionsConfigureAwsCredentials::aws_secret_access_key_output(MAIN_CREDENTIALS.id())
-                .read(),
-        ))
-        .add_env((
-            "MAIN_SESSION_TOKEN",
-            AwsActionsConfigureAwsCredentials::aws_session_token_output(MAIN_CREDENTIALS.id())
-                .read(),
-        ))
 }
 
 /// Runs even after a failure, so no session outlives the job on the runner.
 fn forget_credentials() -> Step<Run> {
     Step::new("Remove the AWS profiles")
-        .run("rm -f ~/.aws/credentials")
+        .run("rm -f ~/.aws/credentials ~/.aws/config")
         .shell("bash")
         .if_condition(always())
 }

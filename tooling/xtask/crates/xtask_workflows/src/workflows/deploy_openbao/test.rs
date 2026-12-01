@@ -79,14 +79,16 @@ fn sessions_reach_pulumi_only_as_profiles_and_are_removed() {
     let root = workflow();
     for job in ["preview", "up"] {
         let job = &root["jobs"][job];
-        for name in [
-            "Assume the OpenBao-account role",
-            "Assume the main-account role",
+        for (name, profile) in [
+            ("Assume the OpenBao-account role", "openbao"),
+            ("Assume the main-account role", "main"),
         ] {
             let with = &step(job, name)["with"];
-            assert_eq!(with["output-credentials"].as_str(), Some("true"));
+            assert_eq!(with["aws-profile"].as_str(), Some(profile));
             assert_eq!(with["output-env-credentials"].as_str(), Some("false"));
         }
+        let text = serde_yaml::to_string(job).expect("yaml");
+        assert!(!text.contains("AWS_ACCESS_KEY_ID") && !text.contains("AWS_SECRET_ACCESS_KEY"));
         let pulumi = job["steps"]
             .as_sequence()
             .expect("steps")
@@ -98,6 +100,13 @@ fn sessions_reach_pulumi_only_as_profiles_and_are_removed() {
             step(job, "Remove the AWS profiles")["if"].as_str(),
             Some("always()")
         );
+        let names: Vec<&str> = job["steps"]
+            .as_sequence()
+            .expect("steps")
+            .iter()
+            .filter_map(|step| step["name"].as_str())
+            .collect();
+        assert_eq!(names.last(), Some(&"Remove the AWS profiles"));
     }
 }
 
