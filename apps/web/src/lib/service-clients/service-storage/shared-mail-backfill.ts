@@ -4,13 +4,12 @@ import {
   type GraphqlEntityFilterAst,
   SoupSharedMailBackfillDocument,
 } from './graphql/generated/graphql';
+import { type GraphqlSoupInput, getGraphqlSoupCacheHost } from './graphql-soup';
 import {
   type FetchGraphqlSoupOptions,
   type GraphqlSoupHydrationPage,
-  type GraphqlSoupInput,
-  getGraphqlSoupCacheHost,
   hydrateGraphqlSoup,
-} from './graphql-soup';
+} from './graphql-soup-fetch';
 
 const identityQuery = 'query SharedMailIdentity { user { id } }';
 type IdentityData = { user: { id: string } };

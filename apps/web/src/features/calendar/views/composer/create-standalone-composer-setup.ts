@@ -1,4 +1,4 @@
-import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
+import { useDefaultTimeZoneState } from '@app/features/calendar-time-zone/calendar-time-zone';
 import {
   deviceTimeZone,
   isSameTimeZone,
@@ -6,6 +6,7 @@ import {
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CalendarUpdateScope } from '@service-email/client';
+import { batch } from 'solid-js';
 import type { StandaloneComposerProps } from '../../CalendarComposerEditor';
 import { useDayDraftRange } from '../../context/day-draft-range-context';
 import {
@@ -16,6 +17,7 @@ import { useEventEditor } from '../../hooks/use-event-editor';
 import { useSyncedCalendarEvent } from '../../hooks/use-synced-calendar-event';
 import { inTimeZoneKeepingMoments } from '../../primitives/composer-time-zone';
 import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
+import { createComposerLateTimeZone } from '../../primitives/create-composer-late-time-zone';
 import { createComposerSuggestions } from '../../primitives/create-composer-suggestions';
 import { defaultComposerValues } from '../../primitives/default-composer-values';
 import { useCalendarPreferences } from '../../utils/preferences';
@@ -41,22 +43,21 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     onSaved: saved,
   });
   const isEdit = () => props.event !== undefined;
-  const defaultTimeZone = useDefaultTimeZone();
+  const defaultTimeZone = useDefaultTimeZoneState();
   // A new event starts in the person's own zone. Its draft times arrive in the
   // device's zone (the grid's, or a suggestion's), so they are rewritten as
   // the same moments there. In the device's zone nothing changes, and a slot
   // that zone cannot hold (a repeated daylight-saving hour) stays in the
   // device's.
-  const personalZone =
-    isEdit() || isSameTimeZone(defaultTimeZone(), deviceTimeZone() ?? '')
-      ? undefined
-      : defaultTimeZone();
+  const personalZoneOf = (zone: string) =>
+    isEdit() || isSameTimeZone(zone, deviceTimeZone() ?? '') ? undefined : zone;
+  const personalZone = personalZoneOf(defaultTimeZone.timeZone());
   const newEventValues =
     props.initialValues ?? defaultComposerValues(new Date(), true);
   const newEventInZone = personalZone
     ? inTimeZoneKeepingMoments(newEventValues, personalZone)
     : undefined;
-  const newEventTimeZone = newEventInZone ? personalZone : undefined;
+  let newEventTimeZone = newEventInZone ? personalZone : undefined;
   const initial = editor.initialValues() ?? newEventInZone ?? newEventValues;
   const { controller, model } = createCalendarComposerSetup(
     {
@@ -131,6 +132,26 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     },
   });
   fireAndForget(suggestions.completion, 'calendar-composer-suggestions');
+  if (!isEdit()) {
+    const lateTimeZone = createComposerLateTimeZone({
+      known: defaultTimeZone.known,
+      busy: () => model.when.state.active !== undefined || editor.pending(),
+      isDirty: model.isDirty,
+      apply: () => {
+        const zone = personalZoneOf(defaultTimeZone.timeZone());
+        const inZone = zone
+          ? inTimeZoneKeepingMoments(controller.state(), zone)
+          : undefined;
+        if (!zone || !inZone) return;
+        batch(() => {
+          if (!model.replaceTimeZone(zone)) return;
+          controller.replaceFromExternal(inZone);
+          newEventTimeZone = zone;
+        });
+      },
+    });
+    fireAndForget(lateTimeZone.completion, 'calendar-composer-time-zone');
+  }
   usePending('calendar.composer.suggestions', suggestions.pending);
   return {
     model,

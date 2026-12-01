@@ -66,6 +66,8 @@ export const routineTriggerSchema = z.discriminatedUnion('kind', [
           'task.status_changed',
           'task.priority_changed',
           'task.property_changed',
+          'task.due',
+          'task.starting',
           'email.message_received',
           'email.labeled',
           'channel.created',
@@ -202,6 +204,19 @@ export const routineEvents: {
     group: 'Tasks',
     description: 'A task’s due date is set, moved, or cleared.',
     preset: taskProperty(SYSTEM_PROPERTY_IDS.DUE_DATE),
+  },
+  {
+    value: 'task.due',
+    label: 'Task is due',
+    group: 'Tasks',
+    description: 'At its due time, or 9:00 on its due day when it has no time.',
+  },
+  {
+    value: 'task.starting',
+    label: 'Task starts',
+    group: 'Tasks',
+    description:
+      'At its start time, or 9:00 on its start day when it has no time.',
   },
   {
     value: 'task.property_changed',

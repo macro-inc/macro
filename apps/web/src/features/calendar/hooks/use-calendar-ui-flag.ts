@@ -56,3 +56,8 @@ export function useCalendarTimeZoneSettingFlag(): Accessor<boolean> {
   const flag = useFeatureFlag(enableCalendarTimeZoneSetting);
   return () => flag().enabled;
 }
+
+/** The time zone setting's flag, `loading` until it is known to be on or off. */
+export function useCalendarTimeZoneSettingFlagState() {
+  return useFeatureFlag(enableCalendarTimeZoneSetting);
+}

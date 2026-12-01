@@ -8,28 +8,28 @@ vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   isCalendarSearchUiEnabled: () => flags.calendarSearch,
 }));
 
-import { compileToAst, NIL_UUID } from '../filters/filter-store';
+import { compileGraphqlFilterTrees, NIL_UUID } from '../filters/filter-store';
 import { createQueryStore } from '../filters/filter-store/query-store';
 import { searchFiltersSchema } from './search-filters';
 import { compileSearchQuery } from './search-query';
 
-const EXCLUDED_NIL = new RegExp(
-  `\\{"!":\\{"l":\\{"\\w+":"${NIL_UUID}"\\}\\}\\}`,
-  'g'
-);
-
-/** A target the NIL id shuts; an excluded NIL id (`!id=NIL`) leaves it open. */
-const pinned = (target: unknown) =>
-  JSON.stringify(target ?? {})
-    .replace(EXCLUDED_NIL, '')
-    .includes(NIL_UUID);
+/** Whether a target's tree holds the NIL id outside a `not`, which shuts it;
+ * an excluded NIL id leaves the target open. */
+const pinned = (tree: unknown, negated = false): boolean => {
+  if (!tree || typeof tree !== 'object') return false;
+  const node = tree as { op?: string; operand?: unknown; expr?: unknown };
+  if (node.op === 'not') return pinned(node.operand, !negated);
+  if (node.op === 'leaf')
+    return !negated && JSON.stringify(node.expr).includes(NIL_UUID);
+  return Object.values(node).some((child) => pinned(child, negated));
+};
 
 /** The feed request the Search filter row sends for a type: it writes the
  * compiled filters through the view's query store. */
 const filterRowFeed = (type: string, tags: unknown[] = []) => {
   const store = createQueryStore();
   store.replace(compileSearchQuery(searchFiltersSchema.parse({ type, tags })));
-  return compileToAst(store.state);
+  return compileGraphqlFilterTrees(store.state);
 };
 
 describe('compileSearchQuery', () => {

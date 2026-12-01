@@ -1,0 +1,29 @@
+{
+  "_reference": "https://developers.asana.com/reference/getstoriesfortask with resource_subtype=comment_added and opt_fields=resource_subtype,text,created_at,created_by.name (StoryCompact: https://developers.asana.com/reference/stories). The second story is off-contract for the filter, kept to prove that only comment_added stories become comments; the third has no text.",
+  "data": [
+    {
+      "gid": "1701",
+      "resource_type": "story",
+      "resource_subtype": "comment_added",
+      "text": "Looks good to me.",
+      "created_at": "2026-11-20T10:00:00.000Z",
+      "created_by": {"gid": "1002", "resource_type": "user", "name": "Ben Builder"}
+    },
+    {
+      "gid": "1702",
+      "resource_type": "story",
+      "resource_subtype": "assigned",
+      "text": "assigned to Ada Admin",
+      "created_at": "2026-11-19T10:00:00.000Z",
+      "created_by": {"gid": "1002", "resource_type": "user", "name": "Ben Builder"}
+    },
+    {
+      "gid": "1703",
+      "resource_type": "story",
+      "resource_subtype": "comment_added",
+      "created_at": "2026-11-21T10:00:00.000Z",
+      "created_by": {"gid": "1001", "resource_type": "user", "name": "Ada Admin"}
+    }
+  ],
+  "next_page": null
+}

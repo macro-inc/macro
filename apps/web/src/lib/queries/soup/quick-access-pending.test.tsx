@@ -17,7 +17,7 @@ vi.mock('@entity', () => ({
   isSkillEntity: (entity: { type: string }) => entity.type === 'skill',
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => mocks.query,
+  useSoupItemsQuery: () => mocks.query,
 }));
 
 import { useQuickAccessSkillsQuery } from './quick-access-skills';

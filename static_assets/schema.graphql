@@ -4935,7 +4935,8 @@ input GraphqlCrmCompanyLiteral @oneOf {
 	"""
 	hidden: Boolean
 	"""
-	Text the company's name or a domain contains, case-insensitively.
+	Text the company's name or a domain contains, case-insensitively. A
+	website address matches by its host.
 	"""
 	search: String
 }
@@ -8992,6 +8993,14 @@ enum GraphqlScheduledActionEventName {
 	A task property changed.
 	"""
 	TASK_PROPERTY_CHANGED
+	"""
+	A task's due date arrived.
+	"""
+	TASK_DUE
+	"""
+	A task's start date arrived.
+	"""
+	TASK_STARTING
 	"""
 	A new email was received.
 	"""

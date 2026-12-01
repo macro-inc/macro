@@ -24,15 +24,19 @@ export function searchPeopleTerms(value: string): string[] {
   if (draft.type === 'calls') return draft.calls.from;
   if (draft.type === 'task')
     return [...draft.task.assignees, ...draft.task.createdBy];
+  if (draft.type === 'document-or-file') return draft.task.createdBy;
   return [];
 }
+
+const FIRST_PERSON = new Set(['me', 'my', 'mine', 'myself', 'i']);
 
 /** Resolve against the directory; ambiguous or missing identities cannot broaden a search. */
 export function resolveSearchFilters(
   value: string,
   people: RecipientChoices,
   channels: Recipient[],
-  inboxes: { id: string; email_address: string }[] = []
+  inboxes: { id: string; email_address: string }[] = [],
+  viewerId?: string
 ) {
   const draft = parseSearchFilters(value);
   const unresolved: string[] = [];
@@ -44,17 +48,31 @@ export function resolveSearchFilters(
       ...result.unresolved,
     ];
   };
+  // A first-person word is the viewer, as `assignee:me` is in Search. The
+  // extraction returns the word as the draft wrote it (my documents, tasks I
+  // created), since one provider only returns words the draft contains.
+  const isMe = (term: string) =>
+    Boolean(viewerId) && FIRST_PERSON.has(term.trim().toLowerCase());
+  const resolvePeople = (terms: string[]) => [
+    ...new Set([
+      ...(terms.some(isMe) && viewerId ? [viewerId] : []),
+      ...resolve(
+        terms.filter((term) => !isMe(term)),
+        people
+      ),
+    ]),
+  ];
   const state = { ...draft };
   if (draft.type === 'channels')
     state.channels = {
       in: resolve(draft.channels.in, channels),
-      from: resolve(draft.channels.from, people),
+      from: resolvePeople(draft.channels.from),
     };
   if (draft.type === 'calls')
     state.calls = {
       ...draft.calls,
       in: resolve(draft.calls.in, channels),
-      from: resolve(draft.calls.from, people),
+      from: resolvePeople(draft.calls.from),
     };
   if (draft.type === 'email' && draft.email.inboxIds)
     state.email = {
@@ -69,11 +87,16 @@ export function resolveSearchFilters(
         }))
       ),
     };
+  if (draft.type === 'document-or-file')
+    state.task = {
+      ...draft.task,
+      createdBy: resolvePeople(draft.task.createdBy),
+    };
   if (draft.type === 'task')
     state.task = {
       ...draft.task,
-      assignees: resolve(draft.task.assignees, people),
-      createdBy: resolve(draft.task.createdBy, people),
+      assignees: resolvePeople(draft.task.assignees),
+      createdBy: resolvePeople(draft.task.createdBy),
     };
   return { state, draft, unresolved: [...new Set(unresolved)] };
 }
@@ -172,7 +195,8 @@ export function searchDraftText(
     fields.searchFilters,
     lookups.people,
     lookups.channels,
-    lookups.inboxes
+    lookups.inboxes,
+    lookups.names.userId
   );
   const operators = searchFiltersOperatorText(filters.state, lookups.names);
   // A name no channel or inbox was matched to is written as typed, standing
