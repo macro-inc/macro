@@ -163,8 +163,8 @@ export class DatabaseSync {
   }
 
   /**
-   * How its last run went: `pending`, `synced`, `partial` with the number of
-   * rows the table refused, or `failed` with a reason.
+   * How its last run went: `pending`, `synced`, `partial` or `failed`.
+   * `partial` counts the rows the table refused; `failed` gives a reason.
    */
   get status(): DatabaseSyncStatus {
     return this.record.status;
