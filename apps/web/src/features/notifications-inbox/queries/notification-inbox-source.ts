@@ -141,6 +141,8 @@ export function createNotificationInboxSource(
   });
 
   const [done, setDone] = createSignal<RowMarks>(new Map());
+  // Undo restores that did not reach the pages wait for a read of the inbox.
+  let afterRead: (() => void)[] = [];
   const [seen, setSeen] = createSignal<RowMarks>(new Map());
   // Notifications done one at a time. Once the server's row no longer shows
   // one, hiding it does nothing, so it needs no settling.
@@ -206,6 +208,9 @@ export function createNotificationInboxSource(
     onRefetched: () => {
       setDone((current) => settleRowMarks(current, ordered));
       setSeen((current) => settleRowMarks(current, ordered));
+      const waiting = afterRead;
+      afterRead = [];
+      for (const show of waiting) show();
     },
     surface: 'notifications-inbox',
   });
@@ -260,20 +265,20 @@ export function createNotificationInboxSource(
 
   /**
    * Patches for a filter that has since changed would add rows it hides.
-   * Resolves once they are in the inbox's pages.
+   * Resolves whether they are in the inbox's pages; dropped ones count as
+   * placed, since the filter's own pages decide.
    */
   const applyIfCurrent = async (
     scope: NotificationInboxScopeInput,
     patches: Parameters<typeof live.applyPatches>[0],
     generation: string
-  ) => {
-    if (scopeInput() === scope) await live.applyPatches(patches, generation);
-  };
+  ) => (scopeInput() === scope ? live.applyPatches(patches, generation) : true);
 
   /**
-   * Place an undo's restored rows, then lift the done's hide. Lifted before
-   * they are in the pages, the rows show from a read of the inbox from
-   * before the done and drop out again as its removal is read back.
+   * Place an undo's restored rows, then lift the done's hide; restored rows
+   * the pages did not take wait for the next read of the inbox. Lifted
+   * before they are in the pages, the rows show from a read of the inbox
+   * from before the done and drop out again as its removal is read back.
    */
   const placeThenShow = async (
     scope: NotificationInboxScopeInput,
@@ -281,8 +286,8 @@ export function createNotificationInboxSource(
     generation: string,
     show: () => void
   ) => {
-    await applyIfCurrent(scope, patches, generation);
-    show();
+    if (await applyIfCurrent(scope, patches, generation)) show();
+    else afterRead.push(show);
   };
 
   const markDone = async (targets: readonly NotificationInboxRow[]) => {
@@ -493,7 +498,9 @@ export function createNotificationInboxSource(
       if (!query.hasNextPage || query.isFetchingNextPage) return;
       await query.fetchNextPage();
     },
-    refresh: live.refetch,
+    refresh: async () => {
+      await live.refetch();
+    },
     markDone,
     markNotificationDone,
     clear,

@@ -59,7 +59,8 @@ const variablesKey = (variables: unknown) => JSON.stringify(variables ?? {});
  * re-emits the page to its query the way a cache reread does. `lagRereads`
  * holds those rereads back, as a busy cache does; `deliverReread` runs the
  * oldest, which reads the page as the cache holds it then. `holdWrites`
- * keeps cache writes waiting until `releaseWrites`.
+ * keeps cache writes waiting until `releaseWrites`; `forgetPages` empties the
+ * cache, as an evicted page does.
  */
 export function createFakeAttentionFeedClient(
   mutationData: Record<string, unknown> = {}
@@ -172,6 +173,7 @@ export function createFakeAttentionFeedClient(
   const lagRereads = () => {
     lagging ??= [];
   };
+  const forgetPages = () => cached.clear();
   const holdWrites = () => {
     writesHeld ??= new Promise<void>((resolve) => {
       releaseHeldWrites = resolve;
@@ -203,5 +205,6 @@ export function createFakeAttentionFeedClient(
     deliverReread,
     holdWrites,
     releaseWrites,
+    forgetPages,
   };
 }

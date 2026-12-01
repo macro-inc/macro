@@ -71,6 +71,8 @@ function notificationIds(entry: WorkFeedEntry): string[] {
 export function createWorkFeed(options: WorkFeedOptions) {
   const query = createWorkFeedQuery(options);
   const [done, setDone] = createSignal<WorkFeedDone>(new Map());
+  // Undo reversals that did not reach the pages wait for a read of the feed.
+  let afterRead: (() => void)[] = [];
   const loaded = () => query.data?.entries ?? [];
 
   const live = createLiveAttentionFeed({
@@ -108,8 +110,12 @@ export function createWorkFeed(options: WorkFeedOptions) {
         setDone((current) => unmarkWorkFeedDone(current, reopened));
       }
     },
-    onRefetched: () =>
-      setDone((current) => settleWorkFeedDone(current, loaded())),
+    onRefetched: () => {
+      setDone((current) => settleWorkFeedDone(current, loaded()));
+      const waiting = afterRead;
+      afterRead = [];
+      for (const settle of waiting) settle();
+    },
     surface: 'home',
   });
 
@@ -150,24 +156,39 @@ export function createWorkFeed(options: WorkFeedOptions) {
     let cycle = 0;
     let committed = false;
     let reversed = false;
-    let pendingShow: (() => void) | undefined;
+    let pendingShow:
+      | { show: () => void; restoreNotifications: () => void }
+      | undefined;
+    const showPending = () => {
+      const pending = pendingShow;
+      pendingShow = undefined;
+      pending?.show();
+    };
     const landReversal = async (
       patches: WorkFeedPatchFieldsFragment[],
       generation: string
     ) => {
       const reversing = cycle;
-      await live.applyPatches(patches, generation);
+      const placed = await live.applyPatches(patches, generation);
       if (reversing !== cycle) return;
-      reversed = true;
-      pendingShow?.();
-      pendingShow = undefined;
+      const settle = () => {
+        if (reversing !== cycle) return;
+        reversed = true;
+        showPending();
+      };
+      if (placed) settle();
+      else afterRead.push(settle);
     };
     return {
       hide: () => {
         cycle += 1;
+        // A show this hide replaces never ran. Its rows are hidden again now,
+        // but its notification override must not become this hide's
+        // previous value.
+        pendingShow?.restoreNotifications();
+        pendingShow = undefined;
         committed = false;
         reversed = false;
-        pendingShow = undefined;
         setDone((current) => markWorkFeedDone(current, leaving));
         // Rows that stay read as done, and readers of the shared
         // notification source drop these notifications too.
@@ -189,8 +210,9 @@ export function createWorkFeed(options: WorkFeedOptions) {
           // ahead of the reversal. Shown before the reversal is in the pages
           // too, a row comes from a read of the feed from before the done
           // and drops out again as the removal is read back.
-          if (committed && !reversed) pendingShow = show;
-          else show();
+          if (committed && !reversed) {
+            pendingShow = { show, restoreNotifications };
+          } else show();
         };
       },
       // The server publishes the done to every session's live stream,

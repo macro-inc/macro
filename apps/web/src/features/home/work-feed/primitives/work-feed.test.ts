@@ -1,5 +1,6 @@
 import type { EntityData } from '@entity';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { setDoneOverride } from '@notifications/notification-source';
 import { ATTENTION_FEED_RESUBSCRIBE_DELAY_MS } from '@queries/attention-feed/live-attention-feed';
 import { createFakeAttentionFeedClient } from '@queries/attention-feed/tests/fake-client';
 import { createRoot } from 'solid-js';
@@ -13,6 +14,19 @@ import {
   workFeedPage,
 } from '../tests/wire';
 import { createWorkFeed } from './work-feed';
+
+// The real overrides, with each restore recorded.
+vi.mock('@notifications/notification-source', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@notifications/notification-source')>();
+  return {
+    ...actual,
+    setDoneOverride: vi.fn((ids: readonly string[], done?: boolean) => {
+      const restore = actual.setDoneOverride(ids, done);
+      return Object.assign(vi.fn(restore), { release: restore.release });
+    }),
+  };
+});
 
 // Row mapping imports allBlocks, which loads every block module; one of them
 // opens a websocket that jsdom rejects after the test ends.
@@ -353,6 +367,55 @@ describe('createWorkFeed', () => {
       fake.deliverReread();
       await flush();
       expect(itemIds()).toEqual(A_B);
+    });
+
+    it('comes back once a read of the feed places its reversal', async () => {
+      vi.useFakeTimers();
+      const { fake, itemIds, show, undo } = await committedWithLaggingReads();
+      fake.releaseWrites();
+      fake.deliverReread();
+      await flush();
+      // The cache no longer holds the page, so the reversal is placed by
+      // reading the feed again.
+      fake.forgetPages();
+      const reads = fake.queries.length;
+
+      show();
+      await undo();
+      await flush();
+      expect(fake.queries.length).toBeGreaterThan(reads);
+      expect(itemIds()).toEqual(B);
+
+      fake.queries.at(-1)?.resolve(workFeedPage([docA, docB]));
+      await flush();
+      expect(itemIds()).toEqual(A_B);
+    });
+
+    it('restores the notifications of a show a redo replaces before hiding again', async () => {
+      vi.useFakeTimers();
+      const { fake, feed } = doneAndUndo();
+      await flush();
+      fake.queries[0].resolve(workFeedPage([docA, docB]));
+      await flush();
+      const prepared = feed.markDone.prepare([entityOf('doc-a')]);
+      if (!prepared) throw new Error('doc-a is a feed row');
+      const override = vi.mocked(setDoneOverride);
+      override.mockClear();
+      const show = prepared.hide();
+      await prepared.commit();
+      fake.holdWrites();
+      // Undo shows the rows only once the reversal lands; a redo comes first.
+      show();
+      prepared.hide();
+
+      expect(override).toHaveBeenCalledTimes(2);
+      const firstRestore = override.mock.results[0].value as ReturnType<
+        typeof vi.fn
+      >;
+      expect(firstRestore).toHaveBeenCalledOnce();
+      expect(firstRestore.mock.invocationCallOrder[0]).toBeLessThan(
+        override.mock.invocationCallOrder[1]
+      );
     });
 
     it('stays hidden when its reversal fails', async () => {

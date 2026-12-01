@@ -22,7 +22,8 @@ export const ATTENTION_FEED_MAX_RESUBSCRIBE_DELAY_MS = 60_000;
 type PendingAttentionFeedBatch<Patch> = {
   patches: Patch[];
   generation: string;
-  landed: (() => void)[];
+  /** Told whether the batch reached the pages. */
+  landed: ((placed: boolean) => void)[];
 };
 
 /** The paged feed query a live feed writes changes into. */
@@ -92,8 +93,8 @@ export function createLiveAttentionFeed<
   const { query, surface } = options;
 
   // A read requested while one runs is followed by one more, and settles
-  // with it.
-  let reading: Promise<void> | undefined;
+  // with it: true once the pages hold what the server has.
+  let reading: Promise<boolean> | undefined;
   let refetchAgain = false;
   const readAll = async () => {
     try {
@@ -102,13 +103,15 @@ export function createLiveAttentionFeed<
         await query.refetch({ requestPolicy: 'network-only' });
         options.onRefetched?.();
       } while (refetchAgain);
+      return true;
     } catch (error) {
       console.warn('Attention feed refresh failed', error);
+      return false;
     } finally {
       reading = undefined;
     }
   };
-  const refetch = (): Promise<void> => {
+  const refetch = (): Promise<boolean> => {
     if (reading) {
       refetchAgain = true;
       return reading;
@@ -121,13 +124,14 @@ export function createLiveAttentionFeed<
   // read that started before a batch cannot land over it.
   let pending: PendingAttentionFeedBatch<Patch>[] = [];
   const dropPending = () => {
-    for (const batch of pending) for (const landed of batch.landed) landed();
+    for (const batch of pending)
+      for (const landed of batch.landed) landed(false);
     pending = [];
   };
   createEffect(on(() => cacheSessionGeneration.state().epoch, dropPending));
   const placeByReading = async (batch: PendingAttentionFeedBatch<Patch>) => {
-    await refetch();
-    for (const landed of batch.landed) landed();
+    const read = await refetch();
+    for (const landed of batch.landed) landed(read);
   };
   let writing = false;
   const writePending = async () => {
@@ -156,7 +160,7 @@ export function createLiveAttentionFeed<
       console.warn('Attention feed update failed', error);
     } finally {
       writing = false;
-      if (placed) for (const landed of batch.landed) landed();
+      if (placed) for (const landed of batch.landed) landed(true);
       else fireAndForget(placeByReading(batch), surface);
       fireAndForget(writePending(), surface);
     }
@@ -171,19 +175,19 @@ export function createLiveAttentionFeed<
   );
 
   /**
-   * Queue one batch; resolves once it is in the feed's cached pages, or once
-   * a read of the feed ran in its place, which can fail: a caller learns the
-   * batch is no longer queued, not that the pages show it.
+   * Queue one batch. Resolves true once it is in the feed's cached pages, or
+   * a read of the feed replaced them; false when neither happened (a failed
+   * read, or a batch a session change dropped).
    */
   const applyPatches = (
     patches: readonly Patch[],
     generation: string
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     if (!cacheSessionGeneration.isCurrent(generation)) return refetch();
-    if (patches.length === 0) return Promise.resolve();
+    if (patches.length === 0) return Promise.resolve(true);
     options.onPatches?.(patches);
-    let landed!: () => void;
-    const placed = new Promise<void>((resolve) => {
+    let landed!: (placed: boolean) => void;
+    const placed = new Promise<boolean>((resolve) => {
       landed = resolve;
     });
     const previous = pending.at(-1);
