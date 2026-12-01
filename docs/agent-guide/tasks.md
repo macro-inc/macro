@@ -1348,15 +1348,20 @@ restores that view's preset.
 Later flag, focus or record changes leave the open draft and associations intact,
 even between launch and mount. The next opening uses the current context.
 
-Task creation requires a connection. Before any create request, the composer
-saves a separate copy of the title, description/editor state, properties, and
-sharing choice on this device. Pending submissions do not expire and survive an
-app restart. Reopen the same task composer context and choose **Recover: <title>**
-to continue an unconfirmed draft; **Clear Draft** (**Clear** on touch) discards that recovered copy.
-Explicit logout removes these account-scoped copies. Recovery does not submit
-anything automatically: check Tasks before retrying because a lost response may
-mean the task already exists. A submission still in flight cannot be recovered
-or submitted again. Recovered drafts create one task at a time.
+Every create (the composer, a project's or the Tasks view's New task, a subtask,
+the universal input) names the task with a UUIDv7 chosen on the device and sends
+it through GraphQL `createTask`. The task appears in mounted lists at once,
+under that id, before the server answers; a refused create removes it again and
+the composer offers **Recover draft**. Before the request, the composer saves a
+separate copy of the title, description/editor state, properties, sharing
+choice and that id on this device. Pending submissions do not expire and survive
+an app restart. Reopen the same task composer context and choose **Recover:
+<title>** to continue an unconfirmed draft; **Clear Draft** (**Clear** on
+touch) discards that recovered copy. Explicit logout removes these
+account-scoped copies. Sending a recovered draft again cannot make a second
+task: the server returns the task the first send made under the same id. A
+submission still in flight cannot be recovered or submitted again. Recovered
+drafts create one task at a time.
 
 **Create More** keeps newer input separate from its pending submission. A late
 success removes only the confirmed submission; failure leaves it recoverable
@@ -1364,7 +1369,7 @@ without replacing newer text. Continuing in a split has the same durable save.
 A confirmed create retires its saved copy before history/project follow-up work,
 so a failure in that follow-up does not present an already-created task for retry.
 
-Tasks are documents under the hood (creation hits `POST /dss/documents/create_task`), so they
+Tasks are documents under the hood (the app creates them with GraphQL `createTask`; `POST /dss/documents/create_task` remains for other callers), so they
 also show up in Files/`All` and in AI-chat document listings.
 
 To bring tasks over from Linear, Jira, Asana, and other apps, use the **Import

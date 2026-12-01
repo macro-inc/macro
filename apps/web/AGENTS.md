@@ -1642,10 +1642,17 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep email card resize motion on its content wrapper so message and inline
   reply transitions preserve the card's focus target and return to natural height.
 - Capture the composer's visible property definitions with its values at submission; pass them as initial pins so empty custom fields remain editable below the new task title.
+- Every task composer create, and the universal input's, goes through
+  `createTask` (`queries/task-create.ts`): the GraphQL `createTask` under a
+  client-chosen UUIDv7, with a complete optimistic Soup record and grouped-list
+  links, so the task shows at once. A create may be sent again (the mutation
+  queue after a reload, a recovered draft) only because that id makes it
+  idempotent: the server returns the task the first send made. Keep the id with
+  the draft; never give a draft that already has a UUIDv7 a new one.
 - Task composer submissions retain an account/context-scoped local copy until
   the create response confirms success; never clear newer composer input from a
-  late callback or automatically retry an uncertain create. Keep recovery copies
-  through restarts and remove them on explicit logout. See the Tasks walkthrough.
+  late callback. Keep recovery copies through restarts and remove them on
+  explicit logout. See the Tasks walkthrough.
 - Prefill task Source through the originating action's composer preset under
   `enable-task-source-property`; keep the shared composer flag-agnostic and retain
   exact message IDs through property edits. See the Tasks walkthrough.
