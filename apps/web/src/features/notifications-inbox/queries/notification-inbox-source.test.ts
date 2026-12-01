@@ -920,10 +920,12 @@ describe('createNotificationInboxSource', () => {
     const input = fake.mutations[0].variables.input as {
       scope: { rowTypes: string[]; unreadOnly: boolean };
     };
-    expect(input.scope.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length + 1);
+    // Passwords requests add a kind; CRM email sharing is cleared as email.
+    expect(input.scope.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length);
     expect(input.scope.rowTypes).toEqual(
       expect.arrayContaining(['ACCESS_REQUESTED', 'PASSWORD_ACCESS_REQUESTED'])
     );
+    expect(input.scope.rowTypes).not.toContain('CRM_EMAIL_SHARING_CHANGED');
     expect(input.scope.unreadOnly).toBe(true);
   });
 

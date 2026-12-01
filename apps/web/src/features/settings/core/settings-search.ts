@@ -18,6 +18,8 @@ type Setting = {
   macroComputers?: true;
   /** The notification event this setting toggles. */
   eventType?: string;
+  /** Listed only with `enable-whatsapp-linked` on. */
+  whatsappLinked?: true;
 };
 export type SettingsSearchResult = Setting & {
   id: string;
@@ -188,6 +190,13 @@ const SETTINGS: Setting[] = [
     title: 'Email digest',
     target: 'Email digest',
     keywords: 'summary notification daily mail',
+  },
+  {
+    tab: 'Notifications',
+    title: 'WhatsApp on mobile',
+    target: 'WhatsApp on mobile',
+    keywords: 'external whatsapp push phone mobile app alerts',
+    whatsappLinked: true,
   },
   {
     tab: 'Notifications',
@@ -441,6 +450,8 @@ export function searchSettings(
     desktopDownload?: boolean;
     /** Whether search lists the Agent pings notification setting. */
     agentNotifications?: boolean;
+    /** Whether search lists settings for linked WhatsApp. */
+    whatsappLinked?: boolean;
   } = {}
 ): SettingsSearchResult[] {
   const tokens = words(query);
@@ -467,7 +478,8 @@ export function searchSettings(
         (options.desktopDownload !== false ||
           setting.title !== 'Download the desktop app') &&
         (options.agentNotifications !== false ||
-          setting.eventType !== AGENT_PINGS_EVENT_TYPE)
+          setting.eventType !== AGENT_PINGS_EVENT_TYPE) &&
+        (options.whatsappLinked !== false || !setting.whatsappLinked)
     ).map((setting) => ({
       ...setting,
       target: settingsTarget(setting.target),

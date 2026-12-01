@@ -82,7 +82,7 @@ item, with pill tabs beside the Inbox title in the content header; with the Focu
 flags on, a `Focus` tab leads them. Selecting Inbox from another mailbox opens
 Signal; selecting it while in Focus or Noise keeps that tab.
 By default the desktop sidebar continues with `Favorites`, `Drafts`, `Sent`,
-`Scheduled`, and `Reminders` (when enabled), followed by **Library** (`All mail`,
+`Scheduled`, and `Reminders`, followed by **Library** (`All mail`,
 `Archived`, `Shared`, `Spam`, and `Trash`), **Labels** and **Saved views**
 (flagged, see [Saved email views](#saved-email-views)). Labels lists the labels
 people made in the inboxes the account picker shows, a row per inbox when it

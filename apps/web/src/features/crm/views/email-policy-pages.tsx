@@ -365,7 +365,7 @@ function History(props: PageProps) {
           >
             {(event) => (
               <SettingsRow
-                label={policyAction(event.entry.action)}
+                label={policyAction(event.entry)}
                 description={t('crm.policyAttribution', {
                   actor: policyActor(event.entry.actor_kind),
                   time: policyTime(event.created_at),

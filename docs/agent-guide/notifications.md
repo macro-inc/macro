@@ -633,5 +633,8 @@ Password access requests can be grouped under the current team. These are
 notification-only groups: a card or stack notification opens its requested
 item in Passwords, with no separate Team page or generic preview. The group
 is hidden while Passwords or the current team is unavailable, when Passwords
-is disabled, or when its request does not belong to the current team. Other
+is disabled, or when its request does not belong to the current team. A
+change to the viewer's CRM email sharing (a teammate merged companies their
+rules named) is also filed under the team: its notices stack on one row under
+Email that opens Settings → CRM, shown whatever Passwords' state. Other
 notification groups keep their existing navigation.

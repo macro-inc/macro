@@ -213,6 +213,10 @@ Give browser fixtures the app's viewport metadata and assert the CSS viewport wi
 Desktop sidebar and list-header titles, saved-view icon alignment, unclipped
 switcher triggers, and scrolling list controls have a backend-free regression:
 `bunx playwright test --config src/components/view-shell/browser-test/playwright.config.ts sidebar-title.browser.e2e.ts`.
+The same suite's `title-bar.browser.e2e.ts` checks that every control in the
+macOS title bar (`DesktopTitleBar`: back, forward, tabs, New Tab, the split
+buttons) is centered on the traffic lights, 22px down; move it with
+`trafficLightPosition` in the Tauri macOS configs.
 The same suite's `list-search.browser.e2e.ts` drives the list header's search
 field, and the sidebar's (`?surface=sidebar`), over the real hotkey engine and
 list controller: ArrowDown and Enter move to the first result, and Escape keeps
@@ -610,6 +614,16 @@ Keep the popover's `flip` limited to `left-start`: an end fallback re-places it
 above the event whenever a late section changes its height. Keep the guest
 editors' `overlap`: without it their height follows the room below the button,
 so they never overflow, never flip, and squeeze the chosen people to nothing.
+
+A booking link's details step has a backend-free browser regression over the
+scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
+booking whose answer is lost shows Finishing your booking and resends the same
+request by itself (Playwright's clock runs the backoff), says it is taking
+longer after four unanswered retries, stops after six until Try again, fits a
+phone, and a receipt still
+processing says the page updates by itself. `SCHEDULING_SCREENSHOT_DIR` saves
+its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
+`bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
 descriptions wrapping inside the card, collapsed and expanded, the guest row

@@ -14,6 +14,7 @@ use url::Url;
 
 use crate::api::{
     context::{ApiContext, AuthorizationService},
+    link::pending_links::{TooManyPendingLinksResponse, too_many_pending_links},
     oauth2::format_redirect_uri,
 };
 
@@ -38,7 +39,9 @@ pub enum InitOutlookLinkError {
     InvalidReturnUrl,
     /// Too many account-link attempts are already in progress.
     #[error("too many in progress links")]
-    TooManyInProgressLinks,
+    TooManyInProgressLinks {
+        retry_at: chrono::DateTime<chrono::Utc>,
+    },
     /// The Microsoft identity provider does not exist in FusionAuth.
     #[error("identity provider not found")]
     IdentityProviderNotFound,
@@ -52,7 +55,9 @@ impl IntoResponse for InitOutlookLinkError {
         let status_code = match &self {
             Self::PaymentRequired => StatusCode::PAYMENT_REQUIRED,
             Self::InvalidReturnUrl => StatusCode::BAD_REQUEST,
-            Self::TooManyInProgressLinks => StatusCode::TOO_MANY_REQUESTS,
+            Self::TooManyInProgressLinks { retry_at } => {
+                return too_many_pending_links(self.to_string(), *retry_at);
+            }
             Self::IdentityProviderNotFound => StatusCode::NOT_FOUND,
             Self::InternalError(error) => {
                 tracing::error!(error=?error, "failed to initiate Outlook link");
@@ -103,7 +108,7 @@ pub(crate) enum OutlookConsentScopes {
         (status = 401, body = ErrorResponse),
         (status = 402, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
-        (status = 429, body = ErrorResponse),
+        (status = 429, body = TooManyPendingLinksResponse),
         (status = 500, body = ErrorResponse),
     )
 )]
@@ -177,7 +182,9 @@ fn map_domain_error(error: MicrosoftAuthError) -> InitOutlookLinkError {
     match error {
         MicrosoftAuthError::PaymentRequired => InitOutlookLinkError::PaymentRequired,
         MicrosoftAuthError::NotConfigured => InitOutlookLinkError::IdentityProviderNotFound,
-        MicrosoftAuthError::TooManyAttempts => InitOutlookLinkError::TooManyInProgressLinks,
+        MicrosoftAuthError::TooManyAttempts { retry_at } => {
+            InitOutlookLinkError::TooManyInProgressLinks { retry_at }
+        }
         error => InitOutlookLinkError::InternalError(error.into()),
     }
 }
