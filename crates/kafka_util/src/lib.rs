@@ -96,7 +96,12 @@ fn remote_trace_context<M: Message>(message: &M) -> opentelemetry::Context {
         message
             .headers()
             .map_or_else(opentelemetry::Context::new, |headers| {
-                propagator.extract(&TraceHeaderExtractor(headers))
+                // Against an empty context: a malformed header must give
+                // nothing, not whatever span is current on this thread.
+                propagator.extract_with_context(
+                    &opentelemetry::Context::new(),
+                    &TraceHeaderExtractor(headers),
+                )
             })
     })
 }
