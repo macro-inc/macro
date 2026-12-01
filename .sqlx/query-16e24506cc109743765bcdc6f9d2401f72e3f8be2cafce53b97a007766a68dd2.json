@@ -37,7 +37,8 @@
             "kind": {
               "Enum": [
                 "manual",
-                "timer"
+                "timer",
+                "runtime"
               ]
             }
           }

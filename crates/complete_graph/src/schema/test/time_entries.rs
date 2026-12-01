@@ -53,6 +53,7 @@ fn entry(id: Uuid, minutes: u16) -> TimeEntry {
         started_at: None,
         ended_at: None,
         source: TimeEntrySource::Manual,
+        wake_id: None,
         created_at: noon(),
         updated_at: noon(),
     }

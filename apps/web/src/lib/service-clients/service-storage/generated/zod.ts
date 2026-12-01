@@ -90503,7 +90503,7 @@ export const updateTimeEntryResponse = zod
           ),
         note: zod.string().nullish().describe('What the time was spent on.'),
         source: zod
-          .enum(['manual', 'timer'])
+          .enum(['manual', 'timer', 'runtime'])
           .describe('How a time entry was made.'),
         startedAt: zod.iso
           .datetime({})
@@ -90514,6 +90514,12 @@ export const updateTimeEntryResponse = zod
           .describe('The task document the time was spent on.'),
         updatedAt: zod.iso.datetime({}).describe('When it last changed.'),
         userId: zod.string().describe('Who logged it.'),
+        wakeId: zod
+          .uuid()
+          .nullish()
+          .describe(
+            'The teammate wake a runtime entry measures; absent on other entries.'
+          ),
       })
       .describe('Time a person logged on a task.'),
     totalMinutes: zod
@@ -90804,7 +90810,7 @@ export const listTimeEntriesResponse = zod
               .nullish()
               .describe('What the time was spent on.'),
             source: zod
-              .enum(['manual', 'timer'])
+              .enum(['manual', 'timer', 'runtime'])
               .describe('How a time entry was made.'),
             startedAt: zod.iso
               .datetime({})
@@ -90815,6 +90821,12 @@ export const listTimeEntriesResponse = zod
               .describe('The task document the time was spent on.'),
             updatedAt: zod.iso.datetime({}).describe('When it last changed.'),
             userId: zod.string().describe('Who logged it.'),
+            wakeId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                'The teammate wake a runtime entry measures; absent on other entries.'
+              ),
           })
           .describe('Time a person logged on a task.')
       )
@@ -90908,7 +90920,7 @@ export const logTimeResponse = zod
           ),
         note: zod.string().nullish().describe('What the time was spent on.'),
         source: zod
-          .enum(['manual', 'timer'])
+          .enum(['manual', 'timer', 'runtime'])
           .describe('How a time entry was made.'),
         startedAt: zod.iso
           .datetime({})
@@ -90919,6 +90931,12 @@ export const logTimeResponse = zod
           .describe('The task document the time was spent on.'),
         updatedAt: zod.iso.datetime({}).describe('When it last changed.'),
         userId: zod.string().describe('Who logged it.'),
+        wakeId: zod
+          .uuid()
+          .nullish()
+          .describe(
+            'The teammate wake a runtime entry measures; absent on other entries.'
+          ),
       })
       .describe('Time a person logged on a task.'),
     totalMinutes: zod
@@ -91033,7 +91051,7 @@ export const startTimerResponse = zod
                   .nullish()
                   .describe('What the time was spent on.'),
                 source: zod
-                  .enum(['manual', 'timer'])
+                  .enum(['manual', 'timer', 'runtime'])
                   .describe('How a time entry was made.'),
                 startedAt: zod.iso
                   .datetime({})
@@ -91046,6 +91064,12 @@ export const startTimerResponse = zod
                   .datetime({})
                   .describe('When it last changed.'),
                 userId: zod.string().describe('Who logged it.'),
+                wakeId: zod
+                  .uuid()
+                  .nullish()
+                  .describe(
+                    'The teammate wake a runtime entry measures; absent on other entries.'
+                  ),
               })
               .describe('Time a person logged on a task.'),
             totalMinutes: zod
@@ -91136,7 +91160,7 @@ export const stopTimerResponse = zod
                   .nullish()
                   .describe('What the time was spent on.'),
                 source: zod
-                  .enum(['manual', 'timer'])
+                  .enum(['manual', 'timer', 'runtime'])
                   .describe('How a time entry was made.'),
                 startedAt: zod.iso
                   .datetime({})
@@ -91149,6 +91173,12 @@ export const stopTimerResponse = zod
                   .datetime({})
                   .describe('When it last changed.'),
                 userId: zod.string().describe('Who logged it.'),
+                wakeId: zod
+                  .uuid()
+                  .nullish()
+                  .describe(
+                    'The teammate wake a runtime entry measures; absent on other entries.'
+                  ),
               })
               .describe('Time a person logged on a task.'),
             totalMinutes: zod

@@ -127,6 +127,7 @@ fn entry_from(row: &NewEntryRow) -> TimeEntry {
         started_at: row.values.span.map(|span| span.started_at),
         ended_at: row.values.span.map(|span| span.ended_at),
         source: row.source,
+        wake_id: row.wake_id,
         created_at: noon(),
         updated_at: noon(),
     }

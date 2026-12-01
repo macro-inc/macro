@@ -872,7 +872,9 @@ export type GraphqlActivityTimeLogSource =
   /** Typed as a length. */
   | 'MANUAL'
   /** Saved by stopping a timer. */
-  | 'TIMER';
+  | 'TIMER'
+  /** Measured by the server while a teammate's runtime worked. */
+  | 'RUNTIME';
 
 /** The coding agent a Macro computer signs in to an account for. */
 export type GraphqlAgentProvider =
@@ -2555,7 +2557,9 @@ export type GraphqlTimeEntrySource =
   /** Typed by a person. */
   | 'MANUAL'
   /** Saved when a timer stopped. */
-  | 'TIMER';
+  | 'TIMER'
+  /** Measured by the server while a teammate's runtime worked; never changed. */
+  | 'RUNTIME';
 
 /** Input for continuing a single grouped Soup bin. */
 export type GroupedSoupContinuationInput = {

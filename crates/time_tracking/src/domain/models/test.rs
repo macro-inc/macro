@@ -298,6 +298,7 @@ fn an_edit_keeps_clears_or_sets_each_field() {
         started_at: Some(at(9, 0, 0)),
         ended_at: Some(at(9, 45, 0)),
         source: TimeEntrySource::Manual,
+        wake_id: None,
         created_at: at(10, 0, 0),
         updated_at: at(10, 0, 0),
     };
@@ -349,6 +350,7 @@ fn only_the_author_may_change_an_entry() {
         started_at: None,
         ended_at: None,
         source: TimeEntrySource::Manual,
+        wake_id: None,
         created_at: at(10, 0, 0),
         updated_at: at(10, 0, 0),
     };

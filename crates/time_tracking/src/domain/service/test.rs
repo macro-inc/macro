@@ -919,3 +919,147 @@ async fn nothing_is_sent_while_the_rollout_is_off() {
     assert!(refused.is_err());
     assert!(harness.updates.sent().is_empty());
 }
+
+// Runtime entries
+
+fn runtime(id: u128, user_id: &str, task_id: &str, minutes: i64) -> RuntimeEntry {
+    let started_at = noon() - TimeDelta::hours(2);
+    RuntimeEntry {
+        id: Uuid::from_u128(id),
+        wake_id: Uuid::from_u128(900 + id),
+        task_id: task_id.to_string(),
+        agent_user_id: user(user_id),
+        date: day(20),
+        span: EntrySpan {
+            started_at,
+            ended_at: started_at + TimeDelta::minutes(minutes) + TimeDelta::seconds(20),
+        },
+        note: Some("  triaged the inbox  ".to_string()),
+    }
+}
+
+#[tokio::test]
+async fn the_runtime_records_measured_time_even_with_the_rollout_off() {
+    let harness = harness_with(false);
+
+    let logged = harness
+        .service
+        .record_runtime_entry(runtime(1, AUTHOR, TASK, 42))
+        .await
+        .unwrap();
+
+    assert_eq!(logged.entry.source, TimeEntrySource::Runtime);
+    assert_eq!(logged.entry.minutes, 42);
+    assert_eq!(logged.entry.wake_id, Some(Uuid::from_u128(901)));
+    assert_eq!(logged.entry.note.as_deref(), Some("triaged the inbox"));
+    assert_eq!(logged.total_minutes, 42);
+    assert_eq!(event_kinds(&harness.events), vec![("logged", 42)]);
+}
+
+#[tokio::test]
+async fn a_replayed_runtime_entry_records_nothing_twice() {
+    let harness = harness();
+    harness
+        .service
+        .record_runtime_entry(runtime(1, AUTHOR, TASK, 42))
+        .await
+        .unwrap();
+
+    let replay = harness
+        .service
+        .record_runtime_entry(runtime(1, AUTHOR, TASK, 42))
+        .await
+        .unwrap();
+
+    assert_eq!(replay.total_minutes, 42);
+    assert_eq!(harness.repo.total(TASK), 42);
+    assert_eq!(event_kinds(&harness.events), vec![("logged", 42)]);
+}
+
+#[tokio::test]
+async fn runtime_time_needs_the_teammates_edit_access_to_the_task() {
+    let harness = harness();
+
+    for who in [VIEWER, OUTSIDER] {
+        let error = harness
+            .service
+            .record_runtime_entry(runtime(1, who, TASK, 10))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, TimeTrackingError::NotFound("task")),
+            "{who}"
+        );
+    }
+    harness.repo.trash(TASK);
+    let trashed = harness
+        .service
+        .record_runtime_entry(runtime(2, AUTHOR, TASK, 10))
+        .await
+        .unwrap_err();
+    assert!(matches!(trashed, TimeTrackingError::NotFound("task")));
+    assert_eq!(harness.repo.total(TASK), 0);
+}
+
+#[tokio::test]
+async fn nobody_changes_or_deletes_runtime_time_the_teammate_included() {
+    let harness = harness();
+    harness
+        .service
+        .record_runtime_entry(runtime(1, AUTHOR, TASK, 42))
+        .await
+        .unwrap();
+
+    for who in [AUTHOR, EDITOR] {
+        let edit = harness
+            .service
+            .update_entry(
+                &user(who),
+                Uuid::from_u128(1),
+                TimeEntryChanges {
+                    minutes: Some(5),
+                    ..TimeEntryChanges::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        let delete = harness
+            .service
+            .delete_entry(&user(who), Uuid::from_u128(1))
+            .await
+            .unwrap_err();
+        assert!(matches!(edit, TimeTrackingError::RuntimeEntry), "{who}");
+        assert!(matches!(delete, TimeTrackingError::RuntimeEntry), "{who}");
+    }
+    assert_eq!(harness.repo.total(TASK), 42);
+}
+
+#[tokio::test]
+async fn a_runtime_entry_past_a_day_is_refused() {
+    let harness = harness();
+    let error = harness
+        .service
+        .record_runtime_entry(runtime(1, AUTHOR, TASK, 24 * 60 + 1))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, TimeTrackingError::InvalidInput(_)));
+}
+
+#[tokio::test]
+async fn a_runtime_entry_retried_on_another_task_is_the_first_one() {
+    let harness = harness();
+    harness
+        .service
+        .record_runtime_entry(runtime(1, AUTHOR, TASK, 42))
+        .await
+        .unwrap();
+
+    let moved = harness
+        .service
+        .record_runtime_entry(runtime(1, AUTHOR, OTHER_TASK, 42))
+        .await
+        .unwrap();
+
+    assert_eq!(moved.entry.task_id, TASK);
+    assert_eq!(harness.repo.total(OTHER_TASK), 0);
+}

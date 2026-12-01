@@ -34,6 +34,7 @@ impl DomainActivity for TimeLoggedOnTask<'_> {
             source: match self.0.source {
                 TimeEntrySource::Manual => TimeLogSource::Manual,
                 TimeEntrySource::Timer => TimeLogSource::Timer,
+                TimeEntrySource::Runtime => TimeLogSource::Runtime,
             },
         })
     }

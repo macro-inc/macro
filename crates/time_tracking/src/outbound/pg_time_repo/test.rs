@@ -82,6 +82,7 @@ fn typed(id: u128, user_id: &str, task_id: &str, minutes: u16) -> NewEntryRow {
             span: None,
         },
         source: TimeEntrySource::Manual,
+        wake_id: None,
     }
 }
 
@@ -108,6 +109,7 @@ fn timer_entry(timer: &RunningTimer, user_id: &str, ended_at: DateTime<Utc>) -> 
             }),
         },
         source: TimeEntrySource::Timer,
+        wake_id: None,
     }
 }
 

@@ -180,6 +180,7 @@ struct EntryRow {
     started_at: Option<DateTime<Utc>>,
     ended_at: Option<DateTime<Utc>>,
     source: TimeEntrySource,
+    wake_id: Option<Uuid>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -203,6 +204,7 @@ impl TryFrom<EntryRow> for TimeEntry {
             started_at: row.started_at,
             ended_at: row.ended_at,
             source: row.source,
+            wake_id: row.wake_id,
             created_at: row.created_at,
             updated_at: row.updated_at,
         })
@@ -260,7 +262,7 @@ async fn entry_by_id<'e, E: sqlx::PgExecutor<'e>>(
         EntryRow,
         r#"
         SELECT id, task_id, user_id, entry_date, minutes, note, started_at, ended_at,
-               source AS "source: TimeEntrySource", created_at, updated_at
+               source AS "source: TimeEntrySource", wake_id, created_at, updated_at
         FROM time_entry
         WHERE id = $1
         "#,
@@ -281,11 +283,11 @@ async fn insert_row(
     sqlx::query_as!(
         EntryRow,
         r#"
-        INSERT INTO time_entry (id, task_id, user_id, entry_date, minutes, note, started_at, ended_at, source)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        INSERT INTO time_entry (id, task_id, user_id, entry_date, minutes, note, started_at, ended_at, source, wake_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         ON CONFLICT (id) DO NOTHING
         RETURNING id, task_id, user_id, entry_date, minutes, note, started_at, ended_at,
-                  source AS "source: TimeEntrySource", created_at, updated_at
+                  source AS "source: TimeEntrySource", wake_id, created_at, updated_at
         "#,
         row.id,
         row.task_id,
@@ -296,6 +298,7 @@ async fn insert_row(
         values.span.map(|span| span.started_at),
         values.span.map(|span| span.ended_at),
         row.source as TimeEntrySource,
+        row.wake_id,
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -354,7 +357,7 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
                     EntryRow,
                     r#"
                     SELECT id, task_id, user_id, entry_date, minutes, note, started_at, ended_at,
-                           source AS "source: TimeEntrySource", created_at, updated_at
+                           source AS "source: TimeEntrySource", wake_id, created_at, updated_at
                     FROM time_entry
                     WHERE task_id = $1
                     ORDER BY entry_date DESC, id DESC
@@ -371,7 +374,7 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
                     EntryRow,
                     r#"
                     SELECT id, task_id, user_id, entry_date, minutes, note, started_at, ended_at,
-                           source AS "source: TimeEntrySource", created_at, updated_at
+                           source AS "source: TimeEntrySource", wake_id, created_at, updated_at
                     FROM time_entry
                     WHERE task_id = $1
                       AND (entry_date, id) < ($2, $3)
@@ -457,7 +460,7 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
                 updated_at = now()
             WHERE id = $1 AND user_id = $2 AND updated_at = $8
             RETURNING id, task_id, user_id, entry_date, minutes, note, started_at, ended_at,
-                      source AS "source: TimeEntrySource", created_at, updated_at
+                      source AS "source: TimeEntrySource", wake_id, created_at, updated_at
             "#,
             id,
             user_id.as_ref(),

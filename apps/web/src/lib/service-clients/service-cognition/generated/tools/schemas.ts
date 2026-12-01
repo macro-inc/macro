@@ -14884,7 +14884,11 @@ export const LogTimeResponse = z.object({
     minutes: z.number().int().gte(0).lte(65535),
     note: z.union([z.string(), z.null()]).optional(),
     source: z.any().superRefine((x, ctx) => {
-      const schemas = [z.literal('manual'), z.literal('timer')];
+      const schemas = [
+        z.literal('manual'),
+        z.literal('timer'),
+        z.literal('runtime'),
+      ];
       const errors = schemas.reduce<z.ZodError[]>(
         (errors, schema) =>
           ((result) => (result.error ? [...errors, result.error] : errors))(
@@ -19752,7 +19756,11 @@ export const ReadTimeEntriesResponse = z.object({
       minutes: z.number().int().gte(0).lte(65535),
       note: z.union([z.string(), z.null()]).optional(),
       source: z.any().superRefine((x, ctx) => {
-        const schemas = [z.literal('manual'), z.literal('timer')];
+        const schemas = [
+          z.literal('manual'),
+          z.literal('timer'),
+          z.literal('runtime'),
+        ];
         const errors = schemas.reduce<z.ZodError[]>(
           (errors, schema) =>
             ((result) => (result.error ? [...errors, result.error] : errors))(

@@ -237,6 +237,8 @@ pub enum GraphqlActivityTimeLogSource {
     Manual,
     /// Saved by stopping a timer.
     Timer,
+    /// Measured by the server while a teammate's runtime worked.
+    Runtime,
 }
 
 impl From<TimeLog> for GraphqlActivityTimeLogged {
@@ -247,6 +249,7 @@ impl From<TimeLog> for GraphqlActivityTimeLogged {
             source: match log.source {
                 TimeLogSource::Manual => GraphqlActivityTimeLogSource::Manual,
                 TimeLogSource::Timer => GraphqlActivityTimeLogSource::Timer,
+                TimeLogSource::Runtime => GraphqlActivityTimeLogSource::Runtime,
             },
         }
     }

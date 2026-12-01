@@ -50,9 +50,10 @@ pub fn earliest_entry_date() -> NaiveDate {
 }
 
 /// Only the person who logged an entry may change or delete it, whatever their
-/// access to the task beyond viewing it.
+/// access to the task beyond viewing it. Nobody changes time a teammate's
+/// runtime recorded, the teammate included: it is what the team is billed for.
 pub fn may_change_entry(entry: &TimeEntry, caller: &MacroUserIdStr<'_>) -> bool {
-    entry.user_id.as_ref() == caller.as_ref()
+    entry.source != TimeEntrySource::Runtime && entry.user_id.as_ref() == caller.as_ref()
 }
 
 /// How a time entry was made.
@@ -70,6 +71,8 @@ pub enum TimeEntrySource {
     Manual,
     /// Saved when a timer stopped.
     Timer,
+    /// Measured by the server while a teammate's runtime worked; never changed.
+    Runtime,
 }
 
 /// Time a person logged on a task.
@@ -96,6 +99,8 @@ pub struct TimeEntry {
     pub ended_at: Option<DateTime<Utc>>,
     /// How the entry was made.
     pub source: TimeEntrySource,
+    /// The teammate wake a runtime entry measures; absent on other entries.
+    pub wake_id: Option<Uuid>,
     /// When it was logged.
     pub created_at: DateTime<Utc>,
     /// When it last changed.
@@ -358,6 +363,58 @@ pub struct NewEntryRow {
     pub values: EntryValues,
     /// How it was made.
     pub source: TimeEntrySource,
+    /// The teammate wake a runtime entry measures.
+    pub wake_id: Option<Uuid>,
+}
+
+/// Time a teammate's runtime worked on a task, as the server measured it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeEntry {
+    /// The entry's id, chosen by the caller from the wake and the span, so a
+    /// retry records nothing twice.
+    pub id: Uuid,
+    /// The wake the time belongs to.
+    pub wake_id: Uuid,
+    /// The task the time goes on.
+    pub task_id: String,
+    /// The teammate's account.
+    pub agent_user_id: MacroUserIdStr<'static>,
+    /// The day the time counts for, in the owner's zone.
+    pub date: NaiveDate,
+    /// When the work started and ended; the entry's length is this span.
+    pub span: EntrySpan,
+    /// What the time was spent on.
+    pub note: Option<String>,
+}
+
+impl RuntimeEntry {
+    /// The row to store: whole minutes of the span, rounded to the nearest
+    /// minute and at least one, under [`MAX_ENTRY_MINUTES`].
+    pub fn into_row(self) -> Result<NewEntryRow, TimeTrackingError> {
+        let seconds = (self.span.ended_at - self.span.started_at).num_seconds();
+        let minutes = u16::try_from(((seconds + 30) / 60).max(1))
+            .ok()
+            .filter(|minutes| *minutes <= MAX_ENTRY_MINUTES)
+            .ok_or_else(|| {
+                TimeTrackingError::InvalidInput(format!(
+                    "a runtime entry is at most {} hours",
+                    MAX_ENTRY_MINUTES / 60
+                ))
+            })?;
+        Ok(NewEntryRow {
+            id: self.id,
+            task_id: self.task_id,
+            user_id: self.agent_user_id,
+            values: EntryValues {
+                date: self.date,
+                minutes,
+                note: validate_note(self.note)?,
+                span: Some(self.span),
+            },
+            source: TimeEntrySource::Runtime,
+            wake_id: Some(self.wake_id),
+        })
+    }
 }
 
 /// A person's running timer.
@@ -528,6 +585,7 @@ pub fn finish_timer(
             }),
         },
         source: TimeEntrySource::Timer,
+        wake_id: None,
     })
 }
 
@@ -558,6 +616,9 @@ pub enum TimeTrackingError {
     /// The caller can see the entry but did not log it.
     #[error("only the person who logged this time can change or delete it")]
     NotAuthor,
+    /// The entry is time a teammate's runtime recorded, which nobody changes.
+    #[error("time a teammate's runtime recorded can't be changed or deleted")]
+    RuntimeEntry,
     /// The request breaks an entry or timer rule.
     #[error("{0}")]
     InvalidInput(String),

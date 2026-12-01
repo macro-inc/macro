@@ -2626,6 +2626,10 @@ enum GraphqlActivityTimeLogSource {
 	Saved by stopping a timer.
 	"""
 	TIMER
+	"""
+	Measured by the server while a teammate's runtime worked.
+	"""
+	RUNTIME
 }
 
 """
@@ -12071,6 +12075,10 @@ enum GraphqlTimeEntrySource {
 	Saved when a timer stopped.
 	"""
 	TIMER
+	"""
+	Measured by the server while a teammate's runtime worked; never changed.
+	"""
+	RUNTIME
 }
 
 """

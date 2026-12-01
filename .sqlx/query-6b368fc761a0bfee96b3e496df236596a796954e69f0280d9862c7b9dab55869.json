@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT entry_date, sum(minutes)::bigint AS \"minutes!\"\n            FROM time_entry\n            WHERE user_id = $1 AND source = 'runtime'\n              AND entry_date >= $2 AND entry_date < $3\n            GROUP BY entry_date\n            ORDER BY entry_date\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 1,
+        "name": "minutes!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "6b368fc761a0bfee96b3e496df236596a796954e69f0280d9862c7b9dab55869"
+}

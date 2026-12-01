@@ -70222,6 +70222,11 @@
           "userId": {
             "type": "string",
             "description": "Who logged it."
+          },
+          "wakeId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The teammate wake a runtime entry measures; absent on other entries."
           }
         }
       },
@@ -70276,7 +70281,7 @@
       "TimeEntrySource": {
         "type": "string",
         "description": "How a time entry was made.",
-        "enum": ["manual", "timer"]
+        "enum": ["manual", "timer", "runtime"]
       },
       "TimeExport": {
         "type": "object",
@@ -70501,6 +70506,7 @@
           "not_found",
           "forbidden",
           "not_author",
+          "runtime_entry",
           "invalid_input",
           "timer_over_limit",
           "conflict",

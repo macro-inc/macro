@@ -6,6 +6,10 @@
 //! - Changing or deleting an entry takes view access and authorship.
 //! - A person can always read, stop or discard their own timer.
 //! - Every write is refused while the rollout is off for the caller.
+//! - Time a teammate's runtime worked is recorded through [`RuntimeTimeLog`],
+//!   which only the harness's billing is given: it takes the teammate's edit
+//!   access to the task, skips the rollout (billing must not depend on a
+//!   person's flag), and nobody changes or deletes what it records.
 
 #[cfg(test)]
 mod test;
@@ -24,10 +28,10 @@ use crate::domain::{
     events::{TimeEntryChange, TimeEntryEventPublisher, TimeEntryMacroEvent},
     models::{
         DEFAULT_PAGE_LIMIT, EntrySpan, EntryValues, LoggedTime, MAX_PAGE_LIMIT, NewEntryRow,
-        NewTimeEntry, RunningTimer, StartTimer, StartedTimer, StopTimer, StoppedTimer,
-        TIME_TRACKING_OFF, TaskTimeTotal, TimeEntry, TimeEntryChanges, TimeEntryCursor,
-        TimeEntryPage, TimeEntryPageRequest, TimeEntrySource, TimeTrackingError, TimerEnding,
-        TimerState, finish_timer, may_change_entry, timer_start,
+        NewTimeEntry, RunningTimer, RuntimeEntry, StartTimer, StartedTimer, StopTimer,
+        StoppedTimer, TIME_TRACKING_OFF, TaskTimeTotal, TimeEntry, TimeEntryChanges,
+        TimeEntryCursor, TimeEntryPage, TimeEntryPageRequest, TimeEntrySource, TimeTrackingError,
+        TimerEnding, TimerState, finish_timer, may_change_entry, timer_start,
     },
     ports::{
         Clock, DeleteEntryOutcome, InsertEntryOutcome, RepositoryError, StartTimerOutcome,
@@ -105,6 +109,19 @@ pub trait TimeTrackingService: Send + Sync + 'static {
         user_id: &MacroUserIdStr<'static>,
         timer_id: Uuid,
     ) -> impl Future<Output = Result<(), TimeTrackingError>> + Send;
+}
+
+/// Recording a teammate's runtime as time on a task. Not reachable from any
+/// person's request: the harness's billing alone is composed with it.
+pub trait RuntimeTimeLog: Send + Sync + 'static {
+    /// Record the entry, when the teammate may edit the task. Replaying the
+    /// same id returns the stored entry; `NotFound("task")` when the task is
+    /// gone or the teammate lost edit access, so the caller can move the time
+    /// to another task.
+    fn record_runtime_entry(
+        &self,
+        entry: RuntimeEntry,
+    ) -> impl Future<Output = Result<LoggedTime, TimeTrackingError>> + Send;
 }
 
 /// The time tracking service over a repository, the entity access service, a
@@ -221,6 +238,9 @@ where
             }
         }
 
+        if entry.source == TimeEntrySource::Runtime {
+            return Err(TimeTrackingError::RuntimeEntry);
+        }
         if !may_change_entry(&entry, user_id) {
             return Err(TimeTrackingError::NotAuthor);
         }
@@ -350,6 +370,7 @@ where
             user_id: user_id.clone(),
             values,
             source: TimeEntrySource::Manual,
+            wake_id: None,
         };
         tracing::Span::current().record("entry_id", tracing::field::display(row.id));
 
@@ -695,5 +716,103 @@ where
             .map_err(repository)?;
         self.timer_changed(user_id, None);
         Ok(())
+    }
+}
+
+impl<R, A, P, U, C> RuntimeTimeLog for TimeTrackingServiceImpl<R, A, P, U, C>
+where
+    R: TimeTrackingRepository,
+    A: EntityAccessService,
+    P: TimeEntryEventPublisher,
+    U: TimeTrackingUpdates,
+    C: Clock,
+{
+    #[tracing::instrument(
+        name = "time.record_runtime_entry",
+        skip_all,
+        fields(
+            task_id = %entry.task_id,
+            entry_id = %entry.id,
+            wake_id = %entry.wake_id,
+            entry_date = %entry.date,
+            source = "runtime",
+            minutes = Empty,
+            outcome = Empty,
+        ),
+        err(level = Level::INFO)
+    )]
+    async fn record_runtime_entry(
+        &self,
+        entry: RuntimeEntry,
+    ) -> Result<LoggedTime, TimeTrackingError> {
+        // A retry of an entry already written is a replay, whichever task the
+        // caller now names: the time is recorded once, where it first went.
+        if let Some(stored) = self.repo.entry(entry.id).await.map_err(repository)? {
+            if stored.source == TimeEntrySource::Runtime
+                && stored.user_id == entry.agent_user_id
+                && stored.wake_id == Some(entry.wake_id)
+            {
+                tracing::Span::current().record("outcome", "replayed");
+                return self.total_with(stored).await;
+            }
+            tracing::Span::current().record("outcome", "id_taken");
+            return Err(TimeTrackingError::Conflict(
+                "that entry id belongs to another entry",
+            ));
+        }
+        let access = self
+            .access
+            .generate_entity_access_receipt::<EditAccessLevel>(
+                &entry.agent_user_id,
+                None,
+                &entry.task_id,
+                EntityType::Document,
+            )
+            .await;
+        match access {
+            Ok(_) => {}
+            Err(
+                AccessError::Unauthorized
+                | AccessError::UnauthorizedWithMessage(_)
+                | AccessError::NotFound(_)
+                | AccessError::BadRequest(_),
+            ) => {
+                tracing::Span::current().record("outcome", "no_access");
+                return Err(TimeTrackingError::NotFound("task"));
+            }
+            Err(error @ (AccessError::Unavailable(_) | AccessError::Internal(_))) => {
+                return Err(internal(error));
+            }
+        }
+
+        let row = entry.into_row()?;
+        tracing::Span::current().record("minutes", i64::from(row.values.minutes));
+        let outcome = self.repo.insert_entry(&row).await.map_err(repository)?;
+        match outcome {
+            InsertEntryOutcome::Inserted(logged) => {
+                tracing::Span::current().record("outcome", "created");
+                self.publish_logged(&logged);
+                self.entries_changed(&row.user_id, &logged.entry.task_id);
+                Ok(logged)
+            }
+            InsertEntryOutcome::Existing(stored)
+                if stored.user_id == row.user_id
+                    && stored.source == TimeEntrySource::Runtime
+                    && stored.wake_id == row.wake_id =>
+            {
+                tracing::Span::current().record("outcome", "replayed");
+                self.total_with(stored).await
+            }
+            InsertEntryOutcome::Existing(_) => {
+                tracing::Span::current().record("outcome", "id_taken");
+                Err(TimeTrackingError::Conflict(
+                    "that entry id belongs to another entry",
+                ))
+            }
+            InsertEntryOutcome::TaskUnavailable => {
+                tracing::Span::current().record("outcome", "task_unavailable");
+                Err(TimeTrackingError::NotFound("task"))
+            }
+        }
     }
 }

@@ -3492,6 +3492,7 @@ export * from './timeEntryPage';
 export * from './timeEntryPageNextCursor';
 export * from './timeEntrySource';
 export * from './timeEntryStartedAt';
+export * from './timeEntryWakeId';
 export * from './timeExport';
 export * from './timeGroup';
 export * from './timeGrouping';

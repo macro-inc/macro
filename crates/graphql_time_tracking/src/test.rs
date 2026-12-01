@@ -64,6 +64,7 @@ fn entry(id: &str, author: &str, minutes: u16) -> TimeEntry {
         started_at: None,
         ended_at: None,
         source: TimeEntrySource::Manual,
+        wake_id: None,
         created_at: noon(),
         updated_at: noon(),
     }
@@ -192,6 +193,7 @@ impl TimeTrackingService for ScriptedService {
                 entry: TimeEntry {
                     id: timer.id,
                     source: TimeEntrySource::Timer,
+                    wake_id: None,
                     ..entry(TIMER, AUTHOR, 540)
                 },
                 total_minutes: 540,

@@ -452,6 +452,7 @@ fn export_record(entry: &ExportEntry, task_names: &HashMap<&str, &str>) -> [Stri
         match entry.source {
             TimeEntrySource::Manual => "typed",
             TimeEntrySource::Timer => "timer",
+            TimeEntrySource::Runtime => "runtime",
         }
         .to_string(),
     ]

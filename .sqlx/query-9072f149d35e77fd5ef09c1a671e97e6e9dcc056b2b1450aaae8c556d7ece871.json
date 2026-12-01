@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT wake_id AS \"wake_id!\", sum(minutes)::bigint AS \"minutes!\"\n            FROM time_entry\n            WHERE user_id = $1 AND source = 'runtime' AND wake_id = ANY($2)\n            GROUP BY wake_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wake_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "minutes!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "9072f149d35e77fd5ef09c1a671e97e6e9dcc056b2b1450aaae8c556d7ece871"
+}

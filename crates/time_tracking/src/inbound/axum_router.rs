@@ -128,6 +128,8 @@ pub enum TimeTrackingErrorCode {
     Forbidden,
     /// The caller can see the entry but did not log it.
     NotAuthor,
+    /// The entry is time a teammate's runtime recorded, which nobody changes.
+    RuntimeEntry,
     /// The request breaks an entry or timer rule.
     InvalidInput,
     /// The timer ran past the limit; resend with `endedAt` or `logAll`, or discard it.
@@ -192,6 +194,9 @@ impl From<TimeTrackingError> for TimeTrackingApiError {
             }
             TimeTrackingError::NotAuthor => {
                 Self::new(StatusCode::FORBIDDEN, Code::NotAuthor, message)
+            }
+            TimeTrackingError::RuntimeEntry => {
+                Self::new(StatusCode::FORBIDDEN, Code::RuntimeEntry, message)
             }
             TimeTrackingError::InvalidInput(_) => {
                 Self::new(StatusCode::BAD_REQUEST, Code::InvalidInput, message)

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, task_id, user_id, entry_date, minutes, note, started_at, ended_at,\n               source AS \"source: TimeEntrySource\", created_at, updated_at\n        FROM time_entry\n        WHERE id = $1\n        ",
+  "query": "\n        SELECT id, task_id, user_id, entry_date, minutes, note, started_at, ended_at,\n               source AS \"source: TimeEntrySource\", wake_id, created_at, updated_at\n        FROM time_entry\n        WHERE id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -52,7 +52,8 @@
             "kind": {
               "Enum": [
                 "manual",
-                "timer"
+                "timer",
+                "runtime"
               ]
             }
           }
@@ -60,11 +61,16 @@
       },
       {
         "ordinal": 9,
+        "name": "wake_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 10,
         "name": "created_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
@@ -84,9 +90,10 @@
       true,
       true,
       false,
+      true,
       false,
       false
     ]
   },
-  "hash": "b9d04ea423d06d4ef79f7d6ceabb81c5c509bbf0d6a7eb912831d0a510f45627"
+  "hash": "a3dec7ceea6af0c627fa5951383a256a26dd7ebb9c1c2c24105e39acf9b18db4"
 }

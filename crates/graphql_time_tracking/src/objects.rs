@@ -18,6 +18,8 @@ pub enum GraphqlTimeEntrySource {
     Manual,
     /// Saved when a timer stopped.
     Timer,
+    /// Measured by the server while a teammate's runtime worked; never changed.
+    Runtime,
 }
 
 impl From<TimeEntrySource> for GraphqlTimeEntrySource {
@@ -25,6 +27,7 @@ impl From<TimeEntrySource> for GraphqlTimeEntrySource {
         match source {
             TimeEntrySource::Manual => Self::Manual,
             TimeEntrySource::Timer => Self::Timer,
+            TimeEntrySource::Runtime => Self::Runtime,
         }
     }
 }

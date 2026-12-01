@@ -8,6 +8,7 @@ import type { TimeEntryEndedAt } from './timeEntryEndedAt';
 import type { TimeEntryNote } from './timeEntryNote';
 import type { TimeEntrySource } from './timeEntrySource';
 import type { TimeEntryStartedAt } from './timeEntryStartedAt';
+import type { TimeEntryWakeId } from './timeEntryWakeId';
 
 /**
  * Time a person logged on a task.
@@ -38,4 +39,6 @@ export interface TimeEntry {
   updatedAt: string;
   /** Who logged it. */
   userId: string;
+  /** The teammate wake a runtime entry measures; absent on other entries. */
+  wakeId?: TimeEntryWakeId;
 }

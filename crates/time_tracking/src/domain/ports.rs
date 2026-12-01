@@ -86,6 +86,7 @@ pub enum InsertEntryOutcome {
 
 /// Result of changing an entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)] // Returned once per write, never stored or collected.
 pub enum UpdateEntryOutcome {
     /// Written, with the task's new Time logged.
     Written(LoggedTime),
@@ -110,6 +111,7 @@ pub enum DeleteEntryOutcome {
 
 /// Result of starting a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)] // Returned once per write, never stored or collected.
 pub enum StartTimerOutcome {
     /// The new timer runs; the previous one's entry was saved with it.
     Started(Option<LoggedTime>),
@@ -124,6 +126,7 @@ pub enum StartTimerOutcome {
 
 /// Result of stopping a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)] // Returned once per write, never stored or collected.
 pub enum StopTimerOutcome {
     /// The timer is gone and its entry saved.
     Stopped(LoggedTime),

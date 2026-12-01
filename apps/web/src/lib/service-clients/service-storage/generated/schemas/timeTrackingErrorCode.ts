@@ -16,6 +16,7 @@ export const TimeTrackingErrorCode = {
   not_found: 'not_found',
   forbidden: 'forbidden',
   not_author: 'not_author',
+  runtime_entry: 'runtime_entry',
   invalid_input: 'invalid_input',
   timer_over_limit: 'timer_over_limit',
   conflict: 'conflict',

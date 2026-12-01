@@ -24056,6 +24056,10 @@ export type TimeEntry = {
      * Who logged it.
      */
     userId: string;
+    /**
+     * The teammate wake a runtime entry measures; absent on other entries.
+     */
+    wakeId?: string | null;
 };
 
 /**
@@ -24090,7 +24094,7 @@ export type TimeEntryPage = {
 /**
  * How a time entry was made.
  */
-export type TimeEntrySource = 'manual' | 'timer';
+export type TimeEntrySource = 'manual' | 'timer' | 'runtime';
 
 /**
  * A scope's entries over a period as CSV text.
@@ -24243,7 +24247,7 @@ export type TimeTrackingApiError = {
 /**
  * Machine-readable reason a time tracking request failed.
  */
-export type TimeTrackingErrorCode = 'not_found' | 'forbidden' | 'not_author' | 'invalid_input' | 'timer_over_limit' | 'conflict' | 'unavailable' | 'internal';
+export type TimeTrackingErrorCode = 'not_found' | 'forbidden' | 'not_author' | 'runtime_entry' | 'invalid_input' | 'timer_over_limit' | 'conflict' | 'unavailable' | 'internal';
 
 /**
  * A displayable fact returned together with a message page.

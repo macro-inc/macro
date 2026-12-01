@@ -66,6 +66,13 @@ through `crates/graphql_time_tracking`.
   a failed flag load is off. `document_storage_service` and `ai_tools` pick
   `LocalTimeTracking` (always on) for the local environment only, and
   `ai_tools` picks `TimeTrackingOff` on a host without a flag client.
+- Runtime entries (`source = runtime`, `wake_id` set) are a teammate's
+  billed time, written only through `RuntimeTimeLog::record_runtime_entry`
+  by `crates/teammate_billing` (composed in `agent_harness_service`): it
+  checks the teammate's edit access, skips the rollout, and is idempotent on
+  the caller's id. Nobody changes or deletes them (`may_change_entry`,
+  `TimeTrackingError::RuntimeEntry`); billing sums them through
+  `time_entry_runtime_user_date`, whose predicate its reads repeat.
 - The tools mint the requesting user's receipt, never a bot's: the domain
   takes the author from an authenticated-user receipt, so an agent's entry
   is the person it acts for.

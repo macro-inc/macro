@@ -15,4 +15,5 @@ export type TimeEntrySource =
 export const TimeEntrySource = {
   manual: 'manual',
   timer: 'timer',
+  runtime: 'runtime',
 } as const;

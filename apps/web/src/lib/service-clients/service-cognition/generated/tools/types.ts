@@ -4138,7 +4138,7 @@ export type NotificationEntityType =
 /**
  * How a time entry was made.
  */
-export type TimeEntrySource = 'manual' | 'timer';
+export type TimeEntrySource = 'manual' | 'timer' | 'runtime';
 /**
  * Session lifecycle actions available to agents. Human approvals are deliberately absent.
  */

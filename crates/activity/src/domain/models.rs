@@ -257,7 +257,8 @@ pub struct TimeLog {
     pub source: TimeLogSource,
 }
 
-/// How time was logged: typed, or saved by stopping a timer.
+/// How time was logged: typed, saved by stopping a timer, or measured while a
+/// teammate's runtime worked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TimeLogSource {
@@ -265,6 +266,8 @@ pub enum TimeLogSource {
     Manual,
     /// Saved by stopping a timer.
     Timer,
+    /// Measured by the server while a teammate's runtime worked.
+    Runtime,
 }
 
 /// Task referenced by a project membership event. No task name is stored.
