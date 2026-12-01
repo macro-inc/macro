@@ -48,6 +48,8 @@ export function RunListRow(props: {
   /** The summary is a failure, shown in red. */
   failure?: boolean;
   time?: string;
+  /** What the run spent on AI, under its time; absent when not shown. */
+  usage?: string;
   selected?: boolean;
   /** Selected only until someone chooses, so narrow screens don't mark it. */
   selectedByDefault?: boolean;
@@ -91,12 +93,20 @@ export function RunListRow(props: {
         <Show when={props.summary}>
           <span
             class={cn(
-              'col-span-2 col-start-2 min-w-0 truncate text-xs',
+              'col-start-2 row-start-2 min-w-0 truncate text-xs',
+              props.usage === undefined && 'col-span-2',
               props.failure ? 'text-failure' : 'text-ink-muted'
             )}
           >
             {props.summary}
           </span>
+        </Show>
+        <Show when={props.usage}>
+          {(usage) => (
+            <span class="col-start-3 row-start-2 whitespace-nowrap text-right text-xs tabular-nums text-ink-muted">
+              {usage()}
+            </span>
+          )}
         </Show>
       </button>
     </div>

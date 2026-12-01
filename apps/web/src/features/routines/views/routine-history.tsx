@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
+import type { RunTotal } from '@service-scheduled-action/generated/schemas';
 import { Button, cn, Tabs } from '@ui';
 import {
   type Accessor,
@@ -17,6 +18,8 @@ import { match } from 'ts-pattern';
 import { RunDetail } from '../components/routine-run-detail';
 import { MoreSkippedRow, RunListRow } from '../components/run-list-row';
 import { dayLabel, runSummaryLine, runTime } from '../components/run-text';
+import { HeavyRunRow } from '../components/usage-summary';
+import { shortDay } from '../components/usage-text';
 import type { HistoryMetadata } from '../context/history';
 import type { HistoryRecord, HistoryResource } from '../core/history';
 import type { StepDraft } from '../core/routine-steps';
@@ -89,6 +92,25 @@ type RoutineHistoryProps = {
   onOpenRoutine?: (id: string) => void;
   /** Opens the item an event run was about. */
   onOpenItem?: (item: RunItem, newSplit: boolean) => void;
+  /** What the routine and its runs spent on AI; absent while usage is off. */
+  usage?: HistoryUsage;
+};
+
+/** The runs list's usage: its summary, and what each run spent. */
+export type HistoryUsage = {
+  /** The usage summary shows in place of a run. */
+  summaryOpen: boolean;
+  onSummaryOpen: (open: boolean) => void;
+  /** The list's pinned row that opens the summary. */
+  row: (state: { selected: boolean; onSelect: () => void }) => JSX.Element;
+  /** The summary, given a row for each of its heaviest runs. */
+  summary: (
+    runRow: (run: RunTotal, usage: string) => JSX.Element
+  ) => JSX.Element;
+  /** What a run spent, under its time; undefined while unknown. */
+  runUsage: (runId: Accessor<string>) => Accessor<string | undefined>;
+  /** At the end of a run's header line. */
+  runAside: (record: HistoryRecord) => JSX.Element;
 };
 
 /** What a run is called when nothing better names it: what started it, or its first step. */
@@ -205,6 +227,13 @@ function RunRow(props: {
   onSelect: (newSplit: boolean, conversation?: HistoryResource) => void;
 }) {
   const summary = () => runSummaryLine(props.record);
+  // A skipped run made no calls worth a number.
+  const usage = (() => {
+    const read = props.history.usage?.runUsage;
+    const id = props.record.id;
+    if (!read || !id || props.record.skipped) return () => undefined;
+    return read(() => id);
+  })();
   return (
     <RunTitle record={props.record} history={props.history}>
       {(title, conversation) => (
@@ -215,6 +244,7 @@ function RunRow(props: {
           summary={summary().text}
           failure={summary().failure}
           time={runTime(props.record)}
+          usage={usage()}
           selected={props.selected}
           selectedByDefault={props.selectedByDefault}
           onSelect={
@@ -397,7 +427,10 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     state.chosenId
       ? visibleRecords().find((record) => record.id === state.chosenId)
       : undefined;
-  const selected = () => chosen() ?? defaultRun(visibleRecords());
+  // The usage summary takes the run's place while it is open.
+  const summaryOpen = () => Boolean(props.usage?.summaryOpen);
+  const selected = () =>
+    summaryOpen() ? undefined : (chosen() ?? defaultRun(visibleRecords()));
   const isSelected = (record: HistoryRecord) =>
     Boolean(record.id) && selected()?.id === record.id;
   const remembered = (record: HistoryRecord) =>
@@ -522,6 +555,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     if (newSplit && props.splits && conversation)
       props.onOpen(conversation, true);
     else if (record.id) {
+      props.usage?.onSummaryOpen(false);
       setState('chosenId', record.id);
       // Nothing folds under Skipped: a run chosen there opens the fold it is
       // in under All, as pressing that fold's row would, or is seen as one
@@ -533,16 +567,54 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   };
   const openIn = (resource: HistoryResource | undefined, newSplit: boolean) =>
     resource ? () => props.onOpen(resource, newSplit) : undefined;
+  // A heavy run opens under All, where every run is listed.
+  const openRun = (record: HistoryRecord) => {
+    setState({ filter: 'all', focusedId: undefined });
+    choose(record, false);
+  };
+  const heavyRunRow = (run: RunTotal, usage: string) => {
+    const record = () => props.records.find((each) => each.id === run.runId);
+    return (
+      <Show
+        when={record()}
+        fallback={
+          <HeavyRunRow
+            outcome="succeeded"
+            title={t('routineRuns.untitled')}
+            usage={usage}
+          />
+        }
+      >
+        {(found) => (
+          <RunTitle record={found()} history={props}>
+            {(title) => (
+              <HeavyRunRow
+                outcome={runOutcome(found())}
+                title={title()}
+                day={
+                  found().startedAt
+                    ? shortDay(new Date(found().startedAt ?? ''))
+                    : undefined
+                }
+                usage={usage}
+                onOpen={() => openRun(found())}
+              />
+            )}
+          </RunTitle>
+        )}
+      </Show>
+    );
+  };
   return (
     <div class="@container/runs flex min-h-0 flex-1">
       <div
         onPointerDown={hold}
         class={cn(
           'flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto px-2 py-2.5',
-          selected()
+          selected() || summaryOpen()
             ? 'w-[26rem] shrink-0 border-r border-edge-muted @max-[720px]/runs:w-full @max-[720px]/runs:border-r-0'
             : 'flex-1',
-          chosen() && '@max-[720px]/runs:hidden'
+          (chosen() || summaryOpen()) && '@max-[720px]/runs:hidden'
         )}
       >
         <Switch>
@@ -567,6 +639,22 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
               onChange={chooseFilter}
               options={filterOptions}
             />
+            <Show when={props.usage}>
+              {(usage) => (
+                // Above the filters beside a run; under them on narrow panes.
+                <div
+                  class={cn(
+                    '-order-1 border-b border-edge-muted pb-2 @max-[720px]/runs:order-none @max-[720px]/runs:border-b-0 @max-[720px]/runs:pb-0',
+                    !selected() && !summaryOpen() && 'mx-auto w-full max-w-3xl'
+                  )}
+                >
+                  {usage().row({
+                    selected: summaryOpen(),
+                    onSelect: () => usage().onSummaryOpen(true),
+                  })}
+                </div>
+              )}
+            </Show>
             <Show
               when={visibleRecords().length}
               fallback={
@@ -671,6 +759,22 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
           </Match>
         </Switch>
       </div>
+      <Show when={summaryOpen() && props.usage}>
+        {(usage) => (
+          <div class="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <Button
+              variant="ghost"
+              size="sm"
+              class="mx-3 mt-3 hidden @max-[720px]/runs:inline-flex"
+              onClick={() => usage().onSummaryOpen(false)}
+            >
+              <CaretLeftIcon class="size-4" />
+              {t('routineUsage.back')}
+            </Button>
+            {usage().summary(heavyRunRow)}
+          </div>
+        )}
+      </Show>
       <Show when={selected()}>
         {(record) => {
           const openItem = () => {
@@ -702,6 +806,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                     title={title()}
                     planned={props.stepsOf?.(record())}
                     startLine={props.describeStart?.(record())}
+                    headerAside={props.usage?.runAside(record())}
                     onOpenItem={openItem()}
                     onOpenRoutine={props.onOpenRoutine}
                     onOpenConversation={openIn(conversation(), false)}

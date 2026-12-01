@@ -3,7 +3,7 @@ import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Card, cn } from '@ui';
-import { For, Index, Match, Show, Switch } from 'solid-js';
+import { For, Index, type JSX, Match, Show, Switch } from 'solid-js';
 import type { CreatedRoutine, HistoryRecord } from '../core/history';
 import type { StepDraft } from '../core/routine-steps';
 import { type RunStepView, runSteps, stepTitle } from '../core/run-summary';
@@ -186,6 +186,8 @@ export function RunDetail(props: {
   onOpenConversationInSplit?: () => void;
   /** Opens a routine the run created. */
   onOpenRoutine?: (id: string) => void;
+  /** At the end of the header's top line, such as what the run spent on AI. */
+  headerAside?: JSX.Element;
 }) {
   const steps = () => runSteps(props.record, props.planned);
   const titleAt = (index: number) => {
@@ -202,6 +204,7 @@ export function RunDetail(props: {
         title={props.title}
         startLine={props.startLine}
         onOpenItem={props.onOpenItem}
+        aside={props.headerAside}
       />
       <RunOutcome record={props.record} stepTitle={titleAt} />
       <Show when={steps().length}>
