@@ -200,6 +200,10 @@ vi.mock('../use-channel-tab-items', () => ({
 
 import { ChannelDetailTopBar } from '../ChannelDetail';
 
+// The top bar loads its title menu lazily; load it while collecting, which has
+// no time budget, so `findBy*`'s one second is not spent transforming it.
+await import('../ChannelTitleMenu');
+
 const CHANNEL: ChannelEntity = {
   id: 'channel-1',
   type: 'channel',

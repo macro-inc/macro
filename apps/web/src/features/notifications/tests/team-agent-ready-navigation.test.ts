@@ -70,6 +70,10 @@ vi.mock('@queries/channel/channels', () => ({
 import { ok } from 'neverthrow';
 import { openNotification } from '../notification-navigation';
 
+// `openNotification` loads the DM opener lazily; load it while collecting,
+// which has no time budget, so the test's 5 s is not spent transforming it.
+await import('@core/util/open-team-agent-direct-message');
+
 // An agent teammate came online; its inviter's inbox shows this.
 const notification = {
   entity_id: 'team-1',

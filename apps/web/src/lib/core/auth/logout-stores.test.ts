@@ -196,6 +196,12 @@ const span = (name: string) => {
   return found[0];
 };
 
+// Transform the logout graph while collecting, which has no time budget; the
+// first test's imports would otherwise do it inside its 5 s. Tests still
+// evaluate fresh modules.
+await import('./logout');
+vi.resetModules();
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.resetModules();
