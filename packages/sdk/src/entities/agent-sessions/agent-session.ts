@@ -22,6 +22,7 @@ import type { Agent } from '../agents/agent';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
 import { MacroEntity } from '../entity';
+import type { AgentSessionHit } from '../search/types';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -278,6 +279,18 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   /** A handle to an agent session by id. Details load on first access. */
   static byId(client: MacroClient, id: string): AgentSession {
     return new AgentSession(client, id);
+  }
+
+  /**
+   * A handle seeded from a search hit: its name reads without a request.
+   *
+   * @internal
+   */
+  static fromSearchHit(
+    client: MacroClient,
+    hit: AgentSessionHit,
+  ): AgentSession {
+    return new AgentSession(client, hit.id).withListed({ name: hit.name });
   }
 
   /**

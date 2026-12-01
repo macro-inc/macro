@@ -10,6 +10,7 @@ import { PropertiedEntity } from '../entity';
 import { Project } from '../projects/project';
 import type { EntityReference } from '../reference';
 import { entitySearch } from '../search/options';
+import type { ChatHit } from '../search/types';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -77,6 +78,20 @@ export class Chat extends PropertiedEntity<ChatDetail> implements Mentionable {
   /** A handle to a chat by id. Details load on first access. */
   static byId(client: MacroClient, id: string): Chat {
     return new Chat(client, id);
+  }
+
+  /**
+   * A handle seeded from a search hit: its name, times and project read without a request.
+   *
+   * @internal
+   */
+  static fromSearchHit(client: MacroClient, hit: ChatHit): Chat {
+    return new Chat(client, hit.chat_id).withListed({
+      name: hit.name,
+      createdAt: hit.metadata?.created_at,
+      updatedAt: hit.metadata?.updated_at,
+      projectId: hit.metadata?.project_id ?? undefined,
+    });
   }
 
   /** Create a chat, optionally named and attached to a project. */
@@ -230,8 +245,7 @@ export class Chat extends PropertiedEntity<ChatDetail> implements Mentionable {
   static search = entitySearch({
     filters: { chat_filters: {} },
     type: 'chat',
-    make: (client, hit) =>
-      new Chat(client, hit.chat_id).withListed({ name: hit.name }),
+    make: (client, hit) => Chat.fromSearchHit(client, hit),
   });
 
   /**

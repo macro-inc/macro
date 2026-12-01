@@ -8,6 +8,7 @@ import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
 import { PropertiedEntity } from '../entity';
 import { entitySearch } from '../search/options';
+import type { ProjectHit } from '../search/types';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -113,6 +114,19 @@ export class Project extends PropertiedEntity<ProjectDetail> {
     return new Project(client, id);
   }
 
+  /**
+   * A handle seeded from a search hit: its name, parent and creation time read without a request.
+   *
+   * @internal
+   */
+  static fromSearchHit(client: MacroClient, hit: ProjectHit): Project {
+    return new Project(client, hit.id).withListed({
+      name: hit.name,
+      createdAt: hit.created_at,
+      parentId: hit.metadata?.parent_project_id ?? undefined,
+    });
+  }
+
   /** Create a project, optionally nested inside a parent project. */
   static async create(
     client: MacroClient,
@@ -202,7 +216,6 @@ export class Project extends PropertiedEntity<ProjectDetail> {
   static search = entitySearch({
     filters: { project_filters: {} },
     type: 'project',
-    make: (client, hit) =>
-      new Project(client, hit.id).withListed({ name: hit.name }),
+    make: (client, hit) => Project.fromSearchHit(client, hit),
   });
 }

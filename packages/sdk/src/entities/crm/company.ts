@@ -16,6 +16,7 @@ import {
   timeline,
 } from '../messages/thread';
 import { entitySearch } from '../search/options';
+import type { CompanyHit } from '../search/types';
 import { Team } from '../teams/team';
 import { Contact } from './contact';
 
@@ -72,6 +73,22 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   /** A handle to a CRM company by id. Details load on first access. */
   static byId(client: MacroClient, id: string): Company {
     return new Company(client, id);
+  }
+
+  /**
+   * A handle seeded from a search hit: its name, description, team, hidden flag and times read without a request.
+   *
+   * @internal
+   */
+  static fromSearchHit(client: MacroClient, hit: CompanyHit): Company {
+    return new Company(client, hit.id).withListed({
+      name: hit.name ?? undefined,
+      description: hit.description ?? undefined,
+      hidden: hit.hidden,
+      teamId: hit.teamId,
+      createdAt: hit.createdAt,
+      updatedAt: hit.updatedAt,
+    });
   }
 
   /** Build a company from an API record (pre-seeded, no fetch). */
@@ -141,7 +158,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
     filters: { crm_company_filters: {} },
     type: 'company',
     includeCrm: true,
-    make: (client, hit) => new Company(client, hit.id),
+    make: (client, hit) => Company.fromSearchHit(client, hit),
   });
 
   /**

@@ -41,6 +41,7 @@ import {
 } from '../messages/thread';
 import { Project } from '../projects/project';
 import { entitySearch } from '../search/options';
+import type { DocumentHit } from '../search/types';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -79,15 +80,19 @@ type DocumentDetail = GetDocumentResponses[200]['data']['documentMetadata'];
 
 /**
  * The detail fields a document search hit carries, for seeding its handle:
- * the name it matched on, its owner and its file type.
+ * the name it matched on, its owner, file type, times and project.
  */
 export function searchHitDetail(
-  hit: DocumentSearchResponseItem,
+  hit: DocumentSearchResponseItem & Partial<Pick<DocumentHit, 'metadata'>>,
 ): Partial<DocumentDetail> {
   return {
     documentName: hit.document_name,
     owner: hit.owner_id,
-    fileType: hit.file_type,
+    fileType: hit.file_type ?? undefined,
+    subType: hit.sub_type ?? undefined,
+    createdAt: hit.metadata?.created_at,
+    updatedAt: hit.metadata?.updated_at,
+    projectId: hit.metadata?.project_id ?? undefined,
   };
 }
 
@@ -283,6 +288,17 @@ export class Document
   /** A handle to a document by id. Details load on first access. */
   static byId(client: MacroClient, id: string): Document {
     return new Document(client, id);
+  }
+
+  /**
+   * A handle seeded from a search hit: its name, file type, owner, times and project read without a request.
+   *
+   * @internal
+   */
+  static fromSearchHit(client: MacroClient, hit: DocumentHit): Document {
+    return new Document(client, hit.document_id).withListed(
+      searchHitDetail(hit),
+    );
   }
 
   /** Create a markdown document. */
@@ -1246,8 +1262,7 @@ export class Document
   static search = entitySearch({
     filters: { document_filters: {} },
     type: 'document',
-    make: (client, hit) =>
-      new Document(client, hit.document_id).withListed(searchHitDetail(hit)),
+    make: (client, hit) => Document.fromSearchHit(client, hit),
   });
 
   /**

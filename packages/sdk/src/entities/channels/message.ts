@@ -6,6 +6,7 @@ import { type RichMessage, type SimpleMention, toBody } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { FavoritableEntity } from '../entity';
+import type { ChannelMessageHit } from '../search/types';
 import { User } from '../users/user';
 import { Channel } from './channel';
 import { Thread } from './thread';
@@ -115,6 +116,22 @@ export class Message extends FavoritableEntity<MessageRecord> {
     return new Message(client, channelId, data.id, data.mentions, data);
   }
 
+  /**
+   * A handle seeded from a search hit: its sender, times, thread and deletion
+   * read without a request, and so does {@link author}.
+   *
+   * @internal
+   */
+  static fromSearchHit(client: MacroClient, hit: ChannelMessageHit): Message {
+    return new Message(client, hit.channel_id, hit.message_id).withListed({
+      sender_id: hit.sender_id,
+      created_at: hit.created_at,
+      updated_at: hit.updated_at,
+      deleted_at: hit.deleted_at ?? undefined,
+      thread_id: hit.thread_id ?? undefined,
+    });
+  }
+
   /** The message body. */
   readonly content = this.field('content');
 
@@ -127,13 +144,17 @@ export class Message extends FavoritableEntity<MessageRecord> {
   /** When the message was last updated. */
   readonly updatedAt = this.field('updated_at');
 
+  private readonly sender = this.mappedField('sender_id', (id) =>
+    User.byId(this.client, id),
+  );
+
   /**
    * The user who sent this message.
    *
    * @readonly
    */
   async author(): Promise<User> {
-    return User.byId(this.client, (await this.detail.get()).sender_id);
+    return this.sender();
   }
 
   /**
