@@ -103,7 +103,7 @@ nftables, disk clones and quotas.
 
 | Surface | Who reaches it | Rule |
 | --- | --- | --- |
-| REST API over mTLS | The control plane only | One listen address, never a wildcard; client and server certificates pinned both ways; nftables admits the port only from the control plane's address; the cloud firewall is the outer wall. Production hosts sit behind private networking. |
+| REST and gRPC API over mTLS | The control plane only | One listen address, never a wildcard, with the gRPC port beside the REST one; the same certificates, pinned both ways, on both; nftables admits both ports only from the control plane's address; the cloud firewall is the outer wall. Production hosts sit behind private networking. |
 | Firecracker API sockets | The agent | Every call has a timeout and parses defensively: a compromised Firecracker can stop answering or answer garbage. |
 | Guest vsock (exec, readiness) | The agent dials guest port 1024 | The guest agent is customer-controlled after restore: its frames are untrusted input (1 MiB limit, timeouts, nothing interpreted beyond the frame protocol). |
 | Guest-initiated vsock | The guest connecting to CID 2 | Firecracker maps a guest's `connect(2, port)` to the host socket `<v.sock>_<port>`; the agent never listens on one, so the guest is reset. |

@@ -2,7 +2,7 @@
 
 ## What it is
 
-The REST contract of the Firecracker host agent (`services/firecracker_host`)
+The contract of the Firecracker host agent (`services/firecracker_host`)
 for Macro computers: the requests `hosted_runtimes`' `FirecrackerFleet` sends
 over mTLS, the answers, the exec protocol, and the MMDS document guests read.
 
@@ -39,7 +39,8 @@ over mTLS, the answers, the exec protocol, and the MMDS document guests read.
 ## Boundaries
 
 - Used by: `firecracker_host` (types, schema, contract test),
-  `hosted_runtimes` (`FirecrackerFleet` wraps `HostClient`).
+  `firecracker_host_rpc` (the same contract over gRPC, in these types),
+  `hosted_runtimes` (`FirecrackerFleet`, through `firecracker_host_rpc`).
 
 ## Checks
 

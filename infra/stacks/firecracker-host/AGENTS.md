@@ -49,7 +49,8 @@ git checkout Pulumi.dev.yaml   # stack select writes an encryption salt into it
 - The durable disk is `protect`ed and the instance has deletion protection:
   removing either from the stack fails until protection is lifted on purpose.
   The disk outlives the instance; a replacement host imports its pool.
-- `controlPlaneSources` serves the agent API on the NIC (dev only, finding
+- `controlPlaneSources` serves the agent API on the NIC, its REST
+  (`agentPort`) and gRPC (`grpcPort`) ports alike (dev only, finding
   S-17). Production hosts leave it empty, set `tunnelGatewaySources`, and run
   the module's `tunnel`.
 - The installer image is ignored after creation: nixos-anywhere replaces it.

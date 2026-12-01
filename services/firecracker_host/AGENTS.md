@@ -5,7 +5,10 @@
 Macro computers on Firecracker: the agent on each Firecracker host. It
 restores computers from golden snapshots into jailed Firecracker processes
 and serves `crates/firecracker_host_api` over mTLS to the control plane's
-`FirecrackerFleet` (`crates/hosted_runtimes`). Incus hosts don't run it.
+`FirecrackerFleet` (`crates/hosted_runtimes`): as REST, and with `grpc_port`
+in the config also as gRPC (`crates/firecracker_host_rpc`) on that port of
+the same address. `GET /v1/host` advertises the port (`grpcPort`); the
+fleet uses gRPC where it is advertised. Incus hosts don't run it.
 
 ## How it works
 
@@ -34,6 +37,13 @@ mesh: pre-copy while it runs, then a final round after `release`), then
   `inbound/swagger.rs`, `cargo run --bin firecracker_host_openapi`), generic
   over the `HostOperations` port; `axum_router/test.rs` has the router tests
   and the client/server contract test.
+- `src/inbound/grpc.rs`: the same API over gRPC (`HostControl`,
+  `HostMoves` over the same ports); `grpc/test.rs` is the contract test
+  over gRPC. Its listener (`main.rs`) shares the REST listener's
+  certificates and `TaskTracker`.
+- `src/inbound/cli.rs`: `firecracker-host client`, written against the
+  `firecracker_host_rpc` traits: `--transport grpc` uses the endpoint
+  file's `grpc_url`.
 - `src/domain/power.rs`: state × action → steps.
 - `src/domain/service/reconcile.rs`: what each crash point leaves and how it
   is settled; one test per crash point in `reconcile/test.rs`.
@@ -114,6 +124,8 @@ mesh: pre-copy while it runs, then a final round after `release`), then
 ## Checks
 
 - `cargo test -p firecracker_host`
+- A route or RPC change keeps both contract tests green
+  (`axum_router/test.rs`, `inbound/grpc/test.rs`).
 - After changing an operation's steps or recovery: `crash-harness/run.sh` on
   a Firecracker host (kills the agent at every crash point; see its README).
   A new step between two saves gets a `CrashPoint` and a harness case.

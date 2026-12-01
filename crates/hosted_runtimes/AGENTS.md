@@ -32,7 +32,10 @@ read it before changing behaviour.
   `PgComputerAgents`, which implements harnesses' `ComputerTeamAgents` so
   harness listings mark an agent teammate's computer.
 - `src/outbound/`: Postgres repo, `FirecrackerFleet` (the Firecracker host
-  agent, `crates/firecracker_host_api`), dev-only `DockerFleet`,
+  agent, `crates/firecracker_host_api` through `crates/firecracker_host_rpc`;
+  `firecracker_fleet/transport.rs`: gRPC while the agent advertises
+  `grpcPort` in `GET /v1/host`, read over REST each registration and memory
+  pass, REST otherwise, never a fallback), dev-only `DockerFleet`,
   `ConfiguredFleet` (one host's fleet) and `HostFleets` (the `ports::Fleets`
   the operator drives: a `FirecrackerFleet` per host row with an endpoint,
   or the local Docker home host).
@@ -98,7 +101,7 @@ read it before changing behaviour.
 
 ## Boundaries
 
-- Depends on: `firecracker_host_api`, `pinned_tls` (fleets),
+- Depends on: `firecracker_host_api`, `firecracker_host_rpc`, `pinned_tls` (fleets),
   `feature_flags` (rollout),
   `entity_access`, `macro_authorization`; with `outbound`, `harnesses` (its
   repository for Claude logins, never its tables).

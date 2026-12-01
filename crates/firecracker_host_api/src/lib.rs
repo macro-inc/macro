@@ -1,6 +1,7 @@
 #![deny(missing_docs)]
 
-//! The REST contract of the Firecracker host agent (`services/firecracker_host`):
+//! The contract of the Firecracker host agent (`services/firecracker_host`),
+//! served as REST and, through `firecracker_host_rpc`, as gRPC:
 //! what the control plane's `FirecrackerFleet` sends over mTLS, and what the
 //! agent answers. Both sides use these types; nothing else defines the wire.
 //!

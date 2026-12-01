@@ -2,8 +2,13 @@
 
 Macro computers can run as Firecracker microVMs instead of Incus VMs, per
 host. The control plane (`crates/hosted_runtimes`, `FirecrackerFleet`) drives
-one agent per Firecracker host, `services/firecracker_host`, over mTLS REST:
-the contract is `crates/firecracker_host_api`. Incus stays the default; see
+one agent per Firecracker host, `services/firecracker_host`, over mTLS: the
+contract is `crates/firecracker_host_api`, served as REST and, on a port of
+its own (`grpcPort`, 8445), as gRPC (`crates/firecracker_host_rpc`, built on
+`crates/macro_rpc`). The agent advertises its gRPC port in `GET /v1/host`;
+the fleet reads that on every registration pass and uses gRPC exactly while
+it is advertised, REST otherwise, so hosts move (and roll back) one at a
+time. REST goes away once every host serves gRPC. Incus stays the default; see
 [Macro computers](macro-computers.md) for the lifecycle above the fleet. The
 isolation model and its threat analysis are in
 [Firecracker computers: security](firecracker-computers-security.md).
@@ -133,9 +138,11 @@ MMDS.
   with `Delegate=yes`, `DelegateSubgroup=agent`, `KillMode=process`) and
   settles the rest.
 - One operation per computer at a time; every request is idempotent.
-- Exec: a WebSocket per program, bridged to the guest agent
-  (`services/firecracker_guest_agent`, root, vsock port 1024) with the frames of
-  `firecracker_host_api::exec`.
+- Exec: a WebSocket per program, or one bidirectional gRPC stream, bridged
+  to the guest agent (`services/firecracker_guest_agent`, root, vsock port
+  1024) with the frames of `firecracker_host_api::exec`. A gRPC exec with a
+  deadline is bounded by it as a whole; cancelling the call kills the
+  program.
 - Goldens are scanned for secrets before they are published: every customer
   can read a golden's whole memory.
 - Spans for every phase (`firecracker_host.*`), joined to the control
