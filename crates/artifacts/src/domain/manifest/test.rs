@@ -123,14 +123,6 @@ fn declarations_later_phases_enforce_are_refused_until_then() {
         Err(ArtifactError::NotYetSupported(_))
     ));
 
-    input.declares = Declares {
-        shared: vec!["quotas".to_owned()],
-        ..Declares::default()
-    };
-    assert!(matches!(
-        validate_page(&input),
-        Err(ArtifactError::NotYetSupported(_))
-    ));
 
     input.declares = Declares {
         model_calls: true,
@@ -149,4 +141,37 @@ fn declarations_later_phases_enforce_are_refused_until_then() {
         },
     );
     validate_page(&input).unwrap();
+}
+
+#[test]
+fn shared_reads_are_declared_by_name_and_saved_query() {
+    let mut input = page(&[("index.html", html())]);
+    let declaration = crate::domain::models::SharedReadDeclaration {
+        saved_query: uuid::Uuid::nil(),
+    };
+    input
+        .declares
+        .shared
+        .insert("quotas-2026".to_owned(), declaration.clone());
+    validate_page(&input).unwrap();
+
+    for name in ["", "Quotas", "quotas!", "a/b", &"q".repeat(65)] {
+        input.declares.shared.clear();
+        input
+            .declares
+            .shared
+            .insert(name.to_owned(), declaration.clone());
+        assert!(
+            matches!(validate_page(&input), Err(ArtifactError::InvalidPage(_))),
+            "{name:?}"
+        );
+    }
+
+    input.declares.shared = (0..21)
+        .map(|index| (format!("read{index}"), declaration.clone()))
+        .collect();
+    assert!(matches!(
+        validate_page(&input),
+        Err(ArtifactError::InvalidPage(_))
+    ));
 }

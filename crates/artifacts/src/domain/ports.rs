@@ -8,6 +8,23 @@ use model_owner::CreationPrincipal;
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{ArtifactVersion, VersionNumber, VersionSummary};
 
+/// Told of every version saved, after it is stored: shared reads tell the
+/// owner when someone else asks to share data.
+pub trait VersionSaved: Send + Sync + 'static {
+    /// `version` was saved from `base` (`None` for an artifact's first
+    /// version). Failures are the listener's to log: the save stands.
+    fn saved(
+        &self,
+        base: Option<&ArtifactVersion>,
+        version: &ArtifactVersion,
+    ) -> impl Future<Output = ()> + Send;
+}
+
+/// Nobody listens.
+impl VersionSaved for () {
+    async fn saved(&self, _base: Option<&ArtifactVersion>, _version: &ArtifactVersion) {}
+}
+
 /// The saved versions of artifacts.
 pub trait ArtifactVersions: Send + Sync + 'static {
     /// The highest version number of `document_id`, or `None` before its
@@ -66,6 +83,9 @@ pub struct ArtifactDocument {
     pub document_id: String,
     /// Its name.
     pub name: String,
+    /// The person who owns it; `None` when a team does. Only this person may
+    /// share data through it.
+    pub owner: Option<MacroUserIdStr<'static>>,
 }
 
 /// The documents domain, for an artifact's document.
