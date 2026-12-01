@@ -859,15 +859,6 @@ where
             tracing::error!(error = ?error, "could not mint the agent's API key");
             AgentEnrollmentError::IssuanceFailed
         })?;
-        // A decline that released the computer while the key was minted may
-        // have revoked the agent's keys before this one existed: revoke it.
-        if self.released(record.team_id, computer_id).await? {
-            self.api_keys.revoke_all(&agent).await.map_err(|error| {
-                tracing::error!(error = ?error, "could not revoke a released computer's agent key");
-                AgentEnrollmentError::IssuanceFailed
-            })?;
-            return Ok(None);
-        }
         let repo = self
             .repos
             .create(&agent, record.team_id, &record.persona_seed)
@@ -876,6 +867,21 @@ where
                 tracing::error!(error = ?error, "could not prepare the agent's repository");
                 AgentEnrollmentError::IssuanceFailed
             })?;
+
+        // A decline that released the computer while these were issued may
+        // have taken the agent back before they existed: revoke the key and
+        // delete the repository (and its token) again.
+        if self.released(record.team_id, computer_id).await? {
+            self.api_keys.revoke_all(&agent).await.map_err(|error| {
+                tracing::error!(error = ?error, "could not revoke a released computer's agent key");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
+            self.repos.delete(&agent).await.map_err(|error| {
+                tracing::error!(error = ?error, "could not delete a released computer's agent repository");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
+            return Ok(None);
+        }
 
         let mut values = BTreeMap::new();
         for (key, value) in self.environment.environment().map_err(|error| {

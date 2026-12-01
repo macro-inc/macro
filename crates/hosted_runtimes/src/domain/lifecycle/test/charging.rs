@@ -57,6 +57,7 @@ fn a_charged_purchase_provisions_at_once_and_arms_the_takeover() {
             failure: None,
             awaiting_agent: false,
             first_start_failures: 0,
+            agent_handed_over: false,
             refund: None,
         }
     );
@@ -184,10 +185,16 @@ fn a_decline_the_buyer_was_answered_releases_the_computer_quietly() {
         );
         assert!(!next.is_live(), "{phase:?}: its units are freed");
         assert!(next.declined(), "{phase:?}");
-        // The buyer got the 402 and its caller undoes the agent invite.
+        // The buyer got the 402 and its caller undoes the agent invite; the
+        // agent may already hold its credentials, so the take-back is also
+        // queued, in case that request dies first. No notice: the buyer saw it.
         assert_eq!(
             effects,
-            vec![Effect::Destroy { host: HOST }, Effect::RevokeHarness],
+            vec![
+                Effect::Destroy { host: HOST },
+                Effect::RevokeHarness,
+                Effect::UndoAgentInvite
+            ],
             "{phase:?}"
         );
     }
@@ -359,6 +366,7 @@ fn a_second_failed_first_start_while_charging_fences_the_charge_for_a_refund() {
         setup: Some(SetupTimeline::started(now() - Duration::seconds(5))),
         awaiting_agent: true,
         first_start_failures: MAX_FIRST_START_FAILURES - 1,
+        agent_handed_over: false,
         ..charging(Phase::Booting)
     };
 
@@ -433,7 +441,47 @@ fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_at_once() 
             subscription_item: item()
         }
     );
-    assert_eq!(effects, vec![], "the agent was already handed over");
+    assert_eq!(
+        effects,
+        vec![],
+        "the agent was already handed over: no restart"
+    );
+}
+
+#[test]
+fn an_agent_that_connected_while_charging_under_the_old_rule_gets_it_when_the_charge_settles() {
+    // Connected while charging before agents were handed over then: nothing
+    // was delivered and its row has no `agent_handed_over`.
+    let state = ComputerState {
+        awaiting_agent: true,
+        macrod_connected: true,
+        agent_handed_over: false,
+        ..charging(Phase::Running)
+    };
+
+    let (paid, effects) = transition(
+        &state,
+        &Event::ChargeSucceeded {
+            subscription_item: item(),
+        },
+        context(true),
+    )
+    .unwrap();
+    assert!(paid.agent_handed_over);
+    assert_eq!(
+        effects,
+        vec![
+            Effect::DeliverAgent,
+            Effect::ScheduleTimer {
+                kind: TimerKind::AgentStartDue,
+                at: now() + AGENT_START_DEADLINE,
+            },
+            Effect::ScheduleTimer {
+                kind: TimerKind::AgentRedeliver,
+                at: now() + AGENT_REDELIVERY,
+            },
+        ]
+    );
 }
 
 #[test]
@@ -482,8 +530,10 @@ fn a_decline_after_the_agent_was_handed_over_releases_the_computer() {
             .any(|effect| matches!(effect, Effect::DeliverAgent)),
         "nothing more is handed over"
     );
-    // The buyer's request takes the agent back (its keys revoked); a decline
-    // found later queues the take-back here.
+    assert!(
+        effects.contains(&Effect::UndoAgentInvite),
+        "its keys are revoked even if the buyer's request dies"
+    );
     let (_, later) = transition(
         &connected,
         &Event::ChargeFailed {

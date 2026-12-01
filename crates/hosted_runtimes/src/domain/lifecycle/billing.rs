@@ -5,7 +5,8 @@ use chrono::{DateTime, Utc};
 
 use super::{
     Billing, BillingPolicy, Charger, ComputerState, Context, DeclineSeen, Effect, Event, Failure,
-    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, destroy, power_down,
+    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, deliver_agent, destroy,
+    gave_up, power_down,
 };
 
 /// Apply a billing or charging event to `next`. [`super::transition`] sends
@@ -167,11 +168,20 @@ pub(super) fn transition(
 
         Event::ChargeSucceeded { subscription_item } => {
             if state.billing.is_charging() {
-                // The agent was handed over when macrod connected; the charge
-                // never holds it back.
                 next.billing = Billing::Active {
                     subscription_item: subscription_item.clone(),
                 };
+                // The agent is handed over when macrod connects, whatever the
+                // charge; one that connected while charging before that rule
+                // (it got nothing) gets it now. A repeat would restart it.
+                if state.awaiting_agent
+                    && state.macrod_connected
+                    && !state.agent_handed_over
+                    && !gave_up(&state.phase)
+                {
+                    next.agent_handed_over = true;
+                    deliver_agent(effects, now);
+                }
             }
         }
 
@@ -198,7 +208,15 @@ pub(super) fn transition(
                 next.awaiting_agent = false;
                 destroy(next, effects, host);
                 match seen {
-                    DeclineSeen::ByBuyer => {}
+                    // The buyer's request undoes the invite; an agent's
+                    // computer also queues the take-back, since the agent may
+                    // already hold its credentials and that request can die
+                    // before it undoes anything. Both are idempotent.
+                    DeclineSeen::ByBuyer => {
+                        if state.awaiting_agent {
+                            effects.push(Effect::UndoAgentInvite);
+                        }
+                    }
                     DeclineSeen::Later => {
                         effects.push(Effect::UndoAgentInvite);
                         effects.push(Effect::NotifySetup {

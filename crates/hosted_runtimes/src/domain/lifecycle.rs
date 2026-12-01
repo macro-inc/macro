@@ -283,6 +283,11 @@ pub struct ComputerState {
     /// computer is released and its purchase refunded.
     #[serde(default)]
     pub first_start_failures: u8,
+    /// The agent was handed to macrod during its first start. A computer
+    /// whose macrod connected while its charge settled, before agents were
+    /// handed over then (absent in its row), gets it when the charge does.
+    #[serde(default)]
+    pub agent_handed_over: bool,
     /// The refund of a computer released after failing its first start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refund: Option<PurchaseRefund>,
@@ -463,6 +468,7 @@ pub fn provision(
         failure: None,
         awaiting_agent: for_agent,
         first_start_failures: 0,
+        agent_handed_over: false,
         refund: None,
     };
     let mut effects = Vec::new();
@@ -587,6 +593,7 @@ pub fn transition(
                 && (recovered || !state.macrod_connected)
                 && !gave_up(&next.phase)
             {
+                next.agent_handed_over = true;
                 deliver_agent(&mut effects, now);
             }
             if let Phase::Booting = state.phase {
@@ -750,6 +757,7 @@ pub fn transition(
 
         Event::AgentRedeliver => {
             if state.awaiting_agent && state.macrod_connected && !gave_up(&state.phase) {
+                next.agent_handed_over = true;
                 effects.push(Effect::DeliverAgent);
                 effects.push(Effect::ScheduleTimer {
                     kind: TimerKind::AgentRedeliver,

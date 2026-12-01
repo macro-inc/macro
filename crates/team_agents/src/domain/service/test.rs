@@ -1234,7 +1234,7 @@ async fn a_computer_released_by_a_declined_charge_enrolls_without_the_agent() {
 }
 
 #[tokio::test]
-async fn a_key_minted_as_a_declined_charge_releases_the_computer_is_revoked() {
+async fn credentials_issued_as_a_declined_charge_releases_the_computer_are_revoked() {
     let (service, journal) = service(
         true,
         FakeComputers {
@@ -1257,7 +1257,12 @@ async fn a_key_minted_as_a_declined_charge_releases_the_computer_is_revoked() {
     assert_eq!(enrollment, None);
     assert_eq!(
         journal.entries()[before..],
-        ["api_key.mint".to_owned(), "api_key.revoke_all".to_owned()]
+        [
+            "api_key.mint".to_owned(),
+            "repo.create Sam Rivera".to_owned(),
+            "api_key.revoke_all".to_owned(),
+            "repo.delete".to_owned(),
+        ]
     );
 }
 

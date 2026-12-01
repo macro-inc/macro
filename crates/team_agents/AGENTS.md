@@ -21,9 +21,11 @@ per-computer purchase with the computer linked to the agent
 undoes the repo, membership and account, newest first; the charge is part of
 the purchase, so a declined card leaves nothing behind. The computer is handed
 the agent's credentials when macrod connects, without waiting for the charge,
-so that undo also revokes the agent's keys and mailbox, and `issue_enrollment`
-issues nothing to a released computer (and revokes a key it minted as one was
-released). If the computer then
+so that undo also revokes the agent's keys and mailbox (the lifecycle also
+queues `undo_invite` for a decline, in case the request dies first), and
+`issue_enrollment` issues nothing to a released computer (and revokes the key
+and deletes the repo it issued as one was released). The agent can report
+online and greet before a decline takes it back. If the computer then
 fails its first start twice (its agent's online report counts, see below),
 hosted_runtimes releases and refunds it and calls `undo_invite` (the
 `AgentInvites` port), which takes the agent back as removing it does, with no
