@@ -107,7 +107,10 @@ if learned[1] then
 end
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
 local in_flight = redis.call('ZCARD', KEYS[1])
-if in_flight >= cap - tonumber(ARGV[14]) then return refuse(tonumber(ARGV[7]), true) end
+local reserved = tonumber(ARGV[14])
+-- Backfill stops at a learned cap of two or less; live work always keeps room for one.
+if ARGV[12] ~= '1' then reserved = math.min(reserved, cap - 1) end
+if in_flight >= cap - reserved then return refuse(tonumber(ARGV[7]), true) end
 local second = tonumber(clock[1])
 local window = tonumber(ARGV[5])
 local limit = tonumber(ARGV[3])

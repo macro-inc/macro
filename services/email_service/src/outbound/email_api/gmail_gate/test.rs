@@ -614,6 +614,37 @@ async fn a_queued_live_request_waits_for_room_in_its_own_line() {
 
 #[tokio::test]
 #[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn a_queued_live_request_runs_when_the_learned_cap_is_one() {
+    let connection = connection().await;
+    let queued = RedisGmailRequestGate::new(connection.clone(), RateBudget::LiveQueued);
+    let link_id = Uuid::now_v7();
+    let (seconds, micros): (u64, u64) = redis::cmd("TIME")
+        .query_async(&mut connection.clone())
+        .await
+        .unwrap();
+    let _: () = redis::cmd("HSET")
+        .arg(&keys(link_id)[5])
+        .arg("cap")
+        .arg(1)
+        .arg("at")
+        .arg(seconds * 1_000 + micros / 1_000)
+        .query_async(&mut connection.clone())
+        .await
+        .unwrap();
+
+    let admitted = tokio::time::timeout(
+        Duration::from_secs(2),
+        queued.acquire(link_id, ApiOperationKind::GetAttachment),
+    )
+    .await
+    .expect("an idle mailbox admits a queued read at once");
+    assert!(admitted.is_ok());
+    drop(admitted);
+    cleanup(&connection, link_id).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
 async fn queued_live_requests_leave_the_last_slot_to_live_work() {
     let connection = connection().await;
     let live = RedisGmailRequestGate::new(connection.clone(), RateBudget::Live);

@@ -165,7 +165,9 @@ async fn a_burst_of_attachment_conversions_finishes(provider: Provider) -> Resul
     while let Some(converted) = conversions.join_next().await {
         let converted = converted??;
         assert_eq!(converted.status, 200, "{}", converted.text);
-        documents.push(converted.json["document_id"].to_string());
+        let document = converted.json["document_id"].as_str().unwrap_or_default();
+        assert!(!document.is_empty(), "no document id: {}", converted.text);
+        documents.push(document.to_owned());
     }
     documents.sort();
     documents.dedup();
