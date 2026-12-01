@@ -511,6 +511,8 @@
           ../static_assets/schema.graphql
           # cache-turso embeds its SQL with `include_str!`.
           (lib.fileset.fileFilter (file: file.hasExt "sql") ../crates/client/cache-turso/src)
+          # cache-core embeds its unrecorded-schema marker with `include_bytes!`.
+          ../crates/client/cache-core/src/schema_change/unrecorded.schema
           ../apps/web/tauri/src-tauri/tauri.macos.conf.json
         ];
         inherit frontend;
