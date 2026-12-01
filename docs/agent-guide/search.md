@@ -57,7 +57,14 @@ Tab write the first row while an operator is still being typed (`assignee:pi`,
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
 Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
 last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
-closes them, and they come back when focus returns to the field. In the
+closes them, and they come back when focus returns to the field. In the Search
+view that ArrowDown lands on the first result, as Mail's field does (the list's
+go-to-first, `TOKENS.entity.jump.home`), and stays in the field when there is
+none (with suggestions open, they stay open). When Best Matches change as
+results arrive, focus goes back to the top row only while it is still on the row
+the list put it on and the keyboard isn't in the list (`createFirstRowFocus` in
+`soup-view/first-row-focus.ts`); a row the person arrowed to (the first one
+included) or pointed to keeps it. In the
 Command K **Search for** field the open rows take these keys before its
 results and its Escape, which closes the rows rather than the menu; in find in
 a channel the rows keep the arrows and the find bar steps matches only once
