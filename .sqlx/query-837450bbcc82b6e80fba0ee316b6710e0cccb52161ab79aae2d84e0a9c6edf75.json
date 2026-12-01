@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE database_sync_rows SET refused_at = clock_timestamp()\n            WHERE sync_id = $1 AND external_id = ANY($2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "837450bbcc82b6e80fba0ee316b6710e0cccb52161ab79aae2d84e0a9c6edf75"
+}

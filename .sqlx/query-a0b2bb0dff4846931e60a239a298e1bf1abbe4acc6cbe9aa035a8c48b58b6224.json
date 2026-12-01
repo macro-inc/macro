@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE database_syncs\n            SET columns = $3,\n                detached_columns = $4,\n                last_failure = $5,\n                last_synced_at = CASE WHEN $5::text IS NULL THEN now() ELSE last_synced_at END,\n                last_skipped_rows = CASE WHEN $5::text IS NULL THEN $7 ELSE last_skipped_rows END,\n                last_read_complete = CASE WHEN $5::text IS NULL THEN $8 ELSE last_read_complete END,\n                read_cursor = $9,\n                due_at = LEAST(due_at, now() + make_interval(secs => $6)),\n                lease_id = NULL,\n                lease_expires_at = NULL\n            WHERE id = $1 AND lease_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Float8",
+        "Int4",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a0b2bb0dff4846931e60a239a298e1bf1abbe4acc6cbe9aa035a8c48b58b6224"
+}

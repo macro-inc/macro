@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE database_syncs\n            SET lease_id = $1,\n                lease_expires_at = now() + make_interval(secs => $2),\n                due_at = 'infinity'\n            WHERE id = (\n                SELECT id FROM database_syncs\n                WHERE (lease_expires_at IS NULL AND due_at <= now())\n                    OR lease_expires_at < now()\n                ORDER BY due_at\n                LIMIT 1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, database_id, table_id, created_by, source, source_config, columns,\n                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at\n            ",
+  "query": "\n            SELECT id, database_id, table_id, created_by, source, source_config, columns,\n                detached_columns, last_synced_at, last_failure, last_skipped_rows,\n                last_read_complete, created_at\n            FROM database_syncs\n            WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -60,14 +60,18 @@
       },
       {
         "ordinal": 11,
+        "name": "last_read_complete",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 12,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Float8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -82,8 +86,9 @@
       true,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "bab005e07dc3c068b8d45d547c9b9379c681fff31e12dc3834a3493911e29d72"
+  "hash": "f7f38c0720c7e8b976c8e601becdabb4e4ed8439d20e0907118ccc65f40b21ab"
 }
