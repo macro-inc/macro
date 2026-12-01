@@ -21,8 +21,8 @@ use super::models::{
     TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
 };
 use super::ports::{
-    AgentApiKeys, AgentConnections, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers, EnrollmentEnvironment,
-    TeamAgentRepository, TeamAgentService, TeamMembership,
+    AgentApiKeys, AgentConnections, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers,
+    EnrollmentEnvironment, TeamAgentRepository, TeamAgentService, TeamMembership,
 };
 use super::voice::AgentVoice;
 
@@ -85,7 +85,18 @@ pub struct TeamAgentServiceImpl<
     environment: Box<dyn EnrollmentEnvironment>,
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes, Connections>
+impl<
+    Repository,
+    Membership,
+    ApiKeys,
+    Repos,
+    Computer,
+    Creators,
+    Flags,
+    Notices,
+    Mailboxes,
+    Connections,
+>
     TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -254,7 +265,18 @@ struct Undo {
     repo: bool,
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes, Connections>
+impl<
+    Repository,
+    Membership,
+    ApiKeys,
+    Repos,
+    Computer,
+    Creators,
+    Flags,
+    Notices,
+    Mailboxes,
+    Connections,
+>
     TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -348,8 +370,8 @@ where
 
     /// Take back an agent whose computer was released after failing its
     /// first start, as removing it does but with no admin and no computer to
-    /// release (the lifecycle released it): revoke its keys and connections, delete its repository, take it off the
-    /// team and delete its seat. Its account stays, since it may already own
+    /// release (the lifecycle released it): revoke its keys and connections,
+    /// delete its repository, take it off the team and delete its seat. Its account stays, since it may already own
     /// docs or threads. Each step is idempotent and the seat goes last, so a
     /// retry after a failed step finds the agent and finishes; an agent
     /// already taken back, or on another team, is done.
@@ -579,8 +601,18 @@ where
     }
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes, Connections>
-    TeamAgentService
+impl<
+    Repository,
+    Membership,
+    ApiKeys,
+    Repos,
+    Computer,
+    Creators,
+    Flags,
+    Notices,
+    Mailboxes,
+    Connections,
+> TeamAgentService
     for TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -675,7 +707,7 @@ where
             self.computers.release(team_id, computer_id).await?;
         }
         self.api_keys.revoke_all(&record.user_id).await?;
-        // With its computer and keys gone nothing adds a connection back.
+        // With its computer and keys gone the agent can add none back.
         // Before it leaves the team, so a failure leaves it listed and
         // removing it again finishes; its owner can't see them afterwards.
         self.connections.revoke_all(&record.user_id).await?;
@@ -903,8 +935,18 @@ where
 
 /// hosted_runtimes takes back the agent of a computer released after a failed
 /// first start through here.
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes, Connections>
-    hosted_runtimes::domain::ports::AgentInvites
+impl<
+    Repository,
+    Membership,
+    ApiKeys,
+    Repos,
+    Computer,
+    Creators,
+    Flags,
+    Notices,
+    Mailboxes,
+    Connections,
+> hosted_runtimes::domain::ports::AgentInvites
     for TeamAgentServiceImpl<
         Repository,
         Membership,

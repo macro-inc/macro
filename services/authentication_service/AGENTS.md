@@ -398,7 +398,8 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
 - Agent removal (team_agents) removes and revokes the agent's connections
   through document cognition's internal connectors route
   (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);
-  a failure fails the removal, which the admin retries.
+  a failure fails the removal, which the admin retries. Account deletion
+  does not call it yet: there the rows go by FK cascade, unrevoked upstream.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
 - Account deletion queues contacts `user_deleted` just before deleting each
