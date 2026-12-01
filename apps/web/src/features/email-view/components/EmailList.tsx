@@ -103,6 +103,7 @@ import {
   EmailFocusReason,
   EmailFocusScore,
 } from './EmailFocusBadges';
+import { EmailInboxPills, EmailInboxPillsAbove } from './EmailInboxPills';
 import { EmailRowActions, EmailStarAction } from './EmailRowActions';
 import { EmailSearchLocation } from './EmailSearchLocation';
 
@@ -272,6 +273,13 @@ export function EmailList(props: EmailListProps) {
   // The virtualizer's item offsets exclude this; its scroll offset includes it.
   // The top spacer holds the touch inset and the pinned tutorial row.
   const listStartMargin = () => topSpacerSize.height ?? 0;
+  // The Inbox's pills scroll away with the rows, so pinned headers don't
+  // stop below them.
+  const [inboxPills, setInboxPills] = createSignal<HTMLElement>();
+  const inboxPillsSize = createElementSize(inboxPills);
+  const stickyInset = () =>
+    listStartMargin() -
+    (inboxPills()?.isConnected ? (inboxPillsSize.height ?? 0) : 0);
   const [emptyViewport, setEmptyViewport] = createSignal<HTMLDivElement>();
   const [grid, setGrid] = createSignal<HTMLDivElement>();
   // Coming back from a thread, or toggling the reading pane, remounts the
@@ -795,49 +803,55 @@ export function EmailList(props: EmailListProps) {
                   !isPullRefreshing()
                 }
               >
-                <div class="grid min-h-0 flex-1 place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-                  <SpinnerIcon
-                    aria-hidden={false}
-                    aria-label="Loading email"
-                    class="size-5 animate-spin"
-                  />
-                </div>
+                <EmailInboxPillsAbove>
+                  <div class="grid min-h-0 flex-1 place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
+                    <SpinnerIcon
+                      aria-hidden={false}
+                      aria-label="Loading email"
+                      class="size-5 animate-spin"
+                    />
+                  </div>
+                </EmailInboxPillsAbove>
               </Match>
 
               <Match
                 when={!forceEmptyState() && source.error() && !hasEmailRows()}
               >
-                <div
-                  ref={setEmptyViewport}
-                  class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto text-sm text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)"
-                >
-                  <span>Email couldn’t be loaded.</span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      fireAndForget(source.refresh(), 'email-view')
-                    }
+                <EmailInboxPillsAbove>
+                  <div
+                    ref={setEmptyViewport}
+                    class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto text-sm text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)"
                   >
-                    Try again
-                  </Button>
-                </div>
+                    <span>Email couldn’t be loaded.</span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        fireAndForget(source.refresh(), 'email-view')
+                      }
+                    >
+                      Try again
+                    </Button>
+                  </div>
+                </EmailInboxPillsAbove>
               </Match>
 
               <Match when={forceEmptyState() || rows().length === 0}>
-                {/* EmptyStatePanel owns the top inset below the mobile chrome. */}
-                <div
-                  ref={setEmptyViewport}
-                  class="min-h-0 flex-1 overflow-y-auto touch:pb-(--mobile-content-inset-bottom)"
-                >
-                  {/* New inboxes start empty, which is when the tutorial
-                      matters most. Touch devices show no tutorial, so there
-                      the empty state keeps its own top inset. */}
-                  <Show when={showsTutorial()}>
-                    <TutorialRow tutorial="mail" />
-                  </Show>
-                  <EmailEmptyState />
-                </div>
+                <EmailInboxPillsAbove>
+                  {/* EmptyStatePanel owns the top inset below the mobile chrome. */}
+                  <div
+                    ref={setEmptyViewport}
+                    class="min-h-0 flex-1 overflow-y-auto touch:pb-(--mobile-content-inset-bottom)"
+                  >
+                    {/* New inboxes start empty, which is when the tutorial
+                        matters most. Touch devices show no tutorial, so there
+                        the empty state keeps its own top inset. */}
+                    <Show when={showsTutorial()}>
+                      <TutorialRow tutorial="mail" />
+                    </Show>
+                    <EmailEmptyState />
+                  </div>
+                </EmailInboxPillsAbove>
               </Match>
 
               <Match when={true}>
@@ -853,6 +867,7 @@ export function EmailList(props: EmailListProps) {
                       aria-hidden="true"
                       class="h-0 touch:h-(--mobile-content-inset-top)"
                     />
+                    <EmailInboxPills ref={setInboxPills} />
                     <Show when={showsTutorial()}>
                       <TutorialRow tutorial="mail" />
                     </Show>
@@ -869,7 +884,7 @@ export function EmailList(props: EmailListProps) {
                       isSticky={
                         pinsDateHeaders() ? isGroupHeaderRow : undefined
                       }
-                      stickyInset={listStartMargin()}
+                      stickyInset={stickyInset()}
                       bufferSize={500}
                       itemSize={44}
                       keepMounted={

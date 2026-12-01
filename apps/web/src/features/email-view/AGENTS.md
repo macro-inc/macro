@@ -2,7 +2,7 @@
 
 ## What it is
 
-Mail's list view: desktop sidebar and header, mobile pills and filter drawer,
+Mail's list view: desktop sidebar and header, touch pills and filter drawer,
 the Soup-backed thread list, and saved email views.
 
 ## Start here
@@ -16,12 +16,15 @@ the Soup-backed thread list, and saved email views.
 - `views/mobile/email-search.tsx`: the touch search page's field and Cancel
   (`EmailMobileSearchField`) and the rows under it
   (`EmailMobileSearchSuggestions`); the mobile layout in `email-view.tsx` opens
-  it from the search pill, puts the field in place of the list pane's pill
-  row, and keeps the list mounted below it. The search pill and filter drawer
-  stay to the right of the scrolling tabs while the sidebar toggle stays on
-  the left. `primitives/create-email-mobile-search.ts` owns whether the page is
-  open, and ends its search whenever it closes. `views/mobile/email-tabs.tsx`
-  is the pill row's tabs.
+  it from the search pill, puts the field in place of the list pane's header
+  row, and keeps the list mounted below it. That row holds Show sidebar and
+  the shown view's name (`views/mobile/email-tabs.tsx`) on the left, the
+  search pill and filter drawer on the right.
+  `primitives/create-email-mobile-search.ts` owns whether the page is open, and
+  ends its search whenever it closes. On touch the Inbox's Focus, Signal and
+  Noise are a pill row at the top of the list that scrolls with it
+  (`components/EmailInboxPills.tsx`, also above the loading, empty and failed
+  states), and the sidebar sheet lists Inbox, as the desktop sidebar does.
 - `components/EmailDetailView.tsx` and `components/EmailComposeRouteView.tsx`:
   entries for a thread and a new email inside Mail. They hold the state and
   switch between the desktop views (`views/email-detail.tsx`,

@@ -10,7 +10,7 @@ import { tourTarget } from '@ui/components/Tour';
 import { For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { composeEmail } from '../compose-email';
-import { EMAIL_TAB_LABELS, EMAIL_TABS, isEmailInboxTab } from '../constants';
+import { EMAIL_TAB_LABELS, isEmailInboxTab } from '../constants';
 import { useEmailView } from '../email-view-context';
 import { EMAIL_TAB_ICONS } from '../tab-icons';
 import { EMAIL_TOUR } from '../tour';
@@ -61,38 +61,9 @@ export function EmailNavigation(props: { onNavigate?: () => void }) {
     return tab === 'inbox' || (tab !== 'search' && isEmailInboxTab(tab));
   };
   const isVisible = useVisibleEmailTab();
+  // Touch lists the Inbox's Focus, Signal and Noise as pills in the list.
   return (
-    <Show
-      when={!isTouchDevice()}
-      fallback={
-        <ViewSidebar.Section
-          id="mail-folders"
-          label={t('viewMenus.mailFolders')}
-          headerless
-        >
-          <ViewSidebar.Nav aria-label="Email tabs">
-            <Show when={isVisible('focus')}>
-              <Tab id="focus" onNavigate={props.onNavigate} />
-            </Show>
-            <div
-              ref={tourTarget(EMAIL_TOUR.signalNoise)}
-              class="flex flex-col gap-(--sidebar-row-gap)"
-            >
-              <For each={EMAIL_TABS.slice(0, 2)}>
-                {(item) => <Tab id={item.id} onNavigate={props.onNavigate} />}
-              </For>
-            </div>
-            <For
-              each={EMAIL_TABS.slice(2).filter(
-                (tab) => tab.id !== 'focus' && isVisible(tab.id)
-              )}
-            >
-              {(item) => <Tab id={item.id} onNavigate={props.onNavigate} />}
-            </For>
-          </ViewSidebar.Nav>
-        </ViewSidebar.Section>
-      }
-    >
+    <>
       <ViewSidebar.Section
         id="mail-folders"
         label={t('viewMenus.mailFolders')}
@@ -142,7 +113,7 @@ export function EmailNavigation(props: { onNavigate?: () => void }) {
           </For>
         </ViewSidebar.Nav>
       </ViewSidebar.Section>
-    </Show>
+    </>
   );
 }
 

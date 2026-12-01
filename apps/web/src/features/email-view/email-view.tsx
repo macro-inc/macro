@@ -77,7 +77,7 @@ import {
   EmailMobileSearchField,
   EmailMobileSearchSuggestions,
 } from './views/mobile/email-search';
-import { EmailMobileTabs } from './views/mobile/email-tabs';
+import { EmailMobileHeading } from './views/mobile/email-tabs';
 
 export type EmailViewProps = {
   /** Explicit navigation state. When present, it wins over entry restoration. */
@@ -356,8 +356,8 @@ export function EmailMobileLayout(props: ParentProps) {
     filterViewTitle,
   } = useEmailView();
   const savedViewTitle = useEmailSavedViewTitle();
-  // A titled wide-touch list names the view the navigation shows, as the
-  // desktop header does; the Inbox's pills then pick within it.
+  // The list names the view the navigation shows, as the desktop header
+  // does; the Inbox's pills in the list then pick within it.
   const paneTitle = () =>
     savedViewTitle() ??
     filterViewTitle() ??
@@ -413,7 +413,7 @@ export function EmailMobileLayout(props: ParentProps) {
           when={searching()}
           fallback={
             <div class="flex min-w-0 items-center gap-2">
-              <EmailMobileTabs paneTitle={paneTitle()} />
+              <EmailMobileHeading title={paneTitle()} />
               <Show
                 when={wideSearchFlag().enabled && canSearchEmailTab(state.tab)}
               >
