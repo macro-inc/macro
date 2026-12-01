@@ -22,9 +22,12 @@ use uuid::Uuid;
 
 use super::{Capsolver, MAX_RESPONSE_BYTES};
 use crate::anthropic_gateway::brain::BrainCaller;
+use crate::captcha_gateway::recognitions::{
+    Recognition, RecognitionAnswer, RecognitionTask, TileGrid,
+};
 use crate::captcha_gateway::solves::{
-    CaptchaSolver, CaptchaTask, Challenge, Created, SolveLimits, SolveOutcome, SolverError, Solves,
-    VendorErrorKind,
+    CaptchaSolver, CaptchaTask, Challenge, Created, KeyBlock, SolveLimits, SolveOutcome,
+    SolverError, Solves, VendorErrorKind,
 };
 use crate::config::CapsolverApiKey;
 use crate::solver_runs::{Claimed, LedgerError, SolveClaim, SolveLedger, SolverRunId};
@@ -204,10 +207,11 @@ async fn capsolver_live_contract() {
     assert!(!key.is_empty(), "CAPSOLVER_API_KEY is blank");
     let base_url = macro_service_urls::CapsolverApiUrl::new().unwrap();
     let solves = Solves::new(
-        Capsolver::new(key, base_url.as_str()).unwrap(),
+        Arc::new(Capsolver::new(key, base_url.as_str()).unwrap()),
         Arc::new(EverySolve),
         Arc::new(NoUsage),
         SolveLimits::default(),
+        KeyBlock::default(),
         tokio_util::task::TaskTracker::new(),
     );
     let agent = BrainCaller {
@@ -268,4 +272,91 @@ async fn capsolver_live_contract() {
             other => panic!("{name} was not solved: {other:?}"),
         }
     }
+}
+
+fn text_task() -> RecognitionTask {
+    RecognitionTask::new(
+        "https://example.com/signup".to_owned(),
+        Recognition::ImageToText {
+            image: "aW1hZ2U=".to_owned(),
+            module: None,
+        },
+    )
+    .unwrap()
+}
+
+fn tiles_task() -> RecognitionTask {
+    RecognitionTask::new(
+        "https://example.com/signup".to_owned(),
+        Recognition::RecaptchaTiles {
+            image: "aW1hZ2U=".to_owned(),
+            question: "/m/0k4j".to_owned(),
+            grid: TileGrid::FourByFour,
+        },
+    )
+    .unwrap()
+}
+
+/// A CapSolver whose `createTask` answers `body`.
+async fn creating(body: serde_json::Value) -> Capsolver {
+    capsolver_serving(
+        Router::new().route("/createTask", post(move || async move { axum::Json(body) })),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_single_image_without_the_object_reads_as_no_tiles() {
+    let capsolver = creating(json!({
+        "errorId": 0, "status": "ready", "taskId": "task-1",
+        "solution": { "type": "single", "hasObject": false, "size": 1 },
+    }))
+    .await;
+
+    let created = capsolver.create_recognition(&tiles_task()).await.unwrap();
+
+    let Created::Ready(task_id, answer) = created else {
+        panic!("{created:?}");
+    };
+    assert_eq!(task_id.as_str(), "task-1");
+    assert_eq!(
+        answer,
+        Ok(RecognitionAnswer::RecaptchaTiles { tiles: Vec::new() })
+    );
+}
+
+#[tokio::test]
+async fn a_failed_or_unreadable_recognition_is_never_an_answer_but_keeps_its_task() {
+    let failed = creating(json!({ "errorId": 0, "status": "failed", "taskId": "task-1" })).await;
+    let neither = creating(json!({
+        "errorId": 0, "status": "ready", "taskId": "task-1", "solution": { "type": "multi" },
+    }))
+    .await;
+    let no_task_id = creating(json!({
+        "errorId": 0, "status": "ready", "solution": { "text": "abc" },
+    }))
+    .await;
+
+    assert_eq!(
+        failed.create_recognition(&text_task()).await.unwrap_err(),
+        SolverError::Unsolvable
+    );
+    // Answered, so charged: the task stays, its answer can't be read.
+    let Created::Ready(task_id, unreadable) =
+        neither.create_recognition(&tiles_task()).await.unwrap()
+    else {
+        panic!("an answered task is ready");
+    };
+    assert_eq!(task_id.as_str(), "task-1");
+    assert_eq!(
+        unreadable,
+        Err(SolverError::Vendor(VendorErrorKind::Unavailable))
+    );
+    assert_eq!(
+        no_task_id
+            .create_recognition(&text_task())
+            .await
+            .unwrap_err(),
+        SolverError::Vendor(VendorErrorKind::Unavailable)
+    );
 }

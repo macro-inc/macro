@@ -34,6 +34,15 @@ async fn candidates(db: &PgPool, link: Uuid) -> Vec<String> {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn mail_deleted_at_outlook_leaves_its_correspondents_to_the_crm_cleanup(db: PgPool) {
     let (repo, link) = fixture(&db).await;
+    // A folder past its import queues live reads, so all three messages can
+    // be claimed at once; a mailbox's import reads are claimed two at a time.
+    sqlx::query!(
+        "UPDATE email_sync_streams SET initial_complete = true, position = 'checkpoint' WHERE link_id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     let stream = repo
         .claim_stream(Uuid::now_v7(), StreamClaim::LongestDue)
         .await

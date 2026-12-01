@@ -50,6 +50,8 @@ const state = vi.hoisted(() => ({
   setSourceVisibility: vi.fn<(id: string, visible: boolean) => void>(),
   setCalendarColor: vi.fn<(id: string, color: string | undefined) => void>(),
   sources: [] as CalendarSource[],
+  canTakeBookings: true as boolean | undefined,
+  connect: vi.fn<(options: { scopes: string }) => Promise<void>>(),
 }));
 const { passThrough } = vi.hoisted(() => ({
   passThrough: (props: { children?: JSX.Element }) => (
@@ -67,8 +69,11 @@ vi.mock('@app/components/view-shell', () => ({
     Content: passThrough,
     Nav: passThrough,
     Icon: passThrough,
-    Item: (props: { children?: JSX.Element; onClick?: () => void }) => (
-      <button type="button" onClick={() => props.onClick?.()}>
+    Item: (props: {
+      children?: JSX.Element;
+      onClick?: (event: MouseEvent) => void;
+    }) => (
+      <button type="button" onClick={(event) => props.onClick?.(event)}>
         {props.children}
       </button>
     ),
@@ -106,11 +111,14 @@ vi.mock('@app/features/scheduling/booking-links-search', () => ({
   bookingLinksSearchCodec: { serialize: () => '' },
 }));
 vi.mock('@app/features/scheduling/queries/source', () => ({
-  useSchedulingProfileWithAutoSetupQuery: () => ({
-    isLoading: false,
-    isError: false,
-    isSuccess: true,
-    data: { eventTypes: [] },
+  usePersonalBookingProfile: () => ({
+    profile: {
+      isLoading: false,
+      isError: false,
+      isSuccess: true,
+      data: { eventTypes: [] },
+    },
+    canTakeBookings: () => state.canTakeBookings,
   }),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -132,7 +140,7 @@ vi.mock('@core/component/VerticalScrollIndicators', () => ({
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
 vi.mock('@core/directive/touchHandler', () => ({ touchHandler: () => {} }));
 vi.mock('@core/email-link', () => ({
-  useAddInboxFlow: () => () => Promise.resolve(),
+  useAddInboxFlow: () => state.connect,
 }));
 
 beforeEach(() => {
@@ -143,6 +151,8 @@ afterEach(() => {
   cleanup();
   state.setSourceVisibility.mockClear();
   state.setCalendarColor.mockClear();
+  state.connect.mockClear();
+  state.canTakeBookings = true;
 });
 
 describe('MobileCalendarSidebar', () => {
@@ -202,6 +212,22 @@ async function openWorkColor() {
   fireEvent.contextMenu(screen.getByText('Work'));
   fireEvent.click(await screen.findByLabelText('Work color'));
 }
+
+describe('booking links on the phone', () => {
+  it('offers connecting a calendar until one can take bookings', () => {
+    state.canTakeBookings = false;
+    render(() => <MobileCalendarSidebar />);
+    fireEvent.click(screen.getByText('Connect calendar'));
+    expect(state.connect).toHaveBeenCalledWith({
+      scopes: 'gmail_and_calendar',
+    });
+  });
+
+  it('leaves the prompt out once a calendar can take bookings', () => {
+    render(() => <MobileCalendarSidebar />);
+    expect(screen.queryByText('Connect calendar')).toBeNull();
+  });
+});
 
 describe("a calendar's color on the phone", () => {
   it("shows the person's color beside the calendar's name", () => {

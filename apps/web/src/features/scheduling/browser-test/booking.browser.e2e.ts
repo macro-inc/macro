@@ -132,10 +132,99 @@ test('a receipt still processing says it updates by itself', async ({
   await page.getByRole('button', { name: 'Book as still processing' }).click();
   await confirm(page);
   await expect(
-    page.getByRole('heading', { name: 'Finishing your booking' })
+    page.getByRole('heading', { name: 'Updating your booking' })
   ).toBeVisible();
   await expect(
     page.getByText('this page updates by itself', { exact: false })
   ).toBeVisible();
   await capture(page, 'processing-receipt');
 });
+
+test('a receipt that could not be read offers Try again', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Receipt unavailable' }).click();
+  await confirm(page);
+  await expect(
+    page.getByText('We could not load this booking.', { exact: false })
+  ).toBeVisible();
+  await capture(page, 'receipt-unavailable');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, 'receipt-unavailable-phone');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeVisible();
+});
+
+test('a cancellation whose answer was lost follows the booking', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Lose the cancel answer' }).click();
+  await confirm(page);
+  await page.getByRole('button', { name: 'Cancel booking' }).click();
+  await page.getByRole('button', { name: 'Confirm cancellation' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Cancelling your booking' })
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Cancel booking' })
+  ).toHaveCount(0);
+  await capture(page, 'cancelling');
+  await page.clock.runFor(2000);
+  await expect(
+    page.getByRole('heading', { name: 'Booking cancelled' })
+  ).toBeVisible();
+  await expect(
+    page.getByText('Keep this private link', { exact: false })
+  ).toHaveCount(0);
+  await capture(page, 'cancelled');
+});
+
+test('a receipt link that names no booking says it is not valid', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Receipt link not valid' }).click();
+  await confirm(page);
+  await expect(
+    page.getByText('This booking link isn’t valid.', { exact: false })
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await capture(page, 'receipt-link-invalid');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, 'receipt-link-invalid-phone');
+});
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820 },
+  { name: 'phone', width: 390, height: 844 },
+]) {
+  test(`a person without a calendar is pointed at connecting one (${viewport.name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(`${fixture}?calendar=none`);
+    await expect(
+      page.getByRole('heading', { name: 'Connect your calendar' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'New booking link' })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Create with agent' })
+    ).toHaveCount(0);
+    const connect = page.getByRole('button', { name: 'Connect calendar' });
+    const box = await connect.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= viewport.width).toBe(true);
+    await capture(page, `connect-calendar-${viewport.name}`);
+    await connect.click();
+    await expect(
+      page.getByText('Connect calendar selected (preview only)')
+    ).toBeVisible();
+  });
+}

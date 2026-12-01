@@ -30,7 +30,11 @@ export function searchPeopleTerms(value: string): string[] {
 
 const FIRST_PERSON = new Set(['me', 'my', 'mine', 'myself', 'i']);
 
-/** Resolve against the directory; ambiguous or missing identities cannot broaden a search. */
+/**
+ * Resolve against the directory. A person's name no one was matched to stays
+ * a name, which the search resolves to the people it names; a missing channel
+ * or inbox holds the search, so it cannot broaden it.
+ */
 export function resolveSearchFilters(
   value: string,
   people: RecipientChoices,
@@ -40,9 +44,13 @@ export function resolveSearchFilters(
 ) {
   const draft = parseSearchFilters(value);
   const unresolved: string[] = [];
-  const resolve = (terms: string[], options: RecipientChoices) => {
+  const resolve = (
+    terms: string[],
+    options: RecipientChoices,
+    holds = true
+  ) => {
     const result = resolveRecipientTerms(terms, options, false);
-    unresolved.push(...result.unresolved);
+    if (holds) unresolved.push(...result.unresolved);
     return [
       ...result.recipients.map((recipient) => recipient.id),
       ...result.unresolved,
@@ -53,12 +61,15 @@ export function resolveSearchFilters(
   // created), since one provider only returns words the draft contains.
   const isMe = (term: string) =>
     Boolean(viewerId) && FIRST_PERSON.has(term.trim().toLowerCase());
+  // A person's name no one was matched to stays a name, which the search
+  // resolves to the people it names, as it does a typed one.
   const resolvePeople = (terms: string[]) => [
     ...new Set([
       ...(terms.some(isMe) && viewerId ? [viewerId] : []),
       ...resolve(
         terms.filter((term) => !isMe(term)),
-        people
+        people,
+        false
       ),
     ]),
   ];
@@ -122,10 +133,11 @@ export function parseSearchBindings(value: string): SearchOperatorBinding[] {
 }
 
 /**
- * The names typed text gives an operator that needs someone's address
- * (`assignee:pat`, or `from:pat` in a search of channels or calls, where it
- * names a sender rather than Mail's): they pick no one, so the search would
- * look for the name as a word.
+ * The values typed text gives an operator that needs someone (`assignee:`,
+ * `author:`, or `from:` in a search of channels or calls, where it names a
+ * sender rather than Mail's) that name no one yet: an address still being
+ * typed (`assignee:pat@`). A name names the people it names in the
+ * directory, as the search service resolves it.
  */
 export function unresolvedSearchPeople(text: string): string[] {
   const terms = splitSearchTerms(text);
@@ -148,7 +160,8 @@ export function unresolvedSearchPeople(text: string): string[] {
     const name = (parsed[1] ?? '').toLowerCase();
     const value = (parsed[2] ?? '').replaceAll('"', '');
     const address = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
-    if (value.toLowerCase() === 'me' || address) return [];
+    if (value.toLowerCase() === 'me' || address || !value.includes('@'))
+      return [];
     if (name === 'from' && !senders) return [];
     return [value];
   });

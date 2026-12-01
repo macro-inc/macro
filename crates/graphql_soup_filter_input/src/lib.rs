@@ -1493,7 +1493,8 @@ pub enum GraphqlCrmCompanyLiteral {
     Id(ID),
     /// The hidden option.
     Hidden(bool),
-    /// Text the company's name or a domain contains, case-insensitively.
+    /// Text the company's name or a domain contains, case-insensitively. A
+    /// website address matches by its host.
     Search(String),
 }
 

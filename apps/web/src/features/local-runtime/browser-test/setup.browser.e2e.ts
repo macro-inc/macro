@@ -75,3 +75,23 @@ test('asks for an agent when none is installed', async ({ page }) => {
     dialog.getByRole('button', { name: 'Scan again' })
   ).toBeVisible();
 });
+
+test('explains a computer connected to another account, without retrying', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=other-account');
+  const dialog = page.getByRole('dialog', {
+    name: 'Run agents on this computer',
+  });
+  await expect(
+    dialog.getByText(
+      'This computer is connected to another Macro account. Sign in with that account to run agents here.'
+    )
+  ).toBeVisible();
+  await expect(
+    dialog.locator('li', { hasText: 'Create your agent' })
+  ).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Try again' })).toHaveCount(
+    0
+  );
+});
