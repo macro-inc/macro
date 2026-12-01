@@ -219,6 +219,13 @@ test('the main loop keeps headers it was given and adds its own mark', () => {
   ).toBe('x-one: 1\nx-macro-agent-loop: main');
 });
 
+test("the main loop sends the wake's trace context with each model request", () => {
+  const traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+  expect(mainLoop({}, traceparent).ANTHROPIC_CUSTOM_HEADERS).toBe(
+    `x-macro-agent-loop: main\ntraceparent: ${traceparent}`
+  );
+});
+
 test("a request that already shows its event's data isn't sent it twice", async () => {
   const prompts: string[] = [];
   const query = (params: { readonly prompt: string }) => {

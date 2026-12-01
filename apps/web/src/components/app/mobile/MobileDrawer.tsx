@@ -16,22 +16,22 @@ import { createCloseOnNavigation } from './close-on-navigation';
 export type { Size as DrawerSnapPoint } from '@corvu/drawer';
 
 /**
- * Call this from a scroll container's `onFocusIn` to smoothly scroll a
- * focused input/textarea to `offset` px from the container's top edge.
+ * Call this from a scroll container's `onFocusIn` to reveal a covered
+ * input/textarea inside that container, with `offset` px of clearance.
  *
  * Usage:
  *   <div onFocusIn={(e) => scrollToFocusedInput(e)}>
  */
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
 
-export function scrollToFocusedInput(e: FocusEvent, offset = 40) {
-  if (!isEditableInput(e.target as Element) || scrollTimer !== undefined)
-    return;
-  const input = e.target as HTMLElement;
+export function scrollToFocusedInput(e: FocusEvent, offset = 8) {
+  if (!(e.target instanceof HTMLElement) || !isEditableInput(e.target)) return;
+  const input = e.target;
+  if (!(e.currentTarget instanceof HTMLElement)) return;
   const container =
-    input.closest<HTMLElement>('[data-drawer-scroll-body]') ??
-    (e.currentTarget as HTMLElement);
-  // Has to be delayed until after browser's native keyboard-show scroll completes
+    input.closest<HTMLElement>('[data-drawer-scroll-body]') ?? e.currentTarget;
+  clearTimeout(scrollTimer);
+  // Wait for the keyboard and drawer to settle, then measure the latest field.
   scrollTimer = setTimeout(() => {
     scrollTimer = undefined;
     // Focus can move to a menu before the keyboard's delayed scroll runs.
@@ -42,8 +42,24 @@ export function scrollToFocusedInput(e: FocusEvent, offset = 40) {
       return;
     const inputRect = input.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    // Scroll padding reserves pinned overlays inside custom drawer scrollers.
+    const padding = getComputedStyle(container);
+    const bottomInset = Number.parseFloat(padding.scrollPaddingBottom) || 0;
+    const top = Math.max(containerRect.top, viewport?.offsetTop ?? 0) + offset;
+    const bottom =
+      Math.min(
+        containerRect.bottom - bottomInset,
+        viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+      ) - offset;
+    if (inputRect.top >= top && inputRect.bottom <= bottom) return;
+    const delta =
+      inputRect.top < top
+        ? inputRect.top - top
+        : Math.min(inputRect.bottom - bottom, inputRect.top - top);
+    if (delta === 0) return;
     container.scrollTo({
-      top: container.scrollTop + (inputRect.top - containerRect.top) - offset,
+      top: Math.max(0, container.scrollTop + delta),
       behavior: 'smooth',
     });
   }, 300);
@@ -102,7 +118,11 @@ function MobileDrawerContent(
     <Layer depth={0}>
       <Drawer.Content
         onFocusIn={(e: FocusEvent) => {
-          scrollToFocusedInput(e);
+          if (
+            e.target instanceof Element &&
+            e.target.closest('[data-drawer-scroll-body]')
+          )
+            scrollToFocusedInput(e);
         }}
         style={{
           '--drawer-max-h': `${maxHeight()}dvh`,
@@ -111,7 +131,7 @@ function MobileDrawerContent(
             : {}),
         }}
         class={cn(
-          'portal-scope',
+          'portal-scope outline-none focus-visible:ring-2 focus-visible:ring-edge-muted',
           'fixed! z-modal glass flex flex-col data-transitioning:transition-transform data-transitioning:duration-200 ease-out motion-reduce:transition-none',
           // Sheets stay inside the horizontal safe area, like the app frame:
           // the iPhone Duo's control column and landscape notches are there.
@@ -199,7 +219,7 @@ function MobileDrawerFixedContent(
             : '0px',
         }}
         class={cn(
-          'portal-scope',
+          'portal-scope outline-none focus-visible:ring-2 focus-visible:ring-edge-muted',
           'fixed! inset-x-2 bottom-2 z-modal mobile-sheet glass flex flex-col h-(--drawer-h) max-h-[min(var(--drawer-max-h),calc(100dvh-var(--safe-top,0px)-16px))] min-h-0 overflow-hidden data-transitioning:duration-200 ease-out motion-reduce:transition-none',
           local.fitSnapPoint
             ? 'data-transitioning:transition-[transform,padding-bottom]'

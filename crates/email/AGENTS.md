@@ -1017,6 +1017,14 @@ tools — hexagonal, heavily feature-gated.
   counts what the folder holds at the provider, imported or not, so an import
   is checked against it. Deleted Items' count also covers any entries Graph
   lists but answers 404 for, so its stored messages can stay below it.
+- Discovery commits the catalog under the link lock that every webhook and
+  sync write of the mailbox waits on, so `commit_catalog_lease` writes it in a
+  fixed number of statements whatever the folder count: the folders and their
+  streams from arrays, rewriting only folders that changed, and the folders it
+  did not list retired by key after comparing the stored ones with the
+  listing in Rust. A statement per folder held the lock for seconds on
+  mailboxes with thousands of folders. `catalog_generation` is only written
+  with a folder's other changes; nothing reads it.
 - `email_sync_streams.reader_revision` is the folder reader revision a mail
   folder stream's current delta round started at, and `round_started_at` when
   it started (the claim of its first page); `commit_page` writes both on the
