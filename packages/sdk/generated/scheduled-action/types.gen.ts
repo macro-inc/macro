@@ -1663,24 +1663,6 @@ export type RunInfo = {
 };
 
 /**
- * How a prompt suggestion runs.
- */
-export type RunMode = 'composer' | 'background';
-
-/**
- * What a background run did, in one line for the person, written by the
- * run before its last message.
- */
-export type RunReport = {
-    /**
-     * What it did and what it sent, as the card shows it, such as "12 seats
-     * added · Nothing was sent". One plain line; it names no email address,
-     * phone number or street address.
-     */
-    report: string;
-};
-
-/**
  * The item that triggered the run, captured under the routine owner's access.
  */
 export type RunItem = {
@@ -1696,6 +1678,24 @@ export type RunItem = {
      * The item's title, clipped to 120 characters.
      */
     title: string;
+};
+
+/**
+ * How a prompt suggestion runs.
+ */
+export type RunMode = 'composer' | 'background';
+
+/**
+ * What a background run did, in one line for the person, written by the
+ * run before its last message.
+ */
+export type RunReport = {
+    /**
+     * What it did and what it sent, as the card shows it, such as "12 seats
+     * added · Nothing was sent". One plain line; it names no email address,
+     * phone number or street address.
+     */
+    report: string;
 };
 
 /**
