@@ -55,8 +55,10 @@ export function createTaskDependencyEditAccess(
       queue = { scope: requestedScope, tail: Promise.resolve() };
     }
     const previous = queue.tail;
-    const finished = Promise.withResolvers<void>();
-    queue.tail = finished.promise;
+    let finish: () => void = () => {};
+    queue.tail = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     const trace = Telemetry.captureContext();
 
     // Serialize all windows in one account, not just batches within one check.
@@ -125,7 +127,7 @@ export function createTaskDependencyEditAccess(
       if (pendingScope === requestedScope) {
         for (const id of missing) pending.delete(id);
       }
-      finished.resolve();
+      finish();
     }
   };
 
