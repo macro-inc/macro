@@ -298,6 +298,9 @@ CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-me
   start: query with `sum_over_time`, never `rate` or `increase`. A bucket is
   read once it is five minutes old, so the newest sample is 10 to 15 minutes
   behind; an instant query without a range finds nothing.
+- Its Pod Identity association (`../aws/`) must exist before the pod starts:
+  a pod started without it gets no credentials until it is recreated
+  (`kubectl rollout restart deployment/cloudwatch-metrics`).
 - One replica, replaced rather than rolled: two would write each bucket twice.
   After a restart it writes nothing for about 15 minutes (Alloy sends only
   samples newer than its start), and nothing it missed.
@@ -307,13 +310,14 @@ CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-me
   It needs AWS credentials that read CloudWatch in us-east-1 and the `observability`
   kube context. It writes only the buckets Mimir doesn't have, up to half an
   hour ago: Mimir would take a second, different value for an old bucket and
-  refuse one for a series' newest. Samples older than 13 hours show in queries,
-  and count as already there, once Mimir has cut and uploaded them, up to about
-  three hours later: don't run it twice for the same period within that time.
+  refuse one for a series' newest. Samples older than 13 hours may show in
+  queries, and count as already there, only once Mimir has cut and uploaded
+  them, up to about three hours later: run one backfill at a time, and not
+  twice for the same period within that time.
 - CloudWatch lists a metric up to 15 minutes after its first datapoint, and
   drops it after two weeks without one. A target group's first 5xx in two weeks
-  can be missing from Mimir for its first 10 to 15 minutes; the backfill
-  restores them.
+  can miss its first 10 to 15 minutes, which stay missing from Mimir until a
+  backfill covers them.
 - The alert rules still read CloudWatch (`slo/default.nix`, `rule`).
 - Cost: about 70 metrics a scrape, $12 a month of GetMetricData.
 

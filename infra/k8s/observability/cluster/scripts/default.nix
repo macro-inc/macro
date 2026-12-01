@@ -62,6 +62,7 @@ in
     common
     ++ [
       pkgs.awscli2
+      pkgs.curl
       pkgs.jq
       pkgs.kubectl
       pkgs.gnugrep

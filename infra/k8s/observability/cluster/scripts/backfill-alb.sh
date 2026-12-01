@@ -18,8 +18,9 @@
 # It writes what the Alloy writes (same names, labels, timestamps), and only
 # the buckets Mimir doesn't have: Mimir would take a second, different value
 # for an old bucket and refuse one for a series' newest. Samples older than
-# 13 hours are invisible to queries until Mimir uploads them (up to about three
-# hours), so don't run it twice for the same period within that time.
+# 13 hours may be invisible to queries until Mimir uploads them (up to about
+# three hours), so run one backfill at a time, and not twice for the same
+# period within that time.
 hours=696
 only=""
 url=""
@@ -31,6 +32,12 @@ while [ $# -gt 0 ]; do
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+
+# Mimir takes samples up to 30 days older than its newest; keep a margin.
+if [ "$hours" -gt 696 ]; then
+  echo "--hours is at most 696 (29 days)" >&2
+  exit 2
+fi
 
 spec="$ALB_SERIES"
 bucket=$(jq -r .bucket "$spec")
@@ -97,12 +104,13 @@ jq -c '.services[]' "$spec" | while read -r service; do
     exit 1
   fi
 
-  # The buckets Mimir already has, as "<name>/<timestamp ms>".
+  # The buckets Mimir already has, as "<name>/<le>/<timestamp ms>": each
+  # latency bound is its own series.
   selector="service=\"$name\",target_group=\"$(jq -r .targetGroup <<<"$service")\",load_balancer=\"$(jq -r .loadBalancer <<<"$service")\",job=\"$job\""
   curl -sfG "$query" \
     --data-urlencode "query={__name__=~\"alb_target_.+\",$selector}[$((end - start))s]" \
     --data-urlencode "time=$((end - 1))" |
-    jq '[.data.result[] | .metric.__name__ as $n | .values[] | "\($n)/\(.[0] * 1000 | round)"] | map({(.): true}) | add // {}' >"$work/existing.json"
+    jq '[.data.result[] | .metric as $m | .values[] | "\($m.__name__)/\($m.le // "")/\(.[0] * 1000 | round)"] | map({(.): true}) | add // {}' >"$work/existing.json"
 
   # Prometheus text format, each sample with its bucket's start in
   # milliseconds, without the buckets Mimir has.
@@ -111,10 +119,10 @@ jq -c '.services[]' "$spec" | while read -r service; do
     | ("service=\"\($s.service)\",target_group=\"\($s.targetGroup)\",load_balancer=\"\($s.loadBalancer)\"") as $labels
     | .MetricDataResults
     | map(. as $r | [$r.Timestamps, $r.Values] | transpose[]
-        | {name: $series[$r.Id].name, within: ($r.Id == "within"), t: (.[0] | sub("\\+00:00$"; "Z") | fromdateiso8601 * 1000), v: .[1]})
+        | {name: $series[$r.Id].name, within: ($r.Id == "within"), le: (if $r.Id == "within" then $s.le else "" end), t: (.[0] | sub("\\+00:00$"; "Z") | fromdateiso8601 * 1000), v: .[1]})
     | .[]
-    | select($existing[0]["\(.name)/\(.t)"] | not)
-    | "\(.name){\($labels)\(if .within then ",le=\"\($s.le)\"" else "" end)} \(.v) \(.t)"
+    | select($existing[0]["\(.name)/\(.le)/\(.t)"] | not)
+    | "\(.name){\($labels)\(if .within then ",le=\"\(.le)\"" else "" end)} \(.v) \(.t)"
   ' "$work/data.json" >"$work/samples.prom"
 
   echo "$name: $(wc -l <"$work/samples.prom") samples, $(jq length "$work/existing.json") already there"
