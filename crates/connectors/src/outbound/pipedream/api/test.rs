@@ -186,3 +186,41 @@ async fn a_refused_token_request_leaves_its_body_out_of_traces() {
     assert!(!traces.contains("sensitive-refusal"), "{traces}");
     assert!(!traces.contains("sensitive-owner"), "{traces}");
 }
+
+/// A token answer of the wrong shape fails with a fixed diagnostic: the
+/// decoder's message, which can quote the answer, reaches neither the error
+/// nor the trace.
+#[tokio::test]
+async fn a_misshapen_token_answer_leaves_its_values_out_of_traces() {
+    let captured = Captured::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(captured.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .with_span_events(FmtSpan::CLOSE)
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/oauth/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"access_token": 1, "expires_in": "sensitive-token-value"}),
+        ))
+        .mount(&server)
+        .await;
+
+    let error = client(&server.uri())
+        .proxy(&connection(), read())
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        format!("{error:#}"),
+        "Pipedream's token response had an unexpected shape"
+    );
+    let traces = captured.text();
+    assert!(traces.contains("unexpected shape"), "{traces}");
+    assert!(!traces.contains("sensitive-token-value"), "{traces}");
+    assert!(!traces.contains(&server.uri()), "{traces}");
+}

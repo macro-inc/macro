@@ -130,13 +130,16 @@ impl PipedreamClient {
             ])
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("requesting Pipedream access token")?;
         let response = error_for_status(response).await?;
 
+        // A fixed diagnostic only: the decoder's message can quote the
+        // response, which carries the token.
         let token: TokenResponse = response
             .json()
             .await
-            .context("decoding Pipedream token response")?;
+            .map_err(|_| anyhow::anyhow!("Pipedream's token response had an unexpected shape"))?;
 
         let ttl = Duration::from_secs(token.expires_in.unwrap_or(3600))
             .saturating_sub(TOKEN_EXPIRY_MARGIN);
