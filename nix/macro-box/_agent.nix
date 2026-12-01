@@ -730,6 +730,7 @@ in
         RemainAfterExit = true;
         Restart = "no";
         ExecStart = pkgs.writeShellScript "macro-agent-browser-pending" ''
+          set -eu
           printf '{"kind":"pending"}\n' > ${browserNetwork}.partial
           exec ${lib.getExe' pkgs.coreutils "mv"} -f ${browserNetwork}.partial ${browserNetwork}
         '';
