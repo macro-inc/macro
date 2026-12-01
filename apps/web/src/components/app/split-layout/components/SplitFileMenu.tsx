@@ -96,6 +96,8 @@ export type FileOperationName = 'delete' | 'rename' | 'copy' | 'moveToProject';
 
 export type DefaultFileOperation = {
   op: FileOperationName;
+  /** For `delete`: what else deleting it does, under the confirmation. */
+  note?: string;
 };
 
 export type CustomFileOperation = {
@@ -843,6 +845,7 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
                   openBulkEditModal({
                     view: 'delete',
                     entities: [entity],
+                    note: op.note,
                     onFinish: () => {
                       toast.success(t('entityActions.toastDeleted'));
                       if (props.onDelete) {

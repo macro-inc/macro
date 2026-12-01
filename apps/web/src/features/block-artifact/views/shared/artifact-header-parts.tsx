@@ -133,7 +133,16 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
       action: () => togglePin.mutate({ documentId: blockId, pinned: pinned() }),
     });
     // An artifact's content is its versions, so it has no copy or download.
-    rows.push({ op: 'rename' }, { op: 'moveToProject' }, { op: 'delete' });
+    // Its own database outlives it; only access through the page ends.
+    const hasDatabase = artifact.isSuccess && artifact.data.databaseId !== null;
+    rows.push(
+      { op: 'rename' },
+      { op: 'moveToProject' },
+      {
+        op: 'delete',
+        note: hasDatabase ? t('artifacts.deleteKeepsDatabase') : undefined,
+      }
+    );
     return rows;
   };
 
