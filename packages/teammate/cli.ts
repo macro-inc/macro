@@ -45,6 +45,7 @@ import { stayOnline } from './behavior/capabilities/chat/presence.ts';
 import { gitCommand } from './behavior/capabilities/heartbeat/repository.ts';
 import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
+import { announceMove } from './behavior/capabilities/migration/notice.ts';
 import { macroKey } from './behavior/context/index.ts';
 import { reportRuntimeReady } from './behavior/context/runtime-maintenance.ts';
 import {
@@ -208,6 +209,22 @@ const run = async (): Promise<void> => {
           // A new agent's first wake is to ask its owner who it is.
           await phase('agent.start.introduction', () =>
             ensureIntroduction(base, assistant.decorations.schedules)
+          );
+          // After a move to the thin template, its owner and the agent hear
+          // what the move left out.
+          await phase('agent.start.migration', () =>
+            announceMove(
+              {
+                ...base,
+                tell: async (to, text) => {
+                  const client = await base.macro();
+                  await (await client.channels.dm(client.users.byId(to))).send(
+                    text
+                  );
+                },
+              },
+              assistant.decorations.schedules
+            )
           );
           const systemPrompt = await phase('agent.start.charter', async () =>
             charter((await base.disk.read(base.config.charter)) ?? '')

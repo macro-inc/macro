@@ -1,0 +1,1 @@
+Your repository was moved to @macro-inc/teammate {{version}}: what you do now comes from the teammate package, and your repository keeps who you are (AGENT.md, agent.json, config/, state/ and your own capabilities in capabilities/). Your owner has been told.{{details}}

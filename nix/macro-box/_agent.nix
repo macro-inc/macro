@@ -372,6 +372,8 @@ let
   runtimeUpdate = pkgs.writeShellApplication {
     name = "macro-agent-runtime-update";
     runtimeInputs = [
+      # A migrate runs the bundle's migration with it.
+      bun
       config.systemd.package
       pkgs.bash
       pkgs.coreutils

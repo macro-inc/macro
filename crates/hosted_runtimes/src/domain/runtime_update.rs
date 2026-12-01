@@ -15,6 +15,37 @@ use crate::domain::ids::{ComputerId, HostId};
 /// failed rollback, and would record a false multi-day downtime.
 pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
 
+/// What a request does to the teammate besides selecting the bundle.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Deserialize,
+    Serialize,
+    strum::EnumString,
+    strum::AsRefStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum RuntimeUpdateKind {
+    /// Select the bundle; the teammate's repository already runs on it.
+    #[default]
+    Update,
+    /// First move a repository from the old (fat) starter template to the
+    /// thin one with the bundle's own `@macro-inc/teammate` migration, then
+    /// select the bundle. A guest whose updater predates this refuses it.
+    Migrate,
+}
+
+impl RuntimeUpdateKind {
+    fn is_update(&self) -> bool {
+        *self == Self::Update
+    }
+}
+
 /// The request and its presigned, short-lived download URL.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -22,6 +53,16 @@ pub struct RuntimeBundle {
     pub(crate) version: String,
     pub(crate) digest: String,
     pub(crate) url: String,
+    /// Left out of a plain update's request, which older guests accept.
+    #[serde(default, skip_serializing_if = "RuntimeUpdateKind::is_update")]
+    pub(crate) kind: RuntimeUpdateKind,
+}
+
+impl RuntimeBundle {
+    /// The same bundle, requested as `kind`.
+    pub fn with_kind(self, kind: RuntimeUpdateKind) -> Self {
+        Self { kind, ..self }
+    }
 }
 
 impl RuntimeBundle {
@@ -69,6 +110,16 @@ pub enum RuntimeUpdateOutcome {
     Expired,
     /// Recovery could not establish settlement after repeated probes.
     NeedsOperator,
+    /// A plain update found a fat repository, which no bundle runs: the
+    /// guest changed nothing, and a `migrate` request would move it.
+    NeedsMigration,
+    /// The agent could not be drained or fenced in time (work in flight, a
+    /// land or restart pending, or the agent frozen): nothing changed, and
+    /// the request can be queued again later.
+    Busy,
+    /// The repository's head failed the bundle's revision checks: nothing
+    /// changed, and this bundle cannot run it.
+    Incompatible,
 }
 
 /// What the guest reported while an update ran, in the order it happened.
@@ -221,3 +272,6 @@ pub trait GuestRuntimeUpdate: Send + Sync {
         computer: ComputerId,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
+
+#[cfg(test)]
+mod test;

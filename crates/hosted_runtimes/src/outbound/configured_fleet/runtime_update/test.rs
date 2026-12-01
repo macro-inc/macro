@@ -63,6 +63,10 @@ fn guest_lines_parse_phases_and_the_replaced_runtime_only_in_their_exact_form() 
         GuestLine::PhaseEnd(GuestPhase::RestartReady)
     );
     assert_eq!(
+        guest_line("macro-agent-runtime-phase=migrate:start"),
+        GuestLine::PhaseStart(GuestPhase::Migrate)
+    );
+    assert_eq!(
         guest_line("macro-agent-runtime-from=image"),
         GuestLine::From("image")
     );
@@ -303,5 +307,29 @@ fn manager_failure_does_not_turn_an_interrupted_runtime_update_into_refusal() {
     assert!(matches!(
         terminal_outcome(Some("macro-agent-runtime-result=1"), 1),
         Ok(RuntimeUpdateOutcome::Refused)
+    ));
+}
+
+#[test]
+fn a_fat_repository_ends_a_plain_update_as_needing_migration() {
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=7"), 7),
+        Ok(RuntimeUpdateOutcome::NeedsMigration)
+    ));
+}
+
+#[test]
+fn a_busy_or_incompatible_guest_ends_the_update_without_changing_it() {
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=5"), 5),
+        Ok(RuntimeUpdateOutcome::Busy)
+    ));
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=6"), 6),
+        Ok(RuntimeUpdateOutcome::Incompatible)
+    ));
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=4"), 4),
+        Err(RuntimeUpdateTransportError::Interrupted(4))
     ));
 }

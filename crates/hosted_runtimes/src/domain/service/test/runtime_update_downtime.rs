@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::domain::fakes::StoredRuntimeUpdate;
-use crate::domain::runtime_update::{RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateOutcome};
+use crate::domain::runtime_update::{
+    RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateKind, RuntimeUpdateOutcome,
+};
 use opentelemetry::trace::TracerProvider;
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
 use tracing_subscriber::prelude::*;
@@ -21,6 +23,7 @@ fn bundle() -> RuntimeBundle {
         url: format!(
             "https://fixture.s3.amazonaws.com/agent-runtime-bundles/{TO}/runtime.tar.zst?X-Amz-Signature=fixture"
         ),
+        kind: RuntimeUpdateKind::Update,
     }
 }
 

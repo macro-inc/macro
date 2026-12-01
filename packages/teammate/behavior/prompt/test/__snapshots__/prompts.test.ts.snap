@@ -407,6 +407,23 @@ Never do anything else. Reply with one line: the last outcome."
 }
 `;
 
+exports[`a move to the thin template: owner, left out 1`] = `"I moved to @macro-inc/teammate 0.2.0: what I do now comes from the teammate package, and my repository keeps who I am. I dropped my edits to behavior/index.ts, test/weather.test.ts; they're in commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. I set aside my own capabilities that wouldn't load as they were (weather); they're in commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."`;
+
+exports[`a move to the thin template: wake, left out 1`] = `
+"Your repository was moved to @macro-inc/teammate 0.2.0: what you do now comes from the teammate package, and your repository keeps who you are (AGENT.md, agent.json, config/, state/ and your own capabilities in capabilities/). Your owner has been told.
+
+Left out of the move:
+- behavior/index.ts: your edit, dropped
+- test/weather.test.ts: your edit, dropped
+- weather: your capability, which would not load as it was
+
+If you need any of that back, redo it the way the charter says you change yourself: your own capabilities go in capabilities/<name>/, and the old files are in commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (\`git show aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:<path>\`). Then carry on with what you were doing."
+`;
+
+exports[`a move to the thin template: owner, nothing left out 1`] = `"I moved to @macro-inc/teammate 0.2.0: what I do now comes from the teammate package, and my repository keeps who I am."`;
+
+exports[`a move to the thin template: wake, nothing left out 1`] = `"Your repository was moved to @macro-inc/teammate 0.2.0: what you do now comes from the teammate package, and your repository keeps who you are (AGENT.md, agent.json, config/, state/ and your own capabilities in capabilities/). Your owner has been told."`;
+
 exports[`charter: new teammate 1`] = `
 "# Your charter
 

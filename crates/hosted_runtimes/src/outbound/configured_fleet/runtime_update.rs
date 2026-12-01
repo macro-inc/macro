@@ -47,6 +47,7 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
             computer_id = %computer,
             update_id = %update,
             to_version = %bundle.version,
+            kind = bundle.kind.as_ref(),
             from_version = tracing::field::Empty,
             outcome = tracing::field::Empty,
         ),
@@ -214,6 +215,7 @@ enum GuestPhase {
     Digest,
     Extract,
     DrainWait,
+    Migrate,
     Switch,
     RestartReady,
     Rollback,
@@ -295,6 +297,7 @@ impl GuestPhases {
             GuestPhase::Digest => phase_span!("computer.runtime_update.digest"),
             GuestPhase::Extract => phase_span!("computer.runtime_update.extract"),
             GuestPhase::DrainWait => phase_span!("computer.runtime_update.drain_wait"),
+            GuestPhase::Migrate => phase_span!("computer.runtime_update.migrate"),
             GuestPhase::Switch => phase_span!("computer.runtime_update.switch"),
             GuestPhase::RestartReady => phase_span!("computer.runtime_update.restart_ready"),
             GuestPhase::Rollback => phase_span!("computer.runtime_update.rollback"),
@@ -332,6 +335,9 @@ fn terminal_outcome(
         Some("macro-agent-runtime-result=1") => Ok(RuntimeUpdateOutcome::Refused),
         Some("macro-agent-runtime-result=2") => Ok(RuntimeUpdateOutcome::RolledBack),
         Some("macro-agent-runtime-result=3") => Ok(RuntimeUpdateOutcome::RollbackFailed),
+        Some("macro-agent-runtime-result=5") => Ok(RuntimeUpdateOutcome::Busy),
+        Some("macro-agent-runtime-result=6") => Ok(RuntimeUpdateOutcome::Incompatible),
+        Some("macro-agent-runtime-result=7") => Ok(RuntimeUpdateOutcome::NeedsMigration),
         _ => Err(RuntimeUpdateTransportError::Interrupted(code)),
     }
 }

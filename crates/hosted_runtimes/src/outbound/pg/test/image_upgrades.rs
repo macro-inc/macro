@@ -165,7 +165,9 @@ async fn an_upgrade_of_an_unknown_computer_is_refused(pool: PgPool) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool: PgPool) {
-    use crate::domain::runtime_update::{RuntimeBundle, RuntimeUpdateOutcome, RuntimeUpdates};
+    use crate::domain::runtime_update::{
+        RuntimeBundle, RuntimeUpdateKind, RuntimeUpdateOutcome, RuntimeUpdates,
+    };
 
     insert_team(&pool).await;
     let agent = super::agents::insert_agent(&pool).await;
@@ -196,6 +198,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
             "https://fixture.s3.amazonaws.com/agent-runtime-bundles/{version}/runtime.tar.zst?X-Amz-Signature=fixture"
         ),
         version,
+        kind: RuntimeUpdateKind::Update,
     };
     let id = repo
         .request_runtime_update(computer.id, &bundle)

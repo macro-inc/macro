@@ -24,6 +24,10 @@ install -m 644 "$repo/packages/teammate/behavior/context/runtime-maintenance.ts"
 install -m 644 "$repo/nix/macro-box/files/agent-runtime-update" "$base/docker/update"
 install -m 644 "$repo/nix/macro-box/files/"{start-agent,agent-env-setting,agent-runtime-files.py} "$base/docker/"
 install -m 644 "$test_dir"/{setup.sh,service.ts,land.sh} "$base/docker/"
+# A migrate runs the bundle's own @macro-inc/teammate migration.
+mkdir -p "$base/teammate/behavior/capabilities"
+cp -r "$repo/packages/teammate/package.json" "$repo/packages/teammate/migrate" "$base/teammate/"
+cp -r "$repo/packages/teammate/behavior/capabilities/migration" "$base/teammate/behavior/capabilities/"
 
 docker run -d --name "$fixture" --privileged --cgroupns=private --tmpfs /run \
   --tmpfs /run/lock --network none \
@@ -42,6 +46,7 @@ version_b=$(printf 'b%.0s' {1..40})
 version_c=$(printf 'c%.0s' {1..40})
 version_d=$(printf 'd%.0s' {1..40})
 version_e=$(printf 'e%.0s' {1..40})
+version_f=$(printf 'f%.0s' {1..40})
 work="$base/archive"
 mkdir -p "$work/node_modules/@macro-inc/muppet/"{host,core}
 cp "$base/docker/host/maintenance.ts" "$work/node_modules/@macro-inc/muppet/host/"
@@ -50,16 +55,19 @@ echo '{"name":"agent-fixture","muppetApi":4,"dependencies":{"x":"1.0.0"}}' >"$wo
 echo '{"apiLevel":4}' >"$work/node_modules/@macro-inc/muppet/package.json"
 echo '{}' >"$work/bun.lock"
 package() {
-  tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - bun.lock template.json node_modules |
+  local entries=(bun.lock template.json node_modules)
+  [[ -d $work/template ]] && entries+=(template)
+  tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "${entries[@]}" |
     docker exec -i "$fixture" "$bin/zstd" -q -c >"$base/docker/archive"
   digest=$(sha256sum "$base/docker/archive" | cut -d' ' -f1)
 }
-submit() {
-  local output transport=0
-  output=$(printf '{"version":"%s","digest":"%s","url":"https://fixture.s3.amazonaws.com/agent-runtime-bundles/%s/runtime.tar.zst?X-Amz-Signature=fixture"}\n' "$1" "$2" "$1" |
+submit() { # submit <version> <digest> [migrate]
+  local output transport=0 kind=
+  [[ ${3:-} == migrate ]] && kind=',"kind":"migrate"'
+  output=$(printf '{"version":"%s","digest":"%s","url":"https://fixture.s3.amazonaws.com/agent-runtime-bundles/%s/runtime.tar.zst?X-Amz-Signature=fixture"%s}\n' "$1" "$2" "$1" "$kind" |
     docker exec -i "$fixture" "$bin/bash" -lc '/opt/fixture/bin/update submit') || transport=$?
   printf '%s\n' "$output"
-  if [[ $output =~ macro-agent-runtime-result=([0123])$ ]]; then
+  if [[ $output =~ macro-agent-runtime-result=([01237])$ ]]; then
     return "${BASH_REMATCH[1]}"
   fi
   if (( transport == 0 )); then return 4; fi
@@ -236,3 +244,92 @@ wait_until 'jq -e ".runtime == \"image\"" /run/macro-agent-runtime/receipts/read
 [[ $(docker inspect --format '{{.State.StartedAt}}' "$fixture") == "$boot" ]]
 guest "test \"\$(systemctl show -P InvocationID macrod)\" = '$macrod'"
 guest 'cat /home/macro/.fixture/log'
+
+echo 'A repository on the old template needs a migrate; a failed one puts it back'
+# The fat fixture: its own copy of the behavior, which no bundle runs.
+guest 'runuser -u macro -- mkdir -p /home/macro/agent/workspace/behavior
+echo "export {};" | runuser -u macro -- tee /home/macro/agent/workspace/behavior/index.ts >/dev/null
+printf "## Standing instructions\n\n- Be brief.\n" | runuser -u macro -- tee /home/macro/agent/workspace/AGENT.md >/dev/null
+runuser -u macro -- git -C /home/macro/agent/workspace add behavior AGENT.md
+runuser -u macro -- git -C /home/macro/agent/workspace -c user.name=Fixture -c user.email=fixture@example.com commit -qm fat
+systemctl restart macro-agent'
+fat=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+wait_until "jq -e '.head == \"$fat\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
+fat_baseline=$(guest 'systemctl show -P InvocationID macro-agent')
+# The bundle's template keeps the fixture's service as cli.ts, so the
+# migrated agent reports ready the way this one does.
+mkdir -p "$work/template" "$work/node_modules/@macro-inc/teammate"
+cp -r "$base/teammate/." "$work/node_modules/@macro-inc/teammate/"
+cp "$test_dir/service.ts" "$work/template/cli.ts"
+cp "$work/template.json" "$work/template/package.json"
+printf '## Standing instructions\n\nNone yet.\n' >"$work/template/AGENT.md"
+package
+expect_exit 7 submit "$version_f" "$digest"
+assert_unchanged "$fat_baseline"
+guest "test \"\$(runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD)\" = '$fat'"
+# A bbbb runtime never reports ready (service.ts).
+expect_exit 2 submit "$version_b" "$digest" migrate
+guest "test \"\$(runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD)\" = '$fat'"
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json'
+wait_until "jq -e '.head == \"$fat\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
+
+echo 'A migrate moves the repository to the template and runs it on the bundle'
+expect_exit 0 submit "$version_f" "$digest" migrate
+guest "test \"\$(readlink /home/.macro-agent-runtime/current)\" = '$version_f'"
+guest 'cd /home/macro/agent/workspace
+test "$(runuser -u macro -- git log -1 --format=%s)" = "Move to @macro-inc/teammate"
+test "$(runuser -u macro -- git rev-parse HEAD^)" = '"$fat"'
+test ! -e behavior
+grep -qx -- "- Be brief." AGENT.md
+jq -e .teammate package.json >/dev/null
+jq -e ".dropped | index(\"behavior/index.ts\")" state/memory/migration/moved.json >/dev/null'
+migrated=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+guest "jq -e '.head == \"$migrated\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
+
+echo 'Recovery undoes a migration that memory was committed on, and keeps the memory'
+journal() { # journal <head> [phase] [invocation]: a migrate the guest died in, on the live selection (and invocation)
+  guest "jq -n --arg previous \"\$(readlink /home/.macro-agent-runtime/current)\" --arg head '$1' \
+    --arg invocation \"${3:-\$(systemctl show -P InvocationID macro-agent)}\" \
+    '{previous:\$previous,head:\$head,invocation:\$invocation,token:\"t\",phase:\"${2:-migrating}\",kind:\"migrate\"}' \
+    > /home/.macro-agent-runtime/transaction.json
+  echo t > /run/macro-agent-runtime/fence"
+}
+in_workspace() { # in_workspace <script>: run as the agent in its checkout
+  printf '%s\n' "$1" | docker exec -i "$fixture" "$bin/bash" -lc 'cd /home/macro/agent/workspace && runuser -u macro -- bash -e'
+}
+commit='git -c user.name=Fixture -c user.email=fixture@example.com commit -qm'
+in_workspace "mkdir -p behavior && echo 'export {};' > behavior/index.ts && git add behavior && $commit fat"
+moved=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+in_workspace "git rm -rq behavior && $commit 'Move to @macro-inc/teammate' && echo kept > state/note && git add state && $commit memory"
+journal "$moved"
+guest '/opt/fixture/bin/update recover'
+in_workspace 'test -f behavior/index.ts && test "$(cat state/note)" = kept
+git log -1 --format=%s | grep -q "^revert(agent): undo Move to @macro-inc/teammate"'
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'
+
+echo 'A migrate that restarted rolls back and is ready on the undo commit'
+in_workspace "mkdir -p behavior && echo 'export const again = 1;' > behavior/index.ts && git add behavior && $commit fat"
+moved=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+in_workspace "git rm -rq behavior && $commit 'Move to @macro-inc/teammate' && echo later > state/note && git add state && $commit memory"
+journal "$moved" swapping restarted
+guest '/opt/fixture/bin/update recover' | grep -q 'is ready'
+undo=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+guest "jq -e '.head == \"$undo\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
+in_workspace 'test -f behavior/index.ts && test "$(cat state/note)" = later'
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'
+
+echo 'Memory committed during a drain does not wedge the recovery of a migrate'
+moved=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+in_workspace "echo again > state/note && git add state && $commit memory"
+after=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+journal "$moved"
+guest '/opt/fixture/bin/update recover'
+guest "test \"\$(runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD)\" = '$after'"
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'
+
+echo 'A migrate whose drain failed leaves uncommitted work alone'
+in_workspace 'echo "// in progress" >> AGENT.md'
+journal "$after" draining
+guest '/opt/fixture/bin/update recover'
+in_workspace 'grep -q "in progress" AGENT.md && git checkout -q -- AGENT.md'
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'

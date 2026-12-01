@@ -46,7 +46,7 @@ chmod +x /opt/fixture/bin/curl
   echo "#!$bin/bash"
   cat <<CONFIG
 set -euo pipefail
-export PATH=/opt/fixture/bin:$(dirname "$(find /nix/store -maxdepth 3 -path "*/bin/python3" -print -quit)"):$bin
+export PATH=/opt/fixture/bin:$(dirname "$(find /nix/store -maxdepth 3 -path "*/bin/python3" -print -quit)"):$(dirname "$bun"):$bin
 self=\$0
 image_system=/opt/fixture/system
 file_helper=/fixture/agent-runtime-files.py
@@ -63,6 +63,7 @@ inspection_properties=(
   --property=User=macro --property=Group=macro-agent
   --property=Slice=macro-agent.slice --property=ProtectHome=tmpfs
   --property=BindPaths=/home/macro/agent
+  --property=BindReadOnlyPaths=/home/.macro-agent-runtime
   --property=InaccessiblePaths=/run/macro-agent-pause
   --property=WorkingDirectory=/home/macro/agent/workspace
   --property=ProtectSystem=strict --property=NoNewPrivileges=yes
