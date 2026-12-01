@@ -14,7 +14,13 @@ import {
   credentialsClient,
   credentialsHandler,
 } from './bridge.ts';
-import { listenersFile, logStream, owner, routeName } from './config.ts';
+import {
+  listenersFile,
+  logStream,
+  owner,
+  routeName,
+  wakeCountsFile,
+} from './config.ts';
 import { listeners } from './listeners.ts';
 import {
   type FetchCredential,
@@ -149,6 +155,7 @@ const makePorts = (
     openSocket,
     disk: base.disk,
     file: base.join(base.state.memory(owner), listenersFile),
+    wakeCountsFile: base.join(base.state.run(owner), wakeCountsFile),
     clock: base.clock,
     jitter: () =>
       (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,

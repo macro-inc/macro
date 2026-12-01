@@ -49,8 +49,11 @@ const fakeSocket = () => {
   return { socket, events, sent };
 };
 
-const rig = (answers: FetchAnswer[]) => {
-  const disk = memoryDisk();
+const rig = (
+  answers: FetchAnswer[],
+  /** The agent's disk, kept across a restart. */
+  disk = memoryDisk()
+) => {
   const clock = fixedClock('2026-12-01T12:00:00Z');
   const sockets: ReturnType<typeof fakeSocket>[] = [];
   const openedUrls: string[] = [];
@@ -97,6 +100,7 @@ const rig = (answers: FetchAnswer[]) => {
     openSocket,
     disk,
     file,
+    wakeCountsFile: '/state/run/credentials/wake-counts.json',
     clock,
     jitter: () => 0,
     log: () => undefined,
@@ -262,5 +266,33 @@ describe('wsListen', () => {
       1
     );
     expect(sockets[0]?.sent).toHaveLength(limits.wakesPerDay + 5);
+  });
+
+  test("a restart keeps the day's wake count, so it can't reset the limit", async () => {
+    const before = rig([appOk]);
+    await before.kept.declare(slack);
+    const first = before.wakes.next();
+    await before.opening(0);
+    for (let index = 0; index < limits.wakesPerDay; index += 1)
+      before.sockets[0]?.events.push({
+        kind: 'message',
+        text: `{"envelope_id":"env-${index}","payload":{}}`,
+      });
+    await first;
+    for (let index = 1; index < limits.wakesPerDay; index += 1)
+      await before.wakes.next();
+
+    // The process restarts: a new runtime and listeners, the same disk.
+    const after = rig([appOk], before.disk);
+    const next = after.wakes.next();
+    await after.opening(0);
+    after.sockets[0]?.events.push({
+      kind: 'message',
+      text: '{"envelope_id":"env-after","payload":{}}',
+    });
+    const woke = await next;
+
+    expect(woke.value).toContain('daily limit');
+    expect(after.sockets[0]?.sent).toEqual(['{"envelope_id":"env-after"}']);
   });
 });

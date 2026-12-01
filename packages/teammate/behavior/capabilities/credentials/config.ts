@@ -6,6 +6,9 @@ export const owner = 'credentials';
 /** The listeners the agent declared, in its memory: they hold no value, and outlive a restart. */
 export const listenersFile = 'listeners.json';
 
+/** How many times each listener woke the agent today (UTC), in the run bucket: per computer, never committed. */
+export const wakeCountsFile = 'wake-counts.json';
+
 /** The log stream every credential use is recorded in: opaque ids and outcomes, never a value, URL or name. */
 export const logStream = 'credentials';
 

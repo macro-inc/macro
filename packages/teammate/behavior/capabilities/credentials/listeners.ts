@@ -8,6 +8,7 @@
  * agent's memory, so they start again after a restart.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { z } from 'zod';
 import type { Disk } from '../../context/disk.ts';
 import { fill } from '../../prompt/fill.ts';
 import {
@@ -32,6 +33,11 @@ import {
 } from './runtime.ts';
 import { type ListenerSpec, ListenersFile } from './wire.ts';
 
+const WakeCounts = z.object({
+  day: z.string(),
+  counts: z.record(z.string(), z.number().int().nonnegative()),
+});
+
 export type ListenerPorts = {
   readonly runtime: Pick<
     Runtime,
@@ -42,6 +48,8 @@ export type ListenerPorts = {
   readonly disk: Pick<Disk, 'read' | 'write'>;
   /** The listeners file. */
   readonly file: string;
+  /** How many times each listener woke the agent today (UTC), kept across restarts. */
+  readonly wakeCountsFile: string;
   readonly clock: Clock;
   /** A number in [0, 1), for spreading reconnects. */
   readonly jitter: () => number;
@@ -123,7 +131,8 @@ export const invalidListener = (
 
 export const listeners = (ports: ListenerPorts) => {
   const running = new Map<string, { readonly stop: () => void }>();
-  const wakeCounts = new Map<string, { day: string; count: number }>();
+  // One count update at a time: listeners share the file.
+  let counting: Promise<unknown> = Promise.resolve();
   const wakes = queue<string>();
   let started = false;
 
@@ -140,12 +149,33 @@ export const listeners = (ports: ListenerPorts) => {
   const day = (): string =>
     ports.clock.now().toZonedDateTimeISO('UTC').toPlainDate().toString();
 
+  /**
+   * Counts one more wake for a listener today and returns how many it had
+   * before. The counts are of one UTC day; a new day starts them over.
+   */
+  const countWake = (name: string): Promise<number> => {
+    const next = counting.then(async () => {
+      const today = day();
+      const text = await ports.disk.read(ports.wakeCountsFile);
+      const parsed = WakeCounts.safeParse(
+        text === undefined ? undefined : parsedJson(text)
+      );
+      const counts =
+        parsed.success && parsed.data.day === today ? parsed.data.counts : {};
+      const count = counts[name] ?? 0;
+      await ports.disk.write(
+        ports.wakeCountsFile,
+        `${JSON.stringify({ day: today, counts: { ...counts, [name]: count + 1 } })}\n`
+      );
+      return count;
+    });
+    counting = next.catch(() => undefined);
+    return next;
+  };
+
   /** Wakes the agent for one message, until the listener's daily limit; then once to say so. */
-  const wakeFor = (name: string, text: string): void => {
-    const today = day();
-    const counted = wakeCounts.get(name);
-    const count = counted?.day === today ? counted.count : 0;
-    wakeCounts.set(name, { day: today, count: count + 1 });
+  const wakeFor = async (name: string, text: string): Promise<void> => {
+    const count = await countWake(name);
     if (count < limits.wakesPerDay) {
       wakes.push(fill(wakeText, { name, summary: untrustedMessage(text) }));
       return;
@@ -171,7 +201,10 @@ export const listeners = (ports: ListenerPorts) => {
       socket.send(JSON.stringify(withId(spec.ack.reply, id)));
     if (spec.ack !== undefined && !acked) return;
     const masked = ports.runtime.maskedMessage(text, value);
-    wakeFor(spec.name, summary(masked, spec.wake?.summaryFrom));
+    // Counted in order behind the other wakes; the next message's ack doesn't wait on it.
+    wakeFor(spec.name, summary(masked, spec.wake?.summaryFrom)).catch(() => {
+      ports.log({ op: 'listener', listener: spec.name, outcome: 'uncounted' });
+    });
   };
 
   /** Opens a listener's socket: straight to its pinned host, or at the URL its https call answers. */
