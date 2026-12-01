@@ -106,6 +106,7 @@ mod runners;
 mod sdk_check;
 pub mod semantic_diff;
 mod steps;
+mod teammate_runtime_release;
 mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
@@ -578,6 +579,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "agent_runtime_rollout",
         file_name: "agent-runtime-rollout.yml",
         render_yaml: || render_gh_workflow(agent_runtime_rollout::agent_runtime_rollout)(),
+    },
+    WorkflowFile {
+        slug: "teammate_runtime_release",
+        file_name: "teammate-runtime-release.yml",
+        render_yaml: || render_gh_workflow(teammate_runtime_release::teammate_runtime_release)(),
     },
     WorkflowFile {
         slug: "firecracker_image_rollout",

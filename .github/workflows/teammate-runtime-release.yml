@@ -1,0 +1,226 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/teammate_runtime_release.rs
+name: Teammate runtime release
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/teammate-runtime-release.yml
+      - packages/teammate/**
+      - packages/muppet/**
+      - packages/observability/package.json
+      - packages/observability/src/**
+      - packages/sdk/package.json
+      - packages/sdk/tsconfig.json
+      - packages/sdk/tsconfig.build.json
+      - packages/sdk/scripts/build.ts
+      - packages/sdk/src/**
+      - packages/sdk/generated/**
+      - packages/starter-agent/package.json
+      - nix/macro-box/_agent-runtime.nix
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  release:
+    name: Publish the teammate runtime release
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=firecracker-image
+    env:
+      ARTIFACT_DIR: target/teammate-runtime-release
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount /nix cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+        with:
+          nix-cache-url: ${{ vars.NIX_CACHE_URL }}
+          nix-cache-public-key: ${{ vars.NIX_CACHE_PUBLIC_KEY }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      - name: Publish the release unless its version is released
+        run: |
+          # Shared by the Agent runtime rollout and the Teammate runtime release, each
+          # of which embeds it before its own script. Build `.#macro-agent-runtime` at
+          # the checked-out commit and publish it to the Nix cache bucket as the
+          # immutable bundle agent-runtime-bundles/<SOURCE_SHA>/{runtime.tar.zst,
+          # manifest.json}. Reads NIX_CACHE_URL and ARTIFACT_DIR; the functions read
+          # SOURCE_SHA.
+          set -euo pipefail
+
+          fail() {
+            echo "::error::$1" >&2
+            exit 1
+          }
+
+          # s3://<bucket>?region=<region>
+          [[ ${NIX_CACHE_URL:-} =~ ^s3://([a-z0-9.-]+)\?(.*\&)?region=([a-z0-9-]+) ]] ||
+            fail "the NIX_CACHE_URL repository variable is not an s3:// URL with a region"
+          bucket=${BASH_REMATCH[1]}
+          export AWS_DEFAULT_REGION=${BASH_REMATCH[3]}
+          bundles=agent-runtime-bundles
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          tool() { nix shell --inputs-from . nixpkgs#awscli2 nixpkgs#zstd nixpkgs#jq -c "$@"; }
+          jq() { tool jq "$@"; }
+
+          # Build and pack the runtime into $work/runtime.tar{,.zst}, set `digest` to
+          # the archive's SHA-256 and write $ARTIFACT_DIR/manifest.json.
+          build_runtime_bundle() {
+            nix build --print-build-logs --out-link "$work/runtime" .#macro-agent-runtime
+            tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+              -C "$work/runtime" -cf "$work/runtime.tar" bun.lock template.json node_modules
+            tool zstd -q -T1 -10 "$work/runtime.tar" -o "$work/runtime.tar.zst"
+            digest=$(sha256sum "$work/runtime.tar.zst" | cut -d' ' -f1)
+            mkdir -p "$ARTIFACT_DIR"
+            local modules="$work/runtime/node_modules/@macro-inc"
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -nS --arg version "$SOURCE_SHA" --arg digest "$digest" \
+              --slurpfile teammate "$modules/teammate/package.json" \
+              --slurpfile muppet "$modules/muppet/package.json" \
+              --slurpfile sdk "$modules/sdk/package.json" \
+              --slurpfile observability "$modules/observability/package.json" \
+              '{version: $version, digest: $digest, muppetApi: $muppet[0].apiLevel,
+                teammateVersion: $teammate[0].version, teammateMuppetApi: $teammate[0].muppetApi,
+                muppetVersion: $muppet[0].version, sdkVersion: $sdk[0].version,
+                observabilityVersion: $observability[0].version}' >"$ARTIFACT_DIR/manifest.json"
+          }
+
+          # Create the bucket key $2 from the file $1. The key cannot be overwritten:
+          # a retry succeeds only if the bytes already there are exactly the same.
+          put_immutable() {
+            local path=$1 key=$2
+            if tool aws s3api put-object --bucket "$bucket" --key "$key" \
+              --if-none-match '*' --body "$path" >/dev/null; then
+              return
+            fi
+            tool aws s3api get-object --bucket "$bucket" --key "$key" "$work/published" >/dev/null
+            cmp --silent "$work/published" "$path" || fail "$key is already published with different bytes"
+          }
+
+          # Publish what build_runtime_bundle made, under $SOURCE_SHA.
+          publish_runtime_bundle() {
+            put_immutable "$work/runtime.tar.zst" "$bundles/$SOURCE_SHA/runtime.tar.zst"
+            put_immutable "$ARTIFACT_DIR/manifest.json" "$bundles/$SOURCE_SHA/manifest.json"
+            echo "Published runtime $SOURCE_SHA (SHA-256 $digest)"
+          }
+
+          # Runs after agent_runtime_bundle.sh, which the step embeds first.
+          # Publish the teammate runtime release named by packages/teammate's version:
+          # the bundle under agent-runtime-bundles/<sha>/, then the release record
+          # agent-runtime-bundles/releases/<version>.json. A version is released once,
+          # from the first commit that published it; a later commit with the same
+          # version must build the same runtime.
+
+          [[ ${GITHUB_REF:-} == refs/heads/main ]] || fail "teammate runtime releases are published only from main, not ${GITHUB_REF:-an unknown ref}"
+          SOURCE_SHA=$(git rev-parse HEAD)
+          [[ $SOURCE_SHA == "${GITHUB_SHA:-}" ]] || fail "checked out $SOURCE_SHA, not the workflow's commit ${GITHUB_SHA:-}"
+
+          version=$(jq -r .version packages/teammate/package.json)
+          # SemVer 2.0.0 without build metadata, which would name the same release
+          # twice.
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          [[ $version =~ $semver ]] || fail "packages/teammate/package.json: \"version\" $version is not a SemVer version without build metadata"
+          major=${BASH_REMATCH[1]}
+          release_key="$bundles/releases/$version.json"
+
+          aws_error() {
+            # Keep the full AWS error in the log, including any continuation lines.
+            echo "AWS said:"
+            cat "$work/aws.err"
+          }
+
+          read_release() {
+            tool aws s3api get-object --bucket "$bucket" --key "$release_key" \
+              "$work/release.json" >/dev/null 2>"$work/aws.err"
+          }
+
+          # The version is already released. Accept it when it came from this commit
+          # or holds the same runtime this commit builds; fail when this commit
+          # changed the runtime without a version bump.
+          check_released() {
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -e --arg version "$version" --argjson major "$major" '
+              .version == $version and .major == $major
+              and (.sourceSha | type == "string" and test("^[0-9a-f]{40}$"))
+              and (.digest | type == "string" and test("^[0-9a-f]{64}$"))
+              and (.muppetApi | type == "number" and . >= 0 and . % 1 == 0)
+              and (.packages | type == "object")
+              ' "$work/release.json" >/dev/null || fail "$release_key is not a valid release record"
+            local released_sha released_digest
+            released_sha=$(jq -r .sourceSha "$work/release.json")
+            released_digest=$(jq -r .digest "$work/release.json")
+            if [[ $released_sha == "$SOURCE_SHA" ]]; then
+              echo "Teammate runtime $version is already released from this commit"
+              exit 0
+            fi
+            [[ -n ${digest:-} ]] || build_runtime_bundle
+            if [[ $digest == "$released_digest" ]]; then
+              echo "Teammate runtime $version is already released from $released_sha with this runtime"
+              exit 0
+            fi
+            # Another zstd can compress the same archive to other bytes: compare the
+            # archives themselves.
+            tool aws s3api get-object --bucket "$bucket" --key "$bundles/$released_sha/runtime.tar.zst" \
+              "$work/released.tar.zst" >/dev/null 2>"$work/aws.err" ||
+              { aws_error; fail "reading the runtime released from $released_sha failed"; }
+            tool zstd -q -d "$work/released.tar.zst" -o "$work/released.tar"
+            if cmp --silent "$work/released.tar" "$work/runtime.tar"; then
+              echo "Teammate runtime $version is already released from $released_sha with this runtime"
+              exit 0
+            fi
+            fail "teammate runtime $version is already released from $released_sha, and $SOURCE_SHA builds a different runtime under the same version. Bump \"version\" in packages/teammate/package.json in a new pull request; the PR check \"teammate runtime version\" asks for this when the runtime changes."
+          }
+
+          if read_release; then
+            check_released
+          fi
+          # S3 can return 403 for a missing key when the key cannot list the bucket.
+          # The conditional create below resolves that ambiguity.
+          grep -qE '\((403|404|AccessDenied|NoSuchKey|NotFound)\)' "$work/aws.err" ||
+            { aws_error; fail "checking whether teammate runtime $version is released failed"; }
+
+          build_runtime_bundle
+          [[ $(jq -r .teammateVersion "$ARTIFACT_DIR/manifest.json") == "$version" ]] ||
+            fail "the built runtime's @macro-inc/teammate is not version $version"
+          publish_runtime_bundle
+          # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+          jq -S --arg version "$version" --argjson major "$major" '{
+              version: $version, sourceSha: .version, digest: .digest,
+              muppetApi: .muppetApi, major: $major,
+              packages: {teammate: .teammateVersion, muppet: .muppetVersion,
+                sdk: .sdkVersion, observability: .observabilityVersion}
+            }' "$ARTIFACT_DIR/manifest.json" >"$ARTIFACT_DIR/release.json"
+          if tool aws s3api put-object --bucket "$bucket" --key "$release_key" \
+            --if-none-match '*' --body "$ARTIFACT_DIR/release.json" >/dev/null 2>"$work/aws.err"; then
+            echo "Released teammate runtime $version from $SOURCE_SHA (SHA-256 $digest)"
+            exit 0
+          fi
+          grep -q 'PreconditionFailed\|(412)' "$work/aws.err" ||
+            { aws_error; fail "publishing $release_key failed"; }
+          # Another run released this version first: the same rules apply to it.
+          read_release || { aws_error; fail "$release_key is published but can't be read"; }
+          check_released
+        shell: bash
+        env:
+          NIX_CACHE_URL: ${{ vars.NIX_CACHE_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
+concurrency:
+  group: teammate-runtime-release
+  cancel-in-progress: false
