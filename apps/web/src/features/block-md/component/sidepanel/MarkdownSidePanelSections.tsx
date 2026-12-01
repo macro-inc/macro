@@ -32,7 +32,10 @@ import type { EntityType as PropertiesEntityType } from '@service-properties/gen
 import { createCallback } from '@solid-primitives/rootless';
 import { createMemo, Show } from 'solid-js';
 import { useMarkdownDocument } from '../../context/markdown-document-context';
-import { createPinnedProperties } from '../../primitives/create-pinned-properties';
+import {
+  createDocumentPinnedPropertyStore,
+  createPinnedProperties,
+} from '../../primitives/create-pinned-properties';
 import { useMarkdownName } from '../MarkdownNameProvider';
 import { TaskDuplicateMatchesSidePanelSection } from '../TaskDuplicateMatches';
 import { GithubSidePanelSection } from './GithubSidePanelSection';
@@ -189,7 +192,10 @@ function PropertiesSectionContent(props: {
       : [];
   // Start Date pins with the Due Date it begins, as in the title.
   const pins = createPinnedProperties(
-    () => mdData.editor,
+    createDocumentPinnedPropertyStore({
+      editor: () => mdData.editor,
+      native: () => mdData.nativeRuntime?.pinnedProperties,
+    }),
     defaultTitlePropertyDefinitionIds,
     pairsStartAndDue
   );
@@ -210,7 +216,7 @@ function PropertiesSectionContent(props: {
       defaultTitlePropertyDefinitionIds={defaultTitlePropertyDefinitionIds}
       pinnedPropertyDefinitionOrder={propertyOrder()}
       pairStartAndDue={pairsStartAndDue}
-      onPropertyPinned={mdData.editor ? pins.pin : undefined}
+      onPropertyPinned={pins.ready() ? pins.pin : undefined}
       onPropertyUnpinned={pins.unpin}
       showTags={false}
       renderSection={props.renderSection}

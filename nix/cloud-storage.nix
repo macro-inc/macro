@@ -78,15 +78,18 @@
       # for the Deno bootstrap and timer shims; `.lua` for the Redis scripts
       # `crates/rate_limit` embeds;
       # `.proto` for the protobuf files the `whatsmeow_proto` and
-      # `whatsmeow_signal` build scripts compile.
+      # `whatsmeow_signal` build scripts compile; `.bop` for schema copies
+      # embedded by sync_protocol tests.
       assetFilter =
         path: _type:
-        builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua)$" path != null;
+        builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua|bop)$" path
+        != null;
       # `crates/routine_program` embeds its catalog programs with `include_str!`.
       # Only these `.ts` files: matching every `.ts` would pull the web app into
       # the Rust source hash.
       routineCatalogFilter =
-        path: _type: builtins.match ".*/crates/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
+        path: _type:
+        builtins.match ".*/crates/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
       # Rust templates (askama, minijinja) include their stylesheets, such as
       # `services/mcp_auth_proxy/templates/broker_page.css`. Only `templates/`
       # stylesheets under Rust crates and services: matching every `.css` would
@@ -151,16 +154,23 @@
       deployDummySrc = craneLib.mkDummySrc { inherit src; };
 
       # The [patch.crates-io] crates kept under vendor/, read from the root
-      # manifest so a new one is covered without touching this file.
-      vendoredPatchDirs = builtins.filter (dir: pkgs.lib.hasPrefix "vendor/" dir) (
-        map (patch: patch.path or "") (
-          builtins.attrValues ((builtins.fromTOML (builtins.readFile ../Cargo.toml)).patch.crates-io or { })
+      # manifest so a new one is covered without touching this file, plus the
+      # path crates they depend on (loro-internal's test helper).
+      vendoredPatchDirs =
+        builtins.filter (dir: pkgs.lib.hasPrefix "vendor/" dir) (
+          map (patch: patch.path or "") (
+            builtins.attrValues ((builtins.fromTOML (builtins.readFile ../Cargo.toml)).patch.crates-io or { })
+          )
         )
-      );
+        ++ [ "vendor/loro-test-utils" ];
+      # A patch's own tree and the folders above it (vendor/loro-editor for
+      # vendor/loro-editor/loro-internal), which the source filter must keep
+      # to descend into it.
       isVendoredPatch =
         rel:
-        rel == "vendor"
-        || builtins.any (dir: rel == dir || pkgs.lib.hasPrefix (dir + "/") rel) vendoredPatchDirs;
+        builtins.any (
+          dir: rel == dir || pkgs.lib.hasPrefix (dir + "/") rel || pkgs.lib.hasPrefix (rel + "/") dir
+        ) vendoredPatchDirs;
       vendoredPatchesSrc = pkgs.lib.cleanSourceWith {
         src = ../.;
         name = "cloud-storage-vendored-patches";
@@ -191,7 +201,7 @@
       # Workspace-root files that crates read across crate boundaries: the
       # .sqlx offline cache (sqlx macros resolve it from the workspace root),
       # shared assets under static_assets/ (include_bytes!-ed from workspace
-      # crates), and the [patch.crates-io] crates under vendor/, which
+      # crates), and vendored path dependencies (including [patch.crates-io]), which
       # mkDummySrc would otherwise stub out. Included in every pruned source, so a
       # sqlx prepare still invalidates all leaves — coarser than ideal, but
       # the query-to-crate mapping is not recoverable from the file names.
@@ -311,6 +321,7 @@
 
       commonArgs = {
         inherit src;
+        dummySrc = depsDummySrc;
         pname = "cloud-storage";
         version = "0.1.0";
         strictDeps = true;
@@ -479,28 +490,34 @@
       # metadata into a single tar.zst. CI fetches this archive and runs
       # `cargo nextest run --archive-file` outside the sandbox so tests can hit
       # postgres/redis services. Built in Nix and cached by Namespace.
-      nextestArchive = craneLib.mkCargoDerivation (
-        commonArgs
-        // codeModeAssetsEnv
-        // {
-          cargoArtifacts = workspaceArtifacts;
-          pname = "cloud-storage-nextest-archive";
-          doCheck = false;
-          nativeBuildInputs = commonArgs.nativeBuildInputs or [ ] ++ [ pkgs.cargo-nextest ];
-          buildPhaseCargoCommand = ''
-            cargo nextest archive \
-              --cargo-profile dev \
-              --locked --all-features \
-              --workspace --lib --bins --tests \
-              --exclude sync_service \
-              --archive-file nextest-archive.tar.zst
-          '';
-          installPhaseCommand = ''
-            mkdir -p $out
-            cp nextest-archive.tar.zst $out/
-          '';
-        }
-      );
+      nextestArchive =
+        assert pkgs.lib.assertMsg (builtins.all (path: builtins.pathExists "${src}/${path}") [
+          "crates/sync_protocol/bebop/schema.bop"
+          "services/sync-service/bebop/schema.bop"
+          "services/sync-service/bebop-schema/src/generated.rs"
+        ]) "nextest archive source must retain both sync schema copies";
+        craneLib.mkCargoDerivation (
+          commonArgs
+          // codeModeAssetsEnv
+          // {
+            cargoArtifacts = workspaceArtifacts;
+            pname = "cloud-storage-nextest-archive";
+            doCheck = false;
+            nativeBuildInputs = commonArgs.nativeBuildInputs or [ ] ++ [ pkgs.cargo-nextest ];
+            buildPhaseCargoCommand = ''
+              cargo nextest archive \
+                --cargo-profile dev \
+                --locked --all-features \
+                --workspace --lib --bins --tests \
+                --exclude sync_service \
+                --archive-file nextest-archive.tar.zst
+            '';
+            installPhaseCommand = ''
+              mkdir -p $out
+              cp nextest-archive.tar.zst $out/
+            '';
+          }
+        );
 
       deployServiceBinaryDefinitions = [
         {
@@ -993,9 +1010,12 @@
       # One shared dep closure for all lambda handlers. Build it with the same
       # cargo-zigbuild target used by the final packages; Cargo fingerprints the
       # `.2.26` target separately from the plain triple, so warming the plain
-      # target does not help the deploy builds. Select with --bin, as
-      # deployLambdaPackage does: without --package cargo resolves features across
-      # the workspace, and any other selection gives units the handlers can't reuse.
+      # target does not help the deploy builds. Select each handler with
+      # --package and --bin, as deployLambdaPackage does: without --package cargo
+      # resolves features across the whole workspace, so a handler would link
+      # crates with features only other members enable (such as loro-internal's
+      # native-editor, which only the document session may turn on).
+      # check-loro-native-editor-features.sh resolves these exact commands.
       lambdaDeployCargoArtifacts = craneLib.buildDepsOnly (
         lambdaCommonArgs
         // {
@@ -1008,7 +1028,7 @@
           cargoBuildCommand = "cargo zigbuild --release";
           cargoExtraArgs =
             "--locked --target ${lambdaZigTarget} "
-            + pkgs.lib.concatMapStringsSep " " (n: "--bin ${n}") lambdaNames;
+            + pkgs.lib.concatMapStringsSep " " (n: "--package ${n} --bin ${n}") lambdaNames;
         }
       );
 
@@ -1027,7 +1047,7 @@
             # cargo-zigbuild links the final binary against the pinned Lambda
             # glibc, selected via the `.2.26` target suffix.
             cargoBuildCommand = "cargo zigbuild --release";
-            cargoExtraArgs = "--locked --target ${lambdaZigTarget} --bin ${lambdaName}";
+            cargoExtraArgs = "--locked --target ${lambdaZigTarget} --package ${lambdaName} --bin ${lambdaName}";
             # Emit the Lambda custom-runtime artifact: a zip whose single entry
             # is named `bootstrap`, mirroring cargo-lambda's
             # target/lambda/<name>/bootstrap.zip layout. zigbuild writes to
@@ -1328,8 +1348,7 @@
               touch $out
             '';
         pruned-deploy-src-starter-agent =
-          pkgs.runCommand "cloud-storage-pruned-starter-agent"
-            { nativeBuildInputs = [ pkgs.diffutils ]; }
+          pkgs.runCommand "cloud-storage-pruned-starter-agent" { nativeBuildInputs = [ pkgs.diffutils ]; }
             ''
               diff -r ${starterAgentSrc} ${src}/packages/starter-agent
               diff -r ${starterAgentSrc} \

@@ -87,7 +87,7 @@ vi.mock(
     ),
   })
 );
-vi.mock('@app/features/drive-view/views/MarkdownDetail', () => ({
+vi.mock('@app/features/drive-view/MarkdownDetail', () => ({
   MarkdownDetail: (props: { documentId: string }) => (
     <p>
       Markdown viewer for {props.documentId} with{' '}

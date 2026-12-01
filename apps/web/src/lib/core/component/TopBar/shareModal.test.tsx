@@ -2,6 +2,7 @@ import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { AppProviders } from '@components/app/AppProviders';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { ChannelDirectoryProvider } from '@core/context/channels';
+import { EditorEngineProvider } from '@core/document-session/editor-engine';
 import { createBlockOrchestrator } from '@core/orchestrator';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { render, screen } from '@solidjs/testing-library';
@@ -227,15 +228,17 @@ describe('useShareModal', () => {
     const view = render(() => (
       <Show when={showApp()}>
         <PosthogProvider>
-          <ChannelDirectoryProvider
-            directory={staticChannelDirectory(() => [])}
-          >
-            <AppProviders>
-              <Show when={showMenu()}>
-                <Menu />
-              </Show>
-            </AppProviders>
-          </ChannelDirectoryProvider>
+          <EditorEngineProvider>
+            <ChannelDirectoryProvider
+              directory={staticChannelDirectory(() => [])}
+            >
+              <AppProviders>
+                <Show when={showMenu()}>
+                  <Menu />
+                </Show>
+              </AppProviders>
+            </ChannelDirectoryProvider>
+          </EditorEngineProvider>
         </PosthogProvider>
       </Show>
     ));

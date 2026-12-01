@@ -15,6 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MarkdownDocumentProvider } from '../context/markdown-document-context';
 import { createMarkdownDocumentState } from '../context/markdown-document-state';
 import type { MarkdownDocumentSource } from '../types';
+import { desktopBodyFormatPopup } from '../views/body-format-popup';
 import { MarkdownNameProvider, useMarkdownName } from './MarkdownNameProvider';
 import { TitleEditor } from './TitleEditor';
 
@@ -128,6 +129,7 @@ function renderTitle(initialName: string) {
           },
           persistedName: savedName,
           fallbackName: () => 'New Document',
+          bodyFormatPopup: () => desktopBodyFormatPopup,
           state,
           element: () => undefined,
         }}

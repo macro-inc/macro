@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
 
 const PREFIX = '/@macro-sourcemap/';
+const LINKED_RESPONSE = Symbol.for('macro.dev-external-sourcemaps.response');
 const SOURCE_MAP_MARKER = 'sourceMappingURL=';
 /** Maps are content-addressed, so this bounds memory, not correctness. */
 const MAX_MAPS = 20_000;
@@ -15,7 +16,7 @@ const MAX_MAPS = 20_000;
  * what gets compressed.
  */
 export function devExternalSourcemaps(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
 ): Plugin {
   const maps = new Map<string, Buffer>();
 
@@ -32,6 +33,8 @@ export function devExternalSourcemaps(
       res.end(map);
       return;
     }
+    if (Reflect.get(res, LINKED_RESPONSE)) return next();
+    Reflect.set(res, LINKED_RESPONSE, true);
     linkInlineMaps(res, (map) => {
       const name = `${createHash('sha1').update(map).digest('hex')}.map`;
       maps.delete(name);
