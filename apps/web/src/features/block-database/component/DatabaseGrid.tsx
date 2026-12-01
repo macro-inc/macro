@@ -53,7 +53,10 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../database-mentions';
-import { createDatabaseDocumentNavigation } from '../navigation-adapter';
+import {
+  createDatabaseDocumentNavigation,
+  createDatabaseProjectNavigation,
+} from '../navigation-adapter';
 import {
   type DatabaseGridHost,
   trackQueryRuns,
@@ -173,6 +176,7 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
 
   const queryClient = useQueryClient();
   const openDocumentMention = createDatabaseDocumentNavigation();
+  const openProjectMention = createDatabaseProjectNavigation();
   // Keep the final schema for this table available to already-queued writes
   // after its tab is closed; a new selected table must never redirect them.
   let ownedTable = props.table;
@@ -357,6 +361,7 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
                 renderMentionPicker={renderMentionPicker}
                 renderMentionValue={renderMentionValue}
                 onOpenDocumentMention={openDocumentMention}
+                onOpenProjectMention={openProjectMention}
                 onOpenRecord={props.onOpenRecord}
                 renderRelationCell={(cell) => (
                   <DatabaseRelationCell

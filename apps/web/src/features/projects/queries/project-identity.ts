@@ -325,6 +325,22 @@ export function createProjectIdentityQuery(
   );
 }
 
+/**
+ * Whether the viewer can open the project: its identity read, answered from
+ * the cache when a label already read it. A hidden or missing project reads
+ * as null, so nothing opens for it.
+ */
+export async function projectIsVisible(projectId: string): Promise<boolean> {
+  const result = await getGraphqlSoupClient()
+    .query(
+      InitiativeIdentityDocument,
+      { initiativeId: projectId },
+      { requestPolicy: 'cache-first' }
+    )
+    .toPromise();
+  return Boolean(result.data?.user.visibleInitiative);
+}
+
 /** Authorizes native project previews without exposing backing document identity. */
 export function useProjectIdentityQuery(
   id: Accessor<string>,

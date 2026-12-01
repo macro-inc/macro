@@ -1,3 +1,5 @@
+import { openProject } from '@app/features/projects/open-project';
+import { projectIsVisible } from '@app/features/projects/queries/project-identity';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -20,6 +22,23 @@ export function createDatabaseDocumentNavigation() {
         },
         { preferNewSplit: openInNewSplitForMention(undefined, true) }
       );
+    });
+  }
+  return (id: string) => fireAndForget(open(id), 'database');
+}
+
+/** Open a Projects cell's project beside the database, when the viewer can. */
+export function createDatabaseProjectNavigation() {
+  const layout = useSplitLayout();
+  async function open(id: string) {
+    await Telemetry.span('database.project_reference.open', async (span) => {
+      span.setAttr('project.id', id);
+      const visible = await projectIsVisible(id);
+      span.setAttr('project.visible', visible);
+      if (!visible) return;
+      openProject(layout, id, {
+        newSplit: openInNewSplitForMention(undefined, true),
+      });
     });
   }
   return (id: string) => fireAndForget(open(id), 'database');

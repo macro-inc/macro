@@ -8,6 +8,7 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../block-database/database-mentions';
+import { createDatabaseProjectNavigation } from '../block-database/navigation-adapter';
 import { GridCell } from '../database/components/grid-cell';
 import type { DatabaseCellValue } from '../database/core/database-view';
 import { databaseWriteMessage } from '../database/core/write-failure';
@@ -29,6 +30,7 @@ export function createCrmPipelineEntries(
 ): PipelineEntriesView {
   return (props) => {
     const query = createPipelineEntriesQuery(deps.graphql, () => props.record);
+    const openProjectMention = createDatabaseProjectNavigation();
     // A saved value shows until the refetched row replaces it.
     const [pending, setPending] = createSignal<
       Record<string, DatabaseCellValue>
@@ -97,6 +99,11 @@ export function createCrmPipelineEntries(
               renderMentionValue={(id, entityType) => (
                 <DatabaseMentionValue id={id} entityType={entityType} />
               )}
+              onOpenMention={
+                cell().column.specificEntityType === 'INITIATIVE'
+                  ? openProjectMention
+                  : undefined
+              }
               onMention={(mention) => write(entry(), cell(), mention.id)}
               onWrite={(value) => write(entry(), cell(), value)}
               onAddOption={(label, value) =>
