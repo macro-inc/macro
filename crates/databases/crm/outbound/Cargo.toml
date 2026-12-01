@@ -25,6 +25,7 @@ merge = [
   "dep:saved_views",
   "favorites/postgres",
   "messages/outbound",
+  "notification/outbound",
   "outbound",
   "properties/outbound",
   "crm_core/merge",
