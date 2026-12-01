@@ -142,7 +142,7 @@ it('does not move focus or toast for a conflicting restored selection', () => {
 
   restored.stack.reset(channel);
   expect(activate).toHaveBeenCalledOnce();
-  expect(returnFocus).toHaveBeenCalledOnce();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toast.alert).toHaveBeenCalledWith('Content already open');
   restored.unmount();
   first.unmount();
@@ -197,10 +197,16 @@ it('uses the change reason independently of mount timing', () => {
 
   activate.mockClear();
   vi.mocked(toast.alert).mockClear();
-  // Restoring after mount must remain passive.
-  expect(selectPreview(channel, 'restore')).toBe(false);
+  // Restoring after mount must remain passive, even for an explicit open.
+  expect(selectPreview(channel, 'restore', { focus: true })).toBe(false);
   expect(activate).not.toHaveBeenCalled();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toast.alert).not.toHaveBeenCalled();
+
+  // An explicit open hands the owning pane keyboard focus too.
+  expect(selectPreview(channel, 'navigate', { focus: true })).toBe(false);
+  expect(activate).toHaveBeenCalledOnce();
+  expect(returnFocus).toHaveBeenCalledOnce();
   second.unmount();
   first.unmount();
 });

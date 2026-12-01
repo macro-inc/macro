@@ -46,18 +46,24 @@ beforeAll(() => {
   });
 });
 
+let dispose: (() => void) | undefined;
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(toast.alert).mockClear();
 });
 
 afterEach(() => {
+  dispose?.();
+  dispose = undefined;
   vi.useRealTimers();
   document.body.innerHTML = '';
 });
 
 /** Past the split focus tracker's 40ms debounce. */
 const SETTLE_MS = 50;
+/** Long enough that no earlier activation still holds the tracker back. */
+const IDLE_MS = 1000;
 const DOCUMENT: PreviewBlockTarget = {
   blockType: 'md',
   blockId: 'doc',
@@ -84,7 +90,8 @@ function createPanel(): HTMLDivElement {
 
 /** A list in the first split, with the document open in the second. */
 function mountListBesideDocument() {
-  const view = createRoot((dispose) => {
+  const view = createRoot((disposeRoot) => {
+    dispose = disposeRoot;
     mountGlobalFocusListener();
     const manager = createRoutedSplitLayout(
       createMockOrchestrator(),
@@ -122,48 +129,83 @@ function mountListBesideDocument() {
       </SplitPanelContext.Provider>
     </SplitLayoutContext.Provider>;
 
+    const row = document.createElement('div');
+    row.tabIndex = -1;
+    panelRefs.get(list.id)?.append(row);
     return {
-      dispose,
       manager,
       guard,
-      listPanel: panelRefs.get(list.id)!,
+      row,
+      listId: list.id,
       holderPanel: panelRefs.get(holder.id)!,
       holderId: holder.id,
     };
   });
-  // The second split was opened last, so it starts active and focused.
-  vi.advanceTimersByTime(SETTLE_MS);
+  // The second split opened last, so it starts active and focused.
+  vi.advanceTimersByTime(IDLE_MS);
   return view;
 }
 
-it.each([
+type View = ReturnType<typeof mountListBesideDocument>;
+
+const yieldPaths = [
   [
     'a view the guard finds',
-    (view: ReturnType<typeof mountListBesideDocument>) =>
-      expect(view.guard.canSelect(DOCUMENT)).toBe(false),
+    (view: View) =>
+      expect(view.guard.canSelect(DOCUMENT, 'navigate', { focus: true })).toBe(
+        false
+      ),
   ],
   [
     'a holder the host found',
-    (view: ReturnType<typeof mountListBesideDocument>) =>
-      view.guard.bringForward(() => view.manager.activateSplit(view.holderId)),
+    (view: View) =>
+      view.guard.bringForward(() => view.manager.activateSplit(view.holderId), {
+        focus: true,
+      }),
   ],
-])(
-  'leaves the split already showing an item active and focused, for %s',
-  (_case, yieldToHolder) => {
+] as const;
+
+it.each(yieldPaths)(
+  'keeps the split already showing an item active and focused after a click, for %s',
+  (_path, open) => {
     const view = mountListBesideDocument();
     expect(view.manager.activeSplitId()).toBe(view.holderId);
     expect(document.activeElement).toBe(view.holderPanel);
 
-    // Pressing a row focuses the list before its click asks for the item.
-    const row = document.createElement('div');
-    row.tabIndex = -1;
-    view.listPanel.append(row);
-    row.focus();
-    yieldToHolder(view);
+    // The press focuses the list before its click asks for the item.
+    view.row.focus();
+    open(view);
     vi.advanceTimersByTime(SETTLE_MS);
 
     expect(view.manager.activeSplitId()).toBe(view.holderId);
     expect(view.holderPanel.contains(document.activeElement)).toBe(true);
-    view.dispose();
   }
 );
+
+it.each(yieldPaths)(
+  'moves activation and focus from the list to the split showing an item, for %s',
+  (_path, open) => {
+    const view = mountListBesideDocument();
+    view.row.focus();
+    vi.advanceTimersByTime(IDLE_MS);
+    expect(view.manager.activeSplitId()).toBe(view.listId);
+
+    open(view);
+    vi.advanceTimersByTime(SETTLE_MS);
+
+    expect(view.manager.activeSplitId()).toBe(view.holderId);
+    expect(view.holderPanel.contains(document.activeElement)).toBe(true);
+  }
+);
+
+it('leaves focus in the list when a preview following the keyboard yields', () => {
+  const view = mountListBesideDocument();
+  view.row.focus();
+  vi.advanceTimersByTime(IDLE_MS);
+
+  expect(view.guard.canSelect(DOCUMENT)).toBe(false);
+  vi.advanceTimersByTime(SETTLE_MS);
+
+  expect(view.manager.activeSplitId()).toBe(view.holderId);
+  expect(document.activeElement).toBe(view.row);
+});

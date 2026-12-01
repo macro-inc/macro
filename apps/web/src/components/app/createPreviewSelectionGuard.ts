@@ -17,9 +17,20 @@ import { useSplitPanelOrThrow } from './split-layout/layoutUtils';
 /** A live row, or the block target a route already resolved it to. */
 export type PreviewSelectionInput = PreviewPanelSelection | PreviewBlockTarget;
 
+export type PreviewYieldOptions = {
+  /**
+   * Also hand keyboard focus to the pane that already shows the selection,
+   * for an explicit open (a click or Enter). A preview following the
+   * keyboard leaves focus in its list, or the next key would land in that
+   * pane's editor.
+   */
+  focus?: boolean;
+};
+
 type SelectPreview = (
   selection: PreviewSelectionInput | undefined,
-  reason?: NavigationStackChangeReason
+  reason?: NavigationStackChangeReason,
+  options?: PreviewYieldOptions
 ) => boolean;
 
 export type PreviewSelectionGuard = SelectPreview & {
@@ -27,9 +38,9 @@ export type PreviewSelectionGuard = SelectPreview & {
   canSelect: SelectPreview;
   /**
    * Brings forward a pane the guard can't see that already shows the
-   * requested selection, with keyboard focus, as a yielded selection does.
+   * requested selection, as a yielded selection does.
    */
-  bringForward: (activate: () => void) => void;
+  bringForward: (show: () => void, options?: PreviewYieldOptions) => void;
 };
 
 /** Call after changing selection. Use canSelect before cancellable navigation. */
@@ -57,21 +68,24 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     if (!target) return;
     return { type: target.blockType, id: target.blockId };
   };
-  // The press that asked for the selection put focus in this pane, and the
-  // split focus tracker would hand activation back to it, so focus follows
-  // the pane that shows the item, as after opening it from Cmd+K.
-  const bringForward = (activate: () => void) => {
-    activate();
-    if (!isTouchDevice()) manager.returnFocus();
+  // A press on a row puts focus in this pane, and the split focus tracker
+  // would hand activation back to it, so an explicit open moves focus to the
+  // pane that shows the item, as opening it from Cmd+K does.
+  const bringForward = (
+    show: () => void,
+    options: PreviewYieldOptions = {}
+  ) => {
+    show();
+    if (options.focus && !isTouchDevice()) manager.returnFocus();
   };
-  const canSelect: SelectPreview = (selection, reason = 'navigate') =>
+  const canSelect: SelectPreview = (selection, reason = 'navigate', options) =>
     untrack(() => {
       const target = targetFor(selection);
       const next = identity(target);
       const existing = next && manager.findOpenView(next);
       if (existing && existing.owner !== owner) {
         if (reason === 'navigate') {
-          if (existing.activate) bringForward(existing.activate);
+          if (existing.activate) bringForward(existing.activate, options);
           const params = target?.params;
           const messageId =
             params && 'channel_message_id' in params
@@ -119,10 +133,11 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
   let viewMounting = true;
   const select: SelectPreview = (
     selection,
-    reason = viewMounting ? 'restore' : 'navigate'
+    reason = viewMounting ? 'restore' : 'navigate',
+    options
   ) => {
     viewMounting = false;
-    if (!canSelect(selection, reason)) return false;
+    if (!canSelect(selection, reason, options)) return false;
     setCurrent(identity(targetFor(selection)));
     return true;
   };
