@@ -159,6 +159,7 @@ async fn graphql_crm_threads(user: &User, scope: Value) -> Result<Vec<(String, S
     threads.sort_unstable();
     Ok(threads)
 }
+
 /// A company's page lists each conversation the team has with it once, from
 /// the members' primary inboxes only; a domain the team's CRM does not know
 /// lists nothing, and a scope that is not a domain is refused. When this
