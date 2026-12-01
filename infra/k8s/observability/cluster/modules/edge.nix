@@ -91,6 +91,11 @@ let
       # The ALB health check: this pod is up. Grafana's own health is its
       # readiness probe; a Grafana outage shows as 5xx on the target group.
       ${nginx.healthz}
+      # Grafana's own metrics are for the node Alloy, which scrapes the pods
+      # (backends/default.nix); Grafana serves them without sign-in.
+      location ~ ^/metrics(/|$) {
+        return 404;
+      }
       location / {
         if ($observability_host != grafana) { return 404; }
         set $upstream ${svc "grafana" 80};

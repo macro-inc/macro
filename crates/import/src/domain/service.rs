@@ -451,6 +451,16 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
+    /// Register the read-only ClickUp adapter supplied by the host. Planning
+    /// also waits on ClickUp's rollout flag (see [`Self::with_import_rollout`]).
+    pub fn with_clickup(
+        mut self,
+        clickup: Arc<dyn import_tracker::domain::model::TrackerConnections>,
+    ) -> Self {
+        self.trackers.insert(ImportSource::Clickup, clickup);
+        self
+    }
+
     /// Read HubSpot portals through `reader`. Hosts without it report
     /// HubSpot as unavailable.
     pub fn with_hubspot(
@@ -779,9 +789,13 @@ where
                 }
                 .await
             }
-            // Notion rows go through the agent session, never here; Jira and
-            // HubSpot rows only through their reviewed workspace writes.
-            ImportSource::Notion | ImportSource::Jira | ImportSource::Hubspot => return,
+            // Notion rows go through the agent session, never here; Jira,
+            // HubSpot and ClickUp rows only through their reviewed workspace
+            // writes.
+            ImportSource::Notion
+            | ImportSource::Jira
+            | ImportSource::Hubspot
+            | ImportSource::Clickup => return,
         };
 
         let persisted = match created {
@@ -1007,7 +1021,8 @@ where
     ) -> Result<RunImportOutcome> {
         for id in &import_ids {
             if let Some(row) = self.repo.get(&user, *id).await?
-                && (row.metadata.get("plan").is_some() || row.source == ImportSource::Jira)
+                && (row.metadata.get("plan").is_some()
+                    || matches!(row.source, ImportSource::Jira | ImportSource::Clickup))
             {
                 return Err(ImportError::NotReady(
                     "Workspace plans must be approved through their review.",
@@ -1423,6 +1438,11 @@ where
             ImportSource::Hubspot => {
                 return Err(ImportError::NotReady(
                     "HubSpot imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Clickup => {
+                return Err(ImportError::NotReady(
+                    "ClickUp imports require an approved workspace review.",
                 ));
             }
             ImportSource::Slack => {

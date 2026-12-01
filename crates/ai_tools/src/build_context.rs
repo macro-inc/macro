@@ -698,13 +698,16 @@ pub async fn build_tool_service_context_from_env(
                     Arc::clone(&connections),
                 )),
             )
+            .with_clickup(Arc::new(
+                import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+            ))
+            .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_notion_connections(Arc::new(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
             .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
                 connections,
             )))
-            .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
                 &crm_tool_context,
                 &pipeline_tool_context,
@@ -810,13 +813,6 @@ pub async fn build_tool_service_context_from_env(
     })
 }
 
-/// The vendor behind `WebSearch` and `WebFetch`: Tavily, keyed by
-/// `TAVILY_API_KEY`. Without the key the host still boots, logs an error, and
-/// every web call fails with a "not configured" error.
-pub fn build_web_search_provider_from_env() -> Arc<dyn web_search::domain::ports::SearchProvider> {
-    Arc::new(web_search::outbound::tavily::TavilyClient::from_env())
-}
-
 /// Which users may plan an import still being rolled out: its flag where the
 /// host has a flag client, off where it has none.
 pub fn import_rollout(
@@ -826,4 +822,11 @@ pub fn import_rollout(
         Some(flags) => Arc::new(import::outbound::import_rollout::FlaggedImports(flags)),
         None => Arc::new(import::domain::ports::ImportsOff),
     }
+}
+
+/// The vendor behind `WebSearch` and `WebFetch`: Tavily, keyed by
+/// `TAVILY_API_KEY`. Without the key the host still boots, logs an error, and
+/// every web call fails with a "not configured" error.
+pub fn build_web_search_provider_from_env() -> Arc<dyn web_search::domain::ports::SearchProvider> {
+    Arc::new(web_search::outbound::tavily::TavilyClient::from_env())
 }

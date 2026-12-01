@@ -22,11 +22,17 @@ const ConnectorImportDialogHost = lazyNamed(
   'ConnectorImportDialogHost'
 );
 
+type ImportSource = { config: ImportCategoryConfig; provider: ImportProvider };
+
 /**
- * Where Macro can import the app's data for this person: a CRM import is
- * withheld once their CRM access is proven off.
+ * Where Macro can import the app's data for this person: a row behind a
+ * rollout flag waits for it, and a CRM import is withheld once their CRM
+ * access is proven off.
  */
-function availableImportSource(appSlug: string, flagOn: FlagOn) {
+function availableImportSource(
+  appSlug: string,
+  flagOn: FlagOn
+): ImportSource | undefined {
   const found = importSourceFor(appSlug, flagOn);
   if (found?.config.category === 'crm' && !crmAccessAllowed()) return;
   return found;
@@ -41,29 +47,25 @@ export function ImportAction(props: { appSlug: string; name: string }) {
   const flagOn = useImportFlags();
   const source = () => availableImportSource(props.appSlug, flagOn);
 
+  // The importer's state lives under the offer: once the app stops being
+  // offered it is discarded, so it never reopens without a click.
   return (
     <Show when={source()}>
       {(found) => (
-        <OfferedImportAction
+        <OfferedImport
           appSlug={props.appSlug}
           name={props.name}
-          config={found().config}
-          provider={found().provider}
+          source={found()}
         />
       )}
     </Show>
   );
 }
 
-/**
- * The Import action and its dialog, while the import is offered. It owns the
- * dialog's state, so an import withdrawn and offered again comes back closed.
- */
-function OfferedImportAction(props: {
+function OfferedImport(props: {
   appSlug: string;
   name: string;
-  config: ImportCategoryConfig;
-  provider: ImportProvider;
+  source: ImportSource;
 }) {
   const [open, setOpen] = createSignal(false);
   // The dialog's code loads on first open.
@@ -95,7 +97,10 @@ function OfferedImportAction(props: {
       <Show when={opened()}>
         <Suspense>
           <ConnectorImportDialogHost
-            config={{ ...props.config, providers: [props.provider] }}
+            config={{
+              ...props.source.config,
+              providers: [props.source.provider],
+            }}
             open={open()}
             onOpenChange={setOpen}
             opener={opener()}
@@ -106,10 +111,7 @@ function OfferedImportAction(props: {
   );
 }
 
-/**
- * One line on what connecting an app does in Macro, not what the app is.
- * `flagOn` is the caller's `useImportFlags()`.
- */
+/** One line on what connecting an app does in Macro, not what the app is. */
 export function connectorDescription(
   appSlug: string,
   name: string,
