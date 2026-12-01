@@ -78,7 +78,11 @@ what each finds, and pressing it (or `All search operators`) opens the docs'
 button beside the X that opens the same list as a `Search tips` sheet. With words beside them the
 service reads the operators; operators alone (`assignee:me`) list through the
 view's feed with the filters they set, each tag group (`tag:a OR tag:b tag:c`)
-joined to the feed's query as its own any-of tag filter. A sender or an
+joined to the feed's query as its own any-of tag filter. The names the client
+resolves itself (channels from Quick Access, tags, inboxes) narrow only the
+feed; the service's results keep every kind the operators reach
+(`searchResultIndexes`), so a channel search lists them while the channel list
+is still loading. A sender or an
 `in:` name alone goes to the service, which searches the mail it reaches
 (`from:me`, `in:travel`); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
