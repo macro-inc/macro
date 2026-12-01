@@ -38,6 +38,9 @@ export function ProjectWorkspaceLayout(
   const projects = useProjectsContext();
   const definitions = projects.createPropertyDefinitionsSource();
   const startDateEnabled = () => projects.startDatesEnabled?.() ?? false;
+  // Made once for the layout: a source read inside a JSX prop would be made
+  // again, with its own query, on every read of that prop.
+  const references = projects.createReferencesSource?.(() => props.project.id);
   const crmRecordProperties = () => projects.crmRecordProperties?.() ?? [];
   return (
     <SidePanel.Layout headerToggle={false} floating defaultOpen={false}>
@@ -89,12 +92,8 @@ export function ProjectWorkspaceLayout(
           </Show>
         )}
       />
-      <Show when={projects.createReferencesSource}>
-        {(createReferences) => (
-          <ProjectReferencedBy
-            source={createReferences()(() => props.project.id)}
-          />
-        )}
+      <Show when={references}>
+        {(source) => <ProjectReferencedBy source={source()} />}
       </Show>
       {props.children}
     </SidePanel.Layout>
