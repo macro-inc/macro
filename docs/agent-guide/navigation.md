@@ -1085,8 +1085,8 @@ Complete consent in the Google browser page, then reopen Command K to compose.
 
 ## List-row dragging
 
-GraphQL-backed Soup rows initialize dragging on the first primary-button press;
-a preparatory hover is not required. REST-backed rows retain eager registration.
+Soup rows initialize dragging on the first primary-button press; a preparatory
+hover is not required. While searching, rows register eagerly.
 Verify first-press dragging after navigation as well as ordinary row clicks and
 right-click menus. A completed drop can move or copy real data; use a disposable
 test item when verifying drop actions.

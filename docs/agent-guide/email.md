@@ -690,8 +690,7 @@ before Undo, and repeat after reloading: an archived received thread can lose it
 inbox-sorting timestamp but must still be unarchivable. Sent-only threads and
 unsent drafts cannot be unarchived; sent mail addressed back to its sender can.
 Threads without received mail hide Mark Not Done in the header, row, menu, and
-hotkeys. REST Soup rows lack that fact, so their row action stays and then says
-the thread stays done. Older sent-only threads still offer it until their
+hotkeys. Older sent-only threads still offer it until their
 metadata is next recomputed, and the server rejects it.
 Bulk Mark Not Done settles per email: a rejected
 sent-only/draft thread stays done, while successful and durably queued siblings

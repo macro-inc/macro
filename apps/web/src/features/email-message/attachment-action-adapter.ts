@@ -8,7 +8,6 @@ import { downloadFile } from '@filesystem/download';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { getEmailAttachmentDownloadUrl } from '@queries/email/attachment';
 import { getEmailAttachmentDocument } from '@queries/email/integration';
-import { refetchSoupEntity } from '@queries/soup/cache';
 import {
   discardPrefetchedDocumentFile,
   prefetchDocumentFile,
@@ -101,10 +100,6 @@ export function createEmailAttachmentOpener() {
 
     if (PREFETCHED_VIEWERS.includes(blockName))
       prefetchDocumentFile(document_id, span);
-    fireAndForget(
-      refetchSoupEntity(document_id, 'document'),
-      'email-attachment'
-    );
 
     const opened = openWithSplit(
       { type: blockName, id: document_id },

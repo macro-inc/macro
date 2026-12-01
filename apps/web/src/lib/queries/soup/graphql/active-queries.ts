@@ -3,6 +3,7 @@ import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { TraceContext } from '@macro-inc/observability';
 import { hashKey } from '@tanstack/solid-query';
 import { type Client, createRequest } from '@urql/core';
+import { type FEED_SORT_METHODS, soupInputSortsBy } from './input-readers';
 import { forgetSoupNetworkAnswers } from './network-freshness';
 
 /**
@@ -22,8 +23,9 @@ export type GraphqlSoupInsertAnswer = boolean | 'unanswered';
 export type ActiveGraphqlSoupQuery = {
   isEnabled: () => boolean;
   refresh: (trace?: TraceContext) => Promise<GraphqlSoupRefreshOutcome | void>;
-  /** REST-shaped filters with optional sort/group inputs for scoped list refreshes. */
-  body?: () => unknown;
+  /** The list's GraphQL input (`{ initial }`, flat or grouped), which scoped
+   * refreshes read to pick their lists. */
+  input?: () => unknown;
   /** The normalized cache keeps this list's rows and membership current. */
   cacheMaintained?: () => boolean;
   /** Whether the list shows the row with this `soupItemKey` key. */
@@ -33,19 +35,6 @@ export type ActiveGraphqlSoupQuery = {
   /** Whether the list could show an inserted row with this key. */
   takesInserts?: (key: string) => Promise<GraphqlSoupInsertAnswer>;
 };
-
-/** Whether a registered list body is sorted by `sortMethod`. */
-export function soupBodySortsBy(body: unknown, sortMethod: string): boolean {
-  if (typeof body !== 'object' || body === null || !('params' in body))
-    return false;
-  const { params } = body;
-  return (
-    typeof params === 'object' &&
-    params !== null &&
-    'sort_method' in params &&
-    params.sort_method === sortMethod
-  );
-}
 
 const activeQueries = new Set<ActiveGraphqlSoupQuery>();
 /** How a reader's refresh ended, and the scope it read when the caller tracks scopes. */
@@ -118,7 +107,8 @@ async function refreshAfter(
   return refreshReader(query, true, previous.followUpTrace);
 }
 
-const queryScope = (query: ActiveGraphqlSoupQuery) => hashKey([query.body?.()]);
+const queryScope = (query: ActiveGraphqlSoupQuery) =>
+  hashKey([query.input?.()]);
 const revalidationSources = new Set<{
   queries: () => readonly QueryRevalidation[];
   client?: () => Pick<Client, 'query'>;
@@ -221,17 +211,17 @@ export type GraphqlSoupFeedLists = {
 };
 
 /**
- * The mounted, enabled lists sorted by `sortMethod` that do not show the row
+ * The mounted, enabled lists sorted by `feed` that do not show the row
  * with `key`, split by whether an insert can show it there.
  */
 export async function graphqlSoupFeedLists(
-  sortMethod: string,
+  feed: keyof typeof FEED_SORT_METHODS,
   key: string
 ): Promise<GraphqlSoupFeedLists> {
   const lists = await Promise.all(
     [...activeQueries].map(async (query) => {
       if (!query.isEnabled()) return;
-      if (!soupBodySortsBy(query.body?.(), sortMethod)) return;
+      if (!soupInputSortsBy(query.input?.(), feed)) return;
       if (query.holds?.(key) === true) return;
       const target = query.insertTarget?.();
       const answer =
@@ -277,8 +267,8 @@ export function registerActiveGraphqlSoupQuery(
 export async function refreshActiveGraphqlSoupQueries(
   options: {
     throwOnError?: boolean;
-    /** Only refresh list readers whose filters or sort/group inputs match. */
-    where?: (body: unknown) => boolean;
+    /** Only refresh list readers whose GraphQL input (`{ initial }`) matches. */
+    where?: (input: unknown) => boolean;
     /** Skip lists the cache keeps current: the write already updated them. */
     unmaintainedOnly?: boolean;
     /** Successful readers from earlier attempts of the same recovery. */
@@ -291,7 +281,7 @@ export async function refreshActiveGraphqlSoupQueries(
   const applicable = (query: ActiveGraphqlSoupQuery) => {
     if (!query.isEnabled()) return false;
     if (options.unmaintainedOnly && query.cacheMaintained?.()) return false;
-    return !options.where || options.where(query.body?.());
+    return !options.where || options.where(query.input?.());
   };
   const refreshed =
     options.refreshed ?? new WeakMap<ActiveGraphqlSoupQuery, string>();

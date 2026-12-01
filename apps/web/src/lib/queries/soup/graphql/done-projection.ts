@@ -1,7 +1,7 @@
 import type { EntityData } from '@entity/types/entity';
 import type { Notification } from '@entity/types/notification';
 import { onCleanup } from 'solid-js';
-import type { SoupAstItemsData } from '../items';
+import type { SoupItemsData } from '../items';
 import { soupEntityKey } from './entity-input';
 import { withoutPendingGraphqlSoupDeletes } from './optimistic-deletions';
 import {
@@ -11,7 +11,7 @@ import {
   withPendingDoneIds,
 } from './optimistic-done';
 
-type Group = NonNullable<SoupAstItemsData['groups']>[number];
+type Group = NonNullable<SoupItemsData['groups']>[number];
 type Snapshot = {
   entity: EntityData;
   index: number;
@@ -66,7 +66,7 @@ function projectState(
 }
 
 function captureSnapshot(
-  data: SoupAstItemsData,
+  data: SoupItemsData,
   entity: EntityData,
   index: number
 ): Snapshot {
@@ -101,9 +101,9 @@ function captureSnapshot(
 }
 
 function restoreSnapshots(
-  data: SoupAstItemsData,
+  data: SoupItemsData,
   restore: Snapshot[]
-): SoupAstItemsData {
+): SoupItemsData {
   if (restore.length === 0) return data;
   const entities = [...data.entities];
   const groups = data.groups ? [...data.groups] : undefined;
@@ -162,11 +162,11 @@ export function createGraphqlSoupDoneProjection() {
 
   return (
     queryScope: string,
-    data: SoupAstItemsData | undefined,
+    data: SoupItemsData | undefined,
     pending: readonly PendingGraphqlSoupDone[],
     excludesDone: boolean,
     deletedKeys: ReadonlySet<string>
-  ): SoupAstItemsData | undefined => {
+  ): SoupItemsData | undefined => {
     detach();
     if (scope !== queryScope) {
       scope = queryScope;

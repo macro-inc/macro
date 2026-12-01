@@ -1,23 +1,16 @@
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
-import { soupRestFallback } from '@queries/soup/graphql/rest-fallback';
 import type {
   SoupItemsQueryOptions,
-  useSoupAstItemsQuery,
+  useSoupItemsQuery,
 } from '@queries/soup/items';
 import { createRoot } from 'solid-js';
 import { expect, it } from 'vitest';
 import {
-  QUICK_ACCESS_CRM_CONTACTS_ARGS,
+  QUICK_ACCESS_CRM_CONTACTS_INPUT,
   useQuickAccessCrmContactsQuery,
 } from './contact-quick-access';
 
 it('reads contact suggestions over GraphQL, visible contacts alone, by latest interaction', () => {
-  expect(soupRestFallback(QUICK_ACCESS_CRM_CONTACTS_ARGS)).toBeUndefined();
-  const { initial } = makeGraphqlSoupInput({
-    ...QUICK_ACCESS_CRM_CONTACTS_ARGS,
-    cursor: null,
-  });
-  expect(initial).toMatchObject({
+  expect(QUICK_ACCESS_CRM_CONTACTS_INPUT).toMatchObject({
     limit: 500,
     sortMethod: 'UPDATED_AT',
     filters: {
@@ -43,7 +36,7 @@ it('reads contact suggestions without notifications and hides hidden contacts', 
         ],
       },
     };
-  }) as typeof useSoupAstItemsQuery;
+  }) as typeof useSoupItemsQuery;
   createRoot((dispose) => {
     const { contacts } = useQuickAccessCrmContactsQuery(source, () => true);
     expect(contacts().map((contact) => contact.id)).toEqual(['shown']);

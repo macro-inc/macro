@@ -347,7 +347,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     const unregister = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh,
-      body: () => ({}),
+      input: () => ({ initial: { filters: {} } }),
     });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(
@@ -654,19 +654,35 @@ describe('GraphQL Soup subscription lifecycle', () => {
     const unregisterAttachments = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh: attachmentList,
-      body: () => ({ ef: { l: { Attachment: 'pdf' } } }),
+      input: () => ({
+        initial: {
+          filters: {
+            emailFilter: { tree: { literal: { attachment: 'pdf' } } },
+          },
+        },
+      }),
     });
     // The cache missed the pushes too, so a list it maintains refetches.
     const unregisterMaintained = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh: maintainedList,
-      body: () => ({ ef: { l: { Attachment: 'image' } } }),
+      input: () => ({
+        initial: {
+          filters: {
+            emailFilter: { tree: { literal: { attachment: 'image' } } },
+          },
+        },
+      }),
       cacheMaintained: () => true,
     });
     const unregisterOther = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh: otherList,
-      body: () => ({ ef: { l: { Importance: true } } }),
+      input: () => ({
+        initial: {
+          filters: { emailFilter: { tree: { literal: { importance: true } } } },
+        },
+      }),
     });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(

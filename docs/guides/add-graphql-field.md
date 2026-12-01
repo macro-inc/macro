@@ -168,10 +168,10 @@ new fields needs the regenerated SDL in the same change.
 - **Soup list rows:** a field that rows render goes into the `SoupItemFields`
   fragment in `soup.graphql` *and* into `graphqlSoupEntity` in
   `apps/web/src/lib/queries/soup/graphql/soup-entity.ts`, which builds the
-  entity every GraphQL view renders. Until the REST page fetchers move off it,
-  add it to `mapGraphqlSoupItem` in
-  `apps/web/src/lib/service-clients/service-storage/graphql-soup.ts` too;
-  `soup-entity.test.ts` fails when the two disagree. Reminders
+  entity every GraphQL view and fetcher renders. `soup-entity.test.ts` pins
+  the mapping with recorded cases; a change that maps one differently fails
+  it, so re-record (`RECORD_SOUP_ENTITY_GOLDENS=1`) and review each changed
+  case. Reminders
   once shipped with no `... on` selection, a mapper returning `null`, and a
   dropped filter branch. Each failed silently, and the view was simply empty.
   Data that only one view needs gets its own small document instead

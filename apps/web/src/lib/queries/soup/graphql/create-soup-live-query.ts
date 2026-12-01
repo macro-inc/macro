@@ -51,9 +51,9 @@ import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
   getGraphqlSoupNetworkClient,
-  graphqlSoupProjectionSupported,
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
+import { graphqlSoupProjectionSupported } from '../../../service-clients/service-storage/graphql-soup-transport';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
 import {
   createPagedNetworkRevalidation,
@@ -104,12 +104,31 @@ export type SoupLiveRecord = GraphqlSoupItem | ChannelListRow;
 
 export type SoupProjection = 'channel-list' | 'preview' | 'mail-folder';
 
+/**
+ * The first page a list reads for its input: always expanded rows. A key the
+ * input already holds keeps its place, so the JSON matches the input's own.
+ */
+export function soupFirstPageInput(input: SoupLiveQueryInput): {
+  initial: SoupInitialInput;
+} {
+  return { initial: { ...input, expand: true } };
+}
+
+/**
+ * The key a list keys its freshness and persisted pages on. A change to it
+ * reads the list again.
+ */
+export function soupListInputKey(
+  projection: SoupProjection | undefined,
+  firstPage: { initial: SoupInitialInput } | undefined
+): string {
+  return JSON.stringify([projection, firstPage]);
+}
+
 export type SoupLiveQueryOptions = {
   enabled?: boolean;
   networkPaused?: boolean;
   keepPreviousData?: boolean;
-  /** Reuse local Mail evaluation beneath a grouped server query. */
-  localOnly?: boolean;
   /**
    * `channel-list` selects bounded unread evidence for channel navigation;
    * `preview` selects rows without notifications, for lists that show none;
@@ -187,7 +206,8 @@ const hashListKey = (key: string): string => {
 // its list: the view and filters pick each thread's folder message, so an
 // alias-filtered Trash and the whole Trash keep their own rows. Continuation
 // pages share their first page's key.
-const soupVariables = (
+/** A list page's request variables. */
+export const soupVariables = (
   projection: SoupProjection | undefined,
   input: GraphqlSoupInput,
   listKey: string
@@ -249,7 +269,7 @@ const soupPageStamps = (
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
  * This is the one GraphQL Soup list source; feature code reads it through
- * `useSoupAstItemsQuery`.
+ * `useSoupItemsQuery`.
  */
 export function createSoupLiveQuery(
   request: Accessor<SoupLiveQueryInput | undefined>,
@@ -278,7 +298,7 @@ export function createSoupLiveQuery(
 
   const firstPageInput = createMemo((): FirstPageInput | undefined => {
     const input = request();
-    return input ? { initial: { ...input, expand: true } } : undefined;
+    return input ? soupFirstPageInput(input) : undefined;
   });
   const cacheFirstEntities = () => options().cacheFirstEntities !== undefined;
   const byId = createByIdRead({
@@ -286,11 +306,7 @@ export function createSoupLiveQuery(
     entities: () => options().cacheFirstEntities,
     canFetch: () => {
       const queryOptions = options();
-      return (
-        queryOptions.enabled !== false &&
-        !queryOptions.localOnly &&
-        !queryOptions.networkPaused
-      );
+      return queryOptions.enabled !== false && !queryOptions.networkPaused;
     },
     generation: () => cacheGeneration,
   });
@@ -309,16 +325,12 @@ export function createSoupLiveQuery(
     baselineGeneration() === DIRECT_PAGES && landedDirect() === undefined;
   const isSupported = () => firstPageInput() !== undefined;
   const inputKey = createMemo(() =>
-    JSON.stringify([options().projection, firstPageInput()])
+    soupListInputKey(options().projection, firstPageInput())
   );
   const staleTime = createMemo(() => options().staleTime);
   const fetches = createMemo(() => {
     const queryOptions = options();
-    return (
-      queryOptions.enabled !== false &&
-      !queryOptions.localOnly &&
-      readChain() !== undefined
-    );
+    return queryOptions.enabled !== false && readChain() !== undefined;
   });
   // The observer reads its pages: a paused network stops a direct read's
   // requests, while the cache's client answers a paused read from the cache.
@@ -807,7 +819,7 @@ export function createSoupLiveQuery(
 
   const isEnabled = () =>
     cacheFirstEntities()
-      ? options().enabled !== false && !options().localOnly && isSupported()
+      ? options().enabled !== false && isSupported()
       : query.isEnabled;
 
   const revalidationQueries = (): QueryRevalidation[] => {
@@ -1492,8 +1504,6 @@ export function createSoupLiveQuery(
         ? ('unsupported' as const)
         : live.status(),
     queryScope: () => JSON.stringify([firstPageInput(), cacheGeneration]),
-    localRevision: () => displayLocalProjection()?.mail?.revision,
-    localOptimistic: () => displayLocalProjection()?.mail?.optimistic ?? false,
     data: createMemo(() => {
       const displayed = displayData();
       const records =

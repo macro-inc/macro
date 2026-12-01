@@ -7,10 +7,7 @@ import {
   type SoupState,
 } from '@app/features/next-soup/create-soup-state';
 import { defineQueryFilters } from '@app/features/next-soup/filters/filter-store';
-import {
-  entityMatchesProjectMembership,
-  soupItemMatchesProjectMembership,
-} from '@app/features/next-soup/filters/query-filters';
+import { entityMatchesProjectMembership } from '@app/features/next-soup/filters/query-filters';
 import { SoupContextProvider } from '@app/features/next-soup/soup-context';
 import { SoupViewList } from '@app/features/next-soup/soup-view/soup-view';
 import { SoupViewContextProvider } from '@app/features/next-soup/soup-view/soup-view-context';
@@ -32,8 +29,6 @@ import {
   type UploadInput,
   uploadFiles,
 } from '@core/util/upload';
-import { Telemetry } from '@macro-inc/observability';
-import { refetchSoupEntity } from '@queries/soup/cache';
 import { refetchResources } from '@service-storage/util/refetchResources';
 import { type Component, createSignal, Show } from 'solid-js';
 import { MobileProjectHeader } from '../views/mobile/project-header';
@@ -69,15 +64,7 @@ const Block: Component = () => {
 
       const uploads = results.filter((result) => !result.failed);
 
-      // refetch successfully uploaded documents into soup
       const successfulUploads = uploads.filter((result) => !result.pending);
-      for (const upload of successfulUploads) {
-        if (upload.type === 'document') {
-          refetchSoupEntity(upload.documentId, 'document').catch((error) =>
-            Telemetry.error(error, { surface: 'project-upload' })
-          );
-        }
-      }
       if (successfulUploads.length > 0) {
         refetchResources();
       }
@@ -88,14 +75,7 @@ const Block: Component = () => {
         .filter((result) => result.type === 'folder')
         .map((result) => result.projectId);
       if (pendingFolderUploads.length > 0) {
-        const resolved = await Promise.all(pendingFolderUploads);
-        for (const projectId of resolved) {
-          if (projectId) {
-            refetchSoupEntity(projectId, 'project').catch((error) =>
-              Telemetry.error(error, { surface: 'project-upload' })
-            );
-          }
-        }
+        await Promise.all(pendingFolderUploads);
         refetchResources();
       }
     } catch (error) {
@@ -165,10 +145,7 @@ const Block: Component = () => {
 // Lands in cached soup query `meta`, so it is built over the plain id rather
 // than the component's props (see "Query callback lifetimes" in AGENTS.md).
 function projectMembership(projectId: string): SoupViewMembership {
-  return {
-    item: (item) => soupItemMatchesProjectMembership(item, projectId),
-    entity: (entity) => entityMatchesProjectMembership(entity, projectId),
-  };
+  return (entity) => entityMatchesProjectMembership(entity, projectId);
 }
 
 type ProjectEntityListProps = {

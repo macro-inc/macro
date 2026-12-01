@@ -2588,7 +2588,7 @@ kill switch removes contact results and disables their search while leaving
 companies and Macro users available; existing contact mentions still work.
 Override locally with `VITE_DISABLE_CRM_CONTACT_SEARCH=true`. Results include cached companies even if they are
 absent from the first 500 companies of the company suggestion feed, a GraphQL
-Soup page (`QUICK_ACCESS_CRM_COMPANIES_ARGS`); that page remains a fallback. Cache
+Soup page (`QUICK_ACCESS_CRM_COMPANIES_INPUT`); that page remains a fallback. Cache
 search covers synchronized companies, not the entire CRM.
 
 To verify, search for a cached company absent from that GraphQL page, select it, and

@@ -1,6 +1,11 @@
 import type { EntityData } from '@entity';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
+import { searchBrowseCases } from '../core/search-browse-cases.fixtures';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -9,7 +14,7 @@ import {
 const capture = vi.hoisted(() => ({
   serviceRows: [] as unknown[],
   browse: undefined as
-    | { options: () => { enabled: boolean }; request: () => { body: unknown } }
+    | { options: () => { enabled: boolean }; request: () => unknown }
     | undefined,
 }));
 vi.mock('../../soup/search', () => ({
@@ -24,8 +29,8 @@ vi.mock('../../soup/search', () => ({
   useOptionalSearchContext: () => undefined,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (
-    request: () => { body: unknown },
+  useSoupItemsQuery: (
+    request: () => unknown,
     options: () => { enabled: boolean }
   ) => {
     capture.browse = { request, options };
@@ -33,7 +38,9 @@ vi.mock('@queries/soup/items', () => ({
   },
 }));
 
-const { createEmbeddedSearchSource } = await import('./embedded-search');
+const { createEmbeddedSearchSource, embeddedSearchBrowseInput } = await import(
+  './embedded-search'
+);
 
 it('keeps the channel messages the service found while the channel list is still loading', () => {
   createRoot((dispose) => {
@@ -78,6 +85,15 @@ it('keeps the channel messages the service found while the channel list is still
   });
 });
 
+it.each(Object.entries(searchBrowseCases()))(
+  'sends the first page and input key browsing %s sent before',
+  (text, operators) => {
+    expect(firstPageRecord(embeddedSearchBrowseInput(operators))).toEqual(
+      recordedFirstPage(`search.embedded.${text}`)
+    );
+  }
+);
+
 it('waits while the names an operator alone gives are still loading, then lists them', () => {
   createRoot((dispose) => {
     const [loaded, setLoaded] = createSignal(false);
@@ -103,9 +119,7 @@ it('waits while the names an operator alone gives are still loading, then lists 
 
     setLoaded(true);
     expect(capture.browse?.options().enabled).toBe(true);
-    expect(JSON.stringify(capture.browse?.request().body)).toContain(
-      'opt-finance'
-    );
+    expect(JSON.stringify(capture.browse?.request())).toContain('opt-finance');
     dispose();
   });
 });
