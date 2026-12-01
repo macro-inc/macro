@@ -3,9 +3,16 @@ import {
   preferredSpeed,
   setPreferredSpeed,
 } from '@core/component/AI/signal/speed';
+import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import type { TurnState } from '@service-agent-fold/generated/types';
 import type { DiscoverAgentCapabilitiesRequest } from '@service-agent-harness/generated/schemas';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@solidjs/testing-library';
 import { createSignal, mergeProps } from 'solid-js';
 import {
   afterEach,
@@ -49,7 +56,14 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   consumeNotes: vi.fn(),
   metadata: () =>
-    undefined as { model: string; configOptions: unknown[] } | undefined,
+    undefined as
+      | {
+          model: string;
+          configOptions: unknown[];
+          supportedModels?: unknown[];
+        }
+      | undefined,
+  license: 'active' as string | undefined,
   input: undefined as AgentInputProps | undefined,
   model: undefined as UnifiedModelSelectorState | undefined,
   realSelector: false,
@@ -145,7 +159,7 @@ vi.mock('@app/features/agents-view/model-selector', async (importOriginal) => {
 });
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'viewer',
-  useLicenseStatus: () => () => 'active',
+  useLicenseStatus: () => () => mocks.license,
 }));
 vi.mock('./PermissionRequest', () => ({ PermissionRequest: () => null }));
 
@@ -155,6 +169,7 @@ beforeEach(() => {
   mocks.turn = () => 'idle';
   mocks.metadata = () => undefined;
   mocks.realSelector = false;
+  mocks.license = 'active';
   mocks.capabilityTarget = undefined;
   mocks.capabilities = () => ({ configOptions: [] });
   mocks.session = () => ({ canEdit: false });
@@ -195,6 +210,54 @@ it('opens Auto directly from the session composer', async () => {
     await screen.findByRole('textbox', { name: 'Search agents and models' })
   ).toBeTruthy();
   expect(mocks.model?.model).toBe('auto');
+});
+
+it('shows a free Macro session the paid models locked, opening the paywall instead of changing model', async () => {
+  mocks.license = undefined;
+  mocks.realSelector = true;
+  mocks.session = () => ({ canEdit: true, harness: 'in-memory' });
+  mocks.metadata = () => ({
+    model: 'google/gemini-4-hydrogen',
+    configOptions: [],
+    supportedModels: [
+      {
+        id: 'google/gemini-4-hydrogen',
+        name: 'Gemini 4 Hydrogen',
+        description: null,
+        group: null,
+      },
+    ],
+  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const paywall = usePaywallState();
+  paywall.hidePaywall();
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    paywall.hidePaywall();
+  });
+  render(() => <AgentComposer />);
+  expect(mocks.model?.models.map((option) => option.id)).toEqual([
+    'google/gemini-4-hydrogen',
+  ]);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Choose an agent or model' })
+  );
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getAllByRole('button')[0]
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Opus 5.5, upgrade required' })
+  );
+  expect(paywall.paywallKey()).toBe(PaywallKey.O1_LIMIT);
+  expect(paywall.paywallOpen()).toBe(true);
+  expect(mocks.selectModel).not.toHaveBeenCalled();
 });
 
 it('keeps the advertised default separate from confirmed session effort and scopes it to the model', () => {

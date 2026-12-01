@@ -128,9 +128,9 @@ for (const person of PEOPLE) {
     { name: person.data.name, avatarUrl: undefined, deleted: false }
   );
 }
-// `?plan=free` seeds a free user's Macro catalog: discovery lists only the
-// free model (the harness's service client never reaches the page's routes
-// without a session token).
+// `?plan=free` seeds a free user's Macro catalog, in which discovery lists only
+// the free model. It is seeded, not routed: without a session token the
+// harness's service client never sends the request.
 if (new URLSearchParams(location.search).get('plan') === 'free') {
   client.setQueryData(['agent-models', 'load', null, 'in-memory', null], {
     status: 'available',

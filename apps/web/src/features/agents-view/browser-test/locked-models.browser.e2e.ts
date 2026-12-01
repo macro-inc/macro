@@ -2,23 +2,11 @@ import { expect, type Page, test } from '@playwright/test';
 
 const SCREENSHOT_DIR = process.env.LOCKED_MODELS_SCREENSHOT_DIR;
 
-/** A free user's Macro catalog: model discovery lists only the free model. */
-async function mockFreePlan(page: Page) {
+/** Never reach a real service; the fixture's `?plan=free` seeds the catalog. */
+async function mockServices(page: Page) {
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) =>
     route.fulfill({ status: 404, json: {} })
   );
-  await page.route('**/agent-models/load', (route) => {
-    const cursor = route.request().postDataJSON()?.harness === 'cursor';
-    return route.fulfill({
-      json: {
-        status: 'available',
-        currentModel: cursor ? 'cursor-default' : 'google/gemini-4-hydrogen',
-        models: cursor
-          ? [{ id: 'cursor-default', name: 'Cursor Default' }]
-          : [{ id: 'google/gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' }],
-      },
-    });
-  });
   await page.route('**/agent-capabilities/discover', (route) =>
     route.fulfill({ json: { configOptions: [] } })
   );
@@ -32,7 +20,7 @@ async function shoot(page: Page, name: string) {
 test('a free user sees the paid models locked and a pick opens the paywall', async ({
   page,
 }) => {
-  await mockFreePlan(page);
+  await mockServices(page);
   await page.goto('/?plan=free');
   await page.getByText('Chat', { exact: true }).click();
   // A CSS locator: the open paywall hides the page from the accessibility tree.

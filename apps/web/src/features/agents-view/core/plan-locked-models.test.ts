@@ -24,6 +24,14 @@ describe('withPlanLockedModels', () => {
     ).toBe(false);
   });
 
+  it('leaves a catalog with models beyond the free tier unchanged', () => {
+    const ownKey = [
+      { id: 'anthropic/claude-sonnet-5-5', label: 'Sonnet 5.5' },
+      { id: 'anthropic/claude-opus-5-5', label: 'Opus 5.5' },
+    ];
+    expect(withPlanLockedModels(ownKey, false)).toBe(ownKey);
+  });
+
   it('leaves a paid plan and an unloaded catalog unchanged', () => {
     expect(withPlanLockedModels(FREE_CATALOG, true)).toBe(FREE_CATALOG);
     const empty: typeof FREE_CATALOG = [];
