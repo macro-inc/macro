@@ -160,8 +160,12 @@ test.skipIf(!available)(
             getElementById: (id: string) => { disabled: boolean } | null;
           };
         };
+        const { dataset } = document.body;
         return {
-          ...document.body.dataset,
+          token: dataset.token,
+          calls: dataset.calls,
+          response: dataset.response,
+          wrongCallback: dataset.wrongCallback,
           continueDisabled: document.getElementById('continue')?.disabled,
         };
       })
@@ -170,6 +174,7 @@ test.skipIf(!available)(
       token,
       calls: '1',
       response: token,
+      wrongCallback: undefined,
       continueDisabled: false,
     });
   }
