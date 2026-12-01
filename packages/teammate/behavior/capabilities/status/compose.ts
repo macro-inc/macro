@@ -21,6 +21,8 @@ export const maxCharacters = 80;
 export const composeGapMs = 5_000;
 /** How often the line is refreshed while a wake runs, and who watches is asked again. */
 export const refreshMs = 15_000;
+/** How often the idle line is looked at again: what is next moves on with the clock. */
+export const idleRefreshMs = 60_000;
 
 /** The model and its limits: one short line, no thinking. */
 export const statusModel = 'claude-haiku-4-5-20251001';
@@ -67,6 +69,9 @@ export const clampLine = (text: string): string => {
 const webAddress =
   /\bhttps?:\/\/|\bwww\.|\b[\w.-]+\.(?:com|org|net|io|dev|app)\/\S/i;
 const emailAddress = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/;
+/** A raw id: a UUID, a long hex string, or a long run of digits. */
+const rawId =
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-|\b[0-9a-f]{16,}\b|\d{6,}/i;
 /** A code-like name: `snake_case`, or `camelCase` (which no everyday word is). */
 const codeName = /\b[a-z]+_[a-z_]+\b|\b[a-z]+[A-Z]\w*\b/;
 /** Whether `text` has a control character, which no line may. */
@@ -83,6 +88,7 @@ export type Rejection =
   | 'too_long'
   | 'secret'
   | 'address'
+  | 'id'
   | 'internal';
 
 export type Checked =
@@ -117,6 +123,7 @@ export const checkLine = (
     return { kind: 'rejected', reason: 'secret' };
   if (webAddress.test(line) || emailAddress.test(line))
     return { kind: 'rejected', reason: 'address' };
+  if (rawId.test(line)) return { kind: 'rejected', reason: 'id' };
   if (internalWordingIn(line, toolNames).length > 0 || codeName.test(line))
     return { kind: 'rejected', reason: 'internal' };
   if (line.split(' ').length > maxWords || line.length > maxCharacters)
@@ -138,6 +145,8 @@ const subject = (
   const clean = oneLine(redact(text, secretsToCheck(guard.secrets)));
   if (
     clean === '' ||
+    hasControl(clean) ||
+    rawId.test(clean) ||
     clean !== oneLine(text) ||
     internalWordingIn(clean, guard.toolNames).length > 0 ||
     webAddress.test(clean) ||

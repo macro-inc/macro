@@ -24,23 +24,32 @@ captcha start/end, subgoals: context.status.signal ──────┘     │
   own signals; with no wake running the line is idle.
 - **One board, in the agent's process.** A script's process has no board: `signal` posts to the
   relay's `/local/status/signal` with the wake id it was started with (`MUPPET_WAKE_ID`), fire and
-  forget. A signal naming no running wake goes to the newest; with no wake it is dropped.
+  forget, one after another so a solve's end never overtakes its start; with no wake id it sends
+  nothing. The route takes only a script's kinds (never `wake` or `job`, which only the agent
+  says) and requires the wake. A signal naming a wake that isn't running is dropped; one naming
+  none (the agent's own process) goes to the newest wake; with no wake it is dropped.
 - **A model only when it pays.** Every round tells the harness the current line (or, when the line
   shown is of older signals, only asks who watches: `line: null`). Only when someone watches (the
   screen or a DM), the signals changed since the last model line, and that line is 5 s old is
   Haiku asked. Unwatched, the structured line ("Solving a CAPTCHA", "Working on <goal>") is the
   line. A new desktop action alone is not a change, or a busy desktop would recompose constantly.
+  The decided line is kept with its revision, so one whose post failed goes up on the next round
+  without asking the model again.
 - **Every model line is checked, never trusted.** Turned down for a credential value, a URL or
-  email address, the agent's internals (`chat/outgoing.ts` `internalWordingIn`, plus any
+  email address, a raw id (a UUID, 16+ hex characters, 6+ digits), the agent's internals (`chat/outgoing.ts` `internalWordingIn`, plus any
   `snake_case`/`camelCase` name), more than one line, or more than 8 words / 80 characters; the
   structured line stands in. The structured line itself is redacted and clamped, and a subject
-  that fails the checks becomes "a task".
+  that fails the checks (a control character included, which the harness would refuse every
+  round) becomes "a task".
 - **Idle says what is next**: the soonest queued job or owner's schedule (never the heartbeat,
-  the job scan, the secrets poll or the introduction), or "Idle". The publisher starts on each boot
-  and says so first, so a line a crash left saying "working" doesn't stand.
+  the job scan, the secrets poll or the introduction), or "Idle", looked at again every 60 s and
+  posted only when it changed ("at 09:00" becomes "soon"). The publisher starts on each boot and
+  says so first, so a line a crash left saying "working" doesn't stand; on a clean stop (SIGTERM)
+  it posts the idle line, waiting 2 s at most, and posts nothing after.
 - **Spend and telemetry.** Each model call's cost (usage at Haiku's price) goes on the daily ledger
   (`recordSpend`, event `status`). Spans `status.signal`, `status.publish` and `status.compose`
-  carry kinds, counts, tokens and outcome (`sent`, `fallback`, `unwatched`, `debounced`,
+  carry kinds, counts, tokens, the harness's and the model's `http.response.status_code`, which
+  step failed (`post_failed`, `inputs_failed`, `call_failed`) and outcome (`sent`, `fallback`, `unwatched`, `debounced`,
   `unchanged`, `idle`, `failed`), never the line or what it was written from.
 - **Timers are ports.** Rounds never overlap; the 15 s refresh and the debounce are `after` calls,
   so tests move a clock instead of sleeping.

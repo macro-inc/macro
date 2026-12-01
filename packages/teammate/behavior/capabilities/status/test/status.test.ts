@@ -3,7 +3,13 @@ import type { TraceSpan } from '../../../agent/claude.ts';
 import { scriptToolName } from '../../../agent/claude.ts';
 import { desktopAction } from '../../../agent/computer.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
-import { checkLine, idleLine, structuredLine, upcoming } from '../compose.ts';
+import {
+  checkLine,
+  idleLine,
+  structuredLine,
+  type Upcoming,
+  upcoming,
+} from '../compose.ts';
 import { signalClient, signalRoute } from '../context.ts';
 import { type Completion, publisher, type Watching } from '../publisher.ts';
 import { board, type StatusSignal, toolSignals } from '../signals.ts';
@@ -121,8 +127,14 @@ test('a model line is turned down for a secret, a tool’s name, an address, mor
   expect(
     rejected('Reading through every single one of the many launch documents')
   ).toBe('too_long');
-  expect(rejected(`Drafting ${'a'.repeat(90)}`)).toBe('too_long');
+  expect(rejected(`Drafting ${'x'.repeat(90)}`)).toBe('too_long');
   expect(rejected('   ')).toBe('empty');
+  expect(rejected('Opening task 3f2b8c1e-9a4d-4e6b-8f00-1234567890ab')).toBe(
+    'id'
+  );
+  expect(rejected('Reading commit 0123456789abcdef01')).toBe('id');
+  expect(rejected('Checking order 4815162342')).toBe('id');
+  expect(rejected('Checking in at 09:30')).toBe('Checking in at 09:30');
 });
 
 test('the structured line names the most telling signal, redacted and clamped', () => {
@@ -169,6 +181,12 @@ test('the structured line names the most telling signal, redacted and clamped', 
       { wakes: [wake], job: 'Call solveCaptcha for the shop' },
       guard
     )
+  ).toBe('Working on a task');
+  expect(
+    structuredLine({ wakes: [wake], job: 'Refund order 4815162342' }, guard)
+  ).toBe('Working on a task');
+  expect(
+    structuredLine({ wakes: [wake], job: 'Reply\u0007 to the bell' }, guard)
   ).toBe('Working on a task');
   expect(
     structuredLine(
@@ -248,6 +266,16 @@ const rig = (options: {
   const timers: { ms: number; run: () => void; cancelled: boolean }[] = [];
   const watching: { watched: boolean } = { watched: options.watched ?? false };
   const answer = { text: options.answer ?? 'Signing up for the conference' };
+  // What goes wrong next: the harness refusing posts, the model, the inputs.
+  const faults: {
+    /** The next post of this line is refused (a 4xx), once. */
+    refuse?: { readonly line: string | null };
+    model: boolean;
+    secrets: boolean;
+    /** Holds each post until it resolves, to change things mid-round. */
+    hold?: Promise<void>;
+  } = { model: false, secrets: false };
+  const coming: Upcoming[] = [];
   let kick = (): void => undefined;
   const signals = board({ now: clock.now, changed: () => kick() });
   const published = publisher({
@@ -260,17 +288,28 @@ const rig = (options: {
         timer.cancelled = true;
       };
     },
-    post: async ({ line, kind }): Promise<Watching> => {
+    post: async ({ line, kind }, span): Promise<Watching> => {
+      await faults.hold;
+      if (faults.refuse !== undefined && faults.refuse.line === line) {
+        faults.refuse = undefined;
+        span.set('http.response.status_code', 400);
+        throw new Error('status answered 400');
+      }
+      span.set('http.response.status_code', 200);
       posts.push({ line, kind });
       return { watched: watching.watched, screen: watching.watched, dm: false };
     },
     complete: async ({ user }): Promise<Completion> => {
       asked.push(user);
+      if (faults.model) throw new Error('the model gateway answered 529');
       return { text: answer.text, inputTokens: 300, outputTokens: 10 };
     },
-    secrets: async () => [secret],
+    secrets: async () => {
+      if (faults.secrets) throw new Error('the credentials are unreadable');
+      return [secret];
+    },
     toolNames: () => catalog,
-    upcoming: async () => [],
+    upcoming: async () => coming,
     spend: async (entry) => {
       spent.push(entry);
     },
@@ -282,6 +321,9 @@ const rig = (options: {
           attributes[key] = value;
         },
         traceparent: () => undefined,
+        fail: (category) => {
+          attributes.failed = category;
+        },
       };
       return run(span);
     },
@@ -302,6 +344,8 @@ const rig = (options: {
     await published.idle();
   };
   return {
+    faults,
+    coming,
     clock,
     signals,
     published,
@@ -411,7 +455,10 @@ test('when the last wake ends, the line is idle; telemetry never carries a line 
   await r.published.idle();
   expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
   expect(r.outcomes().at(-1)).toBe('idle');
-  expect(r.timers.filter(({ cancelled }) => !cancelled)).toEqual([]);
+  // Idle, the line is looked at again only once a minute.
+  expect(
+    r.timers.filter(({ cancelled }) => !cancelled).map(({ ms }) => ms)
+  ).toEqual([60_000]);
   // The model saw the conversation; the spans saw none of it.
   expect(r.asked[0]).toContain('Can you sign me up for the conference?');
   const recorded = JSON.stringify(r.spans);
@@ -460,23 +507,248 @@ test('a script’s signal reaches the agent’s board over the relay, under its 
     { url: 'http://127.0.0.1:4000/local/status/signal', key: 'capability' },
   ]);
 
-  // Anything that isn't a signal is refused, and a failure never reaches the script.
-  const refused = await route(
-    new Request('http://127.0.0.1:4000/local/status/signal', {
-      method: 'POST',
-      body: JSON.stringify({ signal: { kind: 'page', text: 'secret' } }),
-    })
-  );
-  expect(refused.status).toBe(400);
+  // Only a signal of what a script does, under its wake, is taken: a
+  // wake's start and the running job are the agent's own to say.
+  const posted = (path: string, body: unknown, method = 'POST') =>
+    route(
+      new Request(`http://127.0.0.1:4000/local/status/${path}`, {
+        method,
+        ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
+      })
+    ).then(({ status }) => status);
+  expect(
+    await Promise.all([
+      posted('signal', {
+        signal: { kind: 'page', text: 'secret' },
+        wake: 'w7',
+      }),
+      posted('signal', { signal: { kind: 'job', label: 'Pay' }, wake: 'w7' }),
+      posted('signal', {
+        signal: { kind: 'wake', event: 'x', request: 'y' },
+        wake: 'w7',
+      }),
+      posted('signal', { signal: { kind: 'desktop', action: 'type' } }),
+      posted('signal', 'not json'),
+      posted('other', {
+        signal: { kind: 'desktop', action: 'type' },
+        wake: 'w7',
+      }),
+      posted('signal', undefined, 'GET'),
+    ])
+  ).toEqual([400, 400, 400, 400, 400, 404, 404]);
+  expect(told.length).toBe(1);
+
+  // A failure never reaches the script, and with no wake nothing is sent.
   const failing = signalClient({
     relay: async () => {
       throw new Error('no relay');
     },
     send: async () => new Response(null),
-    wake: undefined,
+    wake: 'w7',
     trace: (_name, run) =>
       run({ set: () => undefined, traceparent: () => undefined }),
   });
   await failing({ kind: 'desktop', action: 'type' });
+  const sent: unknown[] = [];
+  const wakeless = signalClient({
+    relay: async () => ({ url: 'http://127.0.0.1:4000', token: 'capability' }),
+    send: async (request) => {
+      sent.push(request.url);
+      return new Response(null, { status: 204 });
+    },
+    wake: undefined,
+    trace: (_name, run) =>
+      run({ set: () => undefined, traceparent: () => undefined }),
+  });
+  await wakeless({ kind: 'desktop', action: 'type' });
+  expect(sent).toEqual([]);
   expect(told.length).toBe(1);
+});
+
+test('a script’s signals arrive in the order it sent them, however long each takes', async () => {
+  const arrived: string[] = [];
+  const route = signalRoute((signal) => {
+    arrived.push(signal.kind === 'captcha' ? signal.phase : signal.kind);
+  });
+  let first = true;
+  const send = signalClient({
+    relay: async () => ({ url: 'http://127.0.0.1:4000', token: 'capability' }),
+    send: async (request) => {
+      // The first request is slow: the second must still wait for it.
+      if (first) {
+        first = false;
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        await Promise.resolve();
+      }
+      return route(request);
+    },
+    wake: 'w1',
+    trace: (_name, run) =>
+      run({ set: () => undefined, traceparent: () => undefined }),
+  });
+  const start = send({ kind: 'captcha', phase: 'start', host: 'a.example' });
+  const end = send({ kind: 'captcha', phase: 'end' });
+  await Promise.all([start, end]);
+  expect(arrived).toEqual(['start', 'end']);
+});
+
+const live = (r: ReturnType<typeof rig>) =>
+  r.timers.filter(({ cancelled }) => !cancelled).map(({ ms }) => ms);
+
+test('a line the harness refused goes up on the next refresh, without asking the model again', async () => {
+  const r = rig({ watched: true });
+  r.signals.started('w1', conversation);
+  await r.published.idle();
+  expect(r.asked.length).toBe(1);
+
+  r.clock.advance(6_000);
+  r.answer.text = 'Booking the conference hotel';
+  r.faults.refuse = { line: 'Booking the conference hotel' };
+  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
+  await r.published.idle();
+  expect(r.asked.length).toBe(2);
+  expect(r.posts.at(-1)).toEqual({ line: null, kind: 'working' });
+  expect(r.outcomes().at(-1)).toBe('failed');
+  const failed = r.spans.filter(({ name }) => name === 'status.publish').at(-1);
+  expect(failed?.attributes).toMatchObject({
+    failed: 'post_failed',
+    'http.response.status_code': 400,
+  });
+
+  await r.fire();
+  expect(r.posts.at(-1)).toEqual({
+    line: 'Booking the conference hotel',
+    kind: 'working',
+  });
+  expect(r.asked.length).toBe(2);
+  expect(r.outcomes().at(-1)).toBe('unchanged');
+});
+
+test('a structured line the harness refused is posted again on refresh, without another model call', async () => {
+  const r = rig({ watched: true, answer: 'Calling solveCaptcha now' });
+  r.signals.started('w1', conversation);
+  await r.published.idle();
+  r.clock.advance(6_000);
+  r.faults.refuse = { line: 'Working on book a hotel' };
+  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
+  await r.published.idle();
+  expect(r.asked.length).toBe(2);
+  expect(r.posts.map(({ line }) => line)).not.toContain(
+    'Working on book a hotel'
+  );
+  await r.fire();
+  expect(r.posts.at(-1)).toEqual({
+    line: 'Working on book a hotel',
+    kind: 'working',
+  });
+  expect(r.asked.length).toBe(2);
+});
+
+test('a model call that throws falls back, costs nothing, and says so on its span', async () => {
+  const r = rig({ watched: true });
+  r.faults.model = true;
+  r.signals.started('w1', conversation);
+  await r.published.idle();
+  expect(r.posts.at(-1)).toEqual({
+    line: 'Replying to a message',
+    kind: 'working',
+  });
+  expect(r.outcomes().at(-1)).toBe('fallback');
+  expect(r.spent).toEqual([]);
+  expect(
+    r.spans.find(({ name }) => name === 'status.compose')?.attributes
+  ).toMatchObject({ 'status.rejected': 'call_failed', failed: 'call_failed' });
+});
+
+test('inputs that fail are not a failed post', async () => {
+  const r = rig({ watched: true });
+  r.faults.secrets = true;
+  r.signals.started('w1', conversation);
+  await r.published.idle();
+  expect(r.posts).toEqual([]);
+  expect(
+    r.spans.find(({ name }) => name === 'status.publish')?.attributes
+  ).toMatchObject({ 'status.outcome': 'failed', failed: 'inputs_failed' });
+  // It tries again on the next refresh.
+  r.faults.secrets = false;
+  await r.fire();
+  expect(r.posts.at(0)).toEqual({
+    line: 'Replying to a message',
+    kind: 'working',
+  });
+});
+
+test('a change during a round runs another round after it', async () => {
+  const r = rig({ watched: false });
+  let release = (): void => undefined;
+  r.faults.hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  r.signals.started('w1', conversation);
+  // The first round waits on its post; the subgoal comes meanwhile.
+  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
+  release();
+  await r.published.idle();
+  expect(r.posts.at(-1)).toEqual({
+    line: 'Working on book a hotel',
+    kind: 'working',
+  });
+  expect(r.outcomes()).toEqual(['unwatched', 'unwatched']);
+  expect(live(r)).toEqual([15_000]);
+});
+
+test('two wakes at once: each keeps its own signals, and the line follows what still runs', async () => {
+  const r = rig({ watched: false });
+  r.signals.started('w1', conversation);
+  r.signals.started('w2', {
+    event: 'schedule',
+    request: 'Book the hotel',
+    messages: [],
+  });
+  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' }, 'w2');
+  // A signal for a wake that isn't running is dropped.
+  expect(r.signals.signal({ kind: 'desktop', action: 'type' }, 'w9')).toBe(
+    false
+  );
+  await r.published.idle();
+  expect(r.posts.at(-1)?.line).toBe('Working on book a hotel');
+  r.signals.ended('w2');
+  await r.published.idle();
+  expect(r.posts.at(-1)?.line).toBe('Replying to a message');
+  r.signals.ended('w1');
+  await r.published.idle();
+  expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
+});
+
+test('the idle line moves on with the clock, and is posted only when it changed', async () => {
+  const r = rig({ watched: false });
+  r.coming.push({
+    label: 'Book the hotel',
+    at: Temporal.Instant.from('2026-12-01T10:00:30Z'),
+  });
+  r.published.kick();
+  await r.published.idle();
+  expect(r.posts).toEqual([
+    { line: 'Next: book the hotel, at 10:00', kind: 'idle' },
+  ]);
+  await r.fire();
+  expect(r.posts.at(-1)).toEqual({
+    line: 'Next: book the hotel, soon',
+    kind: 'idle',
+  });
+  await r.fire();
+  expect(r.posts.length).toBe(2);
+  expect(r.outcomes().at(-1)).toBe('unchanged');
+});
+
+test('a stopping agent puts the idle line up, and nothing after it', async () => {
+  const r = rig({ watched: false });
+  r.signals.started('w1', conversation);
+  await r.published.idle();
+  await r.published.stop();
+  expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
+  expect(live(r)).toEqual([]);
+  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
+  await r.published.idle();
+  expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
 });

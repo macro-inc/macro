@@ -159,8 +159,6 @@ const solveWith = async (
         signal: (signal) => {
           signals.push(signal);
         },
-        jobEnded: () => undefined,
-        publish: () => undefined,
       },
     },
     { reason: 'signing in to the shop' }

@@ -110,8 +110,6 @@ test.skipIf(!available)(
         agentBoot: async () => 'boot-1',
         status: {
           signal: () => undefined,
-          jobEnded: () => undefined,
-          publish: () => undefined,
         },
       },
       { reason: 'signing in to the shop' }

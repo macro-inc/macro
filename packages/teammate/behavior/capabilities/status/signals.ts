@@ -50,10 +50,17 @@ export const StatusSignalSchema: z.ZodType<StatusSignal> = z.discriminatedUnion(
   ]
 );
 
-/** What a script's process sends the agent's: a signal, and the wake it runs in when it knows. */
+/**
+ * What a script's process sends the agent's: a signal of what its script
+ * does, and the wake it runs in. A wake's start and the running job are
+ * the agent's own to say, so a script can't send them.
+ */
 export const RelayedSignal = z.object({
-  signal: StatusSignalSchema,
-  wake: z.string().optional(),
+  signal: StatusSignalSchema.refine(
+    (signal) => signal.kind !== 'wake' && signal.kind !== 'job',
+    'only the agent says which wake or job runs'
+  ),
+  wake: z.string().min(1),
 });
 
 /** One running wake, as the line is composed from it. */
@@ -94,9 +101,10 @@ export type Board = {
   ) => void;
   readonly ended: (id: string) => void;
   /**
-   * Adds a signal to the wake it names, or to the newest running wake when
-   * it names none it knows. Returns false when no wake runs: the signal is
-   * dropped, since with no wake the line is idle.
+   * Adds a signal to the wake it names, or, when it names none, to the
+   * newest running wake. Returns false when that wake isn't running (it
+   * ended, or none runs): the signal is dropped, since a wake's signals
+   * end with it and with no wake the line is idle.
    */
   readonly signal: (signal: StatusSignal, wake?: string) => boolean;
   /** The running job ended. */
@@ -168,7 +176,7 @@ export const board = ({
         settle();
         return true;
       }
-      const wake = (id === undefined ? undefined : wakes.get(id)) ?? newest();
+      const wake = id === undefined ? newest() : wakes.get(id);
       if (wake === undefined) return false;
       const next = match(signal)
         // A wake is started by the agent, never by a script's signal.

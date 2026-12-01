@@ -11,7 +11,7 @@ import {
   telemetryEnvironment,
 } from '../../context/telemetry.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
-import type { StatusContext } from '../status/context.ts';
+import type { StatusContext, StatusPorts } from '../status/context.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
 import type { Recorded } from './mcp.ts';
@@ -22,9 +22,10 @@ type Needs = Pick<
   CaptchaContext,
   'captcha' | 'shell' | 'sandbox' | 'join' | 'relay' | 'macro' | 'trace'
 > &
-  Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> &
-  Pick<StatusContext, 'status'> & {
+  Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> & {
     readonly config: Pick<CaptchaContext['config'], 'me'>;
+    /** The status line, told when a solve starts and ends. */
+    readonly status: Pick<StatusPorts, 'signal'>;
   };
 
 /** What one solver run came to: its best attempt, or why there was none. */

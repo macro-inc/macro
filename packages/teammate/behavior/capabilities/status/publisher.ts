@@ -13,6 +13,7 @@ import {
   costUsd,
   decide,
   idleLine,
+  idleRefreshMs,
   maxTokens,
   refreshMs,
   statusFacts,
@@ -44,21 +45,25 @@ export type PublisherPorts = {
   readonly now: () => Temporal.Instant;
   /** Calls `run` after this long, unless the returned function is called first. */
   readonly after: (milliseconds: number, run: () => void) => () => void;
-  /** `POST /brain/status`: `line: null` only asks who watches. */
-  readonly post: (body: {
-    readonly line: string | null;
-    readonly kind: LineKind;
-    /** The round's span, for the harness's to join. */
-    readonly traceparent?: string;
-  }) => Promise<Watching>;
-  /** One Messages call to the status model. */
-  readonly complete: (request: {
-    readonly model: string;
-    readonly system: string;
-    readonly user: string;
-    readonly maxTokens: number;
-    readonly traceparent?: string;
-  }) => Promise<Completion>;
+  /**
+   * `POST /brain/status`: `line: null` only asks who watches. `span` is the
+   * round's: the call records its HTTP status there and joins its trace.
+   * Throws when the harness didn't take it.
+   */
+  readonly post: (
+    body: { readonly line: string | null; readonly kind: LineKind },
+    span: TraceSpan
+  ) => Promise<Watching>;
+  /** One Messages call to the status model, recorded on `span` like `post`. */
+  readonly complete: (
+    request: {
+      readonly model: string;
+      readonly system: string;
+      readonly user: string;
+      readonly maxTokens: number;
+    },
+    span: TraceSpan
+  ) => Promise<Completion>;
   /** The agent's credential values, which no line may carry. */
   readonly secrets: () => Promise<readonly string[]>;
   /** The agent's function names, which no line may carry. */
@@ -90,6 +95,12 @@ const composeSpan = 'status.compose';
 export type Publisher = {
   /** Something changed: run a round now, or after the running one. */
   readonly kick: () => void;
+  /**
+   * The agent is stopping: no more rounds, and the idle line goes up, so
+   * a line saying it works doesn't outlive it. Best effort: the caller
+   * bounds how long it waits.
+   */
+  readonly stop: () => Promise<void>;
   /** Resolves once no round is running or waiting, for tests. */
   readonly idle: () => Promise<void>;
 };
@@ -98,17 +109,28 @@ export const publisher = (ports: PublisherPorts): Publisher => {
   // What the harness was last told, and the revision a working line is of.
   let posted: { readonly line: string; readonly kind: LineKind } | undefined;
   let postedRevision: number | undefined;
-  // The last model call: the revision it was for, and when.
-  let composedRevision: number | undefined;
+  // The last decided line (the model's, or the structured one when the
+  // model's failed): the revision it is for, and when the model was asked.
+  // Kept so a line whose post failed goes up on the next round without
+  // asking the model again.
+  let composed:
+    | { readonly revision: number; readonly line: string }
+    | undefined;
   let composedAt: Temporal.Instant | undefined;
   let running: Promise<void> | undefined;
   let again = false;
+  let stopped = false;
   let cancelTimer: (() => void) | undefined;
 
   const guard = async () => ({
     secrets: await ports.secrets(),
     toolNames: [...ports.toolNames()],
   });
+  type Checks = Awaited<ReturnType<typeof guard>>;
+  type View = ReturnType<Board['view']>;
+
+  /** Thrown past a round when the harness didn't take a post, so its span says which step failed. */
+  let postFailed = false;
 
   const tell = async (
     span: TraceSpan,
@@ -116,12 +138,17 @@ export const publisher = (ports: PublisherPorts): Publisher => {
     kind: LineKind,
     revision: number | undefined
   ): Promise<Watching> => {
-    const parent = span.traceparent();
-    const watching = await ports.post({
-      line,
-      kind,
-      ...(parent === undefined ? {} : { traceparent: parent }),
-    });
+    // A round that was running when the agent began to stop never puts a
+    // working line back over the idle one.
+    if (stopped && kind === 'working')
+      throw new Error('the status line has stopped');
+    let watching: Watching;
+    try {
+      watching = await ports.post({ line, kind }, span);
+    } catch (error) {
+      postFailed = true;
+      throw error;
+    }
     span.set('status.watched', watching.watched);
     span.set('status.screen', watching.screen);
     span.set('status.dm', watching.dm);
@@ -133,10 +160,7 @@ export const publisher = (ports: PublisherPorts): Publisher => {
   };
 
   /** A model line for the view, or undefined when the call or its line failed. */
-  const compose = (
-    view: ReturnType<Board['view']>,
-    checks: Awaited<ReturnType<typeof guard>>
-  ): Promise<string | undefined> =>
+  const compose = (view: View, checks: Checks): Promise<string | undefined> =>
     ports.trace(composeSpan, async (span) => {
       span.set('status.wakes', view.wakes.length);
       span.set(
@@ -154,15 +178,15 @@ export const publisher = (ports: PublisherPorts): Publisher => {
       span.set('gen_ai.request.model', statusModel);
       let completion: Completion;
       try {
-        completion = await ports.complete({
-          model: statusModel,
-          system: statusSystem,
-          user: statusFacts(view, checks.secrets),
-          maxTokens,
-          ...(span.traceparent() === undefined
-            ? {}
-            : { traceparent: span.traceparent() }),
-        });
+        completion = await ports.complete(
+          {
+            model: statusModel,
+            system: statusSystem,
+            user: statusFacts(view, checks.secrets),
+            maxTokens,
+          },
+          span
+        );
       } catch {
         span.set('status.outcome', 'fallback');
         span.set('status.rejected', 'call_failed');
@@ -186,20 +210,30 @@ export const publisher = (ports: PublisherPorts): Publisher => {
       return checked.line;
     });
 
-  type Checks = Awaited<ReturnType<typeof guard>>;
-  type View = ReturnType<Board['view']>;
-
-  /** No wake runs: say what is next, once. */
+  /** The idle line, posted only when it differs from what is up. */
   const idleRound = async (
     span: TraceSpan,
     now: Temporal.Instant,
     checks: Checks
   ): Promise<Outcome> => {
     const line = idleLine(await ports.upcoming(), now, ports.timeZone, checks);
-    composedRevision = undefined;
+    composed = undefined;
     if (posted?.kind === 'idle' && posted.line === line) return 'unchanged';
     await tell(span, line, 'idle', undefined);
     return 'idle';
+  };
+
+  /**
+   * What to post as a round starts: a working line of this revision stands,
+   * and so does one decided for it whose post failed. One of an older
+   * revision stays up (only who watches is asked: null), unless there is
+   * none yet, when the structured line goes up.
+   */
+  const currentLine = (revision: number, fallback: string): string | null => {
+    const shown = posted?.kind === 'working' ? posted.line : undefined;
+    if (shown !== undefined && postedRevision === revision) return shown;
+    if (composed?.revision === revision) return composed.line;
+    return shown === undefined ? fallback : null;
   };
 
   /** A wake runs: keep the line up, and write a new one when it pays. Returns the outcome and when to look again. */
@@ -210,22 +244,14 @@ export const publisher = (ports: PublisherPorts): Publisher => {
     checks: Checks
   ): Promise<{ readonly outcome: Outcome; readonly nextMs: number }> => {
     const fallback = structuredLine(view, checks);
-    // A working line of this revision stands; one of an older revision
-    // stays up while who watches is asked, unless there is none yet.
-    const shown = posted?.kind === 'working' ? posted.line : undefined;
-    const current =
-      shown === undefined
-        ? fallback
-        : postedRevision === view.revision
-          ? shown
-          : null;
+    const current = currentLine(view.revision, fallback);
     const watching = await tell(span, current, 'working', view.revision);
     const sinceComposedMs =
       composedAt === undefined
         ? undefined
         : now.since(composedAt).total('milliseconds');
     const decision = decide({
-      changed: composedRevision !== view.revision,
+      changed: composed?.revision !== view.revision,
       watched: watching.watched,
       sinceComposedMs,
     });
@@ -241,44 +267,44 @@ export const publisher = (ports: PublisherPorts): Publisher => {
         outcome: 'debounced',
         nextMs: composeGapMs - (sinceComposedMs ?? 0),
       };
-    composedRevision = view.revision;
     composedAt = now;
-    const composed = await compose(view, checks);
-    const line = composed ?? fallback;
+    const written = await compose(view, checks);
+    const line = written ?? fallback;
+    composed = { revision: view.revision, line };
     if (line !== posted?.line || postedRevision !== view.revision)
       await tell(span, line, 'working', view.revision);
     return {
-      outcome: composed === undefined ? 'fallback' : 'sent',
+      outcome: written === undefined ? 'fallback' : 'sent',
       nextMs: refreshMs,
     };
   };
 
-  /** One round; returns when the next one is due by itself, if at all. */
-  const round = (): Promise<number | undefined> =>
+  /** One round; returns when the next one is due by itself. */
+  const round = (): Promise<number> =>
     ports.trace(publishSpan, async (span) => {
       const view = ports.board.view();
       const now = ports.now();
+      const idle = view.wakes.length === 0;
+      postFailed = false;
       span.set('status.wakes', view.wakes.length);
-      const outcome = (value: Outcome): void => {
-        span.set('status.outcome', value);
-        if (value === 'failed') span.fail?.('post_failed');
-      };
       try {
         const checks = await guard();
-        if (view.wakes.length === 0) {
-          outcome(await idleRound(span, now, checks));
-          return undefined;
+        if (idle) {
+          span.set('status.outcome', await idleRound(span, now, checks));
+          return idleRefreshMs;
         }
         const worked = await workingRound(span, view, now, checks);
-        outcome(worked.outcome);
+        span.set('status.outcome', worked.outcome);
         return worked.nextMs;
       } catch {
-        outcome('failed');
-        return view.wakes.length === 0 ? undefined : refreshMs;
+        span.set('status.outcome', 'failed');
+        span.fail?.(postFailed ? 'post_failed' : 'inputs_failed');
+        return idle ? idleRefreshMs : refreshMs;
       }
     });
 
   const kick = (): void => {
+    if (stopped) return;
     if (running !== undefined) {
       again = true;
       return;
@@ -286,12 +312,12 @@ export const publisher = (ports: PublisherPorts): Publisher => {
     cancelTimer?.();
     cancelTimer = undefined;
     running = (async () => {
-      let next: number | undefined;
+      let next = refreshMs;
       do {
         again = false;
         next = await round().catch(() => refreshMs);
-      } while (again);
-      if (next !== undefined)
+      } while (again && !stopped);
+      if (!stopped)
         cancelTimer = ports.after(Math.max(0, next), () => {
           cancelTimer = undefined;
           kick();
@@ -305,6 +331,27 @@ export const publisher = (ports: PublisherPorts): Publisher => {
 
   return {
     kick,
+    stop: async () => {
+      stopped = true;
+      cancelTimer?.();
+      cancelTimer = undefined;
+      await ports.trace(publishSpan, async (span) => {
+        span.set('status.stopping', true);
+        try {
+          const checks = await guard();
+          const line = idleLine(
+            await ports.upcoming(),
+            ports.now(),
+            ports.timeZone,
+            checks
+          );
+          await ports.post({ line, kind: 'idle' }, span);
+          span.set('status.outcome', 'idle');
+        } catch {
+          span.set('status.outcome', 'failed');
+        }
+      });
+    },
     idle: async () => {
       while (running !== undefined) await running;
     },

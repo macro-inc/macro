@@ -44,6 +44,8 @@ export type StatusPorts = {
   readonly jobEnded: () => void;
   /** Starts keeping the line in Macro, once per process; a no-op in a script's. */
   readonly publish: () => void;
+  /** The agent is stopping: the idle line goes up, waiting a few seconds at most. */
+  readonly stopping: () => Promise<void>;
 };
 
 /** The relay route a script's signals go to: `/local/status/signal`. */
@@ -58,6 +60,8 @@ const shownMessages = 3;
 const requestTimeoutMs = 10_000;
 
 const signalSpan = 'status.signal';
+/** How long a stop waits for the idle line to go up. */
+const stopTimeoutMs = 2_000;
 
 /** What the publisher needs from the rest of the agent. */
 export type StatusNeeds = {
@@ -138,11 +142,33 @@ const agentSide = (
       .catch(() => undefined);
   };
   serve(routeName, signalRoute(tell));
-  const authorized = async (traceparent?: string) => ({
-    authorization: `Bearer ${await base.credentials.get(macroKey)}`,
-    'content-type': 'application/json',
-    ...(traceparent === undefined ? {} : { [traceparentHeader]: traceparent }),
-  });
+  const authorized = async (span: TraceSpan) => {
+    const traceparent = span.traceparent();
+    return {
+      authorization: `Bearer ${await base.credentials.get(macroKey)}`,
+      'content-type': 'application/json',
+      ...(traceparent === undefined
+        ? {}
+        : { [traceparentHeader]: traceparent }),
+    };
+  };
+  /** A POST to a brain route, its HTTP status on `span`; anything but 2xx throws. */
+  const postBrain = async (
+    span: TraceSpan,
+    path: string,
+    body: object,
+    headers: Readonly<Record<string, string>> = {}
+  ): Promise<unknown> => {
+    const response = await fetch(`${await brain()}/${path}`, {
+      method: 'POST',
+      headers: { ...(await authorized(span)), ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(requestTimeoutMs),
+    });
+    span.set('http.response.status_code', response.status);
+    if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+    return response.json();
+  };
   const start = (given: StatusNeeds): Publisher =>
     publisher({
       board,
@@ -152,41 +178,25 @@ const agentSide = (
         timer.unref();
         return () => clearTimeout(timer);
       },
-      post: async ({ line, kind, traceparent }) => {
-        const response = await fetch(`${await brain()}/status`, {
-          method: 'POST',
-          headers: await authorized(traceparent),
-          body: JSON.stringify({ line, kind }),
-          signal: AbortSignal.timeout(requestTimeoutMs),
-        });
-        if (!response.ok)
-          throw new Error(`the harness answered ${response.status}`);
-        return WatchingSchema.parse(await response.json());
-      },
-      complete: async ({
-        model,
-        system,
-        user,
-        maxTokens,
-        traceparent,
-      }): Promise<Completion> => {
-        const response = await fetch(`${await brain()}/anthropic/v1/messages`, {
-          method: 'POST',
-          headers: {
-            ...(await authorized(traceparent)),
-            'anthropic-version': '2023-06-01',
-          },
-          body: JSON.stringify({
-            model,
-            max_tokens: maxTokens,
-            system,
-            messages: [{ role: 'user', content: user }],
-          }),
-          signal: AbortSignal.timeout(requestTimeoutMs),
-        });
-        if (!response.ok)
-          throw new Error(`the model gateway answered ${response.status}`);
-        const answer = MessagesAnswer.parse(await response.json());
+      post: async (body, span) =>
+        WatchingSchema.parse(await postBrain(span, 'status', body)),
+      complete: async (
+        { model, system, user, maxTokens },
+        span
+      ): Promise<Completion> => {
+        const answer = MessagesAnswer.parse(
+          await postBrain(
+            span,
+            'anthropic/v1/messages',
+            {
+              model,
+              max_tokens: maxTokens,
+              system,
+              messages: [{ role: 'user', content: user }],
+            },
+            { 'anthropic-version': '2023-06-01' }
+          )
+        );
         return {
           text: answer.content
             .flatMap(({ type, text }) =>
@@ -225,6 +235,18 @@ const agentSide = (
         if (needs === undefined) return;
         running ??= start(needs);
         running.kick();
+      },
+      stopping: async () => {
+        if (running === undefined) return;
+        // Bounded: a stop never waits on the harness for long.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          running.stop(),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, stopTimeoutMs);
+          }),
+        ]);
+        clearTimeout(timer);
       },
     },
     wake: {
@@ -280,21 +302,25 @@ export const signalRoute =
     return new Response(null, { status: 204 });
   };
 
-/** A script's side: sends each signal to the agent's process over the relay, fire and forget; one that fails is dropped. */
-export const signalClient =
-  ({
-    relay,
-    send,
-    wake,
-    trace,
-  }: {
-    readonly relay: Base['relay'];
-    readonly send: (request: Request) => Promise<Response>;
-    /** The wake the script runs in, when its process knows. */
-    readonly wake: string | undefined;
-    readonly trace: Base['trace'];
-  }) =>
-  (signal: StatusSignal): Promise<void> =>
+/**
+ * A script's side: sends each signal to the agent's process over the
+ * relay, fire and forget, one after another so they arrive in the order
+ * they were given (a solve's end never overtakes its start). One that
+ * fails is dropped; with no wake to name, nothing is sent.
+ */
+export const signalClient = ({
+  relay,
+  send,
+  wake,
+  trace,
+}: {
+  readonly relay: Base['relay'];
+  readonly send: (request: Request) => Promise<Response>;
+  /** The wake the script runs in (`MUPPET_WAKE_ID`). */
+  readonly wake: string | undefined;
+  readonly trace: Base['trace'];
+}): ((signal: StatusSignal) => Promise<void>) => {
+  const one = (signal: StatusSignal, wake: string): Promise<void> =>
     trace(signalSpan, async (span) => {
       recordSignal(span, signal, 'relay');
       const { url, token } = await relay();
@@ -307,15 +333,19 @@ export const signalClient =
             [keyHeader]: token,
             ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
           },
-          body: JSON.stringify({
-            signal,
-            ...(wake === undefined ? {} : { wake }),
-          }),
+          body: JSON.stringify({ signal, wake }),
           signal: AbortSignal.timeout(requestTimeoutMs),
         })
       );
       span.set('http.response.status_code', response.status);
     }).catch(() => undefined);
+  let queue: Promise<void> = Promise.resolve();
+  return (signal) => {
+    if (wake === undefined) return queue;
+    queue = queue.then(() => one(signal, wake));
+    return queue;
+  };
+};
 
 /** A script's process: each signal goes to the agent's process over the relay. */
 const scriptSide = (base: Base, wake: string | undefined): Made => {
@@ -333,6 +363,7 @@ const scriptSide = (base: Base, wake: string | undefined): Made => {
       },
       jobEnded: () => undefined,
       publish: () => undefined,
+      stopping: async () => undefined,
     },
     wake: {
       started: () => undefined,
