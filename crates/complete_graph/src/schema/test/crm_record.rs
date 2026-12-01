@@ -89,11 +89,10 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<Vec<databases::domain::models::CardPosition>, PipelineError> {
         unimplemented!()
     }
-    async fn create_with_request_id(
+    async fn create(
         &self,
         _: CrmTeamReceipt<MemberTeamRole>,
         _: CreatePipeline,
-        _: Option<Uuid>,
     ) -> Result<AccessiblePipeline, PipelineError> {
         unimplemented!()
     }

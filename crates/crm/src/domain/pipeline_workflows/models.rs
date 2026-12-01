@@ -285,6 +285,34 @@ pub struct NewPipeline {
     pub fields: Vec<NewField>,
 }
 
+/// What another CRM's import request made of a pipeline.
+#[derive(Debug, Clone)]
+pub enum ImportedPipelineOverview {
+    /// The pipeline, as it is now.
+    Live {
+        /// The pipeline with its fields.
+        overview: PipelineOverview,
+        /// False when this call made it, true when an earlier call did.
+        replayed: bool,
+    },
+    /// The pipeline the request made was deleted or trashed since.
+    Unavailable,
+}
+
+/// What another CRM's import request made of a pipeline entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportedEntry {
+    /// The entry's row.
+    Live {
+        /// Its row id.
+        row: Uuid,
+        /// False when this call added it, true when an earlier call did.
+        replayed: bool,
+    },
+    /// The entry the request added was deleted since.
+    Unavailable,
+}
+
 /// Changes to a pipeline's name, sharing and fields.
 #[derive(Debug, Clone, Default)]
 pub struct PipelineEdit {

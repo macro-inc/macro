@@ -7,8 +7,7 @@ use crm::domain::{
     model::CrmError,
     pipeline_workflows::*,
     pipelines::{
-        CreatePipeline, PipelineError, PipelineRecordType, PipelineService, PipelineServiceImpl,
-        PipelineSharing,
+        PipelineError, PipelineRecordType, PipelineService, PipelineServiceImpl, PipelineSharing,
     },
     service::CrmServiceImpl,
     stages::*,
@@ -1116,81 +1115,8 @@ mod http;
 #[path = "pipeline_workflows/member_access.rs"]
 mod member_access;
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_pipeline_created_again_for_the_same_request_is_the_same_pipeline(pool: PgPool) {
-    let Fixture {
-        workflows,
-        pipelines,
-        access,
-        ..
-    } = fixture(&pool).await;
-    let owner = viewer(OWNER);
-    let input = || NewPipeline {
-        name: "Imported".into(),
-        record_type: Some(PipelineRecordType::Company),
-        sharing: PipelineSharing::Team,
-        stages: vec!["Open".into(), "Won".into()],
-        fields: vec![NewField {
-            name: "Source link".into(),
-            kind: NewFieldKind::Link,
-            options: Vec::new(),
-        }],
-    };
-    let request = Uuid::now_v7();
-    // A first attempt made the pipeline, then stopped before its stages and
-    // fields were set.
-    let membership = access.get_user_team(&owner.user_id).await.unwrap().unwrap();
-    let team = CrmTeamReceipt::from_team_receipt(
-        EntityAccessReceipt::try_new_authenticated_user(
-            owner.user_id.clone(),
-            Entity {
-                entity_id: membership.team_id.to_string(),
-                entity_type: EntityType::Team,
-            },
-            EntityPermission::TeamRole {
-                role: membership.role,
-            },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let bare = pipelines
-        .create_with_request_id(
-            team,
-            CreatePipeline {
-                name: "Imported".into(),
-                record_type: Some(PipelineRecordType::Company),
-                sharing: PipelineSharing::Team,
-            },
-            Some(request),
-        )
-        .await
-        .unwrap();
+#[path = "pipeline_workflows/imports.rs"]
+mod imports;
 
-    let first = workflows
-        .create_with_request_id(&owner, input(), Some(request))
-        .await
-        .unwrap();
-    let again = workflows
-        .create_with_request_id(&owner, input(), Some(request))
-        .await
-        .unwrap();
-
-    assert_eq!(first.pipeline.pipeline.id, bare.pipeline.id);
-    assert_eq!(again.pipeline.pipeline.id, bare.pipeline.id);
-    let stages: Vec<String> = again
-        .field("Stage")
-        .unwrap()
-        .options
-        .iter()
-        .map(|(_, label)| label.clone())
-        .collect();
-    assert_eq!(stages, ["Open", "Won"]);
-    assert!(again.field("Source link").is_ok());
-    // Another request makes another pipeline.
-    let other = workflows
-        .create_with_request_id(&owner, input(), Some(Uuid::now_v7()))
-        .await
-        .unwrap();
-    assert_ne!(other.pipeline.pipeline.id, bare.pipeline.id);
-}
+#[path = "pipeline_workflows/record_imports.rs"]
+mod record_imports;

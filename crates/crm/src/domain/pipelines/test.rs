@@ -26,7 +26,7 @@ fn a_pipeline_without_a_record_type_starts_like_a_new_database() {
     }))
     .unwrap();
     let creator = MacroUserIdStr::try_from("macro|owner@example.com".to_string()).unwrap();
-    let blueprint = pipeline_blueprint(Uuid::nil(), creator, input, vec!["Lead".to_owned()], None);
+    let blueprint = pipeline_blueprint(Uuid::nil(), creator, input, vec!["Lead".to_owned()]);
     assert_eq!(blueprint.record_type, None);
     let [name] = blueprint.database.columns.as_slice() else {
         panic!("a generic pipeline starts with one column");

@@ -1,5 +1,6 @@
 //! Pipeline metadata and grants, composed with the database domain's writer.
 
+use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest};
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
@@ -128,6 +129,11 @@ where
                 AccessLevel::Edit,
             )
             .await?;
+        }
+        if let Some(import) = &blueprint.import
+            && !super::import_requests::mark(&mut **transaction, import).await?
+        {
+            return Err(PipelineRepoError::Sqlx(sqlx::Error::RowNotFound));
         }
         Ok(())
     }
@@ -423,6 +429,30 @@ where
     async fn set_trashed(&self, id: Uuid, trashed: bool) -> Result<(), Self::Error> {
         sqlx::query!("UPDATE crm_pipeline_entities SET trashed_at = CASE WHEN $2 THEN now() ELSE NULL END, updated_at = now() WHERE id = $1", id, trashed)
             .execute(&self.pool).await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn reserve_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportReceipt>, Self::Error> {
+        Ok(super::import_requests::reserve(&self.pool, request, kind)
+            .await?
+            .of_kind(kind))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn complete_import_request(&self, request: &ImportRequest) -> Result<(), Self::Error> {
+        super::import_requests::mark(
+            &self.pool,
+            &ImportMark {
+                request: *request,
+                completed: true,
+            },
+        )
+        .await?;
         Ok(())
     }
 

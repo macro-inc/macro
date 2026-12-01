@@ -1,0 +1,353 @@
+//! Another CRM's imports: each create request makes its pipeline or entry
+//! once, and a replay never changes what the user made of it since.
+
+use super::*;
+use crm::domain::import_requests::ImportRequest;
+
+async fn request(access: &Access, viewer: &Viewer) -> ImportRequest {
+    let membership = access
+        .get_user_team(&viewer.user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    ImportRequest {
+        team_id: membership.team_id,
+        id: Uuid::now_v7(),
+    }
+}
+
+fn everything() -> EntryQuery {
+    EntryQuery {
+        filters: Vec::new(),
+        records: Vec::new(),
+        search: None,
+        sort: None,
+        limit: 50,
+    }
+}
+
+fn deals() -> NewPipeline {
+    NewPipeline {
+        name: "Imported deals".into(),
+        record_type: Some(PipelineRecordType::Company),
+        sharing: PipelineSharing::Team,
+        stages: vec!["Open".into(), "Won".into()],
+        fields: vec![NewField {
+            name: "Source link".into(),
+            kind: NewFieldKind::Link,
+            options: Vec::new(),
+        }],
+    }
+}
+
+fn live(imported: ImportedPipelineOverview) -> (PipelineOverview, bool) {
+    match imported {
+        ImportedPipelineOverview::Live { overview, replayed } => (overview, replayed),
+        ImportedPipelineOverview::Unavailable => panic!("the pipeline is unavailable"),
+    }
+}
+
+fn stages(overview: &PipelineOverview) -> Vec<String> {
+    overview
+        .field("Stage")
+        .unwrap()
+        .options
+        .iter()
+        .map(|(_, label)| label.clone())
+        .collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_imported_pipeline_is_made_whole_and_a_replay_leaves_the_users_changes(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let request = request(&access, &owner).await;
+
+    let (made, replayed) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request)
+            .await
+            .unwrap(),
+    );
+    assert!(!replayed);
+    assert_eq!(stages(&made), ["Open", "Won"]);
+    assert!(made.field("Source link").is_ok());
+    let id = made.pipeline.pipeline.id;
+    // The user works in it: a stage relabeled, a field renamed, an entry at
+    // that stage.
+    workflows
+        .add(
+            &owner,
+            id,
+            vec![EntryAddition {
+                record: Some(RecordTarget::Id(acme)),
+                set: vec![set("Stage", "Won")],
+            }],
+            false,
+        )
+        .await
+        .unwrap();
+    workflows
+        .edit(
+            &owner,
+            id,
+            PipelineEdit {
+                rename_fields: vec![("Source link".into(), "Link".into())],
+                rename_options: vec![("Stage".into(), "Won".into(), "Closed won".into())],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let (again, replayed) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request)
+            .await
+            .unwrap(),
+    );
+
+    assert!(replayed);
+    assert_eq!(again.pipeline.pipeline.id, id);
+    assert_eq!(stages(&again), ["Open", "Closed won"]);
+    assert!(again.field("Link").is_ok());
+    assert!(again.field("Source link").is_err());
+    let found = workflows.find(&owner, id, everything()).await.unwrap();
+    assert_eq!(found.matched, 1);
+    assert_eq!(
+        field(&found.entries[0], "Stage"),
+        labels("Closed won").as_ref()
+    );
+    // A member of the team replaying it gets the same pipeline.
+    let (members, _) = live(
+        workflows
+            .import_pipeline(&viewer(MEMBER), deals(), request)
+            .await
+            .unwrap(),
+    );
+    assert_eq!(members.pipeline.pipeline.id, id);
+    // Another request makes another pipeline.
+    let (other, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), self::request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    assert_ne!(other.pipeline.pipeline.id, id);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_trashed_imported_pipeline_is_unavailable_not_made_again(pool: PgPool) {
+    let Fixture {
+        workflows,
+        pipelines,
+        access,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let request = request(&access, &owner).await;
+    let (made, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request)
+            .await
+            .unwrap(),
+    );
+    let id = made.pipeline.pipeline.id;
+    pipelines
+        .set_trashed(
+            access
+                .generate_entity_access_receipt(
+                    &owner.user_id,
+                    None,
+                    &id.to_string(),
+                    EntityType::CrmPipeline,
+                )
+                .await
+                .unwrap(),
+            true,
+        )
+        .await
+        .unwrap();
+
+    let again = workflows
+        .import_pipeline(&owner, deals(), request)
+        .await
+        .unwrap();
+
+    assert!(matches!(again, ImportedPipelineOverview::Unavailable));
+    let count = sqlx::query_scalar!("SELECT count(*) AS \"n!\" FROM crm_pipeline_entities")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_imports_of_one_pipeline_make_one(pool: PgPool) {
+    let Fixture {
+        workflows, access, ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let member = viewer(MEMBER);
+    let request = request(&access, &owner).await;
+
+    let (first, second) = tokio::join!(
+        workflows.import_pipeline(&owner, deals(), request),
+        workflows.import_pipeline(&member, deals(), request),
+    );
+
+    let (first, _) = live(first.unwrap());
+    let (second, _) = live(second.unwrap());
+    assert_eq!(first.pipeline.pipeline.id, second.pipeline.pipeline.id);
+    assert_eq!(stages(&second), ["Open", "Won"]);
+    let count = sqlx::query_scalar!("SELECT count(*) AS \"n!\" FROM crm_pipeline_entities")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_import_planned_for_another_team_is_refused(pool: PgPool) {
+    let Fixture { workflows, .. } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let elsewhere = ImportRequest {
+        team_id: Uuid::now_v7(),
+        id: Uuid::now_v7(),
+    };
+
+    let refused = workflows.import_pipeline(&owner, deals(), elsewhere).await;
+
+    assert!(refused.is_err());
+    let count = sqlx::query_scalar!("SELECT count(*) AS \"n!\" FROM crm_import_requests")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+fn deal(company: Uuid, link: &str) -> EntryAddition {
+    EntryAddition {
+        record: Some(RecordTarget::Id(company)),
+        set: vec![set("Source link", link)],
+    }
+}
+
+fn row(imported: ImportedEntry) -> Uuid {
+    match imported {
+        ImportedEntry::Live { row, .. } => row,
+        ImportedEntry::Unavailable => panic!("the entry is unavailable"),
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_imported_entry_is_added_once_per_request(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    let upsell = request(&access, &owner).await;
+    let member = viewer(MEMBER);
+
+    let (first, second) = tokio::join!(
+        workflows.import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal),
+        workflows.import_entry(
+            &member,
+            id,
+            deal(acme, "https://crm.example.com/1"),
+            renewal
+        ),
+    );
+    let again = workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap();
+    let other = workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/2"), upsell)
+        .await
+        .unwrap();
+
+    let made = row(first.unwrap());
+    assert_eq!(row(second.unwrap()), made);
+    assert_eq!(
+        again,
+        ImportedEntry::Live {
+            row: made,
+            replayed: true
+        }
+    );
+    assert_ne!(row(other), made);
+    let found = workflows.find(&owner, id, everything()).await.unwrap();
+    // One entry per deal, both tracking Acme.
+    assert_eq!(found.matched, 2);
+    assert_eq!(
+        workflows.imported_entry(&owner, id, renewal).await.unwrap(),
+        Some(ImportedEntry::Live {
+            row: made,
+            replayed: true
+        })
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deleted_imported_entry_is_unavailable_not_added_again(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    let made = row(workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap());
+    // The user deletes the entry before the import recorded it.
+    workflows
+        .remove(
+            &owner,
+            id,
+            vec![EntryTarget::Entry(
+                databases::domain::models::RowId::from_uuid(made),
+            )],
+        )
+        .await
+        .unwrap();
+
+    let again = workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap();
+
+    assert_eq!(again, ImportedEntry::Unavailable);
+    assert_eq!(
+        workflows.imported_entry(&owner, id, renewal).await.unwrap(),
+        Some(ImportedEntry::Unavailable)
+    );
+    let found = workflows.find(&owner, id, everything()).await.unwrap();
+    assert_eq!(found.matched, 0);
+}
