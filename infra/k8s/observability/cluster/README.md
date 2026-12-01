@@ -300,7 +300,8 @@ CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-me
   behind; an instant query without a range finds nothing.
 - Its Pod Identity association (`../aws/`) must exist before the pod starts:
   a pod started without it gets no credentials until it is recreated
-  (`kubectl rollout restart deployment/cloudwatch-metrics`).
+  (`kubectl --context observability -n observability rollout restart
+  deployment/cloudwatch-metrics`).
 - One replica, replaced rather than rolled: two would write each bucket twice.
   After a restart it writes nothing for about 15 minutes (Alloy sends only
   samples newer than its start), and nothing it missed.

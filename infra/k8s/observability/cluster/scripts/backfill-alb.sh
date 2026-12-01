@@ -34,8 +34,12 @@ while [ $# -gt 0 ]; do
 done
 
 # Mimir takes samples up to 30 days older than its newest; keep a margin.
-if [ "$hours" -gt 696 ]; then
-  echo "--hours is at most 696 (29 days)" >&2
+case "$hours" in
+  ""|*[!0-9]*) hours=0 ;;
+  *) hours=$((10#$hours)) ;;
+esac
+if [ "$hours" -lt 1 ] || [ "$hours" -gt 696 ]; then
+  echo "--hours is a whole number from 1 to 696 (29 days)" >&2
   exit 2
 fi
 
