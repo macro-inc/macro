@@ -47,11 +47,22 @@ members = [
   "crates/agents/agent_git/inbound",
   "crates/agents/agent_git/outbound",
   "crates/agents/agent_harness",
+  "crates/agents/agent_harness/core",
+  "crates/agents/agent_harness/inbound",
+  "crates/agents/agent_harness/outbound",
   "crates/agents/agent_inmem",
+  "crates/agents/agent_inmem/core",
+  "crates/agents/agent_inmem/inbound",
+  "crates/agents/agent_inmem/outbound",
   "crates/agents/agent_mailbox",
   "crates/agents/agent_preview",
+  "crates/agents/agent_preview/core",
+  "crates/agents/agent_preview/inbound",
+  "crates/agents/agent_preview/outbound",
   "crates/agents/agent_prompts",
   "crates/agents/agent_runtime_protocol",
+  "crates/agents/agent_runtime_protocol/core",
+  "crates/agents/agent_runtime_protocol/outbound",
   "crates/agents/agent_session",
   "crates/agents/agent_session/core",
   "crates/agents/agent_session/inbound",
@@ -60,13 +71,23 @@ members = [
   "crates/agents/agent_session_realtime/core",
   "crates/agents/agent_session_realtime/outbound",
   "crates/agents/agent_trigger",
+  "crates/agents/agent_trigger/core",
+  "crates/agents/agent_trigger/outbound",
   "crates/agents/bots",
+  "crates/agents/bots/core",
+  "crates/agents/bots/inbound",
+  "crates/agents/bots/outbound",
   "crates/agents/claude_fold",
   "crates/agents/code_execution_core",
   "crates/agents/code_execution_outbound",
   "crates/agents/code_mode_assets",
   "crates/agents/codex_cloud_agents",
+  "crates/agents/codex_cloud_agents/core",
+  "crates/agents/codex_cloud_agents/inbound",
+  "crates/agents/codex_cloud_agents/outbound",
   "crates/agents/codex_connection",
+  "crates/agents/codex_connection/core",
+  "crates/agents/codex_connection/outbound",
   "crates/agents/codex_fold",
   "crates/agents/computer_screen",
   "crates/agents/cursor_api_key",
@@ -520,27 +541,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/agents/agent_runtime_protocol/core",
-  "crates/agents/agent_runtime_protocol/outbound",
-  "crates/agents/codex_connection/core",
-  "crates/agents/codex_connection/outbound",
-  "crates/agents/codex_cloud_agents/core",
-  "crates/agents/codex_cloud_agents/inbound",
-  "crates/agents/codex_cloud_agents/outbound",
-  "crates/agents/agent_trigger/core",
-  "crates/agents/agent_trigger/outbound",
-  "crates/agents/bots/core",
-  "crates/agents/bots/inbound",
-  "crates/agents/bots/outbound",
-  "crates/agents/agent_preview/core",
-  "crates/agents/agent_preview/inbound",
-  "crates/agents/agent_preview/outbound",
-  "crates/agents/agent_inmem/core",
-  "crates/agents/agent_inmem/inbound",
-  "crates/agents/agent_inmem/outbound",
-  "crates/agents/agent_harness/core",
-  "crates/agents/agent_harness/inbound",
-  "crates/agents/agent_harness/outbound",
 ]
 
 [workspace.dependencies]
@@ -948,9 +948,9 @@ agent_git_outbound = { path = "crates/agents/agent_git/outbound", default-featur
 agent_git_service_url = { path = "crates/platform/service_urls/agent_git_service_url" }
 agent_harness = { path = "crates/agents/agent_harness" }
 agent_harness_core = { path = "crates/agents/agent_harness/core", default-features = false }
+agent_harness_egress_url = { path = "crates/platform/service_urls/agent_harness_egress_url" }
 agent_harness_inbound = { path = "crates/agents/agent_harness/inbound", default-features = false }
 agent_harness_outbound = { path = "crates/agents/agent_harness/outbound", default-features = false }
-agent_harness_egress_url = { path = "crates/platform/service_urls/agent_harness_egress_url" }
 agent_harness_service_url = { path = "crates/platform/service_urls/agent_harness_service_url" }
 agent_inmem = { path = "crates/agents/agent_inmem" }
 agent_inmem_core = { path = "crates/agents/agent_inmem/core", default-features = false }
