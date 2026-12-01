@@ -95,7 +95,13 @@ is still loading. While a kind of name is still loading (the lookup's
 `pending`), an operator alone whose name reaches none of them waits
 (`namesPending`): the feed isn't asked and the view shows loading rather than
 No results, on desktop, phone and embedded search, and an `in:` name alone
-waits to know whether it names a channel. A sender or an
+waits to know whether it names a channel. Channels load slowest on a new
+device, where the cache sync can take a minute or more: a channel name the
+list doesn't have yet reads every joined channel's name from the server
+(`walkCurrentJoinedChannels` in `queries/channel/joined-names.ts`, span
+`search.channel_names.read`), once per account and login
+(`channelKeys.joinedNames`, which login resets) and per stretch of loading,
+and once that answers a name it lacks is missing. A sender or an
 `in:` name alone goes to the service, which searches the mail it reaches
 (`from:me`, `in:travel`); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
