@@ -239,4 +239,23 @@ export default {
   microphoneAccessBrowser:
     'Macro needs the microphone for calls. Allow it in your browser’s site settings.',
   openSettings: 'Open Settings',
+  settingsDescription: 'Choose what happens on calls you start or organize.',
+  settingsRecording: 'Recording',
+  settingsRecordingDescription:
+    'Your choices apply to calls you start and meetings you organize, from the next call on. A call already in progress keeps the choices it started with.',
+  settingsRecordCalls: 'Record calls',
+  settingsRecordCallsDescription:
+    'Record and transcribe your calls, and write an AI summary when they end. When off, there is no recording, transcript, or summary.',
+  settingsParticipantNotice: 'Tell people they’re being recorded',
+  settingsParticipantNoticeDescription:
+    'Everyone who joins sees a notice that the call is recorded, and can leave.',
+  settingsParticipantNoticeNeedsRecording:
+    'Turn on Record calls to tell people they’re being recorded.',
+  settingsLoadFailed: 'Your call settings couldn’t be loaded.',
+  settingsSaveFailed: 'Your call settings couldn’t be saved',
+  recordingNoticeTitle: 'This call is being recorded',
+  recordingNoticeBody:
+    'The call is recorded and transcribed, and an AI summary is written when it ends. Leave now if you don’t want to be recorded.',
+  recordingNoticeContinue: 'Continue',
+  recordingNoticeLeave: 'Leave call',
 };

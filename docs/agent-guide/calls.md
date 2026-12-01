@@ -806,6 +806,28 @@ or failed capture shows its reason under the call controls. Browsers
 and older desktop builds keep the browser's own picker. Verify on a Mac by
 sharing a display and a window, stopping, and cancelling the picker.
 
+### Call recording settings
+
+A call's owner decides whether it is recorded: the person who starts a channel
+call, or the organizer of a meeting (`calls.created_by` in both cases). When a
+call starts, it copies its owner's Settings › Calls choices onto its `calls`
+row, so changing them mid-call never affects a call in progress. With
+**Record calls** off, neither the recorder (egress) nor the transcription agent
+starts, so the call has no recording, transcript or AI summary; its record
+page shows the title, people and chat, and `call.started` reports
+`recording_enabled: false`. With **Tell people they’re being recorded** on
+(and recording on), every join response except the owner's carries
+`recordingNotice: true`, and the in-call surface (`CallOverlay`, for channel
+calls, meetings and guests) shows **This call is being recorded** once
+connected: **Continue**, the close button, Escape or a swipe keeps the person
+in the call; **Leave call** leaves the way the surface's own Leave does. A
+rejoin or a restored visit shows no notice again. Settings are read and saved
+through `GET`/`PUT /call/settings`; programs may not change them.
+
+Verify on a local stack with Doppler (real LiveKit): with recording off, a new
+call's `calls.egress_id` stays empty and no transcript arrives; with it on, the
+egress id is set. Join as a second person to see the notice.
+
 ### Programs in calls
 
 An agent account joins with its own API key through the SDK. Starting a channel

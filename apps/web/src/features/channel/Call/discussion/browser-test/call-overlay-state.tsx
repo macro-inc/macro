@@ -277,6 +277,8 @@ const call = {
     setBackgroundEffect(effect);
   },
   isSharedWithTeam: () => false,
+  recordingNotice: () => false,
+  dismissRecordingNotice: () => {},
 };
 export const CallProvider = (props: ParentProps) => props.children;
 export const useCallContext = () => {
