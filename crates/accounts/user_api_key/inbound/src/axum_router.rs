@@ -16,7 +16,7 @@ use macro_authorization::{
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{
+use user_api_key_core::{
     models::{CreatedUserApiKey, UserApiKeyError, UserApiKeyId, UserApiKeyInfo},
     ports::UserApiKeyService,
 };
@@ -123,7 +123,7 @@ pub async fn create_user_api_key_handler<S, Auth>(
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Json(body): Json<CreateUserApiKeyRequest>,
-) -> Result<(StatusCode, Json<CreatedUserApiKey>), UserApiKeyError>
+) -> Result<(StatusCode, Json<CreatedUserApiKey>), UserApiKeyApiError>
 where
     S: UserApiKeyService,
     Auth: MacroAuthorizationService,
@@ -131,7 +131,7 @@ where
     let attribution = user.authorization.user.attribution();
     if is_program_run(attribution, &headers) {
         tracing::warn!(?attribution, "refused an API key from a program");
-        return Err(UserApiKeyError::Forbidden(PROGRAM_KEY_REFUSAL));
+        return Err(UserApiKeyError::Forbidden(PROGRAM_KEY_REFUSAL).into());
     }
     let created = state
         .service
@@ -156,7 +156,7 @@ where
 pub async fn list_user_api_keys_handler<S, Auth>(
     State(state): State<UserApiKeyRouterState<S, Auth>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
-) -> Result<Json<UserApiKeysList>, UserApiKeyError>
+) -> Result<Json<UserApiKeysList>, UserApiKeyApiError>
 where
     S: UserApiKeyService,
     Auth: MacroAuthorizationService,
@@ -187,7 +187,7 @@ pub async fn delete_user_api_key_handler<S, Auth>(
     State(state): State<UserApiKeyRouterState<S, Auth>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     Path(params): Path<DeleteUserApiKeyParams>,
-) -> Result<StatusCode, UserApiKeyError>
+) -> Result<StatusCode, UserApiKeyApiError>
 where
     S: UserApiKeyService,
     Auth: MacroAuthorizationService,
@@ -199,18 +199,24 @@ where
     Ok(StatusCode::NO_CONTENT)
 }
 
-impl IntoResponse for UserApiKeyError {
+/// HTTP response mapping for user API key use-case errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct UserApiKeyApiError(#[from] UserApiKeyError);
+
+impl IntoResponse for UserApiKeyApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let Self(error) = self;
+        let status_code = match &error {
             UserApiKeyError::NotFound => StatusCode::NOT_FOUND,
             UserApiKeyError::BadRequest(_) => StatusCode::BAD_REQUEST,
             UserApiKeyError::Forbidden(_) => StatusCode::FORBIDDEN,
             UserApiKeyError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
-        let message = match &self {
+        let message = match &error {
             UserApiKeyError::Internal(_) => {
-                tracing::error!(error=?self, "user api key internal server error");
+                tracing::error!(error=?error, "user api key internal server error");
                 "internal server error".to_string()
             }
             error => error.to_string(),

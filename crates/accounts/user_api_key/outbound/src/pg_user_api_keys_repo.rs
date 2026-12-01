@@ -8,8 +8,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{UserApiKey, UserApiKeyId, UserApiKeyInfo};
-use crate::domain::ports::UserApiKeysRepo;
+use user_api_key_core::models::{UserApiKey, UserApiKeyId, UserApiKeyInfo};
+use user_api_key_core::ports::UserApiKeysRepo;
 
 /// Postgres-backed user API key repository.
 #[derive(Debug, Clone)]

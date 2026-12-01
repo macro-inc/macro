@@ -8,10 +8,10 @@ here.
 
 ## Start here
 
-- `src/domain/service.rs`: create/list/delete operations.
-- `src/outbound/pg_user_api_keys_repo.rs`: the `"UserApiKey"` table repository
+- `core/src/service.rs`: create/list/delete operations.
+- `outbound/src/pg_user_api_keys_repo.rs`: the `"UserApiKey"` table repository
   (feature `postgres`); also exposes lookup-by-key for `macro_authorization`.
-- `src/inbound/axum_router.rs` (feature `inbound`): HTTP routes.
+- `inbound/src/axum_router.rs` (feature `inbound`): HTTP routes.
 
 These routes refuse an account manager's credential (`AccountHolderOrInternal`),
 whose hash lives in `account_manager_grants` rather than `"UserApiKey"`.

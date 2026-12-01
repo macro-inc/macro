@@ -2,9 +2,7 @@
 
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::models::{
-    CreatedUserApiKey, UserApiKey, UserApiKeyError, UserApiKeyId, UserApiKeyInfo,
-};
+use crate::models::{CreatedUserApiKey, UserApiKey, UserApiKeyError, UserApiKeyId, UserApiKeyInfo};
 
 /// Outbound persistence port for user API keys.
 ///

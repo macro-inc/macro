@@ -531,6 +531,9 @@ members = [
   "crates/accounts/system_status/core",
   "crates/accounts/system_status/inbound",
   "crates/accounts/system_status/outbound",
+  "crates/accounts/user_api_key/core",
+  "crates/accounts/user_api_key/inbound",
+  "crates/accounts/user_api_key/outbound",
 ]
 
 [workspace.dependencies]
@@ -1441,6 +1444,9 @@ unfurl_service_url = { path = "crates/platform/service_urls/unfurl_service_url" 
 universal_input = { path = "crates/ai/universal_input" }
 upstream_error = { path = "crates/platform/upstream_error", default-features = false }
 user_api_key = { path = "crates/accounts/user_api_key" }
+user_api_key_core = { path = "crates/accounts/user_api_key/core", default-features = false }
+user_api_key_inbound = { path = "crates/accounts/user_api_key/inbound", default-features = false }
+user_api_key_outbound = { path = "crates/accounts/user_api_key/outbound", default-features = false }
 user_events = { path = "crates/platform/user_events" }
 user_language = { path = "crates/accounts/user_language" }
 user_quota = { path = "crates/types/user_quota" }

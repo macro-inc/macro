@@ -7,11 +7,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::{MAX_KEYS_PER_USER, UserApiKeyServiceImpl};
 use sha2::Digest;
 
-use crate::domain::models::{
+use crate::models::{
     CreatedUserApiKey, MAX_KEY_NAME_LEN, UserApiKey, UserApiKeyError, UserApiKeyId, UserApiKeyInfo,
     hash_key,
 };
-use crate::domain::ports::{UserApiKeyService, UserApiKeysRepo};
+use crate::ports::{UserApiKeyService, UserApiKeysRepo};
 
 const USER_A: &str = "macro|user-a@macro.com";
 const USER_B: &str = "macro|user-b@macro.com";

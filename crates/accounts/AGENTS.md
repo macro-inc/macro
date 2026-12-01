@@ -49,6 +49,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`teams/inbound`](teams/inbound/AGENTS.md) (package `teams_inbound`) | Part of `teams`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`teams/outbound`](teams/outbound/AGENTS.md) (package `teams_outbound`) | Part of `teams`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`user_api_key`](user_api_key/AGENTS.md) | Part of account security — creates, lists, and deletes a user's API keys. |
+| [`user_api_key/core`](user_api_key/core/AGENTS.md) (package `user_api_key_core`) | Part of `user_api_key`: the domain: models, ports and services. No I/O. |
+| [`user_api_key/inbound`](user_api_key/inbound/AGENTS.md) (package `user_api_key_inbound`) | Part of `user_api_key`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`user_api_key/outbound`](user_api_key/outbound/AGENTS.md) (package `user_api_key_outbound`) | Part of `user_api_key`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`user_language`](user_language/AGENTS.md) | Part of the interface language setting. |
 
 ## Recipes

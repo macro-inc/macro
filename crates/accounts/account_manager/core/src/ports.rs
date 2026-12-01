@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use user_api_key::domain::models::UserApiKey;
+use user_api_key_core::models::UserApiKey;
 use uuid::Uuid;
 
 use crate::models::{

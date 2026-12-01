@@ -5,11 +5,11 @@ mod test;
 
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::models::{
+use crate::models::{
     CreatedUserApiKey, UserApiKey, UserApiKeyError, UserApiKeyId, UserApiKeyInfo,
     normalize_key_name,
 };
-use crate::domain::ports::{UserApiKeyService, UserApiKeysRepo};
+use crate::ports::{UserApiKeyService, UserApiKeysRepo};
 
 /// Upper bound on keys per user.
 pub const MAX_KEYS_PER_USER: usize = 20;

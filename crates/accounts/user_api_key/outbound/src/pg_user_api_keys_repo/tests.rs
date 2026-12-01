@@ -4,9 +4,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgUserApiKeysRepo;
-use crate::domain::models::UserApiKey;
-use crate::domain::models::UserApiKeyId;
-use crate::domain::ports::UserApiKeysRepo;
+use user_api_key_core::models::UserApiKey;
+use user_api_key_core::models::UserApiKeyId;
+use user_api_key_core::ports::UserApiKeysRepo;
 
 const USER_A: &str = "macro|user-a@macro.com";
 const USER_B: &str = "macro|user-b@macro.com";
