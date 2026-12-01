@@ -118,9 +118,12 @@ export function LocalRuntimeSetupPanel(props: {
           : undefined
       )
       .with('agent', () =>
-        state.kind === 'ready'
-          ? t('localRuntime.stepAgentDone', { handle: state.agent.handle })
-          : undefined
+        match(state)
+          .with({ kind: 'ready' }, (s) =>
+            t('localRuntime.stepAgentDone', { handle: s.agent.handle })
+          )
+          .with({ kind: 'other-account' }, () => t('localRuntime.otherAccount'))
+          .otherwise(() => undefined)
       )
       .exhaustive();
 

@@ -22,7 +22,21 @@ export default {
   noChannelNamed: 'No channel named “{{name}}”.',
   noInboxNamed: 'No inbox named “{{name}}”.',
   noPersonNamed: 'No person named “{{name}}”.',
-  // A name typed where a person's address goes, with people to pick from.
+  // An address still being typed after assignee: or author:.
   notAnAddress: '“{{name}}” isn’t an address.',
   didYouMean: 'Did you mean {{name}}?',
+  // Where a result at no folder lives, shown when another result of its name
+  // lives elsewhere.
+  myFiles: 'My Files',
+  sharedWithMe: 'Shared with me',
+  // A result's matching passages, folded under its name.
+  showMatches: {
+    one: 'Show {{count}} match',
+    other: 'Show {{count}} matches',
+  },
+  // Under a result's first matching passage: its other matches, folded.
+  moreMatches: {
+    one: 'Show {{count}} more match',
+    other: 'Show {{count}} more matches',
+  },
 };

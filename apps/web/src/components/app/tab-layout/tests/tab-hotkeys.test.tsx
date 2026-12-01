@@ -148,3 +148,72 @@ it('leaves a number with no tab alone', async () => {
 
   router.dispose();
 });
+
+function pressArrow(
+  key: 'ArrowLeft' | 'ArrowRight',
+  modifiers: { altKey?: boolean; shiftKey?: boolean }
+) {
+  // With Option held, macOS still reports arrows by name.
+  const event = new KeyboardEvent('keydown', {
+    key,
+    code: key,
+    metaKey: true,
+    ...modifiers,
+    bubbles: true,
+    cancelable: true,
+  });
+  document.dispatchEvent(event);
+  document.dispatchEvent(
+    new KeyboardEvent('keyup', { key, code: key, bubbles: true })
+  );
+  return event;
+}
+
+it('cycles tabs with Cmd+Opt+Arrow, wrapping at the ends', async () => {
+  const { router, tabManager } = await setupThreeTabs();
+  const [first, second, third] = tabManager.tabs();
+
+  pressArrow('ArrowRight', { altKey: true });
+  await flush(router);
+  expect(tabManager.activeTabId()).toBe(first!.id);
+
+  pressArrow('ArrowLeft', { altKey: true });
+  await flush(router);
+  expect(tabManager.activeTabId()).toBe(third!.id);
+
+  pressArrow('ArrowLeft', { altKey: true });
+  await flush(router);
+  expect(tabManager.activeTabId()).toBe(second!.id);
+
+  router.dispose();
+});
+
+it('switches with Cmd+Opt+Arrow from inside a text field', async () => {
+  const { router, tabManager } = await setupThreeTabs();
+  const [, second] = tabManager.tabs();
+  const input = document.createElement('input');
+  document.body.append(input);
+  input.focus();
+
+  const event = pressArrow('ArrowLeft', { altKey: true });
+  await flush(router);
+
+  expect(event.defaultPrevented).toBe(true);
+  expect(tabManager.activeTabId()).toBe(second!.id);
+
+  input.remove();
+  router.dispose();
+});
+
+it('leaves Shift+Cmd+Arrow to text selection and other surfaces', async () => {
+  const { router, tabManager } = await setupThreeTabs();
+  const active = tabManager.activeTabId();
+
+  const event = pressArrow('ArrowLeft', { shiftKey: true });
+  await flush(router);
+
+  expect(event.defaultPrevented).toBe(false);
+  expect(tabManager.activeTabId()).toBe(active);
+
+  router.dispose();
+});

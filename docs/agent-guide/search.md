@@ -29,9 +29,11 @@ operators, the search service's (`type:task`, `status:in_progress`,
 `in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
 `in:inbox`); `OR`, in any case, between two of the same operator joins them,
 and a repeated `type:`, `status:` or `priority:` joins as alternatives
-(`type:task type:doc`). `type:` also takes plurals and the Search view's
-names (`tasks`, `documents`, `mail`) and Drive's file types (`type:pdf`,
-`type:md`, `type:video`, `type:snippet`), which narrow to documents of that
+(`type:task type:doc`). `type:` also takes plurals, the Search view's names
+(`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
+events (offered by the name being typed: `type:mee` offers `type:meeting`)
+and Drive's file types (`type:pdf`, `type:md`, `type:video`,
+`type:snippet`), which narrow to documents of that
 file type; one beside `type:task`, `snippet` or `skill` sends nothing
 (`typesConflict`). `status:` takes the shown names (`status:in progress`,
 `status:In Review`) and `done`, `todo`, `open`. A tag or channel name with
@@ -162,6 +164,17 @@ wait for. While the next search waits out its debounce
 and loads, the Search view keeps the last search's service results under a
 `Searching…` row at the top of the list (`keepRowsWhileSearching` on the
 shared search state); other views drop them as before.
+
+A result with content hits folds them behind `Show N matches` under its name
+(`Show N more matches` where a host shows the first). A row click or Enter
+opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
+hit does; email rows keep their own rule, and channel messages and threads
+keep their own message target. Of the kinds Drive files (chats, folders,
+databases, forms, and documents other than tasks; `FILED_TYPES`), a result at
+no folder shows `My Files` or `Shared with me` only when another listed result
+of those kinds and its name lives elsewhere (`rootsOfRepeatedNames`, through
+the entity row's `RootLocationProvider`, which only Search supplies and only
+the wide row reads); none show until the viewer is known.
 
 `Best Matches` are the three best name matches, listed before the search service
 answers: one-to-one DMs whose person matches first, then by how well the name

@@ -35,8 +35,9 @@ export const SEARCH_OPERATOR_TYPES = [
 
 export type SearchOperatorType = (typeof SEARCH_OPERATOR_TYPES)[number];
 
-/** The kind each name `type:` takes names: its name, its plural, or the
- * Search view's name for it. */
+/** The kind each name `type:` takes names: its name, its plural, the Search
+ * view's name for it, or what people call its items (calendar events and
+ * meetings). */
 const TYPE_NAMES = new Map<string, SearchOperatorType>([
   ['task', 'task'],
   ['tasks', 'task'],
@@ -57,7 +58,25 @@ const TYPE_NAMES = new Map<string, SearchOperatorType>([
   ['agents', 'agent'],
   ['calendar', 'calendar'],
   ['calendars', 'calendar'],
+  ['event', 'calendar'],
+  ['events', 'calendar'],
+  ['meeting', 'calendar'],
+  ['meetings', 'calendar'],
 ]);
+
+/** The kind a name `type:` takes names, in any case. */
+export function searchOperatorTypeNamed(
+  name: string
+): SearchOperatorType | undefined {
+  return TYPE_NAMES.get(name.toLowerCase());
+}
+
+/** The names `type:` takes for `type`, its own first. */
+export function searchOperatorTypeNames(type: SearchOperatorType): string[] {
+  return [...TYPE_NAMES].flatMap(([name, named]) =>
+    named === type ? [name] : []
+  );
+}
 
 /**
  * The file types `type:` names, as Drive's file type filter groups them, in
