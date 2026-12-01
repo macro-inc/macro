@@ -529,7 +529,9 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             database: row
                 .database_id
                 .zip(row.starter_table_id)
-                .map(|(database, table)| (DatabaseId::from_uuid(database), TableId::from_uuid(table))),
+                .map(|(database, table)| {
+                    (DatabaseId::from_uuid(database), TableId::from_uuid(table))
+                }),
         })
     }
 
@@ -565,7 +567,9 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         Ok(row.and_then(|row| {
             row.database_id
                 .zip(row.starter_table_id)
-                .map(|(database, table)| (DatabaseId::from_uuid(database), TableId::from_uuid(table)))
+                .map(|(database, table)| {
+                    (DatabaseId::from_uuid(database), TableId::from_uuid(table))
+                })
         }))
     }
 

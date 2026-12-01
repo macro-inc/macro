@@ -608,7 +608,10 @@ async fn a_row_the_table_stops_refusing_is_written_within_a_few_runs() {
         })
     }) {
         runs += 1;
-        assert!(runs <= 3, "the healed row waited more than 40 / 16 + 1 runs");
+        assert!(
+            runs <= 3,
+            "the healed row waited more than 40 / 16 + 1 runs"
+        );
         assert!(run_again(&service, &tables).await <= 16);
     }
     assert_eq!(tables.table_rows(sync.table_id).len(), 1);
@@ -677,10 +680,12 @@ async fn a_refused_update_waits_behind_the_other_writes_and_recovers() {
     // Once it fits, the kickoff is written and the sync is whole.
     granola.meetings.lock().unwrap()[0].title = Some("Kickoff, fixed".to_string());
     assert_eq!(run_again(&service, &tables).await, 0);
-    assert!(tables.table_rows(sync.table_id)[&kickoff_row].contains(&CellWrite {
-        column: title,
-        value: CellValue::Text("Kickoff, fixed".to_string()),
-    }));
+    assert!(
+        tables.table_rows(sync.table_id)[&kickoff_row].contains(&CellWrite {
+            column: title,
+            value: CellValue::Text("Kickoff, fixed".to_string()),
+        })
+    );
     assert_eq!(
         repository.syncs.lock().unwrap()[0].status,
         SyncStatus::Synced
@@ -734,7 +739,14 @@ async fn a_run_that_lost_its_lease_writes_nothing_more() {
     let batches_before = tables.batches.lock().unwrap().len();
     assert!(service.run_due().await.unwrap());
     assert_eq!(tables.batches.lock().unwrap().len(), batches_before + 1);
-    assert!(repository.rows.lock().unwrap().iter().all(|(_, mapping)| mapping.fingerprint.is_none()));
+    assert!(
+        repository
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, mapping)| mapping.fingerprint.is_none())
+    );
 }
 
 fn notion_page(id: &str, title: &str, status: &str, owner: &str) -> NotionPage {
@@ -1182,14 +1194,25 @@ async fn notion_people_stay_as_they_are_while_the_directory_is_unreadable() {
             entity_id: BOB.to_string(),
         }]),
     };
-    assert!(tables.table_rows(sync.table_id).values().next().unwrap().contains(&owner));
+    assert!(
+        tables
+            .table_rows(sync.table_id)
+            .values()
+            .next()
+            .unwrap()
+            .contains(&owner)
+    );
 
     *notion.users_forbidden.lock().unwrap() = true;
     notion.rows.lock().unwrap()[0].title = "Write the plan, v2".to_string();
     service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
     assert!(service.run_due().await.unwrap());
 
-    let cells = tables.table_rows(sync.table_id).into_values().next().unwrap();
+    let cells = tables
+        .table_rows(sync.table_id)
+        .into_values()
+        .next()
+        .unwrap();
     assert!(cells.contains(&owner), "{cells:?}");
     assert!(cells.contains(&CellWrite {
         column: sync.columns[0].column,
@@ -1210,7 +1233,11 @@ async fn a_synced_create_that_stopped_after_making_its_database_reuses_it() {
         kind: NotionPropertyKind::Title,
     }]));
     let made = DatabaseId::from_uuid(Uuid::from_u128(500));
-    access.editors.lock().unwrap().push((ALICE.to_string(), made));
+    access
+        .editors
+        .lock()
+        .unwrap()
+        .push((ALICE.to_string(), made));
     let create = || NewSync {
         id: SYNC,
         source: SyncSource::NotionDataSource {
@@ -1219,7 +1246,12 @@ async fn a_synced_create_that_stopped_after_making_its_database_reuses_it() {
     };
 
     *tables.fail_next_apply.lock().unwrap() = true;
-    assert!(service.create_synced_database(&alice(), create()).await.is_err());
+    assert!(
+        service
+            .create_synced_database(&alice(), create())
+            .await
+            .is_err()
+    );
     let sync = service
         .create_synced_database(&alice(), create())
         .await
@@ -1257,7 +1289,11 @@ async fn a_synced_create_losing_to_a_parallel_attempt_removes_only_its_own_datab
         }],
     );
     *repository.racing_claim.lock().unwrap() = Some((winner, winner_starter));
-    access.editors.lock().unwrap().push((ALICE.to_string(), winner));
+    access
+        .editors
+        .lock()
+        .unwrap()
+        .push((ALICE.to_string(), winner));
 
     let sync = service
         .create_synced_database(
@@ -1279,7 +1315,10 @@ async fn a_synced_create_losing_to_a_parallel_attempt_removes_only_its_own_datab
         "this attempt's own database is removed"
     );
     assert_eq!(
-        databases[&winner].iter().map(|table| table.id).collect::<Vec<_>>(),
+        databases[&winner]
+            .iter()
+            .map(|table| table.id)
+            .collect::<Vec<_>>(),
         vec![sync.table_id]
     );
 }
@@ -1302,7 +1341,10 @@ async fn a_create_that_loses_the_id_to_another_creator_is_refused() {
         .create_sync(alice_edits(DATABASE), granola_sync())
         .await;
 
-    assert!(matches!(created, Err(DatabaseSyncError::IdTaken)), "{created:?}");
+    assert!(
+        matches!(created, Err(DatabaseSyncError::IdTaken)),
+        "{created:?}"
+    );
     assert_eq!(tables.batches.lock().unwrap().len(), 1);
 }
 

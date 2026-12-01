@@ -484,7 +484,9 @@ where
             .ok_or_else(|| {
                 DatabaseSyncError::Repository(rootcause::report!("a stored sync was not found"))
             })?;
-        if stored.database_id != database_id || stored.source != source || &stored.created_by != creator
+        if stored.database_id != database_id
+            || stored.source != source
+            || &stored.created_by != creator
         {
             return Err(DatabaseSyncError::IdTaken);
         }
