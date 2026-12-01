@@ -555,36 +555,41 @@ const contacts: Property = {
   value: null,
 };
 
-it("shows a task's pinned Companies and Contacts only to people who can use CRM", async () => {
-  mocks.kind = 'task';
-  const [canUseCrm, setCanUseCrm] = createSignal(true);
-  mocks.canUseCrm = canUseCrm;
-  const editor = setup([property, companies, contacts]);
-  editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, property.propertyId);
-  editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, companies.propertyId);
-  editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, contacts.propertyId);
-  await waitFor(() =>
-    expect(pillNames()).toEqual(
-      expect.arrayContaining(['Unpin Companies', 'Unpin Contacts'])
-    )
-  );
+it.each(['task', 'document'] as const)(
+  "shows a %s's pinned Companies and Contacts only to people who can use CRM",
+  async (kind) => {
+    mocks.kind = kind;
+    const [canUseCrm, setCanUseCrm] = createSignal(true);
+    mocks.canUseCrm = canUseCrm;
+    const editor = setup([property, companies, contacts]);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, property.propertyId);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, companies.propertyId);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, contacts.propertyId);
+    await waitFor(() =>
+      expect(pillNames()).toEqual(
+        expect.arrayContaining(['Unpin Companies', 'Unpin Contacts'])
+      )
+    );
 
-  setCanUseCrm(false);
+    setCanUseCrm(false);
 
-  await waitFor(() => {
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Unpin Companies' })
+      ).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Unpin Contacts' })
+      ).toBeNull();
+    });
     expect(
-      screen.queryByRole('button', { name: 'Unpin Companies' })
-    ).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Unpin Contacts' })).toBeNull();
-  });
-  expect(
-    screen.getByRole('button', { name: 'Unpin Review notes' })
-  ).toBeTruthy();
-  // The pins stay in the document for the people who can see them.
-  expect(editor.getEditorState().read($getStoredPinnedProperties)).toEqual(
-    expect.arrayContaining([companies.propertyId, contacts.propertyId])
-  );
-});
+      screen.getByRole('button', { name: 'Unpin Review notes' })
+    ).toBeTruthy();
+    // The pins stay in the document for the people who can see them.
+    expect(editor.getEditorState().read($getStoredPinnedProperties)).toEqual(
+      expect.arrayContaining([companies.propertyId, contacts.propertyId])
+    );
+  }
+);
 
 it('updates task title chips in place when the properties emit new objects', async () => {
   mocks.kind = 'task';

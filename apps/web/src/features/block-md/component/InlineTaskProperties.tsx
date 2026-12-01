@@ -76,12 +76,12 @@ export function InlineTaskProperties() {
   );
   const crmRecordRows = useCrmRecordRows();
   const titleProperties = () => {
-    if (documentKind !== 'task') return properties();
     // Someone who can't use CRM sees no Companies or Contacts pill either.
     const hidden = crmRecordRows.hiddenDefinitionIds();
     const fetched = properties().filter(
       (property) => !hidden.includes(property.propertyDefinitionId)
     );
+    if (documentKind !== 'task') return fetched;
     const has = (definitionId: string) =>
       fetched.some(
         (property) => property.propertyDefinitionId === definitionId
