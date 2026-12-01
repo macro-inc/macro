@@ -5,9 +5,17 @@
  */
 import 'temporal-polyfill/global';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, watch } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { ToolResultMessage } from '@earendil-works/pi-ai';
 import {
   fauxAssistantMessage,
@@ -86,12 +94,15 @@ const rig = async ({
   guards = [],
   costPerAnswer = 0,
   after = () => () => undefined,
+  skills = [],
 }: {
   readonly budgetUsd?: number;
   readonly guards?: readonly Guard[];
   /** What each of the model's answers costs, in USD. */
   readonly costPerAnswer?: number;
   readonly after?: (milliseconds: number, run: () => void) => () => void;
+  /** Skill directories each session lists. */
+  readonly skills?: readonly string[];
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
@@ -110,6 +121,7 @@ const rig = async ({
   const open = piSessions({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
+    skills,
   });
   const agent = agentPi({
     model: { provider: 'anthropic', id: 'claude-test' },
@@ -253,6 +265,47 @@ test("the model gets the composer's system prompt, the wake's prompt and its too
     'agent.tokens.output',
   ])
     expect(typeof spans[0]?.fields[field]).toBe('number');
+});
+
+test('a wake sees the skills it is given, by name, description and file', async () => {
+  const skills = join(root, 'skills');
+  const skillFile = join(skills, 'plain-words', 'SKILL.md');
+  mkdirSync(dirname(skillFile), { recursive: true });
+  writeFileSync(
+    skillFile,
+    [
+      '---',
+      'name: plain-words',
+      'description: Rewrite text so it reads as a person wrote it.',
+      '---',
+      '',
+      'Use short words.',
+    ].join('\n')
+  );
+  const { agent, faux } = await rig({ skills: [skills] });
+  let listed: string | undefined;
+  faux.setResponses([
+    (context) => {
+      const system = context.messages.find(
+        (message) => message.role === 'system'
+      );
+      listed =
+        system?.role === 'system'
+          ? (system.sections?.skills ?? undefined)
+          : undefined;
+      return fauxAssistantMessage('ok');
+    },
+  ]);
+  expect(await agent.wake(wake())).toEqual({ kind: 'done', reply: 'ok' });
+  expect(listed).toContain('<name>plain-words</name>');
+  expect(listed).toContain('Rewrite text so it reads as a person wrote it.');
+  expect(listed).toContain(skillFile);
+});
+
+test('a wake fails loudly when a skill directory it is given is missing', async () => {
+  const { agent, faux } = await rig({ skills: [join(root, 'no-skills')] });
+  faux.setResponses([fauxAssistantMessage('never')]);
+  await expect(agent.wake(wake())).rejects.toThrow('skills_missing');
 });
 
 test('a script runs in the parent with the wake id', async () => {

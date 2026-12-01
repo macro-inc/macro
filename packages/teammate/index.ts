@@ -35,6 +35,7 @@ import { guards } from './behavior/agent/guards/index.ts';
 import { agentPi } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
+import { packagedSkills } from './behavior/agent/skills.ts';
 import { capabilityServer, wakeIdAttribute } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
@@ -466,6 +467,7 @@ const piAgent = agentPi({
   openSession: piSessions({
     runtime: async () => relayedRuntime(await base.relay()),
     agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
+    skills: [packagedSkills],
   }),
   sessions: sessionFiles({
     directory: base.state.run(sessionsOwner),
