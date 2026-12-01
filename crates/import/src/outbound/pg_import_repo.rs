@@ -547,11 +547,12 @@ impl ImportRepo for PgImportRepo {
                 last_error = 'the import was interrupted — select it again to retry',
                 updated_at = NOW()
             WHERE user_id = $1 AND status = 'importing'
-              AND NOT (source IN ('notion', 'linear', 'jira', 'hubspot') AND metadata->'plan' IS NOT NULL)
+              AND NOT (source = ANY($3::text[]) AND metadata->'plan' IS NOT NULL)
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
+            &workspace_sources(),
         )
         .execute(&self.pool)
         .await?;
@@ -679,11 +680,13 @@ impl ImportRepo for PgImportRepo {
                 error = 'discovery was interrupted — try again',
                 error_kind = 'interrupted',
                 updated_at = NOW()
-            WHERE user_id = $1 AND status IN ('running', 'importing') AND source NOT IN ('notion', 'linear', 'jira', 'hubspot')
+            WHERE user_id = $1 AND status IN ('running', 'importing')
+              AND NOT source = ANY($3::text[])
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
+            &workspace_sources(),
         )
         .execute(&self.pool)
         .await?;
@@ -725,4 +728,13 @@ impl From<sqlx::Error> for ImportError {
     fn from(e: sqlx::Error) -> Self {
         Self::Db(rootcause::report!(e).into_dynamic())
     }
+}
+
+/// The sources whose reviewed workspace runs the discovery reapers skip.
+fn workspace_sources() -> Vec<String> {
+    ImportSource::all()
+        .into_iter()
+        .filter(|source| source.imports_workspaces())
+        .map(|source| source.as_ref().to_string())
+        .collect()
 }

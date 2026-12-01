@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run\n            SET status = 'failed',\n                error = 'discovery was interrupted — try again',\n                error_kind = 'interrupted',\n                updated_at = NOW()\n            WHERE user_id = $1 AND status IN ('running', 'importing')\n              AND NOT source = ANY($3::text[])\n              AND updated_at < NOW() - ($2::double precision * interval '1 second')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0f4f5f6a1c4e364a0efea3bd686b6047b133d3ca2523ee620b25764d0b07585f"
+}

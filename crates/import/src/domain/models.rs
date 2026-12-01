@@ -110,6 +110,20 @@ impl ImportSource {
         }
     }
 
+    /// Whether this source imports through a reviewed workspace run, which a
+    /// lease keeps alive, rather than through discovery. The discovery
+    /// reapers never touch these runs or their planned rows.
+    pub fn imports_workspaces(self) -> bool {
+        match self {
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Notion
+            | ImportSource::Hubspot
+            | ImportSource::Asana => true,
+            ImportSource::Slack => false,
+        }
+    }
+
     /// This source's app in the connectors catalog. Slack's `slack_v2` is
     /// the same app; the connectors services decide which connection
     /// counts.
