@@ -85,6 +85,13 @@ export type GraphqlSoupItemsQuery = {
    * says it went `unanswered` stopped reading before the server answered.
    */
   refresh: (trace?: TraceContext) => Promise<GraphqlSoupRefreshOutcome | void>;
+  /** Refetches the first page, in `trace`, and later pages only where it moved
+   * their start; false when the list reads nothing. Grouped lists have no
+   * such page. */
+  refreshFirstPage?: (
+    trace: TraceContext,
+    signal?: AbortSignal
+  ) => Promise<boolean>;
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
   /** The identity this list takes feed inserts under, while it takes them. */

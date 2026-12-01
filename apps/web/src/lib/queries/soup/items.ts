@@ -246,6 +246,9 @@ export function useSoupItemsQuery(
         const current = built().input;
         return current ? { initial: current } : undefined;
       },
+      refreshFirstPage: async (trace, signal) =>
+        !isGrouped() &&
+        ((await graphqlFlatQuery.refreshFirstPage?.(trace, signal)) ?? false),
       // Grouped lists don't report it yet, so writes still read them again.
       cacheMaintained: () => query().cacheMaintained?.() ?? false,
       // Feed inserts go to flat lists only: a grouped list never takes one

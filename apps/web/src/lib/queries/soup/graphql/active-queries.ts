@@ -26,6 +26,13 @@ export type ActiveGraphqlSoupQuery = {
   /** The list's GraphQL input (`{ initial }`, flat or grouped), which scoped
    * refreshes read to pick their lists. */
   input?: () => unknown;
+  /** Reads the list's first page again in `trace`, and later pages only where
+   * it moved their start; false when it read nothing (a grouped list, a list
+   * not fetching). Once `signal` aborts, a read still waiting sends nothing. */
+  refreshFirstPage?: (
+    trace: TraceContext,
+    signal?: AbortSignal
+  ) => Promise<boolean>;
   /** The normalized cache keeps this list's rows and membership current. */
   cacheMaintained?: () => boolean;
   /** Whether the list shows the row with this `soupItemKey` key. */
@@ -249,6 +256,37 @@ export async function graphqlSoupFeedLists(
       });
   }
   return { targets, others };
+}
+
+/** How many lists a first-page pass read, and how many of those reads failed. */
+export type GraphqlSoupFirstPagesRead = { read: number; failed: number };
+
+/**
+ * Reads the first page of each mounted, enabled list whose input matches
+ * `where` once more, in `trace`; later pages only where the new first page
+ * moved their start. A failed read is logged and counted, never thrown.
+ */
+export async function refreshActiveGraphqlSoupFirstPages(
+  where: (input: unknown) => boolean,
+  trace: TraceContext,
+  signal?: AbortSignal
+): Promise<GraphqlSoupFirstPagesRead> {
+  const outcomes = await Promise.all(
+    [...activeQueries].map(async (query) => {
+      if (!query.isEnabled() || !where(query.input?.())) return 'skipped';
+      try {
+        return (await query.refreshFirstPage?.(trace, signal))
+          ? 'read'
+          : 'skipped';
+      } catch (error) {
+        console.error('[graphql-soup] failed to refresh a first page', error);
+        return 'failed';
+      }
+    })
+  );
+  const failed = outcomes.filter((outcome) => outcome === 'failed').length;
+  const read = outcomes.filter((outcome) => outcome === 'read').length;
+  return { read: read + failed, failed };
 }
 
 /** Registers a mounted GraphQL Soup query for mutation-driven revalidation. */

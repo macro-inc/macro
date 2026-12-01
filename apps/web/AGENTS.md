@@ -1308,7 +1308,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   comes back online, and terminates a socket that does not answer within five
   seconds (close 4499, retried). A phone can wake to a socket that reads open but
   is dead; the reconnect is what tells followers such as agent sessions
-  (`subscribeGraphqlSoupReconnected`) to refetch what they missed.
+  (`subscribeGraphqlSoupReconnected`) to refetch what they missed. Mounted
+  lists that show mail read their first page again then, and when the
+  subscriptions reattach on a socket that stayed open, a few seconds after
+  the server listens and once the tab is visible, one pass at a time
+  (`email.lists.catch_up`).
   `graphqlSoupCacheUpdatesLiveSince()` says since when updates have reached the
   cache without a break (socket open for a few seconds, no subscription ended,
   failed or lost a cache write since),

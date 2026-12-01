@@ -59,6 +59,7 @@ import {
   createPagedNetworkRevalidation,
   whileReading,
 } from '../../../urql-solid/paged-network-revalidation';
+import { lastSendOrder } from '../../../urql-solid/send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
@@ -154,6 +155,21 @@ export type SoupLiveQueryOptions = {
    * that read replaces. */
   beforeNetworkRevalidation?: () => void;
 };
+
+/**
+ * Each row once, where it first appears. A first page read again can take a
+ * row up from a later page that was not read again: the first page's copy is
+ * the newer one.
+ */
+function firstOfEachRow(items: GraphqlSoupItem[]): GraphqlSoupItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = soupItemKey(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /** A list's first page as the server answered it. */
 export type SoupFetchedFirstPage = {
@@ -608,12 +624,16 @@ export function createSoupLiveQuery(
       // and a page keeps its object through in-place updates. Snapshots are
       // immutable and keep each unchanged row's object across results.
       records: () =>
-        soupPages.flatMap<GraphqlSoupItem>(
-          (page) => serverSnapshot(page).user.soup.items
+        firstOfEachRow(
+          soupPages.flatMap<GraphqlSoupItem>(
+            (page) => serverSnapshot(page).user.soup.items
+          )
         ),
       baseline: () =>
-        soupPages.flatMap<GraphqlSoupItem>(
-          (page) => querySnapshot(page).user.soup.items
+        firstOfEachRow(
+          soupPages.flatMap<GraphqlSoupItem>(
+            (page) => querySnapshot(page).user.soup.items
+          )
         ),
       stamps: () => soupPageStamps(soupPages),
     };
@@ -1730,5 +1750,39 @@ export function createSoupLiveQuery(
         },
         trace
       ),
+    /**
+     * Reads the first page again in `trace`, after any read already in
+     * flight, and later pages only where it moved their start; false when the
+     * list reads nothing. Once `signal` aborts, a read still waiting sends
+     * nothing.
+     */
+    refreshFirstPage: async (
+      trace: TraceContext,
+      signal?: AbortSignal
+    ): Promise<boolean> => {
+      if (!fetches()) return false;
+      // A read still waiting behind another settles without sending when
+      // the deadline or a pagination reset stops it.
+      const before = lastSendOrder();
+      const reread = whileReading(trace);
+      try {
+        await query.refetch({
+          requestPolicy: 'network-only',
+          throwOnError: true,
+          scope: 'first-page',
+          fresh: true,
+          signal,
+          context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context },
+        });
+      } finally {
+        reread.end();
+      }
+      // Every refetch reads the first page first, so one that started after
+      // this call read it; a Load More or an earlier refetch's later page
+      // says nothing about it.
+      if (query.refetchFrom < before)
+        throw new Error('first page read stopped before it was sent');
+      return true;
+    },
   };
 }

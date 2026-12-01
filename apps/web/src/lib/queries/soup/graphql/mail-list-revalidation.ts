@@ -1,5 +1,10 @@
+import type { TraceContext } from '@macro-inc/observability';
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
-import { refreshActiveGraphqlSoupQueries } from './active-queries';
+import {
+  type GraphqlSoupFirstPagesRead,
+  refreshActiveGraphqlSoupFirstPages,
+  refreshActiveGraphqlSoupQueries,
+} from './active-queries';
 import {
   someGraphqlLiteral,
   soupInitialOf,
@@ -62,14 +67,23 @@ export async function revalidateMailAttachmentListsForSoupUpdates(
   });
 }
 
+/** A list that shows mail: Mail's tabs and saved views, Home, a record's email. */
+const showsMail = (input: unknown) =>
+  typeof soupInitialOf(input)?.emailView === 'string';
+
 /**
- * After the Soup socket reconnects, what it pushed meanwhile is lost: neither
- * the cache nor the server page a list shows has it. Mounted lists filtered by
- * attachment kind read the server again, maintained ones too, until a reconnect
- * catches the cache up on its own.
+ * Mail pushed while Soup updates were off (the socket down, or the
+ * subscriptions detached) never reached the cache, so neither the lists it
+ * keeps nor the server pages show it until they read the server again. Each
+ * mounted list that shows mail reads its first page once more, where new mail
+ * sorts, and later pages only where that moved their start. A list mounted
+ * later reads the server as it mounts.
  */
-export function revalidateMailAttachmentListsAfterReconnect(): Promise<void> {
-  return refreshActiveGraphqlSoupQueries({ where: inputFiltersByAttachment });
+export function revalidateMailListsAfterMissedUpdates(
+  trace: TraceContext,
+  signal?: AbortSignal
+): Promise<GraphqlSoupFirstPagesRead> {
+  return refreshActiveGraphqlSoupFirstPages(showsMail, trace, signal);
 }
 
 /** A list of the Spam or Trash folder. */
