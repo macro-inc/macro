@@ -438,7 +438,7 @@ fn the_instructions_say_what_this_kind_of_draft_may_write() {
     assert!(code.contains(CODE_STEPS));
     assert!(code.contains("a code step never messages or emails the routine's owner"));
     assert!(code.contains("macro.notifications.send({body, link, to})"));
-    assert!(code.contains("is a once trigger and one code step, never an Ask AI step"));
+    assert!(code.contains("is a once trigger (a recurring one, \"every Monday\", a cron trigger) and one code step, never an Ask AI step"));
     assert!(code.contains("at most 280 characters"));
     assert!(code.contains("MacroForbiddenError"));
     assert!(code.contains("Links to routines, databases and forms are refused."));

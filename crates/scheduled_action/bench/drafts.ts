@@ -186,7 +186,7 @@ async function attempt(
           holds: false,
           ms: 0,
           timedOut: false,
-          effects: { runs: [], messages: [], tasks: [], notifications: [] },
+          effects: { runs: [], messages: [], tasks: [], notifications: [], recentPings: [] },
           error: String(error).slice(0, 500),
         };
       }

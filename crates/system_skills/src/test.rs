@@ -65,7 +65,7 @@ fn compose_routines_finds_items_with_the_sdk_and_ends_with_the_code_step_text() 
         "macro.routines.check(routine, { created })",
         "a code step never messages or emails the routine's owner",
         "macro.notifications.send({ body, link, to })",
-        "`{ type: 'once', at }` trigger and one code step, never an Ask AI step",
+        "`{ type: 'once', at }` trigger (a recurring one, \"every Monday\", a cron trigger) and one code step, never an Ask AI step",
         "at most 280 characters",
         "`MacroForbiddenError`",
         "Links to routines, databases and forms are refused.",

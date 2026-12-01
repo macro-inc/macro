@@ -90,6 +90,12 @@ export type Effects = {
   tasks: { id: string; name: string; text: string }[];
   /** The owner's new notifications, as text. */
   notifications: string[];
+  /**
+   * The owner's pings from ten minutes before the run on, as text: a ping
+   * sent again within its ten-minute window is delivered once, so a run
+   * repeating an earlier one adds no notification. Absent in older results.
+   */
+  recentPings?: string[];
 };
 
 export type RunCheck = {
@@ -281,23 +287,24 @@ const sentPing = (effects: Effects) =>
     ),
   );
 
+/** Whether a ping's metadata is about the item named `entity`. */
+const pingOn = (entity: RegExp) => (metadata: string) => {
+  const parsed = JSON.parse(metadata) as { body?: unknown; entityName?: unknown } | null;
+  return typeof parsed?.body === 'string' && typeof parsed.entityName === 'string' && entity.test(parsed.entityName);
+};
+
 /**
  * The person got a notification on the item named `entity`. The same ping
- * sent again within the same ten minutes of the clock (another arm or round
- * of the case) is delivered once by design, so a ping Macro took counts too:
- * the call records no link or recipients, so then only the shape checks
- * (`pings`, `inEntityKnob`) hold the item, and a run whose code ignored a
- * skipped recipient passes.
+ * sent again within its ten-minute window (another arm or round of the case)
+ * is delivered once by design, so a ping Macro took counts too when the
+ * person already has one on that item from that window.
  */
 const pinged =
   (entity: RegExp) =>
   (effects: Effects): boolean =>
     ran(effects) &&
-    (effects.notifications.some((metadata) => {
-      const parsed = JSON.parse(metadata) as { body?: unknown; entityName?: unknown } | null;
-      return typeof parsed?.body === 'string' && typeof parsed.entityName === 'string' && entity.test(parsed.entityName);
-    }) ||
-      sentPing(effects));
+    (effects.notifications.some(pingOn(entity)) ||
+      (sentPing(effects) && (effects.recentPings ?? []).some(pingOn(entity))));
 
 /** Runs on a schedule on weekdays only, at some time in the morning. */
 const weekdayMornings: Expectation = {
