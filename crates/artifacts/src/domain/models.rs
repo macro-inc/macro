@@ -115,6 +115,27 @@ pub enum PropDeclaration {
     },
 }
 
+/// The database a version declares the artifact keeps its own data in.
+///
+/// On the wire it is `true`, for a database of the artifact's own, created
+/// at the first save that declares one, or the id of a database the
+/// artifact's owner owns. Either way the choice is fixed once made: every
+/// stored version names, by id, the database the artifact keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactDatabaseDeclaration)
+)]
+#[serde(untagged)]
+pub enum DatabaseDeclaration {
+    /// The database with this id.
+    Id(uuid::Uuid),
+    /// `true`: a database of the artifact's own. `false` declares nothing
+    /// and is refused; leave the field out instead.
+    Own(bool),
+}
+
 /// What a version declares to Macro before its page runs. It never lists the
 /// calls the page makes: those run as the viewer and are limited by the
 /// viewer's level, not by a declaration.
@@ -131,7 +152,7 @@ pub struct Declares {
     pub props: BTreeMap<String, PropDeclaration>,
     /// The artifact's own database, when it keeps data.
     #[serde(default)]
-    pub database: Option<uuid::Uuid>,
+    pub database: Option<DatabaseDeclaration>,
     /// The reads the owner shares with everyone who can open it, by the name
     /// the page asks for. Declaring one shares nothing: it waits until the
     /// artifact's owner approves it.
@@ -251,6 +272,8 @@ pub struct Artifact {
     pub document_id: String,
     /// Its name.
     pub name: String,
+    /// The database it keeps its own data in, when it has one.
+    pub database_id: Option<uuid::Uuid>,
     /// The served version: the highest number.
     pub current: ArtifactVersion,
 }
@@ -293,4 +316,94 @@ pub struct ServedFile {
     /// Its entity tag: the stored file's SHA-256, and for HTML also the
     /// runtime injected into it.
     pub etag: String,
+}
+
+/// What a visitor on a public link gets: the artifact's name and its current
+/// version, with a content token that names no person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VisitorView {
+    /// The artifact's name, for the public page's title.
+    pub name: String,
+    /// The current version, in the frame.
+    pub view: ArtifactView,
+}
+
+/// How someone who can open an artifact sees it.
+///
+/// A public link lets anyone open it, but it is not a decision to let a
+/// stranger's page read as them. So among the signed in, members of the
+/// owner's team (the organization) and people with a grant of their own (by
+/// name, channel or team) get their own view, at their level; everyone else
+/// who arrived by the public link, and everyone signed out, gets the
+/// visitor's view: the page and its shared reads, with nothing run as them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    /// Their own view, as themselves.
+    Viewer,
+    /// The visitor's view, the same for everyone.
+    Visitor,
+}
+
+/// What decides whether an artifact's public link serves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PublicLinkFacts {
+    /// Its link is shared with anyone who has it.
+    pub link_is_public: bool,
+    /// The owner's team allows public artifact links.
+    pub team_allows: bool,
+}
+
+impl PublicLinkFacts {
+    /// Whether the public page serves: the link is public and the owner's
+    /// team allows it. Turning the team's switch off stops every page.
+    pub fn serves(self) -> bool {
+        self.link_is_public && self.team_allows
+    }
+}
+
+/// A team's artifact policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TeamArtifactSettings {
+    /// Whether an artifact its members own may be shared with anyone who has
+    /// the link. Off by default.
+    pub public_links_enabled: bool,
+}
+
+/// A visitor's report of a public page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewReport {
+    /// The report.
+    pub id: uuid::Uuid,
+    /// The artifact reported.
+    pub document_id: String,
+    /// The version the visitor was shown.
+    pub version: VersionNumber,
+    /// What the visitor said is wrong.
+    pub reason: String,
+}
+
+/// An open report, as the review queue lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenReport {
+    /// The report.
+    pub id: uuid::Uuid,
+    /// The artifact reported.
+    pub document_id: String,
+    /// The artifact's name.
+    pub name: String,
+    /// The version the visitor was shown.
+    pub version: VersionNumber,
+    /// What the visitor said is wrong.
+    pub reason: String,
+    /// When it was made.
+    pub created_at: DateTime<Utc>,
+}
+
+/// What reviewing an artifact's open reports does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportDecision {
+    /// Turn the artifact's link off, so its public page stops serving.
+    TakeDown,
+    /// Leave the page as it is.
+    Dismiss,
 }

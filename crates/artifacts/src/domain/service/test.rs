@@ -7,8 +7,11 @@ use entity_access::domain::models::{BotReceiptScope, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::domain::models::{Declares, RuntimeVersion, Scene};
-use crate::domain::ports::ArtifactDocument;
+use crate::domain::models::{Declares, NewReport, PublicLinkFacts, RuntimeVersion, Scene};
+use crate::domain::ports::Attached;
+
+mod data;
+mod public;
 
 const DOCUMENT: &str = "0190f5a0-0000-7000-8000-000000000001";
 
@@ -109,10 +112,15 @@ impl ArtifactObjects for FakeObjects {
     }
 }
 
+/// Artifact documents, all owned by Ava.
 #[derive(Default)]
 struct FakeDocuments {
     documents: Mutex<HashMap<String, String>>,
     discarded: Mutex<Vec<String>>,
+    trashed: Mutex<Vec<String>>,
+    links_turned_off: Mutex<Vec<String>>,
+    /// People with a grant of their own (not the link).
+    granted: Mutex<Vec<String>>,
 }
 
 impl ArtifactDocuments for FakeDocuments {
@@ -130,6 +138,7 @@ impl ArtifactDocuments for FakeDocuments {
             document_id: DOCUMENT.to_owned(),
             name: name.to_owned(),
             owner: Some(ava()),
+            trashed: false,
         })
     }
 
@@ -139,6 +148,12 @@ impl ArtifactDocuments for FakeDocuments {
     }
 
     async fn get(&self, document_id: &str) -> Result<Option<ArtifactDocument>, ArtifactError> {
+        let trashed = self
+            .trashed
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|id| id == document_id);
         Ok(self
             .documents
             .lock()
@@ -148,7 +163,237 @@ impl ArtifactDocuments for FakeDocuments {
                 document_id: document_id.to_owned(),
                 name: name.clone(),
                 owner: Some(ava()),
+                trashed,
             }))
+    }
+
+    async fn granted_level(
+        &self,
+        _document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<
+        Option<models_permissions::share_permission::access_level::AccessLevel>,
+        ArtifactError,
+    > {
+        let granted = self
+            .granted
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|granted| granted == user.as_ref());
+        Ok(
+            granted
+                .then_some(models_permissions::share_permission::access_level::AccessLevel::View),
+        )
+    }
+
+    async fn turn_off_link(&self, document_id: &str) -> Result<(), ArtifactError> {
+        self.links_turned_off
+            .lock()
+            .unwrap()
+            .push(document_id.to_owned());
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct FakeRecords {
+    databases: Mutex<HashMap<String, Option<uuid::Uuid>>>,
+    public_links: Mutex<HashMap<String, PublicLinkFacts>>,
+    teams: Mutex<HashMap<uuid::Uuid, TeamArtifactSettings>>,
+    owner_teams: Mutex<HashMap<String, uuid::Uuid>>,
+    reports: Mutex<Vec<(NewReport, bool)>>,
+    /// People in the owner's team.
+    members: Mutex<Vec<String>>,
+}
+
+impl ArtifactRecords for FakeRecords {
+    async fn insert(&self, document_id: &str) -> Result<(), ArtifactError> {
+        self.databases
+            .lock()
+            .unwrap()
+            .entry(document_id.to_owned())
+            .or_default();
+        Ok(())
+    }
+
+    async fn database(&self, document_id: &str) -> Result<Option<uuid::Uuid>, ArtifactError> {
+        Ok(self
+            .databases
+            .lock()
+            .unwrap()
+            .get(document_id)
+            .copied()
+            .flatten())
+    }
+
+    async fn attach_database(
+        &self,
+        document_id: &str,
+        database_id: uuid::Uuid,
+    ) -> Result<Attached, ArtifactError> {
+        let mut databases = self.databases.lock().unwrap();
+        if databases
+            .iter()
+            .any(|(other, kept)| other != document_id && *kept == Some(database_id))
+        {
+            return Ok(Attached::ToAnother);
+        }
+        let kept = databases.entry(document_id.to_owned()).or_default();
+        match kept {
+            Some(kept) => Ok(Attached::Already(*kept)),
+            None => {
+                *kept = Some(database_id);
+                Ok(Attached::Now)
+            }
+        }
+    }
+}
+
+impl ArtifactPolicies for FakeRecords {
+    async fn public_link(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<PublicLinkFacts>, ArtifactError> {
+        Ok(self.public_links.lock().unwrap().get(document_id).copied())
+    }
+
+    async fn team_settings(
+        &self,
+        team_id: uuid::Uuid,
+    ) -> Result<TeamArtifactSettings, ArtifactError> {
+        Ok(self
+            .teams
+            .lock()
+            .unwrap()
+            .get(&team_id)
+            .copied()
+            .unwrap_or_default())
+    }
+
+    async fn set_team_settings(
+        &self,
+        team_id: uuid::Uuid,
+        settings: TeamArtifactSettings,
+    ) -> Result<TeamArtifactSettings, ArtifactError> {
+        self.teams.lock().unwrap().insert(team_id, settings);
+        Ok(settings)
+    }
+
+    async fn in_owner_team(
+        &self,
+        _document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<bool, ArtifactError> {
+        Ok(self
+            .members
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|member| member == user.as_ref()))
+    }
+
+    async fn owned_in_team(
+        &self,
+        document_id: &str,
+        team_id: uuid::Uuid,
+    ) -> Result<bool, ArtifactError> {
+        Ok(self.owner_teams.lock().unwrap().get(document_id) == Some(&team_id))
+    }
+}
+
+impl ArtifactReports for FakeRecords {
+    async fn insert_report(&self, report: &NewReport) -> Result<(), ArtifactError> {
+        self.reports.lock().unwrap().push((report.clone(), false));
+        Ok(())
+    }
+
+    async fn open_reports(&self, team_id: uuid::Uuid) -> Result<Vec<OpenReport>, ArtifactError> {
+        let owner_teams = self.owner_teams.lock().unwrap();
+        Ok(self
+            .reports
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(report, resolved)| {
+                !resolved && owner_teams.get(&report.document_id) == Some(&team_id)
+            })
+            .map(|(report, _)| OpenReport {
+                id: report.id,
+                document_id: report.document_id.clone(),
+                name: "Pipeline".to_owned(),
+                version: report.version,
+                reason: report.reason.clone(),
+                created_at: now(),
+            })
+            .collect())
+    }
+
+    async fn resolve_reports(
+        &self,
+        document_id: &str,
+        _resolved_by: &str,
+    ) -> Result<u64, ArtifactError> {
+        let mut closed = 0;
+        for (report, resolved) in self.reports.lock().unwrap().iter_mut() {
+            if report.document_id == document_id && !*resolved {
+                *resolved = true;
+                closed += 1;
+            }
+        }
+        Ok(closed)
+    }
+}
+
+/// Databases by owner, with the row batches written to them.
+#[derive(Default)]
+struct FakeDatabases {
+    owners: Mutex<HashMap<uuid::Uuid, String>>,
+    created: Mutex<Vec<uuid::Uuid>>,
+    discarded: Mutex<Vec<uuid::Uuid>>,
+    writes: Mutex<Vec<(uuid::Uuid, String, usize)>>,
+}
+
+impl ArtifactDatabases for FakeDatabases {
+    async fn create(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        _acting_bot: Option<BotId>,
+        _name: &str,
+    ) -> Result<uuid::Uuid, ArtifactError> {
+        let id = uuid::Uuid::now_v7();
+        self.owners
+            .lock()
+            .unwrap()
+            .insert(id, owner.as_ref().to_owned());
+        self.created.lock().unwrap().push(id);
+        Ok(id)
+    }
+
+    async fn owner_of(&self, database_id: uuid::Uuid) -> Result<Option<String>, ArtifactError> {
+        Ok(self.owners.lock().unwrap().get(&database_id).cloned())
+    }
+
+    async fn discard(&self, database_id: uuid::Uuid) {
+        self.owners.lock().unwrap().remove(&database_id);
+        self.discarded.lock().unwrap().push(database_id);
+    }
+
+    async fn apply_rows(
+        &self,
+        database_id: uuid::Uuid,
+        viewer: databases::domain::models::Viewer,
+        batch: OpBatch,
+    ) -> Result<AppliedOps, ArtifactError> {
+        self.writes.lock().unwrap().push((
+            database_id,
+            viewer.user_id.as_ref().to_owned(),
+            batch.ops.len(),
+        ));
+        Ok(AppliedOps {
+            results: Vec::new(),
+            changes: Vec::new(),
+        })
     }
 }
 
@@ -160,14 +405,25 @@ impl ArtifactsRollout for FakeRollout {
     }
 }
 
-type Service = ArtifactService<FakeVersions, FakeObjects, FakeDocuments, FakeRollout>;
+type Service = ArtifactService<
+    FakeVersions,
+    FakeObjects,
+    FakeDocuments,
+    FakeRollout,
+    FakeRecords,
+    FakeDatabases,
+>;
 
 fn service_with(enabled: bool) -> Service {
     ArtifactService::new(
-        FakeVersions::default(),
-        FakeObjects::default(),
-        FakeDocuments::default(),
-        FakeRollout(enabled),
+        ArtifactPorts {
+            versions: FakeVersions::default(),
+            objects: FakeObjects::default(),
+            documents: FakeDocuments::default(),
+            rollout: FakeRollout(enabled),
+            records: FakeRecords::default(),
+            databases: FakeDatabases::default(),
+        },
         ContentTokens::new("secret"),
         ContentOrigins::new(
             "https",

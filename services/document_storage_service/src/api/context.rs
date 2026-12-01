@@ -800,13 +800,16 @@ pub(crate) type FormsServiceType = forms::wiring::PgFormsService<
     CollabSurfaceServiceType,
 >;
 
-/// Artifacts: versions in Postgres, files in the document bucket, documents
-/// through the documents domain, rolled out by `enable-artifacts`.
+/// Artifacts: versions and records in Postgres, files in the document
+/// bucket, documents through the documents domain, their own databases
+/// through the databases service, rolled out by `enable-artifacts`.
 pub(crate) type ArtifactServiceType = artifacts::domain::service::ArtifactService<
     artifacts::outbound::pg_versions::PgArtifactVersions,
     artifacts::outbound::s3_objects::S3ArtifactObjects,
     crate::outbound::artifacts::DssArtifactDocuments,
     artifacts::outbound::flagged_rollout::FlaggedArtifacts<PostHogFeatureFlags>,
+    artifacts::outbound::pg_records::PgArtifactRecords,
+    artifacts::outbound::service_databases::ServiceDatabases<DatabasesServiceType>,
     Arc<SharedReadsServiceType>,
 >;
 
@@ -831,12 +834,14 @@ pub(crate) type DssSharedReadsState =
         AuthorizationService,
     >;
 
-/// The `/artifacts` routes' state.
+/// The `/artifacts` routes' state; public links share the public call
+/// routes' Redis limiter.
 pub(crate) type DssArtifactsState = artifacts::inbound::axum_router::ArtifactsRouterState<
     ArtifactServiceType,
     crate::outbound::artifacts::DssArtifactDocuments,
     EntityAccessService,
     AuthorizationService,
+    DssWebhookRateLimiter,
 >;
 
 /// The artifact runtime: page credentials from the authentication service,

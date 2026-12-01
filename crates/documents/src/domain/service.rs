@@ -147,14 +147,25 @@ fn validate_artifact_creation(document: &NewDocument) -> Result<(), DocumentErro
     Ok(())
 }
 
+/// What an artifact's link may be changed to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArtifactPublicLinks {
+    /// The owner's team allows public artifact links.
+    Allowed,
+    /// It does not, which is every team's default.
+    Refused,
+}
+
 /// An artifact's page is code that runs as whoever opens it, so nobody who
 /// arrives by its link may change anything: a link grants View at most. Can
 /// use (Comment) and Edit go to named people, teams and channels only. Anyone
-/// with the link is refused until the team switch for public artifact links
-/// exists; until then every team has it off.
+/// with the link is refused unless the owner's team allows public artifact
+/// links; the artifact domain also stops serving a public page once the team
+/// turns them off.
 fn validate_artifact_link_share(
     file_type: Option<&str>,
     share_permission: Option<&UpdateSharePermissionRequestV2>,
+    public_links: ArtifactPublicLinks,
 ) -> Result<(), DocumentError> {
     let Some(request) = share_permission else {
         return Ok(());
@@ -163,9 +174,11 @@ fn validate_artifact_link_share(
         return Ok(());
     }
 
-    if matches!(request.link_share, Some(Some(LinkShare::Public))) {
+    if matches!(request.link_share, Some(Some(LinkShare::Public)))
+        && public_links == ArtifactPublicLinks::Refused
+    {
         return Err(DocumentError::BadRequest(
-            "an artifact cannot be shared with anyone who has the link".to_string(),
+            "public artifact links are off for this team; a team admin can allow them".to_string(),
         ));
     }
     if matches!(request.link_share_access_level, Some(Some(level)) if level > models_permissions::share_permission::access_level::AccessLevel::View)
@@ -1881,9 +1894,27 @@ impl<
             });
         }
 
+        let public_artifact_link = document_context.file_type.as_deref()
+            == Some(FileType::Artifact.as_str())
+            && args
+                .share_permission
+                .as_ref()
+                .is_some_and(|p| matches!(p.link_share, Some(Some(LinkShare::Public))));
+        let public_links = if public_artifact_link
+            && self
+                .repo
+                .public_artifact_links_allowed(&document_context.owner)
+                .await
+                .map_err(|error| DocumentError::Internal(error.into()))?
+        {
+            ArtifactPublicLinks::Allowed
+        } else {
+            ArtifactPublicLinks::Refused
+        };
         validate_artifact_link_share(
             document_context.file_type.as_deref(),
             args.share_permission.as_ref(),
+            public_links,
         )?;
 
         let team_share = self

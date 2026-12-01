@@ -6,7 +6,7 @@ mod test;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::domain::error::ArtifactError;
-use crate::domain::models::{Declares, FileSource, PageInput, Scene};
+use crate::domain::models::{DatabaseDeclaration, Declares, FileSource, PageInput, Scene};
 
 /// The page every version must have; a host opens it when no scene is named.
 pub const INDEX: &str = "index.html";
@@ -169,10 +169,12 @@ pub fn is_shared_read_name(name: &str) -> bool {
 }
 
 /// Declarations Macro does not act on yet are refused rather than stored, so
-/// nothing records an artifact's database or model calls before the code
-/// that enforces their rules exists. Each later phase lifts its own line here
-/// together with that code. A shared read is accepted: declaring one shares
-/// nothing until the owner approves it (`domain/shared_reads.rs`).
+/// nothing records an artifact's model calls before the code that enforces
+/// their rules exists. Each later phase lifts its own line here together with
+/// that code. A declared database is resolved when the version is saved
+/// (`service::database`): only one its owner owns, fixed once made. A shared
+/// read is accepted: declaring one shares nothing until the owner approves it
+/// (`domain/shared_reads.rs`).
 fn validate_declares(declares: &Declares) -> Result<(), ArtifactError> {
     if declares.props.len() > MAX_PROPS {
         return Err(ArtifactError::InvalidPage(format!(
@@ -190,8 +192,10 @@ fn validate_declares(declares: &Declares) -> Result<(), ArtifactError> {
             )));
         }
     }
-    if declares.database.is_some() {
-        return Err(ArtifactError::NotYetSupported("an artifact's own database"));
+    if declares.database == Some(DatabaseDeclaration::Own(false)) {
+        return Err(ArtifactError::InvalidPage(
+            "`database: false` declares nothing; leave it out".to_owned(),
+        ));
     }
     if declares.shared.len() > MAX_SHARED_READS {
         return Err(ArtifactError::InvalidPage(format!(

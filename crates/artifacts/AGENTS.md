@@ -5,17 +5,21 @@
 Artifacts: HTML pages an agent writes and saves as Macro documents (file type
 `artifact`). This crate owns their immutable versions, their files, the
 content token and the content domain that serves each page from an origin of
-its own inside Macro's frame document, and the runtime's server side: a
-page's credential, viewer consent and rail pins. Hosted by
-`services/document_storage_service`; the web block is
+its own inside Macro's frame document; the runtime's server side (a page's
+credential, viewer consent and rail pins); its own database (row changes at
+"Can use"); shared reads; and public links (the visitor's view, the team
+switch, reports). Hosted by `services/document_storage_service`; the web
+block is
 `apps/web/src/features/block-artifact`. Architecture:
 [docs/architecture/artifacts.md](../../docs/architecture/artifacts.md).
 
 ## Start here
 
-- `src/domain/service.rs`: the use cases (`ArtifactsApi` in `domain/api.rs`).
+- `src/domain/service.rs`: the use cases (`ArtifactsApi` in `domain/api.rs`);
+  `service/database.rs` chooses and writes an artifact's own database,
+  `service/public.rs` serves public links, reports and the team switch.
 - `src/domain/manifest.rs`: what a version may hold, and the declarations
-  refused until their phase lands.
+  refused until their phase lands (model calls).
 - `src/domain/token.rs`: the content token (one version, one viewer, minutes).
 - `src/domain/policy.rs` + `src/domain/origins.rs`: the content domain's
   headers, hosts and the runtime injection.
@@ -35,24 +39,30 @@ page's credential, viewer consent and rail pins. Hosted by
 
 ## Scope
 
-- Owns: `artifact_versions`, `artifact_grants`, `artifact_shared_results`,
+- Owns: `artifact_versions`, `artifacts`, `team_artifact_settings`,
+  `artifact_reports`, `artifact_grants`, `artifact_shared_results`,
   `artifact_viewer_consents`, `artifact_rail_pins`, files under
   `artifacts/<document_id>/` in the document bucket, `/artifacts` routes, the
   content domain, the `artifact-shared-reads` consumer group.
 - Not here: performing a page's requests → the web app's
   `features/block-artifact/bridge`; signing credentials → the authentication
-  service (`AuthServiceClient::issue_artifact_credential`).
-- Not here: the artifact document, its sharing and its creation activity →
-  `crates/documents` (`DocumentCreator::create_artifact`, the link-share gate
-  in `edit_document`); channel grants → `crates/channels`
-  (`reference_sharing.rs`).
+  service (`AuthServiceClient::issue_artifact_credential`); the artifact
+  document, its sharing and its creation activity → `crates/documents`
+  (`DocumentCreator::create_artifact`, the link-share gate in
+  `edit_document`, which reads `team_artifact_settings`); channel grants →
+  `crates/channels` (`reference_sharing.rs`, which reads live
+  `artifact_grants`); derived access to the artifact's database →
+  `crates/entity_access` and Soup; row-only writes → `crates/databases`
+  (`DatabaseRowWrites`).
 
 ## Boundaries
 
 - Depends on: `entity_access` receipts, `model_owner::CreationPrincipal`,
-  `feature_flags` (`enable-artifacts`), `rate_limit` (credentials per artifact
-  and viewer), `code_mode_assets` (runtime 2); with `consumer`, `databases`
-  (its events only), `kafka_util` and `macro_event_broker`.
+  `feature_flags` (`enable-artifacts`), `databases` ports (its own database,
+  through `outbound/service_databases.rs`), `rate_limit` (credentials and
+  database writes per artifact and viewer, public routes per address),
+  `code_mode_assets` (runtime 2); with `consumer`, `kafka_util` and
+  `macro_event_broker`.
 - Used by: `services/document_storage_service` (its only host; its
   `outbound/artifacts.rs` adapts the documents domain to `ArtifactDocuments`).
 
@@ -64,6 +74,11 @@ page's credential, viewer consent and rail pins. Hosted by
   old pages would notice. Runtime 2 follows the SDK, which only adds.
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
+- A new route a public visitor reaches: no credential, a per-address limit
+  (`spend`, or `PublicLimiter` from a router without the limiter type), and
+  either a service method that checks the link still serves
+  (`serving_document`) or a check of the visitor's content token
+  (`ContentTokens::verify_visitor`).
 
 ## Checks
 
@@ -84,6 +99,13 @@ page's credential, viewer consent and rail pins. Hosted by
   itself. Keep `person_in_app` on any route added there.
 - A new POST read in `agent_correlation::scope::POST_READS` also goes in the
   web bridge's `post-reads.json`; `domain/assets/test.rs` fails otherwise.
+- An artifact's database is chosen once. Never let a version move it to
+  another database; `attach_database` only fills an empty slot.
+- A visitor never gets an old version or a person's token: `visitor_view`
+  always issues `Viewer::Visitor` for the current version.
+- Who gets their own view and who is a visitor is one rule,
+  `runtime_service::page_level`: the credential route and `audience` (which
+  `POST /view` and the public page use) both call it.
 - Shared reads never run a query for a reader: serving reads the stored
   answer only. Never record an answer's rows in a span. Every answer goes
   through `Answer::within_limit` before it is stored (`MAX_ANSWER_BYTES`).

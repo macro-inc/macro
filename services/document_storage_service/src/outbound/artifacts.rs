@@ -12,10 +12,11 @@ use artifacts::domain::runtime_models::{CredentialScope, IssuedCredential};
 use artifacts::domain::runtime_ports::{ArtifactAccess, CredentialIssuer};
 use artifacts::inbound::axum_router::ArtifactDocumentContext;
 use documents_hex::domain::create::NewDocumentMetadata;
-use documents_hex::domain::models::DocumentError;
+use documents_hex::domain::models::{DocumentError, EditDocumentServiceArgs};
 use documents_hex::domain::ports::DocumentService as _;
 use documents_hex::domain::ports::create::DocumentCreationService as _;
 use documents_hex::inbound::axum_router::DefaultDocumentCreator;
+use entity_access::domain::models::{EntityAccessReceipt, EntityType};
 use entity_access::domain::ports::AccessRepository as _;
 use entity_access::outbound::PgAccessRepository;
 use macro_env::Environment;
@@ -24,6 +25,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model::document::DocumentBasic;
 use model::document::FileType;
 use model_owner::CreationPrincipal;
+use models_permissions::share_permission::UpdateSharePermissionRequestV2;
 use models_permissions::share_permission::access_level::AccessLevel;
 
 use crate::api::context::DocumentService;
@@ -44,14 +46,20 @@ fn artifact_error(error: DocumentError) -> ArtifactError {
 pub(crate) struct DssArtifactDocuments {
     creator: DefaultDocumentCreator<DocumentService>,
     documents: Arc<DocumentService>,
+    access: DssArtifactAccess,
 }
 
 impl DssArtifactDocuments {
     pub(crate) fn new(
         creator: DefaultDocumentCreator<DocumentService>,
         documents: Arc<DocumentService>,
+        access: DssArtifactAccess,
     ) -> Self {
-        Self { creator, documents }
+        Self {
+            creator,
+            documents,
+            access,
+        }
     }
 }
 
@@ -80,6 +88,7 @@ impl ArtifactDocuments for DssArtifactDocuments {
             document_id: document.document_id.clone(),
             name: document.document_name.clone(),
             owner: principal.user().cloned(),
+            trashed: false,
         })
     }
 
@@ -98,7 +107,47 @@ impl ArtifactDocuments for DssArtifactDocuments {
             owner: document.owner.as_user().cloned(),
             document_id: document.document_id,
             name: document.document_name,
+            trashed: document.deleted_at.is_some(),
         }))
+    }
+
+    async fn granted_level(
+        &self,
+        document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<Option<AccessLevel>, ArtifactError> {
+        self.access.granted_level(user, document_id).await
+    }
+
+    async fn turn_off_link(&self, document_id: &str) -> Result<(), ArtifactError> {
+        // The documents domain's own sharing edit, as the owner would make
+        // it, so turning the link off revokes what the link granted just as
+        // the share dialog does.
+        let document = self
+            .load(document_id)
+            .await?
+            .ok_or(ArtifactError::NotFound)?;
+        self.documents
+            .edit_document(
+                EntityAccessReceipt::dangerously_assert_internal_user(
+                    document_id,
+                    EntityType::Document,
+                ),
+                document,
+                EditDocumentServiceArgs {
+                    document_name: None,
+                    project_id: None,
+                    share_permission: Some(UpdateSharePermissionRequestV2 {
+                        link_share: Some(None),
+                        link_share_access_level: None,
+                        team_share_access_level: None,
+                        channel_share_permissions: None,
+                    }),
+                    file_type: None,
+                },
+            )
+            .await
+            .map_err(artifact_error)
     }
 }
 

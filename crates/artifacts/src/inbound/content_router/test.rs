@@ -1,13 +1,16 @@
 use axum::body::to_bytes;
 use axum::http::Request as HttpRequest;
-use entity_access::domain::models::EntityAccessReceipt;
+use databases::domain::models::{AppliedOps, OpBatch};
+use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
 use model_owner::CreationPrincipal;
-use models_permissions::share_permission::access_level::{EditAccessLevel, ViewAccessLevel};
+use models_permissions::share_permission::access_level::{
+    CommentAccessLevel, EditAccessLevel, OwnerAccessLevel, ViewAccessLevel,
+};
 
 use super::*;
 use crate::domain::models::{
-    Artifact, ArtifactVersion, ArtifactView, CreateArtifact, FileContent, PageInput, ServedFile,
-    VersionNumber, VersionSummary,
+    Artifact, ArtifactVersion, ArtifactView, CreateArtifact, FileContent, OpenReport, PageInput,
+    ReportDecision, ServedFile, TeamArtifactSettings, VersionNumber, VersionSummary, VisitorView,
 };
 use crate::domain::origins::ContentOrigins;
 
@@ -113,6 +116,74 @@ impl ArtifactsApi for OnePage {
             content_type: content_type.to_owned(),
             etag: "abc".to_owned(),
         })
+    }
+
+    async fn audience(
+        &self,
+        _: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<crate::domain::models::Audience, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
+    async fn apply_database_rows(
+        &self,
+        _: &EntityAccessReceipt<CommentAccessLevel>,
+        _: OpBatch,
+    ) -> Result<AppliedOps, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
+    async fn visitor_view(
+        &self,
+        _: &str,
+        _: Option<String>,
+        _: chrono::DateTime<Utc>,
+    ) -> Result<VisitorView, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
+    async fn preview_visitor_view(
+        &self,
+        _: &EntityAccessReceipt<OwnerAccessLevel>,
+        _: Option<String>,
+        _: chrono::DateTime<Utc>,
+    ) -> Result<VisitorView, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
+    async fn report(&self, _: &str, _: String) -> Result<(), ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
+    async fn team_settings(
+        &self,
+        _: &EntityAccessReceipt<MemberTeamRole>,
+    ) -> Result<TeamArtifactSettings, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
+    async fn update_team_settings(
+        &self,
+        _: &EntityAccessReceipt<AdminTeamRole>,
+        _: TeamArtifactSettings,
+    ) -> Result<TeamArtifactSettings, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
+    async fn open_reports(
+        &self,
+        _: &EntityAccessReceipt<AdminTeamRole>,
+    ) -> Result<Vec<OpenReport>, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
+    async fn review_reports(
+        &self,
+        _: &EntityAccessReceipt<AdminTeamRole>,
+        _: &str,
+        _: ReportDecision,
+    ) -> Result<(), ArtifactError> {
+        unreachable!("the content router only serves")
     }
 }
 

@@ -2,11 +2,18 @@
 
 use std::future::Future;
 
+use bot_id::BotId;
+use databases::domain::models::{AppliedOps, OpBatch, Viewer};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::CreationPrincipal;
 
+use models_permissions::share_permission::access_level::AccessLevel;
+
 use crate::domain::error::ArtifactError;
-use crate::domain::models::{ArtifactVersion, VersionNumber, VersionSummary};
+use crate::domain::models::{
+    ArtifactVersion, NewReport, OpenReport, PublicLinkFacts, TeamArtifactSettings, VersionNumber,
+    VersionSummary,
+};
 
 /// Told of every version saved, after it is stored: shared reads tell the
 /// owner when someone else asks to share data.
@@ -90,8 +97,11 @@ pub struct ArtifactDocument {
     /// Its name.
     pub name: String,
     /// The person who owns it; `None` when a team does. Only this person may
-    /// share data through it.
+    /// share data through it, and its own database is theirs.
     pub owner: Option<MacroUserIdStr<'static>>,
+    /// Whether it is in the trash. Access through it to its database ends
+    /// there, and its public link stops serving.
+    pub trashed: bool,
 }
 
 /// The documents domain, for an artifact's document.
@@ -116,6 +126,147 @@ pub trait ArtifactDocuments: Send + Sync + 'static {
         &self,
         document_id: &str,
     ) -> impl Future<Output = Result<Option<ArtifactDocument>, ArtifactError>> + Send;
+
+    /// The highest level `user` holds on `document_id` from grants alone (to
+    /// them, a channel or a team), as `ArtifactAccess::granted_level` reads
+    /// it; `None` when only the link lets them in.
+    fn granted_level(
+        &self,
+        document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Option<AccessLevel>, ArtifactError>> + Send;
+
+    /// Turn off `document_id`'s link sharing, as its owner would in the share
+    /// dialog. The caller has decided it may.
+    fn turn_off_link(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
+}
+
+/// What attaching a database to an artifact found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attached {
+    /// The database is now the artifact's.
+    Now,
+    /// The artifact already keeps this database; nothing changed.
+    Already(uuid::Uuid),
+    /// Another artifact keeps that database.
+    ToAnother,
+}
+
+/// The `artifacts` table: one row per artifact, for what a document does not
+/// hold.
+pub trait ArtifactRecords: Send + Sync + 'static {
+    /// Record a new artifact. Recording one again changes nothing.
+    fn insert(&self, document_id: &str) -> impl Future<Output = Result<(), ArtifactError>> + Send;
+
+    /// The database `document_id` keeps its own data in, if any.
+    fn database(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, ArtifactError>> + Send;
+
+    /// Make `database_id` the artifact's database when it has none. An
+    /// artifact never changes its database once it has one.
+    fn attach_database(
+        &self,
+        document_id: &str,
+        database_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Attached, ArtifactError>> + Send;
+}
+
+/// Team policy for artifacts and what decides whether a public link serves.
+pub trait ArtifactPolicies: Send + Sync + 'static {
+    /// Whether `document_id`'s link is public and its owner's team allows
+    /// public links, or `None` when it is not an artifact.
+    fn public_link(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = Result<Option<PublicLinkFacts>, ArtifactError>> + Send;
+
+    /// `team_id`'s settings; the defaults when it has never changed them.
+    fn team_settings(
+        &self,
+        team_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<TeamArtifactSettings, ArtifactError>> + Send;
+
+    /// Store `team_id`'s settings.
+    fn set_team_settings(
+        &self,
+        team_id: uuid::Uuid,
+        settings: TeamArtifactSettings,
+    ) -> impl Future<Output = Result<TeamArtifactSettings, ArtifactError>> + Send;
+
+    /// Whether `user` belongs to the team artifact `document_id`'s owner
+    /// belongs to: the owner's organization.
+    fn in_owner_team(
+        &self,
+        document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
+
+    /// Whether artifact `document_id`'s owner belongs to `team_id`.
+    fn owned_in_team(
+        &self,
+        document_id: &str,
+        team_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
+}
+
+/// Reports of public pages, and the queue they wait in.
+pub trait ArtifactReports: Send + Sync + 'static {
+    /// Store a report.
+    fn insert_report(
+        &self,
+        report: &NewReport,
+    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
+
+    /// The open reports of artifacts owned in `team_id`, newest first.
+    fn open_reports(
+        &self,
+        team_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Vec<OpenReport>, ArtifactError>> + Send;
+
+    /// Close every open report of `document_id`, by `resolved_by`. Returns
+    /// how many it closed.
+    fn resolve_reports(
+        &self,
+        document_id: &str,
+        resolved_by: &str,
+    ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
+}
+
+/// The databases artifacts keep their own data in. Writes are the artifact's
+/// own: the caller has checked the viewer's level on the artifact, and the
+/// database's sharing is not consulted.
+pub trait ArtifactDatabases: Send + Sync + 'static {
+    /// Create a database for `owner`, made for them by `acting_bot` when a
+    /// bot acts. Returns its id.
+    fn create(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        acting_bot: Option<BotId>,
+        name: &str,
+    ) -> impl Future<Output = Result<uuid::Uuid, ArtifactError>> + Send;
+
+    /// Who owns `database_id`, or `None` when it does not exist.
+    fn owner_of(
+        &self,
+        database_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<String>, ArtifactError>> + Send;
+
+    /// Remove a database this service created that no artifact kept.
+    fn discard(&self, database_id: uuid::Uuid) -> impl Future<Output = ()> + Send;
+
+    /// Apply a batch of row inserts, updates and deletes to `database_id` as
+    /// `viewer`, refusing any other op.
+    fn apply_rows(
+        &self,
+        database_id: uuid::Uuid,
+        viewer: Viewer,
+        batch: OpBatch,
+    ) -> impl Future<Output = Result<AppliedOps, ArtifactError>> + Send;
 }
 
 /// Whether artifacts are turned on for a person (the `enable-artifacts`
