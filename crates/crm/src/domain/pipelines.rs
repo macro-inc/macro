@@ -431,6 +431,12 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         viewer: &str,
         records: &[Uuid],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, Self::Error>> + Send;
+    /// The user's current team and whether they may use its CRM, in one
+    /// read; `None` when they are in no team.
+    fn current_member_access(
+        &self,
+        user_id: &str,
+    ) -> impl Future<Output = Result<Option<(Uuid, bool)>, super::model::CrmError>> + Send;
     /// Insert metadata, backing database and grants atomically. An import's
     /// create checks its member and stamps its receipt in that transaction,
     /// and is refused (nothing written) when either fails.
@@ -884,8 +890,16 @@ impl<R: PipelineRepo, D, A: AccessiblePipelines, S> PipelineServiceImpl<R, D, A,
         request: &ImportRequest,
     ) -> Result<(), PipelineError> {
         check_request_team(request, team)?;
-        team.check_access(&self.repo).await?;
-        Ok(())
+        // One read classifies a member: a second read could see a departure
+        // the first did not.
+        match team.member_user() {
+            Some(user) => Ok(super::auth::import_membership(
+                self.repo.current_member_access(user).await?,
+                request.team_id,
+            )?),
+            // A team-scoped bot or an internal caller has no membership.
+            None => Ok(team.check_access(&self.repo).await?),
+        }
     }
 
     /// The made receipt of a pipeline `request`, if it made one.

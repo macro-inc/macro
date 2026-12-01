@@ -2638,17 +2638,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
     }
 
-    #[tracing::instrument(name = "crm.current_member_access", skip_all, err)]
     async fn current_member_access(&self, user_id: &str) -> Result<Option<(Uuid, bool)>, CrmError> {
-        sqlx::query!(
-            r#"SELECT team_id, (crm_access OR team_role <> 'member') AS "allowed!"
-               FROM team_user WHERE user_id = $1"#,
-            user_id,
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map(|row| row.map(|row| (row.team_id, row.allowed)))
-        .map_err(|error| CrmError::StorageLayerError(error.into()))
+        super::member_access::current_member_access(&self.pool, user_id).await
     }
 
     #[tracing::instrument(skip_all, err)]

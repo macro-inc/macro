@@ -218,9 +218,17 @@ where
         request: &ImportRequest,
     ) -> Result<(), CrmError> {
         check_request_team(request, access.team_id())?;
-        match access.check_access(&self.companies_repository).await {
-            Err(CrmError::AccessDenied) => Err(self.denial(access, request).await?),
-            checked => checked,
+        // One read classifies a member: a second read could see a departure
+        // the first did not.
+        match access.member_user() {
+            Some(user) => crate::domain::auth::import_membership(
+                self.companies_repository
+                    .current_member_access(user)
+                    .await?,
+                request.team_id,
+            ),
+            // A team-scoped bot or an internal caller has no membership.
+            None => access.check_access(&self.companies_repository).await,
         }
     }
 

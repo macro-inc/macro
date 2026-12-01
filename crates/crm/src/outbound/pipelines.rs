@@ -586,6 +586,13 @@ where
         Ok(super::import_requests::read(&self.pool, request).await?)
     }
 
+    async fn current_member_access(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<(Uuid, bool)>, crate::domain::model::CrmError> {
+        super::member_access::current_member_access(&self.pool, user_id).await
+    }
+
     #[tracing::instrument(skip_all, err)]
     async fn lock_import_request_in(
         &self,

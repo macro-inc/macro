@@ -39,6 +39,21 @@ pub trait CrmMemberAccess: Send + Sync {
     ) -> impl Future<Output = Result<bool, CrmError>> + Send;
 }
 
+/// Classify an import caller from one read of their membership (`current`:
+/// their team and whether they may use its CRM): out of the request's team
+/// (in another, or in none) is a team change; in it without CRM access is a
+/// refusal.
+pub(crate) fn import_membership(
+    current: Option<(Uuid, bool)>,
+    request_team: Uuid,
+) -> Result<(), CrmError> {
+    match current {
+        Some((team_id, true)) if team_id == request_team => Ok(()),
+        Some((team_id, false)) if team_id == request_team => Err(CrmError::AccessDenied),
+        _ => Err(CrmError::ImportTeamChanged),
+    }
+}
+
 #[cfg(test)]
 mod test;
 

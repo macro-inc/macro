@@ -1076,3 +1076,110 @@ async fn a_member_moved_while_their_pipeline_is_provisioned_makes_nothing(pool: 
     .unwrap();
     assert_eq!(made, 0);
 }
+
+/// The owner's team receipt, minted while they are still in the team.
+async fn owner_team(access: &Access) -> CrmTeamReceipt<MemberTeamRole> {
+    let owner = viewer(OWNER);
+    let membership = access.get_user_team(&owner.user_id).await.unwrap().unwrap();
+    CrmTeamReceipt::from_team_receipt(
+        EntityAccessReceipt::try_new_authenticated_user(
+            owner.user_id.clone(),
+            Entity {
+                entity_id: membership.team_id.to_string(),
+                entity_type: EntityType::Team,
+            },
+            EntityPermission::TeamRole {
+                role: membership.role,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+fn create_deals() -> crm::domain::pipelines::CreatePipeline {
+    crm::domain::pipelines::CreatePipeline {
+        name: "Imported deals".into(),
+        record_type: Some(PipelineRecordType::Company),
+        sharing: PipelineSharing::Team,
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pipeline_or_deal_import_by_a_member_who_left_is_a_team_change(pool: PgPool) {
+    let Fixture {
+        pipelines, access, ..
+    } = fixture(&pool).await;
+    let team = owner_team(&access).await;
+    let pipeline_team = owner_team(&access).await;
+    let pipeline_request = request(&access, &viewer(OWNER)).await;
+    let deal_request = request(&access, &viewer(OWNER)).await;
+    // The owner leaves after their receipt was minted.
+    sqlx::query!("DELETE FROM team_user WHERE user_id = $1", OWNER)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let pipeline = pipelines
+        .import_pipeline(
+            pipeline_team,
+            create_deals(),
+            pipeline_request,
+            vec!["Open".into()],
+            Vec::new(),
+        )
+        .await
+        .unwrap_err();
+    let deal = pipelines
+        .reserve_import_entry(&team, deal_request)
+        .await
+        .unwrap_err();
+
+    for error in [&pipeline, &deal] {
+        assert!(
+            matches!(error, PipelineError::Crm(CrmError::ImportTeamChanged)),
+            "{error:?}"
+        );
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pipeline_or_deal_import_by_a_member_without_crm_access_is_denied(pool: PgPool) {
+    let Fixture {
+        pipelines, access, ..
+    } = fixture(&pool).await;
+    let team = owner_team(&access).await;
+    let pipeline_team = owner_team(&access).await;
+    let pipeline_request = request(&access, &viewer(OWNER)).await;
+    let deal_request = request(&access, &viewer(OWNER)).await;
+    // Still in the team, without CRM access any more.
+    sqlx::query!(
+        "UPDATE team_user SET crm_access = false WHERE user_id = $1",
+        OWNER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let pipeline = pipelines
+        .import_pipeline(
+            pipeline_team,
+            create_deals(),
+            pipeline_request,
+            vec!["Open".into()],
+            Vec::new(),
+        )
+        .await
+        .unwrap_err();
+    let deal = pipelines
+        .reserve_import_entry(&team, deal_request)
+        .await
+        .unwrap_err();
+
+    for error in [&pipeline, &deal] {
+        assert!(
+            matches!(error, PipelineError::Crm(CrmError::AccessDenied)),
+            "{error:?}"
+        );
+    }
+}
