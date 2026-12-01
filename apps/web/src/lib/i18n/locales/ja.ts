@@ -508,6 +508,9 @@ export default {
       other: '{{count}}件の項目を削除しました',
     },
     toastDeleteFailed: '削除できませんでした',
+    toastPropertySet: {
+      other: '{{count}}件の項目に{{property}}を設定しました',
+    },
     toastAddedToFavorites: 'お気に入りに追加しました',
     toastAddedCountToFavorites: {
       other: '{{count}}件の項目をお気に入りに追加しました',
@@ -657,7 +660,7 @@ export default {
     more: 'その他',
     moreOptions: 'その他のオプション',
     create: '作成',
-    getMobileApp: 'モバイルアプリを入手',
+    downloads: 'ダウンロード',
     signedInAs: '{{name}}としてログイン中',
     customizeSidebar: 'サイドバーをカスタマイズ',
     customizeSidebarDescription:
@@ -722,8 +725,10 @@ export default {
     tabShortcuts: 'キーボードショートカット',
     tabUsage: '使用状況',
     tabBilling: '請求',
+    tabDownloads: 'ダウンロード',
+    tabIosApp: 'iOSアプリ',
+    tabAndroidApp: 'Androidアプリ',
     tabDesktopApp: 'デスクトップアプリ',
-    tabMobileApp: 'モバイルアプリ',
     tabTags: 'タグ',
     tabIntegrations: '連携',
     tabRuntimes: 'マシン',
@@ -743,7 +748,6 @@ export default {
       '設定が見つかりません。「署名」「テーマ」「カレンダー」などで検索してください。',
     backToSettings: '設定に戻る',
     closeSettings: '設定を閉じる',
-    goToTab: '設定タブ{{number}}に移動',
     editProfile: 'プロフィールを編集',
     logOut: 'ログアウト',
     yourAccount: 'アカウント',

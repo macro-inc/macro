@@ -6,6 +6,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::EntityType;
 use models_email::service::{attachment::Attachment, link::Link};
 use std::future::Future;
+use tracing::Instrument;
 use uuid::Uuid;
 
 /// Authorized bytes for forwarding or moving a draft between provider accounts.
@@ -131,6 +132,16 @@ impl<R: AttachmentReadRepository, P: AttachmentBytes, S: AttachmentFiles, A: Ent
         record.attachment.data_url = Some(url);
         Ok(record.attachment)
     }
+    /// The Drive document an attachment opens as. A first open downloads the
+    /// bytes from the provider and stores them, timed as their own phases; the
+    /// span records `attachment.document_created` once it knows whether a copy
+    /// existed or one was stored.
+    #[tracing::instrument(
+        name = "email.attachment.document",
+        skip_all,
+        fields(attachment_id = %id, attachment.document_created = tracing::field::Empty),
+        err
+    )]
     pub async fn document(
         &self,
         actor: &MacroUserIdStr<'static>,
@@ -145,13 +156,28 @@ impl<R: AttachmentReadRepository, P: AttachmentBytes, S: AttachmentFiles, A: Ent
         // Authorization precedes even the cache hit: a document ID is not proof
         // that this caller can read the attachment's source thread.
         if let Some(document) = self.repository.existing_attachment_document(id).await? {
+            tracing::Span::current().record("attachment.document_created", false);
             if document.awaiting_upload {
                 self.store_unfinished_document(&record, &document.id).await;
             }
             return Ok(document.id);
         }
-        let bytes = self.provider.bytes(&record).await?;
-        self.files.store_document(&record, bytes).await
+        let bytes = self
+            .provider
+            .bytes(&record)
+            .instrument(tracing::info_span!("email.attachment.provider_download"))
+            .await?;
+        let size = bytes.len();
+        let document_id = self
+            .files
+            .store_document(&record, bytes)
+            .instrument(tracing::info_span!(
+                "email.attachment.store_document",
+                attachment.size_bytes = size
+            ))
+            .await?;
+        tracing::Span::current().record("attachment.document_created", true);
+        Ok(document_id)
     }
 
     /// Stores the bytes again for a document whose upload never finished. Its

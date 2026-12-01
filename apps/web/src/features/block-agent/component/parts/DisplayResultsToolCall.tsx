@@ -27,14 +27,7 @@ export function DisplayResultsToolCall(props: {
   return (
     <Show
       when={!failed()}
-      fallback={
-        <ToolCard
-          title={props.common.label}
-          status="failed"
-          muted
-          trailing="Failed"
-        />
-      }
+      fallback={<ToolCard title={props.common.label} status="failed" />}
     >
       <ErrorBoundary
         fallback={(err) => {
@@ -49,7 +42,10 @@ export function DisplayResultsToolCall(props: {
             </Show>
           }
         >
-          <DashboardToolView view={props.view} pending={pending()} />
+          {/* Cards narrower than the transcript center in it; cards in a cards group stay under its title. */}
+          <div class="w-full min-w-0 [&_[data-agent-card]:not([data-view-card]_*)]:mx-auto [&_[data-view-card]]:mx-auto">
+            <DashboardToolView view={props.view} pending={pending()} />
+          </div>
         </Suspense>
       </ErrorBoundary>
     </Show>

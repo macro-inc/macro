@@ -238,10 +238,14 @@ Required for anything people act on; Recent is built from activity.
 
 Choose one shape.
 
-**Soup kind** (initiatives, agent sessions, database rows). GraphQL Soup is the
-target, but REST Soup still serves queries GraphQL cannot translate (such as
-`notified_at` sorting), so the kind must work on both; a kind that only worked on one path showed empty lists
-on the other.
+**Soup kind** (initiatives, agent sessions, database rows). The web reads Soup
+lists only through GraphQL Soup: a list GraphQL cannot translate shows its
+error state, never a REST read, so the kind needs a GraphQL Soup type and
+filter before any list can show it. For the GraphQL notified and touched
+feeds to show a new row before their next page, give the kind's tag an arm in
+`soupTagEntityType` (`apps/web/src/lib/queries/soup/graphql/entity-input.ts`);
+without one, those feeds show the kind's rows only from their next page, and
+an own write reads every mounted GraphQL list again.
 
 - **Model:** `crates/models_soup/src/<kind>.rs` and a `SoupItem` variant in
   `item.rs`.
@@ -289,7 +293,7 @@ appear in Home or Recent; say so in the PR.
   `impl_common_interface_edges!`; re-export in `lib.rs`. Add the filter input to
   `crates/graphql_soup_filter_input`, edges to `crates/complete_graph/src/edges.rs`,
   and the possible-types assertion (and count) in
-  `crates/client/cache-core/src/meta/test.rs`.
+  `crates/client/cache-schema/src/test.rs`.
 - **Kind crate (optional):** `crates/graphql_<kind>` with `context`, `inputs`,
   `loaders`, `mutation`, `objects`, `query`, copied from `crates/graphql_initiative`.
   Compose it in `crates/complete_graph/src/schema.rs`; viewer-scoped reads go under
@@ -391,8 +395,7 @@ the skill doesn't cover:
   routing sentence.
 - Web: a renderer in `apps/web/src/lib/core/component/AI/component/tool/` with
   `handler.tsx`, and wording in `apps/web/src/features/block-agent/state/tool-approval-wording.ts`.
-- Regenerate: `cd apps/web && bun run gen-tools` and
-  `cd apps/docs && bun run generate:tools` (never hand-edit the MCP tool pages).
+- Regenerate: `cd apps/web && bun run gen-tools`.
 - Gemini drops records (`additionalProperties`): use key/value pair lists. It
   rejects a `$ref` loop of required fields, and so does schema generation:
   recurse through an optional field or a list that may be empty. It also
@@ -446,9 +449,11 @@ so grep for the sibling kind.
   `lib/queries/storage/<kind>.ts` (plus `<kind>-sync.ts` for realtime), and a
   client in `lib/service-clients/service-storage/<kind>.ts` attached in
   `client.ts`.
-- **Soup kind:** `soup.graphql` fragment, `graphql-soup.ts` mapper,
-  `lib/queries/soup/transform-utils.ts`, `graphql/entity-input.ts`,
-  `normalized-cache/operations.ts` (mirror the server's opt-in rule), and
+- **Soup kind:** `soup.graphql` fragment, the GraphQL entity mapper
+  `lib/queries/soup/graphql/soup-entity.ts` (`graphqlSoupEntity` and its record
+  helpers; its exhaustive match fails the build for a new union member),
+  `graphql/entity-input.ts`, `normalized-cache/operations.ts` (mirror the
+  server's opt-in rule), and
   `features/next-soup/filters/{query-filters,inbox-filters}.ts`. A missing
   fragment, mapper, or filter branch shows an empty list, not an error.
 - **Own catalog:** a Drive source like `features/drive-view/queries/drive-forms.ts`,

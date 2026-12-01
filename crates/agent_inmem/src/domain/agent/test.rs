@@ -177,6 +177,7 @@ async fn record<Engine: TurnEngine, Out>(
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -672,7 +673,7 @@ async fn new_session_advertises_the_engine_supported_models() {
         vec![
             ("anthropic/claude-sonnet-5-5", "anthropic/claude-sonnet-5-5"),
             ("other-model", "other-model"),
-            (chat::domain::models::FREE_MODEL, "Gemini 3.8 Flash")
+            (chat::domain::models::FREE_MODEL, "Gemini 4 Hydrogen")
         ]
     );
 
@@ -967,6 +968,75 @@ async fn a_streamed_tool_call_opens_pending_and_is_peeked_at_while_written() {
         Some(serde_json::json!({"macro": {"toolName": "NameSearch"}})),
         "the fold reads the tool's name from the opening frame"
     );
+}
+
+/// A call the loop dropped - its reply was retried - closes failed the
+/// moment it is dropped, saying why, not when the turn ends.
+#[tokio::test]
+async fn a_dropped_call_closes_when_dropped() {
+    let engine = Arc::new(ScriptedEngine::new(vec![
+        StreamPart::ToolCallStarted(agent::ToolCallStart {
+            id: "call-1".into(),
+            name: "NameSearch".into(),
+            mcp: None,
+        }),
+        StreamPart::ToolCallArgs {
+            id: "call-1".into(),
+            delta: "{\"query\":\"road".into(),
+        },
+        StreamPart::ToolCallDropped {
+            id: "call-1".into(),
+        },
+        StreamPart::ToolCallStarted(agent::ToolCallStart {
+            id: "call-2".into(),
+            name: "NameSearch".into(),
+            mcp: None,
+        }),
+        StreamPart::ToolCall(agent::ToolCall {
+            id: "call-2".into(),
+            name: "NameSearch".into(),
+            json: serde_json::json!({"query": "roadmap"}),
+            mcp: None,
+        }),
+        StreamPart::ToolResponse(agent::ToolResponse::Json {
+            id: "call-2".into(),
+            json: serde_json::json!({"hits": 1}),
+            name: "NameSearch".into(),
+        }),
+    ]));
+
+    let (notifications, _, _) = with_agent(Arc::clone(&engine), async |connection, session| {
+        connection
+            .send_request(text_prompt(&session, "find the roadmap"))
+            .block_task()
+            .await
+            .expect("the prompt should complete")
+    })
+    .await;
+
+    assert_eq!(
+        tool_frames(&notifications),
+        vec![
+            r#"open call-1 NameSearch "pending" -"#,
+            r#"update call-1 - {"query":"road"}"#,
+            r#"update call-1 "failed" -"#,
+            r#"open call-2 NameSearch "pending" -"#,
+            r#"update call-2 "in_progress" {"query":"roadmap"}"#,
+            r#"update call-2 "completed" -"#,
+        ]
+    );
+    let reason = notifications
+        .iter()
+        .find_map(|notification| match &notification.update {
+            SessionUpdate::ToolCallUpdate(update)
+                if update.fields.status == Some(ToolCallStatus::Failed) =>
+            {
+                update.fields.raw_output.clone()
+            }
+            _ => None,
+        })
+        .expect("the dropped call says why");
+    assert_eq!(reason, serde_json::json!({ "error": DROPPED_TOOL_CALL }));
 }
 
 /// A turn that ends while the model is still writing a call closes the
@@ -1869,6 +1939,7 @@ async fn serve_with_mcp(
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -1929,6 +2000,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2022,6 +2094,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2130,6 +2203,7 @@ where
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2613,6 +2687,59 @@ async fn a_user_tool_review_is_a_tool_scoped_form_elicitation_naming_the_tool() 
     );
 }
 
+/// A model call that fails quoting what it was sent.
+struct QuotingFailureEngine;
+
+impl TurnEngine for QuotingFailureEngine {
+    fn supported_models(&self) -> &[&str] {
+        crate::testing::TEST_MODELS
+    }
+
+    fn run_turn(
+        &self,
+        _request: TurnRequest,
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+        let (parts, receiver) = tokio::sync::mpsc::channel(1);
+        parts
+            .try_send(Err(agent::AgentError::Other(anyhow::anyhow!(
+                "upstream refused: the private supplier list"
+            ))))
+            .unwrap();
+        receiver
+    }
+}
+
+/// A turn whose prompt withholds its content fails with only the kind of
+/// failure: the ACP SDK logs the error, and the turn's span records it.
+#[tokio::test]
+async fn a_withheld_turn_that_fails_returns_none_of_the_model_text() {
+    for withheld in [false, true] {
+        let (notifications, _config_options, response) = with_agent(
+            Arc::new(QuotingFailureEngine),
+            async |connection, session| {
+                let mut prompt = text_prompt(&session, "draft");
+                if withheld {
+                    let mut meta = serde_json::Map::new();
+                    meta.insert(
+                        agent_runtime_protocol::domain::action::WITHHOLD_CONTENT_META.to_owned(),
+                        serde_json::Value::Bool(true),
+                    );
+                    prompt = prompt.meta(meta);
+                }
+                connection.send_request(prompt).block_task().await
+            },
+        )
+        .await;
+
+        let error = format!("{:?}", response.expect_err("the turn fails"));
+        assert_eq!(error.contains("private supplier"), !withheld, "{error}");
+        if withheld {
+            assert!(error.contains(WITHHELD_TURN_FAILURE), "{error}");
+        }
+        assert_eq!(spoken(&notifications), TURN_FAILED_REPLY);
+    }
+}
+
 /// The timeout still guards a turn that is silent with nothing asked, and
 /// the turn it stops failed: nobody pressed Stop.
 #[tokio::test(start_paused = true)]
@@ -2774,6 +2901,146 @@ async fn effort_is_validated_and_model_changes_return_complete_options() {
         );
     })
     .await;
+}
+
+#[tokio::test]
+async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
+    use crate::domain::model_access::ModelAccess;
+
+    struct CatalogEngine(ScriptedEngine, Vec<&'static str>);
+
+    impl TurnEngine for CatalogEngine {
+        fn supported_models(&self) -> &[&str] {
+            &self.1
+        }
+
+        fn run_turn(
+            &self,
+            request: TurnRequest,
+        ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+            self.0.run_turn(request)
+        }
+    }
+
+    for (enabled, plan) in [
+        (false, ModelAccess::Paid),
+        (true, ModelAccess::Free),
+        (true, ModelAccess::Paid),
+    ] {
+        let engine = Arc::new(CatalogEngine(
+            ScriptedEngine::new(vec![StreamPart::Content("ok".into())]),
+            crate::domain::models::advertised_models(if enabled {
+                &[agent::GEMINI_4_NEON, agent::GEMINI_4_CARBON]
+            } else {
+                &[]
+            }),
+        ));
+        let allowed = enabled && plan == ModelAccess::Paid;
+        let access = Arc::new(crate::testing::TestModelAccess::new(plan));
+        let (_, config, ()) = with_model_access(
+            engine.clone(),
+            Arc::new(DisabledAiAdmissionService),
+            access.clone(),
+            async |connection, session, state| {
+                let summary_cancel = CancellationToken::new();
+                let (_running_summary, settled) = tokio::sync::watch::channel(());
+                state
+                    .store
+                    .get_mut(&state.session_id)
+                    .unwrap()
+                    .summarizing
+                    .pending = Some(crate::domain::session::PendingSummary {
+                    cancel: summary_cancel.clone(),
+                    settled,
+                });
+                let selection = connection
+                    .send_request(SetSessionConfigOptionRequest::new(
+                        session.clone(),
+                        MODEL_CONFIG_ID,
+                        SessionConfigValueId::new(agent::GEMINI_4_NEON),
+                    ))
+                    .block_task()
+                    .await;
+                assert_eq!(selection.is_ok(), allowed);
+                // Compaction runs on Gemini like any other model.
+                assert!(!summary_cancel.is_cancelled());
+                if allowed {
+                    state
+                        .store
+                        .get_mut(&state.session_id)
+                        .unwrap()
+                        .history
+                        .push(HistoryEntry::Summary("A prior Hydrogen summary".to_owned()));
+                    // Compacted history replays unsigned instead of refusing.
+                    prompt(&connection, &session, "prior compacted history").await;
+                    let request = &engine.0.requests()[0];
+                    assert_eq!(request.model, agent::GEMINI_4_NEON);
+                    assert!(request.gemini);
+                    // A turn whose engine never captured replay state still
+                    // stands; the next turn replays it unsigned.
+                    prompt(&connection, &session, "response missing its capture").await;
+                    assert_eq!(engine.0.requests().len(), 2);
+                } else {
+                    // A cold attach can restore a previously selected model.
+                    state.store.get_mut(&state.session_id).unwrap().model =
+                        agent::GEMINI_4_NEON.to_owned();
+                }
+                let result = connection
+                    .send_request(text_prompt(&session, "refused unless paid"))
+                    .block_task()
+                    .await;
+                assert_eq!(result.is_ok(), allowed);
+                assert_eq!(engine.0.requests().len(), 3 * usize::from(allowed));
+                if allowed {
+                    *access.result.lock().unwrap() = Ok(ModelAccess::Free);
+                    let resumed = connection
+                        .send_request(ResumeSessionRequest::new(session.clone(), "/"))
+                        .block_task()
+                        .await
+                        .unwrap();
+                    let selection = agent_fold::domain::model_selection::model_selection(
+                        resumed.config_options.as_deref().unwrap(),
+                    )
+                    .unwrap();
+                    assert_eq!(selection.current, agent::GEMINI_4_NEON);
+                    assert_eq!(selection.options.len(), 1);
+                    assert_eq!(selection.options[0].id, chat::domain::models::FREE_MODEL);
+                    let refused = connection
+                        .send_request(text_prompt(&session, "after downgrade"))
+                        .block_task()
+                        .await;
+                    assert!(refused.is_err());
+                    assert_eq!(engine.0.requests().len(), 3);
+
+                    connection
+                        .send_request(SetSessionConfigOptionRequest::new(
+                            session.clone(),
+                            MODEL_CONFIG_ID,
+                            SessionConfigValueId::new(chat::domain::models::FREE_MODEL),
+                        ))
+                        .block_task()
+                        .await
+                        .unwrap();
+                    prompt(&connection, &session, "explicitly changed").await;
+                    let changed = &engine.0.requests()[3];
+                    assert_eq!(changed.model, chat::domain::models::FREE_MODEL);
+                    // The free model is Gemini too, so it gets replay history.
+                    assert_eq!(
+                        changed.gemini,
+                        agent::is_gemini_model(chat::domain::models::FREE_MODEL)
+                    );
+                }
+            },
+        )
+        .await;
+        let options = agent_fold::domain::model_selection::model_selection(&config).unwrap();
+        for id in [agent::GEMINI_4_NEON, agent::GEMINI_4_CARBON] {
+            assert_eq!(
+                options.options.iter().any(|option| option.id == id),
+                allowed
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -3112,6 +3379,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,

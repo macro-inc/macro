@@ -3,22 +3,40 @@ use std::time::Duration;
 use macro_env::Environment;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
-use super::{ProbeOutcome, connect_options, connection_wait, primary_limits, readonly_limits};
+use super::{
+    ProbeOutcome, connect_options, connection_wait, primary_limits, readonly_limits,
+    sync_stream_connect_options,
+};
 
 #[test]
-fn reader_limits_are_set_apart_from_the_primary() {
+fn dev_primary_keeps_two_to_twenty_connections_per_task() {
     let primary = primary_limits(Environment::Develop);
+
+    assert_eq!((primary.min_connections, primary.max_connections), (2, 20));
+    assert_eq!(primary.acquire_timeout, Duration::from_secs(30));
+}
+
+#[test]
+fn dev_reader_keeps_two_to_twenty_connections_per_task() {
     let readonly = readonly_limits(Environment::Develop);
 
-    assert_eq!(
-        (primary.min_connections, primary.max_connections),
-        (25, 100)
-    );
     assert_eq!(
         (readonly.min_connections, readonly.max_connections),
         (2, 20)
     );
     assert_eq!(readonly.acquire_timeout, Duration::from_secs(30));
+}
+
+#[test]
+fn production_tasks_keep_ten_to_fifty_connections_per_pool() {
+    let primary = primary_limits(Environment::Production);
+    let readonly = readonly_limits(Environment::Production);
+
+    assert_eq!((primary.min_connections, primary.max_connections), (10, 50));
+    assert_eq!(
+        (readonly.min_connections, readonly.max_connections),
+        (10, 50)
+    );
 }
 
 #[test]
@@ -72,4 +90,26 @@ async fn probe_leaves_an_idle_connection_in_the_pool(
     let (waited, outcome) = connection_wait(&pool).await;
 
     assert_eq!((waited, outcome), (Duration::ZERO, ProbeOutcome::Acquired));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_sync_stream_statement_stops_at_the_page_timeout(
+    _pool_options: PgPoolOptions,
+    connect_options: PgConnectOptions,
+) {
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(sync_stream_connect_options(&connect_options))
+        .await
+        .unwrap();
+
+    let settings = sqlx::query!(
+        r#"SELECT current_setting('statement_timeout') AS "statement!",
+                      current_setting('lock_timeout') AS "lock!""#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(settings.statement, "45s");
 }

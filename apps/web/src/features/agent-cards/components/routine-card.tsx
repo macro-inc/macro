@@ -3,6 +3,7 @@ import { getErrorMessage } from '@app/features/routines/core/routine-draft';
 import { describeTriggers } from '@app/features/routines/core/routine-triggers';
 import { draftFromSchedule } from '@app/features/routines/queries/routine-draft';
 import { useRoutineQuery } from '@app/features/routines/queries/routines';
+import { runRefusalMessage } from '@app/features/routines/queries/run-refusal';
 import {
   useRunScheduleNowMutation,
   useSetScheduleEnabledMutation,
@@ -196,7 +197,7 @@ export function RoutineCard(props: { id: string }) {
     onSuccess: () => toast.success('Routine started'),
     onError: (error) =>
       toast.alert('Could not run routine', {
-        subtext: getErrorMessage(error),
+        subtext: runRefusalMessage(error) ?? getErrorMessage(error),
       }),
   });
 

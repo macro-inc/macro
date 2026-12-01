@@ -13,6 +13,13 @@ everyone. The same permission rule applies to the delete hotkey and bulk action.
 If a bulk deletion partly succeeds, confirmed deletions stay removed and only
 failed items remain in the dialog for retry.
 
+A channel you delete, create, rename, join or convert, and a DM or group chat
+you open, changes in your own channel list (the sidebar and every reader of the
+channel directory) once the write is confirmed and, except for a delete, the channel is read
+back from the primary database, before the list rereads it. Check this by renaming a
+channel and watching its row: the new name shows without a reload, and a reload
+keeps it.
+
 User mentions sent by integrations may contain only `userId`. For human user
 IDs, messages and editors resolve the current name and fall back to the email
 local part when lookup fails. Verify that these mentions remain intact when
@@ -65,9 +72,12 @@ narrow split that shows the conversation alone, Esc reaches the split as before
 (clearing a selection, leaving spotlight).
 
 A click in a draft moves the caret where it lands, including a quick
-trackpad tap and a click while the page is busy. The composer re-focuses itself
-only for clicks outside its text (`MarkdownShell`); re-focusing on a click in
-the text wrote the previous caret back over the new one.
+trackpad or touch tap and a click while the page is busy. The composer
+re-focuses itself only for clicks outside its text; re-focusing on a click in
+the text wrote the previous caret back over the new one. Every Lexical input
+shares this rule (`focusEditorFromClick`, used by `MarkdownShell` and
+`MarkdownTextarea`), so the email body, event descriptions and Universal Input
+drafts behave the same way.
 
 To check this, arrow through several conversations (focus stays in the list),
 press Enter (the composer takes focus), press Esc twice (back on the same row),
@@ -141,12 +151,11 @@ Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
 teammates in [settings.md](settings.md#agent-teammates)).
 
-A person's first message in a new DM or group chat notifies its registered
-members as every later message does (an unread dot on the row, the Chat badge,
-and the message text in the push); people without an account get the
-invitation email instead. In a named channel, a person's first top-level
-message still invites the members it does not mention; a bot's first message
-does not. The recipient's open Chat list shows the new conversation without a
+A person's first top-level message in a new DM, group chat or named channel
+notifies its registered members as every later message does (an unread dot on
+the row, the Chat badge, and the message text in the push); people without an
+account get the invitation email instead. A bot's first message invites no
+one. The recipient's open Chat list shows the new conversation without a
 reload. When the `soupUpdates` push for a channel created in the last few
 minutes says the viewer is a member, each list whose first page shows that
 channel type reads its first page again, for up to a minute, until the
@@ -172,6 +181,17 @@ three-step flow:
 
 Team channels are always discoverable to the team. Private channels can only be viewed or joined by invitation. A DM is a private conversation between two people, or between one person and an agent persona.
 An external email can be selected as a channel participant. For an unregistered recipient, clicking `Add` sends an email invite.
+
+**New direct message** opens a draft message whose To
+field takes either people or one existing conversation. People open their DM
+or group chat, creating it on the first message. While the field is empty it
+also suggests every channel and group chat in your channel list, whatever its
+size (the same set as Share To and the iOS share sheet; reach a one-to-one DM
+by picking the person). A picked channel is the
+only recipient: the field takes no typing and suggests nothing until its chip
+is removed (its X, or Backspace), and once anyone is picked channels are no
+longer suggested. Send posts into the channel and opens it at the message, as
+sending to a DM does. Phones and tablets behave the same.
 
 The channel header's Invite dialog and Participants add controls use paged personal
 suggestions, not a complete address book. Scrolling to the end (or PageDown) lists
@@ -258,10 +278,11 @@ at the same time take turns every two seconds. In a DM it is the typing row.
 A channel mention's reply in its thread is one message, so the line sits in
 it, and reads `Thinking` whenever the turn is running with no open run, before
 the first step or while the agent writes after one.
-Once a run closes, it folds to a `Used N tools` summary (with
-`· N failed` when a step failed), with a caret after it on hover, that opens
-to compact rows like the session's tool rows: the label, and **Failed** or
-**Interrupted** when a step did not finish.
+Once a run closes, it folds to a `Used N tools` summary, with a caret after it
+on hover, that opens to compact rows like the session's tool rows: the label
+only. A failed or interrupted step looks like any other, and a program that
+failed or stopped without naming a step is left out of the line and the
+summary; the agent explains a failure in its reply.
 Documents, sessions, pull requests, and contacts an agent's reply mentions are
 set in the accent color.
 Stored activity snapshots keep the status and label but omit commands and tool
@@ -372,6 +393,19 @@ remain literal; source-controlled tags must not inject entities. Test live edits
 and deletion before deferred reconciliation: neither may be overwritten or revived.
 See the [rollout/recovery gates](../runbooks/slack-archive-import.md).
 
+## Message times
+
+Every message, reply, system update and comment says when it was sent: `2:33 PM`
+today, `Yesterday at 11:47 PM` the day before, `11/6/26, 2:33 PM` earlier. A time
+alone is always today's. The date order and the 12- or 24-hour clock follow the
+browser's locale, hovering shows the whole date, and labels change on their own
+when the day does. The same goes for a message without a header, whose time
+shows in its hover toolbar. The first message of a day always has a header, even
+from the same sender minutes later.
+
+Date dividers stand between top-level messages of different days: `Today`,
+`Yesterday`, the weekday up to six days back, then the date. Replies have none.
+
 ## Collapsed reply chains
 
 Collapsed channel threads show up to the first three replies from the timeline
@@ -387,8 +421,9 @@ row out of view and back. Expanding again must retain every incoming reply.
 
 Standalone thread previews show the first three complete message groups instead.
 Consecutive replies from the same sender within the five-minute avatar-grouping
-window count as one group. Different senders, longer gaps, deleted replies, and
-agent replies triggered by different users preserve their avatar group boundaries.
+window count as one group. Different senders, longer gaps, a new day, deleted
+replies, and agent replies triggered by different users preserve their avatar
+group boundaries.
 
 Channel timelines show system updates alongside messages: participant additions
 and removals, renames, profile picture changes, and completed calls with their
@@ -422,8 +457,8 @@ the tool's own name, without a server or workspace label, never by the harness's
 (`mcp`). Clicking the row expands the exchange: a `Request` section with the
 tool's own arguments and a `Response` section with what it returned, both as
 syntax-lit, pretty-printed JSON (prose results show as text), each with a copy
-button that copies the whole section; a call that failed is faded, shows the
-error as its subtitle, and adds an `Error` section. Rows for a call still running
+button that copies the whole section; a call that failed shows its plain row,
+with no failure label or fade. Rows for a call still running
 show whatever has arrived so far.
 
 ## Inline image actions
@@ -446,9 +481,11 @@ and use the lightbox toolbar instead. Videos have their own toolbar; see
 
 When an agent reads a channel through Macro MCP, `ReadChannelMessages`,
 `ReadChannelThread`, and `ReadChannelMessageContext` include download URLs for
-image and video attachments, including attachments in replies and previews.
+image, video and voice memo attachments, including attachments in replies and
+previews.
 Up to eight distinct images per response are also returned as inline images.
-Videos are linked for inspection with a video-capable tool. If an image cannot
+Videos and voice memos are linked for inspection with a video- or
+audio-capable tool. If an image cannot
 be loaded or exceeds the inline limit, its URL remains available. To check this,
 ask the agent to inspect an image on a channel message and a video on a reply;
 verify that its tool response includes the matching attachment URLs.
@@ -488,16 +525,45 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
 
 ## Message composer
 
-Channel messages and thread replies have a microphone next to Send on pointer
-devices. It uses the same OpenAI Whisper dictation and scrolling volume
-timeline as AI chat. **Use dictation** appends text to the draft without
-sending; **Cancel dictation** or Escape preserves the existing draft. Sending
-is blocked during dictation, including keyboard and external send actions.
+Channel messages and thread replies have a microphone next to Send, in the
+expanded composer and in the resting one-line pill. On pointer devices it
+(`Dictate or record`) opens a menu: **Dictate** or **Voice memo**. Dictate uses
+the same OpenAI Whisper dictation and scrolling volume timeline as AI chat.
 Confirming uploads the in-memory audio to Whisper, which is available on all
-plans without consuming chat credits. Browsers without microphone recording
-show a disabled button. Touch devices have no microphone in either the
-collapsed or the expanded composer — their keyboards already dictate — so Send
-is the only control on that edge.
+plans without consuming chat credits. Touch devices and the iOS app skip the
+menu (their keyboards already dictate): the microphone (`Record a voice memo`)
+records a memo at once. Browsers that cannot record show the dictation-only
+button, disabled.
+
+Both recordings cover the composer with the same row: **Cancel dictation** /
+**Discard voice memo** where + was, a mode mark (Aa for dictation, a red dot
+for a memo), the level timeline, an `m:ss` timer, and the primary action where
+Send was (**Use dictation** / **Stop and attach**, a spinner while it
+transcribes or uploads). The row itself takes focus, so Enter or Space runs the
+primary action and Escape cancels, also while it is busy. **Use dictation**
+appends text to the draft without sending; Cancel preserves the draft. A failed
+transcription is stated in the panel and the primary action becomes **Try
+transcribing again** with the same recording.
+
+A voice memo records in the browser (AAC in MP4 where the browser can, else
+WebM/Opus). **Stop and attach** uploads it as a `static/audio` attachment,
+shown in the draft as a voice memo chip (play, seek, time, remove); the typed
+draft is never touched. **Discard voice memo** throws the recording away
+without uploading; once it is uploading, Discard is disabled and the memo lands
+in the draft. A failed upload is stated in the panel (no toast) and keeps the
+recording for **Try attaching again**. Recordings stop and attach themselves at
+five minutes. A draft already holding the maximum number of attachments
+disables the memo microphone. A blocked or missing microphone, an empty
+recording or the limit is noted on one line under the composer, which clears
+after a few seconds, when the draft changes, or when the next recording starts.
+Sending is blocked while dictating or recording, including keyboard and
+external send actions. Recipients play the memo with the same chip in the
+message. The recording lives only in the tab until it is uploaded (dictation:
+until it is transcribed): a reload or crash before then loses it. Only channel
+messages and channel thread replies offer voice memos; comments, calls, email
+discussions, message edits and WhatsApp chats keep dictation only. To check:
+record a memo, type before and after it, send, and play it as the other
+participant; repeat at 390px with touch emulation.
 
 Composer and conversation body text use `text-base` (15px at the default root
 size) on desktop and mobile. The shared scale uses 14px for `text-sm` and 12px
@@ -514,10 +580,9 @@ The new-message compose screen and channel message/reply inputs use the same
 attachment and send controls on mobile and desktop. On phones, the `+` drawer
 offers `Format text` beneath `Mention` to toggle the formatting ribbon.
 iOS uses the native media attachment picker.
-In the iOS app, both collapsed and expanded channel inputs use the shared
-[glass press spotlight](navigation.md#mobile-glass-feedback). Tap the editor and its
-enabled actions to check the highlight; the caret, draft, keyboard, and action
-timing should remain unchanged. Flat embedded inputs keep their host's surface.
+Collapsed and expanded channel inputs use the shared
+[mobile glass](navigation.md#mobile-glass-feedback) edge, with normal tap
+feedback. Flat embedded inputs keep their host's surface.
 Short top-level drafts place attachment, message text, and send on one row on
 both mobile and desktop. Text that wraps onto a second line, explicit line
 breaks, non-paragraph blocks (lists, blockquotes, headings, etc.), and attachments
@@ -531,6 +596,16 @@ attachment, delete-reply, and send controls have their own space.
 A channel or thread open in two desktop tabs keeps one unsent draft: text typed
 and files attached or removed in one tab show in the other, sending from either
 clears both, and after a reload the draft appears once.
+A reply's unsent draft (text or files) is stored by thread, and the reply comes
+back open with it whenever the channel opens again: after another
+conversation, another view, Back and Forward, or a reload. On desktop every
+thread with a reply draft opens its reply box, including one closed with Esc,
+which keeps the draft (the close-reply control discards it). On touch the
+composer comes back replying to the message it last replied to in that channel,
+if that reply still has a draft; closing the reply or sending forgets it, and a
+call's panel never restores one. Back and Forward within a split restore the
+reply state saved in that history entry instead, with or without a draft.
+Check it by starting a reply, opening another conversation and coming back.
 Shift+Enter adds a line to the draft; Enter sends. The composer spaces its
 paragraphs the way the sent message does, so a multi-line draft reads as what
 it will send. Check a multi-line message against the draft that wrote it: the
@@ -581,7 +656,11 @@ Escape also cancels an edit. The iOS app uses its native media picker. Check inl
 on desktop and touch: attach a file and save, then edit again and discard changes
 without changing the original message or attachments.
 The iOS share sheet keeps its editor above the attachment and formatting controls.
-Check this arrangement at both phone and tablet widths.
+Check this arrangement at both phone and tablet widths. Its To field is the
+New direct message field (see [Create a channel](#create-a-channel)): people,
+or one channel or group chat, which fills the field until its chip is removed.
+Send posts into that channel and closes the sheet without leaving the current
+view. Phones and tablets behave the same.
 
 With a wrapping draft present, repeatedly narrow and widen the desktop split
 and window, then scroll the message history. The composer should settle into
@@ -637,8 +716,13 @@ so their late answer never pushes People's rows down; phones pin People rows
 above the rest of their single list.
 On a fresh load and on reopening, at desktop and phone width, no agent may show
 in a row a person then takes, and the menu must not change height as they land.
-When the people read fails (a busy cache times it out), the menu reads it again
-once by itself and shows "Couldn't load people" with Retry only if that fails too.
+The loading rows stay blank for the first half second, so an ordinary open
+shows no loading state. When the local cache has not answered within two
+seconds (a busy cache, or one changing owner across tabs), People lists the
+server's people instead and keeps them in place for that query.
+When the people read fails, the menu reads it again once by itself and shows
+"Couldn't load people" with Retry if that fails too, or if nothing has answered
+by the time the rows stop waiting. People never disappears without a message.
 
 The shared `@` menu also offers `Recent agent sessions` after Channels and
 before Companies (the latest 500 accessible sessions, searchable by title or
@@ -694,8 +778,9 @@ behind them share nothing. The bot never asks whether to share; it calls `ShareW
 share an existing item. Private and confidential calendar events stay unshared, and a
 calendar event can only be shared by someone who holds it on their own calendar.
 The bot's prompt carries the current date and time in the mentioning user's
-own time zone (their primary calendar's), so it resolves relative times ("tomorrow at 4",
-"EOD") without asking; when no calendar is connected the prompt falls back to UTC and the
+own time zone (the default time zone they set, else their primary
+calendar's; see `calendar_events`' `CalendarOccurrenceService::time_zone`), so it resolves relative times ("tomorrow at 4",
+"EOD") without asking; when neither names a zone the prompt falls back to UTC and the
 bot asks before scheduling a specific clock time. Within the rollout, `@Macro` — plus
 `@cursor` / `@codex` when available — opens
 an agent session; follow-up
@@ -813,7 +898,13 @@ new GitHub PR with their session. Macro Internal MCP is hosted by the harness
 service at `/mcp/internal` on its egress listener, separately from workspace MCP.
 Cursor, sandbox, and macrod sessions receive session-scoped credentials; the
 model supplies only the URL. The tool records the link, not the GitHub PR itself,
-and returns the session's `/app/agent/<id>` URL.
+and returns the session's `/app/agent/<id>` URL. When the session has a task, the
+PR is linked to it. A minute later, if neither the session owner nor their teams
+have the PR's record by then, Macro fetches the PR through the GitHub App
+installation on its repository and stores the same record a webhook would, for
+each of that installation's sources that has none, when the session owner or one
+of their teams made that installation. The task's PR chip and its side panel then open the
+PR in Macro even when GitHub sends no webhook for it.
 Macro Internal MCP's server instructions ask coding agents to register PRs with
 it, to link the returned session URL in the PR description (the PR block reads
 that link as the PR's origin), to open them ready for review rather than as
@@ -894,6 +985,34 @@ list. Built-in skill mentions retain their non-document behavior.
 The Magic Chip that streams the agent's reply stays inside the message column: long
 thoughts, file paths, and unbreakable tokens wrap or truncate instead of expanding the
 thread past the chat's right edge.
+
+## Find in a channel
+
+`Cmd+F` in a channel (its message list or composer) opens the find bar at the
+top right of the messages. **Find in channel** in the channel's menu opens it
+too: the title menu's `...` dropdown on desktop, the title sheet on touch
+(tap the name), and the channel block's file menu. From another tab it
+switches to Messages first (`useChannelFind`, `ChannelSurface`). On touch the
+menu is the only way in: touch attaches no hotkeys (`useHotKeyRoot`), even
+with a hardware keyboard. Its field is the Search field's editor
+(`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
+channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do in the
+Search view, so `from:me` and `from:<address>` are drawn as operators, and the only rows offered are `from:`, `me` and people, and
+`From <person>` for a word of three letters or more that starts someone's
+name. Enter on an active row writes it; otherwise Enter submits, then steps to
+the next match (Shift+Enter the previous one), the arrows step when no row is
+shown, and Escape hides the rows first and then closes the bar.
+
+The request (`readChannelFindQuery`) sends `from:` people as
+`/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words
+as its query, so only the words are highlighted; a sender alone (`from:me`,
+or a person picked from the rows) lists their messages in the channel, in the
+find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
+a thread's matches together). `OR` joins two people; two `from:` naming
+different people match nothing. A bare name
+(`from:tod`) is a word, as in the Search view. Any other operator
+(`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
+one channel can't apply it. Mail's operators stay words.
 
 ## Message scrolling and navigation
 
@@ -1074,9 +1193,47 @@ reaction do not notify.
 
 In Home, reactions belong to the message's thread row: a top-level message uses
 its own row, and a reply uses its parent thread. Verify that an incoming reaction
-brings that row back into the inbox, displays the reaction and channel name, and
-opens the reacted-to message. Marking the row done should clear its reaction
+brings that row back into the inbox and opens the reacted-to message.
+
+Every surface lays a reaction out like Slack's Activity item: who reacted, then
+**Reacted 👍 to:** and the message, then where (`#channel`, a group chat's
+name, nothing for a DM). Check it on the inbox card (several reactions to one
+message stack as one card naming everyone and every emoji), the touch Home
+card, a desktop notification, and the push and email digest, which take it
+from `ChannelMessageReactionMetadata`'s title and body. The push and desktop
+notification cut the message at 80 characters so the channel line stays in
+view. Marking the row done should clear its reaction
 notifications along with the other notifications for that thread.
+
+## Marking notifications done in the channel gutter
+
+Desktop only, behind `enable-channel-notification-gutter`, which is on in
+local development (`VITE_ENABLE_CHANNEL_NOTIFICATION_GUTTER` overrides it).
+Open a channel in a pane at least 1400px wide, so the list docks in the
+gutter, with unread notifications from another account: new top-level
+messages, a thread reply, and a mention. Then narrow the pane to see the
+popover and the hidden states. Check that:
+
+- A toggle with the notifications bell and a count sits at the top left of
+  the gutter. With ≥240px of gutter (pane ≥1400px), it opens the list as a
+  card docked in the gutter. Narrower panes open the list as a popover. There
+  are no checks beside the messages and no view switch: the list, headed
+  **Unread**, holds what was unread when the channel opened. Opening the
+  channel from its Home or inbox row (which marks that row read) still lists
+  the row's notifications, without their unread dot.
+- Scrolling through every message leaves the list unchanged; read entries
+  lose their unread dot, and the toggle loses its dot once none is unread.
+- A thread reply or a mention that arrives while the channel is open joins
+  the list (its thread's entry, or a new one). A new top-level message does
+  not; it is listed the next time the channel opens.
+- Clicking an entry scrolls to its message and leaves it listed (a popover
+  closes). Its check removes only that entry and marks its whole stack done:
+  Home and the inbox drop it. A failed mark puts the entry back and says so.
+- After the last entry is checked off (or **Mark all done**), the bell and
+  the list hide; a reply or mention arriving brings the bell back. Leaving
+  and reopening the channel takes a fresh list.
+- While the channel's notifications load nothing shows; if the read fails,
+  the bell offers Retry. Below 72px of gutter, the toggle hides.
 
 ## Requests to join
 
@@ -1127,6 +1284,10 @@ toast. The same applies to a channel preview in Home; a closed channel opens nor
 In Chat, the detail uses the shared channel top bar with Messages, Attachments,
 Participants, and Calls tabs (when calls are enabled). A message target switches
 back to Messages; changing unread notifications does not restart navigation.
+With the keyboard on the conversation (the message list, after Esc leaves the
+composer), Tab, Shift+Tab and the number keys move along those tabs; in the
+composer Tab stays the composer's, and in a split beside a list (Home, New
+Home) the list's own tabs keep its keys.
 
 On desktop, switching conversations selects and mounts the cached conversation
 immediately. Messages load alongside the notification refresh. Explicit message
@@ -1162,8 +1323,10 @@ Reopen it with **Show navigation** before the conversation title on desktop,
 or as the leading header pill on touch. Chat remembers the wide-layout choice
 independently of other workspaces. The rail starts at 256px on desktop and 403px
 on wide touch,
-docks above 720px. Narrow desktop panes use a navigation overlay. It remains
-collapsible with no conversation selected and while showing Threads. At 720px
+docks above 720px, including in a new split. Narrow desktop panes show the
+rail at full width until a conversation opens, which then fills the pane with
+**Back** returning to the rail; Threads open the same way. Arrow keys and
+`j`/`k` there only move along the rail; Enter opens the conversation. At 720px
 or narrower, touch shows the full-frame conversation list and
 full-screen navigation, with no sidebar, expand button, or reserved navigation
 row. Only the safe-area top inset precedes the list. Wider touch panes use the
@@ -1195,14 +1358,19 @@ call appears once rather than also as its backing channel call. Conversations
 remain in their ordinary sections. With no live calls, the section is absent.
 
 Each row shows the conversation name (or **Call with …** for a quick call) and
-**Join**, or **Open** for the call already joined. Join targets that exact call
-session; Open returns to its call tab. A ringing channel call has a separate
-**Dismiss** action that stops ringing across devices without joining or ending
-the call. Its Live row remains joinable after dismissal, until the call ends.
+**Join**, or **Open** for the call already joined. Choosing an unjoined channel
+or DM call opens its Call tab's waiting room without connecting; only **Join call**
+there joins that exact session, even if another call starts in the channel.
+Quick calls open their meeting-link setup screen. Open returns to the existing
+live view without joining again. Click, Enter, and Space use the same action.
+A ringing channel call has a separate **Dismiss** action that stops ringing across
+devices without joining or ending the call. Its Live row remains available after
+dismissal, until the call ends.
 
 Verify with two signed-in sessions in a test-only conversation: start a call,
-check that its Live row precedes the sections, join from that row, and leave all
-participants to check that it disappears without reloading. Start two calls to
+check that its Live row precedes the sections, open its waiting room, confirm no
+connection starts until Join call, and leave all participants to check that the
+row disappears without reloading. Start two calls to
 check newest-first ordering, and dismiss a ring without joining. Repeat with
 the sidebar flag off. At 390×844, keep the existing in-row Join/Decline and live
 indicators: the standalone desktop Live section does not appear on touch.
@@ -1290,7 +1458,11 @@ There is no separate Browse channels row. Closing search restores the sectioned
 list. Collapsed sections retain unread rows by default; **Display → Unread when
 collapsed** turns those rows off without changing expanded membership. Off-page
 unread rows supplement only collapsed groups with that setting enabled; expanded
-groups keep the source's page order.
+groups keep the source's page order. A collapsed section and **Unread only**
+also keep a channel whose only unread is a mention in a thread: its row shows the
+mention count and no unread dot, and the mention lights the Chat badge. Being
+added to a channel does not make it unread; opening the channel in Chat marks
+its invite seen, which tidies Notifications.
 
 Drag a section heading or its name to reorder sections. There is no drag-handle
 icon. Keyboard focus reveals an icon-free **Reorder** control over the heading
@@ -1310,9 +1482,41 @@ scrolls the sidebar, including while the pointer stays still. Resize drags
 compensate for that movement and retain pointer capture until release or cancellation.
 
 Section membership comes from the server's complete visible channel-ID lists.
-The sidebar shows available channel rows immediately. One shared by-ID query
-per batch supplies cached channel data and fetches only missing records using
-Soup's generic explicit-entity hydration. Channel batching and unread refreshes
+The sidebar shows available channel rows immediately, from the channel
+directory's records. Only the rows on screen in open sections (on a phone, the
+selected section tab), with a few beyond each end, are looked up by ID, at most
+200 at a time in at most 16 lookups: one shared by-ID query per batch of up to
+25 (a sparse list's neighbouring IDs sharing one) supplies cached channel data
+and fetches only missing records using Soup's generic explicit-entity
+hydration. When the cache has not answered after one second of visible time
+(an owner handoff, a slow start), the batch reads all of its records from the
+server instead. Those rows show, also through owner handoffs, until the cache
+answers; the cache's answer then replaces them whole, so the batch never shows
+a mix of the two. A channel that answer has no row for leaves the batch until
+the cache has read it from the server, and a row the server had newer shows the
+cache's copy until the cache hears of the change. A cache that fails or cannot
+be reached keeps the server's rows. A collapsed or scrolled-away section looks
+up nothing; its count
+comes from the 100 newest unread channels, so beyond 100 unread a count is a
+lower bound. Further unread pages load only while a section on screen lists
+every unread member (a collapsed section showing its unread rows, or a
+favorites or custom section filtered to Unread only); the pages read stay while
+a section on show lists them and are dropped once none does. While none is on
+screen, notifications refresh only the first page; once one is back on screen,
+each kept page that has missed updates for 30 s is read again, and a page that
+read did not reach before the section left is read on its next return. A newer
+unread channel pushes the last row of a page onto the next one; while a section
+is on screen, that next page is read again from where the page before it now
+ends, so the pushed row stays listed.
+Members no record holds are looked up 25 at a time as an open section's
+loading row comes on screen, ahead of the rows on screen, and after 100 that
+turn out unavailable the section shows **Load more** in place of further
+loading (the phone list too, under its rows or in place of its empty state);
+the members found stay listed while the section is open, until a lookup no
+longer returns them. Unread only sections look up no such members. With
+sidebar sections off, the original rail renders open favorites whole and looks
+them up within the same caps, and looks up the members of open labels only
+while a row of theirs is on screen in an open team section. Channel batching and unread refreshes
 stay in the channel query layer; the sidebar does not coordinate separate cache
 and network queries. Reading a channel notification retains already-resolved
 section members while their unread state refreshes. Only unresolved members show
@@ -1321,8 +1525,8 @@ Each expanded section appends skeleton rows while its remaining channels load,
 using the same row indentation and icon/text columns as loaded channels.
 A failed fetch keeps available rows and replaces that section's loading feedback
 with Retry. Loading sections must not briefly show an empty-state hint.
-Collapsing a section hides its loading feedback without changing membership or
-stopping shared channel hydration.
+Collapsing a section hides its loading feedback and stops looking up its
+members by ID, without changing membership.
 The header does not show a Loading sections/Retry strip during normal loading.
 Section reads use the shared bounded retry policy, retry on focus, and preserve
 cached sections during a refetch. A failed initial load retains a compact error
@@ -1364,6 +1568,8 @@ an existing section's name and name-matching rule. Failed saves retain the draft
 A manual section's header **+** and empty **Add channels** action open an anchored searchable
 checkbox picker. The desktop picker has a full-width top search, no visible title or
 description, and a height-bounded scrollable channel list above its fixed actions.
+On a cold cache it lists the channels the directory has read so far, with
+**Loading channels…** under them, and can add any of them before the rest arrive.
 Additions retain successful writes when part of a batch fails.
 In **Edit section**, enable **Match by name** to show **Name contains** and a live
 match count with a preview list. Existing rule sections show the current pattern
@@ -1404,6 +1610,8 @@ snooze picker, rather than a separate calendar implementation. Muted sections
 offer **Unmute all channels**. These actions affect only the viewer's current
 complete membership, including unloaded and filtered rows, never later additions.
 Built-in lists include joined channels only; Favorites targets channel favorites.
+While a cold cache is still filling the directory, a built-in section's mute
+control is disabled, since whether its channels are muted is not known yet.
 Bulk writes retain successful chunks on partial failures. Channel row menus use
 the same durations under **Mute notifications**, with a muted bell for Mute and
 an ordinary bell for Unmute. Preset end dates and times align with the menu's right
@@ -1419,6 +1627,54 @@ the channel to notifying for every message. The rail row and Home row show an
 `@` in place of the muted bell, and Settings → Notifications lists the channel
 under **Mentions only** with **Notify for all**. Mute, snooze and mentions-only
 replace each other; a snooze that expires returns the channel to all messages.
+
+### Notification Settings (`enable-channel-notification-settings`)
+
+With the flag on, a channel's menu (rail row, Home row, the open channel's
+title menu) has two entries in place of the one above, in a group of their own
+between separators; section heading menus and the phone sheets group them the
+same way:
+
+- **Mute** holds the time-based choices: **Until I turn it off**, the snooze
+  presets and **Custom…**. A muted channel shows **Unmute** with why beside it
+  ("Until 3:00 PM", or "Muted by Engineering" when every section holding it is
+  muted). Unmuting a channel its sections mute keeps that one channel
+  notifying inside them. **Only @mentions** is gone from Mute.
+- **Notification settings** shows the current choice under its name and is
+  one choice: **All messages**, **Messages involving me** (thread replies,
+  @mentions, calls and join requests; no top-level messages or reactions),
+  **Custom settings…** or **Nothing**. Custom opens a dialog with six
+  checkboxes (Top-level messages, Thread replies, @mentions, Emoji reactions,
+  Calls, Join requests) under where the settings come from ("This channel" or
+  "Inherited from Engineering"); the choice shows Custom whenever the boxes
+  match no preset. A channel either inherits every kind from its sections
+  (the submenu then starts with **Inherited from Engineering**) or has its own
+  full set: any choice on an inheriting channel saves all six on the channel.
+  **Use section default**, first in the submenu with what it gives ("All
+  messages · Engineering"), hands them all back. Document mentions follow
+  top-level messages outside a thread and thread replies inside one. Nothing
+  differs from Mute: it has no duration, and Mute still silences everything.
+
+Sections (Favorites, Direct messages, the team section and custom sections,
+never All channels) have their own **Mute** and **Notification settings**,
+stored on the section, so channels added later follow them. A channel notifies
+for a kind when any section holding it allows it, its sections mute it only
+when all of them are muted, and an untouched section allows everything. A
+channel with its own settings ignores its sections' kinds. Changing a
+section's settings when some of its channels have their own different ones,
+or muting or snoozing it when some are set to keep notifying in muted
+sections, first opens **Some channels have their own settings**: the channels
+listed unchecked, **Select all**, and **Cancel**, **Override** (the checked
+channels follow the section) or **OK** (save, keep theirs). Rows show only the
+muted bell (for channel or section mute), never an indicator for notification
+settings. On a phone, the long-press sheet and the title menu drill into the
+same choices, with the current choice at the end of the Notification settings
+row, and Custom settings drills into the six kinds as toggling rows; custom
+sections' option sheets do the same, but a section's Custom page saves (and
+checks its channels) once when you leave it. Built-in sections have these
+controls on desktop only. A channel with a legacy mentions-only setting shows
+its own settings with only @mentions until its settings are next changed,
+which replaces it.
 
 **Add to section** lists eligible sections with checked membership, then New
 section. Rule-only matches stay checked and read-only; edit the rule to remove
@@ -1479,8 +1735,9 @@ The sidebar's **New** dropdown spans its button's full width.
 **New** offers separate **New channel** and **New direct message** actions in
 both sidebar layouts. **New channel** opens the existing
 [name, visibility, and optional invitations flow](#create-a-channel).
-**New direct message** opens the existing recipient picker, including people,
-external email addresses, private groups, and available agent personas.
+**New direct message** opens the draft message's recipient picker: people,
+external email addresses, available agent personas, or one channel or group
+chat you belong to (see [Create a channel](#create-a-channel)).
 The sectioned sidebar also offers **New section** in the same menu.
 
 Check each creation action with the sidebar flag on and off; changing the layout
@@ -1512,8 +1769,9 @@ conversation or explicitly navigating to a message must still work.
 The sidebar search action expands a field under the title. Search results replace
 the section list with compact conversation rows and preserve the selected
 channel. Closing search restores the section list and scrolls to that selection
-when available. Search merges the complete joined-channel list with authorized
-service results, deduplicates by channel ID, and retains loaded unread metadata.
+when available. Search merges the channel directory's joined channels (on a cold
+cache, those it has read so far) with authorized service results, deduplicates
+by channel ID, and retains loaded unread metadata.
 Clearing the query restores ordinary pagination.
 
 Each primary channel list and the DM panel keeps its own persisted sort:
@@ -1544,7 +1802,7 @@ Rows use the same touch highlight as Home and Email: taps retain feedback while
 opening, holds stay highlighted for the action menu, and scrolling or cancelling
 a touch clears the press highlight.
 The mobile dock Search button opens the independent Search route. Its Channels
-and People categories search the complete channel list, cached channel names,
+and People categories search the joined channels of the channel directory, cached channel names,
 and people directly; the conversation list does not constrain results. Full-text search is explicit,
 and People uses the existing channel-content scope. Closing search resets its
 session; the conversation list retains its browse pagination. See
@@ -1573,7 +1831,16 @@ and full notification edge load before the split opens with the same top-level
 read policy. Selecting another channel while that request is pending must cancel
 the pending open; failed lookups must not open a split or mark anything seen.
 
-The app-shell Chat badge uses `ChannelUnreadPresence`: only
+With unified notifications on, the app-shell Chat badge lights for an unseen
+top-level message or a mention, thread mentions included: what can make a channel
+unread in the sidebar or show a mention count on its row. A thread reply, a
+reaction, a ping or an invite leaves it dark (see
+[Notifications](notifications.md)). To check, have another account reply in a
+thread you are part of: the badge stays dark and Notifications lists the reply as
+unread. Then have them mention you in that thread: the badge lights and the
+channel's row shows **1**, under **Unread only** too.
+
+With unified notifications off, the badge uses `ChannelUnreadPresence`: only
 channel IDs and at most one unread top-level message/mention ID/state per channel, with a
 500-channel candidate bound and no history, message previews, or metadata. It
 excludes replies, thread mentions, and reactions, matching the channel-row badges.
@@ -1609,8 +1876,8 @@ mention clears when it is marked seen: opening the channel clears top-level
 mentions, and a thread mention stays counted until its thread is read. On desktop
 the count replaces the row's unread dot, including Favorites; on phones the list
 row keeps its leading dot and puts the count under the timestamp, and pinned
-favorites show the count in place of the dot. Rows from other projections, and
-the REST list, show no count. To check, have another account mention you in a
+favorites show the count in place of the dot. Rows from other projections,
+including the channel directory's, show no count. To check, have another account mention you in a
 channel you are not viewing: the row shows **1** without a reload, and opening the
 channel clears it. Then mention yourself in a thread reply, open the channel
 without the thread, and the count should stay.
@@ -1785,10 +2052,14 @@ cancellation, and focus restoration before sending invites.
 
 Inset tabs sit in the channel header:
 `Messages` / `Attachments` / `Calls` / `Participants`.
-`Invite` and `Call` actions remain in channel headers, with the
-live-phone-call exceptions described above. `Ask Macro` lives in the channel
-title menu (the `...` after the name, or the split title's menu) on every
-platform. On narrow desktop panes, the tabs collapse from text labels to icons. Standalone mobile channels
+`Ask Macro`, `Invite`, and `Call` actions remain in channel headers, with the
+live-phone-call exceptions described above. On desktop both the inline
+conversation header and the split header (the channel block, which the
+Notifications preview shows) show them left to right as
+`Ask Macro`, `Invite`, `Call`, after the live viewer avatars; `Ask Macro` is the
+same button a document header shows before Share. The channel title menu (the
+`...` after the name, or the split title's menu) also offers `Ask Macro` on every
+platform; phones show it only there. On narrow desktop panes, the tabs collapse from text labels to icons. Standalone mobile channels
 keep view selection in the title menu. In both a single channel and an adjacent
 channel split, the message composer stays fully visible at the bottom. The
 `Calls` tab lists
@@ -1812,8 +2083,8 @@ Other channels and views retain the floating pill.
 In the Chat workspace — and wherever a channel opens inline inside another
 view's detail stack (a channel mention followed from the email view, say) — the
 conversation renders an inline detail whose top bar holds the channel avatar
-and name, the same inset tab strip, live viewer avatars, and the `Call` and
-`Invite` buttons. An ellipsis follows the name — after the breadcrumb where
+and name, the same inset tab strip, live viewer avatars, and the `Ask Macro`,
+`Invite`, and `Call` buttons. An ellipsis follows the name — after the breadcrumb where
 the host supplies one, as in Home — and opens the same entity actions as
 right-clicking the conversation's rail row: `Open in new split` (when available),
 `Rename`, `Set channel picture`,

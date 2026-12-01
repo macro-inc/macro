@@ -162,14 +162,21 @@ due and its date is absent when the provider supplies no payment/due date.
 - `GET /user/stripe/trial_eligibility` reads the authenticated customer's
   eligibility without creating checkout. Any prior subscription disqualifies
   the first-subscription trial, including canceled or incomplete subscriptions.
-  The trial is Pro only. Max checkout is paid immediately, and a trialing Pro
-  subscription that moves to Max ends the trial and starts a Max billing cycle
-  now. A team's first Max seat does the same; seat changes on a subscription
-  already trialing on Max keep its trial.
+  The trial is Pro only. Business and Max checkout is paid immediately, and a
+  trialing Pro subscription that moves to either ends the trial and starts its
+  billing cycle now. A team's first Business or Max seat does the same; seat
+  changes on a subscription already trialing on one keep its trial.
+- Checkout takes an `interval` (`month` by default). Pro is sold monthly only
+  (400 for annual Pro); Business and Max monthly or annually. Seat prices are
+  the optional `STRIPE_BUSINESS_{MONTHLY,YEARLY}_PRICE_ID` and
+  `STRIPE_MAX_{MONTHLY,YEARLY}_PRICE_ID`; a plan with neither is not sold.
+  Once `STRIPE_MAX_MONTHLY_PRICE_ID` is set, `STRIPE_MAX_PRICE_ID` (the
+  original $200 monthly price) is legacy: its subscribers keep it and seats
+  added to their item reuse it, while new monthly Max seats get the new price.
 - Nonterminal subscriptions (including past due, unpaid, paused, and incomplete)
   require management; only canceled and incomplete-expired subscriptions allow
   replacement. Eligibility includes `existingSubscription` for recovery UI.
-- Share checkout idempotency generations across Pro, Max, and trial terms. Reuse
+- Share checkout idempotency generations across every plan, interval and trial term. Reuse
   exact open offers; expire other open subscription sessions before replacement.
   Never advance a generation after an ambiguous provider failure. Complete the
   backend rollout before releasing clients that depend on these protections.
@@ -258,6 +265,12 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   reauthorization instead of retrying. Keep it 4xx: a 500 makes callers retry
   and trips the HTTP server-errors monitor. Macro's own OAuth client failing
   (`invalid_client`) stays a 500.
+- `/internal/microsoft_access_token` answers 401 for a grant whose refresh
+  Microsoft refused (`ReauthorizationRequired`, `MissingPermissions`). A
+  refusal is recorded in `refresh_refused_at`, never a revocation: the grant
+  answers 401 without asking Microsoft for `REFUSED_REFRESH_RETRY` (an hour),
+  then refreshes once more, and a refresh that works clears it. Only a
+  disconnect or a replacing grant revokes (`revoke_released_grant`).
 - FusionAuth reports a link owner that was deleted as `UserDoesNotExist`. That
   user has no links or grants left, so answer the route's "not linked" outcome
   (404 no grant, 200 for an idempotent removal), not a 500.
@@ -295,7 +308,27 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   admin-consent returns, which do not. A consent screen that ends without a
   code redirects a link flow to its `original_url` with `email_link_error`
   (`admin_consent_required`, `cancelled`, `failed`); only the `AADSTS` code
-  from `error_description` is logged, never the description.
+  from `error_description` is logged, never the description. A Gmail or
+  Outlook link that fails after the consent returns the same way
+  (`LinkFailure` in `src/api/oauth2.rs`): an attempt gone before or while the
+  callback ran is `expired`, Outlook's `MissingPermissions` is
+  `admin_consent_required`, `OwnershipConflict` is `identity_conflict`, and
+  anything else (a failed code exchange, a database error reading the attempt)
+  is `failed`. Only a link without a usable return URL, a state naming another
+  user's attempt (403), and GitHub keep the error body.
+- Gmail and Outlook connects share one cap on pending attempts:
+  `PENDING_INBOX_LINK_CAP` (5 in 24 h, every provider's rows, refused ones
+  not counted), checked by `macro_db_client::in_progress_user_link::begin_inbox_link`
+  under the user's advisory lock. Starting a connect first releases the
+  user's earlier attempts for that provider that never came back (Google: no
+  `linked_email` yet; Outlook: not claimed), skipping one its callback has
+  locked; attempts that came back stay. GitHub rows share the
+  `email_provider` default `GMAIL`, so a Google attempt is told apart by its
+  non-empty `requested_google_scopes`. The 429 body
+  (`TooManyPendingLinksResponse`) carries `retry_at`, when enough attempts
+  lapse. A Gmail or Outlook consent finished after its attempt expired or was
+  released returns to its `original_url` with `email_link_error=expired`;
+  GitHub keeps its error body.
 - A Google consent that asked for the mailbox but came back without
   `gmail.modify` (the user left the Gmail boxes unchecked) is refused in the
   Google callback before any identity-provider link is written or replaced:
@@ -359,8 +392,23 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   namespace purge before `clear_team` lists or purges ordinary entities. Recheck
   emptiness under the existing team lease and retain its guard in `ClearedTeam`
   through team deletion; drop it before DSS RPC if data appeared.
+- Account deletion and agent removal (team_agents) delete an agent's email
+  mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
+  fails and is retried if that fails; removal goes on and logs it.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
+- Account deletion queues contacts `user_deleted` just before deleting each
+  profile (a retry no longer lists a deleted profile). The contacts worker
+  refuses it while the profile exists; after 5 receives it moves to
+  `contacts-dlq-<stack>` with no replay, which happens only when the profile
+  was never deleted, and a retried deletion queues it again. It, the teams `directory_changed`
+  sends and the channel interactions share one `ListWritesGate`
+  (`contacts-list-writes`, service context `contacts-list-writes`), so they are
+  no-ops until the flag is on; legacy contacts messages are not gated.
+- Account deletion passes each step the canonical lowercase profile id, but
+  some older `"User"` ids keep capitals. The profile delete matches the
+  account's profiles case-insensitively; team removal and DSS item deletion
+  still match the id exactly, so they skip rows stored under a capitalized id.
 
 - Compose `FlaggedCrmAccessRollout` from the shared flag provider for team CRM
   preference writes. `enable-crm-member-access-changes` is evaluated freshly for

@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                preference.time_zone AS setting,\n                COALESCE(preference.ask_to_update, true) AS \"ask_to_update!\",\n                (\n                    SELECT calendar.time_zone\n                    FROM (\n                        SELECT link.id, link.is_primary, link.created_at, true AS owned\n                        FROM email_links link\n                        WHERE link.macro_id = requester.id\n                        UNION ALL\n                        SELECT link.id, link.is_primary, link.created_at, false AS owned\n                        FROM macro_user_links delegation\n                        JOIN email_links link ON link.id = delegation.link_id\n                        WHERE delegation.primary_macro_id = requester.id\n                          AND link.macro_id <> requester.id\n                    ) link\n                    JOIN calendar_accounts account ON account.email_link_id = link.id\n                    JOIN calendars calendar ON calendar.account_id = account.id\n                    WHERE NOT calendar.is_deleted\n                      AND account.sync_status <> 'disabled'\n                      AND calendar.is_primary\n                    ORDER BY link.owned DESC, link.is_primary DESC, link.created_at ASC\n                    LIMIT 1\n                ) AS primary_calendar\n            FROM (SELECT $1::text AS id) requester\n            LEFT JOIN calendar_time_zone_preferences preference\n                ON preference.user_id = requester.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "setting",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "ask_to_update!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "primary_calendar",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "046f56e310b0414244d5a1937b284ff6675578fd22896f9135ab87511e5fad25"
+}

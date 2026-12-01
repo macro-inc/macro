@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT publication_complete, event_item_id FROM notification WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "publication_complete",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "event_item_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "5318c4583a604821360f30c900a90e8cec1e961aead8e5f4f23fd1f73a4b69ed"
+}

@@ -19,6 +19,7 @@ use macro_authorization::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
+use tracing::Instrument as _;
 
 use crate::api::{
     CreateRepoRequest, CreatedRepoResponse, EnsureRepoRequest, SetVoiceRequest, VoiceQuery,
@@ -125,6 +126,9 @@ fn text(status: StatusCode, message: String) -> Response {
         .into_response()
 }
 
+/// Seconds a client waits before retrying when every git slot is taken.
+const SERVER_BUSY_RETRY_AFTER_SECONDS: &str = "5";
+
 /// Error responses. Plain text, which git prints to the user as `remote: …`.
 pub struct AgentGitHttpError(AgentGitError);
 
@@ -154,6 +158,12 @@ impl IntoResponse for AgentGitHttpError {
             AgentGitError::RepoTooLarge { .. } => text(StatusCode::PAYLOAD_TOO_LARGE, message),
             AgentGitError::PushRateLimited => text(StatusCode::TOO_MANY_REQUESTS, message),
             AgentGitError::RepoBusy => text(StatusCode::CONFLICT, message),
+            AgentGitError::ServerBusy => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                [(header::RETRY_AFTER, SERVER_BUSY_RETRY_AFTER_SECONDS)],
+                format!("{message}\n"),
+            )
+                .into_response(),
             AgentGitError::MissingCreator => text(StatusCode::UNPROCESSABLE_ENTITY, message),
             AgentGitError::Internal(report) => {
                 tracing::error!(error = ?report, "agent git request failed");
@@ -190,7 +200,7 @@ fn header_string(
 }
 
 async fn serve<Service: AgentGitService>(
-    service: &Service,
+    service: &Arc<Service>,
     credential: crate::domain::models::GitCredential,
     repository: &str,
     endpoint: GitEndpoint,
@@ -208,6 +218,7 @@ async fn serve<Service: AgentGitService>(
                 AgentGitError::RepoTooLarge { .. } => "repo_too_large",
                 AgentGitError::PushRateLimited => "rate_limited",
                 AgentGitError::RepoBusy => "busy",
+                AgentGitError::ServerBusy => "server_busy",
                 _ => "internal",
             };
             tracing::Span::current().record("git.rejected_reason", reason);
@@ -225,7 +236,7 @@ async fn serve<Service: AgentGitService>(
         body: Box::pin(body.into_data_stream().map_err(std::io::Error::other)),
     };
 
-    let response = match service.serve_git(credential, &agent_user_id, request).await {
+    let mut response = match service.serve_git(credential, &agent_user_id, request).await {
         Ok(response) => response,
         Err(error) => {
             tracing::Span::current().record("otel.status_code", "ERROR");
@@ -236,12 +247,30 @@ async fn serve<Service: AgentGitService>(
                 AgentGitError::RepoTooLarge { .. } => "repo_too_large",
                 AgentGitError::PushRateLimited => "rate_limited",
                 AgentGitError::RepoBusy => "busy",
+                AgentGitError::ServerBusy => "server_busy",
                 _ => "internal",
             };
             tracing::Span::current().record("git.rejected_reason", reason);
             return AgentGitHttpError(error).into_response();
         }
     };
+
+    // Once git is done with a push, the dashboard's job index catches up with
+    // the digests it brought. The push's answer never waits on it, and a
+    // failed pass is healed by the next push.
+    if let Some(pushed) = response.pushed.take() {
+        let service = Arc::clone(service);
+        let agent_user_id = agent_user_id.clone();
+        let parent = tracing::Span::current();
+        tokio::spawn(
+            async move {
+                pushed.wait().await;
+                // The span records the error.
+                let _ = service.index_jobs(&agent_user_id).await;
+            }
+            .instrument(parent),
+        );
+    }
 
     let mut built = Response::new(Body::from_stream(response.body));
     *built.status_mut() =
@@ -280,7 +309,7 @@ async fn info_refs<Service: AgentGitService, Auth: MacroAuthorizationService>(
     };
 
     serve(
-        state.service.as_ref(),
+        &state.service,
         caller.credential,
         &repository,
         GitEndpoint::InfoRefs(git_service),
@@ -299,7 +328,7 @@ async fn upload_pack<Service: AgentGitService, Auth: MacroAuthorizationService>(
     body: Body,
 ) -> Response {
     serve(
-        state.service.as_ref(),
+        &state.service,
         caller.credential,
         &repository,
         GitEndpoint::Rpc(GitService::UploadPack),
@@ -318,7 +347,7 @@ async fn receive_pack<Service: AgentGitService, Auth: MacroAuthorizationService>
     body: Body,
 ) -> Response {
     serve(
-        state.service.as_ref(),
+        &state.service,
         caller.credential,
         &repository,
         GitEndpoint::Rpc(GitService::ReceivePack),

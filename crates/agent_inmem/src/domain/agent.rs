@@ -35,7 +35,7 @@ use agent_client_protocol::{
     Agent, Channel as AcpChannel, Client, ConnectionTo, Error as AcpError,
 };
 use agent_code_mode::domain::ExecutionStatus;
-use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
+use agent_runtime_protocol::domain::action::{MODEL_CONFIG_ID, withholds_content};
 use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
 use agent_session::domain::model::AgentSessionId;
 use ai_billing::domain::AiAdmissionService;
@@ -43,6 +43,7 @@ use ai_tools::user_tool_review::{
     ReviewError, ReviewFieldKind, ReviewForm, ReviewOutcome, ReviewRequest, UserToolReviewer,
 };
 use async_trait::async_trait;
+use chat::domain::models::current_model;
 use model_owner::Owner;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
@@ -51,6 +52,7 @@ use crate::domain::admission::admit_turn;
 use crate::domain::engine::{
     AgentIdentity, AwaitingUser, ReplyDelivery, TurnEngine, TurnPurpose, TurnRequest,
 };
+use crate::domain::gemini_replay::{GeminiReplayStore, GeminiTurn, ReplayFallback, warn_unsaved};
 use crate::domain::mcp::{DynMcpToolConnector, dialable_servers, has_code_mode_tools};
 use crate::domain::model_options::REASONING_EFFORT_CONFIG_ID;
 use crate::domain::session::{HistoryEntry, SessionStore, UserPrompt, messages_for_turn};
@@ -79,6 +81,16 @@ const TURN_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// What a failed turn says to the person it answers, wherever its reply is
 /// read. The failure itself goes to the prompt's error, not to them.
 pub(crate) const TURN_FAILED_REPLY: &str = "I ran into an error and stopped before finishing.";
+
+/// Why a dropped call's row closes failed (see [`StreamPart::ToolCallDropped`]).
+pub(crate) const DROPPED_TOOL_CALL: &str =
+    "Not run: the model rewrote this step after calling a tool it could not run yet.";
+
+/// A failed turn's error inside `genai_telemetry::withhold_content`: the
+/// model library's text can quote the prompt or the answer, and the ACP
+/// error a turn ends with is logged and recorded on its span.
+pub(crate) const WITHHELD_TURN_FAILURE: &str =
+    "the model call failed; its text is withheld with the turn's content";
 
 /// Whole milliseconds since `started`, saturating; a span field, not a clock.
 fn elapsed_ms(started: Instant) -> u64 {
@@ -119,6 +131,8 @@ struct TurnInput {
     identity: Option<AgentIdentity>,
     /// The session's instructions, for the engine's system prompt.
     instructions: Option<String>,
+    /// The history as a Gemini model replays it, when one may serve the turn.
+    gemini: Option<GeminiTurn>,
 }
 
 /// Everything one agent task serves its session from.
@@ -137,6 +151,8 @@ pub struct AgentState {
     pub admission: Arc<dyn AiAdmissionService>,
     /// Current model permissions for the trusted session owner.
     pub model_access: Arc<dyn InMemModelAccess>,
+    /// Private Gemini replay storage.
+    pub gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
     /// Agents' own API keys, which the session's agent's turns run on
     /// instead of the owner's Macro allowance when it has a usable one.
     pub agent_keys: Arc<dyn AgentKeys>,
@@ -382,14 +398,22 @@ impl AgentState {
                 speed: ModelSpeed::Standard,
                 identity: None,
                 instructions: None,
+                gemini: None,
             },
-            |state| TurnInput {
-                messages: messages_for_turn(&state.history, prompt),
-                model: state.model.clone(),
-                reasoning_effort: state.reasoning_effort,
-                speed: state.speed,
-                identity: state.identity.clone(),
-                instructions: state.instructions.clone(),
+            |state| {
+                // Auto chooses its model per turn, possibly a Gemini one.
+                let gemini = (agent::is_gemini_model(&state.model)
+                    || state.model == super::models::AUTO_MODEL)
+                    .then(|| GeminiTurn::new(&state.history, prompt));
+                TurnInput {
+                    messages: messages_for_turn(&state.history, prompt),
+                    model: state.model.clone(),
+                    reasoning_effort: state.reasoning_effort,
+                    speed: state.speed,
+                    identity: state.identity.clone(),
+                    instructions: state.instructions.clone(),
+                    gemini,
+                }
             },
         )
     }
@@ -401,6 +425,7 @@ impl AgentState {
         request_id: RequestId,
         prompt: UserPrompt,
         parts: Vec<AssistantMessagePart>,
+        gemini_replay: Option<agent::GeminiReplay>,
     ) {
         if let Some(mut state) = self.store.get_mut(&self.session_id) {
             state
@@ -408,6 +433,9 @@ impl AgentState {
                 .push(HistoryEntry::User { prompt, request_id });
             if !parts.is_empty() {
                 state.history.push(HistoryEntry::Assistant(parts));
+                state
+                    .history
+                    .extend(gemini_replay.map(HistoryEntry::GeminiReplay));
             }
         }
     }
@@ -774,6 +802,8 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         agent.turn.compaction_wait_ms = tracing::field::Empty,
                     );
                     genai_telemetry::propagation::set_parent(&span, request.meta.as_ref());
+                    // A prompt may ask that its turn record no content on traces.
+                    let withheld = withholds_content(request.meta.as_ref());
                     let prompt = UserPrompt::from_request(&request);
                     // The id the log keeps the request under, which the turn
                     // is known by from here on.
@@ -786,14 +816,17 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         connection.spawn({
                             let connection = connection.clone();
                             async move {
-                                let stop = run_ask(
-                                    &state,
-                                    &connection,
-                                    request.session_id,
-                                    request_id,
-                                    prompt,
-                                    question,
-                                    cancel,
+                                let stop = genai_telemetry::withhold_content_if(
+                                    withheld,
+                                    run_ask(
+                                        &state,
+                                        &connection,
+                                        request.session_id,
+                                        request_id,
+                                        prompt,
+                                        question,
+                                        cancel,
+                                    ),
                                 )
                                 .await;
                                 let _ = responder.respond(PromptResponse::new(stop));
@@ -808,13 +841,16 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                     connection.spawn({
                         let connection = connection.clone();
                         async move {
-                            let result = run_turn(
-                                &state,
-                                &connection,
-                                request.session_id,
-                                request_id,
-                                prompt,
-                                cancel,
+                            let result = genai_telemetry::withhold_content_if(
+                                withheld,
+                                run_turn(
+                                    &state,
+                                    &connection,
+                                    request.session_id,
+                                    request_id,
+                                    prompt,
+                                    cancel,
+                                ),
                             )
                             .await;
                             // A closed connection is the only way responding fails.
@@ -851,21 +887,20 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                     };
                     match request.config_id.to_string().as_str() {
                         MODEL_CONFIG_ID => {
-                            if !state
-                                .engine
-                                .supported_models()
-                                .contains(&value.to_string().as_str())
-                            {
+                            // A composer opened before a model retired still names it.
+                            let value = value.to_string();
+                            let value = current_model(&value);
+                            if !state.engine.supported_models().contains(&value) {
                                 return responder.respond_with_error(
                                     AcpError::invalid_params().data("unsupported model"),
                                 );
                             }
-                            if !access.allows(&value.to_string()) {
+                            if !access.allows(value) {
                                 return responder.respond_with_error(model_access_error(
                                     ModelAccessError::Forbidden,
                                 ));
                             }
-                            state.set_model(value.to_string());
+                            state.set_model(value.to_owned());
                         }
                         crate::domain::model_options::SPEED_CONFIG_ID => {
                             let speed = ModelSpeed::parse(&value.to_string());
@@ -967,11 +1002,32 @@ async fn run_turn(
     let span = tracing::Span::current();
     span.record("agent.turn.lock_wait_ms", elapsed_ms(started));
     let admission_started = Instant::now();
-    let session_model = state
-        .store
-        .get(&state.session_id)
-        .map(|session| session.model.clone())
-        .unwrap_or_default();
+    let session_model = if let Some(session) = state.store.get(&state.session_id) {
+        if agent::requires_gemini_4_client(&session.model)
+            && !state
+                .engine
+                .supported_models()
+                .contains(&session.model.as_str())
+        {
+            return Err(AcpError::invalid_params().data("This model is unavailable."));
+        }
+        session.model.clone()
+    } else {
+        String::new()
+    };
+    let frontier_plan = if agent::requires_gemini_4_client(&session_model) {
+        let access = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
+            result = state.model_access.access(&state.owner) => result.map_err(model_access_error)?,
+        };
+        if !access.allows(&session_model) {
+            return Err(model_access_error(ModelAccessError::Forbidden));
+        }
+        Some(access)
+    } else {
+        None
+    };
     // An agent with its own usable key runs every turn on it, never on the
     // owner's allowance; one without runs on Macro usage.
     let agent_key = tokio::select! {
@@ -1024,17 +1080,25 @@ async fn run_turn(
         speed,
         identity,
         instructions,
+        gemini,
     } = state.turn_input(&prompt);
+    // The Gemini 4 plan check above was for the model the session had then.
+    if agent::requires_gemini_4_client(&model) && model != session_model {
+        return Err(AcpError::invalid_params().data("The model changed. Send the message again."));
+    }
+    let gemini_replay = gemini.as_ref().map(|turn| turn.replay.clone());
     // The turn already holds the key, so its provider decides the models
     // without asking for the key again.
-    let access = tokio::select! {
-        biased;
-        _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
-        result = state.model_access.access(&state.owner) => SessionModels::new(
-            result.map_err(model_access_error)?,
-            agent_key.as_ref().map(|key| key.key.provider()),
-        ),
+    let plan = if let Some(plan) = frontier_plan {
+        plan
+    } else {
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
+            result = state.model_access.access(&state.owner) => result.map_err(model_access_error)?,
+        }
     };
+    let access = SessionModels::new(plan, agent_key.as_ref().map(|key| key.key.provider()));
     if !access.allows(&model) {
         return Err(model_access_error(ModelAccessError::Forbidden));
     }
@@ -1060,6 +1124,7 @@ async fn run_turn(
     let awaiting = Arc::new(AwaitingUser::default());
     let requester = user_input_requester(state, connection, acp_session_id.clone(), &awaiting);
     let mut parts = state.engine.run_turn(TurnRequest {
+        gemini,
         purpose: TurnPurpose::Conversation,
         delivery: state.delivery,
         session_id: state.session_id,
@@ -1097,6 +1162,7 @@ async fn run_turn(
                     }
                     StreamPart::ToolCall(_) | StreamPart::ToolCallStarted(_) => true,
                     StreamPart::ToolCallArgs { .. }
+                    | StreamPart::ToolCallDropped { .. }
                     | StreamPart::ToolResponse(_)
                     | StreamPart::Usage(_) => false,
                 };
@@ -1125,8 +1191,14 @@ async fn run_turn(
                 accumulator.push(part);
             }
             Ok(Some(Err(error))) => {
-                if error.was_cancelled() {
+                // A Gemini turn the replay hook stopped reports a cancel
+                // the user never asked for.
+                if error.was_cancelled() && (gemini_replay.is_none() || cancel.is_cancelled()) {
                     was_cancelled = true;
+                } else if error.was_cancelled() {
+                    failure = Some("Gemini could not continue the turn's tool calls".into());
+                } else if genai_telemetry::content_withheld() {
+                    failure = Some(WITHHELD_TURN_FAILURE.to_owned());
                 } else {
                     failure = Some(error.to_string());
                 }
@@ -1164,6 +1236,18 @@ async fn run_turn(
             )),
         ));
     }
+    let replay = if failure.is_none() && !was_cancelled && !cancel.is_cancelled() {
+        save_gemini_replay(
+            state,
+            &request_id,
+            gemini_replay.as_ref(),
+            &turn_parts,
+            &cancel,
+        )
+        .await
+    } else {
+        None
+    };
     // The turn's text is the reply a channel thread reads, so it says the
     // turn failed and leaves why to the prompt's error.
     if failure.is_some() {
@@ -1182,8 +1266,6 @@ async fn run_turn(
             SessionUpdate::AgentMessageChunk(ContentChunk::new(reply.into())),
         ));
     }
-    state.push_turn(request_id, prompt, turn_parts);
-
     // A failure first: the idle timeout cancels the stream itself, and a turn
     // it stopped failed rather than being stopped by the user.
     let result = if let Some(failure) = failure {
@@ -1194,7 +1276,56 @@ async fn run_turn(
         Ok(StopReason::EndTurn)
     };
     output.record(&span, &result);
+    let replay = replay.filter(|_| matches!(result, Ok(StopReason::EndTurn)));
+    state.push_turn(request_id, prompt, turn_parts, replay);
     result
+}
+
+/// Save a finished Gemini turn's replay state. Any failure leaves the turn
+/// standing: the next turn replays it unsigned.
+async fn save_gemini_replay(
+    state: &AgentState,
+    request_id: &RequestId,
+    replay: Option<&agent::GeminiReplaySession>,
+    turn_parts: &[AssistantMessagePart],
+    cancel: &CancellationToken,
+) -> Option<agent::GeminiReplay> {
+    let replay = replay?;
+    // A session that never started replay ran on a model other than Gemini,
+    // and one Gemini never answered (the opener's line stood alone) has
+    // nothing to save.
+    if !replay.started() || !replay.responded() || turn_parts.is_empty() {
+        return None;
+    }
+    if replay.discarded() {
+        tracing::debug!(
+            agent_session_id = %state.session_id,
+            gemini.replay.fallback = <&'static str>::from(ReplayFallback::Discarded),
+            "Gemini turn saved no replay state"
+        );
+        return None;
+    }
+    let Some(completed) = replay
+        .complete()
+        .filter(|saved| saved.assistant_rounds(turn_parts).is_some())
+    else {
+        warn_unsaved(state.session_id, ReplayFallback::CaptureFailed);
+        return None;
+    };
+    // Without a store, the state still serves this process's later turns.
+    let Some(store) = state.gemini_replays.as_ref() else {
+        return Some(completed);
+    };
+    let saved = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return None,
+        result = store.save(state.session_id, &state.owner, request_id, &completed) => result,
+    };
+    if saved.is_err() {
+        warn_unsaved(state.session_id, ReplayFallback::SaveFailed);
+        return None;
+    }
+    Some(completed)
 }
 
 /// The code-mode tool, whose failed programs come back as results: native, or
@@ -1253,6 +1384,7 @@ impl TurnOutput {
                 }
             }
             StreamPart::ToolCallArgs { .. }
+            | StreamPart::ToolCallDropped { .. }
             | StreamPart::Thinking(_)
             | StreamPart::ToolResponse(ToolResponse::Json { .. })
             | StreamPart::Usage(_) => {}
@@ -1317,6 +1449,7 @@ async fn run_ask(
             request_id,
             prompt,
             vec![AssistantMessagePart::Text { text }],
+            None,
         );
         return StopReason::EndTurn;
     }
@@ -1340,6 +1473,7 @@ async fn run_ask(
         request_id,
         prompt,
         vec![AssistantMessagePart::Text { text }],
+        None,
     );
 
     if cancel.is_cancelled() {
@@ -1439,6 +1573,14 @@ fn update_for_part(
                 ))
             })
         }
+        StreamPart::ToolCallDropped { id } => streaming.finish(id).then(|| {
+            SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+                id.clone(),
+                ToolCallUpdateFields::new()
+                    .status(ToolCallStatus::Failed)
+                    .raw_output(serde_json::json!({ "error": DROPPED_TOOL_CALL })),
+            ))
+        }),
         StreamPart::ToolCall(call) if streaming.finish(&call.id) => {
             Some(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
                 call.id.clone(),

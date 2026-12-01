@@ -28,6 +28,12 @@ Open a company to set **Stage**, **Owner**, and **Revenue**. **Add property** ad
 
 **People** lists contacts, with the person, their company, and when you last contacted them.
 
+A company or contact's **Projects** tab lists the [projects](/product/projects) linked to it. A project links through its **Companies** or **Contacts** property, or when its discussion @mentions the record. A company's tab also includes projects linked to its contacts. **New project** starts one already linked. From a contact, it links the contact's company too.
+
+Click **Customer** to sort companies by name, A to Z. Click it again for Z to A. A company without a name sorts by its domain. Click **Last Interaction** to put the newest first, and again to flip it. On **People**, **Person** and **Last contacted** sort the same way, and a person without a name sorts by their email. An arrow marks the column the list is sorted by, and the order stays when you switch between Companies and People. On a phone, tap the filter button and choose under **Sort**.
+
+Searching **Companies** or **People** keeps the list in the order you picked. You can search **Companies** by a website address too: pasting `https://www.example.com/pricing` finds the company with the domain `example.com`.
+
 **New** creates a **Company**, a **Contact**, or a **Pipeline**. **Import** and **Export** move companies in and out of the team. On a pipeline, those actions are **Import CSV** and **Export CSV**.
 
 ## Pipelines
@@ -37,6 +43,8 @@ A pipeline is a [database](/product/databases) that lives in Customers. It track
 A sales pipeline moves companies from a first conversation to a demo to a customer. A hiring pipeline moves contacts through interview stages. A renewal pipeline tracks customers coming up for another term. A partnerships pipeline tracks organizations you are evaluating. The same company or contact can sit in more than one pipeline.
 
 **Pipelines** in the sidebar lists the ones you can open. **New pipeline** sets the name, whether it tracks **Companies** or **Contacts**, and **Share with my team**. **Create pipeline** adds it. **Add deal** adds a company. **Add contact** adds a person. **Table** is the other layout. Cells, columns, and views work the same way as in a database.
+
+To tell apart several deals for the same company, add a **Projects** column: **Add column**, then **Change type → Projects**. Each deal's **Project** then picks one of your task projects, and the company's **Pipelines** card shows it too. The project lists the deal under **Referenced by**. No pipeline gets the column until someone adds it.
 
 ## Team sharing
 
@@ -50,7 +58,7 @@ A pipeline starts private. Check **Share with my team** to share it when you cre
 
 ## Discussions
 
-Every company and contact has a discussion for notes that should stay on the record. @mention a teammate and they get a notification.
+Every company and contact has a discussion for notes that should stay on the record. @mention a teammate and they get a notification. Opening it takes them to your message, on any device.
 
 <Note>
   You can also work with the CRM through Macro's MCP server. Connect it in **Settings → MCP server**.

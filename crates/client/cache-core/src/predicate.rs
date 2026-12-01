@@ -244,6 +244,8 @@ pub fn compose_effective_optimistic_projection(
     let Some(owner) = owner else {
         return Ok(None);
     };
+    settle(&mut state);
+    derive_uncertainty(state.as_ref(), &mut uncertainty);
     let projection = EffectiveOptimisticProjection {
         owner,
         state: state.expect("an applied mutation always produces effective state"),
@@ -251,6 +253,64 @@ pub fn compose_effective_optimistic_projection(
     };
     projection.validate()?;
     Ok(Some(projection))
+}
+
+/// Compose one key from authority and each prefix of the active queue layers
+/// that ends with a layer touching it, in queue order, as
+/// [`compose_effective_optimistic_projection`] composes the whole queue, and
+/// pass each to `keep`. Each prefix is checked as a whole, so a layer past the
+/// attribute limit that a later layer undoes leaves only its own prefix
+/// incomplete. Returns the last prefix, the whole queue's composition, when
+/// `keep` keeps every one; `None` when no layer touches the key or at the
+/// first prefix `keep` rejects, composing no further. Layers must be supplied
+/// in ascending queue order.
+pub fn compose_effective_optimistic_prefixes(
+    record_key: &RecordKey,
+    authoritative: Option<&ProjectionState>,
+    layers: &[ProjectionMutationLayer<'_>],
+    mut keep: impl FnMut(&EffectiveOptimisticProjection) -> bool,
+) -> Result<Option<EffectiveOptimisticProjection>, ProjectionCompositionError> {
+    let (mut state, mut uncertainty) = initial_composition(record_key, authoritative, None)?;
+    let mut previous_owner = None;
+    let mut last = None;
+    for layer in layers {
+        if layer.owner == 0 || previous_owner.is_some_and(|previous| previous >= layer.owner) {
+            return Err(ProjectionCompositionError::LayerOrder);
+        }
+        previous_owner = Some(layer.owner);
+        let mut touched = false;
+        for mutation in layer
+            .mutations
+            .iter()
+            .filter(|mutation| mutation.record_key() == record_key)
+        {
+            mutation.validate()?;
+            apply_projection_mutation(&mut state, &mut uncertainty, mutation)?;
+            touched = true;
+        }
+        if !touched {
+            continue;
+        }
+        let mut settled = state.clone();
+        settle(&mut settled);
+        // An applied mutation always leaves a state.
+        let Some(settled) = settled else {
+            continue;
+        };
+        let mut derived = uncertainty.clone();
+        derive_uncertainty(Some(&settled), &mut derived);
+        let projection = EffectiveOptimisticProjection {
+            owner: layer.owner,
+            state: settled,
+            uncertainty: derived,
+        };
+        projection.validate()?;
+        if !keep(&projection) {
+            return Ok(None);
+        }
+        last = Some(projection);
+    }
+    Ok(last)
 }
 
 /// Apply one newly enqueued layer to the current effective shadow or authority.
@@ -276,12 +336,70 @@ pub fn compose_pending_optimistic_projection(
     if !touched {
         return Ok(None);
     }
+    settle(&mut state);
+    derive_uncertainty(state.as_ref(), &mut uncertainty);
     let projection = PendingOptimisticProjection {
         state: state.expect("an applied mutation always produces effective state"),
         uncertainty,
     };
     projection.validate()?;
     Ok(Some(projection))
+}
+
+/// Recompute every derived sort fact (`SORT_FACT_DERIVATIONS`) from the
+/// document's other facts. A stored mutation written by an older build, or
+/// a patch whose copy was taken before its source changed, never decides a
+/// derived value. Returns whether any derived fact changed.
+fn derive_sort_facts(document: &mut IndexDocument) -> bool {
+    let mut changed = false;
+    for derivation in item_filter_index::SORT_FACT_DERIVATIONS {
+        changed |= derivation.apply(document);
+    }
+    changed
+}
+
+/// What an authoritative document that fails validation becomes. Past the
+/// attribute limit (a derived fact can take it there) it is `Missing`, like a
+/// projection past the limit, so retained server rows stay: an authoritative
+/// `Dirty` without a shadow revokes them.
+fn invalid_kind(error: &ValidationError) -> ProjectionIncompleteKind {
+    match error {
+        ValidationError::DocumentAttributes => ProjectionIncompleteKind::Missing,
+        _ => ProjectionIncompleteKind::Dirty,
+    }
+}
+
+/// Makes a composed shadow that does not fit the predicate-index bounds
+/// incomplete (`Dirty`; reads treat every incomplete shadow alike). Only the
+/// final document is checked, so a step past the limit that a later step
+/// undoes (an unarchive, then an archive) keeps it.
+fn settle(state: &mut Option<OptimisticProjectionState>) {
+    let Some(OptimisticProjectionState::Complete(document)) = state else {
+        return;
+    };
+    if document.validate().is_ok() {
+        return;
+    }
+    let incomplete = OptimisticProjectionState::Incomplete {
+        record_key: document.record_key.clone(),
+        profile: document.profile.clone(),
+        partition: document.partition.clone(),
+        kind: ProjectionIncompleteKind::Dirty,
+    };
+    *state = Some(incomplete);
+}
+
+/// Derived facts are exactly as uncertain as the facts they come from.
+fn derive_uncertainty(
+    state: Option<&OptimisticProjectionState>,
+    uncertainty: &mut OptimisticUncertainty,
+) {
+    let Some(state) = state else {
+        return;
+    };
+    for derivation in item_filter_index::SORT_FACT_DERIVATIONS {
+        derivation.apply_uncertainty(state.profile(), uncertainty);
+    }
 }
 
 fn initial_composition(
@@ -306,8 +424,10 @@ fn initial_composition(
     let state = match authoritative {
         ProjectionState::Complete(document) => {
             let mut document = document.clone();
+            derive_sort_facts(&mut document);
             document.canonicalize();
-            document.validate()?;
+            // A derived fact can take it past the attribute limit; `settle`
+            // checks the composed document.
             OptimisticProjectionState::Complete(document)
         }
         ProjectionState::Incomplete {
@@ -333,8 +453,8 @@ fn apply_projection_mutation(
     match mutation {
         OptimisticProjectionMutation::Replace(document) => {
             let mut document = document.clone();
+            derive_sort_facts(&mut document);
             document.canonicalize();
-            document.validate()?;
             *state = Some(OptimisticProjectionState::Complete(document));
             *uncertainty = OptimisticUncertainty::default();
         }
@@ -400,14 +520,7 @@ fn apply_projection_mutation(
                 return Ok(());
             }
             // A member edit cannot establish completeness for an uncertain set.
-            if patch_exact_members(document, remove, insert).is_err() {
-                *state = Some(OptimisticProjectionState::Incomplete {
-                    record_key: record_key.clone(),
-                    profile: profile.clone(),
-                    partition: partition.clone(),
-                    kind: ProjectionIncompleteKind::Dirty,
-                });
-            }
+            patch_exact_members(document, remove, insert);
         }
         OptimisticProjectionMutation::Delete {
             record_key,
@@ -500,8 +613,9 @@ fn patch_complete_document(
             .retain(|existing| existing.attribute != fact.attribute);
         document.sort_facts.push(fact.clone());
     }
+    derive_sort_facts(document);
     document.canonicalize();
-    document.validate()
+    Ok(())
 }
 
 /// Apply a bounded direct-field patch over complete authoritative facts.
@@ -510,7 +624,7 @@ fn patch_complete_document(
 /// relation-derived posting) only when the existing record is complete in the
 /// same profile and partition. Otherwise it yields an explicit incomplete
 /// state rather than fabricating missing facts. An invalid composed document
-/// also degrades to `Dirty` instead of becoming queryable.
+/// also degrades to an incomplete state instead of becoming queryable.
 pub fn apply_authoritative_projection_patch(
     current: Option<&ProjectionState>,
     record_key: &RecordKey,
@@ -554,27 +668,25 @@ pub fn apply_authoritative_projection_patch(
         }
     };
 
-    match patch_complete_document(&mut document, exact, integers, sorts) {
+    match patch_complete_document(&mut document, exact, integers, sorts)
+        .and_then(|()| document.validate())
+    {
         Ok(()) => ProjectionState::Complete(document),
-        Err(_) => ProjectionState::Incomplete {
+        Err(error) => ProjectionState::Incomplete {
             record_key: record_key.clone(),
             profile: profile.clone(),
             partition: partition.clone(),
-            kind: ProjectionIncompleteKind::Dirty,
+            kind: invalid_kind(&error),
         },
     }
 }
 
-fn patch_exact_members(
-    document: &mut IndexDocument,
-    remove: &[ExactFact],
-    insert: &[ExactFact],
-) -> Result<(), ValidationError> {
+fn patch_exact_members(document: &mut IndexDocument, remove: &[ExactFact], insert: &[ExactFact]) {
     let remove = remove.iter().collect::<HashSet<_>>();
     document.exact_facts.retain(|fact| !remove.contains(fact));
     document.exact_facts.extend_from_slice(insert);
+    derive_sort_facts(document);
     document.canonicalize();
-    document.validate()
 }
 
 /// Apply individual set-member edits without claiming a missing base is complete.
@@ -595,15 +707,16 @@ pub fn apply_authoritative_exact_members(
         &[],
         &[],
     );
-    if let ProjectionState::Complete(document) = &mut state
-        && patch_exact_members(document, remove, insert).is_err()
-    {
-        state = ProjectionState::Incomplete {
-            record_key: record_key.clone(),
-            profile: profile.clone(),
-            partition: partition.clone(),
-            kind: ProjectionIncompleteKind::Dirty,
-        };
+    if let ProjectionState::Complete(document) = &mut state {
+        patch_exact_members(document, remove, insert);
+        if let Err(error) = document.validate() {
+            state = ProjectionState::Incomplete {
+                record_key: record_key.clone(),
+                profile: profile.clone(),
+                partition: partition.clone(),
+                kind: invalid_kind(&error),
+            };
+        }
     }
     state
 }
@@ -683,8 +796,24 @@ pub fn apply_authoritative_projection_mutations(
         let state = match mutation {
             ProjectionMutation::Replace(document) => {
                 let mut document = document.clone();
+                let derived = derive_sort_facts(&mut document);
                 document.canonicalize();
-                Some(ProjectionState::Complete(document))
+                // A derived fact can take a replacement past its attribute
+                // limit; storage would refuse to write it.
+                let error = if derived {
+                    document.validate().err()
+                } else {
+                    None
+                };
+                match error {
+                    Some(error) => Some(ProjectionState::Incomplete {
+                        record_key: document.record_key,
+                        profile: document.profile,
+                        partition: document.partition,
+                        kind: invalid_kind(&error),
+                    }),
+                    None => Some(ProjectionState::Complete(document)),
+                }
             }
             ProjectionMutation::Patch {
                 record_key,
@@ -777,4 +906,32 @@ pub trait PredicateIndexStorage: Storage {
         &self,
         query: &ValidatedIndexQuery,
     ) -> impl Future<Output = Result<PredicateQueryResult, Self::Error>> + MaybeSend;
+
+    /// Whether this storage is still writing `attribute` facts into the
+    /// documents it stored before it had them. Until it is done, a query
+    /// that reads `attribute` would leave those documents out, so hosts
+    /// answer it from the server. Storage that writes every fact with its
+    /// document never is.
+    fn backfilling(&self, _attribute: &Token) -> bool {
+        false
+    }
+
+    /// Writes every `attribute` fact [`Self::backfilling`] still reports
+    /// missing, now, so a server page read next as evidence of what the
+    /// documents hold finds each of them. Returns how many batches it wrote:
+    /// none from storage that is not backfilling `attribute`.
+    fn finish_backfill(&self, _attribute: &Token) -> Result<u64, Self::Error> {
+        Ok(0)
+    }
+
+    /// The shadows composed before the backfill of `attribute` ended that are
+    /// still uncertain of it: they may lack its facts or hold stale ones until
+    /// their next composition. A query that reads `attribute` leaves them out
+    /// as uncertain, so hosts answer it from the server while any is left, and
+    /// a first page decides their records from their stored documents. Storage
+    /// that writes every fact with its document has none; any storage has
+    /// none once it reports none.
+    fn doubted_shadows(&self, _attribute: &Token) -> Result<Vec<RecordKey>, Self::Error> {
+        Ok(Vec::new())
+    }
 }

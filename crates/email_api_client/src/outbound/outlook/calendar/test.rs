@@ -922,6 +922,54 @@ async fn retrying_an_acknowledged_creation_adopts_the_assigned_id_without_reinvi
 }
 
 #[tokio::test]
+async fn a_teams_meeting_created_without_a_description_sends_an_empty_html_body() {
+    let (server, api) = setup().await;
+    let target = target();
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/calendars/calendar"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(default_calendar("calendar")))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1.0/me/calendars/calendar/events"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(event("created")))
+        .expect(1)
+        .mount(&server)
+        .await;
+    serve_event(&server, "created").await;
+    let draft = CalendarEventDraft {
+        idempotency_key: None,
+        title: "Standup".into(),
+        description: None,
+        location: None,
+        time: normalize::event_time(&event("e")).unwrap(),
+        attendees: vec![],
+        recurrence_lines: vec![],
+        visibility: None,
+        transparency: None,
+        reminders: None,
+        conference: Some(ConferenceChange::MicrosoftTeams),
+        out_of_office: None,
+        guest_policy: None,
+    };
+
+    api.create_event("token", &target, &draft).await.unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    let post = requests
+        .iter()
+        .find(|r| r.method.as_str() == "POST")
+        .unwrap();
+    let body: Value = serde_json::from_slice(&post.body).unwrap();
+    assert_eq!(body["isOnlineMeeting"], true);
+    assert_eq!(
+        body["body"],
+        json!({"contentType":"html","content":""}),
+        "given no body, Exchange writes the Teams block as converted text without its markers"
+    );
+}
+
+#[tokio::test]
 async fn cancelling_an_unacknowledged_booking_resolves_its_provider_assigned_id() {
     let (server, api) = setup().await;
     let target = target();
@@ -1060,6 +1108,51 @@ fn description_edits_and_clear_keep_the_provider_meeting_block() {
         .unwrap();
         assert_eq!(body["body"]["content"], format!("{description}{blob}"));
     }
+}
+
+#[test]
+fn a_description_edit_in_macro_writes_outlooks_own_meeting_block_back() {
+    let join = "https://teams.example/join?a=1&b=2";
+    let blob = "<div class=\"me-email-text\"><div><span>Microsoft Teams meeting</span></div><div><a href=\"https://teams.example/join?a=1&amp;b=2\">Join the meeting now</a></div><div><span>Meeting ID: 123<br>Passcode: abc</span></div></div>";
+    let current = json!({"isOnlineMeeting":true,"onlineMeeting":{"joinUrl":join},"body":{"content":format!("<html><body><p>Old description</p>{blob}</body></html>")}});
+    // The description as Macro's editor exports it after an edit.
+    let edited = "<p>New description</p><p>Microsoft Teams meeting</p><p><a href=\"https://teams.example/join?a=1&amp;b=2\">Join the meeting now</a></p><p>Meeting ID: 123<br>Passcode: abc</p>";
+
+    let body = patch_body(
+        &CalendarEventPatch {
+            description: Some(edited.into()),
+            ..Default::default()
+        },
+        Some(&current),
+    )
+    .unwrap();
+
+    assert_eq!(
+        body["body"]["content"],
+        format!("<p>New description</p>{blob}")
+    );
+}
+
+#[test]
+fn a_description_whose_meeting_block_was_already_rewritten_is_written_as_given() {
+    let join = "https://teams.example/join";
+    let flattened = "<p>Old description</p><p><a href=\"https://teams.example/join\">Join the meeting now</a></p>";
+    let current = json!({"isOnlineMeeting":true,"onlineMeeting":{"joinUrl":join},"body":{"content":flattened}});
+    let edited = format!(
+        "<p>New description</p>{}",
+        &flattened["<p>Old description</p>".len()..]
+    );
+
+    let body = patch_body(
+        &CalendarEventPatch {
+            description: Some(edited.clone()),
+            ..Default::default()
+        },
+        Some(&current),
+    )
+    .unwrap();
+
+    assert_eq!(body["body"]["content"], edited);
 }
 
 #[tokio::test]

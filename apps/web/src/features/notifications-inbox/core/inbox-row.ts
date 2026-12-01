@@ -14,7 +14,8 @@ export type InboxRowType =
   | 'calendar_join_request'
   | 'access_requested'
   | 'access_granted'
-  | 'access_removed';
+  | 'access_removed'
+  | 'email_sharing_changed';
 
 /** Who a row is from, per its newest notification. */
 export type InboxActor =
@@ -83,6 +84,7 @@ export type InboxCardKind =
   | 'invite'
   | 'access'
   | 'agent'
+  | 'ping'
   | 'task'
   | 'pull_request'
   | 'event'

@@ -13,8 +13,15 @@ import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
 import { invalidateTeam } from '../team/teams';
 import { teamAgentKeys } from './keys';
+import { recordAgentTelemetryId } from './telemetry-id';
 
 const PROVISIONING_POLL_MS = 3_000;
+/**
+ * How often a settled agent is checked again: its computer can stop
+ * answering, or recover from a failure, with nothing on this client to cue a
+ * refetch.
+ */
+const SETTLED_POLL_MS = 30_000;
 
 type CreateTeamAgentArgs = {
   teamId: string;
@@ -24,14 +31,24 @@ type CreateTeamAgentArgs = {
 };
 type RemoveTeamAgentArgs = { teamId: string; userId: string };
 
-/** Polls only while an agent's computer is still being set up, or the agent is starting. */
+/**
+ * Polls fast while an agent's computer is being set up, the agent is
+ * starting, or its computer is unhealthy and coming back by itself; slowly
+ * while any agent could still change on its own; not at all once every agent
+ * is released.
+ */
 export function teamAgentsPollInterval(
   agents: readonly TeamAgent[] | undefined
 ): number | false {
-  const provisioning = agents?.some(
-    (agent) => agent.status === 'provisioning' || agent.status === 'starting'
+  const moving = agents?.some(
+    (agent) =>
+      agent.status === 'provisioning' ||
+      agent.status === 'starting' ||
+      agent.status === 'unhealthy'
   );
-  return provisioning ? PROVISIONING_POLL_MS : false;
+  if (moving) return PROVISIONING_POLL_MS;
+  const live = agents?.some((agent) => agent.status !== 'released');
+  return live ? SETTLED_POLL_MS : false;
 }
 
 // Cached callbacks outlive the hooks; keep hook scope out of these closures.
@@ -115,14 +132,17 @@ async function inviteTeamAgent(vars: CreateTeamAgentArgs, span: Span) {
   span.setAttr('team.id', vars.teamId);
   span.setAttr('computer.size', vars.request.size);
   if (vars.request.voice) span.setAttr('voice.model', vars.request.voice);
+  let agent: TeamAgent;
   try {
-    const agent = await throwOnErr(() => teamAgentsClient.create(vars.request));
-    span.setAttr('agent.user_id', agent.userId);
-    return agent;
+    agent = await throwOnErr(() => teamAgentsClient.create(vars.request));
   } catch (error) {
     span.error('Agent invitation failed');
     throw error;
   }
+  if (agent.computerId) span.setAttr('computer.id', agent.computerId);
+  // Never rejects, so a failed digest can't fail the invite.
+  await recordAgentTelemetryId(span, agent.userId);
+  return agent;
 }
 
 export function useCreateTeamAgentMutation() {
@@ -143,8 +163,14 @@ export function useCreateTeamAgentMutation() {
 async function removeTeamAgent(vars: RemoveTeamAgentArgs) {
   return await Telemetry.span('team-agent.remove', async (span) => {
     span.setAttr('team.id', vars.teamId);
-    span.setAttr('agent.user_id', vars.userId);
-    await throwOnErr(() => teamAgentsClient.remove(vars.userId));
+    // Hashed alongside the request, which must start before any await to
+    // carry this span's trace. Never rejects, so it can't mask the result.
+    const recorded = recordAgentTelemetryId(span, vars.userId);
+    try {
+      await throwOnErr(() => teamAgentsClient.remove(vars.userId));
+    } finally {
+      await recorded;
+    }
   });
 }
 

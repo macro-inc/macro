@@ -3,9 +3,10 @@
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use crate::domain::jobs::{DigestListing, IndexOutcome, IndexedJob};
 use crate::domain::models::{
-    AgentGitError, AgentRepo, AuthorizedRepo, CreatedRepo, GitCredential, GitRequest, GitResponse,
-    RepoToken, RepoTokenHash,
+    AgentGitError, AgentRepo, AuthorizedRepo, CreatedRepo, GitCredential, GitHold, GitRequest,
+    GitResponse, RepoToken, RepoTokenHash,
 };
 use crate::domain::template::{PersonaSeed, RenderedFile};
 use crate::domain::voice::VoiceConfig;
@@ -67,6 +68,21 @@ pub trait RepoRepository: Send + Sync + 'static {
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The repo's indexed jobs: each job id with the digest blob it was read from.
+    fn indexed_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<(String, String)>, Self::Err>> + Send;
+
+    /// Write these jobs' rows, replacing any for the same job, and delete
+    /// the rows of `removed`, in one transaction.
+    fn replace_indexed_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        jobs: &[IndexedJob],
+        removed: &[String],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// Bare repos on disk.
@@ -75,12 +91,12 @@ pub trait RepoStore: Send + Sync + 'static {
     type Err: std::error::Error + Send + Sync + 'static;
 
     /// Create the bare repo with `files` as its initial commit. A repo that
-    /// already exists is left as is.
+    /// already exists is left as is. `true` when this call created it.
     fn create_repo(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
         files: &[RenderedFile],
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Delete the bare repo; a missing repo is fine.
     fn delete_repo(
@@ -100,6 +116,20 @@ pub trait RepoStore: Send + Sync + 'static {
         agent_user_id: &MacroUserIdStr<'_>,
         path: &str,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Err>> + Send;
+
+    /// The job digests on `main` (`state/jobs/*.json`) and the commit read;
+    /// `None` when there is no `main` yet.
+    fn job_digests(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<DigestListing>, Self::Err>> + Send;
+
+    /// A blob's contents, by its id.
+    fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> impl Future<Output = Result<Vec<u8>, Self::Err>> + Send;
 
     /// Commit `contents` to `path` on `main` as Macro, keeping every other
     /// file and any concurrent push. Unchanged contents commit nothing.
@@ -142,11 +172,13 @@ pub trait GitBackend: Send + Sync + 'static {
     /// Adapter error.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Run the request against the authorized repo.
+    /// Run the request against the authorized repo, keeping `hold` until
+    /// its process ends.
     fn serve(
         &self,
         repo: &AuthorizedRepo,
         request: GitRequest,
+        hold: GitHold,
     ) -> impl Future<Output = Result<GitResponse, Self::Err>> + Send;
 }
 
@@ -195,6 +227,13 @@ pub trait AgentGitService: Send + Sync + 'static {
         team_id: Uuid,
         voice: &VoiceConfig,
     ) -> impl Future<Output = Result<(), AgentGitError>> + Send;
+
+    /// Bring the repo's job index level with the digests on its `main`.
+    /// Run after each push; any pass heals what an earlier one missed.
+    fn index_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<IndexOutcome, AgentGitError>> + Send;
 
     /// Authorize the credential for the request's endpoint, enforce the
     /// limits, and serve it.

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE granola_sync_connections SET\n                backfill_note_failures = $3\n             WHERE id = $1 AND enabled AND backfill_lease_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "87adee92100219a230a33892b02f92a0977ce8d08cc907cedb5271f0f624c2bf"
+}

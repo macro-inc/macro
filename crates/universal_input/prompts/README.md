@@ -11,6 +11,7 @@ validate the rules rather than teaching the classifier each expected answer.
 | --- | --- |
 | `classify_<intent>_prompt.txt` | Independent intent questions; opening action words strongly signal the requested destination. |
 | `extract_search_unfiltered_query_prompt.txt` | Query-only search types retain unsupported filter clauses verbatim. |
+| `extract_search_document_query_prompt.txt` | Document search keeps the topic: its author clause goes to `author`, and when documents were written or shared, which it cannot filter, is dropped. |
 | `extract_fields_prompt.txt` | Shared instructions for generative content extraction. |
 | `extract_<intent>_prompt.txt` | Intent-specific generative instructions. Search adds selected-field guidance and the applicable query prompt. |
 | `typed_<intent>_<field>_prompt.txt` | Individual Clairic field instructions. Search uses the same per-type query prompts as generative extraction. |
@@ -18,7 +19,7 @@ validate the rules rather than teaching the classifier each expected answer.
 | `search_<type>_<field>_prompt.txt` | Type-specific search filter guidance; field names and schemas derive from the selected Rust response model. |
 | `temporal_prompt.txt` | Temporal facts, source-span rules, and structured examples. |
 | `temporal_task_prompt.txt` | Task-specific deadline instructions appended to the temporal prompt. |
-| `temporal_thread_prompt.txt` | Deadline and closure facts read from an email thread for Focus; never used by Command K. |
+| `temporal_thread_prompt.txt` | Deadline, closure and event facts read from an email thread for Focus; never used by Command K. |
 | `temporal_output_prompt.txt` | Output instruction preceding the generated temporal and thread fact schemas. |
 
 Rust assembles these instructions with generated schemas and task-property data.

@@ -17,9 +17,20 @@ import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 import type { TeamWithMembers } from '@service-auth/generated/schemas/teamWithMembers';
 import type { ToggleAutoJoinDomainResponse } from '@service-auth/generated/schemas/toggleAutoJoinDomainResponse';
 import type { ToggleNonAdminInvitesResponse } from '@service-auth/generated/schemas/toggleNonAdminInvitesResponse';
-import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
-import type { Accessor } from 'solid-js';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/solid-query';
+import { type Accessor, onCleanup } from 'solid-js';
 import { authKeys } from '../auth';
+import {
+  assertQueryAccount,
+  isCurrentQueryAccount,
+  mutationQueryAccount,
+} from '../auth/account-scope';
+import { useQueryAccount } from '../auth/use-query-account';
 import { queryClient } from '../client';
 import { queryReadyGate } from '../gate';
 import { type MutationCallbacks, withCallbacks } from '../utils';
@@ -59,6 +70,37 @@ export function useCurrentTeamQuery(enabled?: Accessor<boolean>) {
     queryFn: fetchTeam,
     enabled: authenticated() === true && (enabled?.() ?? true),
   }));
+}
+
+/** One view's own read of the current user's team, under a key of its own. */
+export const ownCurrentTeamQueryOptions = (readId: string, enabled: boolean) =>
+  queryOptions({
+    queryKey: teamKeys.currentTeamRead(readId).queryKey,
+    queryFn: fetchTeam,
+    enabled,
+    gcTime: 0,
+  });
+
+/**
+ * The current user's team, read by this view alone, for a page whose answer
+ * hides an action. Nothing cached and no read another view started answers
+ * it: either can predate leaving the team. Offline the read pauses and
+ * reports nothing; closing the view drops it, so it never goes out later.
+ */
+export function useOwnCurrentTeamQuery() {
+  const authenticated = useIsAuthenticated();
+  const client = useQueryClient();
+  const readId = crypto.randomUUID();
+  // Registered before the query, so it runs after the query lets go.
+  onCleanup(() =>
+    client.removeQueries({
+      queryKey: teamKeys.currentTeamRead(readId).queryKey,
+      exact: true,
+    })
+  );
+  return useQuery(() =>
+    ownCurrentTeamQueryOptions(readId, authenticated() === true)
+  );
 }
 
 /**
@@ -142,14 +184,46 @@ type PatchTeamArgs = { teamId: string; request: PatchTeamRequest };
 type PatchTeamCallbacks = MutationCallbacks<void, Error, PatchTeamArgs>;
 
 export function usePatchTeamMutation(callbacks?: PatchTeamCallbacks) {
+  const account = useQueryAccount();
   return useMutation(() => ({
-    mutationFn: async ({ request }: PatchTeamArgs) => {
+    meta: { queryAccount: account() },
+    mutationFn: async ({ request }: PatchTeamArgs, context) => {
+      assertQueryAccount(mutationQueryAccount(context));
       await throwOnErr(() => authServiceClient.patchTeam(request));
     },
 
     ...withCallbacks<void, Error, PatchTeamArgs>(
       {
-        onSuccess: (_data, { teamId }) => {
+        onSuccess: (_data, { teamId, request }, _result, context) => {
+          if (!isCurrentQueryAccount(mutationQueryAccount(context))) return;
+          const access = request.member_crm_access;
+          if (access) {
+            // The PATCH committed even if the following GET fails. Keep the
+            // confirmed preference so the next switch action reverses it.
+            const applyAccess = (old: TeamWithMembers | null | undefined) => {
+              if (
+                old?.team.id !== teamId ||
+                old.members.find((member) => member.user_id === access.user_id)
+                  ?.role !== TeamRole.member
+              )
+                return old;
+              return {
+                ...old,
+                crm_member_access: {
+                  ...old.crm_member_access,
+                  [access.user_id]: access.enabled,
+                },
+              };
+            };
+            queryClient.setQueryData<TeamWithMembers | null>(
+              teamKeys.detail(teamId).queryKey,
+              applyAccess
+            );
+            queryClient.setQueryData<TeamWithMembers | null>(
+              teamKeys.currentTeam.queryKey,
+              applyAccess
+            );
+          }
           fireAndForget(invalidateTeam(teamId), 'team-settings');
           invalidateUserTeams();
           toast.success('Team updated');

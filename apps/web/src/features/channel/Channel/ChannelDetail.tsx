@@ -6,8 +6,12 @@ import {
   createPriorityCollapseController,
   PriorityCollapseOverflowSensor,
 } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
-import { ViewShell } from '@app/components/view-shell';
+import { useViewTabHotkeys, ViewShell } from '@app/components/view-shell';
 import { AccountManagerRequestButton } from '@app/features/account-manager/account-manager-request-button';
+import {
+  DmScreenButton,
+  useDmScreenHarnessId,
+} from '@app/features/agent-screen/dm-screen-button';
 import {
   DmWorkPanel,
   DmWorkProvider,
@@ -35,11 +39,14 @@ import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import {
+  splitRootScope,
   useSplitDisplayName,
+  useSplitPanel,
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import {
+  channelMemberIds,
   useChannel,
   useChannelCanCall,
   useChannelName,
@@ -75,9 +82,11 @@ import {
   ChannelMessages,
   ChannelSurface,
   type ChannelTargetRequest,
+  useChannelFind,
 } from './ChannelSurface';
 import { ChannelTabProvider, useChannelTab } from './ChannelTabContext';
 import { ChannelLiveIndicators } from './ChannelTopBarLiveIndicators';
+import { ChannelAskMacroButton } from './channel-ask-macro';
 import { withChannelTabIcons } from './channel-tab-icons';
 import { type ChannelTabId, DEFAULT_CHANNEL_TAB } from './channel-tabs';
 import {
@@ -169,9 +178,23 @@ export function ChannelDetailTabs(props: {
         priority: 1,
       })
     : () => false;
+  const [tabsElement, setTabsElement] = createSignal<HTMLElement>();
+  const panel = useSplitPanel();
+  if (panel) {
+    useViewTabHotkeys<ChannelTabId>({
+      scopeId: splitRootScope(panel),
+      enabled: panel.isPanelActive,
+      tabs: tabsElement,
+      ids: () => tabs().map((tab) => tab.value),
+      activeId: activeTab,
+      setActiveId: setActiveTab,
+      label: (id) => tabs().find((tab) => tab.value === id)?.label ?? id,
+    });
+  }
 
   return (
     <Tabs
+      ref={setTabsElement}
       aria-label="Channel sections"
       size="sm"
       touch="inset"
@@ -184,18 +207,38 @@ export function ChannelDetailTabs(props: {
   );
 }
 
-export function ChannelDetailActions(props: ChannelDetailHeaderProps) {
+export function ChannelDetailActions(
+  props: ChannelDetailHeaderProps & {
+    /** The top bar's: the agent's status chip yields before the title. */
+    collapser?: PriorityCollapser;
+  }
+) {
   const channel = useChannel(props.channelId);
   const channelName = useChannelName(props.channelId, props.fallbackName);
   const channelType = useChannelType(props.channelId);
+  const screenHarnessId = useDmScreenHarnessId(props.channelId);
   const call = useCall(() => props.channelId);
   const { activeTab } = useChannelTab();
+  // After the tabs and the agent's chip, the actions give up their labels,
+  // before the title (and the avatar) would be cut.
+  const labelsHidden = props.collapser
+    ? useRegisterPriorityCollapseItem(props.collapser, {
+        id: 'header-action-labels',
+        priority: 3,
+      })
+    : () => false;
 
   return (
-    <div class="header-actions ml-auto flex shrink-0 items-center gap-2 touch:gap-1">
+    <div
+      class="header-actions group/header-labels ml-auto flex shrink-0 items-center gap-2 touch:gap-1"
+      data-labels-hidden={labelsHidden() ? '' : undefined}
+    >
       <Show when={channelType() === ChannelType.direct_message}>
         <DebugSuspense name="ChannelDetail.agent-status">
-          <TeamAgentDmStatusChip channelId={props.channelId} />
+          <TeamAgentDmStatusChip
+            channelId={props.channelId}
+            collapser={props.collapser}
+          />
         </DebugSuspense>
       </Show>
       <Show when={activeTab() !== 'call'}>
@@ -213,21 +256,20 @@ export function ChannelDetailActions(props: ChannelDetailHeaderProps) {
         </DebugSuspense>
       </Show>
       <Show
-        when={!call.isInThisChannel() && ENABLE_CALLS && !channel()?.agent_dm}
+        when={!call.isInThisChannel() && ENABLE_CALLS && !channel()?.agentDm}
       >
         <DebugSuspense name="ChannelDetail.joinable-call">
           <JoinableCallStatus channelId={props.channelId} />
         </DebugSuspense>
       </Show>
-      <HeaderActionGroup label="Conversation actions">
-        <Show
-          when={ENABLE_CALLS && !channel()?.agent_dm && !call.isInThisChannel()}
-        >
-          <DebugSuspense name="ChannelDetail.call-button">
-            <ChannelCallButton grouped channelId={props.channelId} />
-          </DebugSuspense>
-        </Show>
-      </HeaderActionGroup>
+      <Show when={activeTab() !== 'call'}>
+        <DebugSuspense name="ChannelDetail.ask-macro">
+          <ChannelAskMacroButton
+            channelId={props.channelId}
+            fallbackName={props.fallbackName}
+          />
+        </DebugSuspense>
+      </Show>
       <Show when={channelType() === ChannelType.direct_message}>
         <DebugSuspense name="ChannelDetail.account-manager">
           <AccountManagerRequestButton channelId={props.channelId} />
@@ -244,6 +286,22 @@ export function ChannelDetailActions(props: ChannelDetailHeaderProps) {
           />
         </DebugSuspense>
       </Show>
+      <HeaderActionGroup label="Conversation actions">
+        <Show when={screenHarnessId()}>
+          {(harnessId) => (
+            <DebugSuspense name="ChannelDetail.screen-button">
+              <DmScreenButton grouped harnessId={harnessId()} />
+            </DebugSuspense>
+          )}
+        </Show>
+        <Show
+          when={ENABLE_CALLS && !channel()?.agentDm && !call.isInThisChannel()}
+        >
+          <DebugSuspense name="ChannelDetail.call-button">
+            <ChannelCallButton grouped channelId={props.channelId} />
+          </DebugSuspense>
+        </Show>
+      </HeaderActionGroup>
     </div>
   );
 }
@@ -258,6 +316,7 @@ function DesktopChannelDetailTopBar(
   props: ChannelDetailHeaderProps & { leading?: JSX.Element }
 ) {
   const collapse = createPriorityCollapseController();
+  const find = useChannelFind();
 
   return (
     <ViewShell.TopBar
@@ -286,7 +345,7 @@ function DesktopChannelDetailTopBar(
             </Show>
           </DebugSuspense>
           <DebugSuspense name="ChannelDetail.title-menu">
-            <ChannelTitleMenu channelId={props.channelId} />
+            <ChannelTitleMenu channelId={props.channelId} onFind={find} />
           </DebugSuspense>
         </div>
         <DebugSuspense name="ChannelDetail.tab-strip">
@@ -300,6 +359,7 @@ function DesktopChannelDetailTopBar(
         <ChannelDetailActions
           channelId={props.channelId}
           fallbackName={props.fallbackName}
+          collapser={collapse.collapser}
         />
       </DebugSuspense>
     </ViewShell.TopBar>
@@ -308,11 +368,13 @@ function DesktopChannelDetailTopBar(
 
 function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
   const channel = useChannel(props.channelId);
+  const screenHarnessId = useDmScreenHarnessId(props.channelId);
   const channelName = useChannelName(props.channelId, props.fallbackName);
   const channelType = useChannelType(props.channelId);
   const call = useCall(() => props.channelId);
   const { activeTab, setActiveTab } = useChannelTab();
   const tabs = useChannelTabItems(props.channelId);
+  const find = useChannelFind();
 
   return (
     <ViewShell.TopBar
@@ -323,6 +385,7 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
         <DebugSuspense name="ChannelDetail.touch-title-menu">
           <ChannelTitleSheet
             channelId={props.channelId}
+            onFind={find}
             triggerProps={{
               class: 'min-w-0 max-w-full gap-2',
               'aria-label': 'Channel actions',
@@ -342,8 +405,17 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
         </DebugSuspense>
       </HeaderIsland>
       <div class="ml-auto flex shrink-0 items-center gap-2">
+        <DebugSuspense name="ChannelDetail.touch-screen">
+          <Show when={screenHarnessId()}>
+            {(harnessId) => (
+              <HeaderIsland class="px-1">
+                <DmScreenButton harnessId={harnessId()} />
+              </HeaderIsland>
+            )}
+          </Show>
+        </DebugSuspense>
         <Show
-          when={ENABLE_CALLS && !channel()?.agent_dm && !call.isInThisChannel()}
+          when={ENABLE_CALLS && !channel()?.agentDm && !call.isInThisChannel()}
         >
           <HeaderIsland class="px-1">
             <DebugSuspense name="ChannelDetail.touch-call">
@@ -393,6 +465,10 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   const orchestrator = useGlobalBlockOrchestrator();
   const channelId = props.channelId;
   const conversationChannel = useChannel(channelId);
+  const memberIds = () => {
+    const channel = conversationChannel();
+    return channel ? channelMemberIds(channel) : [];
+  };
   const canCall = useChannelCanCall(channelId);
   const conversationType = useChannelType(channelId);
   const channelName = useChannelName(channelId, props.fallbackName);
@@ -445,17 +521,18 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   const [activeTab, setActiveTabInternal] = createSignal<ChannelTabId>(
     normalizeChannelTab(hasActiveCallHere ? 'call' : DEFAULT_CHANNEL_TAB)
   );
+  const [prejoinCallId, setPrejoinCallId] = createSignal<string>();
   const setActiveTab = (tab: ChannelTabId) => {
     setActiveTabInternal(
-      conversationChannel()?.agent_dm &&
+      conversationChannel()?.agentDm &&
         ['call', 'calls', 'participants'].includes(tab)
         ? DEFAULT_CHANNEL_TAB
-        : normalizeChannelTab(tab)
+        : normalizeChannelTab(tab, !!prejoinCallId())
     );
   };
   createComputed(() => {
     if (
-      conversationChannel()?.agent_dm &&
+      conversationChannel()?.agentDm &&
       ['call', 'calls', 'participants'].includes(activeTab())
     )
       setActiveTabInternal(DEFAULT_CHANNEL_TAB);
@@ -486,12 +563,15 @@ function ChannelDetailContent(props: ChannelDetailProps) {
         if (request) setTargetRequest(request);
 
         if (isOpenCallTabRequested(params[URL_PARAMS.openCallTab])) {
-          setActiveTab(getCallJoinTab());
+          const target = parseCallJoinIntent(params[URL_PARAMS.openCallTab]);
+          setPrejoinCallId(target?.kind === 'join' ? target.callId : undefined);
+          setActiveTab(prejoinCallId() ? 'call' : getCallJoinTab());
           return;
         }
 
         const intent = parseCallJoinIntent(params[URL_PARAMS.joinCall]);
         if (intent) {
+          setPrejoinCallId(undefined);
           setActiveTab(getCallJoinTab());
           setPendingJoinCall(intent);
         }
@@ -530,11 +610,7 @@ function ChannelDetailContent(props: ChannelDetailProps) {
         </DebugSuspense>
         <DmWorkProvider
           isDirectMessage={conversationType() === 'direct_message'}
-          participantIds={
-            conversationChannel()?.participants.map(
-              (participant) => participant.user_id
-            ) ?? []
-          }
+          participantIds={memberIds()}
         >
           <ChannelDetailLayout
             scrollBehindHeader={activeTab() === 'messages'}
@@ -592,11 +668,17 @@ function ChannelDetailContent(props: ChannelDetailProps) {
                   </TraceFlow>
                 </DebugSuspense>
               </Match>
-              <Match when={activeTab() === 'call' && canUseInlineCallTab()}>
+              <Match
+                when={
+                  activeTab() === 'call' &&
+                  canUseInlineCallTab(!!prejoinCallId())
+                }
+              >
                 <DebugSuspense name="ChannelDetail.call">
                   <TraceFlow name="channel.call.view">
                     <ChannelCallTab
                       channelId={channelId}
+                      callId={prejoinCallId()}
                       pendingJoin={() => !!pendingJoinCall()}
                     />
                   </TraceFlow>

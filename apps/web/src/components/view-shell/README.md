@@ -84,19 +84,25 @@ Breakpoint transitions own host changes; pin changes only animate the active
 host and do not cancel a pending narrow exit.
 Reduced-motion and browsers without WAAPI switch hosts immediately.
 
-A view whose aside is its entity list (Notifications) passes `asideList`.
+A view whose aside is its entity list (Notifications, desktop Chat) passes
+`asideList`.
 Narrow, it bypasses the overlay: the list fills the shell over an inert Main
 until `open`, then Main fills it and `ViewNavigationControls` shows Back,
 calling `onBack`, in place of Show navigation. The list stays mounted, hidden
 and inert, so it keeps its scroll, and takes focus when Back returns to it.
 Collapse controls and `Cmd+.` are off there; wide layouts are unchanged.
+`aside.fillsShell()` is true while the list fills the shell, so a list that
+follows the keyboard into a preview can wait for Enter instead.
 
 `ViewBreadcrumbs.Outlet` accepts `activeItem` to replace the current breadcrumb
 with a title control while retaining parent navigation. `EntityDetailTopBar`
 uses this slot for its title menu; appending the title as outlet children would
 render the same entity twice.
 Workspace layouts share a 720px container breakpoint. Desktop navigation docks
-above it and overlays below it. Wide touch has two compositions:
+above it and overlays below it, in every split: only that breakpoint hides it
+automatically. A split other than the first starts with navigation shown and
+keeps its own Hide/Show choice across the views it shows; only the first split
+reads and writes the saved preference. Wide touch has two compositions:
 
 - A list aside (Chat, Agents, Notifications) stays left of its detail.
 - A collection (Mail, Drive, Tasks, CRM, Calls, Reviews) passes
@@ -130,6 +136,10 @@ The sheet occupies no resize track and does not resize or remount the list or
 preview. Detail headers add no sidebar trigger; floating channel headers keep
 their measured local chrome.
 
+Use `<ViewShell.TopBar touch>` to display an explicit touch composition without
+caller-owned responsive visibility classes. It retains the same measured islands
+and default navigation behavior.
+
 On touch, `ViewShell.TopBar` inside `ViewShell.Main`, `ViewShell.Detail`, or a
 `CollectionPanes` detail floats over the pane as mobile chrome, like the split
 header of a standalone view. Wrap its title in `ViewShell.TopBarTitle`, its
@@ -152,7 +162,10 @@ legacy Block. Details not yet split contribute through `SplitHeaderLeft`,
 `SplitHeaderRight`, and the title file menu (`FileSplitHeader` for Drive files,
 `PrSplitHeader` for pull requests). `entityDetailHostsSplitHeader`
 lists the detail types that do; add a type there once its detail renders its
-standalone header without a Block. A `SplitHeaderScope.Root` that is off hides
+standalone header without a Block. It does not say which viewer a document
+opens in: `entityDetailOpensMarkdown` does (notes, tasks, snippets and skills
+in `MarkdownDetail`, files in their own detail), for `EntityDetail` and the
+hosts that wrap a detail themselves (Drive's detail stack, the CRM item view). A `SplitHeaderScope.Root` that is off hides
 any enclosing scope from its content, so `useSplitHeaderScope` answers for the
 nearest host only. Inline block previews (`PreviewFrame`) use the same scope.
 

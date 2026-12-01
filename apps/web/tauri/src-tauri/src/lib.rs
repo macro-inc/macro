@@ -34,6 +34,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 use url::Url;
 
 #[cfg(desktop)]
+mod crash_reports;
+#[cfg(desktop)]
 mod desktop;
 mod desktop_update;
 mod device;
@@ -47,6 +49,7 @@ mod macos_notification_permission;
 pub mod screen_capture;
 mod share_target;
 mod staged_upload;
+mod sync_stream;
 #[cfg(test)]
 mod test;
 mod whatsapp_passkey;
@@ -416,8 +419,14 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             whatsapp_passkey::whatsapp_passkey_authenticate,
             desktop_update::get_native_update_status,
             desktop_update::restart_native_update,
+            desktop_update::take_native_update_reports,
             diagnostics::read_desktop_diagnostics,
             diagnostics::record_frontend_diagnostic,
+            diagnostics::sample_desktop_memory,
+            #[cfg(desktop)]
+            crash_reports::take_native_crash_reports,
+            #[cfg(desktop)]
+            crash_reports::ack_native_crash_reports,
             open_external_url,
             #[cfg(target_os = "linux")]
             linux_notification::send_linux_notification,
@@ -439,6 +448,9 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_init_with_schema,
             graphql_cache_plugin::commands::graphql_cache_current_revision,
             graphql_cache_plugin::commands::graphql_cache_current_storage_generation,
+            graphql_cache_plugin::commands::graphql_cache_current_authority,
+            graphql_cache_plugin::commands::graphql_cache_transition_authority,
+            graphql_cache_plugin::commands::graphql_cache_abandon,
             graphql_cache_plugin::commands::graphql_cache_read,
             graphql_cache_plugin::commands::graphql_cache_watch,
             graphql_cache_plugin::commands::graphql_cache_read_records_by_keys,
@@ -451,6 +463,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_contact_snapshot,
             graphql_cache_plugin::commands::graphql_cache_contact_reconcile,
             graphql_cache_plugin::commands::graphql_cache_entity_filter,
+            graphql_cache_plugin::commands::graphql_cache_entity_filter_rows,
             graphql_cache_plugin::commands::graphql_cache_entity_filter_resume,
             graphql_cache_plugin::commands::graphql_cache_calendar_range,
             graphql_cache_plugin::commands::graphql_cache_calendar_commit,
@@ -469,6 +482,9 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_delete_records,
             graphql_cache_plugin::commands::graphql_cache_teardown,
             graphql_cache_plugin::commands::graphql_cache_clear,
+            graphql_cache_plugin::commands::graphql_cache_sync_start,
+            graphql_cache_plugin::commands::graphql_cache_sync_stop,
+            graphql_cache_plugin::commands::graphql_cache_sync_fence,
             macro_bundle_updater_plugin::inbound::plugin::grant_bundle_update,
             macro_bundle_updater_plugin::inbound::plugin::perform_update,
             macro_bundle_updater_plugin::inbound::plugin::ack_bundle_update_reload,
@@ -502,6 +518,8 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
         ])
         .setup(move |app| {
             #[cfg(desktop)]
+            crash_reports::setup(app);
+            #[cfg(desktop)]
             {
                 let windows = desktop::main_window::StartupWindows::new(
                     startup_windows,
@@ -524,6 +542,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             }
 
             app.chain(attach_deep_link_handler);
+            install_cache_sync_opener(app.handle());
             cleanup_stale_staged_files(&app.handle());
             #[cfg(desktop)]
             {
@@ -612,6 +631,11 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             if let Some(state) = app_handle.try_state::<diagnostics::Diagnostics>() {
                 state.record_native_event(diagnostics::events::NativeEvent::Background);
             }
+            // A suspended app stops its cache sync; the next run resumes from
+            // the last written page.
+            if let Some(state) = app_handle.try_state::<graphql_cache_plugin::CacheState>() {
+                state.stop_sync();
+            }
         }
         #[cfg(desktop)]
         RunEvent::ExitRequested { api, .. } => {
@@ -636,6 +660,21 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
         }
         _ => {}
     });
+}
+
+/// Gives the native cache its sync stream opener: clients on the HTTP
+/// plugin's cookie jar. Plugins are initialized before setup, so the jar exists.
+fn install_cache_sync_opener<R: Runtime>(handle: &AppHandle<R>) {
+    let (Some(http), Some(cache)) = (
+        handle.try_state::<tauri_plugin_http::Http>(),
+        handle.try_state::<graphql_cache_plugin::CacheState>(),
+    ) else {
+        tracing::error!("graphql cache sync opener needs the HTTP plugin and cache state");
+        return;
+    };
+    cache.install_sync_opener(std::sync::Arc::new(sync_stream::CookieSyncOpener::new(
+        http.cookies_jar.clone(),
+    )));
 }
 
 /// fn to merge the headers from the http cookie store into the initial

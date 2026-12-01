@@ -1,3 +1,4 @@
+import { committedWithMissingRows } from '@graphql-cache/exchange/effect-errors';
 import {
   executeOptimisticMutation,
   optimisticMutationDispositionOf,
@@ -269,7 +270,10 @@ export function graphqlSetFavoriteResult(
     return { kind: 'queued', transactionId: disposition.transactionId };
   }
   if (disposition?.kind === 'permanently-failed') throw disposition.error;
-  if (result.error) throw result.error;
+  // A write missing some rows committed; the lists are read again for them.
+  if (result.error && !committedWithMissingRows(result)) throw result.error;
+  if (disposition?.kind === 'committed' && !disposition.data)
+    return { kind: 'committed' };
   const payload = result.data?.setFavorite;
   if (!payload) throw new Error('setFavorite mutation returned no data');
   if (payload.result.__typename === 'GraphqlMutationError') {
@@ -358,6 +362,7 @@ export function graphqlReorderFavoritesResult(
     throw disposition.error;
   }
   if (result.error) throw result.error;
+  if (disposition?.kind === 'committed') return { kind: 'committed' };
   if (!result.data) {
     throw new Error('reorderFavorites mutation returned no data');
   }

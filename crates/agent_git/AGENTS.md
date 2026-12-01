@@ -12,8 +12,9 @@ plus the internal create/delete API and its client.
 (`packages/starter-agent/`), with one initial commit on `main`: the
 template's files, `agent.json` rendered from `agent.example.json` (owner =
 the seed's `creator_id`, `me` = the agent's user id, its name and email), and
-`state/memory/identity/identity.md` when the invite gave a job or a
-personality (none means the agent asks its owner). It upserts the
+`config/persona.json` (the invite's job and personality, as data; the
+teammate package words it) when the invite gave either (none means the agent
+asks its owner). No prompt text is rendered here. It upserts the
 `agent_repos` row with the SHA-256 of a new `mrt_` token, returned once. Git
 requests (`/{agent_user_id}.git/...`, id percent-encoded) go through
 `AgentGitService::serve_git`, which authorizes, enforces limits, and hands the
@@ -26,8 +27,9 @@ workspace `biome.jsonc`); symlinks (`CLAUDE.md`) are embedded as their
 target's contents, and executable bits are kept. The HTTP clone test verifies
 every rendered file is seeded with its contents. A seed without a
 `creator_id` is refused: an agent without an owner obeys nobody. Keep the
-template in both full and per-service filtered Nix sources, including its
-standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
+template in both full and per-service filtered Nix sources. The template is
+only the agent's own repository; its code is `packages/teammate`, which the
+image places in `node_modules`.
 
 ## Start here
 
@@ -63,11 +65,22 @@ standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
 - Credentials: HTTP Basic password = repo token (read and push, own repo
   only); otherwise a Macro user credential (cookie, bearer, or
   `x-macro-user-api-key`, e.g. via `git -c http.extraHeader=...`) of a team
-  admin or owner reads only.
+  admin or owner reads only. Missing repos, bad tokens, non-admin users and
+  the rollout off all get the same 401; the rollout is checked after the
+  credential, so an unauthenticated caller costs no flag evaluation. Only an
+  admin's push, with the rollout on, is 403.
 - Creating again for the same team keeps the repo and replaces the token
   (explicit re-key); another team is 409.
+- A create builds the repo on local scratch disk (`tempfile`, under
+  `TMPDIR`), packs it (`git repack -a -d`), and copies the ~11 files under a
+  `.staging-*` name on the volume before renaming it into place. On EFS each
+  file create, rename and unlink is a round trip; building the work tree and
+  a loose object per template file there cost ~1,500 of them (~13 s).
 - Directories are `<sha256(user id)>.git`. Delete removes the directory before
-  the row; the `"User"` cascade alone leaves the directory behind.
+  the row; the `"User"` cascade alone leaves the directory behind. A create
+  whose row write fails removes the directory it just made (not one that was
+  already there); a commit whose reply was lost leaves a row without a
+  directory, which `ensure` or the invite's undo repairs.
 - Push limits: size is measured before each push (refused at the cap, and one
   push may not carry more than the remaining room); the rate limit is a
   token bucket in the repo's `agent_repos` row (`push_tokens`), shared by
@@ -78,12 +91,21 @@ standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
   same lock. git's own lockfiles stay as the second guard.
 - Receive-pack rejects every Content-Encoding with 415; the remaining quota is
   also passed to git as `receive.maxInputSize`. Both receive/transfer object
-  fsck checks are enabled through process config. Missing repos and bad tokens
-  share the same 401 response.
+  fsck checks are enabled through process config.
+- Git process bounds (`GitProcessLimits`, per replica, in memory): 32 git
+  requests at once, 4 per repo, else 503 with `Retry-After` (git itself does
+  not retry it). The slot, and a push's repo lock, are a `GitHold` the backend
+  drops when git exits, not when the response does. Fetch (upload-pack)
+  request bodies are capped at 8 MiB as sent, so gzip counts compressed. Every
+  git process runs in its own process group, killed with it after
+  `GIT_REQUEST_DEADLINE` (10 min) or when its task is dropped at shutdown. Auto gc
+  and maintenance after a push run in the foreground (`gc.autoDetach` and
+  `maintenance.autoDetach` off), so the group kill covers them. These bound fetches instead of a per-minute fetch budget, which
+  would cost a Postgres write per clone.
 - git runs with a cleared environment so `APP_SECRETS_JSON` never reaches it.
 - `enable-agent-teammates` off for the repo agent's creator (the
   `creators` adapter, `agent_credentials::rollout`) makes the repo look absent
-  to every credential. Never evaluate it for the agent's own account: PostHog
+  (401) to every credential. Never evaluate it for the agent's own account: PostHog
   targeting never matches it.
 
 - `POST /internal/repos/ensure` is internal-only recovery: supply the original

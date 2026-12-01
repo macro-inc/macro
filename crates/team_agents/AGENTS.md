@@ -9,6 +9,9 @@ PostHog flag. Served at `/team_agents` in authentication_service.
 ## How it works
 
 `POST /team_agents` (team admin, own credential) → flag check (fails closed) →
+`validate` parses the request into a `TeamAgentInvite` (`AgentName`,
+hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
+400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
 placeholder `@agents.macro.invalid` address, no sign-in) →
 `TeamService::add_team_agent` (included seat, no Stripe change) → workspace
@@ -61,8 +64,11 @@ closed). `resolve(agent)` admits an account to its own team, for the vault's
 `AgentDirectory`, whose adapter lives in document_storage_service's outbound.
 
 An agent's status comes from its computer (`provisioning`, `paused`,
-`failed`, `released`), except that an up computer is `starting` until the
-agent first reports itself online and `running` after. The agent reports with
+`unhealthy`, `failed`, `released`), except that an up computer is `starting`
+until the agent first reports itself online and `running` after. An agent
+with no computer yet is `provisioning` for `ORPHANED_INVITE_AFTER` (10
+minutes) after its account was made, then `failed`: the invite that should
+have bought it died. The agent reports with
 its own API key: `POST /team_agents/me/online` (the starter agent calls it once
 per run when its presence socket opens) stamps `team_agents.first_online_at`
 once. Every report first tells the computer
@@ -89,7 +95,7 @@ agent runtime reports the same way.
 - Owns: agent accounts, the `team_agents` table, enrollment issuance.
 - Not here: the computer lifecycle and billing → `crates/hosted_runtimes`;
   membership and seats → `crates/teams`; the repo server → `crates/agent_git`;
-  the agent runtime → `packages/muppet` and its template `packages/starter-agent`.
+  the agent runtime → `packages/muppet`, `packages/teammate`, and the repository template `packages/starter-agent`.
 
 ## Checks
 
@@ -106,6 +112,10 @@ agent runtime reports the same way.
   `agent_credentials::telemetry_id`.
 - Each enrollment rotates the agent's API key and repo token, so a lost
   earlier guest can no longer act as the agent.
+- Removing an agent (and taking back a failed invite) deletes its email
+  mailbox and mail through the `AgentMailboxes` port, after its keys are
+  revoked, best effort: a failure is logged on `team_agents.release_mailbox`
+  and removal goes on. A re-added agent is a new account with a fresh mailbox.
 
 ## Related
 

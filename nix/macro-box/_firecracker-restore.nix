@@ -248,11 +248,11 @@ in
     # person's computer gets sudo from /run/sudoers.d and Docker from an ACL
     # on its socket; an agent's computer starts macro-agent.target.
     macro.box.agentMode = true;
+    macro.box.role = null;
     security.sudo.extraConfig = ''
       @includedir /run/sudoers.d
     '';
     systemd.targets.macro-agent = {
-      description = "This computer runs an agent teammate";
       requires = [ "macro-home.target" ];
       after = [ "macro-home.target" ];
     };
@@ -260,6 +260,10 @@ in
     # makes on the computer's volume: before it they fail to start (seen as
     # a failed macro-agent-browser, whose start job doesn't retry).
     systemd.paths.macro-agent.wantedBy = lib.mkForce [ "macro-agent.target" ];
+    systemd.services.macro-agent-runtime-boot = {
+      requires = [ "macro-home-setup.service" ];
+      after = [ "macro-home-setup.service" ];
+    };
     systemd.services.macro-agent = {
       wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
@@ -289,52 +293,6 @@ in
       wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
-    };
-
-    # The agent's environment arrives over macrod's socket (ApplyAgent): macrod,
-    # as macro, stages it in /run/macro-agent-inbox, which macro-restore makes
-    # only on an agent's computer (macrod refuses ApplyAgent without it); this
-    # root unit installs it where macro-agent reads it, checking the role
-    # again.
-    systemd.paths.macro-agent-apply = {
-      description = "Watch for an agent environment from macrod";
-      wantedBy = [ "macro-agent.target" ];
-      pathConfig.PathChanged = "/run/macro-agent-inbox/agent.env";
-    };
-    systemd.services.macro-agent-apply = {
-      description = "Install the agent environment macrod received";
-      path = [
-        pkgs.coreutils
-        pkgs.util-linux
-      ];
-      serviceConfig = {
-        Type = "oneshot";
-        UMask = "0077";
-      };
-      # The inbox is macro's, so root never opens anything in it: macro reads
-      # it (a symlink to a root-only file fails there) and empties it, and
-      # root only writes what macro handed over, capped at 64 KiB.
-      script = ''
-        inbox=/run/macro-agent-inbox/agent.env
-        as_macro() { setpriv --reuid=macro --regid=macro --clear-groups "$@"; }
-        if ! as_macro test -s "$inbox"; then
-          exit 0
-        fi
-        role=$(cat /run/macro/role 2> /dev/null || true)
-        if [ "$role" != agent ]; then
-          echo "macro-agent-apply: refusing an agent environment on a $role computer" >&2
-          as_macro truncate --size=0 "$inbox"
-          exit 1
-        fi
-        if ! as_macro head --bytes=65536 "$inbox" > /var/lib/macrod/agent.env.new; then
-          rm -f /var/lib/macrod/agent.env.new
-          echo "macro-agent-apply: macro cannot read its inbox's agent.env" >&2
-          exit 1
-        fi
-        chown macro:macro /var/lib/macrod/agent.env.new
-        mv /var/lib/macrod/agent.env.new /var/lib/macrod/agent.env
-        as_macro truncate --size=0 "$inbox"
-      '';
     };
 
     # Restored computers start what the golden boot left stopped; read their

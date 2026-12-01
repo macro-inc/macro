@@ -16,8 +16,8 @@ use models_soup::{
     call_record::{SoupCallRecord, SoupCallRecordGuest, SoupCallRecordParticipant},
     chat::SoupChat,
     comms::{
-        ChannelMessage, ChannelParticipant, ChannelType, SoupAgentDmProfile, SoupChannel,
-        SoupChannelThread,
+        ChannelBotParticipant, ChannelMessage, ChannelParticipant, ChannelType, SoupAgentDmProfile,
+        SoupChannel, SoupChannelThread,
     },
     crm_company::SoupCrmCompany,
     database_row::SoupDatabaseRow,
@@ -40,6 +40,13 @@ use soup_filter_projection::{encode_cache_projection_supplement, project_soup_ca
 use uuid::Uuid;
 
 use crate::loaders::SoupItemDataLoader;
+
+/// Request data marking that the request's loaders cache their values, so a
+/// Soup page may load its items' per-item data up front
+/// ([`SoupEntityEdges::prefetch_page`]). Inserted for streamed sync pages,
+/// which are query-only.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SoupPagePrefetch;
 
 /// Opaque, version-framed server-fact supplement selected only by cache-aware
 /// Soup operations.
@@ -104,11 +111,35 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
         email_thread_id: Uuid,
     ) -> impl Future<Output = async_graphql::Result<Option<String>>> + Send;
 
+    /// Loads what a page's items read per item, for all of them in one batch
+    /// per loader, into the request's loaders: `ctx` is the `soup` field's
+    /// context, whose `items` selection says what is read; `edges` are the
+    /// items' edges and `email_thread_ids` the page's threads. Each item's
+    /// fields then read the loaders' cache, instead of batching whatever few
+    /// keys reach a loader within its delay. Called only when the request's
+    /// loaders cache ([`SoupPagePrefetch`]); the default loads nothing.
+    fn prefetch_page(
+        ctx: &Context<'_>,
+        edges: Vec<Self>,
+        email_thread_ids: Vec<Uuid>,
+    ) -> impl Future<Output = ()> + Send {
+        let _ = (ctx, edges, email_thread_ids);
+        async {}
+    }
+
     /// Additional fields attached only to initiative entities.
     type InitiativeEdges: ObjectType + Clone + Send + Sync + 'static;
 
     /// Construct initiative-specific detail fields without loading them.
     fn initiative_edges(initiative_id: Uuid) -> Self::InitiativeEdges;
+
+    /// Additional fields attached only to document entities, tasks included.
+    type DocumentEdges: ObjectType + Clone + Send + Sync + 'static;
+
+    /// Construct document-specific fields without loading them; `is_task`
+    /// says whether the document is a task, so task-only fields of any other
+    /// document can answer without a read.
+    fn document_edges(document_id: Uuid, is_task: bool) -> Self::DocumentEdges;
 
     /// Additional fields attached only to agent-session entities.
     type AgentSessionEdges: ObjectType + Clone + Send + Sync + 'static;
@@ -161,20 +192,36 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
 pub struct SoupPage<E: SoupEntityEdges> {
     /// Items in the current page.
     items: Vec<GraphqlSoupEntity<E>>,
+    /// The page's ordering timestamps, one per stamped item: set on
+    /// `TOUCHED_BY_ME` and `NOTIFIED_AT` pages, empty on every other sort.
+    /// They belong to this page's ordering, not to the entity, so they are
+    /// kept apart from the items.
+    stamps: Vec<GraphqlSoupItemStamp>,
     /// Opaque cursor for the next page, if one exists.
     next_cursor: Option<String>,
 }
 
-impl<E: SoupEntityEdges> SoupPage<E> {
-    /// Construct a GraphQL page from plain Soup items.
-    pub fn new(page: PaginatedOpaqueCursor<SoupItem<()>>) -> Self {
-        Self {
-            items: page.items.into_iter().map(GraphqlSoupEntity::new).collect(),
-            next_cursor: page.next_cursor,
-        }
-    }
+/// The ordering timestamp of one item on a `TOUCHED_BY_ME` or `NOTIFIED_AT`
+/// page. It has no `id` field, so caches keep it inside the page.
+#[derive(SimpleObject, Debug, Clone, PartialEq, Eq)]
+#[graphql(name = "SoupItemStamp")]
+pub struct GraphqlSoupItemStamp {
+    /// The stamped item's GraphQL type name.
+    entity_typename: String,
+    /// The stamped item's `id`.
+    entity_id: ID,
+    /// The caller's latest own change to the item, in RFC 3339 form; set on
+    /// `TOUCHED_BY_ME` pages.
+    touched_at: Option<String>,
+    /// When the caller was last notified about the item, in RFC 3339 form;
+    /// set on `NOTIFIED_AT` pages.
+    notified_at: Option<String>,
+}
 
+impl<E: SoupEntityEdges> SoupPage<E> {
     /// Construct a GraphQL page from authoritative item/server-fact hydration.
+    /// Its items carry no stamps: only `TOUCHED_BY_ME` and `NOTIFIED_AT`
+    /// pages have them, and those are built from enriched items.
     pub fn new_with_projection(page: PaginatedOpaqueCursor<SoupProjectionHydration>) -> Self {
         Self {
             items: page
@@ -182,34 +229,63 @@ impl<E: SoupEntityEdges> SoupPage<E> {
                 .into_iter()
                 .map(GraphqlSoupEntity::new_with_projection)
                 .collect(),
+            stamps: Vec::new(),
             next_cursor: page.next_cursor,
         }
     }
 
-    /// Construct a GraphQL page from frecency-enriched Soup items.
-    pub fn new_from_enriched(page: PaginatedOpaqueCursor<EnrichedSoupItem>) -> Self {
-        Self {
-            items: page
-                .items
-                .into_iter()
-                .map(GraphqlSoupEntity::new_from_enriched)
-                .collect(),
-            next_cursor: page.next_cursor,
-        }
+    /// The edges of the page's items, in page order.
+    pub(crate) fn edges(&self) -> Vec<E> {
+        self.items.iter().map(|item| item.edges().clone()).collect()
     }
 
-    /// Construct a GraphQL page from server-fact hydration carrying frecency.
+    /// The page's email threads, in page order.
+    pub(crate) fn email_thread_ids(&self) -> Vec<Uuid> {
+        self.items
+            .iter()
+            .filter_map(|item| match item {
+                GraphqlSoupEntity::EmailThread(thread) => Some(thread.0.thread.id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Construct a GraphQL page from server-fact hydration carrying frecency
+    /// and the page's stamps.
     pub fn new_from_enriched_with_projection(
         page: PaginatedOpaqueCursor<SoupProjectionHydration<EnrichedSoupItem>>,
     ) -> Self {
+        let stamps = page
+            .items
+            .iter()
+            .filter_map(|hydration| GraphqlSoupItemStamp::new::<E>(&hydration.item))
+            .collect();
         Self {
             items: page
                 .items
                 .into_iter()
                 .map(GraphqlSoupEntity::new_from_enriched_with_projection)
                 .collect(),
+            stamps,
             next_cursor: page.next_cursor,
         }
+    }
+}
+
+impl GraphqlSoupItemStamp {
+    /// The item's stamp, or `None` when it has neither timestamp or no
+    /// GraphQL type.
+    fn new<E: SoupEntityEdges>(item: &EnrichedSoupItem) -> Option<Self> {
+        if item.touched_at.is_none() && item.notified_at.is_none() {
+            return None;
+        }
+        let entity = item.item.entity();
+        Some(Self {
+            entity_typename: GraphqlSoupEntity::<E>::graphql_type_name_for(entity.entity_type)?,
+            entity_id: ID(entity.entity_id.to_string()),
+            touched_at: item.touched_at.map(|at| at.to_rfc3339()),
+            notified_at: item.notified_at.map(|at| at.to_rfc3339()),
+        })
     }
 }
 
@@ -276,17 +352,6 @@ pub struct GraphqlSoupBin<E: SoupEntityEdges> {
 }
 
 impl<E: SoupEntityEdges> GraphqlSoupEntity<E> {
-    /// Construct a GraphQL entity from a frecency-enriched Soup item.
-    pub fn new_from_enriched(item: EnrichedSoupItem) -> Self {
-        let EnrichedSoupItem {
-            item,
-            frecency_score,
-            ..
-        } = item;
-        let score = frecency_score.map(|f| f.data.frecency_score);
-        Self::new(item.map_extra(|_| ())).with_frecency(score)
-    }
-
     /// Construct a GraphQL entity from authoritative server-fact hydration
     /// carrying a frecency-enriched item.
     pub fn new_from_enriched_with_projection(
@@ -448,6 +513,10 @@ pub struct GraphqlEntityMetadata {
         desc = "The newest activity on this entity, newest first."
     )
 )]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a page holds a few hundred entities, resolved and dropped per request; boxing the channel variant would save little"
+)]
 pub enum GraphqlSoupEntity<E: SoupEntityEdges> {
     /// Document entity.
     Document(GraphqlSoupDocument<E>),
@@ -489,6 +558,29 @@ impl<E> GraphqlSoupEntity<E>
 where
     E: SoupEntityEdges,
 {
+    /// The edges this entity resolves its composed fields through.
+    fn edges(&self) -> &E {
+        match self {
+            Self::Document(entity) => &entity.1,
+            Self::Chat(entity) => &entity.1,
+            Self::Project(entity) => &entity.1,
+            Self::Initiative(entity) => &entity.1,
+            Self::EmailThread(entity) => &entity.1,
+            Self::Channel(entity) => &entity.1,
+            Self::ChannelMessage(entity) => &entity.1,
+            Self::Call(entity) => &entity.1,
+            Self::CalendarEvent(entity) => &entity.1,
+            Self::CrmCompany(entity) => &entity.1,
+            Self::CrmContact(entity) => &entity.1,
+            Self::ForeignEntity(entity) => &entity.1,
+            Self::AgentSession(entity) => &entity.1,
+            Self::DatabaseRow(entity) => &entity.1,
+            Self::Harness(entity) => &entity.1,
+            Self::Team(entity) => &entity.1,
+            Self::Reminder(entity) => &entity.1,
+        }
+    }
+
     /// Return the concrete GraphQL object name associated with a Soup entity type.
     fn graphql_type_name_for(entity_type: model_entity::EntityType) -> Option<String> {
         let entity_type = GraphqlSoupEntityType::try_new(entity_type)?;
@@ -873,6 +965,15 @@ where
     /// The edges.
     async fn edges(&self) -> E {
         self.1.clone()
+    }
+
+    /// Document-specific fields supplied by the composition crate.
+    #[graphql(flatten)]
+    async fn document_edges(&self) -> E::DocumentEdges {
+        E::document_edges(
+            self.0.id,
+            matches!(self.0.sub_type, Some(SoupDocumentSubType::Task { .. })),
+        )
     }
 
     /// The viewer's frecency score for this entity, when loaded.
@@ -1686,6 +1787,28 @@ impl GraphqlSoupEmailParticipant {
     }
 }
 
+/// One page's row for an email thread, embedded in the thread per list.
+///
+/// An embedded value with no `id`: each list picks its own message, so
+/// these fields must not overwrite the thread's shared preview fields.
+#[derive(SimpleObject)]
+pub struct GraphqlSoupEmailPagePreview {
+    /// The page's sort timestamp, in RFC 3339 format.
+    sort_ts: String,
+    /// The subject of the message the page picks.
+    subject: Option<String>,
+    /// The snippet of the message the page picks, never a body.
+    snippet: Option<String>,
+    /// Whether the message the page picks is a draft.
+    is_draft: bool,
+    /// The sender email.
+    sender_email: Option<String>,
+    /// The sender name.
+    sender_name: Option<String>,
+    /// The sender photo url.
+    sender_photo_url: Option<String>,
+}
+
 /// A thread-local sender with the display name from their message.
 ///
 /// This is an embedded value: different messages from one contact can carry
@@ -1884,6 +2007,30 @@ where
         self.0.thread.sort_ts.to_rfc3339()
     }
 
+    /// The row the page that returned this thread shows: its sort timestamp
+    /// and the message its `emailView` and filters pick (for Spam and Trash,
+    /// the newest matching message in the folder). The plain `name`,
+    /// `snippet`, sender and `sortTs` fields carry the same values, but a
+    /// client cache shares those across every view and the thread itself.
+    /// Pass a key of the page's list (its view, filters and sort) as `page`
+    /// to cache this row per list: `page` only keys the cache and never
+    /// changes the value.
+    async fn page_preview(
+        &self,
+        #[graphql(name = "page")] _page: String,
+    ) -> GraphqlSoupEmailPagePreview {
+        let thread = &self.0.thread;
+        GraphqlSoupEmailPagePreview {
+            sort_ts: thread.sort_ts.to_rfc3339(),
+            subject: thread.name.clone(),
+            snippet: thread.snippet.clone(),
+            is_draft: thread.is_draft,
+            sender_email: thread.sender_email.clone(),
+            sender_name: thread.sender_name.clone(),
+            sender_photo_url: thread.sender_photo_url.clone(),
+        }
+    }
+
     /// The created timestamp in RFC 3339 format.
     async fn created_at(&self) -> String {
         self.0.thread.created_at.to_rfc3339()
@@ -2009,6 +2156,42 @@ impl GraphqlSoupChannelParticipant {
     /// The identifier of the user.
     async fn user_id(&self) -> String {
         self.0.user_id.as_ref().to_owned()
+    }
+
+    /// The role.
+    async fn role(&self) -> &'static str {
+        match self.0.role {
+            models_soup::comms::ParticipantRole::Owner => "owner",
+            models_soup::comms::ParticipantRole::Admin => "admin",
+            models_soup::comms::ParticipantRole::Member => "member",
+        }
+    }
+
+    /// The joined timestamp in RFC 3339 format.
+    async fn joined_at(&self) -> String {
+        self.0.joined_at.to_rfc3339()
+    }
+
+    /// The left timestamp in RFC 3339 format.
+    async fn left_at(&self) -> Option<String> {
+        self.0.left_at.map(|ts| ts.to_rfc3339())
+    }
+}
+
+/// GraphQL channel bot participant.
+pub struct GraphqlSoupChannelBotParticipant(ChannelBotParticipant);
+
+/// A bot that participates in a soup channel.
+#[Object]
+impl GraphqlSoupChannelBotParticipant {
+    /// The identifier of the channel.
+    async fn channel_id(&self) -> ID {
+        ID(self.0.channel_id.0.to_string())
+    }
+
+    /// The identifier of the bot.
+    async fn bot_id(&self) -> ID {
+        ID(self.0.bot_id.to_string())
     }
 
     /// The role.
@@ -2278,6 +2461,17 @@ where
             .iter()
             .cloned()
             .map(GraphqlSoupChannelParticipant)
+            .collect()
+    }
+
+    /// The bots that participate in the channel. `participants` lists users only.
+    async fn bot_participants(&self) -> Vec<GraphqlSoupChannelBotParticipant> {
+        self.0
+            .channel
+            .bot_participants
+            .iter()
+            .cloned()
+            .map(GraphqlSoupChannelBotParticipant)
             .collect()
     }
 
