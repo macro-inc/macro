@@ -317,7 +317,7 @@ async fn a_person_creates_a_team_agent() {
 }
 
 async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
-    let response = error.into_response();
+    let response = TeamAgentApiError(error).into_response();
     let status = response.status();
     let body = axum::body::to_bytes(response.into_body(), 4096)
         .await

@@ -159,3 +159,177 @@ index e5b51db94f7..558b71c8010 100644
  use feature_flags::{FlagSnapshot, FlagValue};
  use macro_user_id::cowlike::CowLike;
  use rootcause::Report;
+diff --git a/crates/agents/team_agents/inbound/src/axum_router.rs b/crates/agents/team_agents/inbound/src/axum_router.rs
+index ee1905a05a6..9142884a142 100644
+--- a/crates/agents/team_agents/inbound/src/axum_router.rs
++++ b/crates/agents/team_agents/inbound/src/axum_router.rs
+@@ -70,48 +70,61 @@ impl<S, Eas, Auth> FromRef<TeamAgentsRouterState<S, Eas, Auth>> for MacroAuthori
+     }
+ }
+ 
+-impl IntoResponse for TeamAgentError {
++/// A [`TeamAgentError`] as the HTTP response the router sends for it.
++#[derive(Debug)]
++pub struct TeamAgentApiError(pub TeamAgentError);
++
++impl From<TeamAgentError> for TeamAgentApiError {
++    fn from(error: TeamAgentError) -> Self {
++        Self(error)
++    }
++}
++
++impl IntoResponse for TeamAgentApiError {
+     fn into_response(self) -> Response {
+-        let status = match &self {
+-            Self::InvalidName
+-            | Self::InvalidProfile
+-            | Self::InvalidAvatar
+-            | Self::InvalidPurchaseKey
+-            | Self::InvalidAgentId => StatusCode::BAD_REQUEST,
+-            Self::UnknownVoice => StatusCode::BAD_REQUEST,
+-            Self::NotFound | Self::NoVoice => StatusCode::NOT_FOUND,
+-            Self::NotEnabled | Self::Forbidden(_) => StatusCode::FORBIDDEN,
+-            Self::ComputerUnavailable(_)
+-            | Self::NoRoom(_)
+-            | Self::PurchaseConfirming
+-            | Self::InviteInProgress => StatusCode::CONFLICT,
+-            Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
+-            Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) => StatusCode::BAD_GATEWAY,
+-            Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
++        let Self(team_error) = self;
++        let status = match &team_error {
++            TeamAgentError::InvalidName
++            | TeamAgentError::InvalidProfile
++            | TeamAgentError::InvalidAvatar
++            | TeamAgentError::InvalidPurchaseKey
++            | TeamAgentError::InvalidAgentId => StatusCode::BAD_REQUEST,
++            TeamAgentError::UnknownVoice => StatusCode::BAD_REQUEST,
++            TeamAgentError::NotFound | TeamAgentError::NoVoice => StatusCode::NOT_FOUND,
++            TeamAgentError::NotEnabled | TeamAgentError::Forbidden(_) => StatusCode::FORBIDDEN,
++            TeamAgentError::ComputerUnavailable(_)
++            | TeamAgentError::NoRoom(_)
++            | TeamAgentError::PurchaseConfirming
++            | TeamAgentError::InviteInProgress => StatusCode::CONFLICT,
++            TeamAgentError::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
++            TeamAgentError::RepoUnavailable(_) | TeamAgentError::VoiceUnavailable(_) => {
++                StatusCode::BAD_GATEWAY
++            }
++            TeamAgentError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+-        let message = match &self {
+-            Self::Internal(error) => {
++        let message = match &team_error {
++            TeamAgentError::Internal(error) => {
+                 tracing::error!(error = ?error, "agent teammate request failed");
+                 "internal error".to_owned()
+             }
+-            Self::RepoUnavailable(error) => {
++            TeamAgentError::RepoUnavailable(error) => {
+                 tracing::error!(error = ?error, "the workspace repository service failed");
+-                self.to_string()
++                team_error.to_string()
+             }
+-            Self::VoiceUnavailable(error) => {
++            TeamAgentError::VoiceUnavailable(error) => {
+                 tracing::error!(error = ?error, "a voice request failed");
+-                self.to_string()
++                team_error.to_string()
+             }
+             other => other.to_string(),
+         };
+-        let code = match &self {
+-            Self::NoRoom(_) => Some(PurchaseRefusalCode::NoRoom),
+-            Self::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
+-            Self::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
++        let code = match &team_error {
++            TeamAgentError::NoRoom(_) => Some(PurchaseRefusalCode::NoRoom),
++            TeamAgentError::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
++            TeamAgentError::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
+             _ => None,
+         };
+-        let size = match &self {
+-            Self::NoRoom(size) => Some(*size),
++        let size = match &team_error {
++            TeamAgentError::NoRoom(size) => Some(*size),
+             _ => None,
+         };
+         (
+@@ -200,7 +213,7 @@ pub async fn create_team_agent_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+     Json(body): Json<CreateTeamAgent>,
+-) -> Result<(StatusCode, Json<TeamAgent>), TeamAgentError>
++) -> Result<(StatusCode, Json<TeamAgent>), TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -212,9 +225,9 @@ where
+     let attribution = authorization.authorization.user.attribution();
+     if macro_authorization::is_program_run(attribution, &headers) {
+         tracing::warn!(?attribution, "refused creating a team agent to a program");
+-        return Err(TeamAgentError::Forbidden(
++        return Err(TeamAgentApiError(TeamAgentError::Forbidden(
+             "An agent's program cannot add an agent teammate: it adds a team member and buys a computer. Tell the user to add one in Macro, under Settings, Agents.",
+-        ));
++        )));
+     }
+     let agent = state
+         .service
+@@ -240,7 +253,7 @@ where
+ pub async fn list_team_agents_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+-) -> Result<Json<TeamAgents>, TeamAgentError>
++) -> Result<Json<TeamAgents>, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -272,7 +285,7 @@ where
+ pub async fn agent_online_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+-) -> Result<StatusCode, TeamAgentError>
++) -> Result<StatusCode, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -316,7 +329,7 @@ pub async fn delete_team_agent_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+     Path(path): Path<AgentPath>,
+-) -> Result<StatusCode, TeamAgentError>
++) -> Result<StatusCode, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -355,7 +368,7 @@ pub async fn get_team_agent_voice_handler<S, Eas, Auth>(
+     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+     Path(path): Path<AgentPath>,
+-) -> Result<Json<AgentVoice>, TeamAgentError>
++) -> Result<Json<AgentVoice>, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+@@ -397,7 +410,7 @@ pub async fn set_team_agent_voice_handler<S, Eas, Auth>(
+     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+     Path(path): Path<AgentPath>,
+     Json(voice): Json<AgentVoice>,
+-) -> Result<Json<AgentVoice>, TeamAgentError>
++) -> Result<Json<AgentVoice>, TeamAgentApiError>
+ where
+     S: TeamAgentService,
+     Eas: EntityAccessService,
+diff --git a/crates/agents/team_agents/inbound/src/axum_router/test.rs b/crates/agents/team_agents/inbound/src/axum_router/test.rs
+index 2f984716d16..876324e4d1b 100644
+--- a/crates/agents/team_agents/inbound/src/axum_router/test.rs
++++ b/crates/agents/team_agents/inbound/src/axum_router/test.rs
+@@ -317,7 +317,7 @@ async fn a_person_creates_a_team_agent() {
+ }
+ 
+ async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
+-    let response = error.into_response();
++    let response = TeamAgentApiError(error).into_response();
+     let status = response.status();
+     let body = axum::body::to_bytes(response.into_body(), 4096)
+         .await
