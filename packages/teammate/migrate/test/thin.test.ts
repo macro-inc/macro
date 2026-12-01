@@ -30,6 +30,9 @@ const run = async (cwd: string, ...argv: string[]): Promise<string> => {
     stderr: 'pipe',
     env: {
       ...process.env,
+      // CI's blobless checkout fetches old blobs through the system's git
+      // helpers, which the Nix shell's library path breaks.
+      LD_LIBRARY_PATH: undefined,
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
       GIT_COMMITTER_NAME: 'Test',
@@ -58,6 +61,11 @@ export const weather = async (context: Context) => context;
 `;
 
 /** What an owner asked for, with a heading of its own inside the section. */
+const portedCapability = `import { tide } from './tide.ts';
+
+export const capability = { name: 'tides', tide };
+`;
+
 const instruction =
   '- 2026-11-28: Post the launch summary every Friday.\n\n## From the owner\n\n- Never email clients.';
 
@@ -102,6 +110,15 @@ const seededAt = async (commit: string, name: string): Promise<string> => {
     await write(
       join(root, 'behavior/capabilities/weather/index.ts'),
       ownCapability
+    );
+    await write(
+      join(root, 'behavior/capabilities/tides/tide.ts'),
+      'export const tide = () => "high";\n'
+    );
+    // One already written the thin way loads as it is.
+    await write(
+      join(root, 'behavior/capabilities/tides/index.ts'),
+      portedCapability
     );
     await Bun.write(
       join(root, 'behavior/index.ts'),
@@ -156,17 +173,23 @@ for (const fixture of fixtures)
     if (fixture.fat) {
       expect(dry.plan.moved).toEqual([
         {
-          from: 'behavior/capabilities/weather/index.ts',
-          to: 'capabilities/weather/index.ts',
+          from: 'behavior/capabilities/tides/index.ts',
+          to: 'capabilities/tides/index.ts',
+        },
+        {
+          from: 'behavior/capabilities/tides/tide.ts',
+          to: 'capabilities/tides/tide.ts',
         },
       ]);
-      // Registering it edited a template file, which is named, then dropped.
-      expect(dry.plan.changed).toEqual(['behavior/index.ts']);
-      expect(dry.blockers).toEqual([
-        {
-          path: 'behavior/index.ts',
-          reason: 'changed from every template version; lost',
-        },
+      // Registering weather edited a template file, and weather itself would
+      // not load: both are named, then dropped (history keeps them).
+      expect([...dry.plan.changed].sort()).toEqual([
+        'behavior/capabilities/weather/index.ts',
+        'behavior/index.ts',
+      ]);
+      expect(dry.blockers.map((blocker) => blocker.path).sort()).toEqual([
+        'behavior/capabilities/weather/index.ts',
+        'behavior/index.ts',
       ]);
       await expect(
         migrate({ repository, template, apply: true })
@@ -204,7 +227,15 @@ for (const fixture of fixtures)
     expect(manifest.dependencies).toBeUndefined();
     expect(
       await Bun.file(join(repository, 'capabilities/weather/index.ts')).exists()
-    ).toBe(true);
+    ).toBe(!fixture.fat);
+    if (fixture.fat) {
+      expect(
+        await Bun.file(join(repository, 'capabilities/tides/tide.ts')).exists()
+      ).toBe(true);
+      expect(
+        await run(repository, 'git', 'log', '-1', '--format=%b')
+      ).toContain('- behavior/index.ts');
+    }
     expect(
       await Bun.file(join(repository, 'config/screen.json')).exists()
     ).toBe(true);

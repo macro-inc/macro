@@ -34,7 +34,7 @@ wording change is reviewed as its snapshot diff (`bun test --update-snapshots`).
 @macro-inc/teammate" commit, on a clone or the server's bare repository. It
 keeps `AGENT.md`'s standing instructions, `agent.json`, `config/`, `state/`,
 what the template never had, and own capabilities (moved to
-`capabilities/<name>`, named when they need porting); it drops what any
+`capabilities/<name>` when they would load; one that would not is dropped and named); it drops what any
 template version seeded (`migrate/starter-history.json`) and names dropped
 files someone changed, which `--apply` refuses to lose without
 `--drop-changed`. Dry run by default (nothing written, not even objects);
