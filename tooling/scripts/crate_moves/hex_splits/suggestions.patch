@@ -240,23 +240,27 @@ index fc834ca22fb..d7887a7dfa9 100644
  use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
  
  type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
-diff --git a/crates/agents/suggestions/tests/resolution.rs b/crates/agents/suggestions/tests/resolution.rs
-new file mode 100644
-index 00000000000..276c631e521
---- /dev/null
+diff --git a/crates/agents/suggestions/core/src/resolution/test.rs b/crates/agents/suggestions/tests/resolution.rs
+similarity index 95%
+rename from crates/agents/suggestions/core/src/resolution/test.rs
+rename to crates/agents/suggestions/tests/resolution.rs
+index c16994fcfb2..276c631e521 100644
+--- a/crates/agents/suggestions/core/src/resolution/test.rs
 +++ b/crates/agents/suggestions/tests/resolution.rs
-@@ -0,0 +1,561 @@
+@@ -1,3 +1,7 @@
 +//! Resolving suggestions when their items change, over Postgres.
 +
 +mod support;
 +
-+use std::collections::HashSet;
-+use std::sync::Mutex;
-+
-+use chrono::Duration;
-+use macro_db_migrator::MACRO_DB_MIGRATIONS;
-+use sqlx::PgPool;
-+
+ use std::collections::HashSet;
+ use std::sync::Mutex;
+ 
+@@ -5,12 +9,22 @@ use chrono::Duration;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ 
+-use super::*;
+-use crate::model::{
 +use std::collections::{HashMap, HashSet};
 +use std::sync::Arc;
 +
@@ -265,548 +269,28 @@ index 00000000000..276c631e521
 +use macro_user_id::user_id::MacroUserIdStr;
 +use macro_uuid::Uuid;
 +use suggestions::domain::model::{
-+    Change, ChangeAction, EntityAction, NewKind, RunMode, SuggestionContent, SuggestionState,
-+};
+     Change, ChangeAction, EntityAction, NewKind, RunMode, SuggestionContent, SuggestionState,
+ };
+-use crate::ports::{Limits, Written};
+-use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
 +use suggestions::domain::model::{OpenTarget, ResolveReason, SuggestionError, Target};
 +use suggestions::domain::ports::{Limits, Written};
 +use suggestions::domain::ports::{ResolveSuggestions, SuggestionAccess, SuggestionRepo};
 +use suggestions::domain::resolution::*;
 +use suggestions::outbound::pg_suggestion_repo::PgSuggestionRepo;
 +use support::insert_user;
-+
-+const OWNER: &str = "macro|suggestions-resolve-owner@macro.com";
-+const OTHER: &str = "macro|suggestions-resolve-other@macro.com";
-+const THREAD: &str = "01900000-0000-7000-8000-0000000000a1";
-+const CHANNEL: &str = "01900000-0000-7000-8000-0000000000c1";
-+const DOCUMENT: &str = "document-1";
-+
-+fn user(id: &'static str) -> MacroUserIdStr<'static> {
-+    MacroUserIdStr::parse_from_str(id).unwrap()
-+}
-+
-+/// People who can't open any item: those in `denied`.
-+#[derive(Default)]
-+struct FakeAccess {
-+    denied: Mutex<HashSet<String>>,
-+}
-+
-+impl SuggestionAccess for FakeAccess {
-+    type Err = std::convert::Infallible;
-+
-+    async fn can_view(&self, user: &MacroUserIdStr<'_>, _: &Target) -> Result<bool, Self::Err> {
-+        Ok(!self.denied.lock().unwrap().contains(user.as_ref()))
-+    }
-+
-+    async fn is_part_of(&self, _: &Target, _: &str) -> Result<bool, Self::Err> {
-+        Ok(true)
-+    }
-+}
-+
-+struct Harness {
-+    resolution: SuggestionResolution<PgSuggestionRepo, FakeAccess>,
-+    access: Arc<FakeAccess>,
-+    repo: Arc<PgSuggestionRepo>,
-+    pool: PgPool,
-+}
-+
-+async fn harness(pool: PgPool) -> Harness {
-+    for id in [OWNER, OTHER] {
+ 
+ const OWNER: &str = "macro|suggestions-resolve-owner@macro.com";
+ const OTHER: &str = "macro|suggestions-resolve-other@macro.com";
+@@ -49,7 +63,7 @@ struct Harness {
+ 
+ async fn harness(pool: PgPool) -> Harness {
+     for id in [OWNER, OTHER] {
+-        suggestions_outbound::pg_suggestion_repo::test::insert_user(&pool, id).await;
 +        insert_user(&pool, id).await;
-+    }
-+    let repo = Arc::new(PgSuggestionRepo::new(pool.clone()));
-+    let access = Arc::new(FakeAccess::default());
-+    Harness {
-+        resolution: SuggestionResolution::new(Arc::clone(&repo), Arc::clone(&access)),
-+        access,
-+        repo,
-+        pool,
-+    }
-+}
-+
-+impl Harness {
-+    /// A proposed suggestion of `kind` for `owner` about `about`.
-+    async fn suggestion(
-+        &self,
-+        owner: &'static str,
-+        key: &str,
-+        kind: NewKind,
-+        about: Vec<Target>,
-+    ) -> Uuid {
-+        let generation = Uuid::now_v7();
-+        sqlx::query!(
-+            r#"INSERT INTO suggestion_generation (id, user_id, trigger, status, started_at)
-+               VALUES ($1, $2, 'nightly', 'ready', now())"#,
-+            generation,
-+            owner,
-+        )
-+        .execute(&self.pool)
-+        .await
-+        .unwrap();
-+        let id = Uuid::now_v7();
-+        let content = SuggestionContent {
-+            dedup_key: key.to_owned(),
-+            title: "Reply to the venue".to_owned(),
-+            summary: "They asked for a headcount.".to_owned(),
-+            importance: 50,
-+            categories: Vec::new(),
-+            topic: None,
-+            appearance: None,
-+            about,
-+            prompt: match kind {
-+                NewKind::Prompt { .. } => Some("Draft the reply.".to_owned()),
-+                NewKind::Entity { .. } => None,
-+            },
-+            sends: None,
-+            waiting: None,
-+        };
-+        let change = Change {
-+            session: Uuid::now_v7(),
-+            generation,
-+            action: ChangeAction::Created,
-+            old: None,
-+            new: None,
-+            reason: None,
-+            at: Utc::now(),
-+        };
-+        let limits = Limits {
-+            open: 30,
-+            new_per_generation: 10,
-+        };
-+        let written = self
-+            .repo
-+            .create(&user(owner), id, &kind, &content, limits, &change)
-+            .await
-+            .unwrap();
-+        assert_eq!(written, Written::Applied);
-+        id
-+    }
-+
-+    async fn state(&self, id: Uuid) -> (String, Option<String>) {
-+        let row = sqlx::query!(
-+            "SELECT state, state_reason FROM suggestion WHERE id = $1",
-+            id
-+        )
-+        .fetch_one(&self.pool)
-+        .await
-+        .unwrap();
-+        (row.state, row.state_reason)
-+    }
-+
-+    async fn set(&self, owner: &'static str, id: Uuid, to: SuggestionState) {
-+        let moved = self
-+            .repo
-+            .set_state(
-+                &user(owner),
-+                id,
-+                &[SuggestionState::Proposed],
-+                to,
-+                None,
-+                Utc::now(),
-+            )
-+            .await
-+            .unwrap();
-+        assert!(moved);
-+    }
-+}
-+
-+fn reply() -> NewKind {
-+    NewKind::Entity {
-+        action: EntityAction::Reply,
-+    }
-+}
-+
-+fn target(entity_type: EntityType, entity_id: &str, part_id: Option<&str>) -> Target {
-+    Target {
-+        entity_type,
-+        entity_id: entity_id.to_owned(),
-+        part_id: part_id.map(str::to_owned),
-+    }
-+}
-+
-+fn thread_item() -> Item {
-+    Item {
-+        entity_type: EntityType::EmailThread,
-+        entity_id: THREAD.to_owned(),
-+    }
-+}
-+
-+fn open() -> (String, Option<String>) {
-+    ("proposed".to_owned(), None)
-+}
-+
-+fn resolved(reason: &str) -> (String, Option<String>) {
-+    ("resolved".to_owned(), Some(reason.to_owned()))
-+}
-+
-+/// Done, as the person answering a reply suggestion leaves it.
-+fn done() -> (String, Option<String>) {
-+    ("done".to_owned(), None)
-+}
-+
-+/// A reply suggestion the person opened (its thread or its draft) is still
-+/// open, taken on; their reply on the thread makes it done.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn an_opened_reply_suggestion_is_done_once_the_person_replies(pool: PgPool) {
-+    let h = harness(pool).await;
-+    let id = h
-+        .suggestion(
-+            OWNER,
-+            "reply",
-+            reply(),
-+            vec![target(EntityType::EmailThread, THREAD, None)],
-+        )
-+        .await;
-+    h.set(OWNER, id, SuggestionState::Accepted).await;
-+
-+    let outcome = h
-+        .resolution
-+        .resolve(&ResolutionEvent::Replied {
-+            user: user(OWNER),
-+            item: thread_item(),
-+            thread: None,
-+            at: Utc::now(),
-+        })
-+        .await
-+        .unwrap();
-+
-+    assert_eq!(
-+        outcome,
-+        Resolved {
-+            matched: 1,
-+            resolved: 1
-+        }
-+    );
-+    assert_eq!(h.state(id).await, done());
-+}
-+
-+/// The person's own send makes their reply suggestion about the thread done, and no
-+/// other: not another kind, not another action, not someone else's.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_reply_answers_only_the_matching_reply_suggestion_of_that_user(pool: PgPool) {
-+    let h = harness(pool).await;
-+    let about = vec![target(EntityType::EmailThread, THREAD, None)];
-+    let answer = h.suggestion(OWNER, "reply", reply(), about.clone()).await;
-+    let review = h
-+        .suggestion(
-+            OWNER,
-+            "review",
-+            NewKind::Entity {
-+                action: EntityAction::Review,
-+            },
-+            about.clone(),
-+        )
-+        .await;
-+    let prompt = h
-+        .suggestion(
-+            OWNER,
-+            "prompt",
-+            NewKind::Prompt {
-+                run_mode: RunMode::Composer,
-+            },
-+            about.clone(),
-+        )
-+        .await;
-+    let others = h.suggestion(OTHER, "reply", reply(), about).await;
-+    let elsewhere = h
-+        .suggestion(
-+            OWNER,
-+            "elsewhere",
-+            reply(),
-+            vec![target(EntityType::EmailThread, "another-thread", None)],
-+        )
-+        .await;
-+    // About one message of the thread: a sent reply names no part, and
-+    // still answers it.
-+    let one_message = h
-+        .suggestion(
-+            OWNER,
-+            "one-message",
-+            reply(),
-+            vec![target(EntityType::EmailThread, THREAD, Some("message-7"))],
-+        )
-+        .await;
-+
-+    let outcome = h
-+        .resolution
-+        .resolve(&ResolutionEvent::Replied {
-+            user: user(OWNER),
-+            item: thread_item(),
-+            thread: None,
-+            at: Utc::now(),
-+        })
-+        .await
-+        .unwrap();
-+
-+    assert_eq!(
-+        outcome,
-+        Resolved {
-+            matched: 2,
-+            resolved: 2
-+        }
-+    );
-+    assert_eq!(h.state(answer).await, done());
-+    assert_eq!(h.state(one_message).await, done());
-+    for id in [review, prompt, others, elsewhere] {
-+        assert_eq!(h.state(id).await, open());
-+    }
-+}
-+
-+/// A send from before the suggestion was proposed didn't answer it.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_reply_from_before_the_suggestion_leaves_it_open(pool: PgPool) {
-+    let h = harness(pool).await;
-+    let answer = h
-+        .suggestion(
-+            OWNER,
-+            "reply",
-+            reply(),
-+            vec![target(EntityType::EmailThread, THREAD, None)],
-+        )
-+        .await;
-+
-+    h.resolution
-+        .resolve(&ResolutionEvent::Replied {
-+            user: user(OWNER),
-+            item: thread_item(),
-+            thread: None,
-+            at: Utc::now() - Duration::hours(1),
-+        })
-+        .await
-+        .unwrap();
-+
-+    assert_eq!(h.state(answer).await, open());
-+}
-+
-+/// A reply in a channel thread answers suggestions about that thread or the whole
-+/// channel, not suggestions about another thread in it.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_channel_reply_answers_suggestions_about_its_thread(pool: PgPool) {
-+    let h = harness(pool).await;
-+    let in_thread = h
-+        .suggestion(
-+            OWNER,
-+            "thread",
-+            reply(),
-+            vec![target(EntityType::Channel, CHANNEL, Some("root-1"))],
-+        )
-+        .await;
-+    let channel = h
-+        .suggestion(
-+            OWNER,
-+            "channel",
-+            reply(),
-+            vec![target(EntityType::Channel, CHANNEL, None)],
-+        )
-+        .await;
-+    let other_thread = h
-+        .suggestion(
-+            OWNER,
-+            "other-thread",
-+            reply(),
-+            vec![target(EntityType::Channel, CHANNEL, Some("root-2"))],
-+        )
-+        .await;
-+
-+    // A new top-level post answers the channel, not a thread in it.
-+    h.resolution
-+        .resolve(&ResolutionEvent::Replied {
-+            user: user(OWNER),
-+            item: Item {
-+                entity_type: EntityType::Channel,
-+                entity_id: CHANNEL.to_owned(),
-+            },
-+            thread: None,
-+            at: Utc::now(),
-+        })
-+        .await
-+        .unwrap();
-+    assert_eq!(h.state(in_thread).await, open());
-+    assert_eq!(h.state(channel).await, done());
-+
-+    h.resolution
-+        .resolve(&ResolutionEvent::Replied {
-+            user: user(OWNER),
-+            item: Item {
-+                entity_type: EntityType::Channel,
-+                entity_id: CHANNEL.to_owned(),
-+            },
-+            thread: Some("root-1".to_owned()),
-+            at: Utc::now(),
-+        })
-+        .await
-+        .unwrap();
-+
-+    assert_eq!(h.state(in_thread).await, done());
-+    assert_eq!(h.state(channel).await, done());
-+    assert_eq!(h.state(other_thread).await, open());
-+}
-+
-+/// Deleting an item resolves the open suggestions about it, accepted ones too, and
-+/// leaves dismissed, retired and done ones as they were.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn deletion_resolves_open_suggestions_about_the_item(pool: PgPool) {
-+    let h = harness(pool).await;
-+    let about = vec![
-+        target(EntityType::EmailThread, THREAD, None),
-+        target(EntityType::Document, DOCUMENT, None),
-+    ];
-+    let proposed = h
-+        .suggestion(OWNER, "proposed", reply(), about.clone())
-+        .await;
-+    let accepted = h
-+        .suggestion(OTHER, "accepted", reply(), about.clone())
-+        .await;
-+    h.set(OTHER, accepted, SuggestionState::Accepted).await;
-+    let mut closed = Vec::new();
-+    for (key, state) in [
-+        ("dismissed", SuggestionState::Dismissed),
-+        ("retired", SuggestionState::Retired),
-+        ("done", SuggestionState::Done),
-+    ] {
-+        let id = h.suggestion(OWNER, key, reply(), about.clone()).await;
-+        h.set(OWNER, id, state).await;
-+        closed.push((id, state.as_ref().to_owned()));
-+    }
-+
-+    let outcome = h
-+        .resolution
-+        .resolve(&ResolutionEvent::Deleted {
-+            item: Item {
-+                entity_type: EntityType::Document,
-+                entity_id: DOCUMENT.to_owned(),
-+            },
-+            part: None,
-+        })
-+        .await
-+        .unwrap();
-+
-+    assert_eq!(
-+        outcome,
-+        Resolved {
-+            matched: 2,
-+            resolved: 2
-+        }
-+    );
-+    assert_eq!(h.state(proposed).await, resolved("deleted"));
-+    assert_eq!(h.state(accepted).await, resolved("deleted"));
-+    for (id, state) in closed {
-+        assert_eq!(h.state(id).await, (state, None));
-+    }
-+}
-+
-+/// Deleting one message resolves only suggestions about that message.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn deleting_a_part_resolves_only_suggestions_about_it(pool: PgPool) {
-+    let h = harness(pool).await;
-+    let message = h
-+        .suggestion(
-+            OWNER,
-+            "message",
-+            reply(),
-+            vec![target(EntityType::Channel, CHANNEL, Some("message-1"))],
-+        )
-+        .await;
-+    let channel = h
-+        .suggestion(
-+            OWNER,
-+            "channel",
-+            reply(),
-+            vec![target(EntityType::Channel, CHANNEL, None)],
-+        )
-+        .await;
-+
-+    h.resolution
-+        .resolve(&ResolutionEvent::Deleted {
-+            item: Item {
-+                entity_type: EntityType::Channel,
-+                entity_id: CHANNEL.to_owned(),
-+            },
-+            part: Some("message-1".to_owned()),
-+        })
-+        .await
-+        .unwrap();
-+
-+    assert_eq!(h.state(message).await, resolved("deleted"));
-+    assert_eq!(h.state(channel).await, open());
-+}
-+
-+/// The same event again changes nothing: the suggestion stays done as first
-+/// made done, and a later deletion leaves it so.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn redelivery_is_a_no_op(pool: PgPool) {
-+    let h = harness(pool).await;
-+    let id = h
-+        .suggestion(
-+            OWNER,
-+            "reply",
-+            reply(),
-+            vec![target(EntityType::EmailThread, THREAD, None)],
-+        )
-+        .await;
-+    let event = ResolutionEvent::Replied {
-+        user: user(OWNER),
-+        item: thread_item(),
-+        thread: None,
-+        at: Utc::now(),
-+    };
-+    h.resolution.resolve(&event).await.unwrap();
-+    let first = sqlx::query_scalar!("SELECT state_changed_at FROM suggestion WHERE id = $1", id)
-+        .fetch_one(&h.pool)
-+        .await
-+        .unwrap();
-+
-+    let again = h.resolution.resolve(&event).await.unwrap();
-+    let deleted = h
-+        .resolution
-+        .resolve(&ResolutionEvent::Deleted {
-+            item: thread_item(),
-+            part: None,
-+        })
-+        .await
-+        .unwrap();
-+
-+    assert_eq!(again, Resolved::default());
-+    assert_eq!(deleted, Resolved::default());
-+    assert_eq!(h.state(id).await, done());
-+    let after = sqlx::query_scalar!("SELECT state_changed_at FROM suggestion WHERE id = $1", id)
-+        .fetch_one(&h.pool)
-+        .await
-+        .unwrap();
-+    assert_eq!(after, first);
-+}
-+
-+/// After a change to who can open an item, only the suggestions of people who can
-+/// no longer open it are resolved.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn lost_access_resolves_only_suggestions_of_people_who_lost_it(pool: PgPool) {
-+    let h = harness(pool).await;
-+    let about = vec![target(EntityType::Document, DOCUMENT, None)];
-+    let owners = h.suggestion(OWNER, "doc", reply(), about.clone()).await;
-+    let others = h.suggestion(OTHER, "doc", reply(), about).await;
-+    h.access.denied.lock().unwrap().insert(OTHER.to_owned());
-+
-+    let outcome = h
-+        .resolution
-+        .resolve(&ResolutionEvent::AccessChanged {
-+            item: Item {
-+                entity_type: EntityType::Document,
-+                entity_id: DOCUMENT.to_owned(),
-+            },
-+            users: None,
-+        })
-+        .await
-+        .unwrap();
-+
-+    assert_eq!(
-+        outcome,
-+        Resolved {
-+            matched: 2,
-+            resolved: 1
-+        }
-+    );
-+    assert_eq!(h.state(owners).await, open());
-+    assert_eq!(h.state(others).await, resolved("access_lost"));
-+}
+     }
+     let repo = Arc::new(PgSuggestionRepo::new(pool.clone()));
+     let access = Arc::new(FakeAccess::default());
 diff --git a/crates/agents/suggestions/tests/router.rs b/crates/agents/suggestions/tests/router.rs
 new file mode 100644
 index 00000000000..efecd03f59f
@@ -919,3643 +403,797 @@ index 00000000000..efecd03f59f
 +        .unwrap();
 +    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 +}
-diff --git a/crates/agents/suggestions/tests/service.rs b/crates/agents/suggestions/tests/service.rs
-new file mode 100644
-index 00000000000..1959ff7f939
---- /dev/null
+diff --git a/crates/agents/suggestions/core/src/service/test.rs b/crates/agents/suggestions/tests/service.rs
+similarity index 80%
+rename from crates/agents/suggestions/core/src/service/test.rs
+rename to crates/agents/suggestions/tests/service.rs
+index 2e281b3fc0e..1959ff7f939 100644
+--- a/crates/agents/suggestions/core/src/service/test.rs
 +++ b/crates/agents/suggestions/tests/service.rs
-@@ -0,0 +1,1833 @@
+@@ -1,471 +1,15 @@
+-use std::collections::{HashMap, HashSet};
+-use std::sync::Mutex;
 +//! The suggestion service, through its ports, over Postgres.
-+
+ 
+-use entity_kind::EntityType;
+-use feature_flags::outbound::fake::FakeFeatureFlags;
+-use feature_flags::{FlagSnapshot, FlagValue};
+-use macro_db_migrator::MACRO_DB_MIGRATIONS;
+-use sqlx::PgPool;
+-
+-use super::*;
+-use crate::model::{
+-    Category, EntityAction, ResolveReason, RoutineSentencePart, RunMode, SuggestionDraft,
+-    SuggestionStatus, Waiting,
+-};
+-use crate::ports::{FoundDraft, ReplyWaits};
+-use crate::topic::{NameTopic, TopicChange};
+-use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
 +mod support;
-+
+ 
 +#[path = "service/appearance.rs"]
-+mod appearance;
+ mod appearance;
+-pub(crate) mod runs;
 +#[path = "service/runs.rs"]
 +mod runs;
 +#[path = "service/topics.rs"]
-+mod topics;
-+
+ mod topics;
+ 
+-pub(crate) const OWNER: &str = "macro|suggestions-owner@macro.com";
+-const OTHER: &str = "macro|suggestions-other@macro.com";
+-
+-pub(crate) fn user(id: &'static str) -> MacroUserIdStr<'static> {
+-    MacroUserIdStr::parse_from_str(id).unwrap()
+-}
+-
+-/// Items the person can open: all but those named in `denied`; those in
+-/// `failing` can't be checked. A part is its item's when its id starts with
+-/// the item's.
+-#[derive(Default)]
+-pub(crate) struct FakeAccess {
+-    denied: Mutex<HashSet<String>>,
+-    failing: Mutex<HashSet<String>>,
+-    /// Parts since deleted.
+-    deleted: Mutex<HashSet<String>>,
+-    /// Items asked about, in order, a question for each.
+-    asked: Mutex<Vec<String>>,
+-}
+-
+-/// The access check couldn't answer.
+-#[derive(Debug, thiserror::Error)]
+-#[error("the access check is down")]
+-pub(crate) struct AccessDown;
+-
+-impl SuggestionAccess for FakeAccess {
+-    type Err = AccessDown;
+-
+-    async fn can_view(&self, _: &MacroUserIdStr<'_>, target: &Target) -> Result<bool, Self::Err> {
+-        self.asked.lock().unwrap().push(target.entity_id.clone());
+-        if self.failing.lock().unwrap().contains(&target.entity_id) {
+-            return Err(AccessDown);
+-        }
+-        Ok(!self.denied.lock().unwrap().contains(&target.entity_id))
+-    }
+-
+-    async fn is_part_of(&self, target: &Target, part: &str) -> Result<bool, Self::Err> {
+-        Ok(part.starts_with(&target.entity_id) && !self.deleted.lock().unwrap().contains(part))
+-    }
+-}
+-
+-/// Unsent email drafts: draft → (whose own inbox it is in, its thread).
+-#[derive(Default)]
+-pub(crate) struct FakeDrafts(Mutex<HashMap<Uuid, (&'static str, Uuid)>>);
+-
+-impl FakeDrafts {
+-    /// A new draft of `owner`'s in `thread`.
+-    fn write(&self, owner: &'static str, thread: Uuid) -> Uuid {
+-        let draft = Uuid::now_v7();
+-        self.0.lock().unwrap().insert(draft, (owner, thread));
+-        draft
+-    }
+-}
+-
+-impl SuggestionDrafts for FakeDrafts {
+-    type Err = std::convert::Infallible;
+-
+-    async fn email_draft(
+-        &self,
+-        user: &MacroUserIdStr<'_>,
+-        draft: Uuid,
+-    ) -> Result<Option<FoundDraft>, Self::Err> {
+-        Ok(self
+-            .0
+-            .lock()
+-            .unwrap()
+-            .get(&draft)
+-            .filter(|(owner, _)| *owner == user.as_ref())
+-            .map(|(_, thread)| FoundDraft {
+-                thread: *thread,
+-                preview: Some(DRAFT_PREVIEW.to_owned()),
+-            }))
+-    }
+-}
+-
+-/// What every fake draft says.
+-pub(crate) const DRAFT_PREVIEW: &str = "Thanks, see you Monday";
+-
+-/// Who each item waits on the person for, by item id; items in `failing`
+-/// can't be read.
+-#[derive(Default)]
+-pub(crate) struct FakeWaits {
+-    waiting: Mutex<HashMap<String, Waiting>>,
+-    failing: Mutex<HashSet<String>>,
+-}
+-
+-#[async_trait::async_trait]
+-impl ReplyWaits for FakeWaits {
+-    async fn waiting(
+-        &self,
+-        _: &MacroUserIdStr<'_>,
+-        target: &Target,
+-    ) -> Result<Option<Waiting>, rootcause::Report> {
+-        if self.failing.lock().unwrap().contains(&target.entity_id) {
+-            return Err(rootcause::report!("the item is unreadable"));
+-        }
+-        Ok(self.waiting.lock().unwrap().get(&target.entity_id).cloned())
+-    }
+-}
+-
+-/// A request's code-mode invocation id is its session's id.
+-struct SameSession;
+-
+-#[async_trait::async_trait]
+-impl RequestSessions for SameSession {
+-    async fn session_of(&self, correlation: Uuid) -> Result<Option<Uuid>, rootcause::Report> {
+-        Ok(Some(correlation))
+-    }
+-}
+-
+-/// Generation sessions as their rows in the database say, as the
+-/// generation crate's adapter reads them.
+-struct RowSessions(PgPool);
+-
+-#[async_trait::async_trait]
+-impl GenerationSessions for RowSessions {
+-    async fn open_session(
+-        &self,
+-        session: Uuid,
+-    ) -> Result<Option<GenerationSession>, rootcause::Report> {
+-        let row = sqlx::query!(
+-            r#"SELECT session_id, generation_id, user_id, kind FROM suggestion_generation_session
+-               WHERE session_id = $1 AND cleanup = 'open'"#,
+-            session,
+-        )
+-        .fetch_optional(&self.0)
+-        .await
+-        .unwrap();
+-        Ok(row.map(|row| GenerationSession {
+-            session: row.session_id,
+-            generation: row.generation_id,
+-            user: MacroUserIdStr::try_from(row.user_id).unwrap(),
+-            kind: row.kind.parse().unwrap(),
+-            surfaces: Vec::new(),
+-            trace_id: None,
+-        }))
+-    }
+-
+-    async fn undeleted(&self, session: Uuid) -> Result<bool, rootcause::Report> {
+-        Ok(sqlx::query_scalar!(
+-            r#"SELECT EXISTS (
+-                   SELECT 1 FROM suggestion_generation_session
+-                   WHERE session_id = $1 AND cleanup <> 'deleted') AS "undeleted!""#,
+-            session,
+-        )
+-        .fetch_one(&self.0)
+-        .await
+-        .unwrap())
+-    }
+-}
+-
+-/// Who read their feed, in which zone.
+-#[derive(Default)]
+-struct FakeAudience(Mutex<Vec<(String, String)>>);
+-
+-#[async_trait::async_trait]
+-impl SuggestionAudience for FakeAudience {
+-    async fn seen(
+-        &self,
+-        user: &MacroUserIdStr<'_>,
+-        timezone: &str,
+-        _: chrono::DateTime<Utc>,
+-    ) -> Result<(), rootcause::Report> {
+-        self.0
+-            .lock()
+-            .unwrap()
+-            .push((user.as_ref().to_owned(), timezone.to_owned()));
+-        Ok(())
+-    }
+-}
+-
+-/// Routine suggestions: those dismissed through the port, and how the ones
+-/// the test words read, in the zones they were asked for. Reading fails
+-/// while `unreadable` is set.
+-#[derive(Default)]
+-struct FakeRoutineSuggestions {
+-    dismissed: Mutex<Vec<Uuid>>,
+-    texts: Mutex<HashMap<Uuid, RoutineText>>,
+-    zones: Mutex<Vec<chrono_tz::Tz>>,
+-    unreadable: std::sync::atomic::AtomicBool,
+-}
+-
+-#[async_trait::async_trait]
+-impl RoutineSuggestions for FakeRoutineSuggestions {
+-    async fn dismiss_suggestion(
+-        &self,
+-        _: &MacroUserIdStr<'static>,
+-        suggestion: Uuid,
+-    ) -> Result<bool, rootcause::Report> {
+-        self.dismissed.lock().unwrap().push(suggestion);
+-        Ok(true)
+-    }
+-
+-    async fn texts(
+-        &self,
+-        _: &MacroUserIdStr<'static>,
+-        suggestions: &[Uuid],
+-        timezone: chrono_tz::Tz,
+-    ) -> Result<Vec<(Uuid, RoutineText)>, rootcause::Report> {
+-        self.zones.lock().unwrap().push(timezone);
+-        if self.unreadable.load(std::sync::atomic::Ordering::SeqCst) {
+-            return Err(rootcause::report!("routine suggestions are unreadable"));
+-        }
+-        let texts = self.texts.lock().unwrap();
+-        Ok(suggestions
+-            .iter()
+-            .filter_map(|id| Some((*id, texts.get(id)?.clone())))
+-            .collect())
+-    }
+-}
+-
+-pub(crate) type Service =
+-    SuggestionService<PgSuggestionRepo, FakeAccess, FakeDrafts, FakeFeatureFlags>;
+-
+-pub(crate) struct Harness {
+-    pub(crate) service: Service,
+-    access: Arc<FakeAccess>,
+-    drafts: Arc<FakeDrafts>,
+-    waits: Arc<FakeWaits>,
+-    audience: Arc<FakeAudience>,
+-    routines: Arc<FakeRoutineSuggestions>,
+-    pool: PgPool,
+-}
+-
+-pub(crate) async fn harness(pool: PgPool, flag: bool) -> Harness {
+-    for id in [OWNER, OTHER] {
+-        suggestions_outbound::pg_suggestion_repo::test::insert_user(&pool, id).await;
+-    }
+-    let mut flags = FakeFeatureFlags::default();
+-    for id in [OWNER, OTHER] {
+-        flags.set(
+-            user(id),
+-            Ok(FlagSnapshot::new([(
+-                SUGGESTIONS_FLAG.to_owned(),
+-                FlagValue::Boolean(flag),
+-            )])),
+-        );
+-    }
+-    let access = Arc::new(FakeAccess::default());
+-    let drafts = Arc::new(FakeDrafts::default());
+-    let waits = Arc::new(FakeWaits::default());
+-    let audience = Arc::new(FakeAudience::default());
+-    let routines = Arc::new(FakeRoutineSuggestions::default());
+-    Harness {
+-        service: SuggestionService::new(
+-            Arc::new(PgSuggestionRepo::new(pool.clone())),
+-            Arc::clone(&access),
+-            Arc::clone(&drafts),
+-            Arc::new(SameSession),
+-            Arc::new(RowSessions(pool.clone())),
+-            audience.clone(),
+-            routines.clone(),
+-            Some(flags),
+-        )
+-        .with_reply_waits(waits.clone()),
+-        access,
+-        drafts,
+-        waits,
+-        audience,
+-        routines,
+-        pool,
+-    }
+-}
+-
+-fn principal(id: &'static str) -> CreationPrincipal {
+-    CreationPrincipal::User(user(id))
+-}
+-
+-fn prompt_suggestion(key: &str, title: &str) -> NewSuggestion {
+-    NewSuggestion {
+-        kind: KindName::Prompt,
+-        dedup_key: key.to_owned(),
+-        title: title.to_owned(),
+-        summary: "Three supplier quotes arrived this week.".to_owned(),
+-        importance: 70,
+-        categories: vec![Category::SaveMoney, Category::SaveMoney],
+-        topic: TopicChange::Keep,
+-        appearance: None,
+-        about: vec![Target {
+-            entity_type: EntityType::EmailThread,
+-            entity_id: "thread-1".to_owned(),
+-            part_id: None,
+-        }],
+-        prompt: Some("Compare the supplier quotes in my inbox and list the cheapest.".to_owned()),
+-        run_mode: Some(RunMode::Background),
+-        sends: None,
+-        action: None,
+-        reason: None,
+-    }
+-}
+-
+-pub(crate) fn entity_suggestion(key: &str) -> NewSuggestion {
+-    NewSuggestion {
+-        kind: KindName::Entity,
+-        dedup_key: key.to_owned(),
+-        title: "Reply to the venue".to_owned(),
+-        summary: "They asked for a headcount by Friday.".to_owned(),
+-        importance: 80,
+-        categories: vec![Category::Important],
+-        topic: TopicChange::Keep,
+-        appearance: None,
+-        about: vec![Target {
+-            entity_type: EntityType::EmailThread,
+-            entity_id: "thread-2".to_owned(),
+-            part_id: None,
+-        }],
+-        prompt: None,
+-        run_mode: None,
+-        sends: None,
+-        action: Some(EntityAction::Reply),
+-        reason: None,
+-    }
+-}
+-
+-/// An entity suggestion to look at an item: done once opened.
+-pub(crate) fn review_suggestion(key: &str) -> NewSuggestion {
+-    NewSuggestion {
+-        title: "Read the venue contract".to_owned(),
+-        summary: "The venue sent its contract.".to_owned(),
+-        action: Some(EntityAction::Review),
+-        ..entity_suggestion(key)
+-    }
+-}
+-
+-/// `suggestion` as the feed shows it to a person who hasn't opened it since
+-/// it was proposed.
+-fn as_new(suggestion: &Suggestion) -> Suggestion {
+-    Suggestion {
+-        is_new: true,
+-        ..suggestion.clone()
+-    }
+-}
+-
+-/// Accepting `suggestion` as it was read.
+-fn shown(suggestion: &Suggestion) -> Accept {
+-    Accept {
+-        shown_updated_at: suggestion.updated_at,
+-        by_person: false,
+-    }
+-}
+-
+-impl Harness {
+-    /// The person accepts suggestion `id` in the app, as it is now.
+-    pub(crate) async fn accept(
+-        &self,
+-        user: &MacroUserIdStr<'static>,
+-        id: Uuid,
+-    ) -> Result<(), SuggestionError> {
+-        let shown = PgSuggestionRepo::new(self.pool.clone())
+-            .suggestion(user, id)
+-            .await
+-            .unwrap()
+-            .map_or_else(Utc::now, |suggestion| suggestion.updated_at);
+-        self.service
+-            .accept(
+-                user,
+-                SuggestionCaller::User,
+-                id,
+-                Accept {
+-                    shown_updated_at: shown,
+-                    by_person: true,
+-                },
+-            )
+-            .await
+-    }
+-
+-    /// An open session of `kind` in `owner`'s running generation, started
+-    /// when none is running.
+-    pub(crate) async fn session(&self, owner: &str, kind: &str) -> Uuid {
+-        sqlx::query!(
+-            r#"INSERT INTO suggestion_generation (id, user_id, trigger, status, started_at)
+-               VALUES ($1, $2, 'nightly', 'generating', now())
+-               ON CONFLICT (user_id) WHERE status = 'generating' DO NOTHING"#,
+-            Uuid::now_v7(),
+-            owner,
+-        )
+-        .execute(&self.pool)
+-        .await
+-        .unwrap();
+-        let generation = sqlx::query_scalar!(
+-            "SELECT id FROM suggestion_generation WHERE user_id = $1 AND status = 'generating'",
+-            owner,
+-        )
+-        .fetch_one(&self.pool)
+-        .await
+-        .unwrap();
+-        let session = Uuid::now_v7();
+-        sqlx::query!(
+-            r#"INSERT INTO suggestion_generation_session
+-                 (session_id, generation_id, user_id, agent_id, kind, opened_at)
+-               VALUES ($1, $2, $3, 'agent', $4, now())"#,
+-            session,
+-            generation,
+-            owner,
+-            kind,
+-        )
+-        .execute(&self.pool)
+-        .await
+-        .unwrap();
+-        session
+-    }
+-
+-    async fn close(&self, session: Uuid) {
+-        sqlx::query!(
+-            r#"UPDATE suggestion_generation_session
+-               SET cleanup = 'deleted', ending = 'finished', ended_at = now(), cleanup_at = now()
+-               WHERE session_id = $1"#,
+-            session,
+-        )
+-        .execute(&self.pool)
+-        .await
+-        .unwrap();
+-        sqlx::query!(
+-            r#"UPDATE suggestion_generation SET status = 'ready'
+-               WHERE id = (SELECT generation_id FROM suggestion_generation_session WHERE session_id = $1)"#,
+-            session,
+-        )
+-        .execute(&self.pool)
+-        .await
+-        .unwrap();
+-    }
+-
+-    pub(crate) async fn suggest(
+-        &self,
+-        session: Uuid,
+-        request: NewSuggestion,
+-    ) -> SuggestionWriteOutcome {
+-        self.service
+-            .suggest(&principal(OWNER), Some(session), request)
+-            .await
+-            .unwrap()
+-    }
+-
+-    async fn changes(&self, suggestion: Uuid) -> Vec<(String, Option<String>)> {
+-        sqlx::query!(
+-            "SELECT action, reason FROM suggestion_change WHERE subject_id = $1 ORDER BY created_at, id",
+-            suggestion,
+-        )
+-        .fetch_all(&self.pool)
+-        .await
+-        .unwrap()
+-        .into_iter()
+-        .map(|row| (row.action, row.reason))
+-        .collect()
+-    }
+-}
 +use support::*;
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn an_suggestions_session_adds_an_suggestion_the_person_sees(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut request = prompt_suggestion("quotes:compare", "Compare the supplier quotes");
-+    request.reason = Some("Three quotes for the same order".to_owned());
-+    let outcome = h.suggest(session, request).await;
-+    assert!(outcome.ok, "{:?}", outcome.problems);
-+    let suggestion = outcome.suggestion.unwrap();
-+    assert_eq!(suggestion.state, SuggestionState::Proposed);
-+    assert_eq!(suggestion.categories, vec![Category::SaveMoney]);
-+    assert_eq!(
-+        suggestion.kind,
-+        SuggestionKind::Prompt {
-+            prompt: "Compare the supplier quotes in my inbox and list the cheapest.".to_owned(),
-+            run_mode: RunMode::Background,
-+            sends: None,
-+        }
-+    );
-+    assert_eq!(
-+        h.changes(suggestion.id).await,
-+        vec![(
-+            "created".to_owned(),
-+            Some("Three quotes for the same order".to_owned())
-+        )]
-+    );
-+    let feed = h
-+        .service
-+        .feed(
-+            &user(OWNER),
-+            SuggestionCaller::User,
-+            Some(chrono_tz::Europe::Paris),
-+            None,
-+        )
-+        .await
-+        .unwrap();
-+    assert_eq!(feed.suggestions, vec![as_new(&suggestion)]);
-+    assert_eq!(
-+        *h.audience.0.lock().unwrap(),
-+        vec![(OWNER.to_owned(), "Europe/Paris".to_owned())]
-+    );
-+    assert!(
-+        h.service
-+            .feed(&user(OTHER), SuggestionCaller::User, None, None)
-+            .await
-+            .unwrap()
-+            .suggestions
-+            .is_empty()
-+    );
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn only_the_persons_open_suggestions_session_may_write(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let suggestions = h.session(OWNER, "suggestions").await;
-+    let routines = h.session(OWNER, "routines").await;
-+    let others = h.session(OTHER, "suggestions").await;
-+    let refused = |result: Result<SuggestionWriteOutcome, SuggestionError>| {
-+        assert!(
-+            matches!(result, Err(SuggestionError::NotGenerating)),
-+            "{result:?}"
-+        );
-+    };
-+    let request = || prompt_suggestion("quotes:compare", "Compare the supplier quotes");
-+    refused(h.service.suggest(&principal(OWNER), None, request()).await);
-+    refused(
-+        h.service
-+            .suggest(&principal(OWNER), Some(routines), request())
-+            .await,
-+    );
-+    refused(
-+        h.service
-+            .suggest(&principal(OWNER), Some(others), request())
-+            .await,
-+    );
-+    refused(
-+        h.service
-+            .suggest(&principal(OWNER), Some(Uuid::now_v7()), request())
-+            .await,
-+    );
-+    h.close(suggestions).await;
-+    refused(
-+        h.service
-+            .suggest(&principal(OWNER), Some(suggestions), request())
-+            .await,
-+    );
-+    assert!(matches!(
-+        h.service.review(&principal(OWNER), Some(suggestions)).await,
-+        Err(SuggestionError::NotGenerating)
-+    ));
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn suggestions_are_off_without_the_flag(pool: PgPool) {
-+    let h = harness(pool, false).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    assert!(matches!(
-+        h.service
-+            .suggest(
-+                &principal(OWNER),
-+                Some(session),
-+                prompt_suggestion("a", "Compare quotes")
-+            )
-+            .await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+    assert!(matches!(
-+        h.service
-+            .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+            .await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+    assert!(matches!(
-+        h.service.viewed(&user(OWNER), SuggestionCaller::User).await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn the_same_dedup_key_updates_the_suggestion_and_its_kind_never_changes(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let first = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare the supplier quotes"),
-+        )
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let second = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Pick the cheapest supplier"),
-+        )
-+        .await;
-+    assert!(second.ok, "{:?}", second.problems);
-+    let second = second.suggestion.unwrap();
-+    assert_eq!(second.id, first.id);
-+    assert_eq!(second.title, "Pick the cheapest supplier");
-+    assert_eq!(
-+        h.service
-+            .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+            .await
-+            .unwrap()
-+            .suggestions
-+            .len(),
-+        1
-+    );
-+    let as_entity = h
-+        .suggest(session, entity_suggestion("quotes:compare"))
-+        .await;
-+    assert!(!as_entity.ok);
-+    assert!(
-+        as_entity.problems[0].contains("kind never changes"),
-+        "{:?}",
-+        as_entity.problems
-+    );
-+    let mut composer = prompt_suggestion("quotes:compare", "Compare quotes");
-+    composer.run_mode = Some(RunMode::Composer);
-+    assert!(!h.suggest(session, composer).await.ok);
-+    let actions: Vec<String> = h
-+        .changes(first.id)
-+        .await
-+        .into_iter()
-+        .map(|(a, _)| a)
-+        .collect();
-+    assert_eq!(actions, vec!["created", "rewritten"]);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_dismissed_suggestion_comes_back_only_with_a_reason(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let night = h.session(OWNER, "suggestions").await;
-+    let suggestion = h
-+        .suggest(night, entity_suggestion("venue:headcount"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert!(
-+        h.service
-+            .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+            .await
-+            .unwrap()
-+            .suggestions
-+            .is_empty()
-+    );
-+    h.close(night).await;
-+    let next = h.session(OWNER, "suggestions").await;
-+    let review = h
-+        .service
-+        .review(&principal(OWNER), Some(next))
-+        .await
-+        .unwrap();
-+    assert_eq!(review.suggestions[0].state, SuggestionState::Dismissed);
-+    let again = h.suggest(next, entity_suggestion("venue:headcount")).await;
-+    assert!(!again.ok);
-+    assert!(
-+        again.problems[0].contains("dismissed"),
-+        "{:?}",
-+        again.problems
-+    );
-+    let mut with_reason = entity_suggestion("venue:headcount");
-+    with_reason.reason = Some("The venue wrote again with a new deadline".to_owned());
-+    let back = h.suggest(next, with_reason).await;
-+    assert!(back.ok, "{:?}", back.problems);
-+    assert_eq!(back.suggestion.unwrap().state, SuggestionState::Proposed);
-+    assert_eq!(
-+        h.changes(suggestion.id).await.last().unwrap(),
-+        &(
-+            "restored".to_owned(),
-+            Some("The venue wrote again with a new deadline".to_owned())
-+        )
-+    );
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_session_rewrites_and_retires_open_suggestions_and_a_retired_one_comes_back(
-+    pool: PgPool,
-+) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let suggestion = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare the supplier quotes"),
-+        )
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let rewritten = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            suggestion.id,
-+            RewriteSuggestion {
-+                importance: Some(20),
-+                categories: Some(vec![Category::Revisit]),
-+                reason: "The order is weeks away".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(rewritten.ok, "{:?}", rewritten.problems);
-+    let rewritten = rewritten.suggestion.unwrap();
-+    assert_eq!(rewritten.importance, 20);
-+    assert_eq!(rewritten.title, suggestion.title);
-+    let retired = h
-+        .service
-+        .retire(
-+            &principal(OWNER),
-+            Some(session),
-+            suggestion.id,
-+            RetireSuggestionRequest {
-+                reason: "The order was placed".to_owned(),
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert_eq!(retired.suggestion.unwrap().state, SuggestionState::Retired);
-+    assert!(
-+        h.service
-+            .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+            .await
-+            .unwrap()
-+            .suggestions
-+            .is_empty()
-+    );
-+    let again = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            suggestion.id,
-+            RewriteSuggestion {
-+                importance: Some(90),
-+                reason: "Still matters".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(!again.ok);
-+    let back = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare the supplier quotes"),
-+        )
-+        .await;
-+    assert_eq!(back.suggestion.unwrap().state, SuggestionState::Proposed);
-+    let actions: Vec<String> = h
-+        .changes(suggestion.id)
-+        .await
-+        .into_iter()
-+        .map(|(a, _)| a)
-+        .collect();
-+    assert_eq!(actions, vec!["created", "rewritten", "retired", "restored"]);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_generation_adds_at_most_its_limit_and_a_person_has_at_most_thirty_open(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let per_night = usize::try_from(NEW_PER_GENERATION).unwrap();
-+    let open = usize::try_from(OPEN_LIMIT).unwrap();
-+    let mut kept = Vec::new();
-+    let mut expected = Vec::new();
-+    for night in 0..4 {
-+        let session = h.session(OWNER, "suggestions").await;
-+        let room = open - kept.iter().sum::<usize>();
-+        expected.push(per_night.min(room));
-+        let mut tonight = 0;
-+        for n in 0..=per_night {
-+            let outcome = h
-+                .suggest(
-+                    session,
-+                    prompt_suggestion(&format!("suggestion:{night}:{n}"), "Compare quotes"),
-+                )
-+                .await;
-+            if outcome.ok {
-+                tonight += 1;
-+            } else {
-+                let limit = if n == per_night && room > per_night {
-+                    "most for one night"
-+                } else {
-+                    "30 open suggestions"
-+                };
-+                assert!(
-+                    outcome.problems[0].contains(limit),
-+                    "{:?}",
-+                    outcome.problems
-+                );
-+            }
-+        }
-+        kept.push(tonight);
-+        h.close(session).await;
-+    }
-+    assert_eq!(kept, expected);
-+    assert_eq!(kept.iter().sum::<usize>(), open);
-+    // Rewriting an open suggestion at the limit still works.
-+    let session = h.session(OWNER, "suggestions").await;
-+    let rewrite = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("suggestion:0:0", "Compare the supplier quotes"),
-+        )
-+        .await;
-+    assert!(rewrite.ok, "{:?}", rewrite.problems);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn writes_are_checked_before_they_are_kept(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut routine = prompt_suggestion("routine", "Compare quotes");
-+    routine.kind = KindName::Routine;
-+    let mut detail = prompt_suggestion("detail", "Compare quotes");
-+    detail.summary = format!("Ask {}@{}.com for the quote", "sam", "example");
-+    let mut no_items = entity_suggestion("no-items");
-+    no_items.about.clear();
-+    let mut bad_key = prompt_suggestion("Has Spaces", "Compare quotes");
-+    bad_key.importance = 101;
-+    for request in [routine, detail, no_items, bad_key] {
-+        let outcome = h.suggest(session, request).await;
-+        assert!(!outcome.ok);
-+        assert!(!outcome.problems.is_empty());
-+    }
-+    h.access
-+        .denied
-+        .lock()
-+        .unwrap()
-+        .insert("thread-1".to_owned());
-+    let hidden = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare quotes"),
-+        )
-+        .await;
-+    assert!(
-+        hidden.problems[0].contains("can't open"),
-+        "{:?}",
-+        hidden.problems
-+    );
-+    assert!(
-+        h.service
-+            .review(&principal(OWNER), Some(session))
-+            .await
-+            .unwrap()
-+            .suggestions
-+            .is_empty()
-+    );
-+}
-+
-+/// A part is kept only with the item it belongs to.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn an_suggestion_names_a_part_only_with_its_own_item(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let with_part = |key: &str, part: &str| {
-+        let mut suggestion = prompt_suggestion(key, "Compare quotes");
-+        suggestion.about[0].part_id = Some(part.to_owned());
-+        suggestion
-+    };
-+    let foreign = h
-+        .suggest(session, with_part("quotes:foreign", "thread-2:message"))
-+        .await;
-+    assert!(!foreign.ok);
-+    assert!(
-+        foreign.problems[0].contains("isn't one of its parts"),
-+        "{:?}",
-+        foreign.problems
-+    );
-+    let own = h
-+        .suggest(session, with_part("quotes:own", "thread-1:message"))
-+        .await;
-+    assert!(own.ok, "{:?}", own.problems);
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(feed.suggestions.len(), 1);
-+    assert_eq!(
-+        feed.suggestions[0].about[0].part_id.as_deref(),
-+        Some("thread-1:message")
-+    );
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn the_feed_hides_suggestions_about_items_the_person_lost(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    h.suggest(
-+        session,
-+        prompt_suggestion("quotes:compare", "Compare quotes"),
-+    )
-+    .await;
-+    h.suggest(session, entity_suggestion("venue:headcount"))
-+        .await;
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    // Best first.
-+    assert_eq!(feed.suggestions[0].dedup_key, "venue:headcount");
-+    h.access
-+        .denied
-+        .lock()
-+        .unwrap()
-+        .insert("thread-2".to_owned());
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(feed.suggestions.len(), 1);
-+    assert_eq!(feed.suggestions[0].dedup_key, "quotes:compare");
-+}
-+
-+/// One suggestion whose items can't be checked is left out; the rest of the
-+/// feed is read.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_suggestion_whose_items_cant_be_checked_is_left_out_of_the_feed(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    h.suggest(
-+        session,
-+        prompt_suggestion("quotes:compare", "Compare quotes"),
-+    )
-+    .await;
-+    h.suggest(session, entity_suggestion("venue:headcount"))
-+        .await;
-+    h.access
-+        .failing
-+        .lock()
-+        .unwrap()
-+        .insert("thread-2".to_owned());
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(
-+        feed.suggestions
-+            .iter()
-+            .map(|suggestion| suggestion.dedup_key.as_str())
-+            .collect::<Vec<_>>(),
-+        ["quotes:compare"]
-+    );
-+}
-+
-+/// `limit` caps the open list, best first, and leaves out done; the counts
-+/// count every suggestion the person can open either way.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn the_feed_returns_at_most_limit_open_suggestions_and_counts_all(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut ids = Vec::new();
-+    for (key, importance) in [("a:low", 20), ("b:high", 90), ("c:mid", 50), ("d:top", 99)] {
-+        let mut request = entity_suggestion(key);
-+        request.importance = importance;
-+        request.about[0].entity_id = format!("thread-{key}");
-+        ids.push(h.suggest(session, request).await.suggestion.unwrap().id);
-+    }
-+    // The best can't be opened: the next ones fill its place.
-+    h.access
-+        .denied
-+        .lock()
-+        .unwrap()
-+        .insert("thread-d:top".to_owned());
-+    let repo = PgSuggestionRepo::new(h.pool.clone());
-+    let mut done = Vec::new();
-+    for key in ["e:done-first", "f:done-last"] {
-+        let mut request = entity_suggestion(key);
-+        request.about[0].entity_id = format!("thread-{key}");
-+        let id = h.suggest(session, request).await.suggestion.unwrap().id;
-+        repo.set_state(
-+            &user(OWNER),
-+            id,
-+            &[SuggestionState::Proposed],
-+            SuggestionState::Done,
-+            None,
-+            Utc::now(),
-+        )
-+        .await
-+        .unwrap();
-+        done.push(id);
-+    }
-+    let keys = |list: &[Suggestion]| {
-+        list.iter()
-+            .map(|suggestion| suggestion.dedup_key.clone())
-+            .collect::<Vec<_>>()
-+    };
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, Some(2))
-+        .await
-+        .unwrap();
-+    assert_eq!(keys(&feed.suggestions), ["b:high", "c:mid"]);
-+    assert_eq!(feed.done, None);
-+    let counts = FeedCounts {
-+        open: 3,
-+        running: 0,
-+        failed: 0,
-+        done: 2,
-+    };
-+    assert_eq!(feed.counts, counts);
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, Some(1))
-+        .await
-+        .unwrap();
-+    assert_eq!(keys(&feed.suggestions), ["b:high"]);
-+    assert_eq!(feed.done, None);
-+    assert_eq!(feed.counts, counts);
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(keys(&feed.suggestions), ["b:high", "c:mid", "a:low"]);
-+    let done = feed.done.unwrap();
-+    assert_eq!(keys(&done), ["f:done-last", "e:done-first"]);
-+    assert_eq!(feed.counts, counts);
-+    assert!(
-+        feed.suggestions
-+            .iter()
-+            .all(|suggestion| suggestion.status == SuggestionStatus::Open)
-+    );
-+    assert!(
-+        done.iter()
-+            .all(|suggestion| suggestion.status == SuggestionStatus::Done)
-+    );
-+}
-+
-+/// Reading the feed counts the person in once per timezone while it is
-+/// remembered, and again when they read it from another one.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn reading_the_feed_counts_the_person_in_once_per_timezone(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    for timezone in [
-+        chrono_tz::Europe::Paris,
-+        chrono_tz::Europe::Paris,
-+        chrono_tz::Europe::London,
-+        chrono_tz::Europe::Paris,
-+    ] {
-+        h.service
-+            .feed(&user(OWNER), SuggestionCaller::User, Some(timezone), None)
-+            .await
-+            .unwrap();
-+    }
-+    assert_eq!(
-+        h.audience
-+            .0
-+            .lock()
-+            .unwrap()
-+            .iter()
-+            .map(|(_, timezone)| timezone.as_str())
-+            .collect::<Vec<_>>(),
-+        ["Europe/Paris", "Europe/London", "Europe/Paris"]
-+    );
-+}
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn the_person_accepts_and_dismisses_only_their_open_suggestions(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let suggestion = h
-+        .suggest(session, review_suggestion("venue:contract"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    assert!(matches!(
-+        h.accept(&user(OTHER), suggestion.id).await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+    // Acting on a suggestion that isn't a background run finishes it: it shows
-+    // in the feed's done list, and accepting it again changes nothing.
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert!(feed.suggestions.is_empty());
-+    let done = feed.done.unwrap();
-+    assert_eq!(done[0].id, suggestion.id);
-+    assert_eq!(done[0].state, SuggestionState::Done);
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert!(matches!(
-+        h.service
-+            .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+            .await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+    // A background prompt is taken on and runs: see the run tests.
-+}
-+
-+/// Opening a reply suggestion (its thread or its draft) isn't answering it,
-+/// whoever opens it: it is taken on and stays in the open list, and opening
-+/// it again changes nothing. The person's reply makes it done (resolution's
-+/// tests).
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn opening_a_reply_suggestion_keeps_it_open(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let by_person = h
-+        .suggest(session, entity_suggestion("venue:headcount"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let by_agent = h
-+        .suggest(session, reply_suggestion("venue:deposit", Uuid::now_v7()))
-+        .await
-+        .suggestion
-+        .unwrap();
-+
-+    h.accept(&user(OWNER), by_person.id).await.unwrap();
-+    h.service
-+        .accept(&user(OWNER), chat_agent(), by_agent.id, shown(&by_agent))
-+        .await
-+        .unwrap();
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    let mut open: Vec<_> = feed
-+        .suggestions
-+        .iter()
-+        .map(|suggestion| (suggestion.id, suggestion.state, suggestion.status))
-+        .collect();
-+    open.sort_by_key(|(id, ..)| *id);
-+    let mut expected = vec![
-+        (
-+            by_person.id,
-+            SuggestionState::Accepted,
-+            SuggestionStatus::Open,
-+        ),
-+        (
-+            by_agent.id,
-+            SuggestionState::Accepted,
-+            SuggestionStatus::Open,
-+        ),
-+    ];
-+    expected.sort_by_key(|(id, ..)| *id);
-+    assert_eq!(open, expected);
-+    assert_eq!(feed.done.unwrap(), vec![]);
-+    assert!(feed.suggestions.iter().all(|suggestion| !suggestion.is_new));
-+
-+    // Opened again, even from a card read before it was taken on.
-+    h.service
-+        .accept(
-+            &user(OWNER),
-+            SuggestionCaller::User,
-+            by_person.id,
-+            Accept {
-+                shown_updated_at: by_person.updated_at,
-+                by_person: true,
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    let stored = PgSuggestionRepo::new(h.pool.clone())
-+        .suggestion(&user(OWNER), by_person.id)
-+        .await
-+        .unwrap()
-+        .unwrap();
-+    assert_eq!(stored.state, SuggestionState::Accepted);
-+    // Still the person's to dismiss.
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, by_person.id)
-+        .await
-+        .unwrap();
-+}
-+
-+/// The person's own agent, in a chat session of theirs.
-+fn chat_agent() -> SuggestionCaller {
-+    SuggestionCaller::Agent {
-+        correlation: Some(Uuid::now_v7()),
-+    }
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn the_persons_own_agent_reads_accepts_and_dismisses_their_suggestions(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut request = prompt_suggestion("quotes:compare", "Compare the supplier quotes");
-+    request.run_mode = Some(RunMode::Composer);
-+    let prompt = h.suggest(session, request).await.suggestion.unwrap();
-+    let entity = h
-+        .suggest(session, entity_suggestion("venue:headcount"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), chat_agent(), None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(feed.suggestions, vec![as_new(&entity), as_new(&prompt)]);
-+    // A composer prompt suggestion becomes done; the agent acts on the prompt
-+    // itself.
-+    h.service
-+        .accept(&user(OWNER), chat_agent(), prompt.id, shown(&prompt))
-+        .await
-+        .unwrap();
-+    // An agent with no code-mode invocation is the person's too.
-+    h.service
-+        .dismiss(
-+            &user(OWNER),
-+            SuggestionCaller::Agent { correlation: None },
-+            entity.id,
-+        )
-+        .await
-+        .unwrap();
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), chat_agent(), None, None)
-+        .await
-+        .unwrap();
-+    assert!(feed.suggestions.is_empty());
-+    let done = feed.done.unwrap();
-+    assert_eq!(done[0].id, prompt.id);
-+    assert_eq!(done[0].state, SuggestionState::Done);
-+    assert_eq!(done[0].kind, prompt.kind);
-+    assert_eq!(
-+        h.changes(prompt.id).await.len(),
-+        1,
-+        "accepting logs no change"
-+    );
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn another_persons_agent_never_reaches_the_persons_suggestions(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let suggestion = h
-+        .suggest(session, entity_suggestion("venue:headcount"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    assert!(
-+        h.service
-+            .feed(&user(OTHER), chat_agent(), None, None)
-+            .await
-+            .unwrap()
-+            .suggestions
-+            .is_empty()
-+    );
-+    assert!(matches!(
-+        h.service
-+            .accept(
-+                &user(OTHER),
-+                chat_agent(),
-+                suggestion.id,
-+                shown(&suggestion)
-+            )
-+            .await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+    assert!(matches!(
-+        h.service
-+            .dismiss(&user(OTHER), chat_agent(), suggestion.id)
-+            .await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(feed.suggestions[0].state, SuggestionState::Proposed);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn generation_sessions_never_read_accept_or_dismiss_for_the_person(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let suggestions = h.session(OWNER, "suggestions").await;
-+    let routines = h.session(OWNER, "routines").await;
-+    let others = h.session(OTHER, "suggestions").await;
-+    let suggestion = h
-+        .suggest(suggestions, entity_suggestion("venue:headcount"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    for session in [suggestions, routines, others] {
-+        let caller = SuggestionCaller::Agent {
-+            correlation: Some(session),
-+        };
-+        let feed = h
-+            .service
-+            .feed(&user(OWNER), caller, Some(chrono_tz::Europe::Paris), None)
-+            .await;
-+        assert!(matches!(feed, Err(SuggestionError::Generating)), "{feed:?}");
-+        let accept = h
-+            .service
-+            .accept(&user(OWNER), caller, suggestion.id, shown(&suggestion))
-+            .await;
-+        assert!(
-+            matches!(accept, Err(SuggestionError::Generating)),
-+            "{accept:?}"
-+        );
-+        let dismiss = h.service.dismiss(&user(OWNER), caller, suggestion.id).await;
-+        assert!(
-+            matches!(dismiss, Err(SuggestionError::Generating)),
-+            "{dismiss:?}"
-+        );
-+        let viewed = h.service.viewed(&user(OWNER), caller).await;
-+        assert!(
-+            matches!(viewed, Err(SuggestionError::Generating)),
-+            "{viewed:?}"
-+        );
-+    }
-+    // Its read counted no one in, it recorded no visit, and the suggestion
-+    // is untouched.
-+    assert!(h.audience.0.lock().unwrap().is_empty());
-+    assert_eq!(
-+        PgSuggestionRepo::new(h.pool.clone())
-+            .feed_viewed_at(&user(OWNER))
-+            .await
-+            .unwrap(),
-+        None
-+    );
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(feed.suggestions[0].state, SuggestionState::Proposed);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_routine_card_follows_its_suggestion(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let generation = sqlx::query_scalar!(
-+        "SELECT generation_id FROM suggestion_generation_session WHERE session_id = $1",
-+        session,
-+    )
-+    .fetch_one(&h.pool)
-+    .await
-+    .unwrap();
-+    let suggestion = Uuid::now_v7();
-+    sqlx::query!(
-+        r#"INSERT INTO routine_suggestion
-+             (id, user_id, session_id, surfaces, routine, reason, keep_probability, created_at)
-+           VALUES ($1, $2, $3, '{tasks}', '{}'::jsonb, 'You plan on Mondays', 0.4, now())"#,
-+        suggestion,
-+        OWNER,
-+        session,
-+    )
-+    .execute(&h.pool)
-+    .await
-+    .unwrap();
-+    let mut tx = h.pool.begin().await.unwrap();
-+    suggestions_db_utils::add_routine_card(
-+        &mut tx,
-+        &suggestions_db_utils::NewRoutineSuggestionCard {
-+            user: OWNER,
-+            suggestion,
-+            title: "Plan the week",
-+            summary: "You plan on Mondays",
-+            importance: 40,
-+            categories: &[],
-+            session,
-+            generation,
-+            at: Utc::now(),
-+        },
-+        OPEN_LIMIT,
-+        NEW_PER_GENERATION,
-+    )
-+    .await
-+    .unwrap();
-+    tx.commit().await.unwrap();
-+
-+    // The feed shows how its drafted routine reads, one-off times in the
-+    // reader's zone.
-+    let text = RoutineText {
-+        sentence: vec![
-+            RoutineSentencePart {
-+                text: "Plan ".to_owned(),
-+                picked: false,
-+            },
-+            RoutineSentencePart {
-+                text: "the week".to_owned(),
-+                picked: true,
-+            },
-+        ],
-+        when: "Mondays at 9:00 AM".to_owned(),
-+        appearance: Some(entity_kind::EntityAppearance {
-+            icon: Some(entity_kind::AppearanceIcon::Macro {
-+                name: "calendar-blank".to_owned(),
-+            }),
-+            color: Some(entity_kind::AppearanceColor::Teal),
-+        }),
-+    };
-+    h.routines
-+        .texts
-+        .lock()
-+        .unwrap()
-+        .insert(suggestion, text.clone());
-+    let feed = h
-+        .service
-+        .feed(
-+            &user(OWNER),
-+            SuggestionCaller::User,
-+            Some(chrono_tz::Europe::Paris),
-+            None,
-+        )
-+        .await
-+        .unwrap();
-+    let card = feed.suggestions[0].clone();
-+    // Its look is its drafted routine's.
-+    assert_eq!(card.appearance, text.appearance);
-+    assert_eq!(
-+        card.kind,
-+        SuggestionKind::Routine {
-+            routine_suggestion_id: suggestion,
-+            routine: Some(text),
-+        }
-+    );
-+    assert_eq!(
-+        *h.routines.zones.lock().unwrap(),
-+        [chrono_tz::Europe::Paris]
-+    );
-+    // When its routine can't be read, the card still shows, without it.
-+    h.routines
-+        .unreadable
-+        .store(true, std::sync::atomic::Ordering::SeqCst);
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(
-+        feed.suggestions[0].kind,
-+        SuggestionKind::Routine {
-+            routine_suggestion_id: suggestion,
-+            routine: None,
-+        }
-+    );
-+    assert_eq!(h.routines.zones.lock().unwrap()[1], chrono_tz::UTC);
-+    // Sessions never rewrite or retire it here; its suggestion decides.
-+    let rewrite = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            card.id,
-+            RewriteSuggestion {
-+                importance: Some(90),
-+                reason: "Matters more".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(!rewrite.ok);
-+    let retire = h
-+        .service
-+        .retire(
-+            &principal(OWNER),
-+            Some(session),
-+            card.id,
-+            RetireSuggestionRequest {
-+                reason: "No longer fits".to_owned(),
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(!retire.ok);
-+    // Nor is it accepted, by the person or anyone acting for them: saving
-+    // its routine in the app makes it done.
-+    for by_person in [true, false] {
-+        let accepted = h
-+            .service
-+            .accept(
-+                &user(OWNER),
-+                SuggestionCaller::User,
-+                card.id,
-+                Accept {
-+                    shown_updated_at: card.updated_at,
-+                    by_person,
-+                },
-+            )
-+            .await;
-+        assert!(
-+            matches!(accepted, Err(SuggestionError::RoutineNotAccepted)),
-+            "{accepted:?}"
-+        );
-+    }
-+    let state = sqlx::query_scalar!("SELECT state FROM suggestion WHERE id = $1", card.id)
-+        .fetch_one(&h.pool)
-+        .await
-+        .unwrap();
-+    assert_eq!(state, "proposed");
-+    // The person dismissing it dismisses its suggestion, which closes both.
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, card.id)
-+        .await
-+        .unwrap();
-+    assert_eq!(*h.routines.dismissed.lock().unwrap(), [suggestion]);
-+    // It never comes back by restoring: its suggestion has no way back.
-+    assert!(matches!(
-+        h.service
-+            .restore(&user(OWNER), SuggestionCaller::User, card.id)
-+            .await,
-+        Err(SuggestionError::NotRestorable)
-+    ));
-+}
-+
-+/// A reply suggestion about email thread `thread`.
-+fn reply_suggestion(key: &str, thread: Uuid) -> NewSuggestion {
-+    let mut suggestion = entity_suggestion(key);
-+    suggestion.about = vec![Target {
-+        entity_type: EntityType::EmailThread,
-+        entity_id: thread.to_string(),
-+        part_id: None,
-+    }];
-+    suggestion
-+}
-+
-+fn attach(draft: Uuid, reason: &str) -> AttachDraft {
-+    AttachDraft {
-+        email_draft_id: draft,
-+        reason: reason.to_owned(),
-+    }
-+}
-+
-+/// `draft` as a suggestion keeps it: the thread, with the draft as the part.
-+fn draft_target(thread: Uuid, draft: Uuid) -> Target {
-+    Target {
-+        entity_type: EntityType::EmailThread,
-+        entity_id: thread.to_string(),
-+        part_id: Some(draft.to_string()),
-+    }
-+}
-+
-+impl Harness {
-+    async fn attach(
-+        &self,
-+        session: Uuid,
-+        suggestion: Uuid,
-+        request: AttachDraft,
-+    ) -> SuggestionWriteOutcome {
-+        self.service
-+            .attach_draft(&principal(OWNER), Some(session), suggestion, request)
-+            .await
-+            .unwrap()
-+    }
-+
-+    /// The change log's rewrites of `suggestion`: (old, new, reason).
-+    async fn rewrites(
-+        &self,
-+        suggestion: Uuid,
-+    ) -> Vec<(
-+        Option<serde_json::Value>,
-+        Option<serde_json::Value>,
-+        Option<String>,
-+    )> {
-+        sqlx::query!(
-+            r#"SELECT old_value, new_value, reason FROM suggestion_change
-+               WHERE subject_id = $1 AND action = 'rewritten' ORDER BY created_at, id"#,
-+            suggestion,
-+        )
-+        .fetch_all(&self.pool)
-+        .await
-+        .unwrap()
-+        .into_iter()
-+        .map(|row| (row.old_value, row.new_value, row.reason))
-+        .collect()
-+    }
-+}
-+
-+fn problems(outcome: &SuggestionWriteOutcome) -> String {
-+    assert!(
-+        !outcome.ok,
-+        "expected a refusal, got {:?}",
-+        outcome.suggestion
-+    );
-+    outcome.problems.join(" | ")
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_draft_is_attached_only_to_an_open_reply_suggestion_in_its_thread(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let thread = Uuid::now_v7();
-+    let mine = h.drafts.write(OWNER, thread);
-+    let elsewhere = h.drafts.write(OWNER, Uuid::now_v7());
-+    let theirs = h.drafts.write(OTHER, thread);
-+
-+    let prompt = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare quotes"),
-+        )
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let mut review = reply_suggestion("thread:review", thread);
-+    review.action = Some(EntityAction::Review);
-+    let review = h.suggest(session, review).await.suggestion.unwrap();
-+    for suggestion in [prompt.id, review.id] {
-+        let refused = h
-+            .attach(session, suggestion, attach(mine, "Drafted the reply"))
-+            .await;
-+        assert!(
-+            problems(&refused).contains("only for an entity suggestion with action `reply`"),
-+            "{refused:?}"
-+        );
-+    }
-+
-+    let reply = h
-+        .suggest(session, reply_suggestion("thread:reply", thread))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    for (draft, problem) in [
-+        (theirs, "no unsent draft in the user's own inboxes"),
-+        (Uuid::now_v7(), "no unsent draft in the user's own inboxes"),
-+        (
-+            elsewhere,
-+            "another thread than the one this suggestion is about",
-+        ),
-+    ] {
-+        let refused = h
-+            .attach(session, reply.id, attach(draft, "Drafted it"))
-+            .await;
-+        assert!(problems(&refused).contains(problem), "{refused:?}");
-+    }
-+    let refused = h.attach(session, reply.id, attach(mine, "")).await;
-+    assert!(problems(&refused).contains("`reason`"), "{refused:?}");
-+
-+    let attached = h
-+        .attach(
-+            session,
-+            reply.id,
-+            attach(mine, "Drafted the headcount reply"),
-+        )
-+        .await;
-+    assert!(attached.ok, "{:?}", attached.problems);
-+    let expected = SuggestionKind::Entity {
-+        action: EntityAction::Reply,
-+        draft: Some(SuggestionDraft {
-+            target: draft_target(thread, mine),
-+            preview: Some(DRAFT_PREVIEW.to_owned()),
-+        }),
-+        waiting_since: None,
-+        from: None,
-+    };
-+    assert_eq!(attached.suggestion.unwrap().kind, expected);
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    let shown = feed
-+        .suggestions
-+        .iter()
-+        .find(|suggestion| suggestion.id == reply.id)
-+        .unwrap();
-+    assert_eq!(shown.kind, expected);
-+
-+    let retired = h
-+        .service
-+        .retire(
-+            &principal(OWNER),
-+            Some(session),
-+            reply.id,
-+            RetireSuggestionRequest {
-+                reason: "Answered by phone".to_owned(),
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(retired.ok, "{:?}", retired.problems);
-+    let refused = h.attach(session, reply.id, attach(mine, "Again")).await;
-+    assert!(problems(&refused).contains("only attached to an open suggestion"));
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_new_draft_replaces_the_old_one_and_the_log_keeps_both(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let thread = Uuid::now_v7();
-+    let first = h.drafts.write(OWNER, thread);
-+    let second = h.drafts.write(OWNER, thread);
-+    let reply = h
-+        .suggest(session, reply_suggestion("thread:reply", thread))
-+        .await
-+        .suggestion
-+        .unwrap();
-+
-+    assert!(
-+        h.attach(session, reply.id, attach(first, "First take"))
-+            .await
-+            .ok
-+    );
-+    let replaced = h
-+        .attach(session, reply.id, attach(second, "Shorter, with the date"))
-+        .await;
-+    assert!(replaced.ok, "{:?}", replaced.problems);
-+    assert_eq!(
-+        replaced.suggestion.unwrap().kind,
-+        SuggestionKind::Entity {
-+            action: EntityAction::Reply,
-+            draft: Some(SuggestionDraft {
-+                target: draft_target(thread, second),
-+                preview: Some(DRAFT_PREVIEW.to_owned()),
-+            }),
-+            waiting_since: None,
-+            from: None,
-+        }
-+    );
-+    // The same draft again changes nothing.
-+    assert!(h.attach(session, reply.id, attach(second, "Same")).await.ok);
-+
-+    let as_json = |draft: Option<Uuid>| {
-+        Some(serde_json::json!({
-+            "draft": draft.map(|draft| serde_json::to_value(draft_target(thread, draft)).unwrap())
-+        }))
-+    };
-+    assert_eq!(
-+        h.rewrites(reply.id).await,
-+        vec![
-+            (
-+                as_json(None),
-+                as_json(Some(first)),
-+                Some("First take".to_owned())
-+            ),
-+            (
-+                as_json(Some(first)),
-+                as_json(Some(second)),
-+                Some("Shorter, with the date".to_owned())
-+            ),
-+        ]
-+    );
-+    let drafts = sqlx::query_scalar!(
-+        r#"SELECT count(*) AS "count!" FROM suggestion_target WHERE suggestion_id = $1 AND role = 'draft'"#,
-+        reply.id,
-+    )
-+    .fetch_one(&h.pool)
-+    .await
-+    .unwrap();
-+    assert_eq!(drafts, 1);
-+
-+    // The suggestion stays about the thread its draft is in.
-+    let refused = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            reply.id,
-+            RewriteSuggestion {
-+                about: Some(vec![Target {
-+                    entity_type: EntityType::EmailThread,
-+                    entity_id: Uuid::now_v7().to_string(),
-+                    part_id: None,
-+                }]),
-+                reason: "Another thread".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(problems(&refused).contains("this suggestion's draft is in email_thread"));
-+    let refused = h
-+        .suggest(session, reply_suggestion("thread:reply", Uuid::now_v7()))
-+        .await;
-+    assert!(problems(&refused).contains("this suggestion's draft is in email_thread"));
-+    let reworded = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            reply.id,
-+            RewriteSuggestion {
-+                title: Some("Send the headcount".to_owned()),
-+                reason: "Clearer".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(reworded.ok, "{:?}", reworded.problems);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn only_the_persons_open_suggestions_session_attaches_drafts(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let suggestions = h.session(OWNER, "suggestions").await;
-+    let routines = h.session(OWNER, "routines").await;
-+    let others = h.session(OTHER, "suggestions").await;
-+    let thread = Uuid::now_v7();
-+    let draft = h.drafts.write(OWNER, thread);
-+    let reply = h
-+        .suggest(suggestions, reply_suggestion("thread:reply", thread))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    for correlation in [None, Some(routines), Some(others), Some(Uuid::now_v7())] {
-+        let result = h
-+            .service
-+            .attach_draft(
-+                &principal(OWNER),
-+                correlation,
-+                reply.id,
-+                attach(draft, "Drafted"),
-+            )
-+            .await;
-+        assert!(
-+            matches!(result, Err(SuggestionError::NotGenerating)),
-+            "{result:?}"
-+        );
-+    }
-+    let unknown = h
-+        .service
-+        .attach_draft(
-+            &principal(OWNER),
-+            Some(suggestions),
-+            Uuid::now_v7(),
-+            attach(draft, "Drafted"),
-+        )
-+        .await;
-+    assert!(
-+        matches!(unknown, Err(SuggestionError::NotFound)),
-+        "{unknown:?}"
-+    );
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn the_feed_keeps_suggestions_done_in_the_last_day(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut ids = Vec::new();
-+    for key in ["a:done", "b:done-yesterday", "c:open", "d:dismissed"] {
-+        ids.push(
-+            h.suggest(session, entity_suggestion(key))
-+                .await
-+                .suggestion
-+                .unwrap()
-+                .id,
-+        );
-+    }
-+    let repo = PgSuggestionRepo::new(h.pool.clone());
-+    for (id, state) in [
-+        (ids[0], SuggestionState::Done),
-+        (ids[1], SuggestionState::Done),
-+        (ids[3], SuggestionState::Dismissed),
-+    ] {
-+        repo.set_state(
-+            &user(OWNER),
-+            id,
-+            &[SuggestionState::Proposed],
-+            state,
-+            None,
-+            Utc::now(),
-+        )
-+        .await
-+        .unwrap();
-+    }
-+    sqlx::query!(
-+        "UPDATE suggestion SET state_changed_at = now() - interval '25 hours' WHERE id = $1",
-+        ids[1]
-+    )
-+    .execute(&h.pool)
-+    .await
-+    .unwrap();
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(
-+        feed.suggestions
-+            .iter()
-+            .map(|suggestion| suggestion.id)
-+            .collect::<Vec<_>>(),
-+        [ids[2]]
-+    );
-+    assert_eq!(
-+        feed.done
-+            .unwrap()
-+            .iter()
-+            .map(|suggestion| suggestion.id)
-+            .collect::<Vec<_>>(),
-+        [ids[0]]
-+    );
-+}
-+
-+/// Who a reply waits on, read from its item when a session writes it: kept
-+/// when the item can't be read, and never read for other suggestions.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_reply_suggestion_shows_who_it_waits_on(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let (asked, quiet) = (Uuid::now_v7(), Uuid::now_v7());
-+    // Stored to the microsecond.
-+    let since = chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 11, 2, 9, 30, 0).unwrap();
-+    h.waits.waiting.lock().unwrap().insert(
-+        asked.to_string(),
-+        Waiting {
-+            since,
-+            from: Some("Ada Lovelace".to_owned()),
-+        },
-+    );
-+    let waiting_of = |suggestion: &Suggestion| match &suggestion.kind {
-+        SuggestionKind::Entity {
-+            waiting_since,
-+            from,
-+            ..
-+        } => (*waiting_since, from.clone()),
-+        other => panic!("not an entity suggestion: {other:?}"),
-+    };
-+    let reply = h
-+        .suggest(session, reply_suggestion("thread:reply", asked))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let expected = (Some(since), Some("Ada Lovelace".to_owned()));
-+    assert_eq!(waiting_of(&reply), expected);
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(waiting_of(&feed.suggestions[0]), expected);
-+
-+    // The item can't be read: what it showed stays.
-+    h.waits.failing.lock().unwrap().insert(asked.to_string());
-+    let mut again = reply_suggestion("thread:reply", asked);
-+    again.title = "Answer the venue today".to_owned();
-+    let rewritten = h.suggest(session, again).await.suggestion.unwrap();
-+    assert_eq!(waiting_of(&rewritten), expected);
-+
-+    // About an item nobody waits on: nobody.
-+    let moved = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            reply.id,
-+            RewriteSuggestion {
-+                about: Some(vec![Target {
-+                    entity_type: EntityType::EmailThread,
-+                    entity_id: quiet.to_string(),
-+                    part_id: None,
-+                }]),
-+                reason: "It moved to another thread".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(moved.ok, "{:?}", moved.problems);
-+    assert_eq!(waiting_of(&moved.suggestion.unwrap()), (None, None));
-+
-+    // A suggestion to review the same thread shows no one.
-+    let mut review = entity_suggestion("thread:review");
-+    review.action = Some(EntityAction::Review);
-+    review.about = reply_suggestion("thread:review", asked).about;
-+    h.waits.failing.lock().unwrap().clear();
-+    let review = h.suggest(session, review).await.suggestion.unwrap();
-+    assert_eq!(waiting_of(&review), (None, None));
-+}
-+
-+/// Answered (done) or resolved, a reply suggestion no longer waits on anyone.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn answering_or_resolving_a_reply_clears_who_it_waits_on(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let repo = PgSuggestionRepo::new(h.pool.clone());
-+    for (key, answered) in [("thread:answered", true), ("thread:deleted", false)] {
-+        let thread = Uuid::now_v7();
-+        h.waits.waiting.lock().unwrap().insert(
-+            thread.to_string(),
-+            Waiting {
-+                since: Utc::now(),
-+                from: Some("Ada Lovelace".to_owned()),
-+            },
-+        );
-+        let reply = h
-+            .suggest(session, reply_suggestion(key, thread))
-+            .await
-+            .suggestion
-+            .unwrap();
-+        let moved = if answered {
-+            repo.answer(&user(OWNER), reply.id, Utc::now()).await
-+        } else {
-+            repo.resolve(&user(OWNER), reply.id, ResolveReason::Deleted, Utc::now())
-+                .await
-+        };
-+        assert!(moved.unwrap(), "{key}");
-+        let closed = repo
-+            .suggestion(&user(OWNER), reply.id)
-+            .await
-+            .unwrap()
-+            .unwrap();
-+        assert_eq!(
-+            closed.state,
-+            if answered {
-+                SuggestionState::Done
-+            } else {
-+                SuggestionState::Resolved
-+            },
-+            "{key}"
-+        );
-+        assert!(
-+            matches!(
-+                closed.kind,
-+                SuggestionKind::Entity {
-+                    waiting_since: None,
-+                    from: None,
-+                    ..
-+                }
-+            ),
-+            "{key}"
-+        );
-+    }
-+}
-+
-+/// The person takes back a dismissal within five minutes of it: the
-+/// suggestion is proposed again. Later, or anything not dismissed, is refused.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn the_person_restores_a_suggestion_they_just_dismissed(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let suggestion = h
-+        .suggest(session, entity_suggestion("venue:headcount"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let restore = |who: &'static str| {
-+        let service = &h.service;
-+        async move {
-+            service
-+                .restore(&user(who), SuggestionCaller::User, suggestion.id)
-+                .await
-+        }
-+    };
-+    assert!(matches!(
-+        restore(OWNER).await,
-+        Err(SuggestionError::NotRestorable)
-+    ));
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert!(matches!(
-+        restore(OTHER).await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+    // Hidden sessions only manage the feed through their own tools.
-+    assert!(matches!(
-+        h.service
-+            .restore(
-+                &user(OWNER),
-+                SuggestionCaller::Agent {
-+                    correlation: Some(session),
-+                },
-+                suggestion.id,
-+            )
-+            .await,
-+        Err(SuggestionError::Generating)
-+    ));
-+    restore(OWNER).await.unwrap();
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(feed.suggestions[0].id, suggestion.id);
-+    assert_eq!(feed.suggestions[0].state, SuggestionState::Proposed);
-+    assert_eq!(feed.suggestions[0].status, SuggestionStatus::Open);
-+    assert_eq!(
-+        h.changes(suggestion.id).await.len(),
-+        1,
-+        "restoring logs no change"
-+    );
-+
-+    // Dismissed longer ago than the window: it stays dismissed.
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    sqlx::query!(
-+        "UPDATE suggestion SET state_changed_at = now() - interval '6 minutes' WHERE id = $1",
-+        suggestion.id,
-+    )
-+    .execute(&h.pool)
-+    .await
-+    .unwrap();
-+    assert!(matches!(
-+        restore(OWNER).await,
-+        Err(SuggestionError::NotRestorable)
-+    ));
-+    let stored = PgSuggestionRepo::new(h.pool.clone())
-+        .suggestion(&user(OWNER), suggestion.id)
-+        .await
-+        .unwrap()
-+        .unwrap();
-+    assert_eq!(stored.state, SuggestionState::Dismissed);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn restoring_is_gated_on_the_flag(pool: PgPool) {
-+    let off = harness(pool, false).await;
-+    assert!(matches!(
-+        off.service
-+            .restore(&user(OWNER), SuggestionCaller::User, Uuid::now_v7())
-+            .await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+}
-+
-+/// The person takes back marking a suggestion done (opening it, or the
-+/// composer) within five minutes; a reply their own reply answered stays done.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn the_person_undoes_a_suggestion_they_just_marked_done(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let review = NewSuggestion {
-+        action: Some(EntityAction::Review),
-+        ..entity_suggestion("venue:review")
-+    };
-+    let composer = NewSuggestion {
-+        run_mode: Some(RunMode::Composer),
-+        ..prompt_suggestion("quotes:compare", "Compare the quotes")
-+    };
-+    for request in [review, composer] {
-+        let key = request.dedup_key.clone();
-+        let suggestion = h.suggest(session, request).await.suggestion.unwrap();
-+        h.service
-+            .accept(
-+                &user(OWNER),
-+                SuggestionCaller::User,
-+                suggestion.id,
-+                shown(&suggestion),
-+            )
-+            .await
-+            .unwrap();
-+        h.service
-+            .restore(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+            .await
-+            .unwrap();
-+        let feed = h
-+            .service
-+            .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+            .await
-+            .unwrap();
-+        let back = feed
-+            .suggestions
-+            .iter()
-+            .find(|open| open.id == suggestion.id)
-+            .unwrap_or_else(|| panic!("{key} is open again"));
-+        assert_eq!(back.state, SuggestionState::Proposed, "{key}");
-+        assert_eq!(back.status, SuggestionStatus::Open, "{key}");
-+    }
-+
-+    let thread = Uuid::now_v7();
-+    let reply = h
-+        .suggest(session, reply_suggestion("thread:answered", thread))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let repo = PgSuggestionRepo::new(h.pool.clone());
-+    assert!(
-+        repo.answer(&user(OWNER), reply.id, Utc::now())
-+            .await
-+            .unwrap()
-+    );
-+    assert!(matches!(
-+        h.service
-+            .restore(&user(OWNER), SuggestionCaller::User, reply.id)
-+            .await,
-+        Err(SuggestionError::NotRestorable)
-+    ));
-+    let stored = repo
-+        .suggestion(&user(OWNER), reply.id)
-+        .await
-+        .unwrap()
-+        .unwrap();
-+    assert_eq!(stored.state, SuggestionState::Done);
-+}
-+
-+/// The ids of the feed's suggestions shown as new.
-+async fn new_in_feed(h: &Harness) -> HashSet<Uuid> {
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    let done = feed.done.unwrap_or_default();
-+    assert!(done.iter().all(|suggestion| !suggestion.is_new));
-+    feed.suggestions
-+        .iter()
-+        .filter(|suggestion| suggestion.is_new)
-+        .map(|suggestion| suggestion.id)
-+        .collect()
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_suggestion_is_new_until_the_person_opens_the_feed_after_it_was_proposed(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let night = h.session(OWNER, "suggestions").await;
-+    let mut ids = Vec::new();
-+    for key in ["a:kept", "b:dismissed", "c:accepted"] {
-+        ids.push(
-+            h.suggest(night, entity_suggestion(key))
-+                .await
-+                .suggestion
-+                .unwrap()
-+                .id,
-+        );
-+    }
-+    // Before any visit, every proposed suggestion is new.
-+    assert_eq!(
-+        new_in_feed(&h).await,
-+        HashSet::from([ids[0], ids[1], ids[2]])
-+    );
-+    h.accept(&user(OWNER), ids[2]).await.unwrap();
-+    assert_eq!(new_in_feed(&h).await, HashSet::from([ids[0], ids[1]]));
-+
-+    h.service
-+        .viewed(&user(OWNER), SuggestionCaller::User)
-+        .await
-+        .unwrap();
-+    assert!(new_in_feed(&h).await.is_empty());
-+
-+    // The next night rewrites one (still not new), brings a dismissed one
-+    // back and adds another: those two are new.
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, ids[1])
-+        .await
-+        .unwrap();
-+    h.close(night).await;
-+    let next = h.session(OWNER, "suggestions").await;
-+    let mut rewritten = entity_suggestion("a:kept");
-+    rewritten.summary = "The venue asked again for the headcount".to_owned();
-+    assert!(h.suggest(next, rewritten).await.ok);
-+    let mut back = entity_suggestion("b:dismissed");
-+    back.reason = Some("The venue wrote again with a new deadline".to_owned());
-+    assert!(h.suggest(next, back).await.ok);
-+    let added = h
-+        .suggest(next, entity_suggestion("d:added"))
-+        .await
-+        .suggestion
-+        .unwrap()
-+        .id;
-+    assert_eq!(new_in_feed(&h).await, HashSet::from([ids[1], added]));
-+
-+    // The person's other visits, or anyone's for someone else, change
-+    // nothing for them; a visit's time never goes back.
-+    h.service
-+        .viewed(&user(OTHER), SuggestionCaller::User)
-+        .await
-+        .unwrap();
-+    assert_eq!(new_in_feed(&h).await, HashSet::from([ids[1], added]));
-+    let repo = PgSuggestionRepo::new(h.pool.clone());
-+    let viewed = repo.feed_viewed_at(&user(OTHER)).await.unwrap().unwrap();
-+    repo.feed_viewed(&user(OTHER), viewed - chrono::Duration::hours(1))
-+        .await
-+        .unwrap();
-+    assert_eq!(
-+        repo.feed_viewed_at(&user(OTHER)).await.unwrap(),
-+        Some(viewed)
-+    );
-+    h.service
-+        .viewed(&user(OWNER), SuggestionCaller::User)
-+        .await
-+        .unwrap();
-+    assert!(new_in_feed(&h).await.is_empty());
-+}
-diff --git a/crates/agents/suggestions/tests/service/appearance.rs b/crates/agents/suggestions/tests/service/appearance.rs
-new file mode 100644
-index 00000000000..4a9409e694b
---- /dev/null
-+++ b/crates/agents/suggestions/tests/service/appearance.rs
-@@ -0,0 +1,120 @@
-+//! Appearance: the icon and colour a session picks for a suggestion.
-+
-+use entity_kind::{AppearanceColor, AppearanceIcon, EntityAppearance};
-+
-+use super::*;
-+
-+fn look(name: &str, color: AppearanceColor) -> EntityAppearance {
-+    EntityAppearance {
-+        icon: Some(AppearanceIcon::Macro {
-+            name: name.to_owned(),
-+        }),
-+        color: Some(color),
-+    }
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_session_picks_a_suggestions_icon_and_colour_and_it_stays_until_changed(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut request = prompt_suggestion("quotes:compare", "Compare the supplier quotes");
-+    request.appearance = Some(look("receipt", AppearanceColor::Green));
-+    let created = h.suggest(session, request).await;
-+    assert!(created.ok, "{:?}", created.problems);
-+    let created = created.suggestion.unwrap();
-+    assert_eq!(
-+        created.appearance,
-+        Some(look("receipt", AppearanceColor::Green))
-+    );
-+
-+    // Suggesting the key again without one keeps it.
-+    let again = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Pick the cheapest supplier"),
-+        )
-+        .await
-+        .suggestion
-+        .unwrap();
-+    assert_eq!(again.appearance, created.appearance);
-+
-+    let rewritten = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            created.id,
-+            RewriteSuggestion {
-+                appearance: Some(look("scales", AppearanceColor::Blue)),
-+                reason: "It is about comparing prices".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(rewritten.ok, "{:?}", rewritten.problems);
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    assert_eq!(
-+        feed.suggestions[0].appearance,
-+        Some(look("scales", AppearanceColor::Blue))
-+    );
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_suggestions_icon_is_one_of_macros_never_an_emoji(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut unknown = prompt_suggestion("quotes:compare", "Compare the supplier quotes");
-+    unknown.appearance = Some(look("not-an-icon", AppearanceColor::Red));
-+    let refused = h.suggest(session, unknown).await;
-+    assert!(!refused.ok);
-+    assert!(
-+        refused.problems[0].contains("not a Macro icon") && refused.problems[0].contains("receipt"),
-+        "{:?}",
-+        refused.problems
-+    );
-+
-+    let mut emoji = prompt_suggestion("quotes:compare", "Compare the supplier quotes");
-+    emoji.appearance = Some(EntityAppearance {
-+        icon: Some(AppearanceIcon::Emoji {
-+            value: "💸".to_owned(),
-+        }),
-+        color: None,
-+    });
-+    let refused = h.suggest(session, emoji).await;
-+    assert!(!refused.ok);
-+    assert!(
-+        refused.problems[0].contains("never an emoji"),
-+        "{:?}",
-+        refused.problems
-+    );
-+
-+    let suggestion = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare the supplier quotes"),
-+        )
-+        .await
-+        .suggestion
-+        .unwrap();
-+    assert_eq!(suggestion.appearance, None);
-+    let rewritten = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            suggestion.id,
-+            RewriteSuggestion {
-+                appearance: Some(look("not-an-icon", AppearanceColor::Red)),
-+                reason: "A look".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(!rewritten.ok);
-+}
-diff --git a/crates/agents/suggestions/tests/service/runs.rs b/crates/agents/suggestions/tests/service/runs.rs
-new file mode 100644
-index 00000000000..43fa59eeffe
---- /dev/null
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn an_suggestions_session_adds_an_suggestion_the_person_sees(pool: PgPool) {
+diff --git a/crates/agents/suggestions/core/src/service/test/appearance.rs b/crates/agents/suggestions/tests/service/appearance.rs
+similarity index 100%
+rename from crates/agents/suggestions/core/src/service/test/appearance.rs
+rename to crates/agents/suggestions/tests/service/appearance.rs
+diff --git a/crates/agents/suggestions/core/src/service/test/runs.rs b/crates/agents/suggestions/tests/service/runs.rs
+similarity index 84%
+rename from crates/agents/suggestions/core/src/service/test/runs.rs
+rename to crates/agents/suggestions/tests/service/runs.rs
+index 144ba858813..43fa59eeffe 100644
+--- a/crates/agents/suggestions/core/src/service/test/runs.rs
 +++ b/crates/agents/suggestions/tests/service/runs.rs
-@@ -0,0 +1,1215 @@
-+//! Background runs, through the service: starting one, and moving it along
-+//! from its session's lifecycle events and the reconcile sweep.
-+
-+use super::*;
+@@ -1,274 +1,8 @@
+ //! Background runs, through the service: starting one, and moving it along
+ //! from its session's lifecycle events and the reconcile sweep.
+ 
+-use crate::model::{RunReport, RunStartError, SessionReadError, SessionState, StoredRun};
+-use crate::ports::{RunEventOutcome, RunsReconciled, SuggestionRuns};
+-use crate::run::{Advanced, RunStateName, SessionEvent, SessionNews};
+-
+ use super::*;
+-
+-/// How the fake's next start goes.
+-#[derive(Default, Clone, Copy, PartialEq)]
+-enum StartsAs {
+-    #[default]
+-    Started,
+-    NotStarted,
+-    Uncertain,
+-}
+-
+-/// A run the fake started.
+-#[derive(Clone)]
+-pub(crate) struct Started {
+-    pub(crate) session: Uuid,
+-    pub(crate) action: Uuid,
+-    pub(crate) prompt: String,
+-}
+-
+-/// Run sessions whose state the test sets, recording what they started,
+-/// stopped and deleted. A session with no state set is missing; one in
+-/// `unreadable` exists but can't be read. A stopped session's turn ends
+-/// unfinished, unless `stops_ignored`.
+-#[derive(Default)]
+-pub(crate) struct FakeRuns {
+-    started: Mutex<Vec<Started>>,
+-    state: Mutex<HashMap<Uuid, SessionState>>,
+-    unreadable: Mutex<HashSet<Uuid>>,
+-    stopped: Mutex<Vec<Uuid>>,
+-    stops_ignored: std::sync::atomic::AtomicBool,
+-    deleted: Mutex<Vec<Uuid>>,
+-    delete_fails: std::sync::atomic::AtomicBool,
+-    starts_as: Mutex<StartsAs>,
+-    /// When set, the next start says it began, then waits to be let through
+-    /// before its session opens.
+-    start_gate: Mutex<Option<StartGate>>,
+-}
+-
+-/// Holds a start open: `entered` hears it began, `proceed` lets it go on.
+-struct StartGate {
+-    entered: tokio::sync::oneshot::Sender<()>,
+-    proceed: tokio::sync::oneshot::Receiver<()>,
+-}
+-
+-impl FakeRuns {
+-    fn set(&self, session: Uuid, state: SessionState) {
+-        self.state.lock().unwrap().insert(session, state);
+-    }
+-
+-    fn started(&self) -> Vec<Started> {
+-        self.started.lock().unwrap().clone()
+-    }
+-
+-    pub(crate) fn last(&self) -> Started {
+-        self.started().pop().unwrap()
+-    }
+-}
+-
+-#[async_trait::async_trait]
+-impl RunSessions for FakeRuns {
+-    async fn start(&self, run: &StoredRun, prompt: &str) -> Result<(), RunStartError> {
+-        let gate = self.start_gate.lock().unwrap().take();
+-        if let Some(gate) = gate {
+-            let _ = gate.entered.send(());
+-            let _ = gate.proceed.await;
+-        }
+-        let starts_as = *self.starts_as.lock().unwrap();
+-        if starts_as == StartsAs::NotStarted {
+-            return Err(RunStartError::NotStarted(rootcause::report!(
+-                "the session didn't open"
+-            )));
+-        }
+-        self.started.lock().unwrap().push(Started {
+-            session: run.session,
+-            action: run.action,
+-            prompt: prompt.to_owned(),
+-        });
+-        self.set(run.session, SessionState::Running);
+-        if starts_as == StartsAs::Uncertain {
+-            return Err(RunStartError::Uncertain(rootcause::report!(
+-                "the prompt's answer was lost"
+-            )));
+-        }
+-        Ok(())
+-    }
+-
+-    async fn state(&self, run: &StoredRun) -> Result<SessionState, SessionReadError> {
+-        if self.unreadable.lock().unwrap().contains(&run.session) {
+-            return Err(SessionReadError::Unreadable(rootcause::report!(
+-                "the session service is down"
+-            )));
+-        }
+-        self.state
+-            .lock()
+-            .unwrap()
+-            .get(&run.session)
+-            .copied()
+-            .ok_or(SessionReadError::Missing)
+-    }
+-
+-    /// A document, twice, and the session itself: what the run made, once each.
+-    async fn produced(&self, run: &StoredRun) -> Result<Vec<Target>, rootcause::Report> {
+-        Ok(vec![
+-            comparison_doc(),
+-            comparison_doc(),
+-            session_target(run.session),
+-        ])
+-    }
+-
+-    async fn stop(&self, run: &StoredRun) -> Result<(), rootcause::Report> {
+-        self.stopped.lock().unwrap().push(run.session);
+-        if !self.stops_ignored.load(std::sync::atomic::Ordering::SeqCst) {
+-            self.set(run.session, SessionState::Failed);
+-        }
+-        Ok(())
+-    }
+-
+-    async fn delete(&self, run: &StoredRun) -> Result<(), rootcause::Report> {
+-        if self.delete_fails.load(std::sync::atomic::Ordering::SeqCst) {
+-            return Err(rootcause::report!("the session wasn't deleted"));
+-        }
+-        self.deleted.lock().unwrap().push(run.session);
+-        self.state.lock().unwrap().remove(&run.session);
+-        Ok(())
+-    }
+-}
+-
+-const RUN_AGENT: Uuid = Uuid::from_u128(0xa2a2);
+-
+-fn comparison_doc() -> Target {
+-    Target {
+-        entity_type: EntityType::Document,
+-        entity_id: "comparison-doc".to_owned(),
+-        part_id: None,
+-    }
+-}
+-
+-fn session_target(session: Uuid) -> Target {
+-    Target {
+-        entity_type: EntityType::AgentSession,
+-        entity_id: session.to_string(),
+-        part_id: None,
+-    }
+-}
+-
+-/// A harness whose service runs background suggestions in a [`FakeRuns`].
+-pub(crate) async fn run_harness(pool: PgPool) -> (Harness, Arc<FakeRuns>) {
+-    let mut h = harness(pool, true).await;
+-    let runs = Arc::new(FakeRuns::default());
+-    h.service = h.service.with_runs(runs.clone(), RUN_AGENT);
+-    (h, runs)
+-}
+-
+-impl Harness {
+-    /// A background prompt suggestion of the person's, from a suggestions
+-    /// session.
+-    pub(crate) async fn background(&self, key: &str) -> Suggestion {
+-        let session = self.session(OWNER, "suggestions").await;
+-        self.suggest(
+-            session,
+-            prompt_suggestion(key, "Compare the supplier quotes"),
+-        )
+-        .await
+-        .suggestion
+-        .unwrap()
+-    }
+-
+-    /// Suggestion `id` as the person's feed shows it, open or done.
+-    async fn in_feed(&self, id: Uuid) -> Option<Suggestion> {
+-        let feed = self
+-            .service
+-            .feed(&user(OWNER), SuggestionCaller::User, None, None)
+-            .await
+-            .unwrap();
+-        feed.suggestions
+-            .into_iter()
+-            .chain(feed.done.into_iter().flatten())
+-            .find(|suggestion| suggestion.id == id)
+-    }
+-
+-    /// Suggestion `id` as stored.
+-    pub(crate) async fn stored(&self, id: Uuid) -> Suggestion {
+-        PgSuggestionRepo::new(self.pool.clone())
+-            .suggestion(&user(OWNER), id)
+-            .await
+-            .unwrap()
+-            .unwrap()
+-    }
+-
+-    /// Where run `session` is, as stored.
+-    pub(crate) async fn run_state(&self, session: Uuid) -> RunStateName {
+-        PgSuggestionRepo::new(self.pool.clone())
+-            .run(session)
+-            .await
+-            .unwrap()
+-            .unwrap()
+-            .state
+-            .name()
+-    }
+-
+-    /// Suggestions session `session` rewrites suggestion `id` with `change`.
+-    async fn rewrite_as(
+-        &self,
+-        session: Uuid,
+-        id: Uuid,
+-        change: RewriteSuggestion,
+-    ) -> SuggestionWriteOutcome {
+-        self.service
+-            .rewrite(
+-                &principal(OWNER),
+-                Some(session),
+-                id,
+-                RewriteSuggestion {
+-                    reason: "Things moved".to_owned(),
+-                    ..change
+-                },
+-            )
+-            .await
+-            .unwrap()
+-    }
+-
+-    async fn reconcile(&self) -> RunsReconciled {
+-        self.service.reconcile_runs().await.unwrap()
+-    }
+-
+-    /// One sweep moves run `session`, and only it, to `to`.
+-    async fn sweeps_to(&self, session: Uuid, to: RunStateName) {
+-        let expected = RunsReconciled {
+-            checked: 1,
+-            moved: 1,
+-            settled: usize::from(to.is_settled()),
+-            failed: 0,
+-        };
+-        assert_eq!(self.reconcile().await, expected, "to {to:?}");
+-        assert_eq!(self.run_state(session).await, to);
+-    }
+-
+-    async fn news(&self, session: Uuid, news: SessionNews) -> RunEventOutcome {
+-        self.service
+-            .on_session_event(SessionEvent { session, news })
+-            .await
+-            .unwrap()
+-    }
+-}
+-
+-/// Age every run as if it started, and entered its state, `by` earlier.
+-async fn age_runs(pool: &PgPool, by: chrono::Duration) {
+-    sqlx::query!(
+-        r#"UPDATE suggestion_run
+-           SET started_at = started_at - $1::interval,
+-               state_changed_at = state_changed_at - $1::interval"#,
+-        sqlx::postgres::types::PgInterval::try_from(by).unwrap(),
+-    )
+-    .execute(pool)
+-    .await
+-    .unwrap();
+-}
+-
+-const STAYED: RunsReconciled = RunsReconciled {
+-    checked: 1,
+-    moved: 0,
+-    settled: 0,
+-    failed: 0,
+-};
 +use support::runs::*;
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn accepting_a_background_prompt_suggestion_runs_it_and_its_turn_ending_finishes_it(
-+    pool: PgPool,
-+) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    assert_eq!(suggestion.status, SuggestionStatus::Open);
-+
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let started = runs.started();
-+    assert_eq!(started.len(), 1);
-+    assert!(
-+        started[0]
-+            .prompt
-+            .starts_with("Compare the supplier quotes in my inbox and list the cheapest.\n\n"),
-+        "{}",
-+        started[0].prompt
-+    );
-+    assert!(started[0].prompt.contains("never stop to ask"));
-+    assert!(started[0].prompt.contains("Post, send or share nothing:"));
-+    // A run going can't be started twice: the caller gets it as it is, running.
-+    match h.accept(&user(OWNER), suggestion.id).await {
-+        Err(SuggestionError::Changed(now)) => assert_eq!(now.status, SuggestionStatus::Running),
-+        other => panic!("accepted a running suggestion again: {other:?}"),
-+    }
-+    let run = started[0].session;
-+    let shown = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(shown.state, SuggestionState::Accepted);
-+    assert_eq!(shown.status, SuggestionStatus::Running);
-+    let shown_run = shown.run.unwrap();
-+    assert_eq!(
-+        (shown_run.session_id, shown_run.state),
-+        (run, RunStateName::Running)
-+    );
-+
-+    // Events about other sessions, or other turns, change nothing.
-+    assert_eq!(
-+        h.news(Uuid::now_v7(), SessionNews::Deleted).await,
-+        RunEventOutcome::Ignored
-+    );
-+    assert_eq!(
-+        h.news(
-+            run,
-+            SessionNews::TurnEnded {
-+                action: Uuid::now_v7(),
-+                finished: true,
-+            },
-+        )
-+        .await,
-+        RunEventOutcome::Applied(Advanced::Stayed)
-+    );
-+
-+    // Its turn ending as asked finishes it: the suggestion is done with the
-+    // session and what it made, once each.
-+    assert_eq!(
-+        h.news(
-+            run,
-+            SessionNews::TurnEnded {
-+                action: started[0].action,
-+                finished: true,
-+            },
-+        )
-+        .await,
-+        RunEventOutcome::Applied(Advanced::Moved(RunStateName::Finished))
-+    );
-+    let done = h.stored(suggestion.id).await;
-+    assert_eq!(done.state, SuggestionState::Done);
-+    assert_eq!(done.produced, [session_target(run), comparison_doc()]);
-+    assert_eq!(
-+        h.in_feed(suggestion.id).await.unwrap().status,
-+        SuggestionStatus::Done
-+    );
-+    // What a run did isn't undone by bringing its suggestion back.
-+    assert!(matches!(
-+        h.service
-+            .restore(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+            .await,
-+        Err(SuggestionError::NotRestorable)
-+    ));
-+    // A settled run takes no more events.
-+    assert_eq!(
-+        h.news(run, SessionNews::Deleted).await,
-+        RunEventOutcome::Ignored
-+    );
-+    assert_eq!(h.reconcile().await, RunsReconciled::default());
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_failed_run_is_retried_by_accepting_again(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    // A session that never opened leaves the suggestion to try again.
-+    *runs.starts_as.lock().unwrap() = StartsAs::NotStarted;
-+    assert!(matches!(
-+        h.accept(&user(OWNER), suggestion.id).await,
-+        Err(SuggestionError::Internal(_))
-+    ));
-+    *runs.starts_as.lock().unwrap() = StartsAs::Started;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last();
-+    assert_eq!(
-+        h.news(
-+            run.session,
-+            SessionNews::TurnEnded {
-+                action: run.action,
-+                finished: false,
-+            },
-+        )
-+        .await,
-+        RunEventOutcome::Applied(Advanced::Moved(RunStateName::Failed))
-+    );
-+    let shown = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(shown.state, SuggestionState::Accepted);
-+    assert_eq!(shown.status, SuggestionStatus::Failed);
-+    assert_eq!(shown.run.unwrap().state, RunStateName::Failed);
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 2);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn accepting_any_other_suggestion_starts_no_run(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut composer = prompt_suggestion("quotes:compare", "Compare the supplier quotes");
-+    composer.run_mode = Some(RunMode::Composer);
-+    let composer = h.suggest(session, composer).await.suggestion.unwrap();
-+    let entity = h
-+        .suggest(session, review_suggestion("venue:contract"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    h.accept(&user(OWNER), composer.id).await.unwrap();
-+    h.accept(&user(OWNER), entity.id).await.unwrap();
-+    assert!(runs.started().is_empty());
-+    for id in [composer.id, entity.id] {
-+        let shown = h.in_feed(id).await.unwrap();
-+        assert!(shown.run.is_none());
-+        assert_eq!(shown.status, SuggestionStatus::Done);
-+    }
-+}
-+
-+/// Someone acting for the person (an agent of theirs) takes a background
-+/// suggestion on but never starts its run; the person starts it in the app.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn only_the_person_starts_a_background_run(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    // An agent of the person's: even one claiming to be the person.
-+    let agent = || SuggestionCaller::Agent { correlation: None };
-+    let as_agent = |shown_updated_at| Accept {
-+        shown_updated_at,
-+        by_person: true,
-+    };
-+    h.service
-+        .accept(
-+            &user(OWNER),
-+            agent(),
-+            suggestion.id,
-+            as_agent(suggestion.updated_at),
-+        )
-+        .await
-+        .unwrap();
-+    assert!(runs.started().is_empty());
-+    let shown = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(shown.state, SuggestionState::Accepted);
-+    assert_eq!(shown.status, SuggestionStatus::Open);
-+    assert!(shown.run.is_none());
-+    // Again, still nothing runs.
-+    h.service
-+        .accept(
-+            &user(OWNER),
-+            agent(),
-+            suggestion.id,
-+            as_agent(shown.updated_at),
-+        )
-+        .await
-+        .unwrap();
-+    assert!(runs.started().is_empty());
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 1);
-+}
-+
-+/// What runs is what the person saw: a card read before the suggestion was
-+/// rewritten is refused, and runs once read again.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_background_suggestion_runs_only_as_the_person_saw_it(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let suggestion = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare quotes"),
-+        )
-+        .await
-+        .suggestion
-+        .unwrap();
-+    let rewritten = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            suggestion.id,
-+            RewriteSuggestion {
-+                prompt: Some("Compare the quotes and email the cheapest supplier.".to_owned()),
-+                reason: "A fourth quote arrived".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(rewritten.ok, "{:?}", rewritten.problems);
-+    let as_person = |shown_updated_at| Accept {
-+        shown_updated_at,
-+        by_person: true,
-+    };
-+    let Err(SuggestionError::Changed(now)) = h
-+        .service
-+        .accept(
-+            &user(OWNER),
-+            SuggestionCaller::User,
-+            suggestion.id,
-+            as_person(suggestion.updated_at),
-+        )
-+        .await
-+    else {
-+        panic!("a card read before the rewrite is refused");
-+    };
-+    // The answer carries the suggestion as it is now.
-+    assert!(matches!(
-+        &now.kind,
-+        SuggestionKind::Prompt { prompt, .. } if prompt.starts_with("Compare the quotes and email")
-+    ));
-+    assert!(runs.started().is_empty());
-+    h.service
-+        .accept(
-+            &user(OWNER),
-+            SuggestionCaller::User,
-+            suggestion.id,
-+            as_person(rewritten.suggestion.unwrap().updated_at),
-+        )
-+        .await
-+        .unwrap();
-+    assert!(
-+        runs.last()
-+            .prompt
-+            .starts_with("Compare the quotes and email the cheapest supplier.")
-+    );
-+}
-+
-+/// A run waiting for an approval or an answer gets none: ten minutes after
-+/// it began waiting it is stopped, and once its turn ends it fails, so the
-+/// suggestion may run again.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_left_waiting_is_stopped_and_runs_again(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let approval = h.background("quotes:approval").await;
-+    h.accept(&user(OWNER), approval.id).await.unwrap();
-+    runs.set(runs.last().session, SessionState::NeedsApproval);
-+    // Waiting for an answer is said by its event.
-+    let input = h.background("quotes:input").await;
-+    h.accept(&user(OWNER), input.id).await.unwrap();
-+    let asking = runs.last();
-+    runs.set(asking.session, SessionState::NeedsInput);
-+    assert_eq!(
-+        h.news(
-+            asking.session,
-+            SessionNews::WaitingForInput {
-+                action: asking.action,
-+            },
-+        )
-+        .await,
-+        RunEventOutcome::Applied(Advanced::Moved(RunStateName::Waiting))
-+    );
-+    let reconciled = h.reconcile().await;
-+    assert_eq!((reconciled.checked, reconciled.moved), (2, 1));
-+    // Waiting is measured from when it began.
-+    age_runs(&h.pool, chrono::Duration::minutes(9)).await;
-+    assert_eq!(h.reconcile().await.moved, 0);
-+    assert!(runs.stopped.lock().unwrap().is_empty());
-+    age_runs(&h.pool, chrono::Duration::minutes(2)).await;
-+    let reconciled = h.reconcile().await;
-+    assert_eq!((reconciled.moved, reconciled.settled), (2, 0));
-+    assert_eq!(runs.stopped.lock().unwrap().len(), 2);
-+    for suggestion in [approval.id, input.id] {
-+        let shown = h.in_feed(suggestion).await.unwrap();
-+        assert_eq!(shown.run.unwrap().state, RunStateName::Stopping);
-+        assert_eq!(shown.status, SuggestionStatus::Running);
-+    }
-+    // The stop ended their turns.
-+    assert_eq!(h.reconcile().await.settled, 2);
-+    for suggestion in [approval.id, input.id] {
-+        assert_eq!(
-+            h.in_feed(suggestion).await.unwrap().status,
-+            SuggestionStatus::Failed
-+        );
-+    }
-+    h.accept(&user(OWNER), approval.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 3);
-+}
-+
-+/// A run that goes on past its time is stopped, and its session deleted when
-+/// it doesn't stop within its grace.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_over_its_time_is_stopped_then_deleted(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    runs.stops_ignored
-+        .store(true, std::sync::atomic::Ordering::SeqCst);
-+    age_runs(&h.pool, chrono::Duration::minutes(59)).await;
-+    assert_eq!(h.reconcile().await, STAYED);
-+    age_runs(&h.pool, chrono::Duration::minutes(1)).await;
-+    h.sweeps_to(run, RunStateName::Stopping).await;
-+    assert_eq!(*runs.stopped.lock().unwrap(), [run]);
-+    // Still working: asked again to stop, within its grace.
-+    age_runs(&h.pool, chrono::Duration::minutes(4)).await;
-+    assert_eq!(h.reconcile().await, STAYED);
-+    assert_eq!(runs.stopped.lock().unwrap().len(), 2);
-+    assert!(runs.deleted.lock().unwrap().is_empty());
-+    age_runs(&h.pool, chrono::Duration::minutes(1)).await;
-+    h.sweeps_to(run, RunStateName::Failed).await;
-+    assert_eq!(*runs.deleted.lock().unwrap(), [run]);
-+    assert_eq!(h.run_state(run).await, RunStateName::Failed);
-+}
-+
-+/// A run whose runtime went away mid-run (a harness restart) waits for
-+/// nothing: it is stopped after its wait window, deleted after its grace,
-+/// and the suggestion may run again.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_cut_off_by_a_restart_is_given_up_and_runs_again(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    runs.set(run, SessionState::Disconnected);
-+    runs.stops_ignored
-+        .store(true, std::sync::atomic::Ordering::SeqCst);
-+    h.sweeps_to(run, RunStateName::Waiting).await;
-+    age_runs(&h.pool, chrono::Duration::minutes(10)).await;
-+    h.sweeps_to(run, RunStateName::Stopping).await;
-+    age_runs(&h.pool, chrono::Duration::minutes(5)).await;
-+    h.sweeps_to(run, RunStateName::Failed).await;
-+    assert_eq!(*runs.deleted.lock().unwrap(), [run]);
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 2);
-+}
-+
-+/// A prompt whose answer was lost may be running: the run stays starting, no
-+/// second session starts, and its session settles it.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_whose_prompt_may_have_arrived_is_never_started_twice(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    *runs.starts_as.lock().unwrap() = StartsAs::Uncertain;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    *runs.starts_as.lock().unwrap() = StartsAs::Started;
-+    let run = runs.last();
-+    assert_eq!(h.run_state(run.session).await, RunStateName::Starting);
-+    assert!(matches!(
-+        h.accept(&user(OWNER), suggestion.id).await,
-+        Err(SuggestionError::Changed(_))
-+    ));
-+    assert_eq!(runs.started().len(), 1);
-+    assert_eq!(
-+        h.news(
-+            run.session,
-+            SessionNews::TurnEnded {
-+                action: run.action,
-+                finished: true,
-+            },
-+        )
-+        .await,
-+        RunEventOutcome::Applied(Advanced::Moved(RunStateName::Finished))
-+    );
-+}
-+
-+/// A run whose session is confirmed missing before it confirmed starting may
-+/// still be opening: it is given up only after its start window.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_starting_run_whose_session_is_missing_is_given_up_after_its_start_window(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    *runs.starts_as.lock().unwrap() = StartsAs::Uncertain;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    *runs.starts_as.lock().unwrap() = StartsAs::Started;
-+    let run = runs.last().session;
-+    runs.state.lock().unwrap().remove(&run);
-+    assert_eq!(h.reconcile().await, STAYED);
-+    age_runs(&h.pool, chrono::Duration::minutes(10)).await;
-+    h.sweeps_to(run, RunStateName::Failed).await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 2);
-+}
-+
-+/// A run whose session is deleted under it fails at once.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_whose_session_is_deleted_fails(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    assert_eq!(
-+        h.news(run, SessionNews::Deleted).await,
-+        RunEventOutcome::Applied(Advanced::Moved(RunStateName::Failed))
-+    );
-+}
-+
-+/// A session that never took its prompt is deleted after the start window,
-+/// and the suggestion may run again; while it can't be deleted, the run
-+/// stays.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_whose_prompt_never_arrived_is_deleted_and_runs_again(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    runs.set(run, SessionState::AwaitingPrompt);
-+    assert_eq!(h.reconcile().await, STAYED);
-+    age_runs(&h.pool, chrono::Duration::minutes(10)).await;
-+    runs.delete_fails
-+        .store(true, std::sync::atomic::Ordering::SeqCst);
-+    assert_eq!(h.reconcile().await, STAYED);
-+    assert!(matches!(
-+        h.accept(&user(OWNER), suggestion.id).await,
-+        Err(SuggestionError::Changed(_))
-+    ));
-+    runs.delete_fails
-+        .store(false, std::sync::atomic::Ordering::SeqCst);
-+    h.sweeps_to(run, RunStateName::Failed).await;
-+    assert_eq!(*runs.deleted.lock().unwrap(), [run]);
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 2);
-+}
-+
-+/// A run whose session can't be read is given up only past its time, and
-+/// then only once its session is deleted: it may be running, and a retry
-+/// would start a second session.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_whose_session_cant_be_read_is_deleted_only_past_its_time(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    runs.unreadable.lock().unwrap().insert(run);
-+    age_runs(&h.pool, chrono::Duration::minutes(59)).await;
-+    for _ in 0..3 {
-+        assert_eq!(h.reconcile().await, STAYED);
-+    }
-+    assert!(matches!(
-+        h.accept(&user(OWNER), suggestion.id).await,
-+        Err(SuggestionError::Changed(_))
-+    ));
-+    age_runs(&h.pool, chrono::Duration::minutes(1)).await;
-+    h.sweeps_to(run, RunStateName::Failed).await;
-+    assert_eq!(*runs.deleted.lock().unwrap(), [run]);
-+}
-+
-+/// Dismissing a suggestion stops its run at once and settles it cancelled;
-+/// the sweep finishes what the dismissal couldn't.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn dismissing_a_suggestion_cancels_its_run(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert_eq!(*runs.stopped.lock().unwrap(), [run]);
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelling);
-+    assert!(h.in_feed(suggestion.id).await.is_none());
-+    // Its turn ended when stopped.
-+    h.sweeps_to(run, RunStateName::Cancelled).await;
-+    let dismissed = h.stored(suggestion.id).await;
-+    assert_eq!(dismissed.state, SuggestionState::Dismissed);
-+    assert_eq!(dismissed.status, SuggestionStatus::Closed);
-+    assert!(dismissed.produced.is_empty());
-+}
-+
-+/// Stopping a run leaves its suggestion open: the run is cancelled and its
-+/// session stopped, the card shows it running until that settles, and then
-+/// it runs again. Stopping with nothing under way changes nothing.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn stopping_a_run_keeps_its_suggestion_open_to_run_again(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.service
-+        .stop_run(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert!(runs.stopped.lock().unwrap().is_empty());
-+
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    assert!(matches!(
-+        h.service
-+            .stop_run(&user(OTHER), SuggestionCaller::User, suggestion.id)
-+            .await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+    h.service
-+        .stop_run(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert_eq!(*runs.stopped.lock().unwrap(), [run]);
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelling);
-+    let stopping = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(stopping.state, SuggestionState::Accepted);
-+    assert_eq!(stopping.status, SuggestionStatus::Running);
-+
-+    // Its turn ended when stopped: open again, with nothing to show for it.
-+    h.sweeps_to(run, RunStateName::Cancelled).await;
-+    let stopped = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(stopped.status, SuggestionStatus::Open);
-+    assert_eq!(stopped.result, None);
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_ne!(runs.last().session, run);
-+}
-+
-+/// A run writes its one-line report from its own session while it runs, and
-+/// the feed shows it on its card, through the finish. Nothing else may
-+/// report, and a report that isn't one plain line is sent back to fix.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_reports_what_it_did_for_its_card(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last();
-+    let report = |line: &str| RunReport {
-+        report: line.to_owned(),
-+    };
-+
-+    for (caller, correlation) in [
-+        (OWNER, None),
-+        (OWNER, Some(Uuid::now_v7())),
-+        (OTHER, Some(run.session)),
-+    ] {
-+        assert!(
-+            matches!(
-+                h.service
-+                    .report_run(&principal(caller), correlation, report("Done"))
-+                    .await,
-+                Err(SuggestionError::NotARun)
-+            ),
-+            "{caller} {correlation:?}"
-+        );
-+    }
-+    for bad in [
-+        "",
-+        "two\nlines",
-+        "Wrote to ada@example.com · Nothing was sent",
-+    ] {
-+        let refused = h
-+            .service
-+            .report_run(&principal(OWNER), Some(run.session), report(bad))
-+            .await
-+            .unwrap();
-+        assert!(!refused.ok && !refused.problems.is_empty(), "{bad:?}");
-+    }
-+    assert_eq!(
-+        h.in_feed(suggestion.id).await.unwrap().run.unwrap().report,
-+        None
-+    );
-+
-+    for line in [
-+        "Compared 2 quotes",
-+        "  Compared 3 quotes · Nothing was sent  ",
-+    ] {
-+        let stored = h
-+            .service
-+            .report_run(&principal(OWNER), Some(run.session), report(line))
-+            .await
-+            .unwrap();
-+        assert!(stored.ok, "{:?}", stored.problems);
-+    }
-+    let running = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(
-+        running.run.unwrap().report.as_deref(),
-+        Some("Compared 3 quotes · Nothing was sent")
-+    );
-+
-+    h.news(
-+        run.session,
-+        SessionNews::TurnEnded {
-+            action: run.action,
-+            finished: true,
-+        },
-+    )
-+    .await;
-+    let done = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(done.status, SuggestionStatus::Done);
-+    assert_eq!(
-+        done.run.unwrap().report.as_deref(),
-+        Some("Compared 3 quotes · Nothing was sent")
-+    );
-+    // A settled run reports nothing more.
-+    assert!(matches!(
-+        h.service
-+            .report_run(&principal(OWNER), Some(run.session), report("Again"))
-+            .await,
-+        Err(SuggestionError::NotARun)
-+    ));
-+}
-+
-+/// A run that finishes as its suggestion is dismissed records what it made,
-+/// but leaves the suggestion dismissed.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_cancelled_run_that_finishes_keeps_its_suggestion_closed(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last();
-+    runs.set(run.session, SessionState::Finished);
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert_eq!(h.run_state(run.session).await, RunStateName::Finished);
-+    let dismissed = h.stored(suggestion.id).await;
-+    assert_eq!(dismissed.state, SuggestionState::Dismissed);
-+    assert_eq!(
-+        dismissed.produced,
-+        [session_target(run.session), comparison_doc()]
-+    );
-+}
-+
-+/// A suggestion retired while its run waits stops the run; suggested again,
-+/// it can't start a second run until the first one settles.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn retiring_a_suggestion_cancels_its_run_and_a_restored_one_waits_for_it(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let suggestion = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare the supplier quotes"),
-+        )
-+        .await
-+        .suggestion
-+        .unwrap();
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    runs.set(run, SessionState::NeedsApproval);
-+    runs.stops_ignored
-+        .store(true, std::sync::atomic::Ordering::SeqCst);
-+    let retired = h
-+        .service
-+        .retire(
-+            &principal(OWNER),
-+            Some(session),
-+            suggestion.id,
-+            RetireSuggestionRequest {
-+                reason: "The quotes expired".to_owned(),
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(retired.ok, "{:?}", retired.problems);
-+    assert_eq!(*runs.stopped.lock().unwrap(), [run]);
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelling);
-+    let restored = h
-+        .suggest(
-+            session,
-+            prompt_suggestion("quotes:compare", "Compare the new supplier quotes"),
-+        )
-+        .await;
-+    assert!(restored.ok, "{:?}", restored.problems);
-+    assert!(matches!(
-+        h.accept(&user(OWNER), suggestion.id).await,
-+        Err(SuggestionError::Changed(_))
-+    ));
-+    assert_eq!(runs.started().len(), 1);
-+    // Once the first run settles cancelled, the restored suggestion may run.
-+    runs.set(run, SessionState::Failed);
-+    h.sweeps_to(run, RunStateName::Cancelled).await;
-+    assert_eq!(
-+        h.in_feed(suggestion.id).await.unwrap().status,
-+        SuggestionStatus::Open
-+    );
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 2);
-+}
-+
-+/// While a run is going, its prompt and what it may send stay as the person
-+/// ran them; other words may change.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_running_suggestions_prompt_and_sends_stay_as_run(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut posting = prompt_suggestion("ops:weekly-status", "Post the weekly status summary");
-+    posting.sends = Some("Posts the weekly status summary in #ops".to_owned());
-+    let suggestion = h
-+        .suggest(session, posting.clone())
-+        .await
-+        .suggestion
-+        .unwrap();
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last();
-+    for refused in [
-+        RewriteSuggestion {
-+            prompt: Some("Post the summary and email it to the leads.".to_owned()),
-+            ..RewriteSuggestion::default()
-+        },
-+        RewriteSuggestion {
-+            sends: Some("Posts the weekly status summary in #ops-leads".to_owned()),
-+            ..RewriteSuggestion::default()
-+        },
-+    ] {
-+        let outcome = h.rewrite_as(session, suggestion.id, refused).await;
-+        assert!(!outcome.ok);
-+        assert!(problems(&outcome).contains("a run of this suggestion is going"));
-+    }
-+    let mut again = posting.clone();
-+    again.prompt = Some("Post the summary in #ops-leads instead.".to_owned());
-+    let outcome = h.suggest(session, again).await;
-+    assert!(problems(&outcome).contains("a run of this suggestion is going"));
-+    let summary = h
-+        .rewrite_as(
-+            session,
-+            suggestion.id,
-+            RewriteSuggestion {
-+                summary: Some("The status doc changed this morning.".to_owned()),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await;
-+    assert!(summary.ok, "{:?}", summary.problems);
-+    // The run sends what it was approved to send, as snapshotted.
-+    let stored = PgSuggestionRepo::new(h.pool.clone())
-+        .run(run.session)
-+        .await
-+        .unwrap()
-+        .unwrap();
-+    assert_eq!(
-+        stored.sends.as_deref(),
-+        Some("Posts the weekly status summary in #ops")
-+    );
-+    // Once it settles, they may change again.
-+    h.news(
-+        run.session,
-+        SessionNews::TurnEnded {
-+            action: run.action,
-+            finished: false,
-+        },
-+    )
-+    .await;
-+    let outcome = h
-+        .rewrite_as(
-+            session,
-+            suggestion.id,
-+            RewriteSuggestion {
-+                sends: Some("Posts the weekly status summary in #ops-leads".to_owned()),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await;
-+    assert!(outcome.ok, "{:?}", outcome.problems);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_background_suggestion_says_what_it_sends_and_running_it_approves_that(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let mut posting = prompt_suggestion("ops:weekly-status", "Post the weekly status summary");
-+    posting.sends = Some("Posts the weekly status summary in #ops".to_owned());
-+    let suggestion = h.suggest(session, posting).await.suggestion.unwrap();
-+    assert!(matches!(
-+        &suggestion.kind,
-+        SuggestionKind::Prompt { sends: Some(sends), .. } if sends == "Posts the weekly status summary in #ops"
-+    ));
-+    let mut composer = prompt_suggestion("ops:draft", "Draft the status summary");
-+    composer.run_mode = Some(RunMode::Composer);
-+    composer.sends = Some("Posts it in #ops".to_owned());
-+    let refused = h.suggest(session, composer).await;
-+    assert!(!refused.ok);
-+    assert!(refused.problems[0].contains("only for background prompt suggestions"));
-+    let rewritten = h
-+        .service
-+        .rewrite(
-+            &principal(OWNER),
-+            Some(session),
-+            suggestion.id,
-+            RewriteSuggestion {
-+                sends: Some("Posts the weekly status summary in #ops-leads".to_owned()),
-+                reason: "The leads channel took over".to_owned(),
-+                ..RewriteSuggestion::default()
-+            },
-+        )
-+        .await
-+        .unwrap();
-+    assert!(rewritten.ok, "{:?}", rewritten.problems);
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let prompt = runs.last().prompt;
-+    assert!(
-+        prompt.contains("this run will: Posts the weekly status summary in #ops-leads."),
-+        "{prompt}"
-+    );
-+    assert!(prompt.contains("sendConfirmed"));
-+}
-+
-+/// Whoever holds a run acts on it alone: an event arriving meanwhile is
-+/// told to come back, and applies once the run is let go.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_held_run_is_left_to_its_holder(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last();
-+    let repo = PgSuggestionRepo::new(h.pool.clone());
-+    let until = Utc::now() + chrono::Duration::minutes(2);
-+    assert!(
-+        repo.claim_run(run.session, Utc::now(), until)
-+            .await
-+            .unwrap()
-+            .is_some()
-+    );
-+    let finished = SessionNews::TurnEnded {
-+        action: run.action,
-+        finished: true,
-+    };
-+    assert_eq!(h.news(run.session, finished).await, RunEventOutcome::Busy);
-+    assert_eq!(h.reconcile().await, RunsReconciled::default());
-+    repo.release_run(run.session, until).await.unwrap();
-+    assert_eq!(
-+        h.news(run.session, finished).await,
-+        RunEventOutcome::Applied(Advanced::Moved(RunStateName::Finished))
-+    );
-+}
-+
-+/// One run that can't be written never stops the sweep checking the others.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn one_failing_run_never_stops_the_sweep(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let mut sessions = Vec::new();
-+    for key in ["quotes:first", "quotes:second"] {
-+        let suggestion = h.background(key).await;
-+        h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+        let run = runs.last().session;
-+        runs.set(run, SessionState::Finished);
-+        sessions.push(run);
-+    }
-+    // Writing the first run's state fails.
-+    sqlx::raw_sql(&format!(
-+        r"CREATE FUNCTION fail_run_write() RETURNS trigger LANGUAGE plpgsql AS $$
-+          BEGIN
-+            IF NEW.session_id = '{}' AND NEW.state <> OLD.state THEN
-+              RAISE EXCEPTION 'the write failed';
-+            END IF;
-+            RETURN NEW;
-+          END $$;
-+          CREATE TRIGGER fail_run_write BEFORE UPDATE ON suggestion_run
-+            FOR EACH ROW EXECUTE FUNCTION fail_run_write();",
-+        sessions[0],
-+    ))
-+    .execute(&h.pool)
-+    .await
-+    .unwrap();
-+    assert_eq!(
-+        h.reconcile().await,
-+        RunsReconciled {
-+            checked: 1,
-+            moved: 1,
-+            settled: 1,
-+            failed: 1,
-+        }
-+    );
-+    assert_eq!(h.run_state(sessions[0]).await, RunStateName::Running);
-+    assert_eq!(h.run_state(sessions[1]).await, RunStateName::Finished);
-+    // Let go of: the next pass checks it again.
-+    sqlx::raw_sql("DROP TRIGGER fail_run_write ON suggestion_run")
-+        .execute(&h.pool)
-+        .await
-+        .unwrap();
-+    h.sweeps_to(sessions[0], RunStateName::Finished).await;
-+}
-+
-+/// A dismissal while a run's session is still opening cancels the run, and
-+/// the start, which holds the run, stops the session it opened: nothing
-+/// settles the run before its session exists, so none runs unwatched.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_dismissed_while_starting_is_stopped_by_its_start(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    let (entered, began) = tokio::sync::oneshot::channel();
-+    let (proceed, held) = tokio::sync::oneshot::channel();
-+    *runs.start_gate.lock().unwrap() = Some(StartGate {
-+        entered,
-+        proceed: held,
-+    });
-+    let dismiss = async {
-+        began.await.unwrap();
-+        h.service
-+            .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+            .await
-+            .unwrap();
-+        // The start holds the run: the dismissal cancels it but leaves the
-+        // stop to the start, and its missing session settles nothing.
-+        assert!(runs.stopped.lock().unwrap().is_empty());
-+        assert_eq!(h.reconcile().await, RunsReconciled::default());
-+        proceed.send(()).unwrap();
-+    };
-+    let owner = user(OWNER);
-+    let (accepted, ()) = tokio::join!(h.accept(&owner, suggestion.id), dismiss);
-+    accepted.unwrap();
-+    let run = runs.last().session;
-+    assert_eq!(*runs.stopped.lock().unwrap(), [run]);
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelling);
-+    // Released by its start, its stopped session settles it cancelled.
-+    h.sweeps_to(run, RunStateName::Cancelled).await;
-+    assert_eq!(
-+        h.stored(suggestion.id).await.state,
-+        SuggestionState::Dismissed
-+    );
-+}
-+
-+/// A dismissal while a start's answer is lost is acted on by the start
-+/// itself: it reads the session and stops it then, not at the next sweep.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn an_uncertain_start_stops_a_run_dismissed_meanwhile(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    *runs.starts_as.lock().unwrap() = StartsAs::Uncertain;
-+    let (entered, began) = tokio::sync::oneshot::channel();
-+    let (proceed, held) = tokio::sync::oneshot::channel();
-+    *runs.start_gate.lock().unwrap() = Some(StartGate {
-+        entered,
-+        proceed: held,
-+    });
-+    let dismiss = async {
-+        began.await.unwrap();
-+        h.service
-+            .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+            .await
-+            .unwrap();
-+        assert!(runs.stopped.lock().unwrap().is_empty());
-+        proceed.send(()).unwrap();
-+    };
-+    let owner = user(OWNER);
-+    let (accepted, ()) = tokio::join!(h.accept(&owner, suggestion.id), dismiss);
-+    accepted.unwrap();
-+    let run = runs.last().session;
-+    assert_eq!(*runs.stopped.lock().unwrap(), [run]);
-+    // Let go: its stopped session settles it cancelled at the next sweep.
-+    h.sweeps_to(run, RunStateName::Cancelled).await;
-+}
-+
-+/// A run its dismissal cancelled never makes its suggestion done, even when
-+/// the suggestion was restored and taken on again before the run finished.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_cancelled_run_never_makes_its_restored_suggestion_done(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last();
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    h.service
-+        .restore(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    // An agent takes it on for the person.
-+    h.service
-+        .accept(
-+            &user(OWNER),
-+            SuggestionCaller::Agent { correlation: None },
-+            suggestion.id,
-+            shown(&h.stored(suggestion.id).await),
-+        )
-+        .await
-+        .unwrap();
-+    assert_eq!(
-+        h.stored(suggestion.id).await.state,
-+        SuggestionState::Accepted
-+    );
-+    h.news(
-+        run.session,
-+        SessionNews::TurnEnded {
-+            action: run.action,
-+            finished: true,
-+        },
-+    )
-+    .await;
-+    assert_eq!(h.run_state(run.session).await, RunStateName::Finished);
-+    let taken_on = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(taken_on.state, SuggestionState::Accepted);
-+    assert_eq!(taken_on.status, SuggestionStatus::Open);
-+    assert_eq!(taken_on.result, None);
-+}
-+
-+/// Accepting a closed suggestion whose run is still being cancelled finds
-+/// nothing to accept, as for any closed suggestion.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn accepting_a_dismissed_suggestion_whose_run_is_cancelling_finds_nothing(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    runs.stops_ignored
-+        .store(true, std::sync::atomic::Ordering::SeqCst);
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelling);
-+    assert!(matches!(
-+        h.accept(&user(OWNER), suggestion.id).await,
-+        Err(SuggestionError::NotFound)
-+    ));
-+}
-+
-+/// A start that outlives its hold and its start window may find its run
-+/// settled when its session opens: that session is deleted, so none runs
-+/// unwatched.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_session_opened_after_its_run_settled_is_deleted(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    let (entered, began) = tokio::sync::oneshot::channel();
-+    let (proceed, held) = tokio::sync::oneshot::channel();
-+    *runs.start_gate.lock().unwrap() = Some(StartGate {
-+        entered,
-+        proceed: held,
-+    });
-+    let dismiss = async {
-+        began.await.unwrap();
-+        age_runs(&h.pool, chrono::Duration::minutes(10)).await;
-+        sqlx::query!("UPDATE suggestion_run SET claimed_until = NULL")
-+            .execute(&h.pool)
-+            .await
-+            .unwrap();
-+        h.service
-+            .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+            .await
-+            .unwrap();
-+        let settled = h.stored(suggestion.id).await.run.unwrap();
-+        assert_eq!(settled.state, RunStateName::Cancelled);
-+        proceed.send(()).unwrap();
-+    };
-+    let owner = user(OWNER);
-+    let (accepted, ()) = tokio::join!(h.accept(&owner, suggestion.id), dismiss);
-+    accepted.unwrap();
-+    let run = runs.last().session;
-+    assert_eq!(*runs.deleted.lock().unwrap(), [run]);
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelled);
-+}
-+
-+/// A missing session settles no run that was cancelled while starting
-+/// until its start window is over: one may still open and take its prompt.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_run_cancelled_while_starting_waits_for_its_session(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    *runs.starts_as.lock().unwrap() = StartsAs::Uncertain;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    runs.state.lock().unwrap().remove(&run);
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelling);
-+    assert_eq!(
-+        h.reconcile().await,
-+        RunsReconciled {
-+            checked: 1,
-+            ..RunsReconciled::default()
-+        }
-+    );
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelling);
-+}
-+
-+/// Restoring a suggestion whose dismissal stopped its run brings the
-+/// suggestion back as proposed, shown running while the run is cancelled;
-+/// the run stays cancelled, and a new one starts once it has settled.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_restored_suggestion_keeps_its_cancelled_run(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last().session;
-+    let counts = || {
-+        let service = &h.service;
-+        async move {
-+            service
-+                .feed(&user(OWNER), SuggestionCaller::User, None, Some(1))
-+                .await
-+                .unwrap()
-+                .counts
-+        }
-+    };
-+    assert_eq!(
-+        counts().await,
-+        FeedCounts {
-+            running: 1,
-+            ..FeedCounts::default()
-+        }
-+    );
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    assert_eq!(h.run_state(run).await, RunStateName::Cancelling);
-+    h.service
-+        .restore(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    let restored = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(restored.state, SuggestionState::Proposed);
-+    assert_eq!(restored.status, SuggestionStatus::Running);
-+    assert_eq!(restored.result, None);
-+    assert_eq!(restored.run.unwrap().state, RunStateName::Cancelling);
-+    assert_eq!(
-+        counts().await,
-+        FeedCounts {
-+            running: 1,
-+            ..FeedCounts::default()
-+        }
-+    );
-+    // Its old run still stopping, it can't run again yet: the caller gets it
-+    // as it is now.
-+    match h.accept(&user(OWNER), suggestion.id).await {
-+        Err(SuggestionError::Changed(now)) => {
-+            assert_eq!(now.status, SuggestionStatus::Running);
-+        }
-+        other => panic!("ran a suggestion whose old run was settling: {other:?}"),
-+    }
-+    h.sweeps_to(run, RunStateName::Cancelled).await;
-+    let restored = h.stored(suggestion.id).await;
-+    assert_eq!(restored.state, SuggestionState::Proposed);
-+    assert_eq!(restored.status, SuggestionStatus::Open);
-+    assert!(restored.produced.is_empty());
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 2);
-+}
-+
-+/// A run its dismissal cancelled may still finish; restored, its suggestion
-+/// stays open, shows no result and runs again.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_restored_suggestion_whose_old_run_finishes_stays_open(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let suggestion = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    let run = runs.last();
-+    h.service
-+        .dismiss(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    h.service
-+        .restore(&user(OWNER), SuggestionCaller::User, suggestion.id)
-+        .await
-+        .unwrap();
-+    h.news(
-+        run.session,
-+        SessionNews::TurnEnded {
-+            action: run.action,
-+            finished: true,
-+        },
-+    )
-+    .await;
-+    assert_eq!(h.run_state(run.session).await, RunStateName::Finished);
-+    let restored = h.in_feed(suggestion.id).await.unwrap();
-+    assert_eq!(restored.state, SuggestionState::Proposed);
-+    assert_eq!(restored.status, SuggestionStatus::Open);
-+    assert_eq!(restored.result, None);
-+    h.accept(&user(OWNER), suggestion.id).await.unwrap();
-+    assert_eq!(runs.started().len(), 2);
-+}
-+
-+/// A settled run's card opens what it made, or its session when it failed.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_settled_run_gives_its_suggestion_a_result(pool: PgPool) {
-+    let (h, runs) = run_harness(pool).await;
-+    let finished = h.background("quotes:compare").await;
-+    h.accept(&user(OWNER), finished.id).await.unwrap();
-+    let run = runs.last();
-+    assert_eq!(h.in_feed(finished.id).await.unwrap().result, None);
-+    h.news(
-+        run.session,
-+        SessionNews::TurnEnded {
-+            action: run.action,
-+            finished: true,
-+        },
-+    )
-+    .await;
-+    assert_eq!(
-+        h.in_feed(finished.id).await.unwrap().result,
-+        Some(comparison_doc())
-+    );
-+
-+    let failed = h.background("quotes:summarize").await;
-+    h.accept(&user(OWNER), failed.id).await.unwrap();
-+    let run = runs.last();
-+    h.news(
-+        run.session,
-+        SessionNews::TurnEnded {
-+            action: run.action,
-+            finished: false,
-+        },
-+    )
-+    .await;
-+    assert_eq!(
-+        h.in_feed(failed.id).await.unwrap().result,
-+        Some(session_target(run.session))
-+    );
-+}
-diff --git a/crates/agents/suggestions/tests/service/topics.rs b/crates/agents/suggestions/tests/service/topics.rs
-new file mode 100644
-index 00000000000..077e44847fa
---- /dev/null
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn accepting_a_background_prompt_suggestion_runs_it_and_its_turn_ending_finishes_it(
+diff --git a/crates/agents/suggestions/core/src/service/test/topics.rs b/crates/agents/suggestions/tests/service/topics.rs
+similarity index 99%
+rename from crates/agents/suggestions/core/src/service/test/topics.rs
+rename to crates/agents/suggestions/tests/service/topics.rs
+index 9f99b06337a..077e44847fa 100644
+--- a/crates/agents/suggestions/core/src/service/test/topics.rs
 +++ b/crates/agents/suggestions/tests/service/topics.rs
-@@ -0,0 +1,445 @@
-+//! Topics: named by a session, given to suggestions, grouped in the feed.
-+
-+use super::*;
+@@ -1,8 +1,8 @@
+ //! Topics: named by a session, given to suggestions, grouped in the feed.
+ 
+ use super::*;
+-use crate::service::topics::TOPICS_PER_GENERATION;
+-use crate::topic::{Topic, TopicName, TopicReason};
 +use suggestions::domain::service::TOPICS_PER_GENERATION;
 +use suggestions::domain::topic::{Topic, TopicName, TopicReason};
-+
-+const VENUE: &str = "event:offsite";
-+
-+/// A document.
-+fn document(id: &str) -> Target {
-+    Target {
-+        entity_type: EntityType::Document,
-+        entity_id: id.to_owned(),
-+        part_id: None,
-+    }
-+}
-+
-+fn reason(text: &str) -> TopicReason {
-+    TopicReason {
-+        text: text.to_owned(),
-+        source: document("contract"),
-+    }
-+}
-+
-+fn named(key: &str, name: &str, text: Option<&str>) -> NameTopic {
-+    NameTopic {
-+        key: key.to_owned(),
-+        name: name.to_owned(),
-+        reason: text.map(reason),
-+    }
-+}
-+
-+fn texts(topics: &[Topic]) -> Vec<Option<&str>> {
-+    topics
-+        .iter()
-+        .map(|topic| topic.reason.as_ref().map(|reason| reason.text.as_str()))
-+        .collect()
-+}
-+
-+fn offsite() -> NameTopic {
-+    named(VENUE, "Spring offsite", Some("Deposit due June 2"))
-+}
-+
-+impl Harness {
-+    async fn name(&self, session: Uuid, topic: NameTopic) -> SuggestionWriteOutcome {
-+        self.service
-+            .name_topic(&principal(OWNER), Some(session), topic)
-+            .await
-+            .unwrap()
-+    }
-+
-+    /// A session with the offsite topic named, holding a reply and a review.
-+    async fn offsite(&self) -> (Uuid, Suggestion, Suggestion) {
-+        let session = self.session(OWNER, "suggestions").await;
-+        assert!(self.name(session, offsite()).await.ok);
-+        let reply = NewSuggestion {
-+            topic: TopicChange::To(VENUE.to_owned()),
-+            ..entity_suggestion("venue:headcount")
-+        };
-+        let review = NewSuggestion {
-+            topic: TopicChange::To(VENUE.to_owned()),
-+            about: vec![document("contract")],
-+            ..review_suggestion("venue:contract")
-+        };
-+        let reply = self.suggest(session, reply).await.suggestion.unwrap();
-+        let review = self.suggest(session, review).await.suggestion.unwrap();
-+        (session, reply, review)
-+    }
-+
-+    async fn topics(&self) -> Vec<Topic> {
-+        self.service
-+            .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+            .await
-+            .unwrap()
-+            .topics
-+            .unwrap()
-+    }
-+
-+    async fn change_topic(
-+        &self,
-+        session: Uuid,
-+        suggestion: Uuid,
-+        topic: TopicChange,
-+    ) -> SuggestionWriteOutcome {
-+        self.service
-+            .rewrite(
-+                &principal(OWNER),
-+                Some(session),
-+                suggestion,
-+                RewriteSuggestion {
-+                    topic,
-+                    reason: "Regrouped".to_owned(),
-+                    ..RewriteSuggestion::default()
-+                },
-+            )
-+            .await
-+            .unwrap()
-+    }
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_named_topic_groups_its_suggestions_in_the_feed_and_the_review(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let (session, reply, _) = h.offsite().await;
-+    h.suggest(session, prompt_suggestion("quotes:compare", "Compare"))
-+        .await;
-+    assert_eq!(
-+        reply.topic,
-+        Some(TopicName {
-+            key: VENUE.to_owned(),
-+            name: "Spring offsite".to_owned(),
-+        })
-+    );
-+    let expected = [Topic {
-+        key: VENUE.to_owned(),
-+        name: "Spring offsite".to_owned(),
-+        reason: Some(reason("Deposit due June 2")),
-+        open: 2,
-+    }];
-+    assert_eq!(h.topics().await, expected);
-+    let review = h
-+        .service
-+        .review(&principal(OWNER), Some(session))
-+        .await
-+        .unwrap();
-+    assert_eq!(review.topics, expected);
-+    // A glance at the best few has no groups.
-+    let glance = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, Some(1))
-+        .await
-+        .unwrap();
-+    assert_eq!(glance.topics, None);
-+}
-+
-+/// Naming a key again changes the same topic, for every suggestion that has
-+/// it, without touching them.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn naming_a_topic_again_changes_its_name_and_reason_only(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let (session, reply, _) = h.offsite().await;
-+    assert!(h.name(session, named(VENUE, "Offsite", None)).await.ok);
-+    let feed = h
-+        .service
-+        .feed(&user(OWNER), SuggestionCaller::User, None, None)
-+        .await
-+        .unwrap();
-+    let topics = feed.topics.unwrap();
-+    assert_eq!(topics.len(), 1);
-+    assert_eq!(topics[0].name, "Offsite");
-+    assert_eq!(topics[0].reason, None);
-+    let after = feed
-+        .suggestions
-+        .into_iter()
-+        .find(|suggestion| suggestion.id == reply.id)
-+        .unwrap();
-+    assert_eq!(after.updated_at, reply.updated_at);
-+    assert_eq!(after.topic.unwrap().name, "Offsite");
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_suggestion_takes_only_a_topic_that_was_named(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    let refused = h
-+        .suggest(
-+            session,
-+            NewSuggestion {
-+                topic: TopicChange::To("customer:acme".to_owned()),
-+                ..entity_suggestion("venue:headcount")
-+            },
-+        )
-+        .await;
-+    assert!(!refused.ok);
-+    assert!(problems(&refused).contains("nameTopic"), "{refused:?}");
-+    let kept = h
-+        .suggest(session, entity_suggestion("venue:headcount"))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    assert!(
-+        !h.change_topic(
-+            session,
-+            kept.id,
-+            TopicChange::To("customer:acme".to_owned())
-+        )
-+        .await
-+        .ok
-+    );
-+    // Another person's topic is no topic of theirs.
-+    let others = h.session(OTHER, "suggestions").await;
-+    assert!(
-+        h.service
-+            .name_topic(&principal(OTHER), Some(others), offsite())
-+            .await
-+            .unwrap()
-+            .ok
-+    );
-+    assert!(
-+        !h.change_topic(session, kept.id, TopicChange::To(VENUE.to_owned()))
-+            .await
-+            .ok
-+    );
-+    assert!(h.topics().await.is_empty());
-+}
-+
-+/// A rewrite that says nothing of the topic keeps it; the change log has the
-+/// topic before and after.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_rewrite_moves_a_suggestion_between_topics(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let (session, reply, _) = h.offsite().await;
-+    let kept = h
-+        .change_topic(session, reply.id, TopicChange::Keep)
-+        .await
-+        .suggestion
-+        .unwrap();
-+    assert_eq!(kept.topic, reply.topic);
-+    let cleared = h
-+        .change_topic(session, reply.id, TopicChange::Clear)
-+        .await
-+        .suggestion
-+        .unwrap();
-+    assert_eq!(cleared.topic, None);
-+    assert_eq!(h.topics().await[0].open, 1);
-+    let back = h
-+        .change_topic(session, reply.id, TopicChange::To(VENUE.to_owned()))
-+        .await
-+        .suggestion
-+        .unwrap();
-+    assert_eq!(back.topic, reply.topic);
-+    let logged: Vec<(Option<String>, Option<String>)> = sqlx::query!(
-+        r#"SELECT old_value->>'topic' AS old, new_value->>'topic' AS new FROM suggestion_change
-+           WHERE subject_id = $1 AND action = 'rewritten' ORDER BY created_at, id"#,
-+        reply.id,
-+    )
-+    .fetch_all(&h.pool)
-+    .await
-+    .unwrap()
-+    .into_iter()
-+    .map(|row| (row.old, row.new))
-+    .collect();
-+    let venue = || Some(VENUE.to_owned());
-+    assert_eq!(
-+        logged,
-+        [(venue(), venue()), (venue(), None), (None, venue())]
-+    );
-+}
-+
-+/// Suggesting a key again keeps its topic unless the new version names one, or
-+/// none.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn suggesting_again_keeps_the_topic_unless_it_says(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let (session, reply, _) = h.offsite().await;
-+    let again = |topic| NewSuggestion {
-+        topic,
-+        ..entity_suggestion("venue:headcount")
-+    };
-+    let kept = h.suggest(session, again(TopicChange::Keep)).await;
-+    assert_eq!(kept.suggestion.unwrap().topic, reply.topic);
-+    let cleared = h.suggest(session, again(TopicChange::Clear)).await;
-+    assert_eq!(cleared.suggestion.unwrap().topic, None);
-+    let kept = h.suggest(session, again(TopicChange::Keep)).await;
-+    assert_eq!(kept.suggestion.unwrap().topic, None);
-+}
-+
-+/// A reason is shown only while the person can open the item it was read in,
-+/// whatever became of the suggestion that cited it.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_reason_is_hidden_with_its_source(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let (session, _, review) = h.offsite().await;
-+    h.access
-+        .denied
-+        .lock()
-+        .unwrap()
-+        .insert("contract".to_owned());
-+    assert_eq!(texts(&h.topics().await), [None]);
-+    let seen = h.service.review(&principal(OWNER), Some(session)).await;
-+    assert_eq!(texts(&seen.unwrap().topics), [None]);
-+    // The suggestion about the contract leaves the topic: what it said of the
-+    // contract stays hidden.
-+    h.change_topic(session, review.id, TopicChange::Clear).await;
-+    assert_eq!(texts(&h.topics().await), [None]);
-+    h.access.denied.lock().unwrap().clear();
-+    h.access
-+        .failing
-+        .lock()
-+        .unwrap()
-+        .insert("contract".to_owned());
-+    assert_eq!(texts(&h.topics().await), [None]);
-+    h.access.failing.lock().unwrap().clear();
-+    assert_eq!(texts(&h.topics().await), [Some("Deposit due June 2")]);
-+}
-+
-+/// A reason read in a message is hidden once the message is deleted, though
-+/// the channel it was in is open and a suggestion is about that channel.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_reason_is_hidden_with_the_message_it_was_read_in(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let (session, ..) = h.offsite().await;
-+    let message = Target {
-+        part_id: Some("contract-clause".to_owned()),
-+        ..document("contract")
-+    };
-+    let quoted = NameTopic {
-+        reason: Some(TopicReason {
-+            source: message,
-+            ..reason("Deposit due June 2")
-+        }),
-+        ..offsite()
-+    };
-+    assert!(h.name(session, quoted).await.ok);
-+    assert_eq!(texts(&h.topics().await), [Some("Deposit due June 2")]);
-+    h.access
-+        .deleted
-+        .lock()
-+        .unwrap()
-+        .insert("contract-clause".to_owned());
-+    assert_eq!(texts(&h.topics().await), [None]);
-+    assert_eq!(h.topics().await[0].open, 2);
-+}
-+
-+/// Topics whose reasons were read in one item ask about it once.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn reasons_with_one_source_check_it_once(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    for key in ["event:offsite", "event:launch", "event:review"] {
-+        assert!(
-+            h.name(session, named(key, "An event", Some("June 2")))
-+                .await
-+                .ok
-+        );
-+        let suggestion = NewSuggestion {
-+            topic: TopicChange::To(key.to_owned()),
-+            ..entity_suggestion(&format!("{key}:reply"))
-+        };
-+        assert!(h.suggest(session, suggestion).await.ok);
-+    }
-+    h.access.asked.lock().unwrap().clear();
-+    assert_eq!(texts(&h.topics().await), [Some("June 2"); 3]);
-+    let asked = h.access.asked.lock().unwrap();
-+    assert_eq!(asked.iter().filter(|id| *id == "contract").count(), 1);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_reason_is_read_in_an_item_the_person_can_open(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    h.access
-+        .denied
-+        .lock()
-+        .unwrap()
-+        .insert("contract".to_owned());
-+    let refused = h.name(session, offsite()).await;
-+    assert!(!refused.ok);
-+    assert!(problems(&refused).contains("contract"), "{refused:?}");
-+}
-+
-+/// A reason may be about a suggestion now done: the topic then goes without it
-+/// until it is named again. Undo brings it back.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_reason_lapses_once_one_of_the_suggestions_is_done(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let (session, _, review) = h.offsite().await;
-+    h.accept(&user(OWNER), review.id).await.unwrap();
-+    assert_eq!(texts(&h.topics().await), [None]);
-+    h.service
-+        .restore(&user(OWNER), SuggestionCaller::User, review.id)
-+        .await
-+        .unwrap();
-+    assert_eq!(texts(&h.topics().await), [Some("Deposit due June 2")]);
-+
-+    h.accept(&user(OWNER), review.id).await.unwrap();
-+    h.name(session, offsite()).await;
-+    assert_eq!(texts(&h.topics().await), [Some("Deposit due June 2")]);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_topics_words_are_checked(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    for refused in [
-+        named("Event Offsite", "Spring offsite", None),
-+        named("", "Spring offsite", None),
-+        named(VENUE, "", None),
-+        named(VENUE, &"a".repeat(check::MAX_TOPIC_NAME_CHARS + 1), None),
-+        named(VENUE, "Spring offsite", Some("")),
-+        named(VENUE, "Spring offsite", Some("Ask sam@example.com")),
-+        named(
-+            VENUE,
-+            "Spring offsite",
-+            Some(&"a".repeat(check::MAX_TOPIC_REASON_CHARS + 1)),
-+        ),
-+    ] {
-+        let outcome = h.name(session, refused.clone()).await;
-+        assert!(!outcome.ok, "{refused:?}");
-+        assert!(!outcome.problems.is_empty(), "{refused:?}");
-+    }
-+}
-+
-+/// A generation names at most so many topics; naming one of its own again is
-+/// always allowed, and the next generation starts over.
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn a_generation_names_at_most_its_limit(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let session = h.session(OWNER, "suggestions").await;
-+    for n in 0..TOPICS_PER_GENERATION {
-+        assert!(
-+            h.name(session, named(&format!("topic:{n}"), "Topic", None))
-+                .await
-+                .ok
-+        );
-+    }
-+    assert!(!h.name(session, named("topic:more", "Topic", None)).await.ok);
-+    assert!(
-+        h.name(session, named("topic:0", "Topic again", None))
-+            .await
-+            .ok
-+    );
-+    h.close(session).await;
-+    let next = h.session(OWNER, "suggestions").await;
-+    assert!(h.name(next, named("topic:more", "Topic", None)).await.ok);
-+}
-+
-+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-+async fn only_the_persons_open_suggestions_session_names_topics(pool: PgPool) {
-+    let h = harness(pool, true).await;
-+    let suggestions = h.session(OWNER, "suggestions").await;
-+    let routines = h.session(OWNER, "routines").await;
-+    let others = h.session(OTHER, "suggestions").await;
-+    h.close(suggestions).await;
-+    for correlation in [None, Some(routines), Some(others), Some(suggestions)] {
-+        let refused = h
-+            .service
-+            .name_topic(&principal(OWNER), correlation, offsite())
-+            .await;
-+        assert!(
-+            matches!(refused, Err(SuggestionError::NotGenerating)),
-+            "{correlation:?}: {refused:?}"
-+        );
-+    }
-+}
+ 
+ const VENUE: &str = "event:offsite";
+ 
 diff --git a/crates/agents/suggestions/tests/support/mod.rs b/crates/agents/suggestions/tests/support/mod.rs
 new file mode 100644
 index 00000000000..917f678e73b
