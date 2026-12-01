@@ -1,4 +1,8 @@
 import { t } from '@app/lib/i18n';
+import {
+  followContentInsetBottom,
+  followKeyboardViewport,
+} from '@core/mobile/viewport-insets';
 import AgentMark from '@icon/system/regular/sparkle.svg';
 import { Button, Card } from '@ui';
 import { type ComponentProps, createSignal, type ParentProps } from 'solid-js';
@@ -19,6 +23,12 @@ export function MobileAgentComposer(
   const [header, setHeader] = createSignal<HTMLElement>();
   return (
     <Card
+      ref={(element: HTMLElement) => {
+        // Its max height clears the keyboard and both chrome insets. Written
+        // here, outside the layout the composer watches.
+        followContentInsetBottom(element);
+        followKeyboardViewport(element);
+      }}
       variant="filled"
       depth={3}
       data-calendar-tool-composer
