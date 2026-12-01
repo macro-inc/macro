@@ -283,8 +283,14 @@ where
                               ORDER BY p.name, p.id, reference.position, reference.row_id
                           ) AS rank
                    FROM reference
-                   JOIN crm_pipeline_entities p
-                     ON p.table_id = reference.table_id AND p.trashed_at IS NULL
+                   -- Fenced so each match finds its pipeline by its table,
+                   -- rather than a stale plan hashing every pipeline.
+                   CROSS JOIN LATERAL (
+                       SELECT p.id, p.name, p.primary_column_id
+                       FROM crm_pipeline_entities p
+                       WHERE p.table_id = reference.table_id AND p.trashed_at IS NULL
+                       OFFSET 0
+                   ) AS p
                )
                SELECT ranked.referenced_id AS "referenced_id!", ranked.pipeline_id AS "pipeline_id!",
                       ranked.row_id AS "row_id!",

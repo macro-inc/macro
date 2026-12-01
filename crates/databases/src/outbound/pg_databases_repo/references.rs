@@ -13,7 +13,8 @@ use crate::domain::models::{DatabaseId, ReferencingRow, RowId, TableId};
 /// what let the partial index apply; the probe is fenced so each id probes
 /// it, and the row is joined by the guarded uuid cast, never by
 /// `r.id::text`, which reads every row cell of every database. The CTE stays
-/// materialized so the ranking and the title lookups run on the matches only.
+/// materialized so the ranking and the title lookups run on the matches only,
+/// and each match finds its database by key behind its own fence.
 pub(super) async fn rows_referencing(
     pool: &PgPool,
     kind: EntityKind,
@@ -58,15 +59,24 @@ pub(super) async fn rows_referencing(
         ),
         ranked AS (
             SELECT reference.referenced_id, reference.row_id, reference.table_id,
-                   t.database_id, de.name AS database_name,
+                   holder.database_id, holder.database_name,
                    row_number() OVER (
                        PARTITION BY reference.referenced_id
-                       ORDER BY de.name, t.position, reference.position, reference.row_id
+                       ORDER BY holder.database_name, holder.table_position,
+                                reference.position, reference.row_id
                    ) AS rank
             FROM reference
-            JOIN database_tables t ON t.id = reference.table_id
-            JOIN database_entities de
-              ON de.database_id = t.database_id AND de.trashed_at IS NULL
+            -- Fenced so each match looks its database up by key: joined
+            -- plainly, a generic plan with stale statistics hashed every
+            -- table and read every database to find the few holding a match.
+            CROSS JOIN LATERAL (
+                SELECT t.database_id, t.position AS table_position, de.name AS database_name
+                FROM database_tables t
+                JOIN database_entities de
+                  ON de.database_id = t.database_id AND de.trashed_at IS NULL
+                WHERE t.id = reference.table_id
+                OFFSET 0
+            ) AS holder
         )
         SELECT ranked.referenced_id AS "referenced_id!", ranked.row_id AS "row_id!",
                ranked.table_id AS "table_id!", ranked.database_id AS "database_id!",
