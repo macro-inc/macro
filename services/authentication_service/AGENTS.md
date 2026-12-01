@@ -394,7 +394,10 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   through team deletion; drop it before DSS RPC if data appeared.
 - Account deletion and agent removal (team_agents) delete an agent's email
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
-  fails and is retried if that fails; removal goes on and logs it.
+  fails and is retried if that fails; removal goes on and logs it. The same
+  adapter reads the mailbox (never makes it) for team admins' oversight
+  reads; `outbound/agent_model_costs.rs` prices the agent's costs through
+  ai_billing.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
 - Account deletion queues contacts `user_deleted` just before deleting each

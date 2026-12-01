@@ -242,6 +242,14 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
     crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
 >;
 
+/// What team admins see of an agent teammate: its mail and costs.
+pub(crate) type TeamAgentOversightType = team_agents::domain::oversight::AgentOversight<
+    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    feature_flags::outbound::posthog::PostHogFeatureFlags,
+    crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
+    crate::outbound::agent_model_costs::BillingAgentModelCosts<ai_billing::outbound::PgUsageReader>,
+>;
+
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
     favorites::outbound::pg_favorites_repo::PgFavoritesRepo,
 >;
@@ -344,6 +352,8 @@ pub(crate) struct ApiContext {
     pub stripe_inbox: Arc<StripeInboxType>,
     /// Invites and removes agent teammates, and issues their enrollments.
     pub team_agents_service: Arc<TeamAgentsServiceType>,
+    /// Team admins' read-only view of an agent teammate's mail and costs.
+    pub team_agent_oversight: Arc<TeamAgentOversightType>,
     /// AI allowances, credits, and overage
     pub ai_billing_service: Arc<AiBillingServiceType>,
     pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,

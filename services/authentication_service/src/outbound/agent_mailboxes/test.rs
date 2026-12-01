@@ -43,3 +43,72 @@ async fn any_other_answer_is_an_error() {
 
     assert!(released.is_err());
 }
+
+#[tokio::test]
+async fn an_agent_without_a_mailbox_reads_as_no_address_and_no_message() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
+            "code": "not_found",
+            "message": "not found",
+        })))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let mailboxes = mailboxes(&server).await;
+
+    let mailbox = AgentMailboxReader::mailbox(&mailboxes, &ada())
+        .await
+        .unwrap();
+    let message = mailboxes.message(&ada(), "msg-1").await.unwrap();
+
+    assert_eq!(mailbox.address, None);
+    assert_eq!(message, None);
+}
+
+#[tokio::test]
+async fn reads_a_page_of_mail_through_the_internal_route() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/messages",
+        ))
+        .and(wiremock::matchers::query_param("limit", "10"))
+        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "messages": [{
+                "id": "msg-1",
+                "threadId": null,
+                "direction": "outbound",
+                "from": "ada@example.net",
+                "to": ["vendor@example.com"],
+                "cc": [],
+                "subject": "Invoice",
+                "textBody": "Attached.",
+                "createdAt": "2026-11-30T09:00:00Z",
+            }],
+            "nextCursor": "next",
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let page = mailboxes(&server)
+        .await
+        .messages(
+            &ada(),
+            &MailPageRequest {
+                cursor: None,
+                limit: Some(10),
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(page.next_cursor.as_deref(), Some("next"));
+    assert_eq!(page.messages.len(), 1);
+    assert_eq!(page.messages[0].id, "msg-1");
+    assert_eq!(page.messages[0].direction, TeamAgentMailDirection::Outbound);
+    assert_eq!(page.messages[0].text_body.as_deref(), Some("Attached."));
+}
