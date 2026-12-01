@@ -7,9 +7,13 @@ import { createSearchState, useOptionalSearchContext } from '../../soup/search';
 import { searchFiltersSchema } from '../core/search-filters';
 import {
   type SearchOperatorLookup,
+  searchNameMatchIndexes,
   searchOperatorFilters,
+  searchOperatorKnownNames,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
+  searchServiceText,
   withSearchOperatorQuery,
 } from '../core/search-operator-filters';
 import {
@@ -44,19 +48,28 @@ export function createEmbeddedSearchSource(options: {
   // Typed operators beside a word go to the search service, which reads
   // them; operators alone, which it refuses, browse with the filters they set.
   const parts = createMemo(() =>
-    searchQueryParts(options.text(), options.bindings())
+    searchQueryParts(
+      options.text(),
+      options.bindings(),
+      undefined,
+      searchOperatorKnownNames(options.operatorLookup())
+    )
   );
   const operatorFilters = createMemo(() =>
     parts().read.operators > 0
       ? searchOperatorFilters(parts().read, options.operatorLookup())
       : undefined
   );
+  const serviceText = () =>
+    searchServiceText(parts(), options.operatorLookup());
   // The feed can't tell messages or calls by sender, so a sender alone, with
   // no word for the service, waits for one.
   const needsKeywords = () =>
-    !parts().serviceText.trim() &&
+    !serviceText().trim() &&
     parts().read.groups.some((group) => group.name === 'from');
   const enabled = () => options.enabled() && !needsKeywords();
+  // A name the operators give is still loading: the list waits for it.
+  const namesPending = () => operatorFilters()?.namesPending === true;
   const browseBody = createMemo(() => {
     const operators = operatorFilters();
     const body = compileToAst(ALL);
@@ -83,11 +96,18 @@ export function createEmbeddedSearchSource(options: {
     );
   };
   const filtered = () => parts().nameText === '';
-  const matches = createMemo(() => {
+  const browsing = () => serviceText().trim().length === 0;
+  // The types `type:` and the other operators leave are alternatives. The
+  // service resolved every name for its results; the lookup's names narrow
+  // only the browsed rows.
+  const indexes = () =>
+    browsing() ? operatorFilters()?.indexes : searchResultIndexes(parts().read);
+  const matchesIn = (
+    kinds: readonly Parameters<typeof createSearchResultFilter>[0][] = []
+  ) => {
     const searchable = createSearchResultFilter('all', ALL);
-    // The types `type:` and the other operators leave are alternatives.
-    const inOperatorTypes = (operatorFilters()?.indexes ?? []).map((index) =>
-      createSearchResultFilter(index, ALL)
+    const inOperatorTypes = kinds.map((kind) =>
+      createSearchResultFilter(kind, ALL)
     );
     const leftOut = parts().leftOutWords;
     return (entity: EntityData) =>
@@ -95,31 +115,36 @@ export function createEmbeddedSearchSource(options: {
       !leavesOutName(entity.name, leftOut) &&
       (inOperatorTypes.length === 0 ||
         inOperatorTypes.some((matchesType) => matchesType(entity)));
-  });
+  };
+  const matches = createMemo(() => matchesIn(indexes()));
+  // Names matched here meet the file types `type:` names, as the service's
+  // results and the feed's rows already do.
+  const matchesByName = createMemo(() =>
+    matchesIn(searchNameMatchIndexes(parts().read, indexes()))
+  );
   const entityPool = useOptionalSearchContext()?.entityPool(
     () => enabled() && !filtered() && Boolean(parts().nameText.trim())
   );
   const search = createSearchState({
     surface: () => 'universal-input',
-    text: () => parts().serviceText,
+    text: serviceText,
     nameText: () => parts().nameText,
     enabled,
     disableLocalSearch: filtered,
     localPool: () =>
-      entityPool?.().filter((entry) => matches()(entry.data)) ?? [],
+      entityPool?.().filter((entry) => matchesByName()(entry.data)) ?? [],
     buildRequest: (search) => {
       const request = buildSoupSearchRequest(requestQuery(), search);
       return { ...request, params: { page_size: 25 } };
     },
   });
-  const browsing = () => parts().serviceText.trim().length === 0;
   const browse = useSoupAstItemsQuery(
     () => ({
       params: { limit: 25, sort_method: 'updated_at' },
       body: browseBody(),
     }),
     () => ({
-      enabled: enabled() && browsing(),
+      enabled: enabled() && browsing() && !namesPending(),
       keepPreviousData: false,
     })
   );
@@ -130,14 +155,16 @@ export function createEmbeddedSearchSource(options: {
         ? []
         : browsing()
           ? queryReadyGate(browse) && !browse.isPlaceholderData
-            ? operatorFilters()?.matchesNothing
+            ? operatorFilters()?.matchesNothing || namesPending()
               ? []
               : browse.data.entities.filter(matches())
             : []
           : search.data().filter(matches()),
     loading: () =>
       enabled() &&
-      (browsing() ? browse.isPending || browse.isFetching : search.isLoading()),
+      (browsing()
+        ? browse.isPending || browse.isFetching || namesPending()
+        : search.isLoading()),
     error: () =>
       !enabled()
         ? undefined

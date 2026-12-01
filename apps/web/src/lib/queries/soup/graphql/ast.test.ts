@@ -133,6 +133,25 @@ describe('makeGraphqlSoupInput', () => {
     });
   });
 
+  it('maps a company search onto the CRM company literal', () => {
+    const input = makeInput({
+      include: { crmCompanyHidden: false, crmCompanySearch: 'acme' },
+    });
+
+    expect(input).toMatchObject({
+      initial: {
+        filters: {
+          crmCompanyFilter: {
+            and: {
+              left: { literal: { hidden: false } },
+              right: { literal: { search: 'acme' } },
+            },
+          },
+        },
+      },
+    });
+  });
+
   it('ORs multiple channel participation states so non-member team channels match', () => {
     // The Channels → Teams tab queries [true, false]: member channels plus
     // team channels of the user's teams they haven't joined.
@@ -596,11 +615,59 @@ describe('makeGraphqlSoupInput', () => {
     }
   );
 
+  it.each([
+    ['spam', 'SPAM'],
+    ['trash', 'TRASH'],
+  ] as const)(
+    'maps the %s folder view on first and later pages',
+    (view, mapped) => {
+      const request = {
+        params: { limit: 100, sort_method: 'updated_at' },
+        body: { emailView: view },
+      } as const;
+
+      expect(makeGraphqlSoupInput(request).initial?.emailView).toBe(mapped);
+      expect(
+        makeGraphqlSoupInput({ ...request, cursor: 'opaque-cursor' })
+          .continuation?.emailView
+      ).toBe(mapped);
+    }
+  );
+
   it('rejects unknown email views instead of using the GraphQL default', () => {
     expect(() =>
       makeGraphqlSoupInput({
         params: { limit: 100, sort_method: 'updated_at' },
         body: { emailView: 'unknown' } as never,
+      })
+    ).toThrow('Unsupported GraphQL Soup AST');
+  });
+
+  it.each([
+    ['touched_by_me', 'TOUCHED_BY_ME'],
+    ['notified_at', 'NOTIFIED_AT'],
+  ] as const)('reads %s pages newest first', (sort, sortMethod) => {
+    const body = compileToAst(queryStateFrom({}));
+    for (const sort_direction of [undefined, 'desc'] as const) {
+      expect(
+        makeGraphqlSoupInput({
+          params: { limit: 100, sort_method: sort, sort_direction },
+          body,
+        }).initial?.sortMethod
+      ).toBe(sortMethod);
+    }
+    // The server keyset-orders these pages newest first, on flat Soup only.
+    expect(() =>
+      makeGraphqlSoupInput({
+        params: { limit: 100, sort_method: sort, sort_direction: 'asc' },
+        body,
+      })
+    ).toThrow('Unsupported GraphQL Soup AST');
+    expect(() =>
+      makeGraphqlGroupedSoupInput({
+        params: { limit: 100, sort_method: sort },
+        body,
+        groupBy: { type: 'entity_type' },
       })
     ).toThrow('Unsupported GraphQL Soup AST');
   });

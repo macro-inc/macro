@@ -29,7 +29,8 @@ use uuid::Uuid;
 
 use crate::anthropic_gateway::brain::{BrainAccess, BrainRefusal};
 use crate::solver_runs::{
-    self, BudgetLimit, RunLimits, RunStart, SolveLedger, SolverRunId, SolverRuns,
+    self, BudgetLimit, Observed, RunLimits, RunStart, SolveLedger, SolverRunId, SolverRuns,
+    UnknownKind,
 };
 use solves::{CaptchaSolver, CaptchaTask, Challenge, SolveRefused, Solves};
 
@@ -280,19 +281,33 @@ impl RunAnswer {
     }
 }
 
+/// The body of `/brain/captcha/runs/{run_id}/end`. An agent from before
+/// `observed` sends `{}` or nothing.
+#[derive(Debug, Default, Deserialize)]
+struct EndRunRequest {
+    /// What the agent saw the page do after the run, read leniently: a kind
+    /// this harness doesn't know is kept as unknown ([`Observed::from_value`]).
+    observed: Option<serde_json::Value>,
+}
+
 /// `POST /brain/captcha/runs/{run_id}/end`: the solver tool is done with its
-/// run, so the agent may start the next one at once. Idempotent: an ended,
-/// expired or unknown run, or another agent's, answers the same and changes
-/// nothing.
+/// run, so the agent may start the next one at once, and says what it saw
+/// the page do (`{"observed": {"outcome", "evidence"?}}`), kept on the run;
+/// an outcome it can't read is kept as `unknown` and still ends the run.
+/// Idempotent: an ended run keeps the first outcome sent; an unknown run, or
+/// another agent's, answers the same and changes nothing.
 async fn end_run<Solver: CaptchaSolver>(
     State(gateway): State<Arc<CaptchaGateway<Solver>>>,
     Path(run_id): Path<Uuid>,
     headers: HeaderMap,
+    body: axum::body::Body,
 ) -> Response {
     let span = tracing::info_span!(
         "captcha_gateway.end_run",
         captcha.run_id = %run_id,
         captcha.outcome = Empty,
+        captcha.observed_outcome = Empty,
+        captcha.observed_evidence = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
         http.response.status_code = Empty,
@@ -313,9 +328,28 @@ async fn end_run<Solver: CaptchaSolver>(
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
 
+    // The run ends whatever the body says: an agent that sends an outcome
+    // this harness can't read must not keep its run (and so its next one)
+    // waiting for expiry. What it sent is kept as an unknown kind. The body
+    // is read raw, past axum's own limit, so even an oversized one ends it.
+    let observed = match axum::body::to_bytes(body, MAX_REQUEST_BYTES).await {
+        Ok(body) if body.is_empty() => None,
+        Ok(body) => match serde_json::from_slice::<EndRunRequest>(&body) {
+            Ok(request) => request.observed.map(Observed::from_value),
+            Err(_) => Some(Observed::Unknown(UnknownKind::unparsed())),
+        },
+        Err(_) => Some(Observed::Unknown(UnknownKind::unparsed())),
+    };
+    if let Some(observed) = &observed {
+        span.record("captcha.observed_outcome", observed.outcome());
+        if let Some(evidence) = observed.evidence() {
+            span.record("captcha.observed_evidence", evidence);
+        }
+    }
+
     if let Err(error) = gateway
         .runs
-        .end(SolverRunId(run_id), &brain.user_id)
+        .end(SolverRunId(run_id), &brain.user_id, observed.as_ref())
         .instrument(span.clone())
         .await
     {

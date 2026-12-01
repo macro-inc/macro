@@ -1044,7 +1044,13 @@ export type Code =
 /**
  * External systems items can be imported from.
  */
-export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot';
+export type ImportSource =
+  | 'linear'
+  | 'jira'
+  | 'notion'
+  | 'slack'
+  | 'hubspot'
+  | 'clickup';
 /**
  * Status values accepted by [`CreateImportEntity`].
  */
@@ -3727,6 +3733,10 @@ export type Granularity = 'day' | 'week' | 'month' | 'summary';
  */
 export type NotionImportAction = 'plan' | 'status' | 'cancel';
 /**
+ * Who a Notion workspace import shares what it writes with.
+ */
+export type NotionSharing = 'team' | 'personal' | 'ai';
+/**
  * Why an item was left for the user in the reviewed plan.
  */
 export type NotionReviewOmissionKind = 'left_out' | 'excluded' | 'by_hand';
@@ -3750,7 +3760,12 @@ export type ImportKind =
   | 'hubspot_pipeline'
   | 'hubspot_company'
   | 'hubspot_contact'
-  | 'hubspot_deal';
+  | 'hubspot_deal'
+  | 'clickup_workspace'
+  | 'clickup_space'
+  | 'clickup_folder'
+  | 'clickup_list'
+  | 'clickup_task';
 /**
  * The kind and severity of a user-visible change to a saved view.
  */
@@ -3795,10 +3810,11 @@ export type RunErrorKind =
   | 'interrupted'
   | 'internal';
 /**
- * Something a HubSpot import cannot carry into Macro CRM, counted on the
- * review card and in the final report.
+ * Something a CRM import cannot carry into Macro CRM, counted on the review
+ * card and in the final report. The serialized names are stored on ledger
+ * rows: never rename one.
  */
-export type HubspotLoss =
+export type CrmLoss =
   | 'owner_not_member'
   | 'deal_without_company'
   | 'deal_without_pipeline'
@@ -3810,10 +3826,6 @@ export type HubspotLoss =
   | 'merged_company'
   | 'merged_contact'
   | 'contact_without_company';
-/**
- * Who a Notion workspace import shares what it writes with.
- */
-export type NotionSharing = 'team' | 'personal' | 'ai';
 /**
  * A kind of action or inactivity the user should see: `permission` to run a tool, an
  * `elicitation` question or form, a `tool_approval` held for the owner, or `stalled` with no
@@ -11262,15 +11274,19 @@ export interface ToolAddedOptions {
   labels: string[];
 }
 /**
- * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
+ * Import ClickUp into Macro: tasks and subtasks become tasks, and Workspaces, Spaces, Folders and Lists become Macro projects. Works only where the ClickUp import is turned on for the user (early access). Plan reads every Workspace visible through the user's connected ClickUp account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: clickup}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
  */
-export interface ImportFromHubspot {
+export interface ImportFromClickup {
   action: NotionImportAction;
+  /**
+   * The user's visibility choice: team, personal or AI. Ask if required.
+   */
+  sharing?: NotionSharing | null;
 }
 /**
- * Where a HubSpot import stands and what the agent should do next.
+ * Where a reviewed tracker import stands and what the agent should do next.
  */
-export interface HubspotImportResponse {
+export interface TrackerImportResponse {
   report: NotionImportReport;
   /**
    * Guidance on presenting or approving the current plan.
@@ -11423,7 +11439,7 @@ export interface NotionImportReport {
   /**
    * A HubSpot plan's counts, owners and losses.
    */
-  hubspot?: HubspotReport | null;
+  hubspot?: CrmReport | null;
 }
 /**
  * Details alongside the outcome on a Notion import card.
@@ -11670,9 +11686,9 @@ export interface NotionImporter {
   count: number;
 }
 /**
- * What a HubSpot plan holds, for the review card.
+ * What a CRM plan holds, for the review card.
  */
-export interface HubspotReport {
+export interface CrmReport {
   /**
    * Deal pipelines, each becoming a Macro pipeline.
    */
@@ -11690,7 +11706,7 @@ export interface HubspotReport {
    */
   deals: number;
   /**
-   * HubSpot owners named by the planned records.
+   * Source owners named by the planned records.
    */
   owners: number;
   /**
@@ -11713,21 +11729,38 @@ export interface HubspotReport {
   /**
    * What cannot be carried over, by kind.
    */
-  losses: HubspotLossCount[];
+  losses: CrmLossCount[];
   /**
-   * Portal-defined property names whose values stay in HubSpot.
+   * Properties the source defined itself, as `object.name`; their values
+   * stay in the source.
    */
   customProperties: string[];
 }
 /**
  * How many records lost one thing.
  */
-export interface HubspotLossCount {
-  loss: HubspotLoss;
+export interface CrmLossCount {
+  loss: CrmLoss;
   /**
    * Records affected.
    */
   count: number;
+}
+/**
+ * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
+ */
+export interface ImportFromHubspot {
+  action: NotionImportAction;
+}
+/**
+ * Where a HubSpot import stands and what the agent should do next.
+ */
+export interface HubspotImportResponse {
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
 }
 /**
  * Import Jira Cloud into Macro: issues become tasks, and projects and epics become Macro projects. Plan reads all sites visible through the user's connected Jira account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: jira}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
@@ -11738,16 +11771,6 @@ export interface ImportFromJira {
    * The user's visibility choice: team, personal or AI. Ask if required.
    */
   sharing?: NotionSharing | null;
-}
-/**
- * Where a reviewed tracker import stands and what the agent should do next.
- */
-export interface TrackerImportResponse {
-  report: NotionImportReport;
-  /**
-   * Guidance on presenting or approving the current plan.
-   */
-  message: string;
 }
 /**
  * Import a Linear workspace into Macro: issues become tasks, and teams, projects and initiatives become Macro projects. Plan reads only through the user's connected Linear account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: linear}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
@@ -13736,7 +13759,7 @@ export interface PreviewMergeResponse {
  * - **Relations hold the row ids of another table.** Write a list of row ids (`"Guests" = ['<row id>']`), test with `HAS '<row id>'`, and join with `ON i."Guest" = g.row_id`: `SELECT p."Name" AS party, COUNT(*) AS invites FROM "Invites" i JOIN "Parties" p ON i."Party" = p.row_id GROUP BY p."Name"`. Never compare a relation to a name.
  * - **Person and other entity columns hold Macro ids,** never names: `'macro|sam@example.com'` for a person, a list for a multi-valued column. Respect each column's `specificEntityType`.
  * - **People:** `macro.people` is everyone the user knows (contacts and teammates) with `id`, `name` and `email`, the viewer included: “me” is the row whose email is the signed-in user's. It is read-only. Find people there, then write their ids: `SELECT id, name, email FROM macro.people WHERE name LIKE '%julia%' OR email LIKE '%julia%'`, then `UPDATE "Parties" SET "Host" = 'macro|julia@example.com' WHERE row_id = '<id>'`. Join to read names or emails: `JOIN macro.people p ON t."Owner" = p.id`. Use it, not ListTeamMembers, to find people for a database. Never invent a person or an id; when a name matches several people or none, ask.
- * - **Changing a column's type:** `ALTER TABLE table ALTER COLUMN col TYPE type`,  where type is text, number, percentage, boolean, date, date_range, link, select, select_number, tag, or entity(USER), entity(DOCUMENT), entity(TASK)…, with `[]` for several values (`select[]`). Percentage stores a fraction (0.25 is 25%) and compares as a number; write the fraction in SQL. Call DescribeDatabase with `includeEditingMetadata: true` for the column's `safeTypes` and `checkedTypes`. A value that does not fit, or a multi-valued cell a single-valued type would truncate, refuses the statement with counts and examples: fix those values with UPDATE, or add a new column. A formula number column can become percentage (or back) without changing its formula.
+ * - **Changing a column's type:** `ALTER TABLE table ALTER COLUMN col TYPE type`,  where type is text, number, percentage, boolean, date, date_range, link, select, select_number, tag, or entity(USER), entity(DOCUMENT), entity(TASK), entity(INITIATIVE) (a project)…, with `[]` for several values (`select[]`). Percentage stores a fraction (0.25 is 25%) and compares as a number; write the fraction in SQL. Call DescribeDatabase with `includeEditingMetadata: true` for the column's `safeTypes` and `checkedTypes`. A value that does not fit, or a multi-valued cell a single-valued type would truncate, refuses the statement with counts and examples: fix those values with UPDATE, or add a new column. A formula number column can become percentage (or back) without changing its formula.
  * - **Schema commands** (one statement per call; edit access required):
  *   - `CREATE DATABASE "Sales CRM"` creates its starter table with a Name column. Call DescribeDatabase using the returned database ID before editing it; reuse that starter table.
  *   - `ALTER DATABASE "Sales CRM" RENAME TO "Sales"` and `ALTER DATABASE "Sales" REORDER TABLES (Deals, Companies)`.

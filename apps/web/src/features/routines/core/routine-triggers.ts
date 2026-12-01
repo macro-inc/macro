@@ -579,7 +579,8 @@ export const triggerFrequencies: { value: TriggerFrequency; label: string }[] =
     { value: 'custom', label: 'Custom (cron)' },
   ];
 export function newScheduleTrigger(
-  frequency: TriggerFrequency
+  frequency: TriggerFrequency,
+  timezone = getDefaultTimezone()
 ): ScheduleTriggerDraft {
   return {
     id: crypto.randomUUID(),
@@ -588,7 +589,7 @@ export function newScheduleTrigger(
     time: '09:00',
     daysOfWeek: ['2'],
     dayOfMonth: '1',
-    timezone: getDefaultTimezone(),
+    timezone,
     onceAt: '',
     cron: '0 0 9 * * *',
   };

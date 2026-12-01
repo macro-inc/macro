@@ -344,11 +344,19 @@ Inline Tags property rows retain their compact treatment.
 `EntityPropertiesSection` lists `defaultProperties` placeholders (`pending:`
 ids) for definitions the item doesn't carry yet; a fetched row of the same
 definition replaces its placeholder, and the first save upserts the real row.
-A task's panel (`block-md/component/sidepanel/task-default-properties.ts`)
+A task's panel (`block-md/component/sidepanel/markdown-panel-rows.ts`)
 passes Project, Start Date with start dates on, and Companies and Contacts
 for people who can use CRM (`useCanUseCrm`, the gate of the task composer's
-Customer / Contact pill). A placeholder offers no remove action until it holds a
-value; removing the set row brings the placeholder back. Companies and
+Customer / Contact pill); a project's panel (`projects/views/shared/project-workspace-layout.tsx`)
+adds the same Companies and Contacts rows (`crm/crm-record-properties.ts`). For
+everyone else the task, project, plain document and file panels pass the two
+definitions as `hidePropertyDefinitionIds`, which drops fetched rows too, so a
+value set by someone who can use CRM never shows as an unknown record. A placeholder offers
+no remove action until it holds a value; removing the set row brings the
+placeholder back, and a default row whose last value was removed is that
+placeholder again, with nothing to remove on desktop or touch. A Companies or
+Contacts row emptied that way also offers no pin, as its placeholder can't be
+pinned, unless it is pinned (`unpinnablePlaceholder` on `PropertyRowActions`). Companies and
 Contacts placeholders are collection rows, ranked first among them so a row
 doesn't move when it is set, and are never pinned by default.
 `addPropertyHiddenDefinitionIds` keeps definitions the panel always shows out of

@@ -12,7 +12,7 @@ import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { isBlockAlias, resolveBlockAlias } from '@core/constant/allBlocks';
 import { documentCommentLocation } from '@notifications/document-comment-location';
 import type { z } from 'zod';
-import { projectHostedContent } from '../projects/open-project';
+import { projectHostedContent } from '../projects/project-content';
 import {
   type HomePreviewRouteParams,
   type homeProjectSearch,

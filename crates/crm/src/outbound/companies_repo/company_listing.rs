@@ -77,6 +77,7 @@ impl CompaniesRepositoryImpl {
         user_id: &str,
         company_ids: &[Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         ascending: bool,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,
@@ -107,6 +108,7 @@ impl CompaniesRepositoryImpl {
             cursor_id,
             cursor_name,
             user_id,
+            search,
         )
         .fetch_all(&mut *tx)
         .await

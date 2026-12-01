@@ -5,6 +5,7 @@ import { rejectUnknownOptions } from '../../utils/options';
 import { Document } from '../documents/document';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
+import { PropertyDefinition } from '../properties/property-definition';
 import { entitySearch } from '../search/options';
 import { Team } from '../teams/team';
 import {
@@ -32,6 +33,16 @@ const PROJECT_PROPERTY_ID = '00000001-0000-0000-0000-000000000014';
 const START_DATE_PROPERTY_ID = '00000001-0000-0000-0000-000000000015';
 const NOT_STARTED_STATUS_OPTION_ID = '00000001-0000-0000-0002-000000000001';
 const COMPLETED_STATUS_OPTION_ID = '00000001-0000-0000-0002-000000000004';
+const STATUS_OPTION_IDS = {
+  not_started: NOT_STARTED_STATUS_OPTION_ID,
+  in_progress: '00000001-0000-0000-0002-000000000002',
+  in_review: '00000001-0000-0000-0002-000000000003',
+  completed: COMPLETED_STATUS_OPTION_ID,
+  canceled: '00000001-0000-0000-0002-000000000005',
+} as const;
+
+/** A task's Status, as `Task.setStatus` takes it. */
+export type TaskStatus = keyof typeof STATUS_OPTION_IDS;
 
 /** A task's name and state from one batched read, without its content. */
 export interface TaskSummary {
@@ -247,6 +258,20 @@ export class Task extends Document {
     return (
       value?.type === 'SelectOption' &&
       value.value.includes(COMPLETED_STATUS_OPTION_ID)
+    );
+  }
+
+  /**
+   * Sets the task's Status: `not_started`, `in_progress`, `in_review`,
+   * `completed` or `canceled`.
+   *
+   * @write
+   * @idempotent
+   */
+  async setStatus(status: TaskStatus): Promise<void> {
+    await this.setProperty(
+      PropertyDefinition.byId(this.client, STATUS_PROPERTY_ID),
+      { type: 'select_option', option_id: STATUS_OPTION_IDS[status] },
     );
   }
 

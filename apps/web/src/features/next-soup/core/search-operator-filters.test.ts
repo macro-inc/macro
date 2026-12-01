@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
+import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
   bothTargetAsts,
   compileToAst,
@@ -10,9 +11,12 @@ import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
   searchFiltersOperatorText,
+  searchNameMatchIndexes,
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
+  searchServiceText,
   withSearchOperatorQuery,
 } from './search-operator-filters';
 import {
@@ -21,6 +25,7 @@ import {
   searchQueryParts,
   splitSearchTerms,
 } from './search-operators';
+import { searchIndexesFilters } from './search-query';
 
 /** Whether an item holding the tag options `held` meets a tag filter AST. */
 function holdsTags(ast: unknown, held: string[]): boolean {
@@ -94,11 +99,13 @@ describe('searchOperatorFilters', () => {
     expect(filters.matchesNothing).toBe(false);
   });
 
-  it('matches nothing when repeated operators can not all hold', () => {
-    expect(compile('status:in_progress status:completed').matchesNothing).toBe(
-      true
-    );
-    expect(compile('type:task type:email').matchesNothing).toBe(true);
+  it('reads repeated operators an item has one value of as alternatives', () => {
+    const statuses = compile('status:in_progress status:completed');
+    expect(statuses.matchesNothing).toBe(false);
+    expect(statuses.state.task.status).toHaveLength(2);
+    const types = compile('type:task type:email');
+    expect(types.matchesNothing).toBe(false);
+    expect(types.indexes).toEqual(['task', 'email']);
   });
 
   it('matches nothing when a name reaches nothing', () => {
@@ -206,6 +213,228 @@ describe('searchOperatorFilters', () => {
   });
 });
 
+describe('in: without a #', () => {
+  it('keeps the feed to the kinds left once it leaves the labelled mail out', () => {
+    const filters = compile('type:email OR type:channel in:Launch');
+    expect(filters.indexes).toEqual(['email', 'channels']);
+    const channelsOnly = searchIndexesFilters(['channels']);
+    expect(Object.keys(channelsOnly).length).toBeGreaterThan(0);
+    expect(searchOperatorQuery(filters).include).toMatchObject(channelsOnly);
+  });
+
+  it('lists a channel of that name through the feed, without the mail label it can’t check', () => {
+    const filters = compile('in:Launch');
+    expect(filters.state.channels.in).toEqual(['channel-launch']);
+    expect(filters.labelsMail).toBe(true);
+    expect(
+      filters.indexes,
+      'the service’s results keep the mail it matched'
+    ).toEqual(['email', 'channels', 'calls']);
+    expect(searchOperatorQuery(filters)).toEqual(
+      searchOperatorQuery(compile('in:#Launch'))
+    );
+
+    expect(searchServiceText(searchQueryParts('in:launch'), LOOKUP)).toBe('');
+  });
+
+  it('searches mail with that label when no channel has the name', () => {
+    const filters = compile('in:travel');
+    expect(
+      filters.matchesNothing,
+      'the service’s results keep the mail the label matched'
+    ).toBe(false);
+    expect(filters.indexes).toEqual(['email']);
+    expect(
+      searchOperatorQuery(filters),
+      'the feed, which can’t check a label, lists nothing'
+    ).toEqual(searchOperatorQuery(compile('in:#ops')));
+    expect(compile('in:#ops').matchesNothing).toBe(true);
+    expect(compile('in:launch in:#ops').matchesNothing).toBe(true);
+
+    expect(searchServiceText(searchQueryParts('in:travel'), LOOKUP)).toBe(
+      'in:travel'
+    );
+    expect(
+      searchServiceText(searchQueryParts('in:launch lunch'), LOOKUP),
+      'beside a word the service searches both'
+    ).toBe('in:launch lunch');
+  });
+});
+
+describe('type: file types', () => {
+  it('lists documents of the file types named, by Drive’s file type filters', () => {
+    const filters = compile('type:pdf OR type:md');
+    expect(filters.indexes).toEqual(['document-or-file']);
+    expect(filters.documentTypes).toEqual(['file-pdf', 'doc-markdown']);
+    const query = searchOperatorQuery(filters);
+    expect(query.documentWhere).toEqual(
+      buildDocumentTypeQuery(['file-pdf', 'doc-markdown'])?.documentWhere
+    );
+    expect(compile('type:doc type:pdf').documentTypes).toEqual([]);
+  });
+
+  it('keeps names matched on the device to the file types named', () => {
+    const read = (query: string) =>
+      readSearchOperators(splitSearchTerms(query), true);
+    expect(
+      searchNameMatchIndexes(read('type:pdf'), ['document-or-file'])
+    ).toEqual(['file-pdf']);
+    expect(
+      searchNameMatchIndexes(read('type:task type:snippet'), [
+        'task',
+        'document-or-file',
+      ])
+    ).toEqual(['task', 'doc-snippet']);
+    expect(
+      searchNameMatchIndexes(read('type:doc type:pdf'), ['document-or-file'])
+    ).toEqual(['document-or-file']);
+    expect(searchNameMatchIndexes(read('budget'), undefined)).toBeUndefined();
+  });
+
+  it('keeps tasks listed beside a snippet or a skill', () => {
+    const query = searchOperatorQuery(compile('type:task type:snippet'));
+    expect(query.documentWhere).toEqual({
+      op: 'or',
+      clauses: [
+        buildDocumentTypeQuery(['doc-snippet'])?.documentWhere,
+        { include: { subType: ['task'] } },
+      ],
+    });
+    expect(
+      searchOperatorQuery(compile('type:snippet')).documentWhere,
+      'alone, only snippets'
+    ).toEqual(buildDocumentTypeQuery(['doc-snippet'])?.documentWhere);
+  });
+
+  it('lists nothing and sends nothing for a file type with a task, snippet or skill', () => {
+    expect(compile('type:task type:pdf').matchesNothing).toBe(true);
+    expect(compile('type:snippet OR type:md').matchesNothing).toBe(true);
+    expect(compile('type:task OR type:snippet').matchesNothing).toBe(false);
+    const parts = searchQueryParts('type:task OR type:pdf budget');
+    expect(parts.typesConflict).toBe(true);
+    expect(parts.serviceText).toBe('');
+  });
+});
+
+describe('names still loading', () => {
+  const loading = (...kinds: string[]): SearchOperatorLookup => ({
+    ...LOOKUP,
+    tags: () => [],
+    inboxes: () => [],
+    channels: () => [],
+    pending: (kind) => kinds.includes(kind),
+  });
+  const compileWith = (
+    query: string,
+    lookup: SearchOperatorLookup,
+    bindings: SearchOperatorBinding[] = []
+  ) =>
+    searchOperatorFilters(
+      readSearchOperators(splitSearchTerms(query), true, bindings),
+      lookup
+    );
+
+  it('waits for a name its kind has not loaded, rather than matching nothing', () => {
+    for (const [query, kind] of [
+      ['tag:finance', 'tag'],
+      ['in:#launch', 'channel'],
+      ['inbox:ana@example.com', 'inbox'],
+    ] as const) {
+      const filters = compileWith(query, loading(kind));
+      expect(filters.namesPending, query).toBe(true);
+      expect(filters.matchesNothing, query).toBe(false);
+      expect(
+        searchOperatorQuery(filters),
+        'the feed is asked for nothing'
+      ).toEqual(searchOperatorQuery(compileWith(query, loading())));
+    }
+  });
+
+  it('matches nothing once the names have loaded', () => {
+    const filters = compileWith('tag:finance', loading());
+    expect(filters.namesPending).toBe(false);
+    expect(filters.matchesNothing).toBe(true);
+  });
+
+  it('does not wait for a name that is already known, or picked by id', () => {
+    expect(
+      compileWith('tag:finance', { ...LOOKUP, pending: () => true })
+        .namesPending
+    ).toBe(false);
+    const picked = compileWith('tag:fire', loading('tag'), [
+      { token: 'tag:fire', tags: [{ propertyId: 'tags-1', optionId: 'f-1' }] },
+    ]);
+    expect(picked.namesPending).toBe(false);
+  });
+
+  it('says it matches nothing, not that it waits, for what no name can change', () => {
+    const filters = compileWith(
+      'tag:finance type:task type:pdf',
+      loading('tag')
+    );
+    expect(filters.namesPending).toBe(false);
+    expect(filters.matchesNothing).toBe(true);
+  });
+
+  it('waits for one alternative still loading beside one already known', () => {
+    const known: SearchOperatorLookup = {
+      ...loading('channel'),
+      channels: (name) => (name === 'launch' ? ['channel-launch'] : []),
+    };
+    expect(compileWith('in:#launch OR in:#general', known).namesPending).toBe(
+      true
+    );
+    const picked = compileWith('tag:fire OR tag:finance', loading('tag'), [
+      { token: 'tag:fire', tags: [{ propertyId: 'tags-1', optionId: 'f-1' }] },
+    ]);
+    expect(picked.namesPending, 'beside a tag picked by id').toBe(true);
+  });
+
+  it('holds an in: name alone from the service until channels load', () => {
+    expect(
+      searchServiceText(searchQueryParts('in:travel'), loading('channel'))
+    ).toBe('');
+    expect(searchServiceText(searchQueryParts('in:travel'), loading())).toBe(
+      'in:travel'
+    );
+  });
+});
+
+describe('searchResultIndexes', () => {
+  const read = (query: string) =>
+    readSearchOperators(splitSearchTerms(query), true);
+
+  it('keeps the kinds the operators reach when the lookup knows no name in them', () => {
+    expect(compile('in:#ops budget').matchesNothing).toBe(true);
+    expect(searchResultIndexes(read('in:#ops budget'))).toEqual([
+      'channels',
+      'calls',
+    ]);
+    expect(compile('in:travel budget').indexes).toEqual(['email']);
+    expect(searchResultIndexes(read('in:travel budget'))).toEqual([
+      'email',
+      'channels',
+      'calls',
+    ]);
+    expect(compile('tag:travel budget').matchesNothing).toBe(true);
+    expect(searchResultIndexes(read('tag:travel budget'))).not.toContain(
+      'channels'
+    );
+    expect(compile('inbox:bo@example.com budget').matchesNothing).toBe(true);
+    expect(searchResultIndexes(read('inbox:bo@example.com budget'))).toEqual([
+      'email',
+    ]);
+  });
+
+  it('keeps every kind for words alone, and none for kinds that exclude each other', () => {
+    expect(searchResultIndexes(read('budget'))).toBeUndefined();
+    expect(
+      searchResultIndexes(read('type:task status:missed budget')),
+      'a missed status is a call’s'
+    ).toEqual([]);
+  });
+});
+
 describe('withSearchOperatorQuery', () => {
   it('lays the operators over the view, keeping the view exclusions', () => {
     const merged = withSearchOperatorQuery(
@@ -279,6 +508,25 @@ describe('searchFiltersOperatorText', () => {
       LOOKUP
     );
     expect(read.state.channels).toEqual(state.channels);
+  });
+
+  it('writes a document owner as author: beside type:doc and reads it back', () => {
+    const empty = compile('').state;
+    const state = {
+      ...empty,
+      type: 'document-or-file' as const,
+      task: { ...empty.task, createdBy: ['macro|ana@example.com'] },
+    };
+    const { text, bindings } = searchFiltersOperatorText(state, NAMES);
+    expect(text).toBe('type:doc author:ana@example.com');
+    const read = searchOperatorFilters(
+      readSearchOperators(splitSearchTerms(text), true, bindings),
+      LOOKUP
+    );
+    expect(read.state.task.createdBy).toEqual(state.task.createdBy);
+    expect(searchOperatorQuery(read).include?.documentOwnerId).toEqual(
+      state.task.createdBy
+    );
   });
 
   it('writes a channel, tag or inbox it has no name for by id, still bound to it', () => {

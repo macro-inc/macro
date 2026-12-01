@@ -1,14 +1,15 @@
 import { usePending } from '@app/observability/flow';
-import { throwOnErr } from '@core/util/result';
 import { useEmailLinksQuery } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
-import { storageServiceClient } from '@service-storage/client';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
+import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
 import { useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import { assertQueryAccount, type QueryAccount } from '../auth/account-scope';
 import { useQueryAccount } from '../auth/use-query-account';
 import { useVisibleCalendarsQuery } from './calendars';
+import { mapCalendarSyncStatus } from './graphql/map';
+import { fetchUncached } from './graphql/network';
 import { calendarKeys } from './keys';
 import { createCalendarOccurrenceQueryRange } from './occurrences';
 
@@ -22,8 +23,9 @@ function calendarFirstSyncOptions(
     enabled: !!owner && linkIds.length > 0,
     // The invitation card and its open composer share the same sample.
     staleTime: 30_000,
-    // Only the response's ingestion state is needed. Ask for one occurrence
-    // in a small viewport so the same request works with either calendar store.
+    // Only the response's ingestion state is needed. Ask the server for one
+    // occurrence in a small viewport, outside the cache, so the same request
+    // works with either calendar store and writes nothing.
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       assertQueryAccount(owner);
       const now = new Date();
@@ -31,16 +33,21 @@ function calendarFirstSyncOptions(
         now,
         new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
       );
-      const result = await throwOnErr(() =>
-        storageServiceClient.listCalendarOccurrences({
-          ...range,
-          end: new Date(now.getTime() + 1).toISOString(),
-          limit: 1,
-          signal,
-        })
+      const data = await fetchUncached(
+        CalendarOccurrencesDocument,
+        {
+          input: {
+            start: range.start,
+            end: new Date(now.getTime() + 1).toISOString(),
+            startDate: range.startDate,
+            endDate: range.endDate,
+            first: 1,
+          },
+        },
+        signal
       );
       assertQueryAccount(owner);
-      return result.syncStatus;
+      return mapCalendarSyncStatus(data.user.calendarOccurrences.syncStatus);
     },
   };
 }

@@ -166,8 +166,12 @@ new fields needs the regenerated SDL in the same change.
   union members, alias it.** Codegen rejects the conflict; `soup.graphql` uses
   `reminderDescription: description`.
 - **Soup list rows:** a field that rows render goes into the `SoupItemFields`
-  fragment in `soup.graphql` *and* into `mapGraphqlSoupItem` in
-  `apps/web/src/lib/service-clients/service-storage/graphql-soup.ts`. Reminders
+  fragment in `soup.graphql` *and* into `graphqlSoupEntity` in
+  `apps/web/src/lib/queries/soup/graphql/soup-entity.ts`, which builds the
+  entity every GraphQL view renders. Until the REST page fetchers move off it,
+  add it to `mapGraphqlSoupItem` in
+  `apps/web/src/lib/service-clients/service-storage/graphql-soup.ts` too;
+  `soup-entity.test.ts` fails when the two disagree. Reminders
   once shipped with no `... on` selection, a mapper returning `null`, and a
   dropped filter branch. Each failed silently, and the view was simply empty.
   Data that only one view needs gets its own small document instead
