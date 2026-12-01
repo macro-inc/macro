@@ -348,17 +348,17 @@ async fn seed_and_search(
         .collect())
 }
 
-/// Remove everything this test wrote. Every delete is tried even when one
-/// fails, so one transient error leaves no other kind behind to fail the
-/// next test's empty-index check.
+/// Remove everything this test wrote. Every refresh and delete is tried
+/// even when one fails, so one transient error leaves no other kind behind
+/// to fail the next test's empty-index check.
 async fn remove(
     client: &OpensearchClient,
     raw: &OpenSearch,
     session_version: u64,
 ) -> anyhow::Result<()> {
-    for entity in OpenSearchEntityType::iter() {
-        refresh(raw, entity.index_name()).await?;
-    }
+    // A seed that failed part way has written documents no search sees
+    // until a refresh, and the deletes by query find only what a search sees.
+    let mut failures = refresh_every_index(raw).await;
     let document = id(DOCUMENT).to_string();
     let chat = id(CHAT).to_string();
     let call = id(CALL).to_string();
@@ -381,10 +381,11 @@ async fn remove(
                 .await,
         ),
     ];
-    let mut failures: Vec<String> = deletes
-        .into_iter()
-        .filter_map(|(kind, result)| result.err().map(|error| format!("{kind}: {error}")))
-        .collect();
+    failures.extend(
+        deletes
+            .into_iter()
+            .filter_map(|(kind, result)| result.err().map(|error| format!("{kind}: {error}"))),
+    );
 
     for index in ["emails", "channels"] {
         let deleted = async {
@@ -400,11 +401,22 @@ async fn remove(
             failures.push(format!("{index}: {error:#}"));
         }
     }
-    for entity in OpenSearchEntityType::iter() {
-        refresh(raw, entity.index_name()).await?;
-    }
+    failures.extend(refresh_every_index(raw).await);
     if !failures.is_empty() {
         bail!("removing what was seeded failed: {}", failures.join("; "));
     }
     Ok(())
+}
+
+/// Refresh every search index, returning a line for each that failed rather
+/// than stopping at the first.
+async fn refresh_every_index(raw: &OpenSearch) -> Vec<String> {
+    let mut failures = Vec::new();
+    for entity in OpenSearchEntityType::iter() {
+        let index = entity.index_name();
+        if let Err(error) = refresh(raw, index).await {
+            failures.push(format!("refreshing {index}: {error:#}"));
+        }
+    }
+    failures
 }
