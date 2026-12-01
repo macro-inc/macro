@@ -44,6 +44,9 @@ function SeriesSwatch(props: {
   );
 }
 
+/** The widest a day's bar is drawn, gap included, in pixels. */
+const MAX_DAY_WIDTH = 28;
+
 function dayTotal(day: ChartDay): UsageTotals {
   return DAY_SERIES.reduce(
     (total, series) => addTotals(total, day.usage[series]),
@@ -84,6 +87,9 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
   };
   const first = () => props.days[0];
   const last = () => props.days.at(-1);
+  // A day's bar is at most this wide, so a routine a few days old doesn't
+  // draw its first days as slabs across the whole chart.
+  const barsWidth = () => `${props.days.length * MAX_DAY_WIDTH}px`;
   return (
     <figure class="grid min-w-0 gap-3">
       <figcaption class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -104,10 +110,11 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
           </For>
         </ul>
       </figcaption>
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3">
+      <div class="flex gap-x-3">
         <ol
           aria-label={t('routineUsage.chartLabel')}
-          class="flex h-36 min-w-0 items-stretch gap-[3px]"
+          class="flex h-36 min-w-0 flex-1 items-stretch gap-[3px]"
+          style={{ 'max-width': barsWidth() }}
         >
           <For each={props.days}>
             {(day) => {
@@ -167,7 +174,7 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
         </ol>
         <div
           aria-hidden="true"
-          class="flex h-36 flex-col text-xs tabular-nums text-ink-muted"
+          class="flex h-36 shrink-0 flex-col text-xs tabular-nums text-ink-muted"
         >
           <span class="flex-[4] leading-none">{peakLabel()}</span>
           <span class="flex flex-1 flex-col leading-none">
@@ -180,10 +187,13 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
         {(start) => (
           <div
             aria-hidden="true"
-            class="mr-10 flex justify-between text-xs text-ink-muted"
+            class="flex justify-between text-xs text-ink-muted"
+            style={{ 'max-width': `min(${barsWidth()}, calc(100% - 2.5rem))` }}
           >
             <span>{shortDay(start().date)}</span>
-            <Show when={last() !== start() && last()}>
+            <Show
+              when={last()?.date.getTime() !== start().date.getTime() && last()}
+            >
               {(end) => <span>{shortDay(end().date)}</span>}
             </Show>
           </div>
