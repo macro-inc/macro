@@ -383,6 +383,9 @@ fn model_history(history: &[HistoryEntry]) -> Vec<HistoryEntry> {
                 );
                 (!parts.is_empty()).then_some(HistoryEntry::Assistant(parts))
             }
+            // Replay state builds no model message, and state pruned since
+            // the turn ran only makes it replay unsigned.
+            HistoryEntry::GeminiReplay(_) => None,
             other => Some(other.clone()),
         })
         .collect()

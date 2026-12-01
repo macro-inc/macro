@@ -9,7 +9,7 @@ use model_owner::Owner;
 use std::collections::HashMap;
 
 use crate::domain::session::{HistoryEntry, UserPrompt, assistant_message, messages_for_turn};
-use agent::types::ChatMessage;
+use agent::types::{ChatMessage, Role};
 
 /// The session runtime's private replay store. ACP consumers never read it.
 // Object-safe: the manager holds it as `Arc<dyn GeminiReplayStore>`.
@@ -142,6 +142,36 @@ impl GeminiTurn {
         turn.messages.push(prompt.to_chat_message());
         turn.replay = agent::GeminiReplaySession::new(offered);
         turn
+    }
+
+    /// The turn's messages, with each user message taken from `resolved`,
+    /// the plain history after attachment resolution (inlined static-file
+    /// images), and the assistant rounds from this replay history. Falls back
+    /// to `resolved` when the two do not line up.
+    #[must_use]
+    pub fn take_messages(&mut self, resolved: Vec<ChatMessage>) -> Vec<ChatMessage> {
+        let is_user = |message: &ChatMessage| message.role == Role::User;
+        let users = resolved.iter().filter(|message| is_user(message)).count();
+        if users
+            != self
+                .messages
+                .iter()
+                .filter(|message| is_user(message))
+                .count()
+        {
+            return resolved;
+        }
+        let mut resolved_users = resolved.into_iter().filter(is_user);
+        std::mem::take(&mut self.messages)
+            .into_iter()
+            .map(|message| {
+                if is_user(&message) {
+                    resolved_users.next().unwrap_or(message)
+                } else {
+                    message
+                }
+            })
+            .collect()
     }
 
     /// A turn with no history to replay, such as a summary.

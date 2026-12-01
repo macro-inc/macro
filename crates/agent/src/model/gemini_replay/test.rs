@@ -161,7 +161,28 @@ fn signatures_may_sit_on_any_call_and_calls_may_lack_ids() {
     assert!(!session.blocks_tool_call(Some(&call_alias("call-b")), "lookup", r#"{"name":"b"}"#));
     assert!(session.blocks_tool_call(Some(&call_alias("call-b")), "lookup", r#"{"name":"c"}"#));
 
-    // Rig replays the ID-less call under its own correlation ID.
+    // Within the turn, Rig sends the ID-less call and its result without IDs.
+    let mut body = json!({"contents":[
+        {"role":"user","parts":[{"text":"look"}]},
+        {"role":"model","parts":[
+            {"functionCall":{"name":"lookup","args":{"name":"a"}}},
+            {"functionCall":{"id":call_alias("call-b"),"name":"lookup","args":{"name":"b"}}}
+        ]},
+        {"role":"user","parts":[
+            {"functionResponse":{"id":call_alias("call-b"),"name":"lookup","response":{"b":1}}},
+            {"functionResponse":{"name":"lookup","response":{"a":1}}}
+        ]}
+    ]});
+    assert_eq!(session.apply(&mut body).restored, 1);
+    assert_eq!(body["contents"][1]["parts"], parts);
+    let results = &body["contents"][2]["parts"];
+    assert_eq!(results[0]["functionResponse"]["response"], json!({"a":1}));
+    assert!(results[0]["functionResponse"].get("id").is_none());
+    assert_eq!(results[1]["functionResponse"]["id"], "call-b");
+
+    // On a cold reload Rig replays it under its own correlation ID.
+    let saved = session.complete().unwrap();
+    let (cold, _) = started(HYDROGEN, vec![Some(saved)]);
     let mut body = json!({"contents":[
         {"role":"user","parts":[{"text":"look"}]},
         {"role":"model","parts":[
@@ -171,20 +192,16 @@ fn signatures_may_sit_on_any_call_and_calls_may_lack_ids() {
         {"role":"user","parts":[
             {"functionResponse":{"id":"rig-1","name":"lookup","response":{}}},
             {"functionResponse":{"id":call_alias("call-b"),"name":"lookup","response":{}}}
-        ]}
+        ]},
+        {"role":"user","parts":[{"text":"again"}]}
     ]});
-    assert_eq!(session.apply(&mut body).restored, 1);
+    assert_eq!(cold.apply(&mut body).restored, 1);
     assert_eq!(body["contents"][1]["parts"], parts);
     assert!(
         body["contents"][2]["parts"][0]["functionResponse"]
             .get("id")
             .is_none()
     );
-    assert_eq!(
-        body["contents"][2]["parts"][1]["functionResponse"]["id"],
-        "call-b"
-    );
-    assert!(session.complete().is_some());
 }
 
 #[test]
@@ -366,4 +383,27 @@ fn turns_at_the_session_budget_still_save_the_newest_turn() {
     let (_, start) = started(HYDROGEN, history);
     assert_eq!(start.over_budget_turns, 12 - start.signed_turns);
     assert!(start.signed_turns >= 7);
+}
+
+#[test]
+fn a_candidate_that_fails_to_restore_gives_way_to_a_later_match() {
+    // An earlier round and this round call `lookup` with the same arguments
+    // under different provider IDs.
+    let round = |id: &str, signature: &str| json!([{"functionCall": {"id": id, "name":"lookup", "args":{}}, "thoughtSignature": signature}]);
+    let (session, _) = started(HYDROGEN, Vec::new());
+    for (id, signature) in [("call-1", "b25l"), ("call-2", "dHdv")] {
+        let mut capture = Capture::new(session.clone());
+        capture.event(&json!({"candidates":[{"finishReason":"STOP","content":{"parts":round(id, signature)}}]}));
+        let mut body = json!({"contents":[{"role":"user","parts":[{"text":"look"}]}]});
+        session.apply(&mut body);
+    }
+    // Only the second round reaches this request, under its own alias.
+    let alias = call_alias("call-2");
+    let mut body = json!({"contents":[
+        {"role":"user","parts":[{"text":"look"}]},
+        {"role":"model","parts":[{"functionCall":{"id":alias,"name":"lookup","args":{}}}]},
+        {"role":"user","parts":[{"functionResponse":{"id":alias,"name":"lookup","response":{}}}]}
+    ]});
+    assert_eq!(session.apply(&mut body).restored, 1);
+    assert_eq!(body["contents"][1]["parts"], round("call-2", "dHdv"));
 }

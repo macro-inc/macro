@@ -35,6 +35,10 @@ pub(super) fn without_interim_usage(
                     if !bytes.is_empty() {
                         yield Ok(bytes);
                     }
+                    if filter.unreadable {
+                        yield Err(super::http_error(super::MeteringError::Stopped));
+                        return;
+                    }
                 }
                 Err(error) => {
                     let rest = filter.finish();
@@ -55,6 +59,9 @@ pub(super) fn without_interim_usage(
         if !rest.is_empty() {
             yield Ok(rest);
         }
+        if filter.unreadable {
+            yield Err(super::http_error(super::MeteringError::Stopped));
+        }
     })
 }
 
@@ -74,6 +81,9 @@ struct InterimUsageFilter {
     finished: bool,
     /// The last usage removed, replayed if the final chunk never comes.
     removed: Option<Value>,
+    /// A private stream sent an event Rig may not see. The stream ends with
+    /// a content-free error instead of a silently shortened reply.
+    unreadable: bool,
 }
 
 impl InterimUsageFilter {
@@ -98,6 +108,7 @@ impl InterimUsageFilter {
         if self.pending.len() > MAX_EVENT_BYTES {
             if let Some(capture) = self.capture.as_mut() {
                 capture.invalidate();
+                self.unreadable = true;
             }
             self.passthrough = true;
             // The final chunk now passes unread; replaying interim usage
@@ -121,6 +132,7 @@ impl InterimUsageFilter {
             if !rest.is_empty() {
                 capture.invalidate();
                 rest.clear();
+                self.unreadable = true;
             }
             capture.end();
         }
@@ -172,6 +184,7 @@ impl InterimUsageFilter {
                     .all(|line| line.is_empty() || line == b"\r" || line.starts_with(b":"));
                 if !comment {
                     capture.invalidate();
+                    self.unreadable = true;
                 }
                 return Some(Bytes::new());
             }
@@ -182,6 +195,7 @@ impl InterimUsageFilter {
             // Rig cannot read it, so it would log the raw event.
             if !readable_private_event(&value) {
                 capture.invalidate();
+                self.unreadable = true;
                 return Some(Bytes::new());
             }
             // Rig reads it, but replay cannot restore it: the response
@@ -279,6 +293,11 @@ fn redact_private_parts(value: &mut Value) {
                 .pointer_mut("/content/parts")
                 .and_then(Value::as_array_mut)
             {
+                // Rig logs any other part whole, inline data included.
+                parts.retain(|part| {
+                    part.get("text").is_some_and(Value::is_string)
+                        || part.get("functionCall").is_some()
+                });
                 for part in parts.iter_mut().filter_map(Value::as_object_mut) {
                     part.remove("thoughtSignature");
                     if let Some(call) = part.get_mut("functionCall")

@@ -541,7 +541,7 @@ async fn gemini_tools_are_held_back_only_when_their_signatures_were_lost() {
                 .unwrap()
                 .push_back(Bytes::from(format!("data: {response}\n\n")));
             let replay = started(model, vec![]);
-            let client = Arc::new(replay_client(transport, model, replay.clone()));
+            let client = Arc::new(replay_client(transport.clone(), model, replay.clone()));
             let gemini = GeminiModel::new(Model::try_from(model).unwrap(), client);
             let effects = Arc::new(AtomicUsize::new(0));
             let owner =
@@ -562,6 +562,7 @@ async fn gemini_tools_are_held_back_only_when_their_signatures_were_lost() {
                 )
                 .await;
             let (mut session, cancel) = session.cancellable();
+            let mut reply = String::new();
             if cancelled {
                 cancel.cancel();
             }
@@ -569,9 +570,28 @@ async fn gemini_tools_are_held_back_only_when_their_signatures_were_lost() {
                 .send_message(vec![rig_core::message::Message::user("look up")])
                 .await
             {
-                while stream.next().await.is_some() {}
+                while let Some(part) = stream.next().await {
+                    if let Ok(crate::StreamPart::Content(text)) = part {
+                        reply.push_str(&text);
+                    }
+                }
             }
             assert_eq!(effects.load(Ordering::SeqCst), runs, "{model}: {case}");
+            if runs > 0 {
+                assert_eq!(reply, "done", "{model}: {case}");
+            }
+            if case == "no call id" {
+                // Rig sends neither the call nor its result an ID, and the
+                // follow-up still carries the call's signature.
+                let bodies = transport.bodies.lock().unwrap();
+                assert_eq!(bodies.len(), 2, "{model}");
+                let call = &bodies[1]["contents"][1]["parts"][0];
+                assert_eq!(call["thoughtSignature"], "YQ==", "{model}");
+                assert!(call["functionCall"].get("id").is_none(), "{model}");
+                let result = &bodies[1]["contents"][2]["parts"][0]["functionResponse"];
+                assert_eq!(result["name"], "lookup", "{model}");
+                assert!(result.get("id").is_none(), "{model}");
+            }
         }
     }
 }

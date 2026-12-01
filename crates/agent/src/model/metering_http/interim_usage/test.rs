@@ -173,7 +173,7 @@ fn gemini_capture_never_exposes_signatures_to_rig() {
 }
 
 #[test]
-fn gemini_capture_drops_unreadable_events_before_rig() {
+fn gemini_capture_ends_the_stream_on_unreadable_events() {
     for rejected in [
         "not-json private-marker",
         r#"{"candidates":[{"content":{"parts":[{"text":{"hint":"private-marker"}}]}}]}"#,
@@ -192,8 +192,9 @@ fn gemini_capture_drops_unreadable_events_before_rig() {
         );
         let output = std::str::from_utf8(&output).unwrap();
         assert!(!output.contains("private-marker"));
-        // The rest of the response still reaches Rig, unrecorded.
-        assert!(output.contains("answer"));
+        // The stream ends with a content-free error instead of a reply
+        // silently missing the event.
+        assert!(filter.unreadable);
         assert!(replay.complete().is_none());
     }
 }
@@ -212,5 +213,9 @@ fn gemini_capture_passes_unsupported_parts_unsigned_and_unrecorded() {
     let output = std::str::from_utf8(&output).unwrap();
     assert!(output.contains("answer"));
     assert!(!output.contains("aW1hZ2U="));
+    // Rig would log the inline data whole.
+    assert!(!output.contains("inlineData"));
+    assert!(!output.contains("AA=="));
+    assert!(!filter.unreadable);
     assert!(replay.complete().is_none());
 }

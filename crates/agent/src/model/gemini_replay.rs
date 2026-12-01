@@ -483,30 +483,37 @@ fn is_model(message: &Value) -> bool {
 }
 
 /// Restore `messages[index]` from the first candidate at or after `cursor`
-/// whose visible content matches, and the tool results after it.
+/// whose visible content matches and whose layout and tool results restore,
+/// and the tool results after it.
 fn restore_message(
     messages: &mut [Value],
     index: usize,
     candidates: &[&ReplayResponse],
     cursor: &mut usize,
 ) -> Option<()> {
-    let parts = messages[index].get("parts")?.as_array()?;
-    let digest = digest(&visible_parts(parts)?)?;
-    let offset = candidates
-        .get(*cursor..)?
-        .iter()
-        .position(|response| response.digest == digest)?;
-    let replay = *candidates.get(*cursor + offset)?;
-    let mut parts = parts.clone();
-    let mut next = messages.get(index + 1).cloned();
-    let sent_ids = restore(&mut parts, replay)?;
-    restore_result_ids(next.as_mut(), sent_ids, &replay.parts)?;
-    messages[index]["parts"] = Value::Array(parts);
-    if let Some(next) = next {
-        messages[index + 1] = next;
+    let parts = messages.get(index)?.get("parts")?.as_array()?.clone();
+    let digest = digest(&visible_parts(&parts)?)?;
+    let start = *cursor;
+    for (position, replay) in candidates.iter().enumerate().skip(start) {
+        if replay.digest != digest {
+            continue;
+        }
+        let mut restored = parts.clone();
+        let mut next = messages.get(index + 1).cloned();
+        let Some(sent) = restore(&mut restored, replay) else {
+            continue;
+        };
+        if restore_result_ids(next.as_mut(), &sent, &replay.parts).is_none() {
+            continue;
+        }
+        messages[index]["parts"] = Value::Array(restored);
+        if let Some(next) = next {
+            messages[index + 1] = next;
+        }
+        *cursor = position + 1;
+        return Some(());
     }
-    *cursor += offset + 1;
-    Some(())
+    None
 }
 
 fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<CapturedCall>)> {
@@ -595,7 +602,7 @@ fn digest(visible: &(String, Vec<Value>)) -> Option<[u8; 32]> {
 
 /// Restore a model message's original parts and signatures. Returns the call
 /// IDs the request carried, in order, so its results can be renamed.
-fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<Vec<Option<String>>> {
+fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<Vec<SentCall>> {
     let (text, calls) = visible_parts(parts)?;
     let sent: Vec<_> = parts
         .iter()
@@ -628,7 +635,10 @@ fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<Vec<Option
                     }
                     call["id"] = Value::from(native.clone());
                 }
-                sent_ids.push(sent_id);
+                sent_ids.push(SentCall {
+                    id: sent_id,
+                    name: call.get("name")?.clone(),
+                });
                 (json!({"functionCall": call}), signature)
             }
         };
@@ -644,13 +654,17 @@ fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<Vec<Option
     Some(sent_ids)
 }
 
+/// A function call as the request carried it.
+struct SentCall {
+    /// Rig's ID for it. Rig sends none for a call Gemini gave none.
+    id: Option<String>,
+    name: Value,
+}
+
 /// Give the results after a restored response the provider's call IDs, in
-/// the order of its calls.
-fn restore_result_ids(
-    next: Option<&mut Value>,
-    sent_ids: Vec<Option<String>>,
-    parts: &[Part],
-) -> Option<()> {
+/// the order of its calls. A result without an ID pairs with the next call
+/// of its name that has none.
+fn restore_result_ids(next: Option<&mut Value>, sent: &[SentCall], parts: &[Part]) -> Option<()> {
     let native: Vec<_> = parts
         .iter()
         .filter_map(|part| match part {
@@ -666,20 +680,33 @@ fn restore_result_ids(
         return None;
     }
     let parts = next.get_mut("parts")?.as_array_mut()?;
-    let mut results = HashMap::new();
+    let mut with_id = HashMap::new();
+    let mut without_id = Vec::new();
     let mut other_parts = Vec::new();
     for part in parts.drain(..) {
-        if let Some(response) = part.get("functionResponse") {
-            let id = response["id"].as_str()?.to_owned();
-            if results.insert(id, part).is_some() {
-                return None;
-            }
-        } else {
+        let Some(response) = part.get("functionResponse") else {
             other_parts.push(part);
+            continue;
+        };
+        match response.get("id") {
+            Some(id) => {
+                if with_id.insert(id.as_str()?.to_owned(), part).is_some() {
+                    return None;
+                }
+            }
+            None => without_id.push(part),
         }
     }
-    for (native, sent) in native.into_iter().zip(sent_ids) {
-        let mut part = results.remove(&sent?)?;
+    for (native, call) in native.into_iter().zip(sent) {
+        let mut part = match &call.id {
+            Some(id) => with_id.remove(id)?,
+            None => {
+                let position = without_id
+                    .iter()
+                    .position(|part| part["functionResponse"]["name"] == call.name)?;
+                without_id.remove(position)
+            }
+        };
         let response = part.get_mut("functionResponse")?.as_object_mut()?;
         match native {
             Some(native) => {
@@ -692,5 +719,5 @@ fn restore_result_ids(
         parts.push(part);
     }
     parts.extend(other_parts);
-    results.is_empty().then_some(())
+    (with_id.is_empty() && without_id.is_empty()).then_some(())
 }

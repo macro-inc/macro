@@ -146,3 +146,32 @@ fn a_new_session_has_nothing_to_fall_back_from() {
     let turn = GeminiTurn::new(&[], &UserPrompt::text("hello"));
     assert_eq!(turn.start(AgentSessionId::new(), HYDROGEN), None);
 }
+
+#[test]
+fn user_messages_come_from_the_resolved_history() {
+    let history = [
+        user("one", 1),
+        HistoryEntry::Assistant(vec![AssistantMessagePart::Text {
+            text: "first".to_owned(),
+        }]),
+        saved(HYDROGEN, "first"),
+    ];
+    let prompt = UserPrompt::text("two");
+    let mut turn = GeminiTurn::new(&history, &prompt);
+    // As the attachment layer leaves them, with images inlined.
+    let resolved = messages_for_turn(
+        &[user("one, resolved", 1), answer("first")],
+        &UserPrompt::text("two, resolved"),
+    );
+    let messages = turn.take_messages(resolved);
+    let texts: Vec<_> = messages
+        .iter()
+        .map(|message| message.content.message_text())
+        .collect();
+    assert_eq!(texts, ["one, resolved", "first", "two, resolved"]);
+
+    // History that does not line up keeps the resolved messages.
+    let mut turn = GeminiTurn::new(&history, &prompt);
+    let resolved = messages_for_turn(&[], &UserPrompt::text("only"));
+    assert_eq!(turn.take_messages(resolved).len(), 1);
+}

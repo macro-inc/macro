@@ -461,7 +461,10 @@ impl TurnEngine for RigTurnEngine {
                         .unwrap_or_else(crate::domain::gemini_replay::GeminiTurn::empty);
                     gemini.start(request.session_id, &request.model);
                     if request.purpose == crate::domain::engine::TurnPurpose::Conversation {
-                        request.messages = std::mem::take(&mut gemini.messages);
+                        // User messages keep the images the attachment
+                        // layer already inlined.
+                        let resolved = std::mem::take(&mut request.messages);
+                        request.messages = gemini.take_messages(resolved);
                     }
                     request.gemini = Some(gemini);
                 } else {
