@@ -241,7 +241,10 @@ pkgs.testers.runNixOSTest {
         machine.succeed("runuser -u macro -- ln -sfn /etc/shadow /run/macro-agent-inbox/agent.env")
         machine.wait_until_succeeds("systemctl show macro-agent-apply.service --property=Result --value | grep -x exit-code")
         machine.fail("test -e /var/lib/macrod/agent.env.new")
-        machine.succeed("grep -x MACRO_AGENT_NAME=Ada /var/lib/macrod/agent.env")
+        # Not "still Ada": the fake Macro answers no pings, so macrod redials
+        # every few seconds and is sent its ApplyAgent again meanwhile.
+        machine.fail("grep -q '^root:' /var/lib/macrod/agent.env")
+        machine.succeed("grep -q '^MACRO_AGENT_NAME=' /var/lib/macrod/agent.env")
         assert machine.succeed("sha256sum /etc/shadow") == shadow
 
     with subtest("a cold boot of a restored computer mounts its /home at boot"):
