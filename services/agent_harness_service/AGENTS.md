@@ -37,8 +37,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   A process started before the cutoff needs a restart afterward to offer
   Carbon. Keep both models gated until persisted signature replay,
   entitlement, and effective Developer API billing are verified in that
-  environment. The frontier runtime keeps native signatures outside the ACP
-  log and refuses inference while `rig::streaming` TRACE would log requests.
+  environment. Neon and Carbon refuse inference while `rig::streaming` TRACE
+  would log requests. Every Gemini model keeps native signatures outside the
+  ACP log, in the replay store the service always wires.
 - Gemini 4 uses the existing per-attempt `ai_usage_observation` journal and
   session-level `ai_usage` recorder. The offline authorization fixture
   injects activated mode for its test run. The pricing

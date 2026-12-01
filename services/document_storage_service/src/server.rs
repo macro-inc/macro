@@ -2666,6 +2666,7 @@ async fn run_server() -> anyhow::Result<()> {
                 sqs_client.clone(),
                 macro_event_broker.clone(),
             )),
+            initiative_service.clone(),
         ));
 
     // Routine writes still use the scheduled-action service. Read from the
@@ -2881,6 +2882,12 @@ async fn run_server() -> anyhow::Result<()> {
             email::outbound::FocusPgRepository(readonly_db.clone()),
         )),
         graphql_crm_context: graphql_crm::CrmGraphqlContext::new(pipeline_service.clone()),
+        graphql_crm_mutation_context: graphql_crm::CrmMutationContext::new(
+            Arc::new(crm_service.clone()),
+            entity_access_service.clone(),
+        )
+        .with_merge_service(merge_service.clone(), entity_access_service.clone())
+        .with_pipeline_service(pipeline_service.clone(), entity_access_service.clone()),
         graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext::new(
             initiative_service.clone(),
             entity_access_service.clone(),

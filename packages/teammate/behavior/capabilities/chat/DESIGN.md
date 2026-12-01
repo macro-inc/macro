@@ -55,13 +55,19 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    never counts as this turn's answer. A run that sent nothing, and either failed or had a DM or
    an @mention to answer, is pushed to `unanswered`, and the later area hands a run of its own
    the task of answering it.
-5. **Tasks** (`capabilities/later`). A task's record (`state/run/later/tasks/<id>`) holds the
-   acknowledgement, the run's state and its reports. Its run reports a blocker or a milestone
-   with `reportProgress` (milestones at most every ten minutes) and ends with one `finishTask`.
-   A run that ends without a delivered final word has one posted for it; a run silent for ten
-   minutes gets a "still on it" notice (again every thirty); one lost to a restart is reported
-   as such when its quiet check fires. Every wake's system prompt lists each task's live state
-   and latest update, so "what's going on" is answered from the record.
+5. **Tasks** (`capabilities/later`, `capabilities/jobs`). A task is a job digest in the agent's
+   repository (`state/jobs/<id>.json`, committed and pushed in batches by the heartbeat's
+   committer, indexed by agent_git for the dashboard): what was asked, the acknowledgement, the
+   run's state and its reports. One job runs at a time, oldest first; the runner starts the
+   next the moment a digest changes (the directory is watched), when a run ends, at boot, and on
+   a one-minute scan. A run reports a blocker or a milestone with `reportProgress` (milestones at
+   most every ten minutes) and ends with one `finishTask`. A run that ends without a delivered
+   final word has one posted for it, unless it ended on an open blocker: then the job waits,
+   and a person's reply in the blocker's thread (or in a DM where it is the only blocked job)
+   resumes it, in its place in line. A run silent for ten minutes gets a "still on it" notice
+   (again every thirty). At boot, runs a restart cut off go back in line once, then fail, said
+   as such. Every wake's system prompt lists each job's live state and place in line, so
+   "what's going on" is answered from the record.
 
 ## Rules the code keeps
 

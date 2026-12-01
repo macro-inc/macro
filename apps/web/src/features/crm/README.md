@@ -15,8 +15,14 @@ CRM-owned views; the workspace retains its loading, retry, and denied states, an
 keeps its sidebar tools (import, export, new list) disabled until access is proven.
 Settings is the exception: its Stages and Email sync sections read `accessState`
 and stay until access is proven denied, with a retry row after a failed check.
-Keep individually shared pipeline navigation available after CRM denial, but
-do not open a referenced company or contact. The workspace owns the record
+Keep individually shared pipeline navigation available after CRM denial. A
+row's company or contact whose own preview is refused is named through the
+pipeline (`pipeline-record-mention.tsx` over
+`queries/pipeline-record-previews.ts`, one batched request per pipeline, keyed
+by pipeline so the name never reaches other surfaces), and opening it shows the
+record's denied state. Add deal, Add contact and the board's add-to-column
+action follow `crmAccessAllowed`, as does the CRM import under Integrations.
+The workspace owns the record
 detail gate and unmounts its content on denial; standalone record views retain
 their own gate. Close global company/contact creation dialogs and the merge dialog on proven
 denial, and do not navigate to a late successful creation after access has been lost.
@@ -111,7 +117,11 @@ and, on touch, from the filter drawer's Sort section (`CRM_COMPANY_SORT_OPTIONS`
 `CRM_PEOPLE_SORT_OPTIONS`). The `name` sort asks Soup for `sort_method=name` in the
 chosen direction; loaded rows reorder with the same comparator (`compareSoupNames`,
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
-loaded rows.
+loaded rows. A header button carries `data-owns-enter`, so the Soup view's Enter
+hotkey leaves it to the button; after a mouse click it focuses the list again
+(`host.focus()`), so Enter opens the highlighted row. The sidebar opens Companies,
+People and lists with `apply(config, { keepSort: true })`, so applying a saved or
+default view is the only navigation that replaces the sort.
 CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.

@@ -89,7 +89,7 @@ export interface SoupItemsQueryOptions {
   onBeforeGraphqlRefresh?: () => void;
   /**
    * The reader neither shows nor filters or sorts by notification or read
-   * state, so writes that change only that state skip reading it again.
+   * state, so it reads the lighter preview projection.
    */
   ignoresNotifications?: boolean;
 }
@@ -428,6 +428,9 @@ export function useSoupAstItemsQuery(
       showSupportedForeignEntities: options?.().showSupportedForeignEntities,
       staleTime: graphqlStaleTime(options?.().staleTime),
       insertFilter: insertFilter(),
+      // As the registry refresh below does: a read of the flat list replaces
+      // pages the caller loaded beside it.
+      beforeNetworkRevalidation: options?.().onBeforeGraphqlRefresh,
     })
   );
   const graphqlGroupedQuery = createGraphqlGroupedSoupAstItemsQuery(
@@ -471,10 +474,10 @@ export function useSoupAstItemsQuery(
       // The refresh refetches every loaded page in cursor order and keeps the
       // old pages on screen until their replacements arrive, so a mutation
       // never collapses a scrolled list to its first page.
-      refresh: async () => {
+      refresh: async (trace) => {
         if (args().groupBy === undefined)
           options?.().onBeforeGraphqlRefresh?.();
-        await activeGraphqlQuery().refresh();
+        await activeGraphqlQuery().refresh(trace);
       },
       body: () => ({
         ...args().body,
@@ -483,7 +486,6 @@ export function useSoupAstItemsQuery(
       }),
       // Grouped lists don't report it yet, so writes still read them again.
       cacheMaintained: () => activeGraphqlQuery().cacheMaintained?.() ?? false,
-      ignoresNotifications: () => options?.().ignoresNotifications ?? false,
       // Feed inserts go to flat lists only: a grouped list never takes one
       // (`feed-inserts.ts`), so an own-touch write reads it again.
       holds: (key) =>

@@ -6,6 +6,7 @@ import { useImportFlags } from '@app/features/connector-import/primitives/import
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Telemetry } from '@macro-inc/observability';
+import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ConnectAction } from '../integration-ui';
@@ -18,13 +19,23 @@ const ConnectorImportDialogHost = lazyNamed(
 );
 
 /**
+ * Where Macro can import the app's data for this person: a CRM import is
+ * withheld once their CRM access is proven off.
+ */
+function availableImportSource(appSlug: string, flagOn: FlagOn) {
+  const found = importSourceFor(appSlug, flagOn);
+  if (found?.config.category === 'crm' && !crmAccessAllowed()) return;
+  return found;
+}
+
+/**
  * Offers Macro's importer beside Connect for apps it can import from: the
  * importer copies the app's data into Macro, while Connect only gives agents
  * the app's tools.
  */
 export function ImportAction(props: { appSlug: string; name: string }) {
   const flagOn = useImportFlags();
-  const source = () => importSourceFor(props.appSlug, flagOn);
+  const source = () => availableImportSource(props.appSlug, flagOn);
   const [open, setOpen] = createSignal(false);
   // The dialog's code loads on first open.
   const [opened, setOpened] = createSignal(false);
@@ -79,7 +90,7 @@ export function connectorDescription(
   name: string,
   flagOn: FlagOn
 ): string {
-  const found = importSourceFor(appSlug, flagOn);
+  const found = availableImportSource(appSlug, flagOn);
   if (!found) {
     return `Agents can use ${name} when you ask them to. Nothing is copied into Macro.`;
   }
