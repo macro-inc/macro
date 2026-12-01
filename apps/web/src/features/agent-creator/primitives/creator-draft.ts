@@ -2,26 +2,26 @@ import {
   makePersistedState,
   type PersistenceStorage,
 } from '@app/lib/persistence';
-import { ComputerSize } from '@service-auth/generated/schemas';
 import { createSignal } from 'solid-js';
 import { z } from 'zod';
+import { CREATOR_STEPS } from '../core/steps';
 
-const STORAGE_KEY = 'macro:agent-invite-draft';
+const STORAGE_KEY = 'macro:agent-creator-draft';
 
 const draftSchema = z.object({
   teamId: z.string().min(1),
   name: z.string(),
-  size: z.enum(ComputerSize).optional(),
+  step: z.enum(CREATOR_STEPS),
 });
 
-/** An Invite an agent form put aside to update the card. */
-export type AgentInviteDraft = z.infer<typeof draftSchema>;
+/** An agent being created, put aside to update the card. */
+export type AgentCreatorDraft = z.infer<typeof draftSchema>;
 
 /**
  * Kept in this tab's sessionStorage, so it survives Billing and the card
  * page's full-page round trip. Storage failures only lose the draft.
  */
-const DRAFT_STORAGE: PersistenceStorage<AgentInviteDraft | undefined> = {
+const DRAFT_STORAGE: PersistenceStorage<AgentCreatorDraft | undefined> = {
   restore: () => {
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY);
@@ -43,21 +43,21 @@ const DRAFT_STORAGE: PersistenceStorage<AgentInviteDraft | undefined> = {
 };
 
 /**
- * The name and size an admin had typed when a declined card sent them to
- * Billing, for the team they were inviting to. The next Invite an agent for
- * that team starts from it; adding the agent or cancelling forgets it.
+ * The name and step an admin had reached when Update card sent them to
+ * Billing, for the team they were adding to. The next creator for that team
+ * starts from it; adding the agent or leaving forgets it.
  */
-export function createAgentInviteDraft(teamId: string) {
+export function createAgentCreatorDraft(teamId: string) {
   const [draft, setDraft] = makePersistedState(
-    createSignal<AgentInviteDraft>(),
+    createSignal<AgentCreatorDraft>(),
     { storages: DRAFT_STORAGE }
   );
   const saved = draft();
   return {
-    /** What to start the form from, read once as the form opens. */
+    /** What to start the creator from, read once as it opens. */
     initial: saved?.teamId === teamId ? saved : undefined,
-    save: (name: string, size: ComputerSize | undefined) =>
-      setDraft({ teamId, name, size }),
+    save: (fields: Omit<AgentCreatorDraft, 'teamId'>) =>
+      setDraft({ teamId, ...fields }),
     forget: () => setDraft(undefined),
   };
 }

@@ -1,3 +1,5 @@
+import { AGENT_CREATOR_CONTENT } from '@app/features/agent-creator/agent-creator-content';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SearchBar } from '@app/components/view-shell/SearchBar';
 import { isUpgrade } from '@app/features/paywall/plans';
@@ -73,12 +75,8 @@ import {
   sortTeamMembers,
   useTeamAgents,
 } from './primitives/team-roster';
-import {
-  type InviteKind,
-  InviteToTeamDialog,
-  useCanInviteAgents,
-  useTeamViewer,
-} from './Team';
+import { InviteToTeamDialog, useTeamViewer } from './Team';
+import { useCanInviteAgents } from './primitives/can-invite-agents';
 import { CopyTeamInviteLinkButton } from './TeamInviteLinkSection';
 import {
   canInviteToTeam,
@@ -157,8 +155,8 @@ export function TeamMembers(props: { team: TeamSummary }) {
   );
   const [showCancelInviteModal, setShowCancelInviteModal] =
     createSignal<TeamInviteDetails | null>(null);
-  // The invite flow open, if any: people by email, or an agent teammate.
-  const [showInviteModal, setShowInviteModal] = createSignal<InviteKind>();
+  const [showInviteModal, setShowInviteModal] = createSignal(false);
+  const layout = useSplitLayout();
   const [agentToRemove, setAgentToRemove] = createSignal<TeamAgent | null>(
     null
   );
@@ -396,7 +394,7 @@ export function TeamMembers(props: { team: TeamSummary }) {
                 <Button
                   variant="secondary"
                   class="text-[15px]"
-                  onClick={() => setShowInviteModal('people')}
+                  onClick={() => setShowInviteModal(true)}
                 >
                   <PlusIcon class="size-4" />
                   Invite Human
@@ -405,7 +403,9 @@ export function TeamMembers(props: { team: TeamSummary }) {
                   <Button
                     variant="secondary"
                     class="text-[15px]"
-                    onClick={() => setShowInviteModal('agent')}
+                    onClick={() =>
+                      layout.replaceOrInsertSplit(AGENT_CREATOR_CONTENT)
+                    }
                   >
                     <PlusIcon class="size-4" />
                     Invite Agent
@@ -716,10 +716,8 @@ export function TeamMembers(props: { team: TeamSummary }) {
       <InviteToTeamDialog
         teamId={props.team.id}
         canManageLink={isAdminOrOwner()}
-        kind={showInviteModal()}
-        canInviteAgents={canInviteAgents()}
-        open={!!showInviteModal()}
-        onClose={() => setShowInviteModal(undefined)}
+        open={showInviteModal()}
+        onClose={() => setShowInviteModal(false)}
       />
     </>
   );
