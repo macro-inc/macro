@@ -1,7 +1,7 @@
 import { mkdirSync, watch } from 'node:fs';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
-import { BootRecord } from '@macro-inc/muppet/utilities/boot';
 import { source } from '@macro-inc/muppet/core/event';
+import { BootRecord } from '@macro-inc/muppet/utilities/boot';
 import { readJson } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
