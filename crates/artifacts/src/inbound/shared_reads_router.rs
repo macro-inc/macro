@@ -9,8 +9,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use axum::extract::{FromRef, Path, Request, State};
 use axum::extract::FromRequestParts;
+use axum::extract::{FromRef, Path, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -315,16 +315,15 @@ async fn person_only<Auth: MacroAuthorizationService>(
     next: Next,
 ) -> Response {
     let (mut parts, body) = request.into_parts();
-    let caller =
-        match MacroAuthorizationExtractor::<Auth, UserOnly>::from_request_parts(
-            &mut parts,
-            &authorization,
-        )
-        .await
-        {
-            Ok(caller) => caller,
-            Err(rejection) => return rejection.into_response(),
-        };
+    let caller = match MacroAuthorizationExtractor::<Auth, UserOnly>::from_request_parts(
+        &mut parts,
+        &authorization,
+    )
+    .await
+    {
+        Ok(caller) => caller,
+        Err(rejection) => return rejection.into_response(),
+    };
     if is_program_run(caller.authorization.attribution(), &parts.headers) {
         return ArtifactError::NotArtifactOwner.into_response();
     }
