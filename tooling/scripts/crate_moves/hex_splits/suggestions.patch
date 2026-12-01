@@ -1196,13 +1196,13 @@ index 9f99b06337a..077e44847fa 100644
  
 diff --git a/crates/agents/suggestions/tests/support/mod.rs b/crates/agents/suggestions/tests/support/mod.rs
 new file mode 100644
-index 00000000000..917f678e73b
+index 00000000000..761357f3aca
 --- /dev/null
 +++ b/crates/agents/suggestions/tests/support/mod.rs
 @@ -0,0 +1,501 @@
 +//! The suggestion service over Postgres, with fakes for everything else: the
 +//! harness the service, resolution and adapter tests share.
-+#![allow(dead_code)]
++#![allow(dead_code, unused_imports)]
 +
 +pub mod runs;
 +
