@@ -15,8 +15,14 @@ CRM-owned views; the workspace retains its loading, retry, and denied states, an
 keeps its sidebar tools (import, export, new list) disabled until access is proven.
 Settings is the exception: its Stages and Email sync sections read `accessState`
 and stay until access is proven denied, with a retry row after a failed check.
-Keep individually shared pipeline navigation available after CRM denial, but
-do not open a referenced company or contact. The workspace owns the record
+Keep individually shared pipeline navigation available after CRM denial. A
+row's company or contact whose own preview is refused is named through the
+pipeline (`pipeline-record-mention.tsx` over
+`queries/pipeline-record-previews.ts`, one batched request per pipeline, keyed
+by pipeline so the name never reaches other surfaces), and opening it shows the
+record's denied state. Add deal, Add contact and the board's add-to-column
+action follow `crmAccessAllowed`, as does the CRM import under Integrations.
+The workspace owns the record
 detail gate and unmounts its content on denial; standalone record views retain
 their own gate. Close global company/contact creation dialogs and the merge dialog on proven
 denial, and do not navigate to a late successful creation after access has been lost.
@@ -283,9 +289,13 @@ The workspace activity tabs are labelled Sales Tasks, Sales Email, Sales Notes a
 Sales Calls. CRM supplies its composer context, and the task composer and Universal
 Input's task mode show the Customer / Contact pill to people who can use CRM
 (`useCanUseCrm`). The same people get empty Companies and Contacts rows in every
-task's Properties panel, desktop and phone
+task's and project's Properties panel, desktop and phone
 (`block-md/component/sidepanel/task-default-properties.ts`), so linking an
 existing task to a record needs no Add property, which then doesn't offer them.
+Everyone else sees neither row nor a pinned title pill for them, set or not,
+and no Add property offer: `useCrmRecordRows` (`crm-record-properties.ts`)
+gives the panels both the empty rows and the definitions to leave out. The
+values stay stored.
 The standard record task action still associates the task with its record.
 The registry and launcher never read this flag. With no supplied context, the
 standard composer opens immediately. Each opening snapshots its

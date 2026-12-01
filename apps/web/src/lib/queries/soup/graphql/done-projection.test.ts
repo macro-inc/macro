@@ -150,14 +150,10 @@ it('does not restore into another filter/sort scope or over a deletion', () => {
   ).toEqual([]);
 });
 
-it('restores grouped membership, count and raw pool without mutating server data', () => {
+it('restores grouped membership, count and row pool without mutating server data', () => {
   const project = createProjection();
   const done = intent();
-  const item = {
-    tag: 'emailThread',
-    data: { id: 'a', inboxVisible: true },
-    frecency_score: 0,
-  } as NonNullable<SoupAstItemsData['itemsById']>[string];
+  const row = email('a');
   const original: SoupAstItemsData = {
     entities: [email('a')],
     groups: [
@@ -170,13 +166,13 @@ it('restores grouped membership, count and raw pool without mutating server data
         nextCursor: null,
       },
     ],
-    itemsById: { a: item },
+    entitiesById: { a: row },
   };
   project('grouped', original, [done], true, deleted);
   const committed: SoupAstItemsData = {
     entities: [],
     groups: [],
-    itemsById: {},
+    entitiesById: {},
   };
   const result = project(
     'grouped',
@@ -186,8 +182,8 @@ it('restores grouped membership, count and raw pool without mutating server data
     deleted
   )!;
   expect(result.groups).toEqual(original.groups);
-  expect(result.itemsById?.a).toBe(item);
-  expect(committed).toEqual({ entities: [], groups: [], itemsById: {} });
+  expect(result.entitiesById?.a).toBe(row);
+  expect(committed).toEqual({ entities: [], groups: [], entitiesById: {} });
 });
 
 it('applies the newest intent and preserves untouched collection identity', () => {

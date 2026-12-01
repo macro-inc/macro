@@ -1025,3 +1025,14 @@ export const enablePasswords = defineFlag({
   env: 'ENABLE_PASSWORDS',
   default: LOCAL_ONLY || undefined,
 });
+
+/**
+ * The ClickUp import: its row in the tasks import dialog. The backend refuses
+ * ImportFromClickup with the same key off. Off everywhere, dev included,
+ * until a real ClickUp workspace has been imported; follows PostHog. Override
+ * locally with VITE_ENABLE_CLICKUP_IMPORT=true.
+ */
+export const enableClickupImport = defineFlag({
+  key: 'enable-clickup-import',
+  env: 'ENABLE_CLICKUP_IMPORT',
+});

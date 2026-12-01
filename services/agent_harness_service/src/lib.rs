@@ -90,6 +90,7 @@ use agent_harness::inbound::repositories::AgentRepositoriesRouterState;
 use agent_harness::inbound::runtime_gateway::RuntimeGatewayState;
 use agent_harness::inbound::tool_approvals::{ToolApprovalsRouterState, tool_approvals_router};
 use agent_harness::outbound::agent_prompt_composer::LexicalAgentPromptComposer;
+use agent_harness::outbound::calendar_time_zones::CalendarTimeZones;
 use agent_harness::outbound::channel_announcer::MessageAnnouncer;
 use agent_harness::outbound::channel_prompt_context::MessagePromptContextAdapter;
 use agent_harness::outbound::containers::HarnessContainers;
@@ -104,7 +105,6 @@ use agent_harness::outbound::github_branches::GithubRepositoryBranches;
 use agent_harness::outbound::github_repositories::GithubReachableRepositories;
 use agent_harness::outbound::local::{LocalContainerManager, LocalSettings};
 use agent_harness::outbound::notifications::IngressAgentSessionNotifier;
-use agent_harness::outbound::primary_calendar_time_zones::PrimaryCalendarTimeZones;
 use agent_harness::outbound::routing::RoutedContainerManager;
 use agent_harness::outbound::runtime_registry::{HarnessKeyedConnections, RuntimeRegistry};
 use agent_harness::outbound::tool_approvals::{
@@ -1121,11 +1121,10 @@ pub async fn run() -> anyhow::Result<()> {
     .with_admission(admission.clone())
     .with_agent_keys(Arc::clone(&agent_keys))
     .with_dev_commands(enable_dev_commands);
-    if gemini_4_key.is_some() {
-        inmem_manager = inmem_manager.with_gemini_4_replays(Arc::new(
-            agent_inmem::outbound::gemini_replay::PgGemini4ReplayStore(pool.clone()),
-        ));
-    }
+    // Every Gemini model replays its thought signatures through this store.
+    inmem_manager = inmem_manager.with_gemini_replays(Arc::new(
+        agent_inmem::outbound::gemini_replay::PgGeminiReplayStore(pool.clone()),
+    ));
     let inmem_manager = Arc::new(inmem_manager);
     let inmem = InMemRuntime {
         manager: Arc::clone(&inmem_manager),
@@ -1426,7 +1425,7 @@ pub async fn run() -> anyhow::Result<()> {
         MessagePromptContextAdapter::new(message_service.clone(), Arc::clone(&entity_access));
     let prompt_composer = LexicalAgentPromptComposer::new(
         lexical,
-        PrimaryCalendarTimeZones::new(calendar_events::domain::service::CalendarService::new(
+        CalendarTimeZones::new(calendar_events::domain::service::CalendarService::new(
             calendar_events::outbound::pg::PgCalendarRepository::new(pool.clone()),
         )),
     );

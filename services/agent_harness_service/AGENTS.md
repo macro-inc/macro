@@ -37,8 +37,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   A process started before the cutoff needs a restart afterward to offer
   Carbon. Keep both models gated until persisted signature replay,
   entitlement, and effective Developer API billing are verified in that
-  environment. The frontier runtime keeps native signatures outside the ACP
-  log and refuses inference while `rig::streaming` TRACE would log requests.
+  environment. Neon and Carbon refuse inference while `rig::streaming` TRACE
+  would log requests. Every Gemini model keeps native signatures outside the
+  ACP log, in the replay store the service always wires.
 - Gemini 4 uses the existing per-attempt `ai_usage_observation` journal and
   session-level `ai_usage` recorder. The offline authorization fixture
   injects activated mode for its test run. The pricing
@@ -151,7 +152,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `solver_run_required`, expired 403 `solver_run_expired`, ended early 403 `solver_run_ended`, used up 429
   `solver_run_exhausted`, two calls running 429 `solver_run_busy`. A call is
   taken by one conditional `UPDATE`; starting a run and claiming a solve
-  hold a per-agent advisory lock. `track` delivers `ai_usage` tracking
+  hold a per-agent advisory lock. The end's body `{"observed": {"outcome",
+  "evidence"?}}` (`ObservedOutcome`: what the agent saw the page do; `{}` or
+  no body from older agents) is kept in `observed_outcome` /
+  `observed_evidence`, the first one sent, even on a run its last solve
+  ended; a kind it can't read (newer agent, malformed body) still ends the
+  run, kept as `unknown` with the sent kind (letters, digits, `_`, at most
+  64) as its evidence; another agent's run changes nothing. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
@@ -182,7 +189,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `capsolver-<task>` pricing on the legacy `UsageRecorder` (which settles it).
   It is off: CapSolver's terms forbid reselling without written approval, so
   Macro absorbs the cost until then. Span `captcha_gateway.solve` /
-  `captcha_gateway.start_run`; never record the token, site key, page path or
+  `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
+  `captcha.observed_outcome` and `captcha.observed_evidence`); never record the token, site key, page path or
   query, or vendor error text. No traceparent goes to CapSolver.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
@@ -190,14 +198,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `FIREWORK_API_KEY` (Doppler `shared_ai`, required). Same brain check; each call takes
   one model call from its solver run (refusals in the OpenAI shape with
   `error.code`); only `accounts/fireworks/models/kimi-k3`, output cap at most
-  2048 (also when unset or null), and a stream gets `stream_options.include_usage`.
+  2048 (also when unset or null), reasoning always off
+  (`reasoning_effort: none`, whatever the caller sends: with reasoning on,
+  Fireworks took 7-38 s to the first byte against ~1 s), and a stream gets
+  `stream_options.include_usage`.
   Usage (cached prompt tokens as `cache_read`) is billed against the agent at
   `kimi-k3` pricing on the legacy recorder, draining a stream whose caller
   hung up (the shared `anthropic_gateway::pump`), and observed in the
   tracking journal under the run with Fireworks' response id as
   `provider_request_id` (the journal never bills, so each call bills once).
   No local double: `model_emulator` speaks only Gemini. Span
-  `brain_fireworks.chat` (`gen_ai.response.id` is Fireworks' id). No
+  `brain_fireworks.chat` (`gen_ai.response.id` is Fireworks' id,
+  `brain_fireworks.reasoning_effort` the effort sent). No
   traceparent goes to Fireworks.
 - `src/brain_bench.rs` (feature `brain-bench`, bin `brain_bench`): a dev
   server with just those brain routes, built by their real router
@@ -547,7 +559,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   consumer (group `suggestions-runs`, both `crates/suggestions`) beside the
   event intake, under the same readiness gate and shutdown.
   A routine's code steps are checked together, one file each; the owner's
-  time zone for `run.timezone` comes from their primary calendar
+  time zone for `run.timezone` comes from `calendar_events`' resolver, their
+  calendar settings' default, else their primary calendar's
   (`CalendarTimeZones`).
   A step waits up to five minutes for one of `ROUTINE_CODE_SLOTS` before its
   credential is minted, so its token and 30-second limit start when it runs;

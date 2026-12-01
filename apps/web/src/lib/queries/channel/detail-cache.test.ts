@@ -15,14 +15,11 @@ let client: () => Client;
 let transport: ReturnType<typeof createDetailCacheFixture>;
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => client(),
-  mapGraphqlSoupPage: (data: ReturnType<typeof channelPage>) => ({
-    items: data.user.soup.items,
-  }),
 }));
 // Mapping is a transport boundary; all cache, query, source, and view-state
 // transitions below run their production implementations.
-vi.mock('../soup/transform-utils', () => ({
-  mapApiSoupItemToEntity: (item: { id: string; name: string }) => ({
+vi.mock('../soup/graphql/soup-entity', () => ({
+  graphqlSoupEntity: (item: { id: string; name: string }) => ({
     ...item,
     type: 'channel',
     ownerId: 'viewer',

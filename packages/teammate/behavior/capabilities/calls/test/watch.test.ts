@@ -332,6 +332,7 @@ const paths = callsPaths({
     private: (owner) => `/s/private/${owner}`,
     run: (owner) => `/s/run/${owner}`,
     log: (owner) => `/s/log/${owner}`,
+    jobs: '/s/jobs',
   },
   join: (...parts) => parts.join('/'),
 });

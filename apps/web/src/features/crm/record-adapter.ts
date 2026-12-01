@@ -18,10 +18,7 @@ import { useQueryClient } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import { createContactDiscovery } from './primitives/contact-discovery';
 import { useSetCompanyHiddenMutation as createHiddenMutation } from './queries/companies';
-import {
-  useQuickAccessCrmContactsQuery as createContactSuggestions,
-  useCrmContactsQuery,
-} from './queries/contact-suggestions';
+import { useCrmContactsQuery } from './queries/contact-suggestions';
 import { useCrmContactByEmailQuery as createContactByEmailQuery } from './queries/contacts';
 import { toCrmContactEntity } from './queries/graphql';
 
@@ -42,14 +39,6 @@ export function useCrmContactByEmailQuery(
     teamId,
     email,
     () => enabled() && crmAccessAllowed()
-  );
-}
-
-/** Quick Access feed of visible contacts across the viewer's CRM-enabled teams. */
-export function useQuickAccessCrmContactsQuery() {
-  return createContactSuggestions(
-    { storage: storageServiceClient, client: useQueryClient() },
-    crmAccessAllowed
   );
 }
 
