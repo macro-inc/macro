@@ -398,3 +398,34 @@ export function getMaxLocalResults(
   if (!hasExplicitUserPool) return availableResultCount;
   return hasSearchTerm ? MAX_SEARCH_RESULTS : MAX_VISIBLE_ENTITIES_NO_SEARCH;
 }
+
+/** The kind a picker lists, in its empty-state message. */
+export function getEntityTypePluralLabel(
+  entityType: EntityType | EntityType[] | null | undefined
+): string {
+  if (!entityType || Array.isArray(entityType)) return 'entities';
+  switch (entityType) {
+    case 'USER':
+      return 'users';
+    case 'DOCUMENT':
+      return 'documents';
+    case 'CHANNEL':
+      return 'channels';
+    case 'PROJECT':
+      return 'projects';
+    case 'CHAT':
+      return 'chats';
+    case 'COMPANY':
+      return 'companies';
+    case 'CONTACT':
+      return 'contacts';
+    case 'THREAD':
+      return 'emails';
+    case 'TASK':
+      return 'tasks';
+    case 'INITIATIVE':
+      return 'projects';
+    default:
+      return 'entities';
+  }
+}

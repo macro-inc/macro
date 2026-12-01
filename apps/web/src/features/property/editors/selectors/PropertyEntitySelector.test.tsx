@@ -24,6 +24,7 @@ const sources = vi.hoisted(() => ({
   addCompanyPage: undefined as (() => void) | undefined,
   // The cache replays a search already on screen.
   refreshing: false,
+  addProject: undefined as ((name: string) => void) | undefined,
 }));
 
 function companyEntity(id: string, name: string, domain: string) {
@@ -169,72 +170,92 @@ vi.mock('@queries/contacts/use-directory', () => ({
   },
 }));
 // Quick Access holds the task; threads come from email's own browse list.
-vi.mock('@core/context/quickAccess', () => ({
-  useQuickAccess: () => ({
-    isLoading: () => false,
-    useList: (options: { buckets: string[] }) => ({
-      isLoading: () => sources.refreshing,
-      isSearching: () => false,
-      isLoadingMore: () => false,
-      hasMore: () => false,
-      error: () => undefined,
-      windowKey: () => undefined,
-      loadMore: async () => {},
-      items: () =>
-        options.buckets.includes('crm_company')
-          ? [
-              {
-                kind: 'entity',
-                id: 'company-recent',
-                bucket: 'crm_company',
-                searchText: 'Initech | initech.example.com',
-                sortTimestamp: 0,
-                timestamps: {},
-                data: companyEntity(
-                  'company-recent',
-                  'Initech',
-                  'initech.example.com'
-                ),
-              },
-            ]
-          : options.buckets.includes('crm_contact')
+vi.mock('@core/context/quickAccess', async () => {
+  const { createSignal } =
+    await vi.importActual<typeof import('solid-js')>('solid-js');
+  // Projects a later page lists.
+  const [laterProjects, setLaterProjects] = createSignal<string[]>([]);
+  sources.addProject = (name) => setLaterProjects((names) => [...names, name]);
+  return {
+    useQuickAccess: () => ({
+      isLoading: () => false,
+      useList: (options: { buckets: string[] }) => ({
+        isLoading: () => sources.refreshing,
+        isSearching: () => false,
+        isLoadingMore: () => false,
+        hasMore: () => false,
+        error: () => undefined,
+        windowKey: () => undefined,
+        loadMore: async () => {},
+        items: () =>
+          options.buckets.includes('crm_company')
             ? [
-                contactItem('contact-recent', 'Ada Recent', 'ada@example.com'),
-                ...sources.contactCopies,
+                {
+                  kind: 'entity',
+                  id: 'company-recent',
+                  bucket: 'crm_company',
+                  searchText: 'Initech | initech.example.com',
+                  sortTimestamp: 0,
+                  timestamps: {},
+                  data: companyEntity(
+                    'company-recent',
+                    'Initech',
+                    'initech.example.com'
+                  ),
+                },
               ]
-            : options.buckets.includes('initiative')
+            : options.buckets.includes('crm_contact')
               ? [
-                  {
-                    kind: 'entity',
-                    id: 'project-launch',
-                    bucket: 'initiative',
-                    searchText: 'Launch plan',
-                    sortTimestamp: 0,
-                    timestamps: {},
-                    data: {
-                      type: 'initiative',
-                      id: 'project-launch',
-                      name: 'Launch plan',
-                    },
-                  },
+                  contactItem(
+                    'contact-recent',
+                    'Ada Recent',
+                    'ada@example.com'
+                  ),
+                  ...sources.contactCopies,
                 ]
-              : options.buckets.includes('task')
+              : options.buckets.includes('initiative')
                 ? [
+                    ...laterProjects().map((name) => ({
+                      kind: 'entity',
+                      id: `project-${name}`,
+                      bucket: 'initiative',
+                      searchText: name,
+                      sortTimestamp: 0,
+                      timestamps: {},
+                      data: { type: 'initiative', id: `project-${name}`, name },
+                    })),
                     {
-                      kind: 'task',
-                      id: 'task-1',
+                      kind: 'entity',
+                      id: 'project-launch',
+                      bucket: 'initiative',
+                      searchText: 'Launch plan',
+                      sortTimestamp: 0,
+                      timestamps: {},
                       data: {
-                        type: 'document',
-                        id: 'task-1',
-                        name: 'Ship it',
-                        subType: { type: 'task' },
+                        type: 'initiative',
+                        id: 'project-launch',
+                        name: 'Launch plan',
                       },
                     },
                   ]
-                : [],
+                : options.buckets.includes('task')
+                  ? [
+                      {
+                        kind: 'task',
+                        id: 'task-1',
+                        data: {
+                          type: 'document',
+                          id: 'task-1',
+                          name: 'Ship it',
+                          subType: { type: 'task' },
+                        },
+                      },
+                    ]
+                  : [],
+      }),
     }),
-  }),
-}));
+  };
+});
 vi.mock('@entity', () => ({
   Entity: {
     Icon: () => <span />,
@@ -539,6 +560,21 @@ describe('a selector that can create what it lists', () => {
     await waitFor(() => expect(screen.queryByText('New project')).toBeNull());
     expect(screen.getByText('Launch plan')).toBeTruthy();
     expect(screen.queryByText(/Create project/)).toBeNull();
+  });
+
+  it('keeps the highlight on the create row as a page lands above it', async () => {
+    const createNamed = vi.fn(async () => undefined);
+    renderCreatingSelector(createNamed);
+    const search = screen.getByPlaceholderText('Change project...');
+
+    fireEvent.input(search, { target: { value: 'Road' } });
+    expect(await screen.findByText('Create project “Road”')).toBeTruthy();
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    sources.addProject?.('Roadmap 2027');
+    expect(await screen.findByText('Roadmap 2027')).toBeTruthy();
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    await waitFor(() => expect(createNamed).toHaveBeenCalledWith('Road'));
   });
 
   it('keeps offering a typed name while the cache replays its answer', async () => {

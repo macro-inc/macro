@@ -3,8 +3,10 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import { cn } from '@ui';
 import {
   type Accessor,
+  createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   Show,
 } from 'solid-js';
@@ -21,6 +23,9 @@ type CreationOffer = { kind: 'named'; name: string } | { kind: 'composer' };
  */
 export function createEntityCreationOffer(options: {
   creation: Accessor<EntityCreation | undefined>;
+  /** The row's index, after the listed entities. */
+  rowIndex: Accessor<number>;
+  setSelectedIndex: (index: number) => void;
   /** The search as typed. */
   query: Accessor<string>;
   /** Whether the listed entities answer `query`. */
@@ -31,6 +36,9 @@ export function createEntityCreationOffer(options: {
   onOpenComposer: () => void;
 }) {
   const [pending, setPending] = createSignal(false);
+  // The user moved the highlight onto the row: it follows the row as pages
+  // land above it, so Enter still creates rather than picking what slid in.
+  let held = false;
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -47,6 +55,16 @@ export function createEntityCreationOffer(options: {
       .some((listedName) => listedName.trim().toLowerCase() === lower);
     return listed ? undefined : { kind: 'named', name };
   });
+
+  createEffect(
+    on(
+      options.rowIndex,
+      (index) => {
+        if (held && offer()) options.setSelectedIndex(index);
+      },
+      { defer: true }
+    )
+  );
 
   const choose = async () => {
     const creation = options.creation();
@@ -75,7 +93,15 @@ export function createEntityCreationOffer(options: {
     return creation.namedLabel(current.name);
   };
 
-  return { offer, pending, label, choose };
+  return {
+    offer,
+    pending,
+    label,
+    choose,
+    hold: (isHeld: boolean) => {
+      held = isHeld;
+    },
+  };
 }
 
 /**

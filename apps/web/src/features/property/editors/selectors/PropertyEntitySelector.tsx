@@ -55,6 +55,7 @@ import {
   getEntitySearchText,
   getEntityTimestampedItem,
   getEntityType,
+  getEntityTypePluralLabel,
   getMaxLocalResults,
   isChannelEntity,
   quickAccessItemToEntity,
@@ -85,36 +86,6 @@ type EntityInputProps = {
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
 };
-
-function getEntityTypePluralLabel(
-  entityType: EntityType | EntityType[] | null | undefined
-): string {
-  if (!entityType || Array.isArray(entityType)) return 'entities';
-  switch (entityType) {
-    case 'USER':
-      return 'users';
-    case 'DOCUMENT':
-      return 'documents';
-    case 'CHANNEL':
-      return 'channels';
-    case 'PROJECT':
-      return 'projects';
-    case 'CHAT':
-      return 'chats';
-    case 'COMPANY':
-      return 'companies';
-    case 'CONTACT':
-      return 'contacts';
-    case 'THREAD':
-      return 'emails';
-    case 'TASK':
-      return 'tasks';
-    case 'INITIATIVE':
-      return 'projects';
-    default:
-      return 'entities';
-  }
-}
 
 const MAX_LIST_HEIGHT = 192;
 const ROW_HEIGHT = 36;
@@ -653,8 +624,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     }
   }
 
+  const listedCount = () => sortedEntities().length + (customEmail() ? 1 : 0);
   const creation = createEntityCreationOffer({
     creation: () => props.config.creation,
+    rowIndex: listedCount,
+    setSelectedIndex,
     query: inputValue,
     // Settled once the search has answered; cache refreshes of an answered
     // search keep the offer, so Enter's row never shifts under the user.
@@ -673,7 +647,6 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     onOpenComposer: () => props.onClose?.(),
   });
 
-  const listedCount = () => sortedEntities().length + (customEmail() ? 1 : 0);
   const resultCount = () => listedCount() + (creation.offer() ? 1 : 0);
 
   // Hold the row the user moved to by identity while pages are added around
@@ -692,6 +665,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       search,
       () => {
         setSelectedIndex(0);
+        creation.hold(false);
         if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
       },
       { defer: true }
@@ -798,6 +772,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       e.preventDefault();
       chooseRow(Math.min(selectedIndex(), total - 1));
     }
+    creation.hold(selectedIndex() === listedCount());
     if (e.defaultPrevented) e.stopPropagation();
   };
 
@@ -897,6 +872,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                       if (!keyboardMode()) {
                         setSelectedIndex(index());
                         highlight.hold();
+                        creation.hold(false);
                       }
                     }}
                   />
@@ -999,6 +975,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
             if (keyboardMode()) return;
             setSelectedIndex(listedCount());
             highlight.release();
+            creation.hold(true);
           }}
         />
       </Show>
