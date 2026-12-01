@@ -117,9 +117,63 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('"tasks')).toEqual([]);
   });
 
-  it('offers nothing once the operator is whole', () => {
+  it('offers nothing once the operator is whole, whatever its case', () => {
     expect(inserts('type:task')).toEqual([]);
     expect(inserts('assignee:me')).toEqual([]);
+    expect(inserts('TYPE:DOC')).toEqual([]);
+    expect(inserts('priority:High')).toEqual([]);
+    expect(inserts('status:In_Progress')).toEqual([]);
+  });
+
+  // People in the order the source ranks them, a colleague whose name starts
+  // like the last word first.
+  const PEOPLE: SearchOperatorValues = {
+    ...VALUES,
+    people: [
+      { email: 'leo@example.com', name: 'Leo Martinez' },
+      { email: 'pine@example.com', name: 'Pine Martin' },
+      { email: 'gab3admin@example.com', name: 'Gab Test3 Admin' },
+      { email: 'gab3@example.com', name: 'Gab Test3' },
+    ],
+  };
+  const rowsFor = (text: string) =>
+    searchOperatorCompletions(text, PEOPLE).map((row) => ({
+      insert: row.insert,
+      replaces: 'replaces' in row ? row.replaces : undefined,
+    }));
+
+  it('offers the person a whole name names, replacing the whole name', () => {
+    expect(rowsFor('budget Pine Martin')).toEqual([
+      { insert: 'from:pine@example.com', replaces: 'Pine Martin' },
+      { insert: 'assignee:pine@example.com', replaces: 'Pine Martin' },
+    ]);
+    // One word still offers everyone it starts a name of, in the source's order.
+    expect(rowsFor('martin').map((row) => row.insert)).toEqual([
+      'from:leo@example.com',
+      'assignee:leo@example.com',
+      'from:pine@example.com',
+      'assignee:pine@example.com',
+    ]);
+  });
+
+  it('lists an exact name first, and reads digits in a name', () => {
+    expect(rowsFor('gab test3').map((row) => row.insert)).toEqual([
+      'from:gab3@example.com',
+      'assignee:gab3@example.com',
+      'from:gab3admin@example.com',
+      'assignee:gab3admin@example.com',
+    ]);
+  });
+
+  it('goes on with a person operator’s value only while it names someone', () => {
+    expect(rowsFor('assignee:Pine Martin')).toEqual([
+      { insert: 'assignee:pine@example.com', replaces: 'assignee:Pine Martin' },
+    ]);
+    expect(rowsFor('launch from:pine mar')).toEqual([
+      { insert: 'from:pine@example.com', replaces: 'from:pine mar' },
+    ]);
+    // A word no one's name goes on with is a word of the search.
+    expect(rowsFor('assignee:pine budget')).toEqual([]);
   });
 });
 

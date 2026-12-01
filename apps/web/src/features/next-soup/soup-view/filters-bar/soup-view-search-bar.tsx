@@ -4,6 +4,7 @@ import {
   searchOperatorBeingTyped,
   searchOperatorCompletions,
   searchOperatorTypedWhole,
+  searchPersonValueContinued,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
 import type {
@@ -230,6 +231,12 @@ export function SearchbarInput(
   );
   const [focused, setFocused] = createSignal(false);
   const personTyped = () => {
+    // A value going on past a space is looked up by its own first word, and
+    // the words after it are matched against the people found.
+    const continued = props.operators
+      ? searchPersonValueContinued(fieldText())
+      : undefined;
+    if (continued) return continued.value;
     const typed = typing();
     if (!typed) return undefined;
     // A plain word may start someone's name, offered as from them or
@@ -367,7 +374,10 @@ export function SearchbarInput(
       )
     );
   const pickOperator = (row: SearchOperatorCompletion) => {
-    const typed = searchTokenAtEnd(fieldText()) ?? '';
+    const typed =
+      'replaces' in row && row.replaces
+        ? row.replaces
+        : (searchTokenAtEnd(fieldText()) ?? '');
     editor.controls.getLexical().update(() => {
       $getRoot().selectEnd();
       const selection = $getSelection();
@@ -405,6 +415,8 @@ export function SearchbarInput(
     const rows = operatorRows();
     const highlighted = rows[activeIndex()];
     if (highlighted) return highlighted;
+    // A person's name going on past a space is that operator's value.
+    if (rows[0]?.kind === 'person' && rows[0].replaces) return rows[0];
     const typed = typing();
     if (!typed || 'prefix' in typed || !operatorValues) return undefined;
     if (searchOperatorTypedWhole(fieldText(), operatorValues())) {

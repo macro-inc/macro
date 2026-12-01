@@ -46,10 +46,15 @@ vi.mock('@core/component/LexicalMarkdown/component/menu/SnippetsMenu', () => ({
 vi.mock('@core/component/LexicalMarkdown/component/menu/TagsMenu', () => ({
   TagsMenu: () => null,
 }));
-// The operator rows these tests walk need no people or channels.
+// A person row's picture reads the app's user data.
+vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
+// The operator rows these tests walk need no channels.
 vi.mock('./search-operator-values', () => {
   const values = () => ({
-    people: [],
+    people: [
+      { email: 'leo@example.com', name: 'Leo Martinez' },
+      { email: 'pine@example.com', name: 'Pine Martin' },
+    ],
     tags: ['launch', 'launch-plan'],
     inboxes: [],
     channels: [],
@@ -282,4 +287,35 @@ it('leaves a plain word or a whole operator as typed on Enter and Tab', async ()
   press({ key: 'Enter' });
   expect(document.activeElement).not.toBe(field);
   expect(textOf(editor)).toBe('tag:launch st');
+});
+
+// A person's whole name is written over by the row picked for it, in the
+// field and after an operator that names people.
+it('writes the picked person over the whole name typed', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'budget Pine Martin'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
+  press({ key: 'ArrowDown' });
+  expect(press({ key: 'Enter' }).defaultPrevented).toBe(true);
+  await waitFor(() =>
+    expect(textOf(editor)).toBe('budget from:pine@example.com ')
+  );
+
+  editor.update(
+    () => {
+      const node = $createTextNode('assignee:Pine Martin');
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().append(node);
+      node.select();
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
+  expect(press({ key: 'Enter' }).defaultPrevented).toBe(true);
+  await waitFor(() =>
+    expect(textOf(editor)).toBe(
+      'budget from:pine@example.com assignee:pine@example.com '
+    )
+  );
 });
