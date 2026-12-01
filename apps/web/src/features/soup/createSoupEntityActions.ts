@@ -91,7 +91,7 @@ import type { NotificationSettingsMenuProps } from '@notifications/components/No
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
-import { useIsTeamAdmin } from '@queries/team/teams';
+import { useIsAdminOfTeammate, useIsTeamAdmin } from '@queries/team/teams';
 import { type Component, createComponent, type JSX } from 'solid-js';
 import { supportsEntityAppearance } from '../entity-appearance/core/appearance';
 import { useChangeEntityIcon } from '../entity-appearance/entity-appearance';
@@ -185,6 +185,7 @@ export function createSoupEntityActions(
       onActionComplete: menu.onActionComplete,
     });
   const isTeamAdmin = useIsTeamAdmin();
+  const isAdminOfTeammate = useIsAdminOfTeammate();
   const notificationSource = useGlobalNotificationSource();
   const crmActions = createCrmEntityActionItems();
 
@@ -206,6 +207,7 @@ export function createSoupEntityActions(
 
   const deleteAction = makeDeleteAction({
     isTeamAdmin,
+    isAdminOfTeammate,
     userId: () => userId(),
   });
 

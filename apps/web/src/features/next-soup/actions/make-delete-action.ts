@@ -70,8 +70,10 @@ function reportTrashedEmails(
 
 type MakeDeleteOptions = {
   userId: () => string | undefined;
-  /** True when the viewer administers that team, or their current team when no id is passed. */
-  isTeamAdmin?: (teamId?: string) => boolean;
+  /** True when the viewer administers the given team. */
+  isTeamAdmin?: (teamId: string) => boolean;
+  /** True when the viewer administers a team that `memberUserId` belongs to. */
+  isAdminOfTeammate?: (memberUserId: string) => boolean;
   onDeleted?: (entities: EntityData[]) => void;
 };
 
@@ -109,8 +111,19 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     }
     if (entity.type === 'channel') {
       if (entity.ownerId === userId()) return true;
-      if (entity.channelType === 'direct_message') return false;
-      return options.isTeamAdmin?.(entity.teamId) ?? false;
+      if (entity.channelType === 'team') {
+        return (
+          !!entity.teamId && (options.isTeamAdmin?.(entity.teamId) ?? false)
+        );
+      }
+      if (entity.channelType === 'private' || entity.channelType === 'public') {
+        return (
+          entity.isParticipant !== false &&
+          !!entity.ownerId &&
+          (options.isAdminOfTeammate?.(entity.ownerId) ?? false)
+        );
+      }
+      return false;
     }
     // The types the delete mutation supports; it skips any other.
     if (

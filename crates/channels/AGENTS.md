@@ -64,10 +64,12 @@ DMs, and the shared message store other domains discuss things on.
 ## Gotchas
 
 - Deletion is authorized in `ChannelServiceImpl::delete_channel`: the channel
-  participant owner may delete it; a team owner/admin may delete only a `team`
-  channel whose `team_id` matches their membership. Membership in a channel or
-  the channel creator's team never grants deletion authority on its own. Both
-  REST deletion and permanent entity deletion call this policy.
+  participant owner may delete any channel; a team owner/admin may delete a
+  `team` channel whose `team_id` matches their membership, or a `private` or
+  `public` channel they actively participate in whose active owner belongs to
+  their team. Direct messages and direct agent conversations stay with the
+  channel owner. Both REST deletion and permanent entity deletion call this
+  policy.
   It reads the active members before the delete removes them, and
   `channel.deleted` carries them so `soup_realtime` can drop the channel from
   their open lists.
@@ -173,10 +175,6 @@ DMs, and the shared message store other domains discuss things on.
   records, calls) are authorized in `ChannelServiceImpl::get_attachment_references`
   through the `CommentParentAccess` port; the repo returns every parent. A
   service built without `with_comment_parent_access` withholds them.
-- Channel deletion is for the channel owner. A team admin can also delete a
-  team channel of that team, and a private or public channel created by someone
-  on their team. Direct messages and direct agent conversations stay with the
-  channel owner.
 - Notification filters read `user_notification`'s copied entity columns, never a
   `notification` join: through `notification`, a per-channel check walks every
   user's history on the channel (once ~24% of the prod read replica's buffer

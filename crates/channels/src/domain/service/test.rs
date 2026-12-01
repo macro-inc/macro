@@ -232,11 +232,16 @@ impl ChannelRepo for FakeMutationRepo {
 
     async fn get_user_team_id(
         &self,
-        _user_id: &MacroUserIdStr<'_>,
+        user_id: &MacroUserIdStr<'_>,
     ) -> Result<Option<Uuid>, Self::Err> {
         let mut state = self.state.lock().unwrap();
         state.user_team_id_lookups += 1;
-        Ok(state.user_team_id)
+        Ok(state
+            .team_roles
+            .keys()
+            .find(|(user, _)| user == user_id.as_ref())
+            .map(|(_, team_id)| *team_id)
+            .or(state.user_team_id))
     }
 
     async fn create_channel(
@@ -385,39 +390,6 @@ impl ChannelRepo for FakeMutationRepo {
     async fn delete_channel(&self, channel_id: Uuid) -> Result<(), Self::Err> {
         self.state.lock().unwrap().deleted_channels.push(channel_id);
         Ok(())
-    }
-
-    async fn user_manages_channel_workspace(
-        &self,
-        _channel_id: Uuid,
-        user_id: &str,
-    ) -> Result<bool, Self::Err> {
-        let state = self.state.lock().unwrap();
-        if state.direct_agent || state.channel_type == ChannelType::DirectMessage {
-            return Ok(false);
-        }
-        let administers = |team_id: Uuid| {
-            state
-                .team_roles
-                .get(&(user_id.to_string(), team_id))
-                .is_some_and(|role| *role >= TeamRole::Admin)
-        };
-        if state.channel_type == ChannelType::Team {
-            return Ok(state.channel_team_id.is_some_and(administers));
-        }
-        let Some(owner_id) = state
-            .participants
-            .iter()
-            .find(|participant| participant.role == ParticipantRole::Owner)
-            .map(|participant| participant.user_id.clone())
-        else {
-            return Ok(false);
-        };
-        Ok(state.team_roles.iter().any(|((user, team_id), role)| {
-            user == user_id
-                && *role >= TeamRole::Admin
-                && state.team_roles.contains_key(&(owner_id.clone(), *team_id))
-        }))
     }
 
     async fn add_participant(

@@ -373,17 +373,6 @@ pub trait ChannelRepo: Send + Sync + 'static {
         channel_id: Uuid,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Whether `user_id` may delete this channel without being its owner.
-    ///
-    /// A team channel requires admin or owner of that team. A private or public
-    /// channel requires admin or owner of a team the channel creator belongs to.
-    /// Direct messages and direct agent conversations are never included.
-    fn user_manages_channel_workspace(
-        &self,
-        channel_id: Uuid,
-        user_id: &str,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
-
     /// Atomically add or reactivate a participant, returning whether membership changed.
     fn add_participant<'a>(
         &self,

@@ -4,8 +4,9 @@
 
 The channel owner can permanently delete their channel, including a direct
 message. A team owner or admin can also delete a team channel of their own
-team, and a private or public channel created by someone on that team.
-Membership alone, or administering a different team, does not.
+team, and a private or public channel they participate in whose active owner
+belongs to that team. Membership alone, or administering a different team, does
+not.
 
 Use Delete from the channel row or title menu, or the mobile long-press menu.
 Confirm the deletion in the existing delete dialog; it removes the channel for

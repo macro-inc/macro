@@ -3333,56 +3333,6 @@ impl ChannelRepo for PgChannelsRepo {
         Ok(())
     }
 
-    async fn user_manages_channel_workspace(
-        &self,
-        channel_id: Uuid,
-        user_id: &str,
-    ) -> Result<bool, Self::Err> {
-        let manages = sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS (
-                SELECT 1
-                FROM comms_channels c
-                JOIN team_user manager
-                  ON manager.user_id = $2
-                 AND manager.team_role IN ('owner'::team_role, 'admin'::team_role)
-                WHERE c.id = $1
-                  AND c.channel_type <> 'direct_message'::comms_channel_type
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM comms_channel_agents agent
-                      WHERE agent.channel_id = c.id
-                        AND agent.kind = 'direct'
-                  )
-                  AND (
-                      (
-                          c.channel_type = 'team'::comms_channel_type
-                          AND c.team_id = manager.team_id
-                      )
-                      OR (
-                          c.channel_type IN (
-                              'private'::comms_channel_type,
-                              'public'::comms_channel_type
-                          )
-                          AND EXISTS (
-                              SELECT 1
-                              FROM team_user owner_membership
-                              WHERE owner_membership.user_id = c.owner_id
-                                AND owner_membership.team_id = manager.team_id
-                          )
-                      )
-                  )
-            ) AS "manages!"
-            "#,
-            channel_id,
-            user_id,
-        )
-        .fetch_one(&self.pool)
-        .await
-        .context("failed to check channel workspace management")?;
-        Ok(manages)
-    }
-
     async fn add_participant(
         &self,
         channel_id: Uuid,

@@ -487,10 +487,13 @@ describe('makeDeleteAction.canExecute', () => {
     );
   });
 
-  it('allows channel owners and workspace admins to delete a channel', () => {
+  it('allows channel owners, team admins, and participating admins of teammate-owned channels', () => {
+    const teammate = 'macro|teammate@example.com';
+    const outsider = 'macro|outsider@example.com';
     const action = makeDeleteAction({
       userId: () => ME,
-      isTeamAdmin: (teamId) => teamId === undefined || teamId === 'team-a',
+      isTeamAdmin: (teamId) => teamId === 'team-a',
+      isAdminOfTeammate: (memberId) => memberId === teammate,
     });
     const blockChannel = buildEntityData({
       id: 'team-channel',
@@ -498,7 +501,7 @@ describe('makeDeleteAction.canExecute', () => {
       blockName: 'channel',
       channelType: 'team',
       teamId: 'team-a',
-      ownerId: 'macro|other@example.com',
+      ownerId: outsider,
     });
     expect(blockChannel && action.canExecute(blockChannel)).toBe(true);
     for (const channelType of [
@@ -512,26 +515,63 @@ describe('makeDeleteAction.canExecute', () => {
         action.canExecute(
           entity('channel', {
             channelType,
-            teamId: 'team-a',
-            ownerId: 'macro|other@example.com',
+            teamId: channelType === 'team' ? 'team-a' : undefined,
+            ownerId: teammate,
           })
         )
       ).toBe(channelType !== 'direct_message');
+      expect(
+        action.canExecute(
+          entity('channel', {
+            channelType,
+            teamId: channelType === 'team' ? 'team-a' : undefined,
+            ownerId: outsider,
+          })
+        )
+      ).toBe(channelType === 'team');
     }
+    expect(
+      action.canExecute(
+        entity('channel', {
+          channelType: 'private',
+          ownerId: teammate,
+          isParticipant: false,
+        })
+      )
+    ).toBe(false);
+    expect(
+      action.canExecute(
+        entity('channel', {
+          channelType: 'public',
+          ownerId: teammate,
+          isParticipant: false,
+        })
+      )
+    ).toBe(false);
+    expect(
+      action.canExecute(
+        entity('channel', {
+          channelType: 'team',
+          teamId: 'team-a',
+          ownerId: outsider,
+          isParticipant: false,
+        })
+      )
+    ).toBe(true);
     expect(
       action.canExecute(
         entity('channel', {
           channelType: 'team',
           teamId: 'team-b',
-          ownerId: 'macro|other@example.com',
+          ownerId: teammate,
         })
       )
     ).toBe(false);
     expect(
-      canExecute(
+      action.canExecute(
         entity('channel', {
           channelType: 'team',
-          ownerId: 'macro|other@example.com',
+          ownerId: teammate,
         })
       )
     ).toBe(false);
@@ -540,7 +580,7 @@ describe('makeDeleteAction.canExecute', () => {
         entity('channel', {
           channelType: 'team',
           teamId: 'team-a',
-          ownerId: 'macro|other@example.com',
+          ownerId: teammate,
         })
       )
     ).toBe(false);
