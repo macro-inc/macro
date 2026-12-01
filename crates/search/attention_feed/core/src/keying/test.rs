@@ -1,5 +1,6 @@
 use super::*;
-use crate::{domain::models::FeedNotification, test_support::*};
+use crate::models::FeedNotification;
+use crate::test_support::*;
 
 const CHANNEL: u128 = 0xC0;
 

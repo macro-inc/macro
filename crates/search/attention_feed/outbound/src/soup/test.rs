@@ -2,7 +2,7 @@ use item_filters::ast::EntityFilterAst;
 use soup::domain::ports::NoOpSoupService;
 
 use super::*;
-use crate::test_support::{at, viewer};
+use attention_feed_core::test_support::{at, viewer};
 
 /// A store whose every attention page is empty and resumes after its name,
 /// so a page tells which store answered it.

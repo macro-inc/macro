@@ -18,7 +18,7 @@ use soup::domain::{
 use soup_types::item::SoupItem;
 use uuid::Uuid;
 
-use crate::domain::{
+use attention_feed_core::{
     models::{
         Candidate, CandidateKeying, CandidatePage, CandidateRead, CandidateRequest, EntityFacts,
         FeedPosition, FeedViewer, MailFacts,

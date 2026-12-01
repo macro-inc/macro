@@ -531,6 +531,9 @@ members = [
   "crates/ai/web_search/core",
   "crates/ai/web_search/inbound",
   "crates/ai/web_search/outbound",
+  "crates/search/attention_feed/core",
+  "crates/search/attention_feed/inbound",
+  "crates/search/attention_feed/outbound",
 ]
 
 [workspace.dependencies]
@@ -966,6 +969,9 @@ api_gateway_url = { path = "crates/platform/service_urls/api_gateway_url" }
 app_service_url = { path = "crates/platform/service_urls/app_service_url" }
 attachment = { path = "crates/ai/attachment" }
 attention_feed = { path = "crates/search/attention_feed" }
+attention_feed_core = { path = "crates/search/attention_feed/core", default-features = false }
+attention_feed_inbound = { path = "crates/search/attention_feed/inbound", default-features = false }
+attention_feed_outbound = { path = "crates/search/attention_feed/outbound", default-features = false }
 auth_service_url = { path = "crates/platform/service_urls/auth_service_url" }
 authentication_service_client = { path = "crates/clients/authentication_service_client" }
 bearer_token = { path = "crates/types/bearer_token" }

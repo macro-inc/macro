@@ -16,6 +16,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`activity/inbound`](activity/inbound/AGENTS.md) (package `activity_inbound`) | Part of `activity`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`activity/outbound`](activity/outbound/AGENTS.md) (package `activity_outbound`) | Part of `activity`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`attention_feed`](attention_feed/AGENTS.md) | The shared layer under Macro's attention feeds: Home's work feed (`crates/search/work_feed`) and the notifications inbox (`crates/notifications/notification_inbox`). |
+| [`attention_feed/core`](attention_feed/core/AGENTS.md) (package `attention_feed_core`) | Part of `attention_feed`: the domain: models, ports and services. No I/O. |
+| [`attention_feed/inbound`](attention_feed/inbound/AGENTS.md) (package `attention_feed_inbound`) | Part of `attention_feed`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`attention_feed/outbound`](attention_feed/outbound/AGENTS.md) (package `attention_feed_outbound`) | Part of `attention_feed`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`item_filters`](item_filters/AGENTS.md) | Belongs to Search (Soup): typed filter DTOs for every entity type searchable in soup/search, plus the AST layer that expands them into a strict, logically-combinable … |
 | [`name_search`](name_search/AGENTS.md) | Part of the Search feature. |
 | [`search_service`](search_service/AGENTS.md) | Part of the Search feature. |

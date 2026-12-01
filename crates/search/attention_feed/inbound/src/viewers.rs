@@ -12,7 +12,7 @@ use entity_access::{
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::models::FeedViewer;
+use attention_feed_core::models::FeedViewer;
 
 /// Resolves the team access a feed request is evaluated with. Requests and
 /// subscriptions alike only carry the authenticated user, so the team

@@ -1,10 +1,8 @@
 use item_filters::ast::EntityFilterAst;
 
 use super::*;
-use crate::{
-    domain::models::{CandidateRead, FeedNotification},
-    test_support::*,
-};
+use crate::models::{CandidateRead, FeedNotification};
+use crate::test_support::*;
 
 const CHANNEL: u128 = 0xC0;
 const THREAD: u128 = 0x70;

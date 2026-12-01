@@ -16,7 +16,7 @@ use rootcause::Report;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::domain::{
+use crate::{
     models::{
         Candidate, CandidatePage, CandidateRead, CandidateRequest, EntityFacts, FeedNotification,
         FeedPosition, FeedViewer, MailFacts,

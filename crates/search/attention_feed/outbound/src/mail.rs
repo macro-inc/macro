@@ -8,7 +8,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use uuid::Uuid;
 
-use crate::domain::ports::FeedMail;
+use attention_feed_core::ports::FeedMail;
 
 /// Archives threads through [`EmailService`].
 pub struct EmailFeedMail<E> {

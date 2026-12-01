@@ -15,7 +15,7 @@ use notification::domain::{
 use rootcause::Report;
 use uuid::Uuid;
 
-use crate::domain::{
+use attention_feed_core::{
     models::FeedNotification,
     ports::{FeedNotifications, NotificationTransition},
 };

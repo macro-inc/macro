@@ -7,7 +7,7 @@ use soup_realtime_core::{
     ports::SoupRealtimePublisher,
 };
 
-use crate::domain::ports::FeedSignals;
+use attention_feed_core::ports::FeedSignals;
 
 /// Publishes an entity patch addressed to the viewer alone, which every
 /// one of their sessions' feed subscriptions recomputes from.

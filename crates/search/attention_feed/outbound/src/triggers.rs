@@ -12,7 +12,7 @@ use notification::domain::{
 use soup_realtime_core::{models::Patch, ports::SoupRealtimeSubscriptionService};
 use tokio::sync::mpsc;
 
-use crate::domain::{
+use attention_feed_core::{
     keying::trigger_keys,
     models::{CandidateKeying, FeedTrigger},
     ports::FeedTriggers,
