@@ -10,6 +10,7 @@ import {
 import { useEmailLinksQuery } from '@queries/email/link';
 import { createMemo, createSignal, Suspense } from 'solid-js';
 import { CalendarTeamSettings } from '../calendar-team/calendar-team';
+import { CalendarTimeZoneSettings } from '../calendar-time-zone/time-zone-settings';
 import { SettingsPage } from '../settings/primitives';
 import {
   type ConnectedCalendarAccount,
@@ -187,6 +188,7 @@ export function CalendarSettings() {
       description="Manage your connected accounts, calendar visibility, colors, and which calendars make you busy."
     >
       <CalendarConnectionSettings />
+      <CalendarTimeZoneSettings />
       <NextMeetingCountdownSetting />
       <CalendarTeamSettings />
     </SettingsPage>

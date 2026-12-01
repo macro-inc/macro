@@ -30,6 +30,7 @@ ignores:
   - apps/web/src/features/calendar-view/components/Page.tsx
   - apps/web/src/features/calendar-view/views/calendar-utility-view.tsx
   - apps/web/src/features/calendar-view/calendar-view-skeleton.tsx
+  - apps/web/src/features/calendar-time-zone/time-zone-settings.tsx
   - apps/web/src/features/block-ai/ai-block.tsx
   - apps/web/src/features/block-call/component/CallBlockAdapter.tsx
   - apps/web/src/features/block-canvas/canvas-next.tsx
