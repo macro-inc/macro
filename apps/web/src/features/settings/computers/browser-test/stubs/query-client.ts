@@ -25,3 +25,6 @@ export const queryPersistence = new Proxy(
   {},
   { get: () => async () => undefined }
 );
+
+/** The fixture has no persisted stores, so no scope to name them after. */
+export const queryPersistenceScope = 'fixture';
