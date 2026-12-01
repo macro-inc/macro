@@ -1792,7 +1792,7 @@ describe('agent-led new conversation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'See all' }));
     const row = screen.getByRole('button', { name: /Laptop agent/ });
     // The row stays clickable: selecting it opens Settings → Runtimes, where
-    // the runtime can be restarted (one click on desktop) or re-paired.
+    // the runtime can be re-paired.
     expect(row.getAttribute('aria-disabled')).not.toBe('true');
     expect(row.textContent).toContain('Reconnect machine');
     fireEvent.click(row);
