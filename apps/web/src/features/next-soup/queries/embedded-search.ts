@@ -10,6 +10,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
   searchServiceText,
   withSearchOperatorQuery,
 } from '../core/search-operator-filters';
@@ -86,10 +87,16 @@ export function createEmbeddedSearchSource(options: {
     );
   };
   const filtered = () => parts().nameText === '';
+  const browsing = () => serviceText().trim().length === 0;
   const matches = createMemo(() => {
     const searchable = createSearchResultFilter('all', ALL);
-    // The types `type:` and the other operators leave are alternatives.
-    const inOperatorTypes = (operatorFilters()?.indexes ?? []).map((index) =>
+    // The types `type:` and the other operators leave are alternatives. The
+    // service resolved every name for its results; the lookup's names narrow
+    // only the browsed rows.
+    const indexes = browsing()
+      ? operatorFilters()?.indexes
+      : searchResultIndexes(parts().read);
+    const inOperatorTypes = (indexes ?? []).map((index) =>
       createSearchResultFilter(index, ALL)
     );
     const leftOut = parts().leftOutWords;
@@ -115,7 +122,6 @@ export function createEmbeddedSearchSource(options: {
       return { ...request, params: { page_size: 25 } };
     },
   });
-  const browsing = () => serviceText().trim().length === 0;
   const browse = useSoupAstItemsQuery(
     () => ({
       params: { limit: 25, sort_method: 'updated_at' },

@@ -24,6 +24,7 @@ use soup_filter_projection::{
 };
 use std::collections::HashSet;
 
+mod calls;
 mod channels;
 mod crm;
 mod database_rows;
@@ -96,7 +97,69 @@ pub fn compile_filter_request(
     compile_request(filters, sort_method, sort_direction, limit, false)
 }
 
+/// Whether `storage` is still writing a fact `query` reads into the documents
+/// it stored before it had the fact
+/// ([`cache_core::predicate::PredicateIndexStorage::backfilling`]). A local
+/// answer would leave those documents out, so such a Mail page is answered
+/// from the server, as before the fact existed, and the write passes of its
+/// first page write the facts before reconciliation reads the page as
+/// evidence ([`write_passes`]). The Soup compile never reads Mail facts: it
+/// leaves the email partition to the server unless it is empty.
+pub(crate) fn awaits_backfill<S: cache_core::predicate::PredicateIndexStorage>(
+    storage: &S,
+    query: &ValidatedIndexQuery,
+) -> bool {
+    query.as_query().partitions.iter().any(|partition| {
+        query
+            .dependent_attributes(&partition.partition)
+            .iter()
+            .any(|attribute| storage.backfilling(attribute))
+    })
+}
+
+/// The shadows storage doubts the facts a query reads of
+/// ([`cache_core::predicate::PredicateIndexStorage::doubted_shadows`]).
+pub(crate) struct Doubted {
+    /// Their record keys, sorted.
+    pub(crate) keys: Vec<RecordKey>,
+    /// The attributes the query reads that storage doubts them of.
+    pub(crate) attributes: std::collections::BTreeSet<Token>,
+}
+
+/// The shadows `storage` doubts the facts `query` reads of. While any is
+/// left, a Mail page of the query is answered from the server, as before the
+/// facts existed, and reconciliation decides their threads from their stored
+/// documents (`mail::reconciliation`).
+pub(crate) fn doubted_shadows<S: cache_core::predicate::PredicateIndexStorage>(
+    storage: &S,
+    query: &ValidatedIndexQuery,
+) -> Result<Doubted, S::Error> {
+    let mut doubted = Doubted {
+        keys: Vec::new(),
+        attributes: std::collections::BTreeSet::new(),
+    };
+    let attributes = query
+        .as_query()
+        .partitions
+        .iter()
+        .flat_map(|partition| query.dependent_attributes(&partition.partition))
+        .collect::<std::collections::BTreeSet<_>>();
+    for attribute in attributes {
+        let keys = storage.doubted_shadows(&attribute)?;
+        if !keys.is_empty() {
+            doubted.keys.extend(keys);
+            doubted.attributes.insert(attribute);
+        }
+    }
+    doubted.keys.sort_unstable();
+    doubted.keys.dedup();
+    Ok(doubted)
+}
+
 /// Compile the property-aware profile used by current browser and native hosts.
+/// Call lists still require server reconciliation for missed attendance and
+/// access changes. Their separate compiler only repairs positive index facts
+/// contradicted by an authoritative first page.
 pub fn compile_current_filter_request(
     filters: serde_json::Value,
     sort_method: &str,
@@ -257,7 +320,15 @@ fn walk_authoritative_object(
     let mut fields = Vec::new();
     collect_applicable_fields(schema, selections, concrete_type, &mut fields);
 
-    if let Some(partition) = projection_partition(concrete_type) {
+    if concrete_type == calls::TYPE {
+        if let Some(mutation) = calls::project(object, &fields) {
+            insert_authoritative_mutation(
+                mutations,
+                mutation.record_key().as_str().to_owned(),
+                mutation,
+            );
+        }
+    } else if let Some(partition) = projection_partition(concrete_type) {
         let (mut projection_object, valid_selection) = if partition
             == vocabulary::channel_partition()
             || partition == vocabulary::database_row_partition()
@@ -1006,6 +1077,7 @@ fn projection_partition(typename: &str) -> Option<Token> {
         "GraphqlSoupChat" => Some(vocabulary::chat_partition()),
         "GraphqlSoupChannel" => Some(vocabulary::channel_partition()),
         "GraphqlSoupDatabaseRow" => Some(vocabulary::database_row_partition()),
+        calls::TYPE => Some(item_filter_index::calls::partition()),
         crm::COMPANY => Some(item_filter_index::crm::company_partition()),
         crm::CONTACT => Some(item_filter_index::crm::contact_partition()),
         _ => None,

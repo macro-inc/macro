@@ -14,6 +14,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
   searchServiceText,
   withSearchOperatorQuery,
 } from './search-operator-filters';
@@ -278,6 +279,41 @@ describe('type: file types', () => {
     const parts = searchQueryParts('type:task OR type:pdf budget');
     expect(parts.typesConflict).toBe(true);
     expect(parts.serviceText).toBe('');
+  });
+});
+
+describe('searchResultIndexes', () => {
+  const read = (query: string) =>
+    readSearchOperators(splitSearchTerms(query), true);
+
+  it('keeps the kinds the operators reach when the lookup knows no name in them', () => {
+    expect(compile('in:#ops budget').matchesNothing).toBe(true);
+    expect(searchResultIndexes(read('in:#ops budget'))).toEqual([
+      'channels',
+      'calls',
+    ]);
+    expect(compile('in:travel budget').indexes).toEqual(['email']);
+    expect(searchResultIndexes(read('in:travel budget'))).toEqual([
+      'email',
+      'channels',
+      'calls',
+    ]);
+    expect(compile('tag:travel budget').matchesNothing).toBe(true);
+    expect(searchResultIndexes(read('tag:travel budget'))).not.toContain(
+      'channels'
+    );
+    expect(compile('inbox:bo@example.com budget').matchesNothing).toBe(true);
+    expect(searchResultIndexes(read('inbox:bo@example.com budget'))).toEqual([
+      'email',
+    ]);
+  });
+
+  it('keeps every kind for words alone, and none for kinds that exclude each other', () => {
+    expect(searchResultIndexes(read('budget'))).toBeUndefined();
+    expect(
+      searchResultIndexes(read('type:task status:missed budget')),
+      'a missed status is a call’s'
+    ).toEqual([]);
   });
 });
 
