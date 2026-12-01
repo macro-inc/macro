@@ -269,7 +269,10 @@ export class AgentHarnessService extends pulumi.ComponentResource {
               Resource: [teammateRuntimeBucketArn],
               Condition: {
                 StringLike: {
-                  's3:prefix': ['agent-runtime-bundles/*', 'firecracker-images/*'],
+                  's3:prefix': [
+                    'agent-runtime-bundles/*',
+                    'firecracker-images/*',
+                  ],
                 },
               },
             },
