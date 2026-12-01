@@ -19,6 +19,7 @@ type Agent = {
     | 'starting'
     | 'running'
     | 'paused'
+    | 'unhealthy'
     | 'failed'
     | 'released'
     | 'payment_declined';
@@ -229,6 +230,7 @@ async function scriptAuthService(
       starting: 'ready',
       running: 'ready',
       paused: 'stopped',
+      unhealthy: 'unhealthy',
       failed: 'failed',
       released: 'released',
       payment_declined: 'released',
@@ -1372,7 +1374,9 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(banner.getByRole('button', { name: 'Retry' })).toBeVisible();
   await screenshot(page, testInfo, 'dm-setup-failed');
 
-  await show('running', false);
+  // Its computer stopped answering after setup: the server reports it
+  // unhealthy.
+  await show('unhealthy', false);
   await expect(banner).toHaveText(
     "Ada isn't running: its computer is offline."
   );
