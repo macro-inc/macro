@@ -317,14 +317,17 @@ in
         # The agent runtime's start, loaded as it loads on a computer: Bun and
         # just the files that start reads, not all of its node_modules.
         # Without a workspace it stops at the configuration exit (78); it runs
-        # as nobody, with none of this unit's environment.
+        # as nobody, with none of this unit's environment. Bounded: the golden
+        # snapshot waits for this unit, on every computer.
         status=0
-        ${lib.getExe' pkgs.util-linux "setpriv"} --reuid=nobody --regid=nogroup --clear-groups -- \
+        errors=$(${lib.getExe' pkgs.coreutils "timeout"} 60 \
+          ${lib.getExe' pkgs.util-linux "setpriv"} --reuid=nobody --regid=nogroup --clear-groups -- \
           env -i BUN_RUNTIME_TRANSPILER_CACHE_PATH=${agentRuntime}/transpiler-cache \
-          ${lib.getExe agentBun} ${agentRuntime}/node_modules/@macro-inc/teammate/cli.ts run 2>/dev/null ||
-          status=$?
+          ${lib.getExe agentBun} ${agentRuntime}/node_modules/@macro-inc/teammate/cli.ts run \
+          2>&1 >/dev/null) || status=$?
         if [[ $status != 78 ]]; then
           echo "macro-prewarm: loading the agent runtime exited $status, not 78" >&2
+          ${lib.getExe' pkgs.coreutils "tail"} -n 5 <<<"$errors" >&2
         fi
       '';
     };
