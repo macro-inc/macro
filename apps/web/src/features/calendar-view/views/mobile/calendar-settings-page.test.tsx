@@ -219,6 +219,15 @@ describe('MobileCalendarSettingsPage choices and time', () => {
     expect(queryByRole('combobox', { name: 'Week starts on' })).toBeNull();
   });
 
+  it('keeps Sunday mapped to the persisted zero value', () => {
+    const { getByRole } = render(() => (
+      <MobileCalendarSettingsPage onBack={() => {}} />
+    ));
+    fireEvent.click(getByRole('button', { name: 'Week starts on' }));
+    fireEvent.click(getByRole('button', { name: 'Sunday' }));
+    expect(state.weekStartsOn).toHaveBeenCalledWith(0);
+  });
+
   it('commits bounded phone clock values and replaces the active inline field', () => {
     const { getByRole, queryByRole } = render(() => (
       <MobileCalendarSettingsPage onBack={() => {}} />

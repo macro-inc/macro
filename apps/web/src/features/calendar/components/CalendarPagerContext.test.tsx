@@ -10,7 +10,15 @@ import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
 import { createRoot, createSignal, onCleanup, onMount } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarLoadingSkeleton } from '../../calendar-view/components/CalendarLoadingSkeleton';
+import { createPhoneMonth } from '../../calendar-view/primitives/create-phone-month';
+import { calendarPageRange, phoneMonthRange } from '../core/page-range';
 import { useCalendarHotkeys } from '../hooks/use-calendar-hotkeys';
+import {
+  agendaWindow,
+  agendaWindowIndices,
+  clipAgendaWindow,
+} from '../primitives/agenda-window';
+import { createAgendaNavigation } from '../primitives/create-agenda-navigation';
 import { createMonthWheelPicker } from '../primitives/create-month-wheel-picker';
 import type { CalendarGridPeriodView } from '../types';
 import {
@@ -188,6 +196,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('page range week preference', () => {
+  it.each(['timeGridWeek', 'dayGridMonth'] as const)(
+    'updates %s planning without changing the selected date',
+    (view) => {
+      const [weekStartsOn, setWeekStartsOn] = createSignal<0 | 1>(0);
+      let pager!: ReturnType<typeof useCalendarPager>;
+      function Controls() {
+        pager = useCalendarPager();
+        return null;
+      }
+      render(() => (
+        <CalendarPagerContextProvider
+          initialView={view}
+          initialDate={new Date(2026, 2, 1)}
+          showWeekends={() => true}
+          weekStartsOn={weekStartsOn}
+          onNavigate={() => {}}
+          onViewChange={() => {}}
+        >
+          <Controls />
+        </CalendarPagerContextProvider>
+      ));
+      expect(pager.activeDateInfo().start).toEqual(new Date(2026, 2, 1));
+      setWeekStartsOn(1);
+      expect(pager.activeDate()).toEqual(new Date(2026, 2, 1));
+      expect(pager.activeDateInfo().start).toEqual(new Date(2026, 1, 23));
+      expect(pager.preloadRange(0).start).toEqual(new Date(2026, 1, 23));
+    }
+  );
+});
 describe('continuous virtual calendar track', () => {
   it.each([-1, 1])(
     'recycles seven logical pages through thirty moving periods in direction %s',
@@ -756,5 +794,155 @@ describe('calendar period keyboard routing', () => {
       setActiveScope('global');
       setPressedKeys(new Set<string>());
     }
+  });
+});
+
+describe('calendar range planning', () => {
+  it.each([
+    [0, new Date(2026, 1, 1), new Date(2026, 2, 8), 5],
+    [1, new Date(2026, 0, 26), new Date(2026, 2, 2), 5],
+    [1, new Date(2026, 1, 23), new Date(2026, 3, 6), 6],
+  ] as const)(
+    'prefetches a complete phone month on week start %s',
+    (weekStartsOn, start, end, weekCount) => {
+      const month =
+        weekCount === 6 ? new Date(2026, 2, 1) : new Date(2026, 1, 1);
+      const range = phoneMonthRange(month, weekStartsOn);
+      expect(
+        calendarPageRange(month, 'dayGridMonth', {
+          showWeekends: false,
+          weekStartsOn,
+          phone: true,
+        })
+      ).toEqual(range);
+      expect(range.start).toEqual(start);
+      expect(range.end).toEqual(end);
+      expect(range.weekCount).toBe(weekCount);
+    }
+  );
+  it('orders hidden-weekend phone columns Monday through Friday', () => {
+    createRoot((dispose) => {
+      const range = phoneMonthRange(new Date(2026, 1, 1), 1);
+      const month = createPhoneMonth({
+        start: () => range.start,
+        month: () => new Date(2026, 1, 1),
+        initialDate: new Date(2026, 1, 1),
+        events: () => [],
+        showWeekends: () => false,
+        focusDate: () => undefined,
+        dayCount: () => range.dayCount,
+      });
+      expect(month.days().map((day) => day.date.getDay())).toEqual(
+        Array.from({ length: 5 }, () => [1, 2, 3, 4, 5]).flat()
+      );
+      expect(month.selected()).toEqual(new Date(2026, 1, 2));
+      dispose();
+    });
+  });
+  it.each([
+    ['timeGridDay', new Date(2026, 2, 7), false, 0],
+    ['timeGridThreeDay', new Date(2026, 2, 6), false, 0],
+    ['timeGridThreeDay', new Date(2026, 2, 7), false, 0],
+    ['timeGridThreeDay', new Date(2026, 2, 7), true, 1],
+    ['timeGridWeek', new Date(2026, 2, 8), false, 0],
+    ['dayGridMonth', new Date(2024, 1, 1), false, 1],
+    ['dayGridMonth', new Date(2026, 8, 1), true, 0],
+  ] as const)(
+    'preloads the exact %s range before the grid renders',
+    (view, date, showWeekends, weekStartsOn) => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          disconnect() {}
+        }
+      );
+      const element = document.createElement('div');
+      const grid = new Calendar(element, {
+        plugins: [dayGridPlugin, timeGridPlugin],
+        initialView: view,
+        initialDate: date,
+        weekends: showWeekends,
+        firstDay: weekStartsOn,
+        fixedWeekCount: false,
+        views: {
+          timeGridThreeDay: {
+            type: 'timeGrid',
+            duration: { days: 3 },
+            dateIncrement: { days: 3 },
+            dateAlignment: 'day',
+          },
+        },
+      });
+      try {
+        grid.render();
+        const planned = calendarPageRange(date, view, {
+          showWeekends,
+          weekStartsOn,
+          phone: false,
+        });
+        expect(planned.start.getTime()).toBe(grid.view.activeStart.getTime());
+        expect(planned.end.getTime()).toBe(grid.view.activeEnd.getTime());
+      } finally {
+        grid.destroy();
+      }
+    }
+  );
+});
+
+describe('Agenda week boundaries', () => {
+  it.each([
+    [0, new Date(2026, 2, 1)],
+    [1, new Date(2026, 2, 2)],
+  ] as const)(
+    'uses week start %s for bounded 14-day windows',
+    (weekStartsOn, start) => {
+      const selected = new Date(2026, 2, 4);
+      const current = agendaWindow(selected, 0, weekStartsOn);
+      expect(current.start).toEqual(start);
+      expect(current.end).toEqual(
+        new Date(2026, 2, weekStartsOn === 0 ? 15 : 16)
+      );
+      expect(agendaWindow(selected, -1, weekStartsOn).end).toEqual(start);
+      expect(agendaWindow(selected, 1, weekStartsOn).start).toEqual(
+        current.end
+      );
+      expect(agendaWindowIndices(-2)).toEqual([-2, -1, 0, 1, 2]);
+      expect(
+        clipAgendaWindow(current, {
+          start: new Date(2026, 2, 1),
+          end: new Date(2026, 2, 7),
+        })
+      ).toEqual({
+        start,
+        end: new Date(2026, 2, 7),
+      });
+    }
+  );
+
+  it('aligns display and query windows while keeping the selected day', () => {
+    createRoot((dispose) => {
+      const [weekStartsOn, setWeekStartsOn] = createSignal<0 | 1>(0);
+      const navigation = createAgendaNavigation({
+        initialDate: new Date(2026, 2, 4),
+        weekStartsOn,
+        onNavigate: () => {},
+        onDateChange: () => {},
+        onViewChange: () => {},
+      });
+      expect(navigation.displayRange().start).toEqual(new Date(2026, 2, 1));
+      expect(navigation.visibleRange()?.start).toEqual(new Date(2026, 2, 1));
+      setWeekStartsOn(1);
+      expect(navigation.navigationDate()).toEqual(new Date(2026, 2, 4));
+      expect(navigation.displayRange()).toEqual({
+        start: new Date(2026, 2, 2),
+        end: new Date(2026, 2, 9),
+      });
+      expect(navigation.weekRange()).toEqual(navigation.displayRange());
+      expect(navigation.visibleRange()).toEqual(
+        agendaWindow(new Date(2026, 2, 4), 0, 1)
+      );
+      dispose();
+    });
   });
 });

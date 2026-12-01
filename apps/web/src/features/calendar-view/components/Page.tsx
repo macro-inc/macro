@@ -457,6 +457,7 @@ export function Page(props: {
             loading={!data.occurrencesQuery.isError && data.isLoading()}
             timeFormat={calendarView.displaySettings.timeFormat}
             showWeekends={calendarView.displaySettings.showWeekends}
+            weekStartsOn={calendarView.displaySettings.weekStartsOn}
             focusTarget={isActive() ? calendarFocus.pendingTarget() : undefined}
             onFocusHandled={(requestId) => calendarFocus.consume(requestId)}
             onSelect={(event, element) => {

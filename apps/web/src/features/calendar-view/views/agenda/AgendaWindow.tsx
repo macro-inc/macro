@@ -9,6 +9,7 @@ import {
   clipAgendaWindow,
   groupAgendaDays,
 } from '@app/features/calendar/primitives/agenda-window';
+import type { CalendarWeekStart } from '@app/features/calendar/types';
 import { getCalendarSupportedRange } from '@app/features/calendar/utils/calendar-supported-range';
 import { mergeCalendarOverlays } from '@app/features/calendar-team/core/merge';
 import { formatLocale, t } from '@app/lib/i18n';
@@ -24,6 +25,7 @@ import { AgendaOccurrence } from './AgendaOccurrence';
 export function AgendaWindow(props: {
   anchor: Date;
   index: number;
+  weekStartsOn: CalendarWeekStart;
   active: boolean;
   grouping: AgendaGrouping;
 }) {
@@ -38,10 +40,13 @@ function AgendaWindowBody(props: {
   anchor: Date;
   index: number;
   active: boolean;
+  weekStartsOn: CalendarWeekStart;
   grouping: AgendaGrouping;
 }) {
   const view = useCalendarView();
-  const window = createMemo(() => agendaWindow(props.anchor, props.index));
+  const window = createMemo(() =>
+    agendaWindow(props.anchor, props.index, props.weekStartsOn)
+  );
   const supported = getCalendarSupportedRange();
   const queryWindow = createMemo(() => clipAgendaWindow(window(), supported));
   const range = createMemo(() => {

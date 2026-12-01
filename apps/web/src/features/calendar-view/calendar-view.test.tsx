@@ -5,7 +5,6 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { Calendar } from '@fullcalendar/core';
-import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
@@ -29,10 +28,7 @@ import {
   CalendarPagerContextProvider,
   useCalendarPager,
 } from '../calendar/components/CalendarPagerContext';
-import {
-  calendarPageDateInfo,
-  calendarPageRange,
-} from '../calendar/core/page-range';
+import { calendarPageDateInfo } from '../calendar/core/page-range';
 import { createCalendarPanelPlacement } from '../calendar/primitives/create-calendar-panel-placement';
 import { type CalendarEvent, DEFAULT_CALENDAR_SOURCE } from '../calendar/types';
 import { MonthDaySheet } from './components/month/MonthDaySheet';
@@ -73,6 +69,10 @@ vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
 }));
 vi.mock('@app/features/calendar/utils/calendar-supported-range', () => ({
   isCalendarRangeSupported: () => true,
+  getCalendarSupportedRange: () => ({
+    start: new Date(2025, 0, 1),
+    end: new Date(2028, 0, 1),
+  }),
 }));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ pageView: vi.fn(), track: vi.fn() }),
@@ -651,15 +651,6 @@ describe('stationary phone time axis', () => {
 });
 
 describe('bounded calendar preload window', () => {
-  it('keeps the phone month prefetch on its complete Sunday-first grid', () => {
-    const range = calendarPageRange(new Date(2026, 1, 1), 'dayGridMonth', {
-      showWeekends: false,
-      weekStartsOn: 1,
-      phone: true,
-    });
-    expect(range.start).toEqual(new Date(2026, 1, 1));
-    expect(range.end).toEqual(new Date(2026, 2, 8));
-  });
   it.each([-1, 1])(
     'keeps three data-only ranges ahead across thirty moving pages (%s)',
     async (direction) => {
@@ -700,56 +691,6 @@ describe('bounded calendar preload window', () => {
         expect(mocks.liveRanges.has(old.toISOString())).toBe(false);
       } finally {
         detach();
-      }
-    }
-  );
-
-  it.each([
-    ['timeGridDay', new Date(2026, 2, 7), false, 0],
-    ['timeGridThreeDay', new Date(2026, 2, 6), false, 0],
-    ['timeGridThreeDay', new Date(2026, 2, 7), false, 0],
-    ['timeGridThreeDay', new Date(2026, 2, 7), true, 1],
-    ['timeGridWeek', new Date(2026, 2, 8), false, 0],
-    ['dayGridMonth', new Date(2024, 1, 1), false, 1],
-    ['dayGridMonth', new Date(2026, 8, 1), true, 0],
-  ] as const)(
-    'preloads the exact %s range before the grid renders',
-    (view, date, showWeekends, weekStartsOn) => {
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          observe() {}
-          disconnect() {}
-        }
-      );
-      const element = document.createElement('div');
-      const grid = new Calendar(element, {
-        plugins: [dayGridPlugin, timeGridPlugin],
-        initialView: view,
-        initialDate: date,
-        weekends: showWeekends,
-        firstDay: weekStartsOn,
-        fixedWeekCount: false,
-        views: {
-          timeGridThreeDay: {
-            type: 'timeGrid',
-            duration: { days: 3 },
-            dateIncrement: { days: 3 },
-            dateAlignment: 'day',
-          },
-        },
-      });
-      try {
-        grid.render();
-        const planned = calendarPageRange(date, view, {
-          showWeekends,
-          weekStartsOn,
-          phone: false,
-        });
-        expect(planned.start.getTime()).toBe(grid.view.activeStart.getTime());
-        expect(planned.end.getTime()).toBe(grid.view.activeEnd.getTime());
-      } finally {
-        grid.destroy();
       }
     }
   );
