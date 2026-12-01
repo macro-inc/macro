@@ -75,7 +75,10 @@ export async function editContact(
           Promise.all([
             refreshActiveGraphqlSoupQueries({
               where: listCanIncludeCrmContacts,
-              unmaintainedOnly: !authoritative,
+              // Contact lists keep one contact per email. An email or
+              // company edit can hand a contact's place to another with its
+              // email, which the cache cannot vouch for.
+              unmaintainedOnly: false,
             }),
             deps.client.invalidateQueries({ predicate: lists }),
             deps.client.invalidateQueries({

@@ -30,6 +30,7 @@ use uuid::Uuid;
 mod test;
 
 mod channels;
+pub mod crm;
 mod document;
 pub mod mail;
 pub mod properties;
@@ -61,7 +62,7 @@ pub mod vocabulary {
 
     use crate::{SOUP_FLAT_V1, SOUP_FLAT_V2, SOUP_FLAT_V3};
 
-    fn token(value: &str) -> Token {
+    pub(crate) fn token(value: &str) -> Token {
         Token::new(value).expect("static item-filter-index token is valid")
     }
 
@@ -208,6 +209,8 @@ pub enum SoupIndexSort {
     CreatedAt,
     /// Update timestamp.
     UpdatedAt,
+    /// The viewer's last view, else the update sort key. Only CRM lists index it.
+    ViewedUpdated,
     /// A server sort not supported by the local flat Soup profiles.
     Unsupported,
 }
@@ -307,7 +310,10 @@ fn check_soup_flat(
     if request.has_cursor {
         return Eligibility::Unsupported(UnsupportedReason::Cursor);
     }
-    if request.sort == SoupIndexSort::Unsupported {
+    if matches!(
+        request.sort,
+        SoupIndexSort::Unsupported | SoupIndexSort::ViewedUpdated
+    ) {
         return Eligibility::Unsupported(UnsupportedReason::Sort);
     }
     if let Some(properties_filter) = ast.properties_filter.as_deref()
@@ -563,7 +569,9 @@ fn compile_soup_flat(
     let sort_attribute = match request.sort {
         SoupIndexSort::CreatedAt => vocabulary::created_at(),
         SoupIndexSort::UpdatedAt => vocabulary::updated_at(),
-        SoupIndexSort::Unsupported => unreachable!("eligibility checked sort"),
+        SoupIndexSort::ViewedUpdated | SoupIndexSort::Unsupported => {
+            unreachable!("eligibility checked sort")
+        }
     };
     let mut document_predicate =
         document::compile(ast.document_filter.as_deref(), compile_document_literal)?;

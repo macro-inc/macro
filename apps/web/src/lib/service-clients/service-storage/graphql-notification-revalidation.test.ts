@@ -1,3 +1,4 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { registerNotificationReader } from '@queries/notification/revalidation';
 import { registerGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import { type Client, CombinedError } from '@urql/core';
@@ -25,10 +26,12 @@ afterEach(() => {
   mocks.cache = false;
 });
 
-function setup() {
+function setup(
+  response: unknown = { data: { updateNotificationsForEntity: [] } }
+) {
   const query = vi.fn(() => ({ toPromise: async () => ({ data: {} }) }));
   const mutation = vi.fn(() => ({
-    toPromise: async () => ({ data: { updateNotificationsForEntity: [] } }),
+    toPromise: async () => response,
   }));
   const client = { query, mutation } as unknown as Client;
   const initial = { input: { initial: { limit: 20 } } };
@@ -85,7 +88,10 @@ describe('entity notification reconciliation without the normalized cache', () =
         UpdateNotificationsForEntityDocument,
         {
           input: { ...input, operation },
-        }
+        },
+        expect.objectContaining({
+          [TRACE_PARENT_CONTEXT_KEY]: expect.anything(),
+        })
       );
       expect(query).toHaveBeenCalledTimes(pages.length);
       for (const { document, variables } of pages) {
@@ -112,6 +118,37 @@ describe('entity notification reconciliation without the normalized cache', () =
     expect(query).toHaveBeenCalled();
     expect(result).toBe(response);
     expect(result.data?.updateNotificationsForEntity).toBe(changed);
+  });
+
+  it('recovers a maintained reader when the cache rejects the returned Done rows', async () => {
+    const changed = [
+      { __typename: 'GraphqlNotification', id: 'changed', state: 'DONE' },
+    ];
+    const { client, query } = setup({
+      data: { updateNotificationsForEntity: changed },
+      extensions: {
+        __macroNormalizedCache: {
+          source: 'live-network',
+          cacheEffectsApplied: false,
+        },
+      },
+    });
+    const refresh = vi.fn(async () => undefined);
+    cleanup.push(
+      registerNotificationReader({
+        client: () => client,
+        isEnabled: () => true,
+        refresh,
+        cacheMaintained: () => true,
+      })
+    );
+    const result = await executeGraphqlUpdateNotificationsForEntities(client, {
+      ...input,
+      operation: 'MARK_DONE',
+    });
+    expect(result.data?.updateNotificationsForEntity).toEqual(changed);
+    expect(query).toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it('refreshes only enabled feeds belonging to this client and unregisters disposed feeds', async () => {
@@ -282,7 +319,8 @@ describe('entity notification reconciliation with the normalized cache', () => {
     });
     expect(client.mutation).toHaveBeenCalledWith(
       UpdateNotificationsForEntityDocument,
-      { input }
+      { input },
+      expect.anything()
     );
   });
 });

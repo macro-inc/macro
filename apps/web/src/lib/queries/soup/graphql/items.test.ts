@@ -1,3 +1,5 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import type { NetworkRevalidation } from '@graphql-cache/exchange/network-revalidation-exchange';
 import { Telemetry } from '@macro-inc/observability';
 import type {
   Client,
@@ -38,6 +40,27 @@ vi.mock('@app/observability/flow', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   usePending: usePendingMock,
 }));
+
+const networkRevalidationOwners = vi.hoisted(() => [] as NetworkRevalidation[]);
+
+vi.mock(
+  '@graphql-cache/exchange/network-revalidation-exchange',
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import('@graphql-cache/exchange/network-revalidation-exchange')
+      >();
+    return {
+      ...original,
+      registerNetworkRevalidation: (
+        ...args: Parameters<typeof original.registerNetworkRevalidation>
+      ) => {
+        networkRevalidationOwners.push(args[1]);
+        return original.registerNetworkRevalidation(...args);
+      },
+    };
+  }
+);
 
 vi.mock('../../../graphql-cache/exchange/record-selection', () => ({
   selectRecords: vi.fn((document) => ({ document })),
@@ -461,8 +484,19 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         expect(query.isEnabled()).toBe(true);
         expect(fake.executions).toHaveLength(0);
         expect(getActiveGraphqlSoupRevalidations(fake.client)).toHaveLength(1);
-        const refresh = query.refresh();
+        const entered = vi.fn();
+        const trace = {
+          run<T>(work: () => T): T {
+            entered();
+            return work();
+          },
+        };
+        const refresh = query.refresh(trace);
         await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+        const parent = fake.executions[0].context[TRACE_PARENT_CONTEXT_KEY];
+        expect(parent).toBeDefined();
+        parent?.run(() => {});
+        expect(entered).toHaveBeenCalledOnce();
         fake.executions[0].next(
           graphqlSoupPage({
             items: [{ __typename: typename, id: 'cached' }],
@@ -2125,6 +2159,89 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }
   });
 
+  it.each([
+    [20, 'next', true],
+    [3, 'next', false],
+    [3, null, true],
+    [2, 'next', true],
+  ])(
+    'with a limit of %i and next cursor %s, a contact window that dropped a same-email contact is maintained: %s',
+    async (limit, nextCursor, maintained) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const contact = (id: string, contactEmail: string) => ({
+        __typename: 'GraphqlSoupCrmContact',
+        id,
+        contactEmail,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        firstInteraction: '2026-01-01T00:00:00Z',
+        lastInteraction: '2026-01-01T00:00:00Z',
+        hidden: false,
+      });
+      const records = [
+        contact('kept', 'same@example.com'),
+        contact('hidden', 'Same@Example.com'),
+        contact('other', 'other@example.com'),
+      ];
+      const keys = records.map(
+        (record) => `GraphqlSoupCrmContact:${record.id}`
+      );
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      entityFilterMock.mockImplementation(async (args) =>
+        args.liveQuery?.release
+          ? { kind: 'unsupported' }
+          : {
+              kind: 'live-query',
+              revision: REVISION_1,
+              reset: !args.liveQuery?.since,
+              ...(!args.liveQuery?.since ? { keys } : {}),
+              upserts: args.liveQuery?.since
+                ? []
+                : records.map((record, index) => ({
+                    recordKey: keys[index],
+                    record,
+                  })),
+              patches: [],
+              removed: [],
+              retainedKeys: [],
+              optimistic: false,
+            }
+      );
+      const { source, dispose } = createRoot((dispose) => ({
+        dispose,
+        source: createSoupLiveQuery(() => ({
+          sortMethod: 'UPDATED_AT',
+          limit,
+        })),
+      }));
+      try {
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items: [records[0]],
+            next_cursor: nextCursor,
+          }),
+          { source: 'normalized-cache-hit', revision: REVISION_1 }
+        );
+        await vi.waitFor(() =>
+          expect(source.data()?.map((row) => row.id)).toEqual(['kept', 'other'])
+        );
+        // The live window, not the server page, lists `other`.
+        await vi.waitFor(() =>
+          expect(source.cacheMaintained()).toBe(maintained)
+        );
+      } finally {
+        dispose();
+      }
+    }
+  );
+
   describe('cached response errors before local reconciliation', () => {
     function fixture() {
       const fake = makeFakeClient();
@@ -2852,6 +2969,59 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }
     }
   );
+
+  it('reads a list again after a write even while an earlier read of it is in flight', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    makeGraphqlSoupInputMock.mockReturnValue({
+      initial: { limit: 50, sortMethod: 'UPDATED_AT' },
+    });
+    networkRevalidationOwners.length = 0;
+    const dispose = createRoot((dispose) => {
+      const query = createGraphqlSoupAstItemsQuery(
+        () => ({ params: {}, body: {} }),
+        () => ({ enabled: true })
+      );
+      onCleanup(
+        registerActiveGraphqlSoupQuery({
+          isEnabled: query.isEnabled,
+          refresh: query.refresh,
+        })
+      );
+      return dispose;
+    });
+    const policies = () =>
+      fake.executions.map((execution) => execution.context.requestPolicy);
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      // The exchange's read for an earlier write, still running after the
+      // exchange gave up on it.
+      const owner = networkRevalidationOwners.at(-1);
+      if (!owner) throw new Error('the list registered no network owner');
+      const earlier = owner.revalidate({ run: (work) => work() });
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+      const refresh = refreshActiveGraphqlSoupQueries();
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await earlier;
+      // It may have read before the write: the refresh reads again.
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+      fake.executions[2].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await refresh;
+      expect(policies()).toEqual([
+        'cache-and-network',
+        'network-only',
+        'network-only',
+      ]);
+    } finally {
+      dispose();
+    }
+  });
 
   it('decides whether its answer is fresh when a disabled list is enabled', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });

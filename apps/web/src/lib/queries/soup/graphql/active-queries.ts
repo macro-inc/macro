@@ -1,12 +1,9 @@
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import type { TraceContext } from '@macro-inc/observability';
+import { hashKey } from '@tanstack/solid-query';
 import { type Client, createRequest } from '@urql/core';
 import { forgetSoupNetworkAnswers } from './network-freshness';
-
-/** An explicit mutation target; detail readers opt out of generic list refreshes. */
-export type GraphqlSoupRefreshTarget = {
-  kind: 'email-archive';
-  threadId: string;
-};
 
 /**
  * Whether a list could show an inserted row: `unanswered` when the cache
@@ -14,17 +11,13 @@ export type GraphqlSoupRefreshTarget = {
  */
 export type GraphqlSoupInsertAnswer = boolean | 'unanswered';
 
-type ActiveGraphqlSoupQuery = {
+export type ActiveGraphqlSoupQuery = {
   isEnabled: () => boolean;
-  refresh: () => Promise<void>;
-  /** Only refresh this reader for its matching mutation, never for broad Soup work. */
-  target?: () => GraphqlSoupRefreshTarget;
+  refresh: (trace?: TraceContext) => Promise<void>;
   /** REST-shaped filters with optional sort/group inputs for scoped list refreshes. */
   body?: () => unknown;
   /** The normalized cache keeps this list's rows and membership current. */
   cacheMaintained?: () => boolean;
-  /** The list never shows, filters or sorts by notification or read state. */
-  ignoresNotifications?: () => boolean;
   /** Whether the list shows the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
   /** The identity this list takes inserted rows under, while it takes them. */
@@ -49,18 +42,24 @@ export function soupBodySortsBy(body: unknown, sortMethod: string): boolean {
 const activeQueries = new Set<ActiveGraphqlSoupQuery>();
 type ReaderRefresh = {
   generation: number;
-  inFlight: Promise<void>;
-  followUp?: Promise<void>;
+  session: string;
+  inFlight: Promise<string | undefined>;
+  followUp?: Promise<string | undefined>;
+  followUpTrace?: TraceContext;
 };
 const readerRefreshes = new Map<ActiveGraphqlSoupQuery, ReaderRefresh>();
 let refreshGeneration = 0;
 
 async function runReaderRefresh(
   query: ActiveGraphqlSoupQuery,
-  generation: number
-): Promise<void> {
+  generation: number,
+  trackScope: boolean,
+  trace?: TraceContext
+): Promise<string | undefined> {
   try {
-    await query.refresh();
+    const scope = trackScope ? queryScope(query) : undefined;
+    await (trace ? trace.run(() => query.refresh(trace)) : query.refresh());
+    return scope;
   } finally {
     if (readerRefreshes.get(query)?.generation === generation)
       readerRefreshes.delete(query);
@@ -70,33 +69,46 @@ async function runReaderRefresh(
 /** One refresh per reader at a time. A request made while one is in flight
  * shares a single follow-up that starts after it, so each caller still gets a
  * fetch issued after its write instead of a burst of chain refetches. */
-async function refreshReader(query: ActiveGraphqlSoupQuery): Promise<void> {
+async function refreshReader(
+  query: ActiveGraphqlSoupQuery,
+  trackScope: boolean,
+  trace?: TraceContext
+): Promise<string | undefined> {
+  const session = cacheSessionGeneration.capture();
   const current = readerRefreshes.get(query);
-  if (current) {
-    current.followUp ??= refreshAfter(current.inFlight, query);
+  if (current?.session === session) {
+    current.followUpTrace ??= trace;
+    current.followUp ??= refreshAfter(current, query, session);
     return current.followUp;
   }
   const generation = ++refreshGeneration;
-  const inFlight = runReaderRefresh(query, generation);
-  readerRefreshes.set(query, { generation, inFlight });
+  const inFlight = runReaderRefresh(query, generation, trackScope, trace);
+  readerRefreshes.set(query, { generation, session, inFlight });
   return inFlight;
 }
 
 async function refreshAfter(
-  inFlight: Promise<void>,
-  query: ActiveGraphqlSoupQuery
-): Promise<void> {
+  previous: ReaderRefresh,
+  query: ActiveGraphqlSoupQuery,
+  session: string
+): Promise<string | undefined> {
   try {
-    await inFlight;
+    await previous.inFlight;
   } catch {
     // The follow-up runs whether or not the refresh it waited on succeeded.
   }
-  return refreshReader(query);
+  if (!cacheSessionGeneration.isCurrent(session))
+    throw new Error('GraphQL Soup refresh belongs to a retired session');
+  // Recovery can join a follow-up queued by a best-effort refresh.
+  return refreshReader(query, true, previous.followUpTrace);
 }
+
+const queryScope = (query: ActiveGraphqlSoupQuery) => hashKey([query.body?.()]);
 const revalidationSources = new Set<{
   queries: () => readonly QueryRevalidation[];
   client?: () => Pick<Client, 'query'>;
   cacheMaintained?: () => boolean;
+  filters?: () => unknown;
 }>();
 
 /** Each reader supplies its enabled, loaded pages for durable mutation replay. */
@@ -104,9 +116,10 @@ export function registerGraphqlSoupRevalidations(
   queries: () => readonly QueryRevalidation[],
   client?: () => Pick<Client, 'query'>,
   /** The normalized cache keeps these pages current (see FE-58). */
-  cacheMaintained?: () => boolean
+  cacheMaintained?: () => boolean,
+  filters?: () => unknown
 ): () => void {
-  const source = { queries, client, cacheMaintained };
+  const source = { queries, client, cacheMaintained, filters };
   revalidationSources.add(source);
   return () => revalidationSources.delete(source);
 }
@@ -116,7 +129,10 @@ export function registerGraphqlSoupRevalidations(
  * ones a write that updates the cache still has to read again. */
 export function getActiveGraphqlSoupRevalidations(
   client?: Pick<Client, 'query'>,
-  options: { unmaintainedOnly?: boolean } = {}
+  options: {
+    unmaintainedOnly?: boolean;
+    where?: (filters: unknown) => boolean;
+  } = {}
 ): QueryRevalidation[] {
   // Asked for by a write: lists that mount after it read the server again.
   forgetSoupNetworkAnswers();
@@ -124,6 +140,8 @@ export function getActiveGraphqlSoupRevalidations(
   for (const source of revalidationSources) {
     if (client && source.client && source.client() !== client) continue;
     if (options.unmaintainedOnly && source.cacheMaintained?.()) continue;
+    if (options.where && (!source.filters || !options.where(source.filters())))
+      continue;
     for (const query of source.queries()) {
       queries.set(createRequest(query.document, query.variables).key, query);
     }
@@ -139,7 +157,7 @@ export const getUnmaintainedGraphqlSoupRevalidations = () =>
 async function refreshForWrite(query: ActiveGraphqlSoupQuery): Promise<void> {
   forgetSoupNetworkAnswers();
   try {
-    await refreshReader(query);
+    await refreshReader(query, false);
   } catch (error) {
     console.error('[graphql-soup] failed to refresh active query', error);
   }
@@ -171,7 +189,7 @@ export async function graphqlSoupFeedLists(
 ): Promise<GraphqlSoupFeedLists> {
   const lists = await Promise.all(
     [...activeQueries].map(async (query) => {
-      if (!query.isEnabled() || query.target) return;
+      if (!query.isEnabled()) return;
       if (!soupBodySortsBy(query.body?.(), sortMethod)) return;
       if (query.holds?.(key) === true) return;
       const target = query.insertTarget?.();
@@ -210,43 +228,46 @@ export function registerActiveGraphqlSoupQuery(
   return () => activeQueries.delete(query);
 }
 
-/** Refresh enabled list readers and any explicitly targeted detail readers.
+/** Refresh enabled list readers.
  * Strict callers may only release optimistic state after every applicable reader
  * succeeded. Other callers retain the existing best-effort behavior.
  */
 export async function refreshActiveGraphqlSoupQueries(
   options: {
     throwOnError?: boolean;
-    target?: GraphqlSoupRefreshTarget;
     /** Only refresh list readers whose filters or sort/group inputs match. */
     where?: (body: unknown) => boolean;
     /** Skip lists the cache keeps current: the write already updated them. */
     unmaintainedOnly?: boolean;
-    /** The write changed only notification or read state. */
-    notificationsOnly?: boolean;
+    /** Successful readers from earlier attempts of the same recovery. */
+    refreshed?: WeakMap<ActiveGraphqlSoupQuery, string>;
+    /** Parent retained across waits for an earlier reader refresh. */
+    trace?: TraceContext;
   } = {}
 ): Promise<void> {
   forgetSoupNetworkAnswers();
   const applicable = (query: ActiveGraphqlSoupQuery) => {
     if (!query.isEnabled()) return false;
     if (options.unmaintainedOnly && query.cacheMaintained?.()) return false;
-    if (options.notificationsOnly && query.ignoresNotifications?.())
-      return false;
-    if (options.where && !options.where(query.body?.())) return false;
-    if (!query.target) return true;
-    const target = query.target();
-    return (
-      target.kind === options.target?.kind &&
-      target.threadId === options.target.threadId
-    );
+    return !options.where || options.where(query.body?.());
   };
-  const refreshed = new Set<ActiveGraphqlSoupQuery>();
+  const refreshed =
+    options.refreshed ?? new WeakMap<ActiveGraphqlSoupQuery, string>();
+  const scopeOf = options.refreshed ? queryScope : () => '';
   await Promise.all(
     [...activeQueries].map(async (query) => {
       if (!applicable(query)) return;
+      const scope = scopeOf(query);
+      if (refreshed.get(query) === scope) return;
       try {
-        await refreshReader(query);
-        refreshed.add(query);
+        const dispatchedScope = await refreshReader(
+          query,
+          options.refreshed !== undefined,
+          options.trace
+        );
+        if (!options.refreshed) refreshed.set(query, '');
+        else if (dispatchedScope !== undefined)
+          refreshed.set(query, dispatchedScope);
       } catch (error) {
         console.error('[graphql-soup] failed to refresh active query', error);
       }
@@ -257,7 +278,7 @@ export async function refreshActiveGraphqlSoupQueries(
   if (
     options.throwOnError &&
     [...activeQueries].some(
-      (query) => applicable(query) && !refreshed.has(query)
+      (query) => applicable(query) && refreshed.get(query) !== scopeOf(query)
     )
   ) {
     throw new Error(

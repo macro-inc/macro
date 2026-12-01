@@ -1,7 +1,11 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
+import {
+  firstRequestIn,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '@app/lib/urql-solid/trace-parent-exchange';
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { until } from '@solid-primitives/promise';
 import type { CombinedError } from '@urql/core';
 import {
@@ -57,6 +61,10 @@ import {
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
+import {
+  createPagedNetworkRevalidation,
+  whileReading,
+} from '../../../urql-solid/paged-network-revalidation';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { pendingEmailTrashKeys } from '../../email/mailbox-state';
 import { createHiddenDeferral } from '../../visible-refresh';
@@ -75,6 +83,7 @@ import {
   soupNetworkAnswerFresh,
 } from './network-freshness';
 import {
+  observeGraphqlSoupDeletions,
   usePendingGraphqlSoupDeleteKeys,
   withoutPendingSoupEntities,
 } from './optimistic-deletions';
@@ -114,6 +123,9 @@ export type SoupLiveQueryOptions = {
    * mounted within it reads the cached page and does not fetch it again.
    */
   staleTime?: number;
+  /** Runs as a write without the cache reads this list again, for state
+   * that read replaces. */
+  beforeNetworkRevalidation?: () => void;
 };
 
 /** A list's first page as the server answered it. */
@@ -260,6 +272,7 @@ export function createSoupLiveQuery(
     generation: number;
     entities: readonly SoupEntityRef[];
     input: GraphqlSoupInput | undefined;
+    trace?: TraceContext;
   };
   const [entityHydration, setEntityHydration] = createSignal<EntityHydration>();
   const cacheFirstEntities = () => options().cacheFirstEntities !== undefined;
@@ -588,6 +601,16 @@ export function createSoupLiveQuery(
     )
   );
 
+  // Without the cache, a committed write reads this list again through its own
+  // cursor chain: re-sending each loaded page with its old cursor would repeat
+  // or drop the row at a boundary the write moved.
+  const networkRevalidation = createPagedNetworkRevalidation(() => query, {
+    client: getGraphqlSoupClient,
+    chain: inputKey,
+    reads: () => fetches() && !options().networkPaused,
+    before: () => options().beforeNetworkRevalidation?.(),
+  });
+
   const query = createUrqlInfiniteQuery<
     | SoupQuery
     | ChannelListSoupQuery
@@ -601,12 +624,21 @@ export function createSoupLiveQuery(
     const firstInputKey = inputKey();
     const queryOptions = options();
     const client = getGraphqlSoupClient();
+    const hydration = entityHydration();
+    const trace =
+      hydration &&
+      hydration.scope === firstInput &&
+      hydration.generation === cacheGeneration
+        ? hydration.trace
+        : undefined;
 
     return {
       query: queryDocument(),
       client,
       initialPageParam: null,
       context: {
+        ...(trace ? { [TRACE_PARENT_CONTEXT_KEY]: trace } : {}),
+        networkRevalidation: networkRevalidation(),
         externalCacheWriteTypes: crmExternalWriteTypes(
           networkInput()?.initial?.filters
         ),
@@ -772,7 +804,8 @@ export function createSoupLiveQuery(
     registerGraphqlSoupRevalidations(
       revalidationQueries,
       getGraphqlSoupClient,
-      () => cacheMaintained()
+      () => cacheMaintained(),
+      () => request()?.filters
     )
   );
 
@@ -801,6 +834,8 @@ export function createSoupLiveQuery(
     )
       return;
     const initial = input.initial;
+    // `VIEWED_UPDATED` compiles only for CRM-only lists (`item_filter_index`
+    // `crm.rs`); other rows carry no view evidence, so their baseline is absent.
     if (!isLocallySortable(initial.sortMethod)) return;
     // Spam and Trash have no local membership or folder dates: their lists
     // are server pages, which a predicate over all mail would widen.
@@ -868,6 +903,16 @@ export function createSoupLiveQuery(
     live.status() !== 'idle' &&
     live.status() !== 'unsupported' &&
     live.status() !== 'error';
+  const liveMaterialized = createMemo(() => {
+    const snapshot = live.data();
+    return snapshot
+      ? materializeReconciledSoup(
+          snapshot.keys,
+          snapshot.records,
+          serverRecords()
+        )
+      : undefined;
+  });
   // Whether a write that updates the cache also updates this list: a local
   // Mail page that evaluates, or a maintained predicate query. Other lists
   // (unsupported filters, a cold cache) still read the server after writes.
@@ -876,23 +921,25 @@ export function createSoupLiveQuery(
     if (localSource()?.mailView)
       return localMailCurrent() && displayLocalProjection() !== undefined;
     // A folder list keeps its email rows from the server, and a maintained
-    // query still loading leaves the server page on screen.
+    // query still loading leaves the server page on screen. A CRM contact
+    // window that dropped a same-email contact is short of rows the server
+    // would list only when the server has more, and it shows fewer than a
+    // page while the index gave a full one, so only then writes read it again.
+    const materialized = liveMaterialized();
+    const limit = localSource()?.source.limit ?? 0;
     return (
       options().localReconciliation !== 'without-email' &&
-      live.status() === 'ready'
+      live.status() === 'ready' &&
+      !(
+        materialized?.droppedDuplicates &&
+        query.hasNextPage &&
+        materialized.records.length < limit &&
+        (live.data()?.keys.length ?? 0) >= limit
+      )
     );
   };
   const liveRecords = createMemo(
-    () => {
-      const snapshot = live.data();
-      return snapshot
-        ? materializeReconciledSoup(
-            snapshot.keys,
-            snapshot.records,
-            serverRecords()
-          )
-        : [];
-    },
+    () => liveMaterialized()?.records ?? [],
     undefined,
     { equals: arrayEquals }
   );
@@ -1290,6 +1337,13 @@ export function createSoupLiveQuery(
     );
     return additions.length ? [...local.records, ...additions] : local.records;
   });
+  observeGraphqlSoupDeletions(function* (keys) {
+    if (!isEnabled()) return;
+    for (const record of displayData() ?? localProjection()?.records ?? []) {
+      const key = soupItemKey(record);
+      if (keys.has(key)) yield key;
+    }
+  });
 
   // Keeps the server pages as deep as a local Mail list, so it stays as deep
   // when the network page becomes authoritative again. Load More raises the
@@ -1558,7 +1612,7 @@ export function createSoupLiveQuery(
         }
       });
     },
-    refresh: async () => {
+    refresh: async (trace?: TraceContext) => {
       const input = firstPageInput();
       if (input === undefined) return;
       // A fully cached lookup still participates in explicit refreshes.
@@ -1568,6 +1622,7 @@ export function createSoupLiveQuery(
           generation: cacheGeneration,
           entities: options().cacheFirstEntities ?? [],
           input,
+          trace: trace ? firstRequestIn(trace) : undefined,
         });
         await runWithOwner(owner, () =>
           until(
@@ -1583,10 +1638,22 @@ export function createSoupLiveQuery(
       }
       // An explicit list refresh rebuilds the cursor chain in order. The
       // notification queue observes isFetching and waits for this to finish.
-      await query.refetch({
-        requestPolicy: 'network-only',
-        throwOnError: true,
-      });
+      // It reads after the write that asked for it: a read already in flight
+      // may predate the write, or be one the exchange gave up on, so this one
+      // starts once that settles instead of joining it.
+      const reread = trace && whileReading(trace);
+      try {
+        await query.refetch({
+          requestPolicy: 'network-only',
+          throwOnError: true,
+          fresh: true,
+          ...(reread
+            ? { context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context } }
+            : {}),
+        });
+      } finally {
+        reread?.end();
+      }
     },
   };
 }
