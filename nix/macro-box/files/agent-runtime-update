@@ -171,14 +171,16 @@ migration=${ahead[0]:-}
 [[ -n $migration && $(git rev-parse "$migration^") == "$moved" &&
   $(git log -1 --format=%s "$migration") == "$subject" ]] || exit 0
 if [[ $now == "$migration" ]]; then
-  # Soft, then the behavior: a checkout the migration left half done is
-  # put back too.
-  git reset --soft --quiet "$moved"
+  # The behavior, then HEAD: stopped in between, the next recovery still
+  # finds the lone migration commit and does both again. A checkout the
+  # migration left half done is put back too.
   behavior
+  git reset --soft --quiet "$moved"
 else
   index=$workspace/.git/migration-restore-index
   GIT_INDEX_FILE=$index git read-tree "$moved"
-  GIT_INDEX_FILE=$index git rm -r -q --cached --ignore-unmatch state
+  # A scratch index: whatever it holds under state/ is replaced, never lost.
+  GIT_INDEX_FILE=$index git rm -r -q -f --cached --ignore-unmatch state
   if git cat-file -e "$now:state" 2>/dev/null; then
     GIT_INDEX_FILE=$index git read-tree --prefix=state/ "$now:state"
   fi
@@ -223,7 +225,16 @@ reconcile() {
     clear_transaction
     return
   fi
+  if [[ $kind == migrate && $mode != boot ]]; then
+    # Stopped, it commits nothing between the restore and its restart.
+    timeout 100 systemctl stop "$unit" || return 1
+  fi
   restore_repository "$head" "$kind" "$phase" || return 1
+  if [[ $kind == migrate ]]; then
+    # Memory committed on top of the migration leaves HEAD on the undo
+    # commit, which the restored agent then reports ready on.
+    head=$(head_revision) || return 1
+  fi
   select_runtime "$previous" || return 1
   [[ $(selected) == "$previous" ]] || return 1
   echo "restored runtime $previous"
