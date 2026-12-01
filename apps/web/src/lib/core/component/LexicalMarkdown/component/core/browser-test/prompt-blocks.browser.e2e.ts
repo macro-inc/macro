@@ -101,9 +101,13 @@ test('/prompt turns the current line into a prompt block', async ({
 }) => {
   test.skip(hasTouch, 'The slash menu is typed from a hardware keyboard');
   const documentSection = page.getByTestId('document');
-  await documentSection.getByText('Onboarding').click();
-  await page.keyboard.press('End');
-  await page.keyboard.press('Enter');
+  // A click on the empty last line puts the caret at its start; End after a
+  // click on text can run before the editor reads where the click landed.
+  await documentSection
+    .getByRole('textbox', { name: 'Document' })
+    .locator('p')
+    .last()
+    .click();
   await page.keyboard.type('/');
   await expect(page.getByText('Normal Text', { exact: true })).toBeVisible();
   await page.keyboard.type('prompt');
