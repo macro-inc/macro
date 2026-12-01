@@ -23,6 +23,7 @@ function exportedNames(path: string): string[] {
         .filter((member) => !member.trim().startsWith('type '))
         .map((member) => member.split(/\s+as\s+/).at(-1) ?? '')
     );
+  if (/^export\s+default\b/m.test(code)) names.push('default');
   return [...new Set(names.map((name) => name.trim()).filter(Boolean))];
 }
 
