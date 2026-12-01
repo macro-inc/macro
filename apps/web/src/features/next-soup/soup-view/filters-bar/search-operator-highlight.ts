@@ -5,6 +5,7 @@ import {
   searchOperatorSpans,
 } from '@app/features/next-soup/core/search-operators';
 import type { LexicalEditor } from 'lexical';
+import { createEffect, createRoot, on } from 'solid-js';
 
 /**
  * The highlight the Search field draws typed operators with, styled by
@@ -103,10 +104,16 @@ export const searchOperatorHighlights =
     };
     const unregisterUpdate = editor.registerUpdateListener(draw);
     const unregisterRoot = editor.registerRootListener(draw);
+    // Names that load after the text was typed change how it reads.
+    const stopKnown = createRoot((dispose) => {
+      createEffect(on(known, draw, { defer: true }));
+      return dispose;
+    });
     draw();
     return () => {
       unregisterUpdate();
       unregisterRoot();
+      stopKnown();
       fieldRanges.delete(editor);
       redraw();
     };

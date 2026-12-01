@@ -1,7 +1,10 @@
 import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
-import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
+import {
+  buildDocumentTypeQuery,
+  type DocumentTypeFilterId,
+} from '../filters/configs/document-type-query';
 import {
   bothTargetAsts,
   compileToAst,
@@ -124,26 +127,27 @@ export type SearchOperatorFilters = {
    * Drive's file type filters for the file types `type:` names, any of
    * which a document listed must meet; none when `doc` keeps them all.
    */
-  documentTypes: string[];
+  documentTypes: DocumentTypeFilterId[];
 };
 
 /** Drive's file type filter for each file type `type:` names. */
-const DOCUMENT_TYPE_IDS: Record<SearchOperatorFileType, string> = {
-  markdown: 'doc-markdown',
-  canvas: 'doc-canvas',
-  spreadsheet: 'doc-spreadsheet',
-  code: 'file-code',
-  image: 'file-image',
-  pdf: 'file-pdf',
-  docx: 'file-docx',
-  video: 'file-video',
-  snippet: 'doc-snippet',
-  skill: 'doc-skill',
-  other: 'file-other',
-};
+const DOCUMENT_TYPE_IDS: Record<SearchOperatorFileType, DocumentTypeFilterId> =
+  {
+    markdown: 'doc-markdown',
+    canvas: 'doc-canvas',
+    spreadsheet: 'doc-spreadsheet',
+    code: 'file-code',
+    image: 'file-image',
+    pdf: 'file-pdf',
+    docx: 'file-docx',
+    video: 'file-video',
+    snippet: 'doc-snippet',
+    skill: 'doc-skill',
+    other: 'file-other',
+  };
 
 /** Drive's file type filters for the file types a `type:` names. */
-function documentTypes(groups: SearchOperatorGroup[]): string[] {
+function documentTypes(groups: SearchOperatorGroup[]): DocumentTypeFilterId[] {
   return groups.flatMap((group) => {
     if (
       group.values.some(
@@ -214,6 +218,27 @@ export function searchResultIndexes(
   if (read.operators === 0) return undefined;
   const indexes = searchOperatorIndexes(read);
   return indexes.length === SEARCH_OPERATOR_TYPES.length ? undefined : indexes;
+}
+
+/**
+ * The filters an item the client matches by name meets, any one of them:
+ * the types `indexes` keeps, with documents kept to the file types `type:`
+ * names, which the service and the feed's query apply themselves.
+ */
+export function searchNameMatchIndexes(
+  read: SearchOperators,
+  indexes: readonly SearchIndexId[] | undefined
+): (SearchIndexId | DocumentTypeFilterId)[] | undefined {
+  const fileTypes = documentTypes(
+    read.groups.filter((group) => group.name === 'type')
+  );
+  if (fileTypes.length === 0) return indexes && [...indexes];
+  return [
+    ...(indexes ?? searchOperatorIndexes(read)).filter(
+      (index) => index !== 'document-or-file'
+    ),
+    ...fileTypes,
+  ];
 }
 
 /**
@@ -437,10 +462,20 @@ export function searchOperatorQuery({
     })),
   ];
   if (properties.length) include.properties = properties;
+  const fileTypes =
+    documentTypes.length > 0
+      ? buildDocumentTypeQuery(documentTypes)?.documentWhere
+      : undefined;
+  // Tasks list from the documents' target, so beside a snippet or a skill
+  // they need their own clause or the file type's filter drops them.
+  const documentWhere: Query['documentWhere'] =
+    fileTypes && indexes?.includes('task')
+      ? { op: 'or', clauses: [fileTypes, { include: { subType: ['task'] } }] }
+      : fileTypes;
   return {
     include,
     exclude: query.exclude,
-    ...(documentTypes.length > 0 ? buildDocumentTypeQuery(documentTypes) : {}),
+    ...(documentWhere ? { documentWhere } : {}),
   };
 }
 

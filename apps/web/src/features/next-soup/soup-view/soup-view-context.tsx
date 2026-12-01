@@ -7,6 +7,7 @@ import { SearchState } from '@app/features/command/mobile/mobileSearchState';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
+  searchNameMatchIndexes,
   searchOperatorFilters,
   searchOperatorKnownNames,
   searchOperatorQuery,
@@ -990,7 +991,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     serviceText,
     nameText: () => searchParts()?.nameText ?? searchText(),
     leftOutWords: () => searchParts()?.leftOutWords ?? [],
-    operatorIndexes: () => operatorFilters()?.indexes,
+    operatorIndexes: () => {
+      const parts = searchParts();
+      const filters = operatorFilters();
+      return parts && filters
+        ? searchNameMatchIndexes(parts.read, filters.indexes)
+        : undefined;
+    },
   });
 
   // Search lists nothing until there is something to search for.

@@ -11,6 +11,7 @@ import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
   searchFiltersOperatorText,
+  searchNameMatchIndexes,
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
@@ -270,6 +271,39 @@ describe('type: file types', () => {
       buildDocumentTypeQuery(['file-pdf', 'doc-markdown'])?.documentWhere
     );
     expect(compile('type:doc type:pdf').documentTypes).toEqual([]);
+  });
+
+  it('keeps names matched on the device to the file types named', () => {
+    const read = (query: string) =>
+      readSearchOperators(splitSearchTerms(query), true);
+    expect(
+      searchNameMatchIndexes(read('type:pdf'), ['document-or-file'])
+    ).toEqual(['file-pdf']);
+    expect(
+      searchNameMatchIndexes(read('type:task type:snippet'), [
+        'task',
+        'document-or-file',
+      ])
+    ).toEqual(['task', 'doc-snippet']);
+    expect(
+      searchNameMatchIndexes(read('type:doc type:pdf'), ['document-or-file'])
+    ).toEqual(['document-or-file']);
+    expect(searchNameMatchIndexes(read('budget'), undefined)).toBeUndefined();
+  });
+
+  it('keeps tasks listed beside a snippet or a skill', () => {
+    const query = searchOperatorQuery(compile('type:task type:snippet'));
+    expect(query.documentWhere).toEqual({
+      op: 'or',
+      clauses: [
+        buildDocumentTypeQuery(['doc-snippet'])?.documentWhere,
+        { include: { subType: ['task'] } },
+      ],
+    });
+    expect(
+      searchOperatorQuery(compile('type:snippet')).documentWhere,
+      'alone, only snippets'
+    ).toEqual(buildDocumentTypeQuery(['doc-snippet'])?.documentWhere);
   });
 
   it('lists nothing and sends nothing for a file type with a task, snippet or skill', () => {

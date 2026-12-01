@@ -167,9 +167,10 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
   } = useSoupView();
   const operatorLookup = createSearchOperatorLookup(tagFilter);
   provideOperatorLookup(operatorLookup);
-  // Read at each draw, so names that load later are read whole from then.
-  const knownNames: SearchOperatorKnownNames = (operator, name) =>
-    searchOperatorKnownNames(operatorLookup())(operator, name);
+  // Changes as names load, so the field redraws them whole from then.
+  const knownNames = createMemo(() =>
+    searchOperatorKnownNames(operatorLookup())
+  );
   onCleanup(() => provideOperatorLookup(undefined));
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
@@ -232,7 +233,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       operators={operators}
       floatingSuggestions={operators}
       bindings={searchBindings()}
-      knownNames={knownNames}
+      knownNames={knownNames()}
       onBind={(binding) =>
         // A channel picked again for the same token replaces the one before.
         setSearchBindings([

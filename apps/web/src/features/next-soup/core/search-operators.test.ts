@@ -295,6 +295,11 @@ describe('searchQueryParts', () => {
       bindings
     );
     expect(mixed.serviceText).toBe('budget tag:🦋 OR tag:legal tag:q3');
+    // A word's own OR stays with its words.
+    expect(
+      searchQueryParts('black OR white tag:🦋 OR tag:legal', bindings)
+        .serviceText
+    ).toBe('black OR white');
     expect(mixed.bound.groups).toEqual([]);
     // Other bound tokens still go by id.
     const channel = { token: 'in:#launch', channelIds: ['launch-1'] };
@@ -374,6 +379,39 @@ describe('searchQueryParts', () => {
   });
 });
 
+describe('status names in the field', () => {
+  const status = (text: string) =>
+    searchQueryParts(text).read.groups.flatMap((group) =>
+      group.name === 'status' ? group.values : []
+    );
+
+  it.each([
+    ['status:in progress budget', 'in_progress'],
+    ['status:In Review budget', 'in_review'],
+    ['status:not started budget', 'not_started'],
+    ['status:to do budget', 'not_started'],
+  ])('reads %s across its words', (text, id) => {
+    expect(status(text)).toEqual([{ kind: 'task-status', status: id }]);
+    expect(searchQueryParts(text).read.terms).toEqual(['budget']);
+    expect(
+      searchOperatorSpans(text, []).map(({ start, end }) =>
+        text.slice(start, end)
+      )
+    ).toEqual([text.slice(0, text.lastIndexOf(' '))]);
+  });
+
+  it('leaves out a status still being typed', () => {
+    expect(searchQueryParts('status:in').read.operators).toBe(0);
+    expect(searchQueryParts('budget status:in').serviceText).toBe('budget');
+  });
+
+  it('reads a name only a plain object holds as words', () => {
+    for (const text of ['status:constructor x', 'status:__proto__ x']) {
+      expect(searchQueryParts(text).read.terms).toHaveLength(2);
+    }
+  });
+});
+
 describe('isUnfinishedSearchOperator', () => {
   it.each([
     ['status:', true],
@@ -387,6 +425,8 @@ describe('isUnfinishedSearchOperator', () => {
     ['from:ana', false],
     ['tag:fin', false],
     ['type:tasks', false],
+    ['type:docu', true],
+    ['status:ope', true],
     ['launch', false],
   ])('%s: %s', (term, unfinished) => {
     expect(isUnfinishedSearchOperator(term)).toBe(unfinished);
@@ -534,6 +574,17 @@ describe('a tag or channel named across words', () => {
     const parts = searchQueryParts('tag:big boat', [], undefined, KNOWN);
     expect(parts.read.terms).toEqual(['boat']);
     expect(searchQueryParts('tag:big man').read.terms).toEqual(['man']);
+  });
+
+  it('joins no token picked by id', () => {
+    const bindings = [
+      { token: 'tag:big', tags: [{ propertyId: 'tags-1', optionId: 'big-1' }] },
+    ];
+    const parts = searchQueryParts('tag:big man', bindings, undefined, KNOWN);
+    expect(parts.bound.groups[0]?.values).toEqual([
+      { kind: 'tags', tags: [{ propertyId: 'tags-1', optionId: 'big-1' }] },
+    ]);
+    expect(parts.read.terms).toEqual(['man']);
   });
 
   it('joins no quoted word, operator or in: without a #', () => {

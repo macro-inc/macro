@@ -243,7 +243,7 @@ per-entity-type search plus a unified search across them — mounted into
   nothing is dropped; repeated without it, each must hold, and kinds that
   cannot meet them all are left out, except `type:`, `status:` and
   `priority:` (`takes_one_value`), which an item has one of: their repeated
-  values join the first group of their name as alternatives. A value with a
+  values join the group of their name as alternatives. A value with a
   space is quoted; the Search field quotes a known multi-word tag or
   channel name for the caller. Status, priority, assignees and authors need no lookup; tag, inbox and
   channel names resolve for the caller inside their lane turn

@@ -362,13 +362,13 @@ function person(value: string): SearchOperatorPerson | undefined {
 }
 
 /** The words people use for task statuses, by the status each names. */
-const TASK_STATUS_WORDS: Record<string, SearchOperatorTaskStatus[]> = {
-  done: ['completed'],
-  todo: ['not_started'],
-  to_do: ['not_started'],
-  cancelled: ['canceled'],
-  open: ['not_started', 'in_progress', 'in_review'],
-};
+const TASK_STATUS_WORDS = new Map<string, SearchOperatorTaskStatus[]>([
+  ['done', ['completed']],
+  ['todo', ['not_started']],
+  ['to_do', ['not_started']],
+  ['cancelled', ['canceled']],
+  ['open', ['not_started', 'in_progress', 'in_review']],
+]);
 
 /**
  * The statuses a lowercased `value` names: a call's (`missed`), or a task's
@@ -381,7 +381,7 @@ function statuses(value: string): SearchOperatorValue[] | undefined {
     return [{ kind: 'call-status', status: id }];
   if (isOneOf(SEARCH_OPERATOR_TASK_STATUSES, id))
     return [{ kind: 'task-status', status: id }];
-  return TASK_STATUS_WORDS[id]?.map((status) => ({
+  return TASK_STATUS_WORDS.get(id)?.map((status) => ({
     kind: 'task-status',
     status,
   }));
@@ -711,8 +711,12 @@ export function searchOperatorTypesConflict(read: SearchOperators): boolean {
 
 /** The values an operator with a short list of them takes. */
 const LISTED_VALUES: Partial<Record<SearchOperatorName, readonly string[]>> = {
-  type: [...SEARCH_OPERATOR_TYPES, ...SEARCH_OPERATOR_FILE_TYPES],
-  status: [...SEARCH_OPERATOR_TASK_STATUSES, ...SEARCH_OPERATOR_CALL_STATUSES],
+  type: [...TYPE_NAMES.keys(), ...FILE_TYPE_NAMES.keys()],
+  status: [
+    ...SEARCH_OPERATOR_TASK_STATUSES,
+    ...SEARCH_OPERATOR_CALL_STATUSES,
+    ...TASK_STATUS_WORDS.keys(),
+  ],
   priority: SEARCH_OPERATOR_PRIORITIES,
 };
 
@@ -810,20 +814,25 @@ const NAME_OPERATOR = /^(tag:|in:#)(.+)$/i;
 function joinKnownNames(
   text: string,
   tokens: QueryToken[],
-  known: SearchOperatorKnownNames | undefined
+  known: SearchOperatorKnownNames | undefined,
+  bound: ReadonlySet<string>
 ): QueryToken[] {
   if (!known) return tokens;
   const plain = (token: QueryToken | undefined, after: QueryToken) =>
     token !== undefined &&
     token.token === token.term &&
+    !bound.has(token.term) &&
     !operator(token.term) &&
     text.slice(after.end, token.start).trim() === '';
   const joined: QueryToken[] = [];
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
     if (!token) continue;
+    // A bound token stands for what an opener or a pick meant, by id.
     const parsed =
-      token.token === token.term ? NAME_OPERATOR.exec(token.term) : null;
+      token.token === token.term && !bound.has(token.term)
+        ? NAME_OPERATOR.exec(token.term)
+        : null;
     const prefix = parsed?.[1];
     const value = parsed?.[2];
     if (!prefix || !value) {
@@ -877,12 +886,7 @@ function finishedTokens(
     if (start < 0) return;
     const token = text.slice(start, end);
     const term = splitSearchTerms(token)[0];
-    if (
-      term !== undefined &&
-      (bound.has(term) || !isUnfinishedSearchOperator(term))
-    ) {
-      tokens.push({ token, term, start, end });
-    }
+    if (term !== undefined) tokens.push({ token, term, start, end });
     start = -1;
   };
   for (let index = 0; index < text.length; index++) {
@@ -892,7 +896,17 @@ function finishedTokens(
     else if (start < 0) start = index;
   }
   close(text.length);
-  return tokens;
+  return tokens.filter(({ term }, index) => {
+    if (bound.has(term) || !isUnfinishedSearchOperator(term)) return true;
+    // A status the app shows in two words (`status:in progress`) starts
+    // with what reads as one still being typed.
+    const next = tokens[index + 1];
+    return (
+      next !== undefined &&
+      isStatusStart(term) &&
+      operator(`${term} ${next.term}`) !== undefined
+    );
+  });
 }
 
 /**
@@ -905,25 +919,29 @@ const readTokens = (tokens: QueryToken[]) =>
     ? tokens.filter(({ term }) => hasWord(term))
     : tokens;
 
-/** Which of `terms` each of `groups` was read from. */
+/**
+ * Which of `terms` each of `groups` was read from: a group's terms stand
+ * together, in the order the groups were read. Only bound groups (tags,
+ * channels, inboxes) are looked up, and their values join by `OR` alone.
+ */
 function groupTermIndexes(
   terms: readonly string[],
   groups: readonly SearchOperatorGroup[]
 ): number[][] {
-  // A repeated operator joins the first of its name wherever it stands, so a
-  // group's terms need not be next to each other: each takes the first
-  // matching term no group has taken.
-  const taken = new Set<number>();
-  return groups.map((group) =>
-    group.terms.flatMap((term) => {
-      const index = terms.findIndex(
-        (candidate, at) => candidate === term && !taken.has(at)
-      );
-      if (index === -1) return [];
-      taken.add(index);
-      return [index];
-    })
-  );
+  let from = 0;
+  return groups.map((group) => {
+    for (
+      let start = from;
+      start + group.terms.length <= terms.length;
+      start++
+    ) {
+      if (group.terms.every((term, offset) => terms[start + offset] === term)) {
+        from = start + group.terms.length;
+        return group.terms.map((_, offset) => start + offset);
+      }
+    }
+    return [];
+  });
 }
 
 /**
@@ -944,7 +962,12 @@ function readQuery(
     const searchesEmail = searchOperatorIndexes(operators).includes('email');
     return { tokens, readable, terms, read: operators, searchesEmail };
   };
-  const all = joinKnownNames(text, finishedTokens(text, bindings), known);
+  const all = joinKnownNames(
+    text,
+    finishedTokens(text, bindings),
+    known,
+    new Set(boundTerms(bindings).keys())
+  );
   const first = read(all);
   if (!first.searchesEmail) return first;
   const bound = boundTerms(bindings);
@@ -1113,13 +1136,30 @@ export function searchOperatorSpans(
   // one read as an operator is drawn.
   const words = new Map<string, number>();
   for (const term of read.terms) words.set(term, (words.get(term) ?? 0) + 1);
-  return readable.flatMap(({ start, end, token, term }) => {
+  const drawn = (token: string, term: string) => {
     const left = words.get(term) ?? 0;
     // Read as an operator in its place; an `OR` joining two stays plain.
-    if (left === 0) return isOr(term) ? [] : [{ start, end }];
+    if (left === 0) return !isOr(term);
     words.set(term, left - 1);
-    return searchesEmail && readsAsEmailSearchOperator(token)
-      ? [{ start, end }]
-      : [];
-  });
+    return searchesEmail && readsAsEmailSearchOperator(token);
+  };
+  const spans: SearchOperatorSpan[] = [];
+  let previous: QueryToken | undefined;
+  for (const current of readable) {
+    if (drawn(current.token, current.term)) {
+      const last = spans.at(-1);
+      // A status the app shows in two words is drawn whole.
+      if (
+        last &&
+        previous &&
+        last.end === previous.end &&
+        isStatusStart(previous.term) &&
+        operator(`${previous.term} ${current.term}`) !== undefined
+      )
+        last.end = current.end;
+      else spans.push({ start: current.start, end: current.end });
+    }
+    previous = current;
+  }
+  return spans;
 }
