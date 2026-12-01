@@ -1526,7 +1526,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   a replace, so a visit the router yields to the claiming pane leaves that pane
   active, and `createNewSplit` activates the claiming pane the router hands a
   Shift-click's new split to (`tests/claimed-replace.test.ts`).
-- Bound Discussion comment readiness waits to ten seconds; recover from initial layout interruptions until the message is visible, and release the target on user input (including scrollbar pointer-down), timeout, or successful arrival.
+- A linked Discussion message is waited for however long its host or messages take to load (`scrollToRenderedTarget`, and the hosts' `scrollReady` waits); once it renders, its scroll has ten seconds to land. Recover from initial layout interruptions until the message is visible, and release the target on user input (including scrollbar pointer-down), that timeout, or successful arrival.
 - Keep early DOCX opens loading while exports return processing (409); retry only
   that response, with a bounded wait. See the Word editor walkthrough in
   `docs/agent-guide/documents.md` at the repository root.
