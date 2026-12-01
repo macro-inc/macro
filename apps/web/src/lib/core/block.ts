@@ -48,6 +48,7 @@ import {
 import { ENABLE_PDF_MULTISPLIT } from './constant/featureFlags';
 import { blockDataSignal } from './internal/BlockLoader';
 import type { Source, SourcePreload } from './source';
+import { PREVIEW_PENDING } from './util/preview-pending';
 import type { ObjectLike, ResultError } from './util/result';
 
 export { BlockAliasRegistry, BlockRegistry } from '../constants/block-registry';
@@ -233,7 +234,7 @@ function toLoadResult<E extends string, T extends ObjectLike>(
   }
   if (
     result.isErr() &&
-    result.error.some((error) => error.code === 'PREVIEW_PENDING')
+    result.error.some((error) => error.code === PREVIEW_PENDING)
   ) {
     return err(LoadErrors.PENDING.error);
   }

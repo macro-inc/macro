@@ -1,4 +1,5 @@
 import type { FetchError } from '@core/service';
+import { PREVIEW_PENDING } from '@core/util/preview-pending';
 import { catchToResult, type ResultError, throwOnErr } from '@core/util/result';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { Span } from '@macro-inc/observability';
@@ -17,13 +18,7 @@ const BINARY_DOCUMENT_GC_TIME = 10 * 60 * 1000; // 10 minutes
 
 type BinaryDocumentData = GetDocumentResponseData & { blobUrl: string };
 
-/**
- * The file's content is still being prepared when the wait for it ends, such
- * as a Word document whose PDF preview has not been converted yet.
- */
-export const PREVIEW_PENDING = 'PREVIEW_PENDING';
-
-type BinaryDocumentError =
+export type BinaryDocumentError =
   | FetchError
   | 'INVALID_DOCUMENT'
   | typeof PREVIEW_PENDING;

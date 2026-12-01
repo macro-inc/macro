@@ -6,7 +6,10 @@ it('loads a file still being prepared as pending rather than invalid', async () 
   const result = await loadResult(
     Promise.resolve(
       err([
-        { code: 'PREVIEW_PENDING', message: 'The document is not ready to view' },
+        {
+          code: 'PREVIEW_PENDING',
+          message: 'The document is not ready to view',
+        },
       ])
     )
   );

@@ -82,9 +82,6 @@ vi.mock('@ui', () => ({
   ),
 }));
 
-vi.mock('@queries/storage/binary-document', () => ({
-  PREVIEW_PENDING: 'PREVIEW_PENDING',
-}));
 vi.mock('@core/component/PreviewPendingPanel', () => ({
   PreviewPendingPanel: (props: { documentId: string; onRetry: () => void }) => (
     <button onClick={() => props.onRetry()}>
@@ -597,7 +594,10 @@ it('says a file still being prepared isn’t ready and loads it again on retry',
     .fn<() => Promise<Loaded>>()
     .mockRejectedValueOnce(
       new ThrownResultError([
-        { code: 'PREVIEW_PENDING', message: 'The document is not ready to view' },
+        {
+          code: 'PREVIEW_PENDING',
+          message: 'The document is not ready to view',
+        },
       ])
     )
     .mockResolvedValue({ userAccessLevel: 'view' });

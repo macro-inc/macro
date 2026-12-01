@@ -1,3 +1,4 @@
+import { PREVIEW_PENDING } from '@core/util/preview-pending';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../client';
@@ -5,7 +6,6 @@ import {
   discardPrefetchedDocumentFile,
   fetchBinaryDocumentData,
   loadDocumentFile,
-  PREVIEW_PENDING,
   prefetchDocumentFile,
 } from './binary-document';
 

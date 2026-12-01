@@ -105,7 +105,9 @@ it('says a file still being prepared isn’t ready instead of failing its load',
     </DocumentBlockContainer>
   ));
   fireEvent.click(
-    view.getByRole('button', { name: 'Preview of private-document isn’t ready' })
+    view.getByRole('button', {
+      name: 'Preview of private-document isn’t ready',
+    })
   );
   expect(retry()).toBe(1);
 });
