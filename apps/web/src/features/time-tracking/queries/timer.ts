@@ -150,9 +150,10 @@ export async function startTimer(
 }
 
 /**
- * Stop the viewer's timer and save its entry. A timer past the limit is
- * refused (`over-limit`) until `endedAt` or `logAll` says what to log.
- * A timer another device stopped returns the entry it saved.
+ * Stop the viewer's timer and save its entry; one that ran under half a
+ * minute saves none. A timer past the limit is refused (`over-limit`) until
+ * `endedAt` or `logAll` says what to log. A timer another device stopped
+ * returns the entry it saved.
  */
 export async function stopTimer(
   args: { timerId: string; endedAt?: string; logAll?: boolean },
