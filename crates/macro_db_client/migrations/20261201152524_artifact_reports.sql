@@ -25,6 +25,6 @@ CREATE TABLE artifact_reports (
 CREATE INDEX artifact_reports_open_by_team_idx ON artifact_reports (team_id, created_at DESC)
     WHERE resolved_at IS NULL;
 
--- An artifact's open reports, closed together.
-CREATE INDEX artifact_reports_open_by_document_idx ON artifact_reports (document_id)
-    WHERE resolved_at IS NULL;
+-- An artifact's reports: its open ones are closed together, and deleting the
+-- document cascades through this. Not partial, so the cascade uses it too.
+CREATE INDEX artifact_reports_document_idx ON artifact_reports (document_id);
