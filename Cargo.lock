@@ -9516,6 +9516,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "genui_eval_interface"
+version = "0.1.0"
+dependencies = [
+ "agent",
+ "agent_code_mode",
+ "ai_tools",
+ "ai_toolset",
+ "dynamic_ui",
+ "prompt",
+ "serde_json",
+]
+
+[[package]]
 name = "gethostname"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
