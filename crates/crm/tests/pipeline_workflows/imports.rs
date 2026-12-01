@@ -879,3 +879,121 @@ async fn a_stale_deal_writer_replays_past_a_changed_reference_or_stage_rule(pool
         1
     );
 }
+
+/// Returns once another backend waits on a lock that backend `holder` holds,
+/// or panics at `deadline`. Each check is one query; nothing sleeps.
+async fn waited_on(pool: &PgPool, holder: i32, deadline: tokio::time::Instant) {
+    while tokio::time::Instant::now() < deadline {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM pg_stat_activity
+                   WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))
+               ) AS "waiting!""#,
+            holder
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting {
+            return;
+        }
+    }
+    panic!("no backend waited on backend {holder}'s locks before the deadline");
+}
+
+/// Hold `pipeline`'s row until `trash` commits it trashed, once a replay
+/// waits on it after its first read of the pipeline.
+async fn trash_while_waited_on<T>(
+    pool: &PgPool,
+    pipeline: Uuid,
+    replay: impl std::future::Future<Output = T>,
+) -> T {
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_pipeline_entities WHERE id = $1 FOR UPDATE",
+        pipeline
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    let holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let joined = tokio::time::timeout_at(deadline, async {
+        tokio::join!(replay, async {
+            waited_on(pool, holder, deadline).await;
+            sqlx::query!(
+                "UPDATE crm_pipeline_entities SET trashed_at = now() WHERE id = $1",
+                pipeline
+            )
+            .execute(&mut *held)
+            .await
+            .unwrap();
+            held.commit().await.unwrap();
+        })
+    })
+    .await;
+    let Ok((replayed, _)) = joined else {
+        panic!("the replay never waited on the pipeline before the deadline");
+    };
+    replayed
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pipeline_trashed_while_its_replay_reads_it_is_unavailable(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let pipeline_request = request(&access, &owner).await;
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), pipeline_request)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    row(workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap());
+
+    let entry =
+        trash_while_waited_on(&pool, id, workflows.imported_entry(&owner, id, renewal)).await;
+
+    assert_eq!(entry.unwrap(), Some(ImportedEntry::Unavailable));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pipeline_trashed_while_its_overview_replays_is_unavailable(pool: PgPool) {
+    let Fixture {
+        workflows, access, ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let pipeline_request = request(&access, &owner).await;
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), pipeline_request)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+
+    let replay = trash_while_waited_on(
+        &pool,
+        id,
+        workflows.imported_pipeline(&owner, pipeline_request),
+    )
+    .await;
+
+    assert!(
+        matches!(replay, Ok(Some(ImportedPipelineOverview::Unavailable))),
+        "{replay:?}"
+    );
+}

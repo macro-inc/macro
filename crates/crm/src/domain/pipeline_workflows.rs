@@ -326,9 +326,26 @@ where
             ImportedPipeline::Live { pipeline, replayed } => (pipeline.pipeline.id, replayed),
             ImportedPipeline::Unavailable => return Ok(ImportedPipelineOverview::Unavailable),
         };
-        let view = self.receipt::<ViewAccessLevel>(viewer, id).await?;
+        // A pipeline trashed, deleted or no longer visible since the receipt
+        // was read is unavailable; a storage failure stays an error.
+        let view = match self.receipt::<ViewAccessLevel>(viewer, id).await {
+            Ok(view) => view,
+            Err(WorkflowError::Access(
+                AccessError::NotFound(_)
+                | AccessError::Unauthorized
+                | AccessError::UnauthorizedWithMessage(_),
+            )) => return Ok(ImportedPipelineOverview::Unavailable),
+            Err(error) => return Err(error),
+        };
+        let overview = match self.overview(&view).await {
+            Ok(overview) => overview,
+            Err(WorkflowError::Pipeline(PipelineError::NotFound)) => {
+                return Ok(ImportedPipelineOverview::Unavailable);
+            }
+            Err(error) => return Err(error),
+        };
         Ok(ImportedPipelineOverview::Live {
-            overview: Box::new(self.overview(&view).await?),
+            overview: Box::new(overview),
             replayed,
         })
     }
@@ -366,7 +383,12 @@ where
             return Ok(ImportedEntry::Unavailable);
         }
         let id = RowId::from_uuid(row);
-        let rows = self.pipelines.read_rows(view, &[id]).await?;
+        // Trashed after the read above, its row read finds it gone.
+        let rows = match self.pipelines.read_rows(view, &[id]).await {
+            Ok(rows) => rows,
+            Err(PipelineError::NotFound) => return Ok(ImportedEntry::Unavailable),
+            Err(error) => return Err(error.into()),
+        };
         Ok(if rows.iter().any(|stored| stored.row_id == id) {
             ImportedEntry::Live {
                 row,
