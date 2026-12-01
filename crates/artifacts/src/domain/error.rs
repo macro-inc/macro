@@ -41,6 +41,34 @@ pub enum ArtifactError {
     /// The content token is missing, expired, or for something else.
     #[error("the content link expired or is not valid")]
     InvalidToken,
+    /// Only the artifact's recorded owner, a person signed in to the app,
+    /// shares data through it.
+    #[error("only the artifact's owner can share data through it")]
+    NotArtifactOwner,
+    /// Sharing a read needs Owner on the database it reads.
+    #[error("only the database's owner can share its rows")]
+    DatabaseNotOwned,
+    /// The saved query cannot be read, or its database viewed, by the person
+    /// asking, or it reads no database.
+    #[error("the saved query is not available")]
+    QueryUnavailable,
+    /// The current version declares another query under this name than the
+    /// one being approved.
+    #[error("the artifact now declares a different query for {0:?}; review it again")]
+    DeclarationChanged(String),
+    /// The read is declared and waits for its owner's approval.
+    #[error("{name:?} waits for its owner's approval")]
+    SharedReadWaiting {
+        /// The read.
+        name: String,
+        /// Who must approve it, by name; `None` when a team owns the
+        /// artifact, so nobody can.
+        owner: Option<String>,
+    },
+    /// No live approval serves this name and the current version does not
+    /// declare it.
+    #[error("{0:?} is not shared")]
+    SharedReadNotShared(String),
     /// A dependency failed.
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
