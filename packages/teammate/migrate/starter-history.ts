@@ -46,9 +46,16 @@ export type StarterHistory = {
 };
 
 export const starterHistory = async (): Promise<StarterHistory> => {
+  // A shallow clone's truncated history would forget old template files.
+  if ((await git('rev-parse', '--is-shallow-repository')).trim() !== 'false')
+    throw new Error(
+      'the template history needs a full clone: git fetch --unshallow'
+    );
   const commits = (await git('log', '--format=%H', 'HEAD', '--', ...prefixes))
     .split('\n')
     .filter((line) => line !== '');
+  if (commits.length === 0)
+    throw new Error(`no commit touches ${prefixes.join(', ')}`);
   const blobs = new Set<string>();
   const topLevel = new Set<string>();
   const capabilities = new Set<string>();
