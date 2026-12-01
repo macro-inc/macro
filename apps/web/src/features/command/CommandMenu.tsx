@@ -920,6 +920,15 @@ function CommandSearchMenu(
           value={CommandState.query()}
           onInput={trackInput}
           onCompositionEnd={(e) => props.onQueryInput(e.currentTarget, false)}
+          // One line: Enter and Shift+Enter act on the rows, even when there
+          // are none, and never add a line to the search.
+          onBeforeInput={(e) => {
+            if (
+              e.inputType === 'insertLineBreak' ||
+              e.inputType === 'insertParagraph'
+            )
+              e.preventDefault();
+          }}
           onKeyDown={props.onQueryKeyDown}
           onKeyUp={(e) => props.onQueryKeyUp(e.currentTarget, e.isComposing)}
           autofocus

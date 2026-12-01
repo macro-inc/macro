@@ -16,6 +16,7 @@ import type { TimestampedItem } from '@core/util/freshSort';
 import { mergeSortedArrays } from '@core/util/list';
 import type { CrmContactEntity } from '@entity';
 import { type Accessor, createMemo } from 'solid-js';
+import { channelNameQuery } from './core/channel-name-query';
 import {
   type CreateProjectCommandItem,
   newProjectCommand,
@@ -371,7 +372,17 @@ export function useCommandItems(
     options?.searchActive?.() === true &&
     commandScopeCommands().length === 0 &&
     !CommandState.isEntityActionMode();
-  const entities = useEntitySearch(query, categoryFilter, {
+  // `#name` searches Channels for the name, from All as from Channels; the
+  // search row keeps the text as typed.
+  const channelName = () => {
+    const category = categoryFilter();
+    if (category !== 'all' && category !== 'channels') return undefined;
+    return channelNameQuery(query());
+  };
+  const nameQuery = () => channelName() ?? query();
+  const listCategory = (): CategoryFilter =>
+    channelName() === undefined ? categoryFilter() : 'channels';
+  const entities = useEntitySearch(nameQuery, listCategory, {
     enabled: entityEnabled,
     excludeEmails: true,
     contactDiscovery: options?.contactDiscovery,
@@ -380,10 +391,10 @@ export function useCommandItems(
     if (
       commandScopeCommands().length > 0 ||
       CommandState.isEntityActionMode() ||
-      categoryFilter() === 'commands'
+      listCategory() === 'commands'
     )
       return commands();
-    if (categoryFilter() === 'all')
+    if (listCategory() === 'all')
       return entities.withDiscovery(
         mergeSortedArrays<CommandMenuItem>(
           entities.cachedItems(),
@@ -394,7 +405,7 @@ export function useCommandItems(
     const items = entities.items();
     return [
       ...items,
-      ...(categoryFilter() === 'projects' ? [newProjectCommand] : []),
+      ...(listCategory() === 'projects' ? [newProjectCommand] : []),
     ];
   };
   const rankInput = createMemo(categoryItems, undefined, {
@@ -412,11 +423,11 @@ export function useCommandItems(
 
   const filteredItems = createMemo(() => {
     const q = query();
-    const ranked = rankItems(rankInput(), q);
+    const ranked = rankItems(rankInput(), nameQuery());
 
     if (
       q.trim().length <= 3 &&
-      categoryFilter() === 'all' &&
+      listCategory() === 'all' &&
       commandScopeCommands().length === 0 &&
       !CommandState.isEntityActionMode()
     ) {

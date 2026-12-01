@@ -52,6 +52,7 @@ import { useUniversalInputEnabled } from '../../universal-input/use-universal-in
 import { ItemDisplay } from '../CommandItem';
 import { searchIndexCategory } from '../category-search-filters';
 import { commandSearchResultKey } from '../contact-items';
+import { channelNameQuery } from '../core/channel-name-query';
 import {
   type EntitySearchCategory,
   useEntitySearch,
@@ -95,6 +96,13 @@ export function nameSearch(
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
   const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
+  // `#name` searches Channels for the name, as Command-K does.
+  const channelName =
+    category === 'all' || category === 'channels'
+      ? channelNameQuery(query)
+      : undefined;
+  if (channelName !== undefined)
+    return { query: channelName, category: 'channels' };
   return { query, category };
 }
 

@@ -1,3 +1,4 @@
+import { searchQueryParts } from '@app/features/next-soup/core/search-operators';
 import type { EntryState } from '@components/app/split-layout/layoutManager';
 import type {
   EntityItem,
@@ -19,7 +20,7 @@ import { type Accessor, createSignal, onMount, Show } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mergeCommandPeople } from '../contact-items';
 import { MobileSearchInput } from './MobileSearchInput';
-import { MobileSearchResults } from './MobileSearchResults';
+import { MobileSearchResults, nameSearch } from './MobileSearchResults';
 import { SearchState } from './mobileSearchState';
 
 const mocks = vi.hoisted(() => ({
@@ -1410,4 +1411,15 @@ it('restores its own session over what the opener picked', () => {
   ));
   expect(SearchState.query()).toBe('teo');
   expect(SearchState.session().bindings()).toEqual([]);
+});
+
+it('searches Channels for a name written as #name', () => {
+  expect(nameSearch(searchQueryParts('#battle', []))).toEqual({
+    query: 'battle',
+    category: 'channels',
+  });
+  expect(nameSearch(searchQueryParts('battle', []))).toEqual({
+    query: 'battle',
+    category: 'all',
+  });
 });
