@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use attention_feed::test_support::{FakeNotifications, at, with_state};
+use attention_feed_core::test_support::{FakeNotifications, at, with_state};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use notification_core::{

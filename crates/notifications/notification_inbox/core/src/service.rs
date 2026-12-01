@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use attention_feed::domain::{
+use attention_feed_core::{
     acknowledge::Acknowledger,
     models::{
         Acknowledgment, CandidateKeying, CandidateRead, CandidateRequest, DoneReceipt, FeedError,

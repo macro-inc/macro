@@ -1,4 +1,4 @@
-use attention_feed::test_support::*;
+use attention_feed_core::test_support::*;
 use entity_kind::Entity;
 use notification_core::models::NotificationState;
 use serde_json::{Value, json};

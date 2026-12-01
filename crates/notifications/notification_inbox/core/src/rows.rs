@@ -34,7 +34,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use attention_feed::domain::models::{
+use attention_feed_core::models::{
     FeedKey, FeedNotification, MailFacts, counts_as_unseen, sort_newest_first,
 };
 use chrono::{DateTime, Days, Utc};
