@@ -1,13 +1,16 @@
 import { render, screen, waitFor } from '@solidjs/testing-library';
 import {
+  $createParagraphNode,
   $createRangeSelection,
   $createTextNode,
   $getRoot,
   $getSelection,
   $isRangeSelection,
   $isTextNode,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
   getNearestEditorFromDOMNode,
   type LexicalEditor,
+  type LexicalNode,
   SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from 'lexical';
 import { createSignal } from 'solid-js';
@@ -170,4 +173,54 @@ it('inserts dropped formatted nodes as plain words where they land', async () =>
     { discrete: true }
   );
   await waitFor(() => expect(value()).toBe('blue red green'));
+});
+
+it('keeps inline words together and blocks apart', async () => {
+  const { editor, value } = await mountField();
+  const insert = (nodes: () => LexicalNode[]) =>
+    editor.update(
+      () => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return;
+        editor.dispatchCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, {
+          nodes: nodes(),
+          selection,
+        });
+      },
+      { discrete: true }
+    );
+
+  insert(() => [
+    $createTextNode('bud').toggleFormat('bold'),
+    $createTextNode('get'),
+  ]);
+  await waitFor(() => expect(value()).toBe('budget'));
+  insert(() => [
+    $createParagraphNode().append($createTextNode(' frogs')),
+    $createParagraphNode().append($createTextNode('zzqx')),
+  ]);
+  await waitFor(() => expect(value()).toBe('budget frogs zzqx'));
+});
+
+// A drop of plain text alone reaches the field as the browser's own drop,
+// placed where it lands; its lines go in as one.
+it('drops plain text on one line where it lands', async () => {
+  const { editor, value } = await mountField();
+  const drop = Object.assign(new Event('beforeinput'), {
+    inputType: 'insertFromDrop',
+    dataTransfer: {
+      types: ['text/plain'],
+      getData: (type: string) => (type === 'text/plain' ? 'red\ngreen' : ''),
+    },
+  });
+  editor.update(
+    () => {
+      editor.dispatchCommand(
+        CONTROLLED_TEXT_INSERTION_COMMAND,
+        drop as unknown as InputEvent
+      );
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(value()).toBe('red green'));
 });

@@ -24,15 +24,18 @@ import { cn, Hotkey } from '@ui';
 import {
   $getRoot,
   $getSelection,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
   $selectAll,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
   FORMAT_TEXT_COMMAND,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
+  type LexicalNode,
   PASTE_COMMAND,
   SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from 'lexical';
@@ -125,6 +128,23 @@ function $insertPlainText(data: DataTransfer | null) {
   if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
   const selection = $getSelection();
   if ($isRangeSelection(selection)) selection.insertText(text);
+}
+
+/**
+ * The words of nodes the editor would insert, on one line: inline content
+ * runs on as it reads (bold `bud` then `get` is `budget`), and blocks are
+ * apart by a space.
+ */
+function $plainWordsOf(nodes: readonly LexicalNode[]): string {
+  let text = '';
+  let afterBlock = false;
+  for (const node of nodes) {
+    const block = $isElementNode(node) && !node.isInline();
+    if (text && (block || afterBlock)) text += ' ';
+    text += node.getTextContent();
+    afterBlock = block;
+  }
+  return text.replace(/\s+/g, ' ');
 }
 
 /** Split-owned history, focus shortcuts and navigation around the shared search input. */
@@ -345,18 +365,34 @@ export function SearchbarInput(
         COMMAND_PRIORITY_CRITICAL
       )
     )
-    // Anything else the editor would insert as formatted nodes (a drop, from
-    // another document or moved within the field) goes in as its words, where
-    // the editor puts it.
+    // A drop is placed by the editor, which moves the selection to where it
+    // lands (and takes a range moved within the field away) first. Plain
+    // text dropped goes in on one line there; anything the editor would
+    // insert as formatted nodes goes in as its words.
+    .use((lex) =>
+      lex.registerCommand(
+        CONTROLLED_TEXT_INSERTION_COMMAND,
+        (input) => {
+          if (typeof input === 'string' || !input.dataTransfer) return false;
+          const { types } = input.dataTransfer;
+          if (
+            types.includes('text/html') ||
+            types.includes('application/x-lexical-editor')
+          ) {
+            return false;
+          }
+          $insertPlainText(input.dataTransfer);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
     .use((lex) =>
       lex.registerCommand(
         SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
         ({ nodes, selection }) => {
           if (!$isRangeSelection(selection)) return false;
-          const text = nodes
-            .map((node) => node.getTextContent())
-            .join(' ')
-            .replace(/\s+/g, ' ');
+          const text = $plainWordsOf(nodes);
           if (text) selection.insertText(text);
           return true;
         },
