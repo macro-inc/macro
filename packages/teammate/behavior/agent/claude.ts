@@ -14,6 +14,7 @@ import type {
   Woke,
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
+import { maskedJson, maskSecretsIn } from '../redaction/index.ts';
 import {
   desktopActions,
   desktopStatus,
@@ -27,6 +28,26 @@ import { type Guard, refusal } from './guard.ts';
 export const capabilityServer = 'agent';
 
 const wakeSpan = 'agent.wake';
+
+/** How many secrets were masked out of a wake's script results; never which. */
+export const scriptMaskedAttribute = 'agent.script_secrets_masked';
+
+/** How many were masked out of its other tools' output (a shell, the desktop's accessibility tree). */
+export const toolMaskedAttribute = 'agent.tool_output_secrets_masked';
+
+/**
+ * Tools whose output is a file's content, which the model may write back
+ * or copy into an edit: masked, a token in a file the agent edits would be
+ * replaced by its mask, or an edit's text wouldn't match the file.
+ */
+const fileTools: readonly string[] = [
+  'Read',
+  'Grep',
+  'Write',
+  'Edit',
+  'MultiEdit',
+  'NotebookEdit',
+];
 
 /** What code inside a span may record on it: ids, counts and outcomes. */
 export type TraceSpan = {
@@ -159,6 +180,11 @@ export const agentClaude = ({
     id: string,
     span: TraceSpan
   ): Promise<Woke> => {
+    // What a script returns or logs, and what other tools print, goes to the
+    // model and its transcript with the secrets in it masked; the wake's span
+    // counts them.
+    let scriptMasked = 0;
+    let toolMasked = 0;
     const capabilities = createSdkMcpServer({
       name: server,
       tools: [
@@ -168,8 +194,13 @@ export const agentClaude = ({
           { source: z.string() },
           async ({ source }) => {
             const executed = await state.code.execute(source, { wakeId: id });
+            const result = maskedJson(executed);
+            if (result.count > 0) {
+              scriptMasked += result.count;
+              span.set(scriptMaskedAttribute, scriptMasked);
+            }
             return {
-              content: [{ type: 'text', text: JSON.stringify(executed) }],
+              content: [{ type: 'text', text: result.value }],
               isError: executed.kind === 'failed',
             };
           }
@@ -279,12 +310,22 @@ export const agentClaude = ({
               {
                 hooks: [
                   async (input) => {
-                    if (input.hook_event_name === 'PostToolUse')
-                      desktop.finish(
-                        input.tool_use_id,
-                        failedResult(input.tool_response) ? 'error' : 'ok'
-                      );
-                    return {};
+                    if (input.hook_event_name !== 'PostToolUse') return {};
+                    desktop.finish(
+                      input.tool_use_id,
+                      failedResult(input.tool_response) ? 'error' : 'ok'
+                    );
+                    if (fileTools.includes(input.tool_name)) return {};
+                    const clean = maskSecretsIn(input.tool_response);
+                    if (clean.count === 0) return {};
+                    toolMasked += clean.count;
+                    span.set(toolMaskedAttribute, toolMasked);
+                    return {
+                      hookSpecificOutput: {
+                        hookEventName: 'PostToolUse',
+                        updatedToolOutput: clean.value,
+                      },
+                    };
                   },
                 ],
               },
