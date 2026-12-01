@@ -72,6 +72,7 @@ pub(crate) async fn records<Crm: CrmService>(
                         user_id,
                         chunk,
                         hidden,
+                        None,
                         CrmCompanyListSort::UpdatedAt,
                         None,
                         limit,

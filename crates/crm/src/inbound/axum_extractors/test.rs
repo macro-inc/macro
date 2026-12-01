@@ -533,6 +533,7 @@ impl CrmService for FakeCrmService {
         _user_id: &str,
         _company_ids: &[Uuid],
         _hidden: Option<bool>,
+        _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,
         _limit: i64,
