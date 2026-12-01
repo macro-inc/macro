@@ -51,6 +51,9 @@ vi.mock('@queries/auth/account-scope', () => ({
 vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: (value: unknown) => value,
 }));
+vi.mock('@service-storage/graphql-soup', () => ({
+  subscribeGraphqlSoupReconnected: () => () => {},
+}));
 vi.mock('@service-storage/graphql-soup-websocket', () => ({
   subscribeToGraphqlNotificationPatches: () => () => {},
 }));
