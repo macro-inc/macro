@@ -75,6 +75,8 @@ function page() {
   return { runtime, posted, fromFrame, element, head };
 }
 
+const LAYERS = '@layer macro-defaults, macro-tokens, macro;';
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('artifact runtime 2', () => {
@@ -98,7 +100,7 @@ describe('artifact runtime 2', () => {
     expect(head.children).toHaveLength(2);
     expect(head.children[0]).toMatchObject({
       attributes: { 'data-macro-tokens': '' },
-      textContent: ':root{--color-ink:#eee;--color-page:oklch(1 0 0)}',
+      textContent: `${LAYERS}@layer macro-tokens{:root{--color-ink:#eee;--color-page:oklch(1 0 0)}}`,
     });
   });
 
@@ -185,7 +187,9 @@ describe('themeTokenRule', () => {
         '--color-accent': 7,
         '--font-sans': '"Inter Variable", sans-serif',
       })
-    ).toBe(':root{--color-ink:#111;--font-sans:"Inter Variable", sans-serif}');
+    ).toBe(
+      `${LAYERS}@layer macro-tokens{:root{--color-ink:#111;--font-sans:"Inter Variable", sans-serif}}`
+    );
   });
 
   it('ignores a message without tokens', () => {

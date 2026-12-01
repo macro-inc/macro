@@ -12,7 +12,9 @@
   let theme = initial === 'dark' ? 'dark' : 'light';
 
   // The viewer's theme tokens (`--color-*`, `--font-*`), resolved by the app.
-  // They go in a style element first in <head>, so the page's own rules win.
+  // They go in a cascade layer declared first in the page, so every rule the
+  // page writes itself, layered or not, still wins over them.
+  const LAYERS = '@layer macro-defaults, macro-tokens, macro;';
   const TOKEN_NAME = /^--[a-z][a-z0-9-]*$/;
   const UNSAFE_VALUE = /[<>{};\\]/;
   let tokenStyle = null;
@@ -31,7 +33,7 @@
       const parent = document.head || document.documentElement;
       parent.insertBefore(tokenStyle, parent.firstChild);
     }
-    tokenStyle.textContent = `:root{${declarations.join(';')}}`;
+    tokenStyle.textContent = `${LAYERS}@layer macro-tokens{:root{${declarations.join(';')}}}`;
   }
 
   function applyTheme(next) {

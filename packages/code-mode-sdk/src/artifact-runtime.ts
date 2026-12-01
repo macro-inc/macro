@@ -189,9 +189,16 @@ const UNSAFE_VALUE = /[<>{};\\]/;
 const MAX_TOKEN_VALUE = 512;
 
 /**
- * The `:root` rule for the viewer's theme tokens (`--color-*`, `--font-*`)
- * the app resolved; any name or value that could break out of the rule is
- * dropped.
+ * Macro's cascade layers, declared first in the page: Macro's stylesheet's
+ * defaults, the viewer's tokens, then its classes. Every rule the page writes
+ * itself, layered or not, ranks above all three.
+ */
+const LAYERS = '@layer macro-defaults, macro-tokens, macro;';
+
+/**
+ * The style for the viewer's theme tokens (`--color-*`, `--font-*`) the app
+ * resolved: one `:root` rule in the `macro-tokens` layer. Any name or value
+ * that could break out of the rule is dropped.
  */
 export function themeTokenRule(tokens: unknown): string | undefined {
   if (!isRecord(tokens)) return undefined;
@@ -203,7 +210,7 @@ export function themeTokenRule(tokens: unknown): string | undefined {
       ? [`${name}:${value}`]
       : []
   );
-  return `:root{${declarations.join(';')}}`;
+  return `${LAYERS}@layer macro-tokens{:root{${declarations.join(';')}}}`;
 }
 
 /**
@@ -241,9 +248,8 @@ export function installArtifactRuntime(win: RuntimeWindow) {
       post({ type, id, ...payload });
     });
 
-  // The viewer's tokens go in a style element first in <head>, so the
-  // page's own rules, and Macro's stylesheet's defaults, never outrank them
-  // by order and the page's own `:root` rules still win.
+  // The viewer's tokens go in a style element first in <head>, which also
+  // declares Macro's layer order before anything the page declares.
   let tokenStyle: HTMLStyleElement | undefined;
   const applyTokens = (tokens: unknown) => {
     const rule = themeTokenRule(tokens);

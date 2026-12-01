@@ -6,6 +6,7 @@ import {
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { deepEqual } from '@core/util/compareUtils';
+import { debounce } from '@core/util/debounce';
 import { onElementConnect } from '@core/util/onElementConnect';
 import {
   createEffect,
@@ -71,6 +72,9 @@ export type ArtifactSurfaceProps = {
 
 const NO_PROPS: Record<string, unknown> = {};
 
+/** How long the app's theme must stay put before its tokens are read again. */
+const THEME_READ_DELAY_MS = 100;
+
 function Notice(props: { text: string }) {
   return (
     <div class="flex size-full items-center justify-center p-6 text-sm text-ink-muted">
@@ -106,7 +110,9 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
         : document.documentElement;
     setThemeTokens(frameThemeTokens(source));
   };
-  onCleanup(watchAppTheme(readThemeTokens));
+  // The root's style also carries layout values that change many times a
+  // second (`--dvh` while a keyboard opens), so a burst reads once.
+  onCleanup(watchAppTheme(debounce(readThemeTokens, THEME_READ_DELAY_MS)));
 
   let runtime: ReturnType<typeof createArtifactRuntime> | undefined;
   const frame = createArtifactFrame({

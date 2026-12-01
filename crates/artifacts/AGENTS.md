@@ -75,9 +75,9 @@ block is
   old pages would notice. Runtime 2 follows the SDK, which only adds.
 - Change Macro's stylesheet: only add classes and tokens to `styles-1.css`;
   a change that would break a page linking it is a new `styles-<n>.css` in
-  `assets::stylesheet`. Keep every root rule in `:where()` and no viewport
-  heights (`assets/test.rs` holds both), and list new classes in the SDK's
-  `artifacts` TSDoc.
+  `assets::stylesheet`. Keep every rule inside Macro's cascade layers and no
+  viewport heights (`assets/test.rs` holds both), and list new classes in the
+  SDK's `artifacts` TSDoc.
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
 - A new route a public visitor reaches: no credential, a per-address limit

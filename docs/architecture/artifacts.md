@@ -364,11 +364,14 @@ styles:
   sits (`FRAME_THEME_TOKENS` in `apps/web/src/features/theme/utils/frame-theme.ts`:
   `--color-*` surfaces, ink, edges, accent, status and palette colors, plus
   `--font-sans` and `--font-mono`) and sends them with the light or dark theme
-  (`macro:frame:theme`), again whenever the app's theme changes and when the
-  page says it is ready. Every runtime writes them as one `:root{…}` rule in a
-  `<style data-macro-tokens>` first in `<head>`, so the page's own rules
-  still win; names must be `--` slugs, and a value with `<`, `>`, `{`, `}`,
-  `;` or `\` is dropped. The token names are a contract with stored pages:
+  (`macro:frame:theme`), again when the app's theme settles after a change
+  and when the page says it is ready. Every runtime writes them as one
+  `:root{…}` rule in the `macro-tokens` cascade layer, in a
+  `<style data-macro-tokens>` first in `<head>` that declares Macro's layer
+  order (`macro-defaults`, `macro-tokens`, `macro`) before anything the page
+  declares. Every rule the page writes itself, layered or not, whatever its
+  specificity, ranks above all three. Names must be `--` slugs, and a value
+  with `<`, `>`, `{`, `}`, `;` or `\` is dropped. The token names are a contract with stored pages:
   add, never rename.
 - **The stylesheet.** `/__macro/styles/1.css` (`domain/assets/styles-1.css`),
   served on every artifact's origin outside any token, styles plain elements
@@ -376,8 +379,8 @@ styles:
   tabs, chips, badges, tables, metrics, empty states, chart helpers); the SDK's
   `artifacts` TSDoc lists them for agents. A page opts in with a `<link>` to
   it. Its fallback tokens for light and dark (`data-macro-theme`) and its own
-  scale variables sit in `:where(:root…)`, which counts for nothing, so the
-  viewer's tokens and the page's own `:root` rules always override them. It
+  scale variables are in `macro-defaults`, below the viewer's tokens, and its
+  classes in `macro`, so the page's own styles override any of them. It
   sets no viewport height, since an embed fits the height of `<html>`. It names
   Inter (`/__macro/fonts/inter-latin-1.woff2`, the Latin subset the app uses).
   A file only gains classes and tokens; a change that would break a page that

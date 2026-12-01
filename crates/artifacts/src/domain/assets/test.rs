@@ -30,20 +30,73 @@ fn the_frame_stamps_gestures_and_relays_answers() {
     assert!(FRAME_SCRIPT.contains("macro:frame:relay"));
 }
 
+/// Macro's layer order, which the runtimes write first in every page.
+const LAYERS: &str = "@layer macro-defaults, macro-tokens, macro;";
+
+/// The sheet's top-level statements, comments removed: each block's head, or
+/// a statement ending in `;`.
+fn top_level(sheet: &str) -> Vec<String> {
+    let mut text = String::new();
+    let mut rest = sheet;
+    while let Some(start) = rest.find("/*") {
+        text.push_str(&rest[..start]);
+        rest = rest[start..]
+            .split_once("*/")
+            .map_or("", |(_, after)| after);
+    }
+    text.push_str(rest);
+
+    let mut items = Vec::new();
+    let mut depth = 0_u32;
+    let mut current = String::new();
+    for character in text.chars() {
+        match character {
+            '{' => {
+                if depth == 0 {
+                    items.push(current.trim().to_owned());
+                    current.clear();
+                }
+                depth += 1;
+            }
+            '}' => depth = depth.saturating_sub(1),
+            ';' if depth == 0 => {
+                current.push(';');
+                items.push(current.trim().to_owned());
+                current.clear();
+            }
+            _ if depth == 0 => current.push(character),
+            _ => {}
+        }
+    }
+    items
+}
+
 #[test]
-fn the_stylesheet_never_outranks_the_viewers_tokens() {
+fn the_stylesheet_ranks_below_everything_the_page_writes() {
     let sheet = stylesheet("1.css").unwrap();
-    // The runtime's token rule is `:root{…}`, and a page's own `:root` rule
-    // must win too: every rule on the root is `:where(:root…)`, which counts
-    // for nothing.
-    let bare_root = sheet
-        .lines()
-        .filter(|line| line.trim_start().starts_with(":root"))
-        .collect::<Vec<_>>();
-    assert!(bare_root.is_empty(), "{bare_root:?}");
+    // Every rule is in one of Macro's layers, declared first in the page, so
+    // any rule the page writes itself wins, whatever its layer or specificity.
+    assert_eq!(
+        top_level(sheet),
+        [
+            LAYERS,
+            "@font-face",
+            "@layer macro-defaults",
+            "@layer macro"
+        ]
+    );
     // An embed fits the height of <html>; a viewport height would hold it open.
     assert!(!sheet.contains("vh"));
     assert!(stylesheet("2.css").is_none());
+}
+
+#[test]
+fn the_runtimes_put_the_viewers_tokens_in_macros_layer() {
+    for runtime in [RuntimeVersion::V1, RuntimeVersion::V2] {
+        let script = runtime_script(runtime);
+        assert!(script.contains(LAYERS), "{runtime:?}");
+        assert!(script.contains("@layer macro-tokens{:root{"), "{runtime:?}");
+    }
 }
 
 #[test]
