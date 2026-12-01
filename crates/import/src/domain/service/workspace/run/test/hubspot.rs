@@ -1251,6 +1251,48 @@ async fn a_deal_entry_is_found_again_whatever_host_its_link_names(pool: PgPool) 
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deal_entry_from_another_origin_with_the_same_path_is_not_taken(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-origin", team).await;
+    let crm = crm_for(team, &[&owner]);
+    // Deal 31's entry is made, then the process stops before the ledger
+    // records it.
+    crm.crash_after_create
+        .lock()
+        .unwrap()
+        .insert("Deal 31".to_owned());
+    let inventory = portal("hubspot-origin@example.com");
+    import(&pool, inventory.clone(), crm.clone(), &owner).await;
+    // Another source's entry now holds that path on its own host.
+    let foreign = {
+        let mut entries = crm.entries.lock().unwrap();
+        let (id, _, entry) = entries
+            .iter_mut()
+            .find(|(_, _, entry)| entry.name == "Deal 31")
+            .unwrap();
+        entry.link = entry
+            .link
+            .replace("https://app.hubspot.com/", "https://crm.other.example/");
+        *id
+    };
+
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let entries = crm.entries.lock().unwrap().clone();
+    assert_eq!(entries.len(), 3, "{entries:?}");
+    let deal = row_id(&pool, &owner, "deal:31").await;
+    let linked = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(&owner, deal)
+        .await
+        .unwrap()
+        .unwrap()
+        .entity_id;
+    assert_ne!(linked, Some(foreign.to_string()));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_row_staged_before_the_crm_import_was_shared_is_written(pool: PgPool) {
     let team = Uuid::now_v7();
     let owner = teammate(&pool, "hubspot-stored-row", team).await;
