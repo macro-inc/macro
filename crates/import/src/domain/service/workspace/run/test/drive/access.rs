@@ -347,3 +347,36 @@ async fn with_the_flag_off_a_plan_still_reports_and_cancels_but_reads_as_unavail
     assert_eq!(*reader.listings.lock().unwrap(), listed);
     assert!(reader.fetched.lock().unwrap().is_empty());
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_daily_quota_running_out_mid_write_stops_it_as_project_quota(pool: PgPool) {
+    let owner = teammate(&pool, "drive-quota-mid-write", Uuid::now_v7()).await;
+    let mut reader = reader();
+    // The Doc is exported, then Macro's daily quota is gone.
+    reader.lost_after = Some(1);
+    reader.lost_with = || DriveError::ProjectQuota;
+    let reader = Arc::new(reader);
+    let writer = Arc::new(Macro::default());
+
+    let (report, started) =
+        import_leaving_out(&pool, reader.clone(), writer.clone(), &owner, &[]).await;
+
+    started.unwrap();
+    assert_eq!(report.status, Some(RunStatus::Failed), "{report:?}");
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::ProjectQuota),
+        "{report:?}"
+    );
+    // What was written stays; nothing after the quota ran out was read.
+    assert!(!writer.made("Launch plan").body.is_empty());
+    assert_eq!(reader.fetched.lock().unwrap().len(), 1);
+    let stored: Option<String> = sqlx::query_scalar(
+        "SELECT error_kind FROM import_run WHERE user_id = $1 AND source = 'google_drive'",
+    )
+    .bind(owner.as_ref())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored.as_deref(), Some("project_quota"));
+}

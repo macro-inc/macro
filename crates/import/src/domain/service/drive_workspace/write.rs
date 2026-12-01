@@ -113,11 +113,12 @@ where
                             phase_failed += 1;
                             state.failed.insert(row.id);
                             let reason = write_failure(&error, row);
-                            if connection_lost(&error) {
-                                // Nothing more can be read: the run fails so
-                                // the card asks to reconnect (a connection that
-                                // disappeared reads as a lost grant mid-write);
-                                // what is written stays, and the next approval
+                            if let Some(stop) = stops_the_write(&error) {
+                                // Nothing more can be read: the run fails with
+                                // why (reconnect for a lost connection, which
+                                // includes one that disappeared mid-write; try
+                                // tomorrow for the daily quota); what is
+                                // written stays, and the next approval
                                 // resumes. A row that cannot be marked keeps
                                 // that reason for the run.
                                 if let Err(marking) =
@@ -125,7 +126,7 @@ where
                                 {
                                     tracing::warn!(error = %marking, "a Drive row could not be marked failed");
                                 }
-                                return Err(DriveError::AccessLost.into());
+                                return Err(stop.into());
                             }
                             if !matches!(error, ImportError::Drive(_) | ImportError::NotReady(_)) {
                                 // Macro's own failure; Drive's are typed and textless.
@@ -584,15 +585,18 @@ pub(super) fn parent_first<'a>(
     rows
 }
 
-/// Whether the user's Google Drive connection stopped working for every
-/// read, not just this item's.
-pub(super) fn connection_lost(error: &ImportError) -> bool {
-    matches!(
-        error,
+/// Why every further read would fail, when `error` says so: the user's
+/// Google Drive connection stopped working (it is gone, needs
+/// reauthorization, or lost its grant or scope), or Macro's daily project
+/// quota ran out.
+pub(super) fn stops_the_write(error: &ImportError) -> Option<DriveError> {
+    match error {
         ImportError::Drive(
-            DriveError::NotConnected | DriveError::AccessLost | DriveError::MissingScope
-        )
-    )
+            DriveError::NotConnected | DriveError::AccessLost | DriveError::MissingScope,
+        ) => Some(DriveError::AccessLost),
+        ImportError::Drive(DriveError::ProjectQuota) => Some(DriveError::ProjectQuota),
+        _ => None,
+    }
 }
 
 /// Whether the guard refused filing because the destination is shared.
