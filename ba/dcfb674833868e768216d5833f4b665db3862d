@@ -1,0 +1,19 @@
+crates/macro_db_client/migrations/20261201182745_user_agent_defaults.sql
+  s_e2d6609c3e16b5::t_dfd5a00e124e30 4-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "badcfb674833868e768216d5833f4b665db3862d",
+  "prompts": {},
+  "sessions": {
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
