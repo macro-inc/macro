@@ -49,7 +49,7 @@ describe('project saved views', () => {
   });
 
   it('rejects tag filters across more tag sets than Soup checks per project', () => {
-    const tags = ['1', '2', '3', '4', '5'].map((n) => ({
+    const tags = ['1', '2', '3'].map((n) => ({
       propertyDefinitionId: `0190f5c2-7a1e-7c3b-9e2d-4b5a6c7d8e1${n}`,
       optionId: ENG,
     }));
@@ -60,8 +60,8 @@ describe('project saved views', () => {
         scope: 'all',
         settings: { ...DEFAULT_PROJECT_SETTINGS, tags: tags.slice(0, count) },
       }).issues;
-    expect(read(4)).toEqual([]);
-    expect(read(5)).not.toEqual([]);
+    expect(read(2)).toEqual([]);
+    expect(read(3)).not.toEqual([]);
   });
 
   it('reads views saved before tags without a tag filter', () => {

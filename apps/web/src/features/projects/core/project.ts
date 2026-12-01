@@ -32,11 +32,12 @@ export type ProjectDetail = Project & {
 /** The most tags a Projects filter selects, in entry state and saved views. */
 export const MAX_PROJECT_TAG_FILTERS = 100;
 /**
- * The most tag sets a Projects filter spans. Soup checks each set once per
- * project it lists, so a view must not grow that check without bound; a
- * viewer picks from their own and their team's sets.
+ * The most tag sets a Projects filter spans: a viewer picks from their own set
+ * and their team's. Soup checks each set once per project it lists, and with
+ * stale statistics more sets with several options each take seconds, so a
+ * restored view can't ask for more.
  */
-export const MAX_PROJECT_TAG_SETS = 4;
+export const MAX_PROJECT_TAG_SETS = 2;
 
 /** How many tag sets these tag filters span. */
 export function projectTagSetCount(
