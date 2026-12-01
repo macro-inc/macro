@@ -15,6 +15,7 @@ import { viewsFixture } from './report';
 
 /** The fixture's test names are "draw inside the transcript on <device>, <theme>". */
 export const DEFAULT_COMBOS = ['desktop, light', 'phone, dark'];
+export const ALL_COMBOS = ['desktop, light', 'desktop, dark', 'phone, light', 'phone, dark'];
 
 function widgetSet(view: unknown): string {
   const types = new Set<string>();
@@ -88,8 +89,19 @@ function chromium(): string {
   return join(built.stdout.toString().trim(), 'bin', 'chromium');
 }
 
-export function renderScreenshots(records: RunRecord[], resultsDir: string, outDir: string, combos = DEFAULT_COMBOS) {
-  const entries = screenshotEntries(records);
+/** `only` limits the run to views by id (`<case>--<model>--<surface>`). */
+export function renderScreenshots(
+  records: RunRecord[],
+  resultsDir: string,
+  outDir: string,
+  combos = DEFAULT_COMBOS,
+  only?: string[],
+) {
+  const entries = screenshotEntries(records).filter((entry) => !only || only.includes(entry.id));
+  if (only && entries.length !== only.length) {
+    const missing = only.filter((id) => !entries.some((entry) => entry.id === id));
+    throw new Error(`no view to screenshot for ${missing.join(', ')}`);
+  }
   const viewsFile = join(resultsDir, 'screenshot-views.json');
   writeFileSync(viewsFile, `${JSON.stringify(entries, null, 1)}\n`);
   mkdirSync(outDir, { recursive: true });

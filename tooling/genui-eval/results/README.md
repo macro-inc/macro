@@ -174,3 +174,36 @@ Eight views that together show every new widget (all session unless noted):
 | launch-plan | sonnet-5.5 | warning callout, steps with statuses |
 | ticket-categories | gemini-4-hydrogen | stats, horizontal bars |
 | incident-timeline | gpt-6-astra (chat) | stats, timeline |
+
+## Round 4: third backend fixes (feat/generative-ui 5c2f0aa), web 90b31a4
+
+What the backend changed: money defaults to USD, claims stated in prose are
+computed in the program, timeline titles summarize, guidance for donut, area
+and bar vs line, step descriptions that don't repeat the status.
+
+What changed, round 3 to round 4:
+
+- Currency is back: views saying the currency was unknown fell from 6 to 1,
+  and GPT's money tables and charts (budget, pipeline, spend) now use the
+  currency format. GPT faithfulness rose from 3.9-4.3 to 4.2.
+- Timeline titles are summaries ("Root cause found", "Errors back to normal");
+  the descriptions still quote the raw message.
+- Expected widget 94-100% and first-try valid views stay where round 3 left
+  them; Opus prose median fell to 46-58 words.
+
+Top remaining problems:
+
+1. Still no donut or area chart in 128 runs, even for shares of a whole.
+2. Sonnet's prose after a view stays long (74-86 words), and invented claims
+   move into labels: Sonnet's "will auto-renew" and "9 open deals" (10), Opus
+   badging Brightwage "Fails multi-state" when the data is silent.
+3. The week summary is the weakest case (judge clarity 3 for most models):
+   done and open tasks share one flat list with no due order, since tasks go
+   in as `document` list items.
+4. GPT sometimes leaves out the chart the ask is about (MRR trend as stats
+   only) and pads views with `md` caveats; its clarity is the lowest (3.9).
+5. Gemini invents a widget type in the chat week summary every round
+   (`agenda`, `calendar_agenda`) and retries once.
+
+Final screenshots (all four device and theme combinations) are of the eight
+views in `RESULTS.md`.

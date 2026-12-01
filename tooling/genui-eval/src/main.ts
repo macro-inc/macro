@@ -7,7 +7,9 @@
  *     [--no-judge] [--report-only] [--screenshots [--shots-dir <dir>]]
  *
  * --screenshots renders the round's views (desktop light, phone dark) through
- * the web's transcript fixture, into results/<round>/shots or --shots-dir.
+ * the web's transcript fixture, into results/<round>/shots or --shots-dir;
+ * --shots-views <id,...> limits it to some views and --shots-all-themes adds
+ * desktop dark and phone light.
  *
  * Run inside `nix develop`: it builds the interface crate with cargo.
  */
@@ -19,7 +21,7 @@ import { buildInterface, dumpInterface, headCommit } from './interface';
 import { JUDGE_MODEL, judge } from './judge';
 import { MODELS } from './providers';
 import { summary, viewsFixture } from './report';
-import { renderScreenshots } from './screenshots';
+import { ALL_COMBOS, DEFAULT_COMBOS, renderScreenshots } from './screenshots';
 import { metricsFor, type RunRecord, runCase, type Surface } from './run';
 
 const { values } = parseArgs({
@@ -34,6 +36,8 @@ const { values } = parseArgs({
     'report-only': { type: 'boolean', default: false },
     screenshots: { type: 'boolean', default: false },
     'shots-dir': { type: 'string' },
+    'shots-views': { type: 'string' },
+    'shots-all-themes': { type: 'boolean', default: false },
   },
 });
 if (!values.round) throw new Error('--round is required');
@@ -156,6 +160,12 @@ console.error(`wrote ${join(resultsDir, 'summary.md')}`);
 
 if (values.screenshots) {
   const shots = values['shots-dir'] ?? join(resultsDir, 'shots');
-  const count = renderScreenshots(records, resultsDir, shots);
+  const count = renderScreenshots(
+    records,
+    resultsDir,
+    shots,
+    values['shots-all-themes'] ? ALL_COMBOS : DEFAULT_COMBOS,
+    values['shots-views']?.split(','),
+  );
   console.error(`screenshotted ${count} views into ${shots}`);
 }

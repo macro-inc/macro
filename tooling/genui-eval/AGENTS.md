@@ -38,7 +38,9 @@ Opus judges each final view.
   rebuilds `summary.md` and `views.json` and judges unjudged records.
 - Screenshot a round (desktop light, phone dark) through the web's transcript
   fixture (`apps/web/src/features/dynamic-ui/browser-test`): add `--screenshots
-  [--shots-dir <dir>]`, with `--report-only` to skip the model runs. It uses
+  [--shots-dir <dir>]`, with `--report-only` to skip the model runs;
+  `--shots-views <id,...> --shots-all-themes` renders chosen views in all four
+  device and theme combinations. It uses
   `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` or Nix's chromium.
 - Add a case: a `scenarios.ts` entry whose `fetch` body makes exactly its
   `reads`; `bun test tooling/genui-eval/src` checks the stub answers them.
