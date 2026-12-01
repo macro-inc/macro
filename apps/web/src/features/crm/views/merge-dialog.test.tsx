@@ -458,6 +458,8 @@ it('explains a refused review', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
 
   await screen.findByText('Only team admins and owners can merge companies.');
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
 });
 
 it('starting from one company, picks the others first', async () => {
@@ -661,6 +663,28 @@ it('offers Try again when the review couldn’t check merging’s availability',
   expect(reviewed).toHaveBeenCalledTimes(2);
 });
 
+it('offers Try again when a review of companies gets no answer, and reviews again', async () => {
+  const reviewed = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      refusal: { code: 'merge_unconfirmed' },
+    })
+    .mockResolvedValueOnce({ ok: true, value: review() });
+  fixture.commands = { review: reviewed, commit: vi.fn() };
+  open();
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+
+  await screen.findByText('We couldn’t load the review. Try again.');
+  expect(screen.queryByText('These companies couldn’t be merged.')).toBeNull();
+  expect(screen.getByText('Nothing has changed.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByRole('button', { name: 'Merge 2 companies' });
+  expect(reviewed).toHaveBeenCalledTimes(2);
+});
+
 it('retries an unconfirmed commit with the sharing choice it sent, which stays locked', async () => {
   const commit = vi
     .fn()
@@ -811,6 +835,27 @@ it('explains a refused merge of people in their words', async () => {
   await screen.findByText(
     'One of these people is archived. Restore them first.'
   );
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+it('offers Try again when a review of people gets no answer, and reviews again', async () => {
+  const reviewed = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      refusal: { code: 'merge_unconfirmed' },
+    })
+    .mockResolvedValueOnce({ ok: true, value: peopleReview() });
+  fixture.commands = { review: reviewed, commit: vi.fn() };
+  open([PAT, PAT_L], 'contact');
+  fireEvent.click(screen.getByRole('radio', { name: /Pat Lee/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+
+  await screen.findByText('We couldn’t load the review. Try again.');
+  expect(screen.queryByText('These people couldn’t be merged.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByRole('button', { name: 'Merge 2 people' });
+  expect(reviewed).toHaveBeenCalledTimes(2);
 });
 
 it('starting from one person, finds the others by name, address or company', async () => {

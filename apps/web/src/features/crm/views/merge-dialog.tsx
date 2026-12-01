@@ -158,15 +158,21 @@ function joinNames(names: string[]): string {
 }
 
 function refusalText(refusal: MergeRefusal, copy: MergeCopy): string {
-  return match(refusal.code)
-    .with('merge_permission_required', () => copy.refusePermission())
-    .with('merge_unavailable', () => copy.refuseUnavailable())
-    .with('merge_availability_unknown', () => t('crm.mergeAvailabilityUnknown'))
-    .with('record_unavailable', () => copy.refuseMissing())
-    .with('record_hidden', () => copy.refuseArchived())
-    .with('record_already_merged', () => copy.refuseMerged())
-    .with('merge_sharing_rules_too_large', () => t('crm.mergeRefuseTooLarge'))
-    .otherwise(() => copy.refuseGeneric());
+  return (
+    match(refusal.code)
+      .with('merge_permission_required', () => copy.refusePermission())
+      .with('merge_unavailable', () => copy.refuseUnavailable())
+      .with('merge_availability_unknown', () =>
+        t('crm.mergeAvailabilityUnknown')
+      )
+      // Only a review reaches here without an answer; a commit keeps its review.
+      .with('merge_unconfirmed', () => t('crm.mergeReviewUnanswered'))
+      .with('record_unavailable', () => copy.refuseMissing())
+      .with('record_hidden', () => copy.refuseArchived())
+      .with('record_already_merged', () => copy.refuseMerged())
+      .with('merge_sharing_rules_too_large', () => t('crm.mergeRefuseTooLarge'))
+      .otherwise(() => copy.refuseGeneric())
+  );
 }
 
 /**
@@ -276,7 +282,8 @@ export function MergeDialog(props: MergeDialogProps) {
     const current = review();
     return (
       current.t === 'refused' &&
-      current.refusal.code === 'merge_availability_unknown'
+      (current.refusal.code === 'merge_availability_unknown' ||
+        current.refusal.code === 'merge_unconfirmed')
     );
   };
   const size = () => (isMobile() ? 'xl' : 'md');
