@@ -47,7 +47,7 @@ const mocks = vi.hoisted(() => ({
   setProperties: undefined as Setter<Property[]> | undefined,
   fetchDefinition: vi.fn(async (_id: string): Promise<unknown> => null),
   startDates: false,
-  canUseCrm: () => true,
+  canUseCrm: (() => true) as () => boolean,
 }));
 const entityWrite = vi.fn();
 
