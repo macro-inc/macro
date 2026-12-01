@@ -23,6 +23,11 @@ use crate::domain::plan::{Fingerprint, RowMapping};
 use crate::domain::ports::{CreateClaim, DatabaseSyncsRepo, WrittenRow};
 use crate::trace_context;
 
+/// How long a write may hold a sync's lease row; under the session's own
+/// `idle_in_transaction_session_timeout` (120 s), so the lock is always let
+/// go by this transaction, never by the session ending.
+const HELD_WRITE_LIMIT: std::time::Duration = std::time::Duration::from_secs(90);
+
 /// [`DatabaseSyncsRepo`] over MacroDB.
 #[derive(Debug, Clone)]
 pub struct PgSyncsRepo {
@@ -127,7 +132,9 @@ impl TryFrom<SyncRow> for DatabaseSync {
 
 /// Whether the run holding `lease` still holds the sync, and its lease has
 /// not run out, locking the sync's row until `transaction` ends so it is
-/// neither deleted nor taken over while the run writes.
+/// neither deleted nor taken over while the run writes. `FOR KEY SHARE`
+/// holds off a delete and a takeover (`FOR UPDATE`), but not the plain
+/// updates that mark the sync due, which never wait for a run's write.
 async fn lease_held(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     sync_id: SyncId,
@@ -137,7 +144,7 @@ async fn lease_held(
         r#"
         SELECT id FROM database_syncs
         WHERE id = $1 AND lease_id = $2 AND lease_expires_at > now()
-        FOR SHARE
+        FOR KEY SHARE
         "#,
         sync_id,
         lease,
@@ -387,11 +394,11 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         Work: Future + Send,
         Work::Output: Send,
     {
-        // The shared lock on the sync's row lasts until this transaction
-        // ends, after `work`: a delete or a takeover (which skips locked
-        // rows) waits for `work` to commit, and nothing `work` commits can
-        // land after either. Should `work` hang, the session ends itself and
-        // lets go.
+        // The lock on the sync's row lasts until this transaction ends, after
+        // `work`: a delete waits for `work` to commit and a takeover skips the
+        // row, so nothing `work` commits can land after either. `work` takes
+        // a second connection while this one waits, and is cut off well
+        // before the session would end itself for idling.
         let mut transaction = self.pool.begin().await?;
         sqlx::query_scalar!(
             "SELECT set_config('idle_in_transaction_session_timeout', '120s', true)"
@@ -401,7 +408,9 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         if !lease_held(&mut transaction, sync_id, lease).await? {
             return Ok(None);
         }
-        let output = work.await;
+        let output = tokio::time::timeout(HELD_WRITE_LIMIT, work)
+            .await
+            .map_err(|_| rootcause::report!("a write under the lease ran too long"))?;
         transaction.commit().await?;
         Ok(Some(output))
     }
