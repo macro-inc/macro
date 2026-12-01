@@ -46,7 +46,8 @@ export function createSearchOperatorValues(
   );
 
   return createMemo(() => ({
-    people: people(),
+    people: people.items(),
+    peopleLoading: people.loading(),
     tags: tags().map((tag) => tag.label),
     inboxes: (queryReadyGate(linksQuery) ? linksQuery.data.links : []).map(
       (link) => link.email_address
@@ -120,7 +121,8 @@ export function createSearchPeopleValues(
 ): Accessor<SearchOperatorValues> {
   const people = createSearchPeople(person);
   return createMemo(() => ({
-    people: people(),
+    people: people.items(),
+    peopleLoading: people.loading(),
     tags: [],
     inboxes: [],
     channels: [],
@@ -137,5 +139,8 @@ function createSearchPeople(person: SearchOperatorPersonTyping) {
     senderDomain: () => undefined,
     includeSelf: () => false,
   });
-  return () => (namesPerson() ? toEmailSearchPeople(recipients.items()) : []);
+  return {
+    items: () => (namesPerson() ? toEmailSearchPeople(recipients.items()) : []),
+    loading: () => namesPerson() && recipients.loading(),
+  };
 }

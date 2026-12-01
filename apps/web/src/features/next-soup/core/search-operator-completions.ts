@@ -58,6 +58,8 @@ export type SearchOperatorChannel = {
 export type SearchOperatorValues = {
   /** People whose name or address starts with what is typed, best first. */
   people: readonly SearchOperatorPerson[];
+  /** The people lookup for the typed name hasn't answered yet. */
+  peopleLoading?: boolean;
   tags: readonly string[];
   inboxes: readonly string[];
   channels: readonly SearchOperatorChannel[];

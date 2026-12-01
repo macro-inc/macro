@@ -25,6 +25,7 @@ const view = vi.hoisted(() => ({
   awaiting: false,
   people: undefined as SearchOperatorValues['people'] | undefined,
   channelsLoading: false,
+  peopleLoading: false,
   setSearchText: vi.fn(),
   focusSearchField: vi.fn(),
 }));
@@ -70,6 +71,7 @@ vi.mock('./filters-bar/search-operator-values', () => ({
   createSearchOperatorValues: () => () => ({
     ...VALUES,
     people: view.people ?? VALUES.people,
+    peopleLoading: view.peopleLoading,
   }),
 }));
 
@@ -78,6 +80,7 @@ beforeEach(() => {
   view.awaiting = false;
   view.people = undefined;
   view.channelsLoading = false;
+  view.peopleLoading = false;
   view.setSearchText.mockReset();
   view.focusSearchField.mockReset();
 });
@@ -147,6 +150,7 @@ describe('Search with nothing found', () => {
     render(() => <EmptyState listView="search" search />);
     const state = screen.getByRole('status');
     expect(state.textContent).toContain('No results for "budget in:#launch"');
+    expect(state.textContent).toContain('Try a different query');
     expect(state.textContent).not.toContain('No channel named');
     expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
   });
@@ -176,4 +180,14 @@ it('says no person is named that when nobody matches', () => {
     'No person named “pine”.'
   );
   expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
+});
+
+it('names no missing person while people are still loading', () => {
+  view.text = 'budget assignee:pine';
+  view.people = [];
+  view.peopleLoading = true;
+  render(() => <EmptyState listView="search" search />);
+  const state = screen.getByRole('status');
+  expect(state.textContent).toContain('“pine” isn’t an address.');
+  expect(state.textContent).not.toContain('No person named');
 });

@@ -48,10 +48,10 @@ export function SearchEmptyState() {
           .with('tag', () => t('searchResults.noTagNamed', { name }))
           .with('channel', () => t('searchResults.noChannelNamed', { name }))
           .with('inbox', () => t('searchResults.noInboxNamed', { name }))
-          // A person is named by address; a name with people to pick from is
-          // not a missing person.
+          // A person is named by address; a name with people to pick from,
+          // or before the people lookup has answered, is not a missing person.
           .with('person', () =>
-            fix()
+            fix() || values().peopleLoading
               ? t('searchResults.notAnAddress', { name })
               : t('searchResults.noPersonNamed', { name })
           )

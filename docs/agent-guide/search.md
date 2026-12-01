@@ -122,12 +122,13 @@ operator that names no tag, channel or inbox, or a name after `assignee:` or
 closest known name as `Did you mean …?`: a name starting with what was typed,
 then one holding it (three letters or more), then one about one letter in four
 off; people come from the recipient source. A token the field bound to an id
-reads as what it stands for, a person on their way to `me` names nothing
-yet, and a tag, channel or inbox names nothing while its kind is still
-loading (the lookup's `pending`), which shows the plain `No results` until it
-has. Pressing it rewrites that token and puts the cursor back at
-the end of the field. Minus words alone, a sender search with no word (`type:channel
-from:ana@example.com`), or an operator still being typed alone, say what they
+reads as what it stands for, and a person on their way to `me` names nothing
+yet. Pressing `Did you mean …?` rewrites that token and puts the cursor back at
+the end of the field. While a kind's names are still loading (the lookup's
+`pending`, or the people lookup for `assignee:`/`author:`), a tag, channel or
+inbox of that kind is not named missing (the state keeps its usual hint), and a
+person reads only as not an address. Minus words alone, a sender search with no
+word (`type:channel from:ana@example.com`), or an operator still being typed alone, say what they
 wait for. While the next search waits out its debounce
 and loads, the Search view keeps the last search's service results under a
 `Searching…` row at the top of the list (`keepRowsWhileSearching` on the

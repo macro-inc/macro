@@ -96,6 +96,9 @@ describe('unmatchedSearchOperator', () => {
       pending: (kind) => kind === 'inbox',
     };
     expect(unmatchedSearchOperator('inbox:me', inboxesLoading)).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('budget inbox:work@example.com', inboxesLoading)
+    ).toBeUndefined();
   });
 
   it('waits while a person may still become me', () => {
