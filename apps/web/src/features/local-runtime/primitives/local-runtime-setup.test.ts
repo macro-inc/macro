@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import type { MacrodStatus } from '@macro/tauri/macrod';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
@@ -216,6 +217,29 @@ describe('createLocalRuntimeSetup', () => {
     expect(allowPermissionBypass).not.toHaveBeenCalled();
     expect(loadModels).not.toHaveBeenCalled();
     expect(createAgent).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it('does not retry a refused model load', async () => {
+    const loadModels = vi.fn(async () => {
+      throw new ThrownResultError([
+        { code: 'FORBIDDEN', message: 'Forbidden' },
+      ]);
+    });
+    const createAgent = vi.fn();
+    const { setup, dispose } = withSetup(
+      fakeCapabilities({ loadModels, createAgent })
+    );
+
+    await setup.adopt(RUNNING, { fullAccess: false });
+
+    expect(loadModels).toHaveBeenCalledTimes(1);
+    expect(createAgent).not.toHaveBeenCalled();
+    expect(setup.state()).toEqual({
+      kind: 'failed',
+      step: 'agent',
+      message: 'Forbidden',
+    });
     dispose();
   });
 
