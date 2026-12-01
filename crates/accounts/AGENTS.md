@@ -16,6 +16,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`account_manager/inbound`](account_manager/inbound/AGENTS.md) (package `account_manager_inbound`) | Part of `account_manager`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`account_manager/outbound`](account_manager/outbound/AGENTS.md) (package `account_manager_outbound`) | Part of `account_manager`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`gtm_invite`](gtm_invite/AGENTS.md) | Belongs to growth/GTM tooling: personal, time-limited signup links Macro staff create for prospects. |
+| [`gtm_invite/core`](gtm_invite/core/AGENTS.md) (package `gtm_invite_core`) | Part of `gtm_invite`: the domain: models, ports and services. No I/O. |
+| [`gtm_invite/inbound`](gtm_invite/inbound/AGENTS.md) (package `gtm_invite_inbound`) | Part of `gtm_invite`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`gtm_invite/outbound`](gtm_invite/outbound/AGENTS.md) (package `gtm_invite_outbound`) | Part of `gtm_invite`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`last_online_tracker`](last_online_tracker/AGENTS.md) | Belongs to notifications/presence: tracks each user's last-seen timestamp in Redis, written off the hot path through a background worker, for presence and notification … |
 | [`microsoft_oauth_grant_db_utils`](microsoft_oauth_grant_db_utils/AGENTS.md) | Compatibility helpers for encrypted Microsoft OAuth envelopes in the legacy `microsoft_oauth_grants` table, keyed by owner and normalized email address. |
 | `mobile_welcome_email_db_client` |  |

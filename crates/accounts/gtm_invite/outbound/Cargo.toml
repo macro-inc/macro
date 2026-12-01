@@ -1,0 +1,27 @@
+[package]
+edition = "2024"
+name = "gtm_invite_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = [
+  "inbound",
+  "outbound",
+  "gtm_invite_core/ports",
+  "gtm_invite_core/default",
+]
+inbound = ["gtm_invite_core/ports", "gtm_invite_core/inbound"]
+outbound = ["gtm_invite_core/ports", "gtm_invite_core/outbound"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+chrono = { workspace = true }
+gtm_invite_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+macro_user_id = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

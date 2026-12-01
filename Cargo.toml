@@ -514,6 +514,9 @@ members = [
   "crates/accounts/account_manager/core",
   "crates/accounts/account_manager/inbound",
   "crates/accounts/account_manager/outbound",
+  "crates/accounts/gtm_invite/core",
+  "crates/accounts/gtm_invite/inbound",
+  "crates/accounts/gtm_invite/outbound",
 ]
 
 [workspace.dependencies]
@@ -1177,6 +1180,9 @@ graphql_time_tracking = { path = "crates/graphql/graphql_time_tracking" }
 graphql_work_feed = { path = "crates/graphql/graphql_work_feed" }
 grouping_types = { path = "crates/types/grouping_types" }
 gtm_invite = { path = "crates/accounts/gtm_invite" }
+gtm_invite_core = { path = "crates/accounts/gtm_invite/core", default-features = false }
+gtm_invite_inbound = { path = "crates/accounts/gtm_invite/inbound", default-features = false }
+gtm_invite_outbound = { path = "crates/accounts/gtm_invite/outbound", default-features = false }
 harness_id = { path = "crates/types/harness_id" }
 harnessd_protocol = { path = "crates/agents/harnessd_protocol" }
 harnesses = { path = "crates/agents/harnesses", default-features = false }

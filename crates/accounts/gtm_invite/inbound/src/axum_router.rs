@@ -40,12 +40,18 @@ use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use rate_limit::{RateLimitService, inbound::rate_limit_middleware};
 
-use crate::domain::{models::GtmInviteError, ports::GtmInviteService};
+use gtm_invite_core::{models::GtmInviteError, ports::GtmInviteService};
 pub use resolve_link::PerIpResolveRateLimit;
 
-impl IntoResponse for GtmInviteError {
+/// HTTP response mapping for GTM invite use-case errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct GtmInviteApiError(#[from] GtmInviteError);
+
+impl IntoResponse for GtmInviteApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let Self(error) = self;
+        let status_code = match &error {
             GtmInviteError::RateLimitExceeded(_) => StatusCode::TOO_MANY_REQUESTS,
             GtmInviteError::NotFound => StatusCode::NOT_FOUND,
             GtmInviteError::Forbidden => StatusCode::FORBIDDEN,
@@ -55,9 +61,9 @@ impl IntoResponse for GtmInviteError {
             GtmInviteError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
-        let mut message = self.to_string();
+        let mut message = error.to_string();
         if status_code.is_server_error() {
-            tracing::error!(error=?self, "internal server error");
+            tracing::error!(error=?error, "internal server error");
             // override internal server error to hide errors
             message = "internal server error".to_string();
         }

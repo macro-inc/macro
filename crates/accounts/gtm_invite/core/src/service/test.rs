@@ -2,7 +2,7 @@ use chrono::{Duration, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::{
+use crate::{
     models::{
         CreateInviteLink, GtmInviteConfig, GtmInviteError, INVITE_TOKEN_LENGTH, InviteConversion,
         InviteLink, InviteLinkStatus, InviteRedemption, InviteToken, PromoCode,

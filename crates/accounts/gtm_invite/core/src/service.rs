@@ -7,7 +7,7 @@ use chrono::Utc;
 use macro_user_id::{cowlike::CowLike, email::Email, user_id::MacroUserIdStr};
 use uuid::Uuid;
 
-use crate::domain::{
+use crate::{
     models::{
         CreateInviteLink, GtmInviteConfig, GtmInviteError, InviteLink, InviteLinkStatus,
         InviteToken, ListInviteLinks, MAX_FIRST_NAME_LENGTH, MAX_NOTE_LENGTH,

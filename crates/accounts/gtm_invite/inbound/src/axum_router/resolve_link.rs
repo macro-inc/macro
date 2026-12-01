@@ -13,8 +13,9 @@ use rate_limit::{RateLimitConfig, RateLimitKey, inbound::RateLimitExtractable};
 
 use super::GtmInviteRouterState;
 use super::dto::PublicGtmInviteLink;
-use crate::domain::models::{GtmInviteError, InviteToken};
-use crate::domain::ports::GtmInviteService;
+use crate::axum_router::GtmInviteApiError;
+use gtm_invite_core::models::InviteToken;
+use gtm_invite_core::ports::GtmInviteService;
 
 /// Resolves an invite link for the public welcome page and counts the open.
 ///
@@ -38,7 +39,7 @@ use crate::domain::ports::GtmInviteService;
 pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
     State(state): State<GtmInviteRouterState<T, R, Auth>>,
     Path(token): Path<String>,
-) -> Result<Json<PublicGtmInviteLink>, GtmInviteError> {
+) -> Result<Json<PublicGtmInviteLink>, GtmInviteApiError> {
     let token: InviteToken = token.parse()?;
     let link = state.service.resolve_link(&token).await?;
 

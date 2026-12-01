@@ -4,9 +4,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
-use crate::domain::models::{InviteLink, InviteLinkStatus, InviteToken, ListInviteLinks};
-use crate::domain::ports::GtmInviteRepo;
-use crate::outbound::pg_gtm_invite_repo::PgGtmInviteRepo;
+use crate::pg_gtm_invite_repo::PgGtmInviteRepo;
+use gtm_invite_core::models::{InviteLink, InviteLinkStatus, InviteToken, ListInviteLinks};
+use gtm_invite_core::ports::GtmInviteRepo;
 
 fn staff(email: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email(email).unwrap()

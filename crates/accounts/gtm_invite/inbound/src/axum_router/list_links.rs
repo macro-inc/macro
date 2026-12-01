@@ -10,8 +10,8 @@ use macro_authorization::MacroAuthorizationService;
 use super::GtmInviteRouterState;
 use super::dto::{GtmInviteLink, GtmInviteLinkList, ListGtmInviteLinksQuery};
 use super::gtm_macro_staff::GtmMacroStaffExtractor;
-use crate::domain::models::GtmInviteError;
-use crate::domain::ports::GtmInviteService;
+use crate::axum_router::GtmInviteApiError;
+use gtm_invite_core::ports::GtmInviteService;
 
 /// Lists invite links, newest first. Macro staff only.
 #[utoipa::path(
@@ -32,7 +32,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
     State(state): State<GtmInviteRouterState<T, R, Auth>>,
     staff: GtmMacroStaffExtractor<Auth>,
     Query(query): Query<ListGtmInviteLinksQuery>,
-) -> Result<Json<GtmInviteLinkList>, GtmInviteError> {
+) -> Result<Json<GtmInviteLinkList>, GtmInviteApiError> {
     let caller = &staff.macro_user_id;
     let links = state.service.list_links(caller, query.mine).await?;
     let free_months = state.service.config().free_months;

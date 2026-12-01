@@ -22,15 +22,15 @@ use rootcause::Report;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crate::domain::models::{
-    CreateInviteLink, GtmInviteConfig, GtmInviteError, InviteLink, InviteRedemption, InviteToken,
-};
-use crate::domain::ports::GtmInviteService;
-use crate::inbound::axum_router::dto::{
+use crate::axum_router::dto::{
     GtmInviteLink, GtmInviteLinkList, GtmInviteLinkStatus, GtmInviteOffer, GtmInviteOfferStatus,
     PublicGtmInviteLink,
 };
-use crate::inbound::axum_router::{GtmInviteRouterState, gtm_invite_router};
+use crate::axum_router::{GtmInviteRouterState, gtm_invite_router};
+use gtm_invite_core::models::{
+    CreateInviteLink, GtmInviteConfig, GtmInviteError, InviteLink, InviteRedemption, InviteToken,
+};
+use gtm_invite_core::ports::GtmInviteService;
 
 const STAFF_JWT: &str = "staff";
 const OUTSIDER_JWT: &str = "outsider";

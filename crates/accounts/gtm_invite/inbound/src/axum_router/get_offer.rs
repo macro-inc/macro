@@ -5,8 +5,8 @@ use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService
 
 use super::GtmInviteRouterState;
 use super::dto::{GtmInviteOffer, GtmInviteOfferStatus};
-use crate::domain::models::GtmInviteError;
-use crate::domain::ports::GtmInviteService;
+use crate::axum_router::GtmInviteApiError;
+use gtm_invite_core::ports::GtmInviteService;
 
 /// The promotion the signed-in user's account holds from an invite link, if
 /// they redeemed one and have not started a paid subscription yet.
@@ -25,7 +25,7 @@ use crate::domain::ports::GtmInviteService;
 pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
     State(state): State<GtmInviteRouterState<T, R, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
-) -> Result<Json<GtmInviteOfferStatus>, GtmInviteError> {
+) -> Result<Json<GtmInviteOfferStatus>, GtmInviteApiError> {
     let user = &authorization.authorization.user.macro_user_id;
     let link = state.service.active_offer_for_user(user).await?;
     let free_months = state.service.config().free_months;

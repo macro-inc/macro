@@ -8,7 +8,7 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::{
+use gtm_invite_core::{
     models::{InviteConversion, InviteLink, InviteRedemption, InviteToken, ListInviteLinks},
     ports::GtmInviteRepo,
 };

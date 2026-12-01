@@ -13,7 +13,8 @@ use macro_authorization::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::models::GtmInviteError;
+use crate::axum_router::GtmInviteApiError;
+use gtm_invite_core::models::GtmInviteError;
 
 /// Authenticated Macro staff principal for GTM invite staff endpoints.
 pub struct GtmMacroStaffExtractor<Auth> {
@@ -37,7 +38,7 @@ impl IntoResponse for GtmMacroStaffRejection {
     fn into_response(self) -> Response {
         match self {
             Self::Authorization(rejection) => rejection.into_response(),
-            Self::NotStaff => GtmInviteError::Forbidden.into_response(),
+            Self::NotStaff => GtmInviteApiError::from(GtmInviteError::Forbidden).into_response(),
         }
     }
 }

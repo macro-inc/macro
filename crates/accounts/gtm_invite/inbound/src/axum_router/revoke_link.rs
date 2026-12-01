@@ -11,8 +11,8 @@ use uuid::Uuid;
 use super::GtmInviteRouterState;
 use super::dto::GtmInviteLink;
 use super::gtm_macro_staff::GtmMacroStaffExtractor;
-use crate::domain::models::GtmInviteError;
-use crate::domain::ports::GtmInviteService;
+use crate::axum_router::GtmInviteApiError;
+use gtm_invite_core::ports::GtmInviteService;
 
 /// Revokes an invite link nobody has signed up through. Macro staff only.
 #[utoipa::path(
@@ -35,7 +35,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
     State(state): State<GtmInviteRouterState<T, R, Auth>>,
     staff: GtmMacroStaffExtractor<Auth>,
     Path(id): Path<Uuid>,
-) -> Result<Json<GtmInviteLink>, GtmInviteError> {
+) -> Result<Json<GtmInviteLink>, GtmInviteApiError> {
     let caller = &staff.macro_user_id;
     let link = state.service.revoke_link(caller, id).await?;
     let free_months = state.service.config().free_months;

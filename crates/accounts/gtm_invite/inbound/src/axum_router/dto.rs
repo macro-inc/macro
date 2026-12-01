@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::domain::models::{CreateInviteLink, InviteLink, InviteLinkStatus};
+use gtm_invite_core::models::{CreateInviteLink, InviteLink, InviteLinkStatus};
 
 /// Where a link is in its lifecycle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

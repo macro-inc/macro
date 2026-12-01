@@ -5,8 +5,10 @@ use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService
 
 use super::GtmInviteRouterState;
 use super::dto::{GtmInviteOffer, RedeemGtmInviteLinkRequest};
-use crate::domain::models::{GtmInviteError, InviteToken};
-use crate::domain::ports::GtmInviteService;
+use crate::axum_router::GtmInviteApiError;
+use gtm_invite_core::models::GtmInviteError;
+use gtm_invite_core::models::InviteToken;
+use gtm_invite_core::ports::GtmInviteService;
 
 /// Attributes the signed-in user's account to the invite link they opened and
 /// grants them its offer. Idempotent for the same account.
@@ -31,7 +33,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
     State(state): State<GtmInviteRouterState<T, R, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Json(request): Json<RedeemGtmInviteLinkRequest>,
-) -> Result<Json<GtmInviteOffer>, GtmInviteError> {
+) -> Result<Json<GtmInviteOffer>, GtmInviteApiError> {
     let token: InviteToken = request.token.parse()?;
     let user = &authorization.authorization.user.macro_user_id;
     let link = state.service.redeem_link(&token, user).await?;
@@ -39,5 +41,7 @@ pub async fn handler<T: GtmInviteService, R, Auth: MacroAuthorizationService>(
 
     GtmInviteOffer::from_link(link, free_months)
         .map(Json)
-        .ok_or_else(|| GtmInviteError::Internal(anyhow::anyhow!("redeemed link has no redemption")))
+        .ok_or_else(|| {
+            GtmInviteError::Internal(anyhow::anyhow!("redeemed link has no redemption")).into()
+        })
 }

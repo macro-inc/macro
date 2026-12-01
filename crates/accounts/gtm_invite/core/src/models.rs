@@ -5,7 +5,7 @@ use std::{fmt, str::FromStr};
 use chrono::{DateTime, Duration, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use rand::{Rng, distr::Alphanumeric};
-use rate_limit::RateLimitExceeded;
+use rate_limit_core::models::RateLimitExceeded;
 use uuid::Uuid;
 
 /// Number of characters in a generated invite token.
