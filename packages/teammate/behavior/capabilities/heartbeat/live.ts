@@ -11,6 +11,7 @@ import { githubToken } from '../../context/identity.ts';
 import { output } from '../../context/shell.ts';
 import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
+import type { JobStore } from '../jobs/store.ts';
 import {
   type RepositoryState,
   repositoryHeading,
@@ -18,6 +19,7 @@ import {
   snapshot,
 } from './collect.ts';
 import { commit } from './commit.ts';
+import type { Committer } from './committer.ts';
 import { limits, logs, settings } from './config.ts';
 import type { HeartbeatContext } from './context.ts';
 import {
@@ -26,17 +28,29 @@ import {
   type LandDeps,
   worktreeCheck,
 } from './land.ts';
-import { tickRequest } from './prompt.ts';
+import { stuckRequest, tickRequest } from './prompt.ts';
 import { prune, type Rule } from './prune.ts';
 import { gitCommand, githubRepo, type Repository } from './repository.ts';
+import { watched } from './schedules.ts';
 import { type Misplaced, misplaced } from './state.ts';
-import { type Beat, Cursor, mentionedIds } from './tick.ts';
+import {
+  commitFindings,
+  type Finding,
+  jobFindings,
+  scheduleFindings,
+  watchFindings,
+} from './stuck.ts';
+import { type Beat, Cursor, mentionedIds, type Stale } from './tick.ts';
 
 /** What the heartbeat needs from the rest of the agent: the scheduler, Macro (from chat), and people's cards if the people area is there. */
 export type Needs = HeartbeatContext & {
   readonly schedules: Schedules;
   readonly chat: Pick<Chat, 'dm'>;
   readonly people?: People;
+  /** The job runner's digests, when the later area is there. */
+  readonly jobs?: Pick<JobStore, 'list'>;
+  /** The library's committer, when the agent has one. */
+  readonly commits?: Pick<Committer, 'failingSince'>;
 };
 
 /** Chat's history of each channel: its owner and directory, as chat's context names them. */
@@ -321,6 +335,72 @@ export const mergedPr = async (
     );
 };
 
+const FirstSeen = z.record(z.string(), z.string());
+
+/** When the oldest commit the remote's main doesn't have was made, if there is one. */
+const oldestUnpushed = async (
+  repository: Repository
+): Promise<Temporal.Instant | undefined> => {
+  if (!(await repository.hasRemote())) return undefined;
+  const log = await repository.git([
+    'log',
+    '--format=%cI',
+    `${repository.remote}/${repository.main}..${repository.main}`,
+  ]);
+  const oldest = log.code === 0 ? log.stdout.trim().split('\n').at(-1) : '';
+  if (oldest === undefined || oldest === '') return undefined;
+  try {
+    return Temporal.Instant.from(oldest);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * What may be stuck now, whatever its age (`stuck.ts` keeps what is old
+ * enough). Watches have no start time of their own: the first tick that
+ * sees one records it.
+ */
+export const stuckNow = async (context: Needs): Promise<readonly Finding[]> => {
+  const { clock, disk, heartbeat, schedules, jobs, commits } = context;
+  const now = clock.now();
+  const statuses = await schedules.list();
+  const watches = statuses.flatMap(({ name, schedule }) => {
+    const file = watched({ name, due: '', data: schedule.data });
+    return file === undefined ? [] : [{ name, file }];
+  });
+  const seen = (await readJson(disk, heartbeat.paths.watches, FirstSeen)) ?? {};
+  // By name and file: a watch replaced under its name starts again.
+  const keyOf = ({
+    name,
+    file,
+  }: {
+    readonly name: string;
+    readonly file: string;
+  }) => `${name}\n${file}`;
+  const firstSeen = Object.fromEntries(
+    watches.map((watch) => [keyOf(watch), seen[keyOf(watch)] ?? now.toString()])
+  );
+  if (JSON.stringify(firstSeen) !== JSON.stringify(seen))
+    await writeJson(disk, heartbeat.paths.watches, firstSeen);
+  return [
+    ...(jobs === undefined
+      ? []
+      : jobFindings((await jobs.list()).digests, now)),
+    ...scheduleFindings(statuses),
+    ...commitFindings({
+      oldestUnpushed: await oldestUnpushed(repositoryOf(context)),
+      failingSince: commits?.failingSince(),
+    }),
+    ...watchFindings(
+      watches,
+      Object.fromEntries(
+        watches.map((watch) => [watch.name, firstSeen[keyOf(watch)] ?? ''])
+      )
+    ),
+  ];
+};
+
 /** The standing request of a tick, with this agent's paths in it. */
 export const requestOf =
   ({ heartbeat }: Needs) =>
@@ -334,7 +414,8 @@ export const requestOf =
 /** Everything one tick touches, for the agent that is running. */
 export const beatOf = (
   context: Needs,
-  wake: (prompt: string) => Promise<Woke>
+  wake: (prompt: string) => Promise<Woke>,
+  check: (prompt: string, stale: Stale) => Promise<Woke> = wake
 ): Beat => {
   const { config, heartbeat, disk, clock, log, people } = context;
   const repository = repositoryOf(context);
@@ -355,7 +436,10 @@ export const beatOf = (
     people: async (text) =>
       (await people?.cards(mentionedIds(text, config.owner), 'reply')) ?? '',
     request: requestOf(context),
+    stuck: () => stuckNow(context),
+    stuckRequest: () => stuckRequest({ notes: heartbeat.paths.notes }),
     wake,
+    check,
     log: (entry) => log.event(logs.heartbeat, entry),
   };
 };
