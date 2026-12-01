@@ -1,4 +1,5 @@
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
+import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import {
   AGENTS_ARCHIVE_ROUTE_ID,
   AGENTS_ARCHIVE_VIEW_ID,
@@ -625,7 +626,7 @@ export const passwordsRoute = defineRoute({
  * viewer who already has access. Closed to agents: it resolves a token.
  */
 export const privateLinkRoute = defineRoute({
-  id: 'private-link',
+  id: PRIVATE_LINK_ROUTE_ID,
   path: 'l/:token',
   params: z.object({ token: z.string().min(1) }),
   remountKey: ({ token }) => token,

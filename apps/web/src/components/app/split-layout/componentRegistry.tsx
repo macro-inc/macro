@@ -1,5 +1,6 @@
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
 import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import type { EventEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
 import {
   DayDraftRangeContext,
@@ -35,6 +36,10 @@ const AgentScreenView = lazyNamed(
 const ForYouRouteView = lazyNamed(
   () => import('@app/features/suggestions/route-views'),
   'ForYouRouteView'
+);
+const PrivateLinkRouteView = lazyNamed(
+  () => import('@app/features/private-links/route-views'),
+  'PrivateLinkRouteView'
 );
 const PasswordsRouteView = lazyNamed(
   () => import('@app/features/passwords/route-views'),
@@ -321,6 +326,8 @@ registerComponent(
   () => composableLayout()
 );
 registerComponent('activity', () => <ActivityRouteView />);
+// A private link's pane until its token resolves to the item's own route.
+registerComponent(PRIVATE_LINK_ROUTE_ID, () => <PrivateLinkRouteView />);
 registerComponent(
   'passwords',
   () => <PasswordsRouteView />,

@@ -1,4 +1,5 @@
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
+import { PRIVATE_LINK_ROUTE_ID } from '@app/features/private-links/core/route';
 import {
   AGENTS_ARCHIVE_ROUTE_ID,
   AGENTS_ARCHIVE_VIEW_ID,
@@ -309,6 +310,15 @@ export function splitLocationFromContent(
     };
   }
 
+  if (content.type === 'component' && content.id === PRIVATE_LINK_ROUTE_ID) {
+    const token = content.params?.token;
+    if (typeof token === 'string' && token.length > 0) {
+      return {
+        route: paneRoute({ id: PRIVATE_LINK_ROUTE_ID, params: { token } }),
+      };
+    }
+  }
+
   if (content.type === 'component' && content.id === AGENT_SCREEN_ROUTE_ID) {
     const harnessId = content.params?.harnessId;
     if (typeof harnessId === 'string' && harnessId.length > 0) {
@@ -480,6 +490,19 @@ export function splitContentFromLocation(
       };
     }
     throw new Error('Invalid agent screen split route');
+  }
+  // A private link pane holds only its token until it resolves and replaces
+  // itself with the item's own route.
+  if (root.id === PRIVATE_LINK_ROUTE_ID) {
+    const { token } = routeParams(location.route);
+    if (typeof token === 'string' && token.length > 0) {
+      return {
+        type: 'component',
+        id: PRIVATE_LINK_ROUTE_ID,
+        params: { token },
+      };
+    }
+    throw new Error('Invalid private link split route');
   }
   if (root.id === 'call-detail') {
     const { callId } = routeParams(location.route);

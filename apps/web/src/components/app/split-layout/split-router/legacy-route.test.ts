@@ -27,6 +27,7 @@ import {
   legacyContentRoute,
   notFoundRoute,
   notificationsRoute,
+  privateLinkRoute,
 } from '@app/routes/routes';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -72,6 +73,7 @@ const definitions = {
         },
         legacyContentRoute,
         notificationsRoute,
+        privateLinkRoute,
         notFoundRoute,
       ],
     },
@@ -273,6 +275,23 @@ describe('opening an app URL', () => {
       expect(solid.landed()).toBe(`/app/${destination.path}`);
     }
   );
+  it('opens a private link as its own pane until it resolves', async () => {
+    const { router } = openApp('/app/l/AbCdEfGhIjKlMnOpQrStUv', true);
+    await router.settled();
+    const entry = router.entry(router.panes()[0]!)!;
+
+    // The split panel resolves every committed route through this adapter;
+    // a route it doesn't know crashes the pane.
+    const content = splitContentFromLocation(entry.location);
+
+    expect(content).toEqual({
+      type: 'component',
+      id: 'private-link',
+      params: { token: 'AbCdEfGhIjKlMnOpQrStUv' },
+    });
+    expect(resolveContentLocation(routes, content)).toEqual(entry.location);
+  });
+
   it.each([
     '/drive/md/document',
     '/drive/recent/pdf/document',
