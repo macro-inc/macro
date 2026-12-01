@@ -3,8 +3,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_user::Language;
 use sqlx::{Pool, Postgres};
 
-use crate::domain::ports::UserLanguageRepo;
-use crate::outbound::pg_user_language_repo::PgUserLanguageRepo;
+use crate::pg_user_language_repo::PgUserLanguageRepo;
+use user_language_core::ports::UserLanguageRepo;
 
 fn user(id: &str) -> MacroUserIdStr<'_> {
     MacroUserIdStr::parse_from_str(id).expect("valid user id")
@@ -12,7 +12,7 @@ fn user(id: &str) -> MacroUserIdStr<'_> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("language_users"))
+    fixtures(path = "../../fixtures", scripts("language_users"))
 )]
 async fn stores_and_clears_the_language(pool: Pool<Postgres>) {
     let repo = PgUserLanguageRepo::new(pool);

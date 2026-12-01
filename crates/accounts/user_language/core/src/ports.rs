@@ -3,7 +3,7 @@
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::Language;
 
-use crate::domain::models::UserLanguageError;
+use crate::models::UserLanguageError;
 
 /// Outbound persistence port for user languages.
 pub trait UserLanguageRepo: Send + Sync + 'static {

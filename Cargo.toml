@@ -534,6 +534,9 @@ members = [
   "crates/accounts/user_api_key/core",
   "crates/accounts/user_api_key/inbound",
   "crates/accounts/user_api_key/outbound",
+  "crates/accounts/user_language/core",
+  "crates/accounts/user_language/inbound",
+  "crates/accounts/user_language/outbound",
 ]
 
 [workspace.dependencies]
@@ -1449,6 +1452,9 @@ user_api_key_inbound = { path = "crates/accounts/user_api_key/inbound", default-
 user_api_key_outbound = { path = "crates/accounts/user_api_key/outbound", default-features = false }
 user_events = { path = "crates/platform/user_events" }
 user_language = { path = "crates/accounts/user_language" }
+user_language_core = { path = "crates/accounts/user_language/core", default-features = false }
+user_language_inbound = { path = "crates/accounts/user_language/inbound", default-features = false }
+user_language_outbound = { path = "crates/accounts/user_language/outbound", default-features = false }
 user_quota = { path = "crates/types/user_quota" }
 web_search = { path = "crates/ai/web_search" }
 webhook = { path = "crates/integrations/webhook", default-features = false }

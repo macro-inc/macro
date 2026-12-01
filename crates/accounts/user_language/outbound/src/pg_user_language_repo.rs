@@ -7,7 +7,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_user::Language;
 use sqlx::PgPool;
 
-use crate::domain::ports::UserLanguageRepo;
+use user_language_core::ports::UserLanguageRepo;
 
 /// PostgreSQL-backed user language repository, on the `"User"` table.
 #[derive(Clone)]

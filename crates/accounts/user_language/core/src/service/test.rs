@@ -5,8 +5,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_user::Language;
 
 use super::UserLanguageServiceImpl;
-use crate::domain::models::UserLanguageError;
-use crate::domain::ports::{UserLanguageRepo, UserLanguageService};
+use crate::models::UserLanguageError;
+use crate::ports::{UserLanguageRepo, UserLanguageService};
 
 const USER: &str = "macro|user@macro.com";
 const MISSING_USER: &str = "macro|missing@macro.com";

@@ -10,8 +10,8 @@ else the team's, else the browser's when offered, else English.
 
 ## Start here
 
-- `src/domain/service.rs`: `UserLanguageServiceImpl` — read and set.
-- `src/inbound/axum_router.rs`: the two routes, mounted under `/user`.
+- `core/src/service.rs`: `UserLanguageServiceImpl` — read and set.
+- `inbound/src/axum_router.rs`: the two routes, mounted under `/user`.
 - `model_user::Language`: the supported languages and their BCP 47 tags.
 
 ## Scope

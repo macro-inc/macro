@@ -6,8 +6,8 @@ mod test;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::Language;
 
-use crate::domain::models::UserLanguageError;
-use crate::domain::ports::{UserLanguageRepo, UserLanguageService};
+use crate::models::UserLanguageError;
+use crate::ports::{UserLanguageRepo, UserLanguageService};
 
 /// Concrete user language service backed by a [UserLanguageRepo].
 #[derive(Debug, Clone)]
