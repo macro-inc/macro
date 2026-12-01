@@ -3,7 +3,7 @@
  * what people wrote and do nothing but answer. It is a side decision
  * (`context/side.ts`): the gateways a wake uses, and the same daily ledger.
  */
-import type { ModelChoice } from '../../agent/pi/models.ts';
+import type { ModelRole } from '../../agent/roles.ts';
 import type { Side } from '../../context/side.ts';
 import type { Ask } from './appraise.ts';
 import { askTimeoutMs } from './config.ts';
@@ -12,17 +12,11 @@ import { askTimeoutMs } from './config.ts';
 const purpose = 'people.ask';
 
 export const sideAsk =
-  ({
-    side,
-    defaultModel,
-  }: {
-    readonly side: Side;
-    readonly defaultModel: ModelChoice;
-  }): Ask =>
-  (prompt, { model, system, timeoutMs } = {}) =>
+  ({ side, role }: { readonly side: Side; readonly role: ModelRole }): Ask =>
+  (prompt, { system, timeoutMs } = {}) =>
     side({
       prompt,
-      model: model ?? defaultModel,
+      role,
       timeoutMs: timeoutMs ?? askTimeoutMs,
       purpose,
       ...(system === undefined ? {} : { system }),

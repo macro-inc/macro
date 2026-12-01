@@ -176,8 +176,8 @@ export const ledgerPorts = (
   const noCall = idList({ file: paths.noCall, disk });
   const hungUp = idList({ file: paths.hungUp, disk, keep: hungUpKept });
   const suffix = () => crypto.randomUUID().slice(0, 4);
-  const askModel: AskModel = (prompt, model, timeoutMs = judgeMs) =>
-    side({ prompt, model, timeoutMs, purpose: 'calls.judge' });
+  const askModel: AskModel = (prompt, role, timeoutMs = judgeMs) =>
+    side({ prompt, role, timeoutMs, purpose: 'calls.judge' });
   const facts = macroPlaceFacts(api);
   const lock = fileLock({
     file: paths.outboundLock,

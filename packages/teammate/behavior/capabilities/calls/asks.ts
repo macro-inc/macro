@@ -8,7 +8,7 @@
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import type { ModelChoice } from '../../agent/pi/models.ts';
+import type { ModelRole } from '../../agent/roles.ts';
 import type { Disk } from '../../context/disk.ts';
 import { fill } from '../../prompt/fill.ts';
 import { elapsed } from './config.ts';
@@ -20,10 +20,7 @@ import switchText from './switch.md' with { type: 'text' };
 import type { Ask, AskRow, Asks, NewAskRow, SwitchVerdict } from './types.ts';
 
 /** A quick model is enough: the answer is one JSON object, and anything unclear is a stay. */
-export const switchModel: ModelChoice = {
-  provider: 'anthropic',
-  id: 'claude-sonnet-5-5',
-};
+export const switchRole: ModelRole = 'quick';
 /** An older message isn't asking now. */
 export const askMaxAgeMs = 30 * 60_000;
 const maxTopic = 2000;
@@ -196,10 +193,10 @@ export const parseSwitch = (out: string): Weighed => {
 
 /** The switch judgment: one quick model call. A failure is a stay with the reason on record. */
 export const weigh =
-  (ask: AskModel, model = switchModel): Weigh =>
+  (ask: AskModel, role = switchRole): Weigh =>
   async (input) => {
     try {
-      return parseSwitch(await ask(weighPrompt(input), model));
+      return parseSwitch(await ask(weighPrompt(input), role));
     } catch (error) {
       return {
         go: false,

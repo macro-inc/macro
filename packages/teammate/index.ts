@@ -296,6 +296,7 @@ const models = (): Promise<ModelRuntime> => {
 };
 
 const side = sideCalls({
+  roles: base.config.roles,
   runtime: models,
   spend,
   trace,
@@ -330,8 +331,7 @@ const sideRun = sideRuns({
 });
 
 const piAgent = agentPi({
-  model: base.config.model,
-  thinking: base.config.thinking,
+  roles: base.config.roles,
   // Wakes get the packaged skills; side runs only their area's own tools.
   openSession: piSessions({
     runtime: models,

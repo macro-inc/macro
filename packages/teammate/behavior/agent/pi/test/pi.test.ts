@@ -26,8 +26,9 @@ import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
 import type { Guard } from '../../guard.ts';
+import type { ModelRole } from '../../roles.ts';
 import type { Trace } from '../../trace.ts';
-import { agentPi } from '../index.ts';
+import { agentPi, wakeEntry } from '../index.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
 const systemPrompt = 'You are a teammate. This is the whole system prompt.';
@@ -96,6 +97,7 @@ const rig = async ({
   after = () => () => undefined,
   skills = [],
   job,
+  askedRole,
 }: {
   readonly budgetUsd?: number;
   readonly guards?: readonly Guard[];
@@ -106,11 +108,17 @@ const rig = async ({
   readonly skills?: readonly string[];
   /** Run every wake in this job's session instead of its own. */
   readonly job?: string;
+  /** The role every wake's job asked for. */
+  readonly askedRole?: ModelRole;
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
     provider: 'anthropic',
-    models: [{ id: 'claude-test', reasoning: true }],
+    models: [
+      { id: 'claude-test', reasoning: true },
+      { id: 'claude-deep', reasoning: true },
+      { id: 'claude-quick', reasoning: true },
+    ],
   });
   runtime.registerNativeProvider(faux.provider);
   const recorded: object[] = [];
@@ -128,8 +136,26 @@ const rig = async ({
     skills,
   });
   const agent = agentPi({
-    model: { provider: 'anthropic', id: 'claude-test' },
-    thinking: 'low',
+    roles: {
+      brain: {
+        model: { provider: 'anthropic', id: 'claude-test' },
+        thinking: 'low',
+      },
+      deep: {
+        model: { provider: 'anthropic', id: 'claude-deep' },
+        thinking: 'high',
+      },
+      quick: {
+        model: { provider: 'anthropic', id: 'claude-quick' },
+        thinking: 'off',
+      },
+      vision: {
+        model: { provider: 'anthropic', id: 'claude-quick' },
+        thinking: 'minimal',
+      },
+      escalation: { afterFailedRuns: 2 },
+    },
+    askedRole: () => askedRole,
     screenDriver: async () => 'agent',
     // Pi's fake provider reports no cost, so each of its answers is given one first.
     openSession: (options) =>
@@ -224,6 +250,79 @@ test('the model reasons at the level the wake is given', async () => {
   ]);
   expect(await agent.wake(wake())).toEqual({ kind: 'done', reply: 'hello' });
   expect(reasoning).toBe('low');
+});
+
+test("a job's run goes to the deep role once its earlier runs failed, and not before", async () => {
+  const job = '0190e3b0-0000-7000-8000-0000000000f2';
+  const { agent, faux, sessions, spans } = await rig({ job });
+  const seen: { model: string; reasoning?: string }[] = [];
+  // Two runs that started and never ended: cut off, or thrown.
+  const manager = sessions.open('job', job);
+  manager.appendCustomEntry(wakeEntry, { run: 1 });
+  manager.appendCustomEntry(wakeEntry, { run: 2 });
+  sessions.release('job', job);
+  faux.setResponses([
+    (_context, options, _state, model) => {
+      seen.push({ model: model.id, reasoning: options?.reasoning });
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(seen).toEqual([{ model: 'claude-deep', reasoning: 'high' }]);
+  expect(spans.find(({ name }) => name === 'agent.wake')?.fields).toMatchObject(
+    {
+      'agent.role': 'deep',
+      'agent.model': 'anthropic/claude-deep',
+      'agent.thinking': 'high',
+    }
+  );
+});
+
+test("a job's run is on the role it asked for, and one that asked for more than brain never escalates", async () => {
+  const seen: string[] = [];
+  const answer = () => [
+    (
+      _context: unknown,
+      _options: unknown,
+      _state: unknown,
+      model: { readonly id: string }
+    ) => {
+      seen.push(model.id);
+      return fauxAssistantMessage('done');
+    },
+  ];
+  const quick = await rig({
+    job: '0190e3b0-0000-7000-8000-0000000000f4',
+    askedRole: 'quick',
+  });
+  quick.faux.setResponses(answer());
+  await quick.agent.wake(wake());
+  const job = '0190e3b0-0000-7000-8000-0000000000f5';
+  const vision = await rig({ job, askedRole: 'vision' });
+  const manager = vision.sessions.open('job', job);
+  manager.appendCustomEntry(wakeEntry, { run: 1 });
+  manager.appendCustomEntry(wakeEntry, { run: 2 });
+  vision.sessions.release('job', job);
+  vision.faux.setResponses(answer());
+  await vision.agent.wake(wake());
+  expect(seen).toEqual(['claude-quick', 'claude-quick']);
+});
+
+test('a job with one failed run stays on the brain', async () => {
+  const job = '0190e3b0-0000-7000-8000-0000000000f3';
+  const { agent, faux, sessions } = await rig({ job });
+  const seen: string[] = [];
+  const manager = sessions.open('job', job);
+  manager.appendCustomEntry(wakeEntry, { run: 1 });
+  sessions.release('job', job);
+  faux.setResponses([
+    (_context, _options, _state, model) => {
+      seen.push(model.id);
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(seen).toEqual(['claude-test']);
 });
 
 test("the model gets the composer's system prompt, the wake's prompt and its tools, and the reply comes back", async () => {
