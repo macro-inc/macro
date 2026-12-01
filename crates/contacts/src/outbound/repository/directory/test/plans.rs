@@ -6,29 +6,14 @@
 //! plans, with the hosted planner settings and no PostgreSQL 18 skip scan.
 
 use super::*;
-use sqlx::PgConnection;
+use futures::TryStreamExt;
+use sqlx::{Acquire, PgConnection};
 
 const SUBJECT: &str = "macro|m@example.com";
 const TEAM_SIZE: i32 = 1_000;
 const BACKGROUND_USERS: i32 = 20_000;
 
 async fn seed(pool: &PgPool) {
-    // An autoanalyze snapshot here takes its xmin from the cluster's oldest
-    // running transaction with an XID, which can be in another test database, and
-    // holds VACUUM's horizon below the seed. Keep autovacuum off every table
-    // the seed writes; catalogs cannot be excluded, so this lowers the odds.
-    sqlx::raw_sql(
-        "ALTER TABLE macro_user SET (autovacuum_enabled = false);
-         ALTER TABLE \"User\" SET (autovacuum_enabled = false);
-         ALTER TABLE team SET (autovacuum_enabled = false);
-         ALTER TABLE team_user SET (autovacuum_enabled = false);
-         ALTER TABLE email_links SET (autovacuum_enabled = false);
-         ALTER TABLE contact_list_members SET (autovacuum_enabled = false);
-         ALTER TABLE contact_inbox_members SET (autovacuum_enabled = false);",
-    )
-    .execute(pool)
-    .await
-    .unwrap();
     // Users 0..TEAM_SIZE are the subject and its teammates, spread through
     // the subject's stored contacts so the roster interleaves with every page.
     // The rest fill background teams of ten, so the roster is a small part of
@@ -139,53 +124,67 @@ async fn seed(pool: &PgPool) {
     .await
     .unwrap();
     // The block budgets assume index-only scans that never visit the heap,
-    // so every seeded page must be in the visibility map. On a cluster
-    // shared with parallel tests a single VACUUM sometimes leaves pages out
-    // (seen in CI on Postgres 14), so vacuum until none is left, a bounded
-    // number of times; a failure names this database's horizon holders.
-    let mut unmarked = None;
-    for _ in 0..10 {
-        sqlx::query!(
-            "VACUUM (FREEZE, ANALYZE) contact_list_members, contact_inbox_members, team_user"
-        )
+    // so every page these reads touch must be in the visibility map. VACUUM
+    // can only mark a page once its rows are older than the database's
+    // horizon, which a snapshot taken in this database during the test (an
+    // autoanalyze of a catalog the migrations churned) holds at the oldest
+    // transaction running anywhere in the cluster. With the suite's other
+    // test databases busy, that left pages unmarked after any number of
+    // VACUUMs. Rewriting each table with COPY FREEZE marks its pages
+    // all-visible as they are written, whatever the horizon.
+    for table in ["contact_list_members", "contact_inbox_members", "team_user"] {
+        rewrite_frozen(pool, table).await;
+    }
+    sqlx::query!("VACUUM (ANALYZE) contact_list_members, contact_inbox_members, team_user")
         .execute(pool)
         .await
         .unwrap();
-        let pages = sqlx::query_scalar!(
-            r#"SELECT coalesce(sum(relpages - relallvisible), 0)::bigint AS "pages!"
-               FROM pg_class
-               WHERE relname IN ('contact_list_members', 'contact_inbox_members', 'team_user')"#
-        )
-        .fetch_one(pool)
+    let unmarked = sqlx::query_scalar!(
+        r#"SELECT coalesce(sum(relpages - relallvisible), 0)::bigint AS "pages!"
+           FROM pg_class
+           WHERE relname IN ('contact_list_members', 'contact_inbox_members', 'team_user')"#
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        unmarked, 0,
+        "seeded pages are missing from the visibility map, so index-only scans \
+         would fetch heap tuples and overrun the block budgets"
+    );
+}
+
+/// Rewrite `table` so that every row is frozen and every page all-visible:
+/// copy the rows out, then truncate and copy them back with `FREEZE` in one
+/// transaction (PostgreSQL 14+ sets the visibility map as it writes).
+async fn rewrite_frozen(pool: &PgPool, table: &str) {
+    let mut connection = pool.acquire().await.unwrap();
+    let rows: Vec<u8> = connection
+        .copy_out_raw(&format!("COPY {table} TO STDOUT WITH (FORMAT binary)"))
+        .await
+        .unwrap()
+        .try_fold(Vec::new(), |mut rows, chunk| async move {
+            rows.extend_from_slice(&chunk);
+            Ok(rows)
+        })
         .await
         .unwrap();
-        unmarked = Some(pages);
-        if pages == 0 {
-            break;
-        }
-    }
-    let holders = if unmarked == Some(0) {
-        String::new()
-    } else {
-        sqlx::query_scalar!(
-            r#"SELECT coalesce(json_agg(json_build_object(
-                   'pid', pid, 'backend_type', backend_type,
-                   'backend_xid', backend_xid::text, 'backend_xmin', backend_xmin::text,
-                   'state', state, 'query', left(query, 120))), '[]')::text AS "holders!"
-               FROM pg_stat_activity
-               WHERE datname = current_database() AND pid <> pg_backend_pid()"#
-        )
-        .fetch_one(pool)
+    let mut transaction = connection.begin().await.unwrap();
+    // CASCADE only empties the tables that reference team_user (CRM email
+    // settings and the like), which this seed never writes.
+    sqlx::raw_sql(&format!("TRUNCATE {table} CASCADE"))
+        .execute(&mut *transaction)
         .await
-        .unwrap_or_else(|error| format!("<dump failed: {error}>"))
-    };
-    assert_eq!(
-        unmarked,
-        Some(0),
-        "VACUUM left seeded pages out of the visibility map after 10 tries, so \
-         index-only scans would fetch heap tuples and overrun the block budgets; \
-         other sessions in this database: {holders}"
-    );
+        .unwrap();
+    let mut copy = transaction
+        .copy_in_raw(&format!(
+            "COPY {table} FROM STDIN WITH (FORMAT binary, FREEZE)"
+        ))
+        .await
+        .unwrap();
+    copy.send(rows).await.unwrap();
+    copy.finish().await.unwrap();
+    transaction.commit().await.unwrap();
 }
 
 async fn hosted_planner(connection: &mut PgConnection) {
