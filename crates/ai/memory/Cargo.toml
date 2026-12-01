@@ -14,3 +14,8 @@ macro_env_var = { workspace = true }
 memory_core = { workspace = true, default-features = false }
 memory_inbound = { workspace = true, default-features = false }
 memory_outbound = { workspace = true, default-features = false }
+tracing = { workspace = true }
+
+# env_var! expands to tracing calls, which cargo shear cannot see.
+[package.metadata.cargo-shear]
+ignored = ["tracing"]

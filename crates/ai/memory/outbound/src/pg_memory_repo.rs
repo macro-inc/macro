@@ -34,7 +34,8 @@ impl MemoryRepo for PgMemoryRepo {
             memory,
         )
         .fetch_one(&self.inner)
-        .await?;
+        .await
+        .db()?;
 
         Ok(row.id)
     }
@@ -51,7 +52,8 @@ impl MemoryRepo for PgMemoryRepo {
             user.as_ref(),
         )
         .fetch_optional(&self.inner)
-        .await?;
+        .await
+        .db()?;
 
         Ok(row.map(|r| MemoryRecord {
             memory: r.memory,
@@ -70,19 +72,25 @@ impl MemoryRepo for PgMemoryRepo {
             user.as_ref(),
         )
         .fetch_optional(&self.inner)
-        .await?
+        .await
+        .db()?
         .ok_or(memory_core::MemoryError::NoGeneration)?;
 
         Ok(row.memory)
     }
 }
 
-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
-// works on sqlx results throughout the crate's outbound code. The raw sqlx
-// error travels inside the report.
-impl From<sqlx::Error> for memory_core::MemoryError {
-    fn from(e: sqlx::Error) -> Self {
-        Self::Db(rootcause::report!(e).into_dynamic())
+/// Maps sqlx results into the domain error. The domain error stays sqlx-free;
+/// this adapter owns the mapping, and the raw sqlx error travels inside the
+/// report.
+pub(crate) trait DbResult<T> {
+    /// The result with a sqlx error as [`memory_core::MemoryError::Db`].
+    fn db(self) -> Result<T>;
+}
+
+impl<T> DbResult<T> for std::result::Result<T, sqlx::Error> {
+    fn db(self) -> Result<T> {
+        self.map_err(|e| memory_core::MemoryError::Db(rootcause::report!(e).into_dynamic()))
     }
 }
 

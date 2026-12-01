@@ -1,5 +1,5 @@
 //! Transactional storage for composed memory. Legacy rows are never shared.
-use super::pg_memory_repo::PgMemoryRepo;
+use super::pg_memory_repo::{DbResult, PgMemoryRepo};
 use chrono::NaiveDate;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -16,7 +16,8 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             user.as_ref()
         )
         .execute(&self.inner)
-        .await?;
+        .await
+        .db()?;
         Ok(())
     }
 
@@ -36,7 +37,7 @@ impl ComposedMemoryRepo for PgMemoryRepo {
                 attempts = CASE WHEN j.attempt_date = due.day THEN j.attempts + 1 ELSE 1 END,
                 attempt_date = due.day
             FROM due WHERE j.user_id = due.user_id RETURNING j.user_id, due.day AS "day!", j.attempts
-        "#, yesterday, token).fetch_optional(&self.inner).await?;
+        "#, yesterday, token).fetch_optional(&self.inner).await.db()?;
         row.map(|r| {
             Ok(RefreshClaim {
                 user: MacroUserIdStr::try_from(r.user_id)
@@ -52,7 +53,7 @@ impl ComposedMemoryRepo for PgMemoryRepo {
     #[tracing::instrument(skip_all, err)]
     async fn release_refresh(&self, claim: &RefreshClaim) -> Result<()> {
         sqlx::query!("UPDATE memory_refresh_job SET lease_token = NULL, lease_until = NOW() WHERE user_id = $1 AND lease_token = $2", claim.user.as_ref(), claim.token)
-            .execute(&self.inner).await?;
+            .execute(&self.inner).await.db()?;
         Ok(())
     }
 
@@ -65,7 +66,7 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             after.num_seconds()
         )
         .execute(&self.inner)
-        .await?;
+        .await.db()?;
         Ok(())
     }
 
@@ -77,7 +78,7 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             date
         )
         .fetch_all(&self.inner)
-        .await?;
+        .await.db()?;
         let mut staged = StagedPieces::default();
         for row in rows {
             if row.piece == PROFILE_PIECE {
@@ -124,16 +125,16 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             content
         )
         .execute(&self.inner)
-        .await?;
+        .await.db()?;
         Ok(())
     }
 
     #[tracing::instrument(skip_all, err)]
     async fn latest_activity(&self, user: &MacroUserIdStr<'_>) -> Result<Vec<Activity>> {
-        Ok(sqlx::query_as!(Activity, r#"
+        Ok(sqlx::query_as!(ActivityRow, r#"
             SELECT DISTINCT ON (granularity) granularity AS "granularity: Granularity", period_start, period_end, content
             FROM memory_activity WHERE user_id = $1 ORDER BY granularity, period_start DESC
-        "#, user.as_ref()).fetch_all(&self.inner).await?)
+        "#, user.as_ref()).fetch_all(&self.inner).await.db()?.into_iter().map(Activity::from).collect())
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -144,7 +145,8 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             user.as_ref()
         )
         .fetch_optional(&self.inner)
-        .await?
+        .await
+        .db()?
         .unwrap_or_default())
     }
 
@@ -155,13 +157,14 @@ impl ComposedMemoryRepo for PgMemoryRepo {
         expected: i64,
         content: &str,
     ) -> Result<ExplicitMemory> {
-        let mut tx = self.inner.begin().await?;
+        let mut tx = self.inner.begin().await.db()?;
         sqlx::query!(
             "INSERT INTO memory_explicit (user_id) VALUES ($1) ON CONFLICT DO NOTHING",
             user.as_ref()
         )
         .execute(&mut *tx)
-        .await?;
+        .await
+        .db()?;
         let saved = sqlx::query_as!(
             ExplicitMemory,
             r#"
@@ -173,9 +176,10 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             expected
         )
         .fetch_optional(&mut *tx)
-        .await?
+        .await
+        .db()?
         .ok_or(MemoryError::Conflict)?;
-        tx.commit().await?;
+        tx.commit().await.db()?;
         Ok(saved)
     }
 
@@ -185,32 +189,34 @@ impl ComposedMemoryRepo for PgMemoryRepo {
         user: &MacroUserIdStr<'_>,
         since: NaiveDate,
     ) -> Result<MemorySnapshot> {
-        let mut tx = self.inner.begin().await?;
+        let mut tx = self.inner.begin().await.db()?;
         sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .execute(&mut *tx)
-            .await?;
+            .await
+            .db()?;
         let profile = sqlx::query!(
             "SELECT revision, through_date, content FROM memory_profile WHERE user_id = $1",
             user.as_ref()
         )
         .fetch_optional(&mut *tx)
-        .await?;
+        .await
+        .db()?;
         let first_date = sqlx::query_scalar!(
             "SELECT (created_at AT TIME ZONE 'UTC')::date - 1 AS \"first_date!\" FROM memory_refresh_job WHERE user_id = $1",
             user.as_ref()
-        ).fetch_optional(&mut *tx).await?;
-        let rows = sqlx::query_as!(Activity, r#"
+        ).fetch_optional(&mut *tx).await.db()?;
+        let rows = sqlx::query_as!(ActivityRow, r#"
             SELECT granularity AS "granularity: Granularity", period_start, period_end, content
             FROM memory_activity WHERE user_id = $1 AND (period_end >= $2 OR granularity = 'summary')
             ORDER BY period_start, granularity
-        "#, user.as_ref(), since).fetch_all(&mut *tx).await?;
-        tx.commit().await?;
+        "#, user.as_ref(), since).fetch_all(&mut *tx).await.db()?;
+        tx.commit().await.db()?;
         Ok(MemorySnapshot {
             first_date,
             revision: profile.as_ref().map_or(0, |p| p.revision),
             through_date: profile.as_ref().map(|p| p.through_date),
             profile: profile.map_or_else(String::new, |p| p.content),
-            activity: rows,
+            activity: rows.into_iter().map(Activity::from).collect(),
         })
     }
 
@@ -224,11 +230,11 @@ impl ComposedMemoryRepo for PgMemoryRepo {
         activity: &[Activity],
         teams: &[Uuid],
     ) -> Result<()> {
-        let mut tx = self.inner.begin().await?;
+        let mut tx = self.inner.begin().await.db()?;
         // Insert only for the initial revision; updates compare the snapshot revision.
         // The row lock serializes the whole bundle. Failure rolls back all components.
         sqlx::query!("INSERT INTO memory_profile (user_id, content, through_date, revision) VALUES ($1, '', $2, 0) ON CONFLICT DO NOTHING", user.as_ref(), date)
-            .execute(&mut *tx).await?;
+            .execute(&mut *tx).await.db()?;
         let updated = sqlx::query!(
             r#"
             UPDATE memory_profile SET content = COALESCE($3, content), through_date = $4,
@@ -241,7 +247,8 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             date
         )
         .execute(&mut *tx)
-        .await?;
+        .await
+        .db()?;
         if updated.rows_affected() != 1 {
             return Err(MemoryError::Conflict);
         }
@@ -253,7 +260,7 @@ impl ComposedMemoryRepo for PgMemoryRepo {
                 ON CONFLICT (user_id, granularity, period_start) DO UPDATE
                 SET content = EXCLUDED.content, period_end = EXCLUDED.period_end, updated_at = NOW()
                 WHERE memory_activity.granularity <> 'day'
-            "#, user.as_ref(), kind, row.period_start, row.period_end, row.content).execute(&mut *tx).await?;
+            "#, user.as_ref(), kind, row.period_start, row.period_end, row.content).execute(&mut *tx).await.db()?;
             sqlx::query!(
                 r#"
                 INSERT INTO memory_activity_team (user_id, granularity, period_start, team_id)
@@ -265,15 +272,17 @@ impl ComposedMemoryRepo for PgMemoryRepo {
                 teams
             )
             .execute(&mut *tx)
-            .await?;
+            .await
+            .db()?;
         }
         sqlx::query!(
             "DELETE FROM memory_refresh_piece WHERE user_id = $1",
             user.as_ref()
         )
         .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
+        .await
+        .db()?;
+        tx.commit().await.db()?;
         Ok(())
     }
 
@@ -284,7 +293,7 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             users
         )
         .fetch_all(&self.inner)
-        .await?
+        .await.db()?
         .into_iter()
         .map(|r| (r.user_id, r.content))
         .collect())
@@ -298,7 +307,7 @@ impl ComposedMemoryRepo for PgMemoryRepo {
         end: NaiveDate,
     ) -> Result<Vec<Activity>> {
         Ok(sqlx::query_as!(
-            Activity,
+            ActivityRow,
             r#"
             SELECT granularity AS "granularity: Granularity", period_start, period_end, content
             FROM memory_activity WHERE user_id = $1 AND period_start <= $3 AND period_end >= $2
@@ -309,7 +318,62 @@ impl ComposedMemoryRepo for PgMemoryRepo {
             end
         )
         .fetch_all(&self.inner)
-        .await?)
+        .await
+        .db()?
+        .into_iter()
+        .map(Activity::from)
+        .collect())
+    }
+}
+
+/// A `memory_activity` row. Its `Granularity` is this adapter's, so the query
+/// texts keep their `"granularity: Granularity"` override.
+struct ActivityRow {
+    granularity: Granularity,
+    period_start: NaiveDate,
+    period_end: NaiveDate,
+    content: String,
+}
+
+impl From<ActivityRow> for Activity {
+    fn from(row: ActivityRow) -> Self {
+        Self {
+            granularity: row.granularity.into(),
+            period_start: row.period_start,
+            period_end: row.period_end,
+            content: row.content,
+        }
+    }
+}
+
+/// `memory_activity.granularity`, decoded from its text in this adapter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Granularity {
+    Day,
+    Week,
+    Month,
+    Summary,
+}
+
+impl From<Granularity> for memory_core::models::Granularity {
+    fn from(granularity: Granularity) -> Self {
+        match granularity {
+            Granularity::Day => Self::Day,
+            Granularity::Week => Self::Week,
+            Granularity::Month => Self::Month,
+            Granularity::Summary => Self::Summary,
+        }
+    }
+}
+
+impl From<memory_core::models::Granularity> for Granularity {
+    fn from(granularity: memory_core::models::Granularity) -> Self {
+        match granularity {
+            memory_core::models::Granularity::Day => Self::Day,
+            memory_core::models::Granularity::Week => Self::Week,
+            memory_core::models::Granularity::Month => Self::Month,
+            memory_core::models::Granularity::Summary => Self::Summary,
+        }
     }
 }
 
@@ -323,6 +387,6 @@ impl<'r> sqlx::Decode<'r, sqlx::Postgres> for Granularity {
         value: sqlx::postgres::PgValueRef<'r>,
     ) -> std::result::Result<Self, sqlx::error::BoxDynError> {
         let value = <&str as sqlx::Decode<sqlx::Postgres>>::decode(value)?;
-        Ok(value.parse()?)
+        Ok(value.parse::<memory_core::models::Granularity>()?.into())
     }
 }
