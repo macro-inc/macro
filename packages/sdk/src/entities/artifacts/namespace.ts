@@ -18,6 +18,16 @@ import { Artifact, type ArtifactPageOptions } from './artifact';
  * workspace data (emails, tasks, records, people) into a page's files:
  * everyone who can open it reads them, in every version. A new artifact is
  * shared with nobody; link the user to it with `webUrl()`.
+ *
+ * A page that keeps data of its own publishes with `database: true`: the
+ * artifact gets a database owned by its owner, which everyone who can open
+ * the artifact reads and everyone who can use it changes rows of. Data from a
+ * connected app (Stripe, PostHog …) never goes through the page: write a
+ * routine the owner owns whose code step reads the app and writes the rows
+ * into `artifact.database()`, on a schedule, and have the page read that
+ * database. A part of the page written in words comes from an agent step in
+ * the same routine, writing its text into the database. Never bake what the
+ * routine fetched into the page's files instead.
  */
 export class ArtifactNamespace {
   constructor(private readonly client: MacroClient) {}
