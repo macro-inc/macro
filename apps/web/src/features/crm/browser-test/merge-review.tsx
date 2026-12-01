@@ -140,10 +140,6 @@ function Fixture() {
   const base: Partial<CrmContext> = {
     createMergeCommands: () => commands,
     createPropertyValueLabel: () => () => undefined,
-    feedback: {
-      success: (message) => toast.success(message),
-      failure: (message) => toast.failure(message),
-    },
   };
   const context = new Proxy(base, {
     get: (target, key) =>
@@ -172,6 +168,7 @@ function Fixture() {
             `${gone.map((record) => record.name).join(', ')} into ${survivor.name}`
           )
         }
+        onClosedMergeFailed={(message) => toast.failure(message)}
       />
     </CrmProvider>
   );

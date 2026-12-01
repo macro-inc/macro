@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   recordType: 'company' as MergeRecordType,
   onMerged: vi.fn(),
   success: vi.fn(),
+  failure: vi.fn(),
+  account: 'account-1' as string | undefined,
   openWithSplit: vi.fn(),
 }));
 vi.mock('./crm-adapter', () => ({ createAppCrmContext: () => ({}) }));
@@ -34,10 +36,19 @@ vi.mock('./views/merge-dialog', () => ({
       merged: { id: string; name: string }[];
     }) => void;
     onClosedWhileHeld?: () => void;
+    onClosedMergeFailed: (message: string) => void;
   }) => (
     <>
       <button type="button" onClick={() => props.onClosedWhileHeld?.()}>
         close held
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          props.onClosedMergeFailed('The merge into Kept Co didn’t finish.')
+        }
+      >
+        fail closed
       </button>
       <button
         type="button"
@@ -61,13 +72,14 @@ vi.mock('./views/merge-dialog', () => ({
   ),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
-  toast: { success: state.success, dismiss: vi.fn() },
+  toast: { success: state.success, failure: state.failure, dismiss: vi.fn() },
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({ openWithSplit: state.openWithSplit }),
 }));
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => state.allowed,
+  crmAccessAuthority: { account: () => state.account },
 }));
 
 beforeEach(() => {
@@ -75,6 +87,8 @@ beforeEach(() => {
   state.recordType = 'company';
   state.onMerged.mockReset();
   state.success.mockReset();
+  state.failure.mockReset();
+  state.account = 'account-1';
   state.openWithSplit.mockReset();
 });
 afterEach(cleanup);
@@ -130,4 +144,24 @@ it('clears the selection when a held merge is closed, not again when it answers 
     'Companies merged',
     expect.anything()
   );
+});
+
+it('says why a merge closed while it waited didn’t finish', () => {
+  render(() => <CrmMergeModal />);
+  fireEvent.click(screen.getByRole('button', { name: 'fail closed' }));
+
+  expect(state.failure).toHaveBeenCalledWith(
+    'The merge into Kept Co didn’t finish.'
+  );
+});
+
+it('names nothing to another account signed in on the same page before the merge answered', () => {
+  render(() => <CrmMergeModal />);
+  state.account = 'account-2';
+  fireEvent.click(screen.getByRole('button', { name: 'fail closed' }));
+  fireEvent.click(screen.getByRole('button', { name: 'finish' }));
+
+  expect(state.failure).not.toHaveBeenCalled();
+  expect(state.success).not.toHaveBeenCalled();
+  expect(state.onMerged).toHaveBeenCalledOnce();
 });

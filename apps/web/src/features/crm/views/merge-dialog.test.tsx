@@ -47,7 +47,6 @@ const fixture = vi.hoisted(() => ({
   retry: vi.fn(async () => {}),
   teamFailed: false,
   teamRefetch: vi.fn(async () => {}),
-  failure: vi.fn<(message: string) => void>(),
 }));
 
 // Records belong to the viewer's current team unless a test names another.
@@ -81,7 +80,6 @@ vi.mock('../context/crm-context', () => ({
     },
     createPropertyValueLabel: () => (_property: string, value: unknown) =>
       (value as { value?: unknown } | null)?.value?.toString(),
-    feedback: { success: () => {}, failure: fixture.failure },
     createCompanySuggestions: () => ({
       companies: () => inTeam(fixture.suggestions),
       query: { isLoading: false },
@@ -263,11 +261,13 @@ let onMerged: ReturnType<
 >;
 let onOpenChange: ReturnType<typeof vi.fn<(open: boolean) => void>>;
 let onClosedWhileHeld: ReturnType<typeof vi.fn<() => void>>;
+let onClosedMergeFailed: ReturnType<typeof vi.fn<(message: string) => void>>;
 
 beforeEach(() => {
   onMerged = vi.fn();
   onOpenChange = vi.fn();
   onClosedWhileHeld = vi.fn();
+  onClosedMergeFailed = vi.fn();
   fixture.suggestions = [];
   fixture.people = [];
   fixture.searched = [];
@@ -281,7 +281,6 @@ beforeEach(() => {
   fixture.teamFailed = false;
   fixture.teamRefetch.mockClear();
   fixture.commandsFor = undefined;
-  fixture.failure.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -312,6 +311,7 @@ function open(
       records={records}
       onMerged={onMerged}
       onClosedWhileHeld={onClosedWhileHeld}
+      onClosedMergeFailed={onClosedMergeFailed}
     />
   ));
 }
@@ -1332,7 +1332,7 @@ it('tells the person when a merge they closed while offline doesn’t finish', a
   setOnline(true);
   answer({ ok: false, refusal: { code: 'record_already_merged' } });
   await vi.waitFor(() =>
-    expect(fixture.failure).toHaveBeenCalledWith(
+    expect(onClosedMergeFailed).toHaveBeenCalledWith(
       'The merge into Kept Co didn’t finish. One of these companies was already merged into another.'
     )
   );
@@ -1374,7 +1374,7 @@ it.each([
     setOnline(true);
     answer({ ok: false, refusal: { code } });
     await vi.waitFor(() =>
-      expect(fixture.failure).toHaveBeenCalledWith(message)
+      expect(onClosedMergeFailed).toHaveBeenCalledWith(message)
     );
     // Nobody sees a review now: a stale one isn't fetched again.
     expect(reviewed).toHaveBeenCalledOnce();

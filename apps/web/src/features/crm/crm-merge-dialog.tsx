@@ -3,7 +3,10 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { isMobile } from '@core/mobile/isMobile';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
+import {
+  crmAccessAllowed,
+  crmAccessAuthority,
+} from '@service-storage/crm-access-authority';
 import { createEffect, on, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { CrmProvider } from './context/crm-context';
@@ -55,6 +58,12 @@ export function CrmMergeModal() {
             settled = true;
             request.onMerged?.();
           };
+          // An answer can come after the dialog closed and the person lost
+          // CRM access or signed in to another account on the same page; it
+          // names records only to the account that started the merge.
+          const account = crmAccessAuthority.account();
+          const mayName = () =>
+            crmAccessAllowed() && crmAccessAuthority.account() === account;
           return (
             <MergeDialog
               open={recordMerge.open()}
@@ -64,9 +73,12 @@ export function CrmMergeModal() {
               recordType={request.recordType}
               records={request.records}
               onClosedWhileHeld={settle}
+              onClosedMergeFailed={(message) => {
+                if (mayName()) toast.failure(message);
+              }}
               onMerged={({ survivor, merged }) => {
                 settle();
-                if (!crmAccessAllowed()) return;
+                if (!mayName()) return;
                 const { title, subtext } = mergedNotice(
                   request.recordType,
                   survivor,

@@ -57,6 +57,8 @@ export type MergeDialogProps = {
   onMerged: (merge: { survivor: MergeRecord; merged: MergeRecord[] }) => void;
   /** Closed while the merge waits for the connection; it still runs. */
   onClosedWhileHeld?: () => void;
+  /** Why a merge closed while it waited didn't finish, once it answers. */
+  onClosedMergeFailed: (message: string) => void;
 };
 
 type Step = 'pick' | 'keep' | 'review';
@@ -351,13 +353,13 @@ export function MergeDialog(props: MergeDialogProps) {
       sharingRules,
     });
     setPending(false);
-    // Closed while it waited for the connection: the answer goes where the
-    // person can still see it, the toast a merge shows anyway.
+    // Closed while it waited for the connection: the host announces the
+    // answer, as it announces every finished merge.
     if (closedWhileWaiting) {
       if (answer.ok)
         props.onMerged({ survivor: current.survivor, merged: current.sources });
       else
-        context.feedback.failure(
+        props.onClosedMergeFailed(
           closedRefusalText(answer.refusal, copy, current.survivor.name)
         );
       return;
