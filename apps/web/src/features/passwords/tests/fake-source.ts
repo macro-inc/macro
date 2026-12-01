@@ -87,6 +87,10 @@ export function createFakePasswordSource(
           : !draft.private,
         canManage: true,
         canEdit: true,
+        // Saving keeps an agent's pin; only Clear removes it.
+        credentialUse: id
+          ? (items.find((item) => item.id === id)?.credentialUse ?? null)
+          : null,
         version: (version ?? 0) + 1,
         hasTotp: false,
         createdAt: timestamp,
@@ -109,6 +113,15 @@ export function createFakePasswordSource(
       if (!items.some((item) => item.id === id)) return err('failed');
       items = items.map((item) =>
         item.id === id ? { ...item, favorite } : item
+      );
+      return ok(undefined);
+    },
+    async clearCredentialUse(id) {
+      const item = items.find((item) => item.id === id);
+      if (!item) return err('failed');
+      if (!item.canEdit) return err('forbidden');
+      items = items.map((entry) =>
+        entry.id === id ? { ...entry, credentialUse: null } : entry
       );
       return ok(undefined);
     },
@@ -310,6 +323,7 @@ export function createFakePasswordSource(
             sharedWithTeam: !batch.private,
             canManage: true,
             canEdit: true,
+            credentialUse: null,
             version: 1,
             hasTotp: enrolled,
             createdAt: timestamp,
