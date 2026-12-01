@@ -40,4 +40,7 @@ export type EntitySelectorConfig = {
   /** Let the list fill a sized container, such as a sheet, instead of
    * capping it at the popover height. */
   fillHeight?: boolean;
+  /** What the search starts with, such as a key typed on the cell that
+   * opened the picker. */
+  initialSearch?: string;
 };

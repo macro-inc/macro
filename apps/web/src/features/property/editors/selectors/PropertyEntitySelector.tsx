@@ -148,8 +148,12 @@ function getMaxLocalResults(
 }
 
 export function PropertyEntitySelector(props: EntityInputProps) {
-  const [inputValue, setRawInputValue] = createSignal('');
-  const [searchTerm, setSearchTerm] = createSignal('');
+  const [inputValue, setRawInputValue] = createSignal(
+    props.config.initialSearch ?? ''
+  );
+  const [searchTerm, setSearchTerm] = createSignal(
+    props.config.initialSearch?.toLowerCase() ?? ''
+  );
   // Personal reads debounce themselves. Their UI must stop offering the old
   // query immediately, particularly when Enter selects a custom address.
   const search = () =>

@@ -162,6 +162,10 @@ export function GridCell(props: GridCellProps) {
   };
   const isEntity = () =>
     props.column.dataType === 'ENTITY' && !props.column.isMultiSelect;
+  // A Projects cell picks with the task Project field's picker, which has a
+  // search field of its own, so the cell opens no text editor beside it.
+  const picksWithOwnSearch = () =>
+    isEntity() && props.column.specificEntityType === 'INITIATIVE';
   const editable = () =>
     props.canEdit &&
     canEditCell(props.column) &&
@@ -255,7 +259,7 @@ export function GridCell(props: GridCellProps) {
       setMentionSearch(seed?.replace(/^@/, '') ?? '');
       setDraft(`@${seed?.replace(/^@/, '') ?? ''}`);
       setSelectAll(false);
-      setEditing(true);
+      setEditing(!picksWithOwnSearch());
       setMentionOpen(true);
       return;
     }
