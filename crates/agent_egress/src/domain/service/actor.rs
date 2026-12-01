@@ -3,9 +3,9 @@
 use super::*;
 use crate::domain::approval::{InProcessCall, refusal};
 use crate::domain::model::{
-    AgentSessionId, SessionGrant, calls_connect_tool, connect_prompt_listing,
-    connected_since_listing_text, disconnected_text, not_connected_text, out_of_scope_text,
-    tool_error_result, tool_result_response,
+    AgentSessionId, McpCaller, RoutineAppGrant, SessionGrant, calls_connect_tool,
+    connect_prompt_listing, connected_since_listing_text, disconnected_text, not_connected_text,
+    out_of_scope_text, tool_error_result, tool_result_response,
 };
 use agent_session::domain::model::TurnPrompter;
 use ai_toolset::actor::{ToolActor, add_actor_schema};
@@ -75,7 +75,7 @@ where
         };
         tracing::info!(session = %grant.session, ?actor, listing, "resolved MCP actor");
         let upstream = match self
-            .resolve_upstream(grant, user, destination, listing)
+            .resolve_upstream(&Reaching::session(grant, user), destination, listing)
             .await?
         {
             Reach::Upstream(_) if calls_connect_tool(&request) => {
@@ -105,7 +105,7 @@ where
         }
         exchange_result(
             transport.as_ref(),
-            session_id,
+            McpCaller::Session(session_id),
             acting_user,
             upstream,
             destination,
@@ -115,26 +115,25 @@ where
         .await
     }
 
-    /// The upstream `user`'s connection reaches `destination` through, or
+    /// The upstream `reaching`'s account reaches `destination` through, or
     /// what to answer in its place.
     async fn resolve_upstream(
         &self,
-        grant: &SessionGrant,
-        user: &MacroUserIdStr<'static>,
+        reaching: &Reaching<'_>,
         destination: &McpDestination,
         listing: bool,
     ) -> Result<Reach, EgressError> {
         let name = || match destination {
-            McpDestination::Connected(slug) => grant.display_name(slug),
+            McpDestination::Connected(slug) => reaching.name(slug),
             _ => "this MCP server".to_owned(),
         };
         let resolution = match self
             .credentials
             .resolve(
-                user,
-                grant.agent,
-                grant.session.as_uuid(),
-                &grant.selection,
+                reaching.user,
+                reaching.agent,
+                reaching.key,
+                reaching.selection,
                 destination,
             )
             .await
@@ -165,6 +164,42 @@ where
             }
             McpResolution::Disconnected { name } => Reach::Refused(disconnected_text(&name)),
         })
+    }
+}
+
+/// Who an exchange spends and what they may reach: a session's selection,
+/// or the apps a routine declares.
+pub(super) struct Reaching<'a> {
+    /// The account the exchange spends.
+    user: &'a MacroUserIdStr<'static>,
+    /// The agent Macro's own tools write as; connected apps ignore it.
+    agent: bot_id::BotId,
+    /// The session or run the credential is resolved for.
+    key: uuid::Uuid,
+    /// What may be reached.
+    selection: &'a connectors::Selection,
+    /// The session, whose agent's names for its apps a person knows.
+    grant: Option<&'a SessionGrant>,
+}
+
+impl<'a> Reaching<'a> {
+    /// `user` reaching what `grant`'s session was given.
+    pub(super) fn session(grant: &'a SessionGrant, user: &'a MacroUserIdStr<'static>) -> Self {
+        Self {
+            user,
+            agent: grant.agent,
+            key: grant.session.as_uuid(),
+            selection: &grant.selection,
+            grant: Some(grant),
+        }
+    }
+
+    /// What a person calls `slug`.
+    fn name(&self, slug: &crate::domain::model::McpServerSlug) -> String {
+        match self.grant {
+            Some(grant) => grant.display_name(slug),
+            None => crate::domain::model::readable_slug(slug),
+        }
     }
 }
 
@@ -229,7 +264,7 @@ where
         let listing = request["method"] == "tools/list";
         let user = if listing { &grant.owner } else { user };
         let upstream = match self
-            .resolve_upstream(grant, user, destination, listing)
+            .resolve_upstream(&Reaching::session(grant, user), destination, listing)
             .await?
         {
             Reach::Upstream(_) if calls_connect_tool(&request) => {
@@ -254,7 +289,7 @@ where
             .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
         match traced_exchange(
             transport.as_ref(),
-            grant.session,
+            McpCaller::Session(grant.session),
             user.clone(),
             upstream,
             destination,
@@ -267,6 +302,85 @@ where
             Err(error @ EgressError::RateLimited { .. }) => Err(error),
             Err(error) if !listing => {
                 tracing::warn!(?error, "actor MCP exchange failed");
+                Ok(tool_error_result(UNKNOWN_OUTCOME.into()))
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
+impl<Sessions, Credentials, Tokens, Forward, Approvals> RoutineMcpExchange
+    for EgressServiceImpl<Sessions, Credentials, Tokens, Forward, Approvals>
+where
+    Sessions: SessionAuthority,
+    Credentials: McpCredentials,
+    Tokens: GithubTokens,
+    Forward: Forwarder + 'static,
+    Approvals: OwnerApprovals,
+{
+    /// The rules a routine's Ask AI step works under, applied to its code
+    /// step: its prompter is the owner's own program, so nothing waits for
+    /// the owner except a write they confirm in their own turn too
+    /// ([`owner_confirms`](crate::domain::approval::owner_confirms)). A code
+    /// step has no session to hold that call in, so it is refused, never run
+    /// unconfirmed. Only the apps the routine declares are reached, through
+    /// the same credential resolution and not-connected answers.
+    #[tracing::instrument(skip_all, err, fields(routine.run_id = %grant.run, app.key = %app))]
+    async fn routine_exchange(
+        &self,
+        grant: &RoutineAppGrant,
+        app: &crate::domain::model::McpServerSlug,
+        request: Value,
+    ) -> Result<Value, EgressError> {
+        let destination = McpDestination::Connected(app.clone());
+        let listing = request["method"] == "tools/list";
+        let selection = connectors::Selection::Apps(grant.apps.clone());
+        let reaching = Reaching {
+            user: &grant.owner,
+            agent: grant.agent,
+            key: grant.run,
+            selection: &selection,
+            grant: None,
+        };
+        let upstream = match self
+            .resolve_upstream(&reaching, &destination, listing)
+            .await?
+        {
+            Reach::Upstream(_) if calls_connect_tool(&request) => {
+                return Ok(tool_error_result(connected_since_listing_text(
+                    &reaching.name(app),
+                )));
+            }
+            Reach::Upstream(upstream) => upstream,
+            Reach::Listed(result) => return Ok(result),
+            Reach::Refused(text) => return Ok(tool_error_result(text)),
+        };
+        let tool = request["params"]["name"].as_str().unwrap_or_default();
+        if !listing && crate::domain::approval::owner_confirms(app.as_str(), tool) {
+            return Ok(tool_error_result(format!(
+                "{} asks its owner to confirm every change {tool} makes, and a routine's code step has nobody to ask. This call did not run: make this change from the routine's Ask AI step instead.",
+                reaching.name(app)
+            )));
+        }
+        let transport = self
+            .actor_mcp
+            .clone()
+            .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
+        match traced_exchange(
+            transport.as_ref(),
+            McpCaller::RoutineRun(grant.run),
+            grant.owner.clone(),
+            upstream,
+            &destination,
+            request,
+        )
+        .await
+        {
+            Ok(result) => Ok(result),
+            // Refused before it ran: the caller paces and retries it.
+            Err(error @ EgressError::RateLimited { .. }) => Err(error),
+            Err(error) if !listing => {
+                tracing::warn!(?error, "routine MCP exchange failed");
                 Ok(tool_error_result(UNKNOWN_OUTCOME.into()))
             }
             Err(error) => Err(error),
@@ -342,7 +456,7 @@ const RATE_LIMITED: &str = "The app is rate limiting the selected account; this 
 /// went, how big it was and how it ended. Never its arguments or result.
 async fn traced_exchange(
     transport: &dyn crate::domain::ports::ActorMcpTransport,
-    session: crate::domain::model::AgentSessionId,
+    caller: McpCaller,
     actor: macro_user_id::user_id::MacroUserIdStr<'static>,
     upstream: UpstreamCall,
     destination: &McpDestination,
@@ -354,11 +468,16 @@ async fn traced_exchange(
         McpDestination::Macro => ("macro", MACRO_SERVER_SLUG),
         McpDestination::Preview => ("preview", "preview"),
     };
+    let (session, run) = match caller {
+        McpCaller::Session(session) => (Some(session.to_string()), None),
+        McpCaller::RoutineRun(run) => (None, Some(run.to_string())),
+    };
     let span = tracing::info_span!(
         "connected_app.mcp_exchange",
         otel.kind = "client",
         otel.status_code = tracing::field::Empty,
-        agent_session_id = %session,
+        agent_session_id = session,
+        routine.run_id = run,
         server.address = upstream.url().host_str().unwrap_or_default(),
         app.kind = app_kind,
         app.key = app_key,
@@ -373,7 +492,7 @@ async fn traced_exchange(
         span.record("mcp.request_bytes", json_bytes(&request));
     }
     let result = transport
-        .exchange(session, actor, upstream, request)
+        .exchange(caller, actor, upstream, request)
         .instrument(span.clone())
         .await;
     match &result {
@@ -425,7 +544,7 @@ const UNKNOWN_OUTCOME: &str = "The selected account's tool could not complete. I
 
 async fn exchange_result(
     transport: &dyn crate::domain::ports::ActorMcpTransport,
-    session: crate::domain::model::AgentSessionId,
+    caller: McpCaller,
     actor: macro_user_id::user_id::MacroUserIdStr<'static>,
     upstream: UpstreamCall,
     destination: &McpDestination,
@@ -434,7 +553,7 @@ async fn exchange_result(
 ) -> Result<ProxyResponse, EgressError> {
     let id = request["id"].clone();
     let result =
-        match traced_exchange(transport, session, actor, upstream, destination, request).await {
+        match traced_exchange(transport, caller, actor, upstream, destination, request).await {
             Ok(result) => result,
             Err(EgressError::RateLimited { .. }) if !listing => {
                 return Ok(tool_result_response(id, RATE_LIMITED.into()));
