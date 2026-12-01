@@ -82,6 +82,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`suggestion_generation/inbound`](suggestion_generation/inbound/AGENTS.md) (package `suggestion_generation_inbound`) | Part of `suggestion_generation`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`suggestion_generation/outbound`](suggestion_generation/outbound/AGENTS.md) (package `suggestion_generation_outbound`) | Part of `suggestion_generation`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`suggestions`](suggestions/AGENTS.md) | Suggestions: each person's feed of proactive suggestions (a prompt to run, a note about specific items, or a routine suggestion), written and managed by hidden … |
+| [`suggestions/core`](suggestions/core/AGENTS.md) (package `suggestions_core`) | Part of `suggestions`: the domain: models, ports and services. No I/O. |
+| [`suggestions/inbound`](suggestions/inbound/AGENTS.md) (package `suggestions_inbound`) | Part of `suggestions`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`suggestions/outbound`](suggestions/outbound/AGENTS.md) (package `suggestions_outbound`) | Part of `suggestions`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`suggestions_db_utils`](suggestions_db_utils/AGENTS.md) | Transactional helpers for the `suggestion` tables, for writes that commit with another crate's: routine suggestions (`crates/agents/scheduled_action`) keep, dismiss, retire and … |
 | [`system_skills`](system_skills/AGENTS.md) | Agent skills: Macro's built-in skills, available to every user. |
 | [`team_agents`](team_agents/AGENTS.md) | Agent teammates: AI members of a team, each a real Macro account with its own Macro computer and workspace repository, behind the `enable-agent-teammates` PostHog flag. |

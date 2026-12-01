@@ -1,0 +1,44 @@
+[package]
+name = "suggestions_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_correlation = { workspace = true }
+agent_session = { workspace = true }
+axum = { workspace = true }
+channels = { workspace = true, default-features = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+documents = { workspace = true, features = ["outbound", "ports"] }
+email = { workspace = true, features = ["outbound"] }
+entity_kind = { workspace = true }
+entity_registry = { workspace = true, features = ["axum"] }
+folder = { workspace = true }
+kafka_util = { workspace = true }
+macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
+macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
+macro_uuid = { workspace = true }
+messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
+rdkafka = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+suggestions_core = { workspace = true, default-features = false }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+
+[dev-dependencies]
+bot_id = { workspace = true }
+macro_db_migrator = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+model_user = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+suggestions_outbound = { workspace = true, default-features = false }
+tokio = { workspace = true, features = ["test-util"] }
+tokio-util = { workspace = true }
+tower = { workspace = true }

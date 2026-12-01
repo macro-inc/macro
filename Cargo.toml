@@ -531,6 +531,9 @@ members = [
   "crates/agents/suggestion_generation/core",
   "crates/agents/suggestion_generation/inbound",
   "crates/agents/suggestion_generation/outbound",
+  "crates/agents/suggestions/core",
+  "crates/agents/suggestions/inbound",
+  "crates/agents/suggestions/outbound",
 ]
 
 [workspace.dependencies]
@@ -1412,6 +1415,9 @@ suggestion_generation_core = { path = "crates/agents/suggestion_generation/core"
 suggestion_generation_inbound = { path = "crates/agents/suggestion_generation/inbound", default-features = false }
 suggestion_generation_outbound = { path = "crates/agents/suggestion_generation/outbound", default-features = false }
 suggestions = { path = "crates/agents/suggestions" }
+suggestions_core = { path = "crates/agents/suggestions/core", default-features = false }
+suggestions_inbound = { path = "crates/agents/suggestions/inbound", default-features = false }
+suggestions_outbound = { path = "crates/agents/suggestions/outbound", default-features = false }
 suggestions_db_utils = { path = "crates/agents/suggestions_db_utils" }
 sync_service_bebop_schema = { path = "services/sync-service/bebop-schema" }
 sync_service_client = { path = "crates/clients/sync_service_client" }

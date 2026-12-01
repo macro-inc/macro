@@ -147,10 +147,10 @@ scheduler's spec.
 
 ## Start here
 
-- `src/domain/service.rs`: the tools' rules (kind never changes, a dismissed
+- `core/src/service.rs`: the tools' rules (kind never changes, a dismissed
   suggestion needs a `reason` to come back, 30 open and 12 new per generation).
-- `src/domain/topic.rs`, `src/domain/service/topics.rs`: topics.
-- `src/outbound/pg_suggestion_repo.rs`: base row plus one child table per kind;
+- `core/src/topic.rs`, `core/src/service/topics.rs`: topics.
+- `outbound/src/pg_suggestion_repo.rs`: base row plus one child table per kind;
   limits are checked under a per-person advisory lock.
 
 ## Scope
