@@ -10,6 +10,7 @@ import {
   RoomEvent,
   type RoomOptions,
   Track,
+  VideoPreset,
 } from 'livekit-client';
 import { batch } from 'solid-js';
 import {
@@ -69,8 +70,9 @@ function callRoomOptions(
     // layer each tile shows, and stop encoding layers nobody subscribes to.
     adaptiveStream: {
       // Size layers by physical pixels, or Retina screens get a layer half
-      // the tile's real width and video looks soft.
-      pixelDensity: 'screen',
+      // the tile's real width and video looks soft. Capped at 2 so 3x
+      // phones don't ask for more than they can show.
+      pixelDensity: 2,
     },
     dynacast: true,
     audioCaptureDefaults: {
@@ -90,15 +92,21 @@ function callRoomOptions(
       // Opus DTX (on by default) misread quiet speech onsets as silence and
       // clip them. Always-on frames cost little at speech bitrates.
       dtx: false,
-      // LiveKit's default share encoding is 15 fps at 2.5 Mbps whatever
-      // the source size, which blurs text on a full Retina display and
-      // stutters scrolling. Its 1080p30 preset doubles both; screen shares
-      // keep their resolution under congestion and drop frames first.
+      // LiveKit's default share encoding is 15 fps at 2.5 Mbps, so scrolling
+      // and video in a share stutter. Its 1080p30 preset doubles both,
+      // keeping the bits per frame; the encoder keeps the resolution and
+      // drops frames when it runs short.
       screenShareEncoding: {
         maxBitrate: 5_000_000,
         maxFramerate: 30,
         priority: 'medium',
       },
+      // The low layer would otherwise follow the top one up to 1.25 Mbps at
+      // 30 fps. It feeds thumbnails and viewers on weak links, so keep it
+      // at the old budget.
+      screenShareSimulcastLayers: [
+        new VideoPreset(1280, 720, 625_000, 15, 'medium'),
+      ],
     },
   };
 }
