@@ -219,7 +219,11 @@ export function GithubConversationDemo(props: {
                 ) : message.id === 'request' ? (
                   <p class="review-message-body">
                     <DemoMention
-                      item={{ id: 'cursor', kind: 'person', label: 'Cursor' }}
+                      item={{
+                        id: 'cursor',
+                        kind: 'person',
+                        label: 'Grok Build',
+                      }}
                     />{' '}
                     can you fix this?
                   </p>
@@ -239,7 +243,7 @@ export function GithubConversationDemo(props: {
                   <DemoAgentChip
                     agentSessionId="mobile-sign-in"
                     requester="Julia"
-                    request="@Cursor can you fix this?"
+                    request="@Grok Build can you fix this?"
                     markdown="Fix mobile sign-in · 6 tests passed"
                     headerActions={null}
                     onOpen={() => open('session')}
@@ -313,7 +317,7 @@ export function GithubConversationDemo(props: {
               <Show when={detail() === 'session'}>
                 <ViewShell.TopBar>
                   <span class="text-sm font-medium">
-                    Cursor · Fix mobile sign-in
+                    Grok Build · Fix mobile sign-in
                   </span>
                   <Button
                     variant="plain"

@@ -79,10 +79,10 @@ it('shows standard groups, filters, and inserts through controlled input without
   expect(screen.queryByRole('listbox')).toBeNull();
   fireEvent.input(editor, { target: { value: `${draft()}to review this` } });
   expect(screen.queryByRole('listbox')).toBeNull();
-  fireEvent.input(editor, { target: { value: `${draft()} with @cursor` } });
-  expect(screen.getByRole('option', { name: 'Cursor' })).toBeTruthy();
+  fireEvent.input(editor, { target: { value: `${draft()} with @grok` } });
+  expect(screen.getByRole('option', { name: 'Grok Build' })).toBeTruthy();
   fireEvent.keyDown(editor, { key: 'Tab' });
-  expect(draft()).toContain('@Cursor ');
+  expect(draft()).toContain('@Grok Build ');
 });
 
 it('supports arrow selection, mouse selection, dismissal, and empty results', () => {

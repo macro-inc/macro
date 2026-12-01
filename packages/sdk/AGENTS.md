@@ -67,7 +67,7 @@ enforced by the ordinary backend APIs.
   asks for one. Granting takes the owner's own session, so the server refuses
   `Harness.access.grant` and `resolve` from any SDK credential.
   `agents.list()` reads storage agent records, which built-in personas lack;
-  `agents.coding()` reads the harness `GET /coding-agents` listing (Cursor
+  `agents.coding()` reads the harness `GET /coding-agents` listing (Grok Build, formerly Cursor,
   included) that the `ListCodingAgents` tool serves. `routines.create` takes
   `steps` (generated `CodeStep`s whose `entity` knobs hold an
   `EntityReference` to a handle, sent as its id, or `null` when unpicked, so

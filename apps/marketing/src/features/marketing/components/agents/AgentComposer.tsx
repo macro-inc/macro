@@ -21,7 +21,7 @@ export function AgentComposer(props: {
 }) {
   const [localModel, setModel] = createSignal(AGENT_MODELS[0].id);
   const model = () => props.model ?? localModel();
-  const [agent, setAgent] = createSignal('Cursor');
+  const [agent, setAgent] = createSignal('Grok Build');
   const [saved, setSaved] = createSignal(false);
   const [fast, setFast] = createSignal(false);
   const [repository, setRepository] = createSignal('Choose repository');
@@ -74,12 +74,12 @@ export function AgentComposer(props: {
                   <Dropdown.GroupLabel>Coding agents</Dropdown.GroupLabel>
                   <Dropdown.Item
                     onSelect={() => {
-                      setAgent('Cursor');
+                      setAgent('Grok Build');
                       setSaved(false);
                       props.onModeChange?.('code');
                     }}
                   >
-                    <Code class="size-4" /> Cursor
+                    <Code class="size-4" /> Grok Build
                   </Dropdown.Item>
                   <Dropdown.Item
                     onSelect={() => {

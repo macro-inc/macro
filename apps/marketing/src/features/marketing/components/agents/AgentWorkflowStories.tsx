@@ -242,7 +242,7 @@ export function AgentFeedbackWorkflow(props: { workspace: DummyWorkspace }) {
         id: 'feedback-coding-request',
         person: 'teo',
         time: '9:49 AM',
-        body: '@[Cursor](demo-mention:cursor), take upload recovery. Keep the selected files when an upload fails and add a regression test.',
+        body: '@[Grok Build](demo-mention:cursor), take upload recovery. Keep the selected files when an upload fails and add a regression test.',
       },
       {
         id: 'feedback-coding-response',
@@ -773,7 +773,7 @@ export function AgentTeamworkStory() {
       replyTo: 'design-request',
       person: 'jacob',
       time: '10:08 AM',
-      body: '@Cursor, build this. Reuse the upload flow and preserve nested folders. Julia will check the preview.',
+      body: '@Grok Build, build this. Reuse the upload flow and preserve nested folders. Julia will check the preview.',
     },
     {
       id: 'code-result',
@@ -856,7 +856,7 @@ export function AgentTeamworkStory() {
   return (
     <ProductDemo
       ref={(el) => (root = el)}
-      label="People, Macro, and Cursor working together"
+      label="People, Macro, and Grok Build working together"
       height={600}
       mobileHeight={600}
       onInteract={playback.pause}
@@ -888,7 +888,7 @@ export function AgentTeamworkStory() {
                   />
                 ) : message.id === 'design-approval' ? (
                   <AgentAnswer
-                    text="@[Cursor](agent:cursor), build this. Reuse the upload flow and preserve nested folders. Julia will check the preview."
+                    text="@[Grok Build](agent:cursor), build this. Reuse the upload flow and preserve nested folders. Julia will check the preview."
                     mentions={{ cursor: { kind: 'person', person: 'cursor' } }}
                   />
                 ) : undefined

@@ -57,7 +57,7 @@ export const productIntroductions: Partial<Record<string, readonly string[]>> =
     ],
     Agents: [
       'It gets old re-explaining your company every time you open a new chat window and you don’t want to switch work tools every time a better model comes out.',
-      '[[Macro Agents]] share one team memory built from your [[Macro Mail]], [[Macro Chat]], [[Macro Docs]], [[Macro Tasks]], and [[Macro Calls]]. You can switch models right inside Macro or connect Claude Code, Codex, and Cursor over MCP while keeping your memory portable in plain markdown.',
+      '[[Macro Agents]] share one team memory built from your [[Macro Mail]], [[Macro Chat]], [[Macro Docs]], [[Macro Tasks]], and [[Macro Calls]]. You can switch models right inside Macro or connect Claude Code, Codex, and Grok Build over MCP while keeping your memory portable in plain markdown.',
     ],
     Calendar: [
       'Coordinating across work, personal, and teammate calendars on Google and Microsoft usually turns a simple meeting into five back-and-forth messages.',

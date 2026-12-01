@@ -27,7 +27,7 @@ pub enum AgentHarnessOption {
     /// Macro's built-in chat agent; needs no connected account.
     #[serde(rename = "in-memory")]
     InMemory,
-    /// A Cursor cloud agent on the session owner's Cursor account.
+    /// A Grok Build (formerly Cursor) cloud agent on the session owner's Grok Build account.
     #[serde(rename = "cursor")]
     Cursor,
     /// A registered self-hosted harness; requires `harnessId`.

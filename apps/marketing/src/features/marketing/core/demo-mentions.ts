@@ -58,7 +58,7 @@ export const demoMentions: DemoMention[] = [
     kind: 'task',
     status: 'In Review',
   },
-  { id: 'cursor', label: 'Cursor', kind: 'person' },
+  { id: 'cursor', label: 'Grok Build', kind: 'person' },
   { id: 'rollout', label: 'Team rollout plan', kind: 'document' },
   {
     id: 'checklist',

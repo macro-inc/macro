@@ -472,7 +472,7 @@ available, configure one in Agents before retrying.
 Code-mode sessions do not get these two tools, nor `CreateAgentSession`. They do the coding work themselves
 first and, when asked to hand a task off, run `ExecuteCode`: pick a coding
 persona from `macro.agents.coding()` (the same list `ListCodingAgents` returns,
-Cursor included once connected) or one of your agents from `macro.agents.list()`,
+Grok Build, formerly Cursor, included once connected) or one of your agents from `macro.agents.list()`,
 and start it with `macro.agentSessions.createManaged({ agent, prompt, repoUrl })`,
 omitting `agent` for the default persona.
 

@@ -342,7 +342,7 @@ it('keeps scrollable history and visibly clicks the doc before switching the spl
   ).toBeTruthy();
 });
 
-it('lets Eric bring Cursor into the same agent thread and keeps her task ownership', () => {
+it('lets Eric bring Grok Build into the same agent thread and keeps her task ownership', () => {
   const view = render(() => <ChannelAgentDemo />);
   visible(true);
   vi.advanceTimersByTime(5700);
@@ -351,7 +351,7 @@ it('lets Eric bring Cursor into the same agent thread and keeps her task ownersh
   ) as HTMLElement;
   expect(
     thread.querySelector('[data-demo-mention="cursor"]')?.textContent
-  ).toBe('@Cursor');
+  ).toBe('@Grok Build');
   expect(
     thread
       .querySelector('[data-demo-mention="cursor"]')

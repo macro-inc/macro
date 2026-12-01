@@ -586,7 +586,7 @@ export function ChannelAgentDemo() {
       person: 'eric',
       time: '9:29 AM',
       replyTo: 'follow-up-request',
-      body: 'thanks. @[Cursor](demo-mention:cursor) can you look into this? check the mobile styles first',
+      body: 'thanks. @[Grok Build](demo-mention:cursor) can you look into this? check the mobile styles first',
     });
   const cursorResponds = () => {
     w.updateTask('training-invitations', { status: 'In Progress' });
@@ -646,7 +646,7 @@ export function ChannelAgentDemo() {
                 <DemoAgentChip
                   agentSessionId="signup-investigation"
                   requester="Eric"
-                  request="@Cursor can you look into this? check the mobile styles first"
+                  request="@Grok Build can you look into this? check the mobile styles first"
                   markdown="Found a mobile style shrinking the tap target."
                   pullRequest={null}
                   headerActions={null}
@@ -668,7 +668,7 @@ export function ChannelAgentDemo() {
             Back to conversation
           </button>
           <h3 class="text-sm font-medium mb-6">
-            Cursor · Check the signup button
+            Grok Build · Check the signup button
           </h3>
           <p class="text-sm text-ink-muted mb-4">
             Eric: can you look into this? check the mobile styles first

@@ -27,7 +27,7 @@ export type DemoAgentMessage = {
 
 export const DEPLOY_SESSION_ID = 'homepage-deploy-session';
 export const DEPLOY_PROMPT =
-  'I’ve started PR #482 to fix the flaky deploy pipeline. @Cursor, investigate the failures and build the fix on this branch.';
+  'I’ve started PR #482 to fix the flaky deploy pipeline. @Grok Build, investigate the failures and build the fix on this branch.';
 export const DEPLOY_RESULT = `Updated your existing PR with the deploy fix.
 
 **Fixed** transient registry failures with bounded retries and exponential backoff.

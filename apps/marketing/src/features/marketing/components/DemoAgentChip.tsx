@@ -54,7 +54,7 @@ export function DemoAgentChip(props: {
         <Layer depth={2}>
           <div
             data-magic-chip-card
-            aria-label="Cursor session"
+            aria-label="Grok Build session"
             class="demo-cursor-card"
           >
             <div
@@ -75,7 +75,7 @@ export function DemoAgentChip(props: {
                 class="min-w-0 truncate text-xs font-medium"
                 data-magic-chip-agent
               >
-                Cursor Agent
+                Grok Build Agent
               </span>
               <span class="demo-cursor-model">Auto</span>
               <span

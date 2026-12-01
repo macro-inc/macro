@@ -35,7 +35,7 @@ export default function HomepageAgentTrace(props: {
             Fix the deploy pipeline
           </Dialog.Title>
           <Dialog.Description class="mt-1 text-xs text-ink-muted">
-            Cursor · Auto · Sample session
+            Grok Build · Auto · Sample session
           </Dialog.Description>
         </div>
         <Button
@@ -71,7 +71,7 @@ export default function HomepageAgentTrace(props: {
           </div>
           <div class="mb-4 flex items-center gap-2 text-sm font-medium">
             <CursorIcon class="size-4" />
-            Cursor
+            Grok Build
           </div>
           <AgentMessage message={DEPLOY_TRACE} inFlight={false} />
         </Show>

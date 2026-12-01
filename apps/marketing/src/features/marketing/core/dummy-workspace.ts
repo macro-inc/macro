@@ -159,7 +159,7 @@ export function dummyData(): DummyData {
       'In Review',
       'High',
       'teo',
-      'Review Cursor’s retry changes and run the release checks.',
+      'Review Grok Build’s retry changes and run the release checks.',
     ],
     [
       'support',
@@ -316,7 +316,7 @@ export function dummyData(): DummyData {
       },
       {
         id: 'a2',
-        text: 'Cursor started Fix the deploy pipeline',
+        text: 'Grok Build started Fix the deploy pipeline',
         time: '9:30 AM',
       },
     ],
