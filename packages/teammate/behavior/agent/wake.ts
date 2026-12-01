@@ -12,12 +12,12 @@ import type {
   Woke,
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
-import { type ToolContent, toolContent } from './content.ts';
 import {
   type ComputerOutcome,
   desktopActions,
   type ScreenDriver,
 } from './computer.ts';
+import { type ToolContent, toolContent } from './content.ts';
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 
@@ -83,7 +83,9 @@ const textAnswer = (text: string, isError = false): ToolAnswer => ({
 
 /** A tool answer's text, its images left out (a failure's message). */
 export const answerText = ({ content }: ToolAnswer): string =>
-  content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n');
+  content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n');
 
 /** A tool of the agent's own, described once for every brain. */
 export type WakeTool<Shape extends z.ZodRawShape> = {
