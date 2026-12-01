@@ -151,8 +151,8 @@ enum Answer {
     Failing,
     /// The SSE stream's head, then nothing until `release` fires, then the rest.
     Held(Arc<tokio::sync::Notify>),
-    /// The SSE stream's head, then a broken connection.
-    BrokenStream,
+    /// The SSE stream's head, then a broken connection once `release` fires.
+    BrokenStream(Arc<tokio::sync::Notify>),
     /// Half a JSON body, then a broken connection.
     BrokenBody,
     /// A whole JSON answer served at a tier Macro has no price for.
@@ -202,21 +202,28 @@ async fn fake_openai(answer: Answer) -> (String, Arc<Mutex<Vec<Seen>>>) {
                     "application/json",
                     Body::from(UPSTREAM_JSON),
                 ),
-                Answer::BrokenStream | Answer::BrokenBody => {
-                    let (content_type, head) = match answer {
-                        Answer::BrokenStream => (
-                            "text/event-stream",
-                            &UPSTREAM_SSE
-                                [..UPSTREAM_SSE.find("event: response.completed").unwrap()],
+                Answer::BrokenStream(release) => {
+                    let split = UPSTREAM_SSE.find("event: response.completed").unwrap();
+                    let head = Bytes::from_static(&UPSTREAM_SSE.as_bytes()[..split]);
+                    let broken = futures::stream::once(async move {
+                        release.notified().await;
+                        Err::<Bytes, _>(std::io::Error::other("connection reset"))
+                    });
+                    (
+                        StatusCode::OK,
+                        "text/event-stream",
+                        Body::from_stream(
+                            futures::stream::once(std::future::ready(Ok(head))).chain(broken),
                         ),
-                        _ => ("application/json", &UPSTREAM_JSON[..20]),
-                    };
-                    let head = Bytes::from_static(head.as_bytes());
+                    )
+                }
+                Answer::BrokenBody => {
+                    let head = Bytes::from_static(&UPSTREAM_JSON.as_bytes()[..20]);
                     let broken = futures::stream::iter([
                         Ok(head),
                         Err(std::io::Error::other("connection reset")),
                     ]);
-                    (StatusCode::OK, content_type, Body::from_stream(broken))
+                    (StatusCode::OK, "application/json", Body::from_stream(broken))
                 }
                 Answer::Flex => (
                     StatusCode::OK,
@@ -661,7 +668,8 @@ async fn other_openai_paths_are_not_served() {
 
 #[tokio::test]
 async fn a_stream_that_breaks_gives_its_notices_back_and_journals_the_interruption() {
-    let mut rig = rig(Answer::BrokenStream, None, vec![7]).await;
+    let release = Arc::new(tokio::sync::Notify::new());
+    let mut rig = rig(Answer::BrokenStream(release.clone()), None, vec![7]).await;
 
     let response = rig
         .router
@@ -670,6 +678,7 @@ async fn a_stream_that_breaks_gives_its_notices_back_and_journals_the_interrupti
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+    release.notify_one();
     assert!(to_bytes(response.into_body(), usize::MAX).await.is_err());
 
     assert_eq!(rig.settled.recv().await.unwrap(), (false, vec![7]));
