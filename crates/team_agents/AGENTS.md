@@ -14,18 +14,22 @@ hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
 400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
 placeholder `@agents.macro.invalid` address, no sign-in) →
-`TeamService::add_team_agent` (included seat, no Stripe change) → workspace
-repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
-per-computer purchase with the computer linked to the agent
-(`hosted_runtime.agent_user_id`). A failure before the purchase completes
-undoes the repo, membership and account, newest first; the charge is part of
-the purchase, so a declined card leaves nothing behind. The computer is handed
-the agent's credentials when macrod connects, without waiting for the charge,
-so that undo also revokes the agent's keys and mailbox (the lifecycle also
-queues `undo_invite` for a decline, in case the request dies first), and
-`issue_enrollment` issues nothing to a released computer (and revokes the key
-and voids the repo token it issued as one was released). The agent can report
-online and greet before a decline takes it back. If the computer then
+`TeamService::add_team_agent` (included seat, no Stripe change) →
+`ComputerService::purchase_for_agent`, the normal per-computer purchase with
+the computer linked to the agent (`hosted_runtime.agent_user_id`), while the
+workspace repo is seeded on agent_git (served by agent_harness_service)
+alongside the join and purchase. The seed is a head start, not a step: it
+issues no token, a failure is logged, and enrollment's `AgentRepos::create`
+makes a missing repo. A failure of the join or purchase undoes the
+credentials, repo, membership and account, newest first. The purchase
+answers before its charge (hosted_runtimes' billing worker runs it), and the
+computer is handed the agent's credentials when macrod connects, without
+waiting for the charge. A declined card therefore arrives later:
+hosted_runtimes releases the computer and queues `undo_invite`, which revokes
+the agent's keys and mailbox and takes it back, and `issue_enrollment` issues
+nothing to a released computer (and revokes the key and voids the repo token
+it issued as one was released). The agent can report online and greet
+before a decline takes it back. If the computer then
 fails its first start twice (its agent's online report counts, see below),
 hosted_runtimes releases and refunds it and calls `undo_invite` (the
 `AgentInvites` port), which takes the agent back as removing it does, with no
