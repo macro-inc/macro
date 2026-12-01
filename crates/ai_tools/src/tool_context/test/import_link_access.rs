@@ -11,6 +11,7 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
+mod drive;
 mod host;
 
 struct Users {

@@ -107,6 +107,12 @@ pub trait ProjectRepo: Send + Sync + 'static {
         owner: &model_owner::Owner,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
+    /// Whether a link (public or team) reaches a folder or an ancestor.
+    fn folder_reached_by_link(
+        &self,
+        project_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Load the canonical team-share facts (persisted owner, owner's team,
     /// current explicit grant, revision) the owner policy authorizes against.
     fn get_team_share_facts(
@@ -487,6 +493,14 @@ pub trait ProjectService: Send + Sync + 'static {
 
     /// Check the explicit grants a new child would inherit, excluding owner grants.
     fn folder_has_explicit_grant(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+    ) -> impl Future<Output = Result<bool, ProjectError>> + Send;
+
+    /// Whether anyone but the caller, who must own the folder, can reach it
+    /// by a link (public or team) on it or an ancestor. A folder the caller
+    /// does not own counts as reached.
+    fn folder_reached_by_link(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
     ) -> impl Future<Output = Result<bool, ProjectError>> + Send;

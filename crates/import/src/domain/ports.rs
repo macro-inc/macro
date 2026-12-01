@@ -1702,9 +1702,10 @@ pub trait DriveImportWriter: Send + Sync + 'static {
         visibility: ImportVisibility,
     ) -> anyhow::Result<Uuid>;
 
-    /// Whether `folder` or an ancestor is granted to anyone but its owner,
-    /// so a document filed there would be reachable by them.
-    async fn folder_has_explicit_grant(
+    /// Whether anyone but its owner can reach `folder` or an ancestor: a
+    /// grant to anyone else, or a public or team link (a link viewer can
+    /// share the folder on), so a document filed there would reach them.
+    async fn folder_is_shared(
         &self,
         user: &MacroUserIdStr<'static>,
         folder: Uuid,

@@ -460,7 +460,7 @@ where
         if let Some(twin) = state.twins.get(&row.id) {
             return Ok(*twin);
         }
-        if !drive.writer.folder_has_explicit_grant(user, folder).await? {
+        if !drive.writer.folder_is_shared(user, folder).await? {
             return Ok(folder);
         }
         self.private_twin(user, row, false, state, drive).await
@@ -488,7 +488,7 @@ where
         if !replace
             && let Some((_, twin)) = latest
             && drive.writer.folder_exists(user, twin).await?
-            && !drive.writer.folder_has_explicit_grant(user, twin).await?
+            && !drive.writer.folder_is_shared(user, twin).await?
         {
             state.twins.insert(row.id, twin);
             return Ok(twin);

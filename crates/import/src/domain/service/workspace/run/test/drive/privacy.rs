@@ -166,3 +166,48 @@ async fn a_deleted_private_folder_is_replaced_once_for_every_new_item(pool: PgPo
     import(&pool, Arc::new(later), writer.clone(), &owner).await;
     assert_eq!(writer.made("Retro").folder, Some(agenda));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_private_folder_the_owner_later_shared_by_link_is_replaced(pool: PgPool) {
+    let owner = teammate(&pool, "drive-twin-linked", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+    let projects = writer.folder("Projects").id;
+    writer.shared.lock().unwrap().insert(projects);
+    let mut grown = reader();
+    grown.inventory.items.push(item(
+        "1DocNotes000000001",
+        "Kickoff notes",
+        ItemKind::Document,
+        "application/vnd.google-apps.document",
+        Some("1FolderProjects0001"),
+    ));
+    grown.exports.insert(
+        ("1DocNotes000000001".to_owned(), ExportFormat::Markdown),
+        b"# Kickoff notes\n".to_vec(),
+    );
+    import(&pool, Arc::new(grown), writer.clone(), &owner).await;
+    let first_twin = writer.made("Kickoff notes").folder.unwrap();
+    // Between runs the owner turns the twin's link on: it is shared now.
+    writer.shared.lock().unwrap().insert(first_twin);
+
+    let mut later = reader();
+    later.inventory.items.push(item(
+        "1DocMore0000000003",
+        "Retro",
+        ItemKind::Document,
+        "application/vnd.google-apps.document",
+        Some("1FolderProjects0001"),
+    ));
+    later.exports.insert(
+        ("1DocMore0000000003".to_owned(), ExportFormat::Markdown),
+        b"# Retro\n".to_vec(),
+    );
+    let report = import(&pool, Arc::new(later), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    let retro = writer.made("Retro").folder.unwrap();
+    assert_ne!(retro, first_twin);
+    assert_ne!(retro, projects);
+    assert!(!writer.reachable(retro));
+}

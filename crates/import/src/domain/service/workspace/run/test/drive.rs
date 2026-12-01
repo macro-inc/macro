@@ -407,7 +407,7 @@ impl DriveImportWriter for Macro {
             None => Ok(DriveTarget::Free),
         }
     }
-    async fn folder_has_explicit_grant(
+    async fn folder_is_shared(
         &self,
         _: &MacroUserIdStr<'static>,
         folder: Uuid,
@@ -699,7 +699,7 @@ async fn adopt(
 async fn reachable_by_others(writer: &Macro, folder: Option<Uuid>) -> bool {
     match folder {
         Some(folder) => writer
-            .folder_has_explicit_grant(&owner_of_nothing(), folder)
+            .folder_is_shared(&owner_of_nothing(), folder)
             .await
             .unwrap(),
         None => false,

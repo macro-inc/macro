@@ -76,8 +76,11 @@ async fn filed_privately<T>(
         scope: Some(scope),
         verb: context::current_verb(),
     };
-    let (filed, refused) =
-        context::recording_sharing_refusals(context::scope_attribution(attribution, filing)).await;
+    let (filed, refused) = context::recording_sharing_refusals(context::scope_attribution(
+        attribution,
+        context::filing_privately(filing),
+    ))
+    .await;
     match filed {
         Err(_) if refused => Err(PrivateFilingRefused.into()),
         filed => filed,
@@ -226,17 +229,20 @@ impl DriveImportWriter for DriveDocumentWriter {
         .await
     }
 
-    async fn folder_has_explicit_grant(
+    async fn folder_is_shared(
         &self,
         user: &MacroUserIdStr<'static>,
         folder: Uuid,
     ) -> anyhow::Result<bool> {
-        <ToolEntityCreator as WorkspaceWriter>::folder_has_explicit_grant(
-            &self.creator,
-            user,
-            folder,
+        Ok(
+            <ToolEntityCreator as WorkspaceWriter>::folder_has_explicit_grant(
+                &self.creator,
+                user,
+                folder,
+            )
+            .await?
+                || self.creator.folder_reached_by_link(user, folder).await?,
         )
-        .await
     }
 
     async fn folder_exists(
