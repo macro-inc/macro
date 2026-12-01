@@ -81,3 +81,20 @@ it('reports nothing offline, where the read pauses', async () => {
   expect(getTeam).not.toHaveBeenCalled();
   client.clear();
 });
+
+it('drops its read when the page closes, so a paused one never goes out', async () => {
+  onlineManager.setOnline(false);
+  const client = new QueryClient();
+  renderRead(client);
+  await Promise.resolve();
+
+  cleanup();
+  onlineManager.setOnline(true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(getTeam).not.toHaveBeenCalled();
+  expect(
+    client.getQueryCache().findAll({ queryKey: teamKeys.currentTeamRead._def })
+  ).toEqual([]);
+  client.clear();
+});
