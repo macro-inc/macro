@@ -95,16 +95,17 @@ handoff paths without a backend.
 
 ### Import tray
 
-On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot and Slack import run also
+On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot, Google Drive and Slack import run also
 shows in the bottom-right corner, above upload progress (`src/features/import-jobs`,
 mounted in `ToastRegion`). A pill (`2 imports`, with an overall progress ring
 while something is moving) toggles the list (**Hide imports** / **Show imports**); each row names the
 source and its phase: `Scanning 120 pages` (Linear, Jira and ClickUp: `Reading N
-issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Slack:
+issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Google Drive:
+`Reading N files`, Slack:
 `Finding channels`), `Deciding on N items`, `Waiting for your
 approval`, `Importing 31 of 124` with a percentage, then `Imported`, `Import
 failed` (or a short reason from the run's failure kind, such as `Failed:
-Notion access lost`) or `Import cancelled`. **Open the <Source> import** opens the agent
+Notion access lost`, or for Google Drive `Failed: daily Google Drive quota used up`) or `Import cancelled`. **Open the <Source> import** opens the agent
 session presenting the review, once one does; Slack rows have no session.
 A failed row offers **Reconnect <Source>** when the connection was revoked,
 expired or unusable, and **View details** (its review) otherwise; a partly

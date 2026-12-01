@@ -212,7 +212,9 @@ from this import's other databases into it are not linked.
   (`with_job_shutdown`) and survive their process (`workspace/run.rs`):
   the running process holds a lease on the run row (`lease_owner`,
   `lease_expires_at`, renewed by the heartbeat, recording the job: `scope` or
-  `review_id`). A cancel from any process flips the run to `dismissed`; on
+  `review_id`). Every take and adoption also sets a new `attempt_id`, which
+  `take_run` and `AdoptedRun` return; an admitted retry clears it. Only
+  Drive fences on it today. A cancel from any process flips the run to `dismissed`; on
   shutdown the job stops at its next checkpoint and releases the lease. A run
   whose lease lapsed is adopted (`FOR UPDATE SKIP LOCKED`) by the next report
   read for that user or by the harness's sweeper (`agent_harness_service::cognition`): planning
@@ -727,8 +729,10 @@ Copies are fenced on the write's attempt. The writer creates documents and
 files Pending (`DocumentCreator::create_markdown_text_pending` /
 `create_file_pending`: content stored, never marked Ready, and never cleaned
 up on failure, so a failed create leaves its row for recovery). The write
-reads its attempt once it starts (`NotionRunRepo::run_attempt`: the run's
-`lease_owner` and `adoptions`, which every adoption changes), and
+runs as the attempt that took or adopted its run: `import_run.attempt_id`,
+a new id set by `take_run`, `adopt_stalled_runs` and cleared by an admitted
+retry (`fence_reviewed_write`), returned by the statement that sets it and
+handed to the job (`write_plan`, `JobControl::attempt`), never re-read. And
 `publish_drive_copy` makes the copy Ready and settles its row in one
 transaction, locking the run row, then the ledger row, then the
 `"Document"` row (the same order in every fenced statement; the document
@@ -737,9 +741,12 @@ transaction), and only while
 the run is still `importing` under that attempt, the row `importing`, and the
 copy its latest `WrittenKind::Document` generation. Adoption takes runs
 `FOR UPDATE SKIP LOCKED`, so it never takes a run under an in-flight publish,
-and a publish after an adoption changes nothing. A write that finds itself
-superseded (a publish that changed nothing, or a failure, while another
-attempt holds the run) stops as handed over and marks no row. Only after its
+and a publish after an adoption changes nothing. A failed row is
+marked by `fail_drive_row` in one transaction with the same run lock and
+attempt check (`DriveRowFailure`); a failed check is an error, never a
+fall-through to the update. A write that finds itself superseded (a publish
+or failure mark that changed nothing because another attempt holds the run)
+stops as handed over and changes no row. Only after its
 own acknowledged publish are earlier generations removed
 (`remove_superseded_drive_copy`, under the same fence: the user's own,
 untrashed, not-ready document no row points at). A snapshot left under a
