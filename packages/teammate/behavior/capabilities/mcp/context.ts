@@ -5,7 +5,14 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { guards } from '../../agent/guards/index.ts';
 import type { Base } from '../../context/index.ts';
-import { ledgerDirectory, limits, owner, wakeVariable } from './config.ts';
+import {
+  ledgerDirectory,
+  limits,
+  ownConfigDirectory,
+  ownConfigFile,
+  owner,
+  wakeVariable,
+} from './config.ts';
 import { harness } from './harness.ts';
 import type { McpPorts } from './index.ts';
 import { fileCallLedger } from './ledger.ts';
@@ -14,6 +21,7 @@ const harnessService = 'agent-harness';
 
 export const mcpContext = ({
   macro,
+  relay,
   clock,
   disk,
   join,
@@ -22,7 +30,7 @@ export const mcpContext = ({
   trace,
 }: Pick<
   Base,
-  'macro' | 'clock' | 'disk' | 'join' | 'state' | 'config' | 'trace'
+  'macro' | 'relay' | 'clock' | 'disk' | 'join' | 'state' | 'config' | 'trace'
 >) => {
   // A script's process is given the wake it runs in by the running agent;
   // anything else (`bin/agent` from a shell) runs outside one.
@@ -42,6 +50,16 @@ export const mcpContext = ({
       deadline: (ms) => AbortSignal.timeout(ms),
       answerBytes: limits.answerBytes,
     }),
+    // The agent's own servers are its relay's: its process hosts them.
+    local: harness({
+      fetch: (request) => fetch(request),
+      endpoint: async () => {
+        const { url, token } = await relay();
+        return { origin: url, key: token };
+      },
+      deadline: (ms) => AbortSignal.timeout(ms),
+      answerBytes: limits.answerBytes,
+    }),
     ledger: fileCallLedger({
       disk,
       join,
@@ -55,6 +73,13 @@ export const mcpContext = ({
     limits,
     trace,
     cwd: config.root,
+    ownFile: {
+      path: join(config.root, ownConfigDirectory, ownConfigFile),
+      read: () =>
+        disk.read(join(config.root, ownConfigDirectory, ownConfigFile)),
+      write: (text) =>
+        disk.write(join(config.root, ownConfigDirectory, ownConfigFile), text),
+    },
   };
   return behavior<Base>().decorate({ mcp });
 };

@@ -127,6 +127,7 @@ the same messages.
     agent.json                     who it is in Macro, who owns it, the name it commits under
     config/screen.json             the relevance screen, which the agent tunes
     config/persona.json            what the invite said about it (job, personality), as data
+    config/mcp.json                remote MCP servers it added itself (addServer), with vault item names for keys
     capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
     secrets.enc.json, .sops.yaml   credentials, encrypted with SOPS (age)
     state/

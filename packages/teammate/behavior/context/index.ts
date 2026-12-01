@@ -36,11 +36,26 @@ import {
   owner as mcpOwner,
   routes as mcpRoutes,
   outsideWake,
+  ownConfigDirectory,
+  ownConfigFile,
+  ownLocalRoute,
 } from '../capabilities/mcp/config.ts';
 import { gate } from '../capabilities/mcp/gate.ts';
 import type { ServerKind } from '../capabilities/mcp/guarded.ts';
 import { Apps } from '../capabilities/mcp/harness.ts';
+import { type ServerHost, serverHost } from '../capabilities/mcp/host.ts';
 import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
+import {
+  authValue,
+  type OwnServer,
+  parseOwnServers,
+} from '../capabilities/mcp/own.ts';
+import { agentVault, outsideWakeId } from '../capabilities/secrets/context.ts';
+import {
+  headerPurpose,
+  ItemKind,
+  selectorFor,
+} from '../capabilities/secrets/wire.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -59,6 +74,7 @@ import type { Disk } from './disk.ts';
 import { agentEnvironment } from './identity.ts';
 import { type Log, log as makeLog } from './log.ts';
 import { keyHeader, startRelay } from './relay.ts';
+import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
@@ -417,6 +433,74 @@ export const base = (
   let macro: Promise<Macro> | undefined;
   let relay: Promise<Relayed> | undefined;
   const served = new Map<string, (request: Request) => Promise<Response>>();
+  let ownHosted: ServerHost | undefined;
+  /**
+   * Hosts the agent's own remote MCP servers (`config/mcp.json`, read on
+   * every request) at the relay's /local/mcp-own/<name>/<rest>. A key one
+   * needs is disclosed from the vault into its header here, in the agent's
+   * process, when it connects.
+   */
+  const hostOwnServers = () => {
+    const ownPath = join(config.root, ownConfigDirectory, ownConfigFile);
+    const host = serverHost<OwnServer>({
+      kind: 'own',
+      catalog: async () =>
+        parseOwnServers(await disk.read(ownPath), ownPath).servers,
+      start: startRemote((auth, serverUrl, wake) => {
+        // The disclosure is the wake's, so the vault's audit names it.
+        const vaulted = agentVault(
+          { macro: macroClient, clock },
+          wake === undefined ? outsideWakeId(clock) : () => wake
+        );
+        return authValue(
+          {
+            team: vaulted.team,
+            find: async (teamId, name) => {
+              const answer = await vaulted.search(teamId, {
+                query: name,
+                limit: 20,
+              });
+              if (answer.kind === 'refused')
+                throw new Error(`the vault refused: ${answer.code}`);
+              return answer.value.items.map((hit) => ({
+                id: hit.id,
+                name: hit.name,
+                kind: hit.kind,
+                url: hit.url,
+                usable: hit.access.status === 'usable',
+              }));
+            },
+            disclose: async (teamId, itemId, kind, field) => {
+              const parsed = ItemKind.safeParse(kind);
+              const selector = parsed.success
+                ? selectorFor(parsed.data, field)
+                : undefined;
+              if (selector === undefined)
+                throw new Error(`a ${kind} item has no ${field}`);
+              const answer = await vaulted.disclose(teamId, itemId, {
+                selector,
+                why: headerPurpose,
+              });
+              if (answer.kind === 'refused')
+                throw new Error(`the vault refused: ${answer.code}`);
+              return answer.value.value;
+            },
+          },
+          auth,
+          serverUrl
+        );
+      }),
+      trace,
+    });
+    for (const wake of live) host.startWake(wake);
+    ownHosted = host;
+    served.set(ownLocalRoute, (request) => {
+      const [, , name = '', ...rest] = new URL(request.url).pathname
+        .split('/')
+        .filter((segment) => segment !== '');
+      return host.handle(request, name, rest.join('/'));
+    });
+  };
   // The wakes running now: only their ids count as a wake's for the caps.
   const live = new Set<string>();
   // The connected server's name, as the harness lists it, for the guards.
@@ -456,8 +540,9 @@ export const base = (
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
-        held(credentials, claudeKeys).then((claude) =>
-          startRelay({
+        held(credentials, claudeKeys).then((claude) => {
+          hostOwnServers();
+          return startRelay({
             targets: hosts,
             speech,
             brain,
@@ -481,8 +566,8 @@ export const base = (
               serverName: serverName(hosts['agent-harness'], apiKey),
               trace,
             }),
-          })
-        )
+          });
+        })
     );
     return relay;
   };
@@ -587,9 +672,12 @@ export const base = (
       claudeAccess: claude,
       wakeStarted: (wakeId) => {
         live.add(wakeId);
+        ownHosted?.startWake(wakeId);
       },
       wakeEnded: (wakeId) => {
         live.delete(wakeId);
+        // Closing the wake's sessions never throws (endWake catches each close).
+        void ownHosted?.endWake(wakeId);
       },
     },
   });

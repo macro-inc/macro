@@ -19,6 +19,19 @@ script ─ mcp.call ─ guards, caps (early) ─ relay: gate.ts (guards, caps, c
 | `result.ts`  | A result cut to 256 KB (content first, then structured content). Pure.                   |
 | `index.ts`   | The four functions, their spans, and the module.                                         |
 | `context.ts` | The real ports: the SDK client's `agent-harness` address and key, the wake id, the disk. |
+| `own.ts`     | The agent's own remote servers (`config/mcp.json`): the schema, names it can't take, the auth header from a vault item. Pure. |
+| `host.ts`    | The sessions of the agent's own servers, by wake, behind the relay's `/local/mcp-own/`: started on first use, stopped when the wake ends. |
+
+The agent may also add remote MCP servers of its own (streamable HTTP,
+`https` only) with `addServer`: kind `own`, listed in its repository's
+`config/mcp.json`, hosted by its process (`host.ts`, at the relay's local
+route `/local/mcp-own/`) and gated the same way as connected apps. The file is read on every request, so a server added in a wake is
+usable in that wake, on any brain. A key a server needs is a vault item the
+file names; the agent's process discloses it (purpose `request_header`) into
+the request's header when it connects (`context/remote.ts`), for the wake
+that asked, and only from an item whose address is the server's site, so it
+never reaches a script, the file, a log or a span. Local stdio servers stay the
+image's allowlist.
 
 `context/index.ts` builds the gate with the agent's relay, and names a server for it from the
 harness's listing (span `agent.mcp.server_name`).

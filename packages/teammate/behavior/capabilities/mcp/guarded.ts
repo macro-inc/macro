@@ -19,7 +19,7 @@ import {
  * MCP server the owner added by URL. A new kind is one more member here; the
  * guards see each as `mcp:<kind>/<key>/<tool>`.
  */
-export const serverKinds = ['app', 'custom'] as const;
+export const serverKinds = ['app', 'custom', 'own'] as const;
 export type ServerKind = (typeof serverKinds)[number];
 
 export const isServerKind = (kind: string): kind is ServerKind =>
