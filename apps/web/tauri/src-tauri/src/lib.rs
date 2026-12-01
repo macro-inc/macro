@@ -422,6 +422,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             desktop_update::take_native_update_reports,
             diagnostics::read_desktop_diagnostics,
             diagnostics::record_frontend_diagnostic,
+            diagnostics::sample_desktop_memory,
             #[cfg(desktop)]
             crash_reports::take_native_crash_reports,
             #[cfg(desktop)]
@@ -462,6 +463,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_contact_snapshot,
             graphql_cache_plugin::commands::graphql_cache_contact_reconcile,
             graphql_cache_plugin::commands::graphql_cache_entity_filter,
+            graphql_cache_plugin::commands::graphql_cache_entity_filter_rows,
             graphql_cache_plugin::commands::graphql_cache_entity_filter_resume,
             graphql_cache_plugin::commands::graphql_cache_calendar_range,
             graphql_cache_plugin::commands::graphql_cache_calendar_commit,

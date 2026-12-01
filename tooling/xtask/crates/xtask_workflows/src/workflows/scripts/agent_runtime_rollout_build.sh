@@ -17,10 +17,12 @@ digest=$(sha256sum "$work/runtime.tar.zst" | cut -d' ' -f1)
 mkdir -p "$ARTIFACT_DIR"
 modules="$work/runtime/node_modules/@macro-inc"
 jq -nS --arg version "$SOURCE_SHA" --arg digest "$digest" \
+  --slurpfile teammate "$modules/teammate/package.json" \
   --slurpfile muppet "$modules/muppet/package.json" \
   --slurpfile sdk "$modules/sdk/package.json" \
   --slurpfile observability "$modules/observability/package.json" \
   '{version: $version, digest: $digest, muppetApi: $muppet[0].apiLevel,
+    teammateVersion: $teammate[0].version, teammateMuppetApi: $teammate[0].muppetApi,
     muppetVersion: $muppet[0].version, sdkVersion: $sdk[0].version,
     observabilityVersion: $observability[0].version}' >"$ARTIFACT_DIR/manifest.json"
 

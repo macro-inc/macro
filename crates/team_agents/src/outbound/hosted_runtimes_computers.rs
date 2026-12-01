@@ -7,6 +7,7 @@ use hosted_runtimes::domain::{
     lifecycle::Rejected,
     models::{self, FleetAttachment},
     ports::{Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource},
+    runtime_update::RuntimeUpdates,
     service::{Clock, ComputerError, ComputerService},
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -115,7 +116,7 @@ fn computer_state(
 impl<Repo, Bill, Time, Attachment, Policy, Agents> Computers
     for HostedRuntimesComputers<Repo, Bill, Time, Attachment, Policy, Agents>
 where
-    Repo: ComputerRepo,
+    Repo: ComputerRepo + RuntimeUpdates,
     Bill: Billing,
     Time: Clock,
     Attachment: FleetAttachmentSource,

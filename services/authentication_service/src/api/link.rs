@@ -7,6 +7,7 @@ pub(in crate::api) mod create_in_progress_link;
 pub(in crate::api) mod github;
 pub(in crate::api) mod gmail;
 pub(in crate::api) mod outlook;
+pub(in crate::api) mod pending_links;
 
 /// Routes for authenticated account-link operations.
 pub fn router(state: ApiContext) -> Router<ApiContext> {

@@ -248,8 +248,9 @@ agent or routine attribution, or the execution header).
   session bot's name and handle, so the agent can tell a message naming it
   from one naming someone else.
 - Every composed prompt's `<m-agent-context>` states `<current_time>` in the
-  sender's (else owner's) primary calendar time zone, via the
-  `UserTimeZones` port, or UTC when unknown. Models have no other source
+  sender's (else owner's) time zone, via the `UserTimeZones` port over
+  `calendar_events`' resolver (their calendar settings' default, else their
+  primary calendar's), or UTC when unknown. Models have no other source
   for the date, so never drop it from a composition path.
 
 ## Related

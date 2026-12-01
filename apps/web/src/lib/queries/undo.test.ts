@@ -318,4 +318,103 @@ describe('MutationUndoProvider', () => {
       dispose();
     });
   });
+
+  describe('a redo that applies at once', () => {
+    const mountStack = () =>
+      createRoot((dispose) => {
+        let ctx!: ReturnType<typeof useMutationUndoContext>;
+        MutationUndoProvider({
+          get children() {
+            ctx = useMutationUndoContext();
+            return null;
+          },
+        });
+        return { ctx, dispose };
+      });
+
+    it('is back on the undo stack, announced, before its write lands', async () => {
+      const { ctx, dispose } = mountStack();
+      const write = Promise.withResolvers<void>();
+      const onRedone = vi.fn();
+      ctx.pushUndo({
+        undo: () => {},
+        redo: () => write.promise,
+        redoAppliesAtOnce: true,
+        onRedone,
+      });
+      await ctx.undo();
+
+      const redone = ctx.redo();
+      expect(onRedone).toHaveBeenCalledOnce();
+      expect(ctx.canUndo()).toBe(true);
+      expect(ctx.canRedo()).toBe(false);
+
+      write.resolve();
+      await redone;
+      expect(onRedone).toHaveBeenCalledOnce();
+      expect(ctx.canUndo()).toBe(true);
+      dispose();
+    });
+
+    it('goes back to the redo stack when its write fails', async () => {
+      const { ctx, dispose } = mountStack();
+      const write = Promise.withResolvers<void>();
+      ctx.pushUndo({
+        undo: () => {},
+        redo: () => write.promise,
+        redoAppliesAtOnce: true,
+      });
+      await ctx.undo();
+
+      const onError = vi.fn();
+      const redone = ctx.redo({ onError });
+      expect(ctx.canUndo()).toBe(true);
+      write.reject(new Error('redo failed'));
+      await redone;
+      expect(onError).toHaveBeenCalledOnce();
+      expect(ctx.canUndo()).toBe(false);
+      expect(ctx.canRedo()).toBe(true);
+      dispose();
+    });
+
+    it('can be undone in flight, ending on the redo stack once when its write fails', async () => {
+      const { ctx, dispose } = mountStack();
+      const failed = Promise.withResolvers<void>();
+      const writes = [failed.promise, Promise.resolve()];
+      let pending: Promise<void> = Promise.resolve();
+      const redo = vi.fn(() => {
+        pending = writes.shift() ?? Promise.resolve();
+        return pending;
+      });
+      const onUndone = vi.fn();
+      ctx.pushUndo({
+        // The entry's own Undo waits for the write of a redo in flight.
+        undo: async () => {
+          await Promise.allSettled([pending]);
+        },
+        redo,
+        redoAppliesAtOnce: true,
+        onUndone,
+      });
+      await ctx.undo();
+
+      const onError = vi.fn();
+      const redone = ctx.redo({ onError });
+      const undone = ctx.undo();
+      expect(ctx.canUndo()).toBe(false);
+      failed.reject(new Error('redo failed'));
+      await redone;
+      await undone;
+      expect(onError).toHaveBeenCalledOnce();
+      expect(onUndone).toHaveBeenCalledTimes(2);
+      expect(ctx.canUndo()).toBe(false);
+      expect(ctx.canRedo()).toBe(true);
+
+      await ctx.redo();
+      expect(redo).toHaveBeenCalledTimes(2);
+      expect(ctx.canUndo()).toBe(true);
+      expect(ctx.canRedo()).toBe(false);
+      dispose();
+    });
+  });
 });
