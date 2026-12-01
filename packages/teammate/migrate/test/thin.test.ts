@@ -240,6 +240,18 @@ test('on a bare repository it moves the branch it is given', async () => {
   await expect(migrate({ repository, template, ref: 'v1' })).rejects.toThrow();
 }, 60_000);
 
+test('a dry run works on a linked worktree, and a template must carry the runtime', async () => {
+  const seeded = await seededAt('40dd79ef1d8', 'worktree-source');
+  const linked = join(scratch, 'linked');
+  await run(seeded, 'git', 'worktree', 'add', '-q', '-b', 'side', linked);
+  const outcome = await migrate({ repository: linked, template });
+  expect(outcome.ref).toBe('refs/heads/side');
+  expect(outcome.commit).toBeDefined();
+  const empty = join(scratch, 'empty-template');
+  await mkdir(empty, { recursive: true });
+  await expect(readTemplate(empty)).rejects.toThrow('no cli.ts');
+}, 60_000);
+
 test('charter text an owner edited is reported, and only the standing instructions are kept', async () => {
   const charter = await run(
     monorepo,

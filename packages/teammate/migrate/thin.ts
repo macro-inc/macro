@@ -30,7 +30,7 @@ import {
   stat,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import teammatePackage from '../package.json' with { type: 'json' };
 import history from './starter-history.json' with { type: 'json' };
@@ -279,6 +279,15 @@ const skipped = (name: string): boolean =>
 
 /** The template's files: the tracked ones in a checkout, else all of them. */
 export const readTemplate = async (root: string): Promise<TemplateFile[]> => {
+  const files = await templateFiles(root);
+  // A template without these would strip a teammate of its runtime.
+  for (const needed of ['cli.ts', 'package.json'])
+    if (!files.some((file) => file.path === needed))
+      throw new Error(`no ${needed} in the template at ${root}`);
+  return files;
+};
+
+const templateFiles = async (root: string): Promise<TemplateFile[]> => {
   const tracked = await trackedFiles(root);
   if (tracked !== undefined) {
     const files: TemplateFile[] = [];
@@ -325,11 +334,12 @@ const trackedFiles = async (root: string): Promise<string[] | undefined> => {
     new Response(child.stdout).text(),
     child.exited,
   ]);
-  if (code !== 0) return undefined;
-  return out
+  const paths = out
     .split('\0')
     .filter((path) => path !== '')
     .sort();
+  // Outside a checkout, or in one that doesn't track the template.
+  return code !== 0 || paths.length === 0 ? undefined : paths;
 };
 
 type Git = (
@@ -400,14 +410,12 @@ export const migrate = async (options: {
         ).trim();
   if (!ref.startsWith('refs/heads/'))
     throw new Error(`${options.ref ?? 'HEAD'} is not a branch`);
-  const scratch = await mkdtemp(join(tmpdir(), 'teammate-thin-'));
   // A dry run writes its objects beside the repository's, never into it.
-  const objects = join(
-    (await repositoryGit(['rev-parse', '--absolute-git-dir'])).trim(),
-    'objects'
+  const objects = resolve(
+    options.repository,
+    (await repositoryGit(['rev-parse', '--git-path', 'objects'])).trim()
   );
-  if (!options.apply)
-    await mkdir(join(scratch, 'objects', 'info'), { recursive: true });
+  const scratch = await mkdtemp(join(tmpdir(), 'teammate-thin-'));
   const git: Git = options.apply
     ? repositoryGit
     : (args, more = {}) =>
@@ -420,6 +428,8 @@ export const migrate = async (options: {
           },
         });
   try {
+    if (!options.apply)
+      await mkdir(join(scratch, 'objects', 'info'), { recursive: true });
     return await migrateWith(git, bare, ref, scratch, options);
   } finally {
     await rm(scratch, { recursive: true, force: true });
