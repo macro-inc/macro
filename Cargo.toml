@@ -537,6 +537,9 @@ members = [
   "crates/agents/team_agents/core",
   "crates/agents/team_agents/inbound",
   "crates/agents/team_agents/outbound",
+  "crates/agents/cursor_cloud_agents/core",
+  "crates/agents/cursor_cloud_agents/inbound",
+  "crates/agents/cursor_cloud_agents/outbound",
 ]
 
 [workspace.dependencies]
@@ -1053,6 +1056,9 @@ crm_inbound = { path = "crates/databases/crm/inbound", default-features = false 
 crm_outbound = { path = "crates/databases/crm/outbound", default-features = false }
 cursor_api_key = { path = "crates/agents/cursor_api_key" }
 cursor_cloud_agents = { path = "crates/agents/cursor_cloud_agents" }
+cursor_cloud_agents_core = { path = "crates/agents/cursor_cloud_agents/core", default-features = false }
+cursor_cloud_agents_inbound = { path = "crates/agents/cursor_cloud_agents/inbound", default-features = false }
+cursor_cloud_agents_outbound = { path = "crates/agents/cursor_cloud_agents/outbound", default-features = false }
 database_id = { path = "crates/types/database_id" }
 database_sql_engine = { path = "crates/databases/database_sql_engine" }
 database_sql_runner = { path = "crates/databases/database_sql_runner" }

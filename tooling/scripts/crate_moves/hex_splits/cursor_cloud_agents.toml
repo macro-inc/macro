@@ -1,0 +1,5 @@
+[place]
+api = "outbound"
+replay = "core"
+testing = "core"
+"fixtures" = "core"

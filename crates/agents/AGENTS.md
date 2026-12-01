@@ -52,6 +52,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `codex_fold` |  |
 | [`cursor_api_key`](cursor_api_key/AGENTS.md) | Part of agent sessions: a user's Cursor API key — KMS encryption (`cipher`) and row storage (`store`) for the per-user secret `@cursor` sessions run on. |
 | [`cursor_cloud_agents`](cursor_cloud_agents/AGENTS.md) | Part of agent sessions: an ACP agent backed by Cursor cloud agents — one ACP session is one Cursor *agent*, one `session/prompt` is one Cursor *run*, and the run's SSE … |
+| [`cursor_cloud_agents/core`](cursor_cloud_agents/core/AGENTS.md) (package `cursor_cloud_agents_core`) | Part of `cursor_cloud_agents`: the domain: models, ports and services. No I/O. |
+| [`cursor_cloud_agents/inbound`](cursor_cloud_agents/inbound/AGENTS.md) (package `cursor_cloud_agents_inbound`) | Part of `cursor_cloud_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`cursor_cloud_agents/outbound`](cursor_cloud_agents/outbound/AGENTS.md) (package `cursor_cloud_agents_outbound`) | Part of `cursor_cloud_agents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`dynamic_ui`](dynamic_ui/AGENTS.md) | The view an agent shows a person (`execution.views.present` in agent sessions, `DisplayResults` in chat), as the web's dynamic-UI renderer draws it. |
 | [`harnessd`](harnessd/AGENTS.md) | The agent sign-in daemon baked into the Macro computer image (computers). |
 | [`harnessd_protocol`](harnessd_protocol/AGENTS.md) | The wire types of `harnessd`, the agent sign-in daemon on a Macro computer: JSON lines the control plane writes to `harnessd` over `Fleet::exec`, and the lines it … |
