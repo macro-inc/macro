@@ -132,10 +132,54 @@ test('a receipt still processing says it updates by itself', async ({
   await page.getByRole('button', { name: 'Book as still processing' }).click();
   await confirm(page);
   await expect(
-    page.getByRole('heading', { name: 'Finishing your booking' })
+    page.getByRole('heading', { name: 'Updating your booking' })
   ).toBeVisible();
   await expect(
     page.getByText('this page updates by itself', { exact: false })
   ).toBeVisible();
   await capture(page, 'processing-receipt');
+});
+
+test('a receipt that could not be read offers Try again', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Receipt unavailable' }).click();
+  await confirm(page);
+  await expect(
+    page.getByText('We could not load this booking.', { exact: false })
+  ).toBeVisible();
+  await capture(page, 'receipt-unavailable');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, 'receipt-unavailable-phone');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeVisible();
+});
+
+test('a cancellation whose answer was lost follows the booking', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Lose the cancel answer' }).click();
+  await confirm(page);
+  await page.getByRole('button', { name: 'Cancel booking' }).click();
+  await page.getByRole('button', { name: 'Confirm cancellation' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Cancelling your booking' })
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Cancel booking' })
+  ).toHaveCount(0);
+  await capture(page, 'cancelling');
+  await page.clock.runFor(2000);
+  await expect(
+    page.getByRole('heading', { name: 'Booking cancelled' })
+  ).toBeVisible();
+  await expect(
+    page.getByText('Keep this private link', { exact: false })
+  ).toHaveCount(0);
+  await capture(page, 'cancelled');
 });

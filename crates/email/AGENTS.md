@@ -133,6 +133,12 @@ tools — hexagonal, heavily feature-gated.
 
 ## Gotchas
 
+- Sender filter upsert and delete commit their rule and recomputed
+  `email_threads.is_signal` together. The service publishes changed thread IDs
+  after commit in batches of 50, up to 250 IDs per write. Both replies report
+  overflow. Request `include_push_status=true` on DELETE for the JSON reply.
+  The sender filter update touches only `is_signal`, so an updated-time
+  watermark cannot replay omitted changes.
 - Gmail and Outlook decide new-email notifications separately: Gmail in
   `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
   Outlook in `mailbox/projection.rs` (`should_notify`). Both ask
@@ -549,7 +555,10 @@ tools — hexagonal, heavily feature-gated.
   stops sync from offering it again. `AttachmentReadService::document` stores the
   bytes again when a linked document is still awaiting its upload, and DSS signs a
   new upload for that reuse; DOCX is left out because it stays pending while it
-  converts.
+  converts. After either upload the email service asks DSS to mark the copy
+  ready at once (`POST /internal/documents/{id}/upload-ready`) instead of
+  leaving the open waiting for the upload finalizer; a refusal leaves it to the
+  finalizer.
 - Forwarded attachments register through `domain/draft_attachments.rs` and resolve
   bytes through `domain/attachment_access.rs`; scheduled delivery also rechecks
   source inbox access in `domain/forwarded_attachments.rs`, including legacy jobs.

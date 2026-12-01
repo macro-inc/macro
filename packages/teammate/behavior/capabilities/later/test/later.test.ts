@@ -12,13 +12,16 @@ import {
   rescue,
   resumeOn,
   runNext,
+  seedSynced,
   startUp,
+  syncTasks,
 } from '../../../events/handlers/later.ts';
 import { receipts } from '../../chat/receipts.ts';
 import type { Change } from '../../heartbeat/committer.ts';
 import { claim, type Digest, maxAttempts } from '../../jobs/digest.ts';
 import { quietPrefix } from '../../jobs/names.ts';
 import { jobStore } from '../../jobs/store.ts';
+import type { JobTasks, Synced } from '../../jobs/tasks.ts';
 import { laterContext } from '../context.ts';
 import {
   finishTask,
@@ -28,6 +31,7 @@ import {
   reportProgress,
   request,
   resumeJob,
+  tellRunningTask,
 } from '../index.ts';
 
 const start = '2026-01-05T10:00:00Z';
@@ -107,12 +111,26 @@ const area = (
   };
   const traced = spans();
   let ids = 0;
+  /** What was done to Macro tasks, in order. */
+  const taskCalls: string[] = [];
+  let taskIds = 0;
+  const tasks: JobTasks = {
+    create: async (name) => {
+      taskCalls.push(`create ${name}`);
+      return `t${++taskIds}`;
+    },
+    setStatus: async (taskId, status) =>
+      void taskCalls.push(`${taskId} ${status}`),
+    comment: async (taskId, text) =>
+      void taskCalls.push(`${taskId} comment ${text}`),
+  };
   const work = later({
     jobs,
     clock,
     id: () => `j${++ids}`,
     post,
     trace: traced.trace,
+    tasks,
   });
   const asked: Change[] = [];
   const logged: object[] = [];
@@ -129,8 +147,12 @@ const area = (
     commits: { soon: (change: Change) => void asked.push(change) },
     asked,
     boot: { bootId: 'boot-2' },
+    agentBoot: async () => 'boot-2',
     slot: { busy: false },
     seen: new Map<string, string>(),
+    tasks,
+    taskCalls,
+    synced: new Map<string, Synced>(),
     join,
     state: { run: (owner: string) => `run/${owner}` },
     log: {
@@ -270,6 +292,72 @@ test('a blocker is always posted, a milestone at most every ten minutes, and the
   ]);
   // A blocker followed by a final word is past.
   expect(digest.blocker).toBeUndefined();
+});
+
+test('a line said for the running task is posted even right after a milestone, but never twice in a row; with no task running nobody is told', async () => {
+  const context = area();
+  expect(await tellRunningTask(context, 'Working on it.')).toEqual({
+    delivery: 'none',
+  });
+  await context.work.start({
+    task: 't',
+    label: 'l',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (now) =>
+    now === undefined ? undefined : claim(now, 'boot-2', context.clock.now())
+  );
+  expect(
+    await reportProgress(context, {
+      taskId: 'j1',
+      kind: 'milestone',
+      text: 'opened the page',
+    })
+  ).toEqual({ delivery: 'posted' });
+  context.clock.advance(60_000);
+  expect(
+    await tellRunningTask(
+      context,
+      'Working through a human check on shop.example; this takes a few minutes.'
+    )
+  ).toEqual({ delivery: 'posted' });
+  expect(
+    await tellRunningTask(
+      context,
+      'Working through a human check on shop.example; this takes a few minutes.'
+    )
+  ).toEqual({ delivery: 'coalesced' });
+  expect(
+    context.posted.map(({ channelId, text }) => [channelId, text])
+  ).toEqual([
+    ['dm1', 'On it.'],
+    ['dm1', 'opened the page'],
+    [
+      'dm1',
+      'Working through a human check on shop.example; this takes a few minutes.',
+    ],
+  ]);
+});
+
+test('a run left running by an earlier boot is not told a line: a restart cut it off', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'l',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (now) =>
+    now === undefined ? undefined : claim(now, 'boot-1', context.clock.now())
+  );
+  expect(
+    await tellRunningTask(
+      context,
+      'Working through a human check on shop.example; this takes a few minutes.'
+    )
+  ).toEqual({ delivery: 'none' });
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
 });
 
 test('a report to a job that does not exist is refused', async () => {
@@ -586,13 +674,17 @@ test('the acknowledgement leaves a receipt under the wake that handed the job ov
       trace: (_name, run) =>
         run({ set: () => undefined, traceparent: () => undefined }),
       state: { run: (owner: string) => `run/${owner}`, jobs: 'state/jobs' },
+      macro: async () => {
+        throw new Error('no Macro in this test');
+      },
     },
     {
       send: async (channelId) => ({ channelId, messageId: 'ack1' }),
       reply: async (channelId) => ({ channelId, messageId: 'ack2' }),
     },
     wakeReceipts,
-    freeLock
+    freeLock,
+    'run/boot/record.json'
   ).decorations;
   await work.start({ task: 'x', label: 'y', channelId: 'dm1', ack: 'On it.' });
   expect(await wakeReceipts.of('w1')).toEqual([
@@ -811,6 +903,81 @@ test('after a restart, a line that was being said for a run is not said again', 
   await recover(context, { bootId: 'boot-2' });
   expect((await digestOf(context, 'j1')).status).toBe('failed');
   expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+});
+
+test("a job someone asked for is a Macro task of the teammate's own, which follows the job", async () => {
+  const context = area({
+    wake: async () => {
+      await finishTask(context, {
+        taskId: 'j1',
+        outcome: 'done',
+        text: 'Signed up.',
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'Sign up.',
+    label: 'sign up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  // Nobody asked: no task.
+  await context.work.start({ task: 'tidy', label: 'tidy' });
+  expect((await digestOf(context, 'j1')).macroTaskId).toBe('t1');
+  expect((await digestOf(context, 'j2')).macroTaskId).toBeUndefined();
+  await syncTasks(context, (await context.jobs.list()).digests);
+  await runNext(context);
+  await syncTasks(context, (await context.jobs.list()).digests);
+  // Brought level once per change: nothing more to do.
+  await syncTasks(context, (await context.jobs.list()).digests);
+  expect(context.taskCalls).toEqual([
+    'create sign up',
+    't1 in_progress',
+    't1 completed',
+    't1 comment Signed up.',
+  ]);
+});
+
+test('a task write that fails is tried again next time; at boot, ended jobs are left alone', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  let failing = true;
+  const flaky = {
+    ...context,
+    tasks: {
+      ...context.tasks,
+      setStatus: async (
+        taskId: string,
+        status:
+          | 'in_progress'
+          | 'completed'
+          | 'canceled'
+          | 'not_started'
+          | 'in_review'
+      ) => {
+        if (failing) throw new Error('503');
+        await context.tasks.setStatus(taskId, status);
+      },
+    },
+  };
+  await syncTasks(flaky, (await context.jobs.list()).digests);
+  expect(context.logged).toContainEqual({
+    task_sync: 'j1',
+    error: 'Error: 503',
+  });
+  failing = false;
+  await syncTasks(flaky, (await context.jobs.list()).digests);
+  expect(context.taskCalls).toEqual(['create a', 't1 in_progress']);
+  const synced = new Map<string, Synced>();
+  const done = { ...(await digestOf(context, 'j1')), status: 'done' as const };
+  seedSynced(synced, [done]);
+  expect(synced.get('j1')).toEqual({ status: 'completed', commented: true });
 });
 
 test('a job file whose digest names another job is unreadable, never run', async () => {

@@ -2,7 +2,6 @@ import { analytics } from '@app/lib/analytics';
 import type { CodeFileExtension } from '@block-code/util/languageSupport';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import { Telemetry } from '@macro-inc/observability';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { invalidateUserQuota } from '@queries/auth';
 import {
@@ -32,9 +31,7 @@ function refreshCreatedSoupEntity(entityId: string, entityType: SoupEntityTag) {
   refetchSoupEntity(entityId, entityType, {
     ownTouch: true,
     refreshGraphql: true,
-  }).catch((error) =>
-    Telemetry.error(error, { surface: 'create-entity', entityType })
-  );
+  });
 }
 
 type CreateMarkdownFileArgs = {

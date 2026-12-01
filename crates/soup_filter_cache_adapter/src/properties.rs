@@ -97,6 +97,9 @@ fn extend_document(
     properties: Option<Vec<ExactFact>>,
 ) -> ProjectionMutation {
     document.profile = current_profile(&document.profile);
+    if document.partition == item_filter_index::calls::partition() {
+        return ProjectionMutation::Replace(document);
+    }
     if crate::crm::is_partition(&document.partition) {
         // CRM lists compile without property or favorite filters, so their
         // documents are complete without that evidence.
@@ -210,6 +213,7 @@ pub async fn augment_authoritative_response<S: DurableRead>(
         return Err(error("Soup backfill contains an incomplete property projection").into());
     }
     if reuse_stored_identity && operation == Some("Soup") {
+        result.extend(crate::calls::first_page_updates(storage, variables, data, &result).await?);
         result.extend(
             crate::mail::reconciliation::first_page_updates(storage, variables, data, &result)
                 .await?,

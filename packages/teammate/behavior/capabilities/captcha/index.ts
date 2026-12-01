@@ -2,34 +2,43 @@
  * Clearing a human check (a CAPTCHA) on your own browser's current tab:
  * `solveCaptcha` hands it to a solver, then tells you what the page did.
  */
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
-import {
-  agentTelemetryId,
-  telemetryEnvironment,
-} from '../../context/telemetry.ts';
-import { endRun, startRun } from './brain.ts';
+import type { TraceSpan } from '../../agent/trace.ts';
+import { type LaterContext, tellRunningTask } from '../later/index.ts';
+import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
-import type { Recorded } from './mcp.ts';
-import { openCodeArgv, openCodeEnvironment } from './opencode.ts';
-import { findChallenge, type Outcome } from './solve.ts';
+import { withTargetPage } from './page.ts';
+import { findChallenge, type Outcome, solveOnPage } from './solve.ts';
 
-type Needs = Pick<
-  CaptchaContext,
-  'captcha' | 'shell' | 'sandbox' | 'join' | 'relay' | 'macro' | 'trace'
-> & { readonly config: Pick<CaptchaContext['config'], 'me'> };
+type Needs = Pick<CaptchaContext, 'captcha' | 'relay' | 'macro' | 'trace'> &
+  Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> & {
+    readonly config: Pick<CaptchaContext['config'], 'me'>;
+  };
 
-export type SolveCaptchaResult =
+/** What one solver run came to: its best attempt, or why there was none. */
+type RunOutcome =
   | Outcome
   /** Your owner is driving your screen; it's theirs until they hand it back. */
   | { readonly outcome: 'ownerDriving' }
+  /** The solver threw before any attempt came to an outcome. */
+  | { readonly outcome: 'solverFailed' }
+  /** The run ran past its deadline (`CaptchaConfig.deadlineMs`). */
+  | { readonly outcome: 'timeout' };
+
+export type SolveCaptchaResult =
+  | RunOutcome
   /** Another solve holds your browser. */
   | { readonly outcome: 'busy' }
-  /** The solver ran but never solved (it stopped, or ran out of time). */
-  | { readonly outcome: 'solverFailed'; readonly exitCode: number }
   /** Your browser has no window or tab to look at. */
   | { readonly outcome: 'browserUnavailable' };
+
+/** What the harness keeps of a run's outcome: its kind, and how a solved page showed it. */
+const observedOf = (result: RunOutcome): Observed =>
+  result.outcome === 'solved'
+    ? { outcome: 'solved', evidence: result.evidence }
+    : { outcome: result.outcome };
 
 /** What to do next, for each outcome, with your owner's screen link when it's theirs to do. */
 export type Answer = SolveCaptchaResult & {
@@ -82,21 +91,58 @@ const nextStep = (result: SolveCaptchaResult): string => {
   return handOff('The solver could not clear this check.');
 };
 
-/** How long past its own limit a run may take before it is killed from outside. */
-const backstopMs = 30_000;
+/** Where the check is, for the lines below: the page's host, or "the page" when it has none. */
+export const placeOf = (url: string): string => {
+  const host = new URL(url).hostname;
+  return host === '' ? 'the page' : host;
+};
 
-/** The attempts the MCP server recorded, in order; a line a killed run cut short is skipped. */
-const recorded = (text: string | undefined): readonly Recorded[] =>
-  (text ?? '')
-    .split('\n')
-    .filter((line) => line.trim() !== '')
-    .flatMap((line) => {
-      try {
-        return [JSON.parse(line) as Recorded];
-      } catch {
-        return [];
-      }
-    });
+/** What whoever waits on the task is told once the solver's run, which blocks for minutes, starts. */
+export const startLine = (place: string): string =>
+  `Working through a human check on ${place}; this can take a minute or two.`;
+
+/** What they are told when the solver couldn't clear the check, or the run itself failed. */
+const failedLine = (place: string): string =>
+  `Couldn't get past the human check on ${place} on my own; a person has to complete it.`;
+
+/** What they are told after the run: how it went, in their terms. A hand-off's details are the agent's to say. */
+export const outcomeLine = (result: RunOutcome, place: string): string => {
+  const outcome = result.outcome;
+  if (outcome === 'solved') return `Got past the human check on ${place}.`;
+  if (outcome === 'injected')
+    return `Answered the human check on ${place}; checking that the page took it.`;
+  if (outcome === 'noChallenge')
+    return `The human check on ${place} was gone by the time I got to it.`;
+  if (outcome === 'pageChanged')
+    return `The page moved on during the human check on ${place}; looking at it again.`;
+  if (outcome === 'ownerDriving')
+    return `Paused on the human check on ${place} while my owner uses my screen.`;
+  return failedLine(place);
+};
+
+/** Says a line to whoever waits on the running task; a line that can't be said never stops the solve. */
+const tell = async (
+  needs: Needs,
+  span: TraceSpan,
+  key: string,
+  text: string
+): Promise<void> => {
+  try {
+    span.set(key, (await tellRunningTask(needs, text)).delivery);
+  } catch {
+    span.set(key, 'failed');
+  }
+};
+
+/** Most attempts one run makes. */
+export const mostAttempts = 2;
+
+/** After these an attempt is retried, once: a fresh solve may clear what this one couldn't. */
+const retried: ReadonlySet<Outcome['outcome']> = new Set([
+  'unsolvable',
+  'timeout',
+  'stillChallenged',
+]);
 
 /**
  * The attempt to report: a solved one stands (a later attempt can only find
@@ -105,58 +151,72 @@ const recorded = (text: string | undefined): readonly Recorded[] =>
  * moved on).
  */
 export const bestOutcome = (
-  attempts: readonly Recorded[]
+  attempts: readonly Outcome[]
 ): Outcome | undefined =>
-  attempts.find(({ outcome }) => outcome.outcome === 'solved')?.outcome ??
-  attempts.at(-1)?.outcome;
+  attempts.find(({ outcome }) => outcome === 'solved') ?? attempts.at(-1);
 
-/** One OpenCode run under the harness's solver run, its files in a directory of its own that is removed after. */
-const runSolver = (needs: Needs, runId: string): Promise<SolveCaptchaResult> =>
-  needs.trace('captcha.opencode_run', async (span) => {
-    span.set('captcha.run_id', runId);
-    const { config } = needs.captcha;
-    const home = needs.join(config.runs, runId);
-    const record = needs.join(home, 'record.jsonl');
-    await mkdir(home, { recursive: true });
-    try {
-      const relay = await needs.relay();
-      const place = {
-        relay,
-        browser: needs.captcha.browserEndpoint,
-        runId,
-        server: config.server,
-        record,
-        screenDriver: needs.captcha.screenDriver,
-        bun: process.execPath,
-        traceparent: span.traceparent(),
-        telemetry: {
-          agentId: agentTelemetryId(needs.config.me),
-          environment: telemetryEnvironment(process.env),
-        },
-      };
-      // `timeout` inside the sandbox stops the run at the limit; this one only backs it up.
-      const ran = await needs.shell.run(
-        [...needs.sandbox, ...openCodeArgv(config.runLimitMs)],
+/**
+ * What clears a check inside the harness's run `runId`. Plain code is the
+ * only one: a fallback for pages it can't read (a model driving the page)
+ * would be another, with the same run and the same outcomes.
+ */
+export type Solver = (runId: string) => Promise<RunOutcome>;
+
+/**
+ * Solves on the current tab, up to {@link mostAttempts} times: find the
+ * widget, have the harness solve it, put the token in and run the widget's
+ * callback, look again. Every harness call carries `deadline`.
+ */
+export const plainSolver =
+  (needs: Needs, span: TraceSpan, deadline: AbortSignal): Solver =>
+  async (runId) => {
+    const relay = await needs.relay();
+    const { captcha } = needs;
+    const attempt = () =>
+      solveOnPage(
         {
-          cwd: home,
-          env: openCodeEnvironment(place, home, needs.join),
-          timeoutMs: config.runLimitMs + backstopMs,
-        }
+          withPage: captcha.withPage,
+          withTarget: (targetId, use) =>
+            withTargetPage(captcha.browserEndpoint, targetId, use),
+          relay,
+          fetch: (request) =>
+            captcha.fetch(new Request(request, { signal: deadline })),
+          trace: needs.trace,
+          ownerDriving: async () =>
+            (await captcha.driving.driver()).kind === 'owner',
+        },
+        { solveId: crypto.randomUUID(), runId }
       );
-      span.set('captcha.opencode_exit', ran.code);
-      const attempts = recorded(await readOrMissing(record));
-      span.set('captcha.attempts', attempts.length);
-      const outcome = bestOutcome(attempts);
-      if (outcome !== undefined) return outcome;
-      // An owner who took the screen mid-run holds the run's brain calls, so
-      // a run cut short then is theirs, not a solver failure.
-      if ((await needs.captcha.driving.driver()).kind === 'owner')
-        return { outcome: 'ownerDriving' };
-      return { outcome: 'solverFailed', exitCode: ran.code };
-    } finally {
-      await rm(home, { recursive: true, force: true });
+    span.set('captcha.attempts', 0);
+    const first = await attempt();
+    span.set('captcha.attempts', 1);
+    if (!retried.has(first.outcome) || deadline.aborted) return first;
+    let second: Outcome;
+    try {
+      second = await attempt();
+    } catch {
+      // A retry that throws leaves the first attempt's outcome standing.
+      return first;
     }
-  });
+    span.set('captcha.attempts', 2);
+    return bestOutcome([first, second]) ?? second;
+  };
+
+/**
+ * Runs `solver` until `deadline` aborts, then answers `timeout` without
+ * waiting for it: its harness calls carry the same signal, so they stop too.
+ */
+const withDeadline =
+  (solver: Solver, deadline: AbortSignal): Solver =>
+  (runId) =>
+    Promise.race([
+      solver(runId),
+      new Promise<RunOutcome>((resolve) => {
+        const timedOut = () => resolve({ outcome: 'timeout' });
+        if (deadline.aborted) timedOut();
+        else deadline.addEventListener('abort', timedOut, { once: true });
+      }),
+    ]);
 
 /**
  * Clears the human check (CAPTCHA) on your browser's current tab: reCAPTCHA
@@ -166,8 +226,9 @@ const runSolver = (needs: Needs, runId: string): Promise<SolveCaptchaResult> =>
  * picture puzzles) comes back `unsupported`; that and any failure say to
  * stop and hand the check to a person, with the
  * `screen` link when there is one. `reason` says what you were doing, for
- * the log. Your browser is the solver's until it returns, up to five
- * minutes.
+ * the log. Your browser is the solver's until it returns, at most five
+ * minutes (`CaptchaConfig.deadlineMs`). Whoever waits on the task you're doing is told, for you, when the
+ * solver starts and how it went: don't say either again.
  */
 export const solveCaptcha = (
   needs: Needs,
@@ -205,19 +266,52 @@ export const solveCaptcha = (
     if (!(await needs.captcha.driving.acquire(leaseId)))
       return answer({ outcome: 'busy' });
     try {
+      const place = placeOf(found.url);
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
       const run = await needs.trace('captcha.start_run', async () =>
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
       );
+      // A refused start answers at once: nobody waited, so nothing is said.
       if (run.outcome !== 'started') return await answer(run);
+
+      // The run blocks for minutes: whoever waits on the task hears so first,
+      // and how it went after, from here rather than the agent, whose own
+      // milestone so soon after would be held back as too frequent.
+      await tell(needs, span, 'captcha.start_line', startLine(place));
+      span.set('captcha.run_id', run.runId);
+      let observed: Observed = { outcome: 'solverFailed' };
       try {
-        return await answer(await runSolver(needs, run.runId));
+        const deadline = AbortSignal.timeout(needs.captcha.config.deadlineMs);
+        let result: RunOutcome;
+        try {
+          result = await withDeadline(
+            plainSolver(needs, span, deadline),
+            deadline
+          )(run.runId);
+        } catch {
+          // A solver that throws ends as a failure, unless the owner took
+          // the screen meanwhile: then it is theirs.
+          span.fail?.('solver_threw');
+          result =
+            (await needs.captcha.driving.driver()).kind === 'owner'
+              ? { outcome: 'ownerDriving' }
+              : { outcome: 'solverFailed' };
+        }
+        observed = observedOf(result);
+        await tell(
+          needs,
+          span,
+          'captcha.outcome_line',
+          outcomeLine(result, place)
+        );
+        return await answer(result);
       } finally {
         // A failure to end it only delays the next run until the run expires.
         await needs.trace('captcha.end_run', async () =>
           endRun(
             { relay: await needs.relay(), fetch: needs.captcha.fetch },
-            run.runId
+            run.runId,
+            observed
           )
         );
       }
@@ -234,10 +328,13 @@ export const captchaModule = module({
 
 Use it only for what your owner asked of you. Never to make accounts in bulk, buy tickets automatically, or collect data that isn't public.
 
+Whoever waits on the task you're doing is told, for you, when the solver starts (it can take a minute or two) and how it went: don't say either again.
+
 Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupported, unsolvable, timeout, vendorError, budgetExceeded, refused, solverFailed, stillChallenged (stop and don't retry: tell your owner a person has to complete the check in your browser, by Take over and then Hand back; send them \`screen\` when it is there); ownerDriving and busy (wait); browserUnavailable (open the page first). None of these means anyone's Macro sign-in or access failed: the check is the website's.`,
   file: import.meta.path,
   functions: { solveCaptcha },
 });
 
-export const captchaCapabilities =
-  behavior<CaptchaContext>().capability(captchaModule);
+export const captchaCapabilities = behavior<
+  CaptchaContext & Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'>
+>().capability(captchaModule);

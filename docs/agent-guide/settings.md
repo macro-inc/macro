@@ -44,6 +44,9 @@ confirms access. Verify counters, errors and skip
 reasons at narrow widths, using synthetic exports and a test backend rather than
 importing customer data into hosted dev.
 
+Committed import changes reach joined channel lists in other connected browser
+sessions for current participants. Reconnect refreshes lists after missed updates.
+
 For a release check, inspect the actual create request and then reload the server
 receipt: both must contain exactly the selected Slack IDs and history option.
 Select two rows with the same display name, filter both out, and confirm the
@@ -952,11 +955,12 @@ Provider Back returns to the combined integrations overview; navigation
 is local to each mounted Integrations page.
 
 Macro agents and external AI clients using Macro's MCP server can run
-`ImportNotionPage`, `ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`
-and the shared import ledger tools against the user's
+`ImportNotionPage`, `ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`,
+`ImportFromAsana` (with `enable-asana-import` on), `ImportFromClickup` (with
+`enable-clickup-import` on) and the shared import ledger tools against the user's
 connections saved in Macro.
 Verify a Notion import returns a document and a repeated import returns the
-existing document. For Linear/Jira workspace imports, verify planning writes no
+existing document. For Linear/Jira/Asana/ClickUp workspace imports, verify planning writes no
 Macro tasks before approval, source-specific reviews show task/project totals,
 and an approved import preserves task fields, comments, labels and relationships. These calls must not report that import tracking
 is unavailable.

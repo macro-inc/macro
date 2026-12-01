@@ -160,14 +160,37 @@ the Soup-backed thread list, and saved email views.
   the typed text (narrowing a search, suggestions) parses that instead.
 - Search inside a view intersects search hits with the view's own GraphQL
   predicate, as aliases do; local working copies are left out.
-- `buildEmailQuery` sends the Attachments kinds to the server for the Inbox and
+- `buildEmailSoupInput` sends the Attachments kinds to the server for the Inbox and
   All mail tabs (Archived, Calendar, Favorites and Shared included) and saved
   views, so pages come back full. Sent, Drafts, Spam and Trash, whose pages the
   attachment flags are not indexed for, and the Focus, Reminders and CRM email
   lists only refine the rows they loaded with the facet's own predicate, which
   applies the same MIME prefixes as the flags. A list with that clause is server
-  membership, so it refetches when a pushed thread carries attachments and
-  after the Soup socket reconnects (`mail-list-revalidation.ts`).
+  membership, so it refetches when a pushed thread carries attachments
+  (`mail-list-revalidation.ts`).
+- Mail pushed while Soup updates were off never reaches the cache. When they
+  resume (the socket reconnects, or its subscriptions reattach on a socket
+  that stayed open), every mounted list that shows mail (`emailView` in its
+  GraphQL input: Mail's tabs, saved views, read-admission and draft batches, Home's
+  Noise and touch Signal, a record's email, Drive folders and project blocks
+  that list mail, the legacy Mail unread dot) reads its first page again once
+  the server listens (`SUBSCRIBE_REGISTRATION_MS` plus a random spread of up
+  to `MAIL_CATCH_UP_SPREAD_MS`, as a server restart ends every client's break
+  at once; a hidden tab waits until it shows). Breaks that end together get
+  one pass, a pass that did not read every list is tried once more, and the
+  span is `email.lists.catch_up` (`revalidateMailListsAfterMissedUpdates`).
+  A scrolled list reads again only the later pages that no longer start
+  where the page before them now ends; with keyset cursors new mail moves
+  them all, so it reads every loaded page then. A read the pass gave up on
+  is taken over by the next pass's, which a request that never answers
+  would otherwise hold up. A list mounted later reads the server as it mounts.
+  Desktop Home's Signal is the work feed, which follows the reconnect on its
+  own.
+- Sender filter edits refresh mounted importance lists that read membership
+  from the server. A locally maintained list can rely on the push when the
+  reply confirms the publish fit under the cap and the same Soup subscription
+  stayed connected during the edit. Legacy Mail profiles, capped replies and
+  interrupted subscriptions still use the scoped refresh.
 - Build participant and subject ORs as balanced trees; a flat OR exceeds the
   ingress depth limit.
 - The data source keeps the previous rows while a search loads only when

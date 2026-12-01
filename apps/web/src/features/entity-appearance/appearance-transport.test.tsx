@@ -30,11 +30,6 @@ vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: true }),
 }));
 vi.mock('@queries/preview', () => ({ setPreviewAppearance: vi.fn() }));
-vi.mock('@queries/soup/cache', () => ({
-  getSoupEntityById: vi.fn(),
-  hydrateSoupEntity: vi.fn(),
-  optimisticUpdateSoupEntity: vi.fn(),
-}));
 vi.mock('@service-storage/entity-appearance', () => ({
   setEntityAppearance: adapters.rest,
   setOtherEntityAppearance: adapters.rest,

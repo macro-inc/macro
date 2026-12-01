@@ -25,22 +25,27 @@ const mocks = vi.hoisted(() => {
     itemsOptionsEvaluated: vi.fn(),
     groupedOptionsEvaluated: vi.fn(),
     searchOptionsEvaluated: vi.fn(),
-    soupParams: undefined as (() => unknown) | undefined,
+    itemsInput: undefined as (() => unknown) | undefined,
     view: 'home',
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
+    serviceRows: undefined as unknown[] | undefined,
   };
 });
 
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (
-    args: () => unknown,
+  useSoupItemsQuery: (
+    input: () => unknown,
     options?: () => { meta?: unknown }
   ) => {
-    args();
-    mocks.itemsOptionsEvaluated(options?.());
+    input();
+    const evaluated = options?.();
+    // The view's own list is the one that resets its groups on refresh.
+    if (evaluated && 'onBeforeGraphqlRefresh' in evaluated) {
+      mocks.itemsInput = input;
+    }
+    mocks.itemsOptionsEvaluated(evaluated);
     return {
-      transport: 'rest',
       data: undefined,
       error: null,
       isLoading: false,
@@ -58,31 +63,28 @@ vi.mock('@queries/soup/items', () => ({
 
 vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
   createGroupedSoupQueries: (args: {
-    groupByField: () => unknown;
     initialPage: () => unknown;
-    soupParams: () => unknown;
-    soupBody: () => unknown;
-    transport: () => unknown;
     queryOptions: () => { meta?: unknown };
   }) => {
-    args.groupByField();
     args.initialPage();
-    args.soupParams();
-    mocks.soupParams = args.soupParams;
-    args.soupBody();
-    args.transport();
     mocks.groupedOptionsEvaluated(args.queryOptions());
     return { map: () => new Map(), resetToInitialPage: vi.fn() };
   },
 }));
 
 vi.mock('@queries/soup/search', () => ({
-  validateSearchServiceText: () => false,
-  useSearchSoupQuery: (args: () => unknown, options?: () => unknown) => {
-    args();
+  validateSearchServiceText: () => mocks.serviceRows !== undefined,
+  useSearchSoupQuery: (input: () => unknown, options?: () => unknown) => {
+    input();
     mocks.searchOptionsEvaluated(options?.());
     return {
-      data: undefined,
+      get data() {
+        return mocks.serviceRows;
+      },
+      get isSuccess() {
+        return mocks.serviceRows !== undefined;
+      },
+      isPlaceholderData: false,
       error: null,
       isLoading: false,
       isFetching: false,
@@ -146,6 +148,8 @@ afterEach(() => {
   mocks.view = 'home';
   mocks.typedSearch = true;
   mocks.typedSearchAccessor = undefined;
+  mocks.serviceRows = undefined;
+  vi.useRealTimers();
 });
 
 function mountSearchView() {
@@ -325,26 +329,25 @@ describe('SoupViewContextProvider setup', () => {
     try {
       view?.initialize();
       view?.soup.sort.setAll(['name']);
-      expect(mocks.soupParams?.()).toEqual({
+      expect(mocks.itemsInput?.()).toMatchObject({
         limit: 100,
-        sort_method: 'name',
-        sort_direction: 'asc',
+        sortMethod: 'NAME',
+        sortDirection: 'ASC',
       });
 
       view?.soup.sort.flip('name');
-      expect(mocks.soupParams?.()).toEqual({
+      expect(mocks.itemsInput?.()).toMatchObject({
         limit: 100,
-        sort_method: 'name',
-        sort_direction: 'desc',
+        sortMethod: 'NAME',
+        sortDirection: 'DESC',
       });
 
       // Reversing a timestamp sort still only reorders the loaded rows.
       view?.soup.sort.setAll(['updated_at']);
       view?.soup.sort.flip('updated_at');
-      expect(mocks.soupParams?.()).toEqual({
-        limit: 100,
-        sort_method: 'updated_at',
-      });
+      const latest = mocks.itemsInput?.() as { sortDirection?: string };
+      expect(latest).toMatchObject({ limit: 100, sortMethod: 'UPDATED_AT' });
+      expect(latest.sortDirection).toBeUndefined();
     } finally {
       mocks.view = 'home';
     }
@@ -404,5 +407,77 @@ describe('Search without typed search', () => {
     expect(view.queryFilters.state).not.toEqual(
       expect.objectContaining({ include: taskFilters.include })
     );
+  });
+});
+
+describe('Search results from the service', () => {
+  it('lists what the service found in a channel the channel list has not loaded yet', () => {
+    vi.useFakeTimers();
+    const message = {
+      type: 'channel_message',
+      id: 'channel-launch:message-1',
+      channelId: 'channel-launch',
+      channelName: 'Launch',
+      channelType: 'public',
+      messageId: 'message-1',
+      target: { messageId: 'message-1' },
+      senderId: 'macro|ana@example.com',
+      content: 'budget',
+      name: 'Launch',
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const task = {
+      type: 'document',
+      id: 'task-1',
+      name: 'budget',
+      subType: { type: 'task' },
+      fileType: 'md',
+      ownerId: '',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    mocks.serviceRows = [message, task];
+    const view = mountSearchView();
+    view.initialize();
+    // The lookup knows no channel yet; the service resolved `launch` itself.
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+
+    for (const typed of ['in:#launch budget', 'in:launch budget']) {
+      view.setSearchText(typed);
+      vi.advanceTimersByTime(400);
+      const ids = view.rows().map((row) => row.original.id);
+      expect(ids, typed).toContain('channel-launch:message-1');
+      // `in:` still keeps the results to the kinds it reaches.
+      expect(ids, typed).not.toContain('task-1');
+    }
+  });
+});
+
+describe('Operators alone while their names load', () => {
+  it('shows loading rather than nothing found until the names arrive', () => {
+    vi.useFakeTimers();
+    const [loaded, setLoaded] = createSignal(false);
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => ({
+      ...NO_SEARCH_OPERATOR_NAMES,
+      tags: (name) =>
+        loaded() && name === 'finance'
+          ? [{ propertyId: 'tags-1', optionId: 'finance-1' }]
+          : [],
+      pending: (kind) => kind === 'tag' && !loaded(),
+    }));
+    view.setSearchText('tag:finance');
+    vi.advanceTimersByTime(400);
+
+    expect(view.source.isFetching(), 'shown loading').toBe(true);
+    expect(view.source.isLoading(), 'the load trace waits too').toBe(true);
+    expect(view.rows()).toEqual([]);
+
+    setLoaded(true);
+    expect(view.source.isFetching()).toBe(false);
+    expect(view.source.isLoading()).toBe(false);
   });
 });

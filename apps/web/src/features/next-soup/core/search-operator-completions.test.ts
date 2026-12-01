@@ -53,7 +53,19 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('launch tag:“Team off')).toEqual(['tag:"Team offsite"']);
     expect(inserts('inbox:te')).toEqual(['inbox:team@example.com']);
     expect(inserts('in:#q')).toEqual(['in:#"Q3 launch"']);
+    expect(inserts('in:q'), 'without the #').toEqual(['in:#"Q3 launch"']);
+    expect(
+      inserts('in:Launch'),
+      'a whole name without the # already names the channel'
+    ).toEqual(['in:#"Q3 launch"'].filter(() => false));
     expect(inserts('in:inbox')).toEqual([]);
+    expect(
+      searchOperatorCompletions('in:inbox', {
+        ...VALUES,
+        channels: [{ id: 'c-inbox', name: 'Inbox' }],
+      }).map((row) => row.insert),
+      'in:inbox is Mail’s view, so the channel of that name stays offered'
+    ).toEqual(['in:#Inbox']);
   });
 
   it('offers only the operators a scoped field applies', () => {
@@ -152,6 +164,14 @@ describe('searchOperatorCompletions', () => {
     expect(rows('in:#macronaught', false)).toEqual([]);
   });
 
+  it('offers the file types type: takes after its kinds', () => {
+    expect(inserts('type:p')).toEqual(['type:pdf']);
+    expect(inserts('type:sk')).toEqual(['type:skill']);
+    expect(inserts('type:pdf status:'), 'a file type is a document').toEqual(
+      []
+    );
+  });
+
   it('offers the statuses and priorities of the kinds type: narrows to', () => {
     expect(inserts('type:task status:')).toEqual([
       'status:not_started',
@@ -167,14 +187,21 @@ describe('searchOperatorCompletions', () => {
     ]);
     expect(inserts('type:call priority:')).toEqual([]);
     expect(inserts('type:task priority:h')).toEqual(['priority:high']);
-    expect(inserts('type:task type:call status:')).toEqual([]);
+    expect(
+      inserts('type:task type:call status:'),
+      'tasks or calls, so the statuses of both'
+    ).toHaveLength(8);
     expect(inserts('status:').length).toBe(8);
   });
 
   it('offers nothing once the operator is whole, whatever its case', () => {
     expect(inserts('type:task')).toEqual([]);
     expect(inserts('assignee:me')).toEqual([]);
-    expect(inserts('TYPE:DOC')).toEqual([]);
+    expect(inserts('TYPE:EMAIL')).toEqual([]);
+    expect(
+      inserts('TYPE:DOC'),
+      'a longer value it starts stays offered, as a longer tag does'
+    ).toEqual(['type:docx']);
     expect(inserts('priority:High')).toEqual([]);
     expect(inserts('status:In_Progress')).toEqual([]);
   });
@@ -256,5 +283,27 @@ describe('searchOperatorTypedWhole', () => {
     expect(searchOperatorTypedWhole('in:#lau', VALUES)).toBe(false);
     expect(searchOperatorTypedWhole('status:in', VALUES)).toBe(false);
     expect(searchOperatorTypedWhole('assignee:ana', VALUES)).toBe(false);
+  });
+
+  it('knows a channel’s whole name or a Mail view after in: without a #', () => {
+    const values = {
+      ...VALUES,
+      channels: [
+        { id: 'c1', name: 'launch' },
+        { id: 'c4', name: 'launch plan' },
+        { id: 'c-inbox', name: 'Inbox' },
+      ],
+    };
+    expect(
+      searchOperatorTypedWhole('in:launch', values),
+      'Enter searches it rather than taking `in:#"launch plan"`'
+    ).toBe(true);
+    expect(searchOperatorTypedWhole('in:"Q3 launch"', VALUES)).toBe(true);
+    expect(
+      searchOperatorTypedWhole('in:inbox', values),
+      'Mail’s view, though the Inbox channel is offered'
+    ).toBe(true);
+    expect(searchOperatorTypedWhole('in:sent', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:lau', values)).toBe(false);
   });
 });

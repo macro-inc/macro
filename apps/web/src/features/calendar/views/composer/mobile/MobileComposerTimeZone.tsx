@@ -1,5 +1,4 @@
 import {
-  shortTimeZoneLabel,
   timezoneOptions,
   timezoneOptionsWithCurrent,
 } from '@app/components/timezone-select/timezone-options';
@@ -12,6 +11,8 @@ import { PhoneMenu } from '../../../components/composer/phone-menu/PhoneMenu';
 import { PhoneMenuChoice } from '../../../components/composer/phone-menu/PhoneMenuChoice';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
+import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
+import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
 
 function TimeZoneChoices() {
   const model = useCalendarComposer();
@@ -60,7 +61,8 @@ function TimeZoneChoices() {
 
 export function MobileComposerTimeZone() {
   const model = useCalendarComposer();
-  const label = () => shortTimeZoneLabel(model.timeZone(), formatLocale());
+  const namesPlace = useCalendarTimeZoneSettingFlag();
+  const label = () => composerTimeZoneLabel(model.timeZone(), namesPlace());
   return (
     <PhoneMenu
       menu="time-zone"

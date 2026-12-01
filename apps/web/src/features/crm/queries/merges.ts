@@ -52,7 +52,8 @@ function refusalOf(errors: ResultError<string>[]): MergeRefusal {
   const first = errors[0] as Partial<CrmMergeError> | undefined;
   return {
     // Without a merge code the server's answer was lost or never came: a
-    // commit may have gone through, and only its request key can tell.
+    // commit may have gone through, and only its request key can tell; a
+    // review changed nothing and is asked for again.
     code:
       first?.code && CRM_MERGE_ERROR_CODES.includes(first.code)
         ? first.code
@@ -210,7 +211,7 @@ export function createMergeCommands(
         };
       });
     },
-    commit(input) {
+    commit(input, onHeld) {
       return Telemetry.span('crm.merge.commit', async (span) => {
         span.setAttr('crm.merge.record_type', recordType);
         span.setAttr('crm.record_id', input.survivorId);
@@ -225,7 +226,11 @@ export function createMergeCommands(
                 recordType: recordType === 'company' ? 'COMPANY' : 'CONTACT',
                 sharingRules: input.sharingRules === 'keep' ? 'KEEP' : 'STOP',
               },
-              save
+              save,
+              () => {
+                span.setAttr('crm.merge.held', true);
+                onHeld?.();
+              }
             )
           )
           .catch((error: unknown) => ({ refusal: commitRefusal(error) }));

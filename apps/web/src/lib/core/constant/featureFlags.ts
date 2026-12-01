@@ -708,6 +708,18 @@ export const enableCalendarAddSharedEvent = defineFlag({
   default: onInDev,
 });
 
+// A person's default time zone: the Time zone row in Settings › Calendar,
+// the prompt when the device's zone differs, filling an unknown zone from the
+// device once, and new events, routines and reminders defaulting to it. Off
+// keeps every zone on the device's, as before; the server reads a stored zone
+// either way, and nothing stores one while this is off. PostHog-gated with a
+// dev-mode default; override with VITE_ENABLE_CALENDAR_TIME_ZONE_SETTING.
+export const enableCalendarTimeZoneSetting = defineFlag({
+  key: 'enable-calendar-time-zone-setting',
+  env: 'ENABLE_CALENDAR_TIME_ZONE_SETTING',
+  default: onInDev,
+});
+
 // Sharing a personal tag with the team: the "Share with team" action on
 // personal tags in Settings › Tags, and the prompt that merges into an
 // existing team label when the names collide. The backend endpoints ship
@@ -939,6 +951,15 @@ export const enableEmailLabeledTrigger = defineFlag({
   default: onInDev,
 });
 
+// The "Task is due" and "Task starts" routine triggers. The server checks the
+// same key per routine owner, on save and before each run, and turns it on in
+// development while PostHog has no such flag; so does this default.
+export const enableTaskDateTriggers = defineFlag({
+  key: 'enable-task-date-triggers',
+  env: 'ENABLE_TASK_DATE_TRIGGERS',
+  default: onInDev,
+});
+
 // The Recent view: the touched-by-me feed (everything the viewer mutated,
 // newest own-touch first). Gates the view (the route redirects to the inbox
 // when off) and its sidebar entry. PostHog-gated with a dev-mode default;
@@ -1024,4 +1045,26 @@ export const enablePasswords = defineFlag({
   key: 'enable-passwords-v1',
   env: 'ENABLE_PASSWORDS',
   default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * The reviewed Asana import (`ImportFromAsana`), still being rolled out. Off
+ * everywhere, dev included, until PostHog turns it on: the backend gates the
+ * same key (`ImportSource::rollout_flag`). While it is off the Tasks import
+ * card keeps handing Asana to the agent.
+ */
+export const enableAsanaImport = defineFlag({
+  key: 'enable-asana-import',
+  env: 'ENABLE_ASANA_IMPORT',
+});
+
+/**
+ * The ClickUp import: its row in the tasks import dialog. The backend refuses
+ * ImportFromClickup with the same key off. Off everywhere, dev included,
+ * until a real ClickUp workspace has been imported; follows PostHog. Override
+ * locally with VITE_ENABLE_CLICKUP_IMPORT=true.
+ */
+export const enableClickupImport = defineFlag({
+  key: 'enable-clickup-import',
+  env: 'ENABLE_CLICKUP_IMPORT',
 });

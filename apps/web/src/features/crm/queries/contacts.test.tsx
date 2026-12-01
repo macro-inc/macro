@@ -153,7 +153,12 @@ it('refetches a searched Team list when a rename stops matching it', async () =>
   expect(source.contacts).toEqual([]);
   // The cache dropped the renamed contact: GraphQL contact lists read again.
   const [{ where }] = refreshGraphqlLists.mock.calls[0]!;
-  expect(where({ crmf: { l: { hidden: false } } })).toBe(true);
-  expect(where({ ccf: { l: { hidden: false } } })).toBe(false);
+  const visible = { literal: { hidden: false } };
+  expect(where({ initial: { filters: { crmContactFilter: visible } } })).toBe(
+    true
+  );
+  expect(where({ initial: { filters: { crmCompanyFilter: visible } } })).toBe(
+    false
+  );
   dispose();
 });

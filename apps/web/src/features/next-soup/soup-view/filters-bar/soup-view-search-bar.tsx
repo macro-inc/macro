@@ -1,3 +1,4 @@
+import { goToFirstRow } from '@app/components/view-shell/list-search-keys';
 import {
   type SearchOperatorCompletion,
   searchNameBeingTyped,
@@ -7,8 +8,10 @@ import {
   searchPersonValueContinued,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
+import { searchOperatorKnownNames } from '@app/features/next-soup/core/search-operator-filters';
 import type {
   SearchOperatorBinding,
+  SearchOperatorKnownNames,
   SearchOperatorScope,
 } from '@app/features/next-soup/core/search-operators';
 import { useSoup } from '@app/features/next-soup/soup-context';
@@ -27,14 +30,20 @@ import { cn, Hotkey } from '@ui';
 import {
   $getRoot,
   $getSelection,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
   $selectAll,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
+  FORMAT_TEXT_COMMAND,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
+  type LexicalNode,
+  PASTE_COMMAND,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from 'lexical';
 import {
   batch,
@@ -114,6 +123,36 @@ export const searchTextOf = (markdown: string) =>
  */
 const queryMarkdown = (query: string) => query.replaceAll('@', '\\@');
 
+/**
+ * Inserts what a paste or drop carries as words on one line, its formatting
+ * and line breaks left behind.
+ */
+function $insertPlainText(data: DataTransfer | null) {
+  const carried = data?.getData('text/plain') || data?.getData('text/uri-list');
+  const text = carried?.replace(/\s+/g, ' ');
+  if (!text) return;
+  if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
+  const selection = $getSelection();
+  if ($isRangeSelection(selection)) selection.insertText(text);
+}
+
+/**
+ * The words of nodes the editor would insert, on one line: inline content
+ * runs on as it reads (bold `bud` then `get` is `budget`), and blocks are
+ * apart by a space.
+ */
+function $plainWordsOf(nodes: readonly LexicalNode[]): string {
+  let text = '';
+  let afterBlock = false;
+  for (const node of nodes) {
+    const block = $isElementNode(node) && !node.isInline();
+    if (text && (block || afterBlock)) text += ' ';
+    text += node.getTextContent();
+    afterBlock = block;
+  }
+  return text.replace(/\s+/g, ' ');
+}
+
 /** Split-owned history, focus shortcuts and navigation around the shared search input. */
 export function SoupSearchbar(props: SoupSearchbarProps) {
   const {
@@ -127,7 +166,12 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     tagFilter,
     typedSearch,
   } = useSoupView();
-  provideOperatorLookup(createSearchOperatorLookup(tagFilter));
+  const operatorLookup = createSearchOperatorLookup(tagFilter);
+  provideOperatorLookup(operatorLookup);
+  // Changes as names load, so the field redraws them whole from then.
+  const knownNames = createMemo(() =>
+    searchOperatorKnownNames(operatorLookup())
+  );
   onCleanup(() => provideOperatorLookup(undefined));
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
@@ -190,6 +234,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       operators={operators}
       floatingSuggestions={operators}
       bindings={searchBindings()}
+      knownNames={knownNames()}
       onBind={(binding) =>
         // A channel picked again for the same token replaces the one before.
         setSearchBindings([
@@ -203,6 +248,12 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       onMarkdownChange={setFieldMarkdown}
       onChange={setSearchText}
       onPauseChange={setSearchPaused}
+      // The first press lands on the first result, as Mail's field does.
+      focusResults={() => {
+        if (!goToFirstRow()) return false;
+        panel.panelRef()?.focus({ preventScroll: true });
+        return true;
+      }}
       shortcut={hotkey.hotkey()}
       onConnect={(value) => {
         controls = value;
@@ -231,12 +282,19 @@ export function SearchbarInput(
     bindings?: readonly SearchOperatorBinding[];
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
+    /** The tag and channel names it reads whole when typed across words. */
+    knownNames?: SearchOperatorKnownNames;
     /**
      * Keeps what a picked row's token stands for, for a host that keeps
      * bindings: a channel picked from several of one name is that one.
      */
     onBind?: (binding: SearchOperatorBinding) => void;
     keys?: SearchbarKeys;
+    /**
+     * Moves the keyboard to the first result for an ArrowDown past the field;
+     * false when there is none to land on, so the key stays in the field.
+     */
+    focusResults?: () => boolean;
     /** The field's markup as it was last kept, pills included. */
     initialMarkdown?: string;
     /** The field's markup as it changes, for a host that keeps it. */
@@ -365,11 +423,69 @@ export function SearchbarInput(
       return true;
     })
     .onTab(() => false)
+    // The field holds a plain query: formatting pasted or dropped from a
+    // document, or set with Cmd/Ctrl+B, would reach the search as Markdown.
+    // A paste goes in as its plain text, on one line, where the cursor is.
+    .use((lex) =>
+      lex.registerCommand(
+        PASTE_COMMAND,
+        (event) => {
+          event.preventDefault();
+          if (event instanceof ClipboardEvent) {
+            $insertPlainText(event.clipboardData);
+          } else if (event instanceof InputEvent) {
+            $insertPlainText(event.dataTransfer);
+          }
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    // A drop is placed by the editor, which moves the selection to where it
+    // lands (and takes a range moved within the field away) first. A drop
+    // from outside an editor goes in there as its plain text, or the link it
+    // carries, on one line; one from an editor, or with only formatted text,
+    // goes in as the words of the nodes the editor would insert.
+    .use((lex) =>
+      lex.registerCommand(
+        CONTROLLED_TEXT_INSERTION_COMMAND,
+        (input) => {
+          if (typeof input === 'string' || !input.dataTransfer) return false;
+          const data = input.dataTransfer;
+          if (data.types.includes('application/x-lexical-editor')) return false;
+          if (!data.getData('text/plain') && !data.getData('text/uri-list'))
+            return false;
+          $insertPlainText(input.dataTransfer);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+        ({ nodes, selection }) => {
+          if (!$isRangeSelection(selection)) return false;
+          const text = $plainWordsOf(nodes);
+          if (text) selection.insertText(text);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        FORMAT_TEXT_COMMAND,
+        () => true,
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
     .use((lex) =>
       untrack(() => props.operators)
         ? searchOperatorHighlights(
             () => props.bindings ?? [],
-            () => props.scope
+            () => props.scope,
+            () => props.knownNames
           )(lex)
         : () => {}
     )
@@ -399,9 +515,22 @@ export function SearchbarInput(
             if (operatorRows().length === 0) props.keys.arrow('down');
             return true;
           }
-          // Shift or Alt with it extends the selection, as in any field.
-          if (event?.shiftKey || event?.altKey) return false;
-          // Past the last row the keyboard goes on to the results, as Mail's.
+          // A modifier with it is the field's own key (Shift or Alt extend
+          // the selection, Cmd or Ctrl move to the end), as in any field.
+          if (
+            event?.shiftKey ||
+            event?.altKey ||
+            event?.metaKey ||
+            event?.ctrlKey
+          )
+            return false;
+          // Past the last row the keyboard goes on to the results, as Mail's;
+          // with none to land on it stays where it is.
+          if (props.focusResults) {
+            event?.preventDefault();
+            props.focusResults();
+            return true;
+          }
           lex.getRootElement()?.blur();
           return true;
         },
@@ -491,8 +620,13 @@ export function SearchbarInput(
     const active = activeIndex();
     switch (event.key) {
       case 'ArrowDown':
-        if (active >= rows.length - 1) return leaveRows();
-        moveActive(1);
+        if (active < rows.length - 1) {
+          moveActive(1);
+          return true;
+        }
+        if (!props.focusResults) return leaveRows();
+        // The results take it when there are any; with none, the rows stay.
+        if (props.focusResults()) dismissRows(true);
         return true;
       case 'ArrowUp':
         if (active < 0) return leaveRows();
@@ -653,6 +787,9 @@ export function SearchbarInput(
           <button
             type="button"
             aria-label="Clear search"
+            // Enter on it clears, rather than opening the Search view's
+            // highlighted result.
+            data-owns-enter
             class="ml-auto size-4 mobile:size-6 shrink-0 hover:opacity-60"
             // A press keeps focus where it is, and the click (by mouse or
             // keyboard) clears the field and puts the cursor in it.

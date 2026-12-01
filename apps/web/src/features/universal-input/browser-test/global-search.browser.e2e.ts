@@ -246,7 +246,9 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   });
   await query.click();
   await page.keyboard.press('End');
-  await page.keyboard.type(' status:');
+  // Statuses are offered only for types that have them, so a document
+  // search takes the type rows.
+  await page.keyboard.type(' type:');
   const rows = page.getByRole('listbox', {
     name: 'Search operators',
     exact: true,
@@ -259,12 +261,12 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowUp');
   await expect(rows.getByRole('option', { selected: true })).toHaveText(
-    'status:not_started'
+    'type:task'
   );
   await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
 
   await page.keyboard.press('Enter');
-  await expect(query).toHaveText('type:doc Scope status:not_started');
+  await expect(query).toHaveText('type:doc Scope type:task');
   await expect(query).toBeFocused();
 
   // Escape closes the rows, not the whole menu.
@@ -368,6 +370,36 @@ test('the shared global Search input keeps addresses it is given as text', async
   await page.keyboard.type(' plan');
   await expect(page.getByTestId('standalone-query')).toHaveText(
     'comparison <ana@example.com> from:ana@example.com next plan'
+  );
+});
+
+test('the shared global Search input pastes formatted text as plain words', async ({
+  page,
+}) => {
+  await page.goto('/?searchbar');
+  const input = page.getByRole('textbox', {
+    name: 'Standalone search',
+    exact: true,
+  });
+  await input.click();
+  await input.evaluate((field) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'frogs\nzzqx');
+    data.setData('text/html', '<h2><b>frogs</b></h2><p>zzqx</p>');
+    field.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  });
+  await expect(page.getByTestId('standalone-query')).toHaveText('frogs zzqx');
+  await expect(input.locator('h2, strong, b')).toHaveCount(0);
+
+  await page.keyboard.type(' birds');
+  await expect(page.getByTestId('standalone-query')).toHaveText(
+    'frogs zzqx birds'
   );
 });
 

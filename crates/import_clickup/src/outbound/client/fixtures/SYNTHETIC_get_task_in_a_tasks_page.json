@@ -1,0 +1,266 @@
+{
+  "tasks": [
+    {
+      "id": "9hx",
+      "custom_id": null,
+      "custom_item_id": 0,
+      "name": "Fix login bug",
+      "text_content": "Users are unable to log in when SSO is enabled.",
+      "description": "Users are unable to log in when SSO is enabled.",
+      "status": {
+        "id": "p7001234_FxGmgrnk",
+        "status": "in progress",
+        "color": "#d3d3d3",
+        "orderindex": 1,
+        "type": "custom"
+      },
+      "orderindex": "1.00000000000000000000000000000000",
+      "date_created": "1567780450202",
+      "date_updated": "1567780450202",
+      "date_closed": null,
+      "date_done": null,
+      "archived": false,
+      "creator": {
+        "id": 183,
+        "username": "Alex Johnson",
+        "color": "#827718",
+        "email": "user@example.com",
+        "profilePicture": "https://attachments-public.clickup.com/profilePictures/183_abc.jpg"
+      },
+      "assignees": [
+        {
+          "id": 2772463,
+          "username": "Alex Johnson",
+          "color": "#FC575E",
+          "initials": "AJ",
+          "email": "user@example.com",
+          "profilePicture": null
+        }
+      ],
+      "group_assignees": [],
+      "watchers": [
+        {
+          "id": 2772463,
+          "username": "Alex Johnson",
+          "color": "#FC575E",
+          "initials": "AJ",
+          "email": "user@example.com",
+          "profilePicture": null
+        }
+      ],
+      "checklists": [],
+      "tags": [
+        {
+          "name": "bug",
+          "tag_fg": "#EA80FC",
+          "tag_bg": "#EA80FC",
+          "creator": 183
+        }
+      ],
+      "parent": null,
+      "top_level_parent": null,
+      "priority": {
+        "color": "#f8ae00",
+        "id": "3",
+        "orderindex": "3",
+        "priority": "normal"
+      },
+      "due_date": "1508369194377",
+      "start_date": null,
+      "points": 3,
+      "time_estimate": "8640000",
+      "time_spent": 0,
+      "custom_fields": [
+        {
+          "id": "d2ab17e0-41d3-4d28-bdbb-f3f0f2c62f8b",
+          "name": "Sprint Goal",
+          "type": "short_text",
+          "type_config": {},
+          "date_created": "1621915186877",
+          "hide_from_guests": false,
+          "value": "Fix critical auth issues",
+          "value_richtext": "",
+          "required": false
+        },
+        {
+          "id": "1f3cc395-3448-4264-bedd-590a3b3fa178",
+          "name": "Story Points",
+          "type": "number",
+          "type_config": {},
+          "date_created": "1627004071219",
+          "hide_from_guests": false,
+          "value": "8",
+          "value_richtext": "",
+          "required": false
+        },
+        {
+          "id": "f4d2a20d-6759-4420-b897-222dbe2587d4",
+          "name": "Assigned Reviewer",
+          "type": "users",
+          "type_config": {
+            "include_guests": false,
+            "include_team_members": true,
+            "single_user": false
+          },
+          "date_created": "1618440378816",
+          "hide_from_guests": false,
+          "value": [
+            {
+              "id": 2772463,
+              "username": "Alex Johnson",
+              "email": "user@example.com",
+              "color": "#FC575E",
+              "initials": "AJ",
+              "profilePicture": null
+            }
+          ],
+          "value_richtext": "",
+          "required": false
+        },
+        {
+          "id": "b2e4be70-c4d3-4726-985b-46ac25375b28",
+          "name": "Marketing Requirements",
+          "type": "drop_down",
+          "type_config": {
+            "sorting": "manual",
+            "new_drop_down": true,
+            "options": [
+              {
+                "id": "f8249998-9c0a-4b1d-a8b7-67a072aca05a",
+                "name": "No Marketing Needed",
+                "color": "#b5bcc2",
+                "orderindex": 0
+              },
+              {
+                "id": "97704092-e5aa-4005-a87f-677b764d2e4c",
+                "name": "Internal Announcement",
+                "color": "#02BCD4",
+                "orderindex": 1
+              },
+              {
+                "id": "c3d4e5f6-a7b8-4c9d-0e1f-a2b3c4d5e6f7",
+                "name": "Release Notes Only",
+                "color": "#7b68ee",
+                "orderindex": 2
+              },
+              {
+                "id": "b32b5b93-1839-431e-b9b0-8c4f9de9a84d",
+                "name": "Social Media Post",
+                "color": "#2ecd6f",
+                "orderindex": 3
+              },
+              {
+                "id": "87b3c808-a335-4284-a671-e2f9bce66713",
+                "name": "Blog Post",
+                "color": "#f9ae27",
+                "orderindex": 4
+              },
+              {
+                "id": "a1c2d3e4-f5a6-7b8c-9d0e-f1a2b3c4d5e6",
+                "name": "Dedicated Campaign with Press",
+                "color": "#e50000",
+                "orderindex": 5
+              }
+            ]
+          },
+          "date_created": "1762838079415",
+          "hide_from_guests": false,
+          "value": 2,
+          "value_richtext": "",
+          "required": false
+        }
+      ],
+      "dependencies": [
+        {
+          "task_id": "9hx",
+          "depends_on": "8gx",
+          "type": 1,
+          "date_created": "1675970762803",
+          "userid": "183",
+          "workspace_id": "1234567",
+          "chain_id": null
+        }
+      ],
+      "linked_tasks": [],
+      "locations": [],
+      "team_id": "1234567",
+      "url": "https://app.clickup.com/t/9hx",
+      "sharing": {
+        "public": false,
+        "public_share_expires_on": null,
+        "public_fields": [
+          "assignees",
+          "priority",
+          "due_date",
+          "content",
+          "comments",
+          "attachments",
+          "customFields",
+          "subtasks",
+          "tags",
+          "checklists",
+          "coverimage"
+        ],
+        "token": null,
+        "seo_optimized": false
+      },
+      "permission_level": "create",
+      "list": {
+        "id": "15505202",
+        "name": "Sprint Backlog",
+        "access": true
+      },
+      "project": {
+        "id": "6992470",
+        "name": "Mobile Squad",
+        "hidden": false,
+        "access": true
+      },
+      "folder": {
+        "id": "6992470",
+        "name": "Mobile Squad",
+        "hidden": false,
+        "access": true
+      },
+      "space": {
+        "id": "7002367"
+      },
+      "attachments": [
+        {
+          "id": "62447c77-2086-4cda-b274-f53eccf0547b.txt",
+          "date": 1711570108374,
+          "title": "error-logs.txt",
+          "type": 1,
+          "source": 1,
+          "version": 0,
+          "extension": "txt",
+          "thumbnail_small": null,
+          "thumbnail_medium": null,
+          "thumbnail_large": null,
+          "is_folder": null,
+          "mimetype": "text/plain",
+          "hidden": false,
+          "parent_id": "9hx",
+          "size": 140970,
+          "total_comments": 0,
+          "resolved_comments": 0,
+          "user": {
+            "id": 183,
+            "username": "Alex Johnson",
+            "initials": "AJ",
+            "email": "user@example.com",
+            "color": "#827718",
+            "profilePicture": "https://attachments-public.clickup.com/profilePictures/183_abc.jpg"
+          },
+          "deleted": false,
+          "orientation": null,
+          "url": "https://t123456.p.clickup-attachments.com/t123456/62447c77-2086-4cda-b274-f53eccf0547b/error-logs.txt",
+          "email_data": null,
+          "url_w_query": "https://t123456.p.clickup-attachments.com/t123456/62447c77-2086-4cda-b274-f53eccf0547b/error-logs.txt?view=open",
+          "url_w_host": "https://t123456.p.clickup-attachments.com/t123456/62447c77-2086-4cda-b274-f53eccf0547b/error-logs.txt"
+        }
+      ]
+    }
+  ],
+  "last_page": true
+}

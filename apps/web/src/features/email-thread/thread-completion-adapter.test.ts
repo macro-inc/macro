@@ -58,11 +58,6 @@ vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsUndone: vi.fn(async () => {}),
   fetchDoneNotificationIdsByEventItemIds: vi.fn(async () => []),
 }));
-vi.mock('@queries/soup/cache', () => ({ getSoupEntityById: vi.fn() }));
-vi.mock('@queries/soup/transform-utils', () => ({
-  isDisplayableSoupItem: () => false,
-  mapApiSoupItemToEntity: vi.fn(),
-}));
 
 import { createThreadCompletionAdapter } from './thread-completion-adapter';
 

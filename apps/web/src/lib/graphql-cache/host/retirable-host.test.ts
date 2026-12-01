@@ -107,6 +107,24 @@ describe('createRetirableCacheHost', () => {
     expect(inner.teardown).not.toHaveBeenCalled();
   });
 
+  it("forwards a filter read's priority and signal", async () => {
+    const inner = createNoopCacheHost();
+    const entityFilter = vi.spyOn(inner, 'entityFilter');
+    const host = createRetirableCacheHost(inner);
+    const args = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 1,
+    } as const;
+    const options = {
+      priority: 'typed-search',
+      signal: new AbortController().signal,
+    } as const;
+    await host.entityFilter(args, options);
+    expect(entityFilter).toHaveBeenCalledWith(args, options);
+  });
+
   it('forwards retry accounting and permanent-failure codes', async () => {
     const inner = createNoopCacheHost();
     const defer = vi

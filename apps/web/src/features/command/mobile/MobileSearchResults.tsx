@@ -1,5 +1,8 @@
 import { useCrmContactDiscovery } from '@app/features/crm/record-adapter';
-import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
+import {
+  type SearchOperatorLookup,
+  searchOperatorKnownNames,
+} from '@app/features/next-soup/core/search-operator-filters';
 import {
   SEARCH_OPERATOR_TYPES,
   type SearchQueryParts,
@@ -52,6 +55,7 @@ import { useUniversalInputEnabled } from '../../universal-input/use-universal-in
 import { ItemDisplay } from '../CommandItem';
 import { searchIndexCategory } from '../category-search-filters';
 import { commandSearchResultKey } from '../contact-items';
+import { channelNameQuery } from '../core/channel-name-query';
 import {
   type EntitySearchCategory,
   useEntitySearch,
@@ -95,7 +99,19 @@ export function nameSearch(
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
   const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
-  return { query, category };
+  return channelNameSearch({ query, category });
+}
+
+/** `#name` searches Channels for the name from All or Channels, as Command-K
+ * does. */
+export function channelNameSearch(search: {
+  query: string;
+  category: EntitySearchCategory;
+}): { query: string; category: EntitySearchCategory } {
+  if (search.category !== 'all' && search.category !== 'channels')
+    return search;
+  const name = channelNameQuery(search.query);
+  return name === undefined ? search : { query: name, category: 'channels' };
 }
 
 function MobileNameResults(props: {
@@ -479,17 +495,26 @@ function MobileFullTextResults(props: {
  */
 export function MobileSearchResults() {
   const session = createMobileSearchEntry();
+  const operatorLookup = createSearchOperatorLookup(createTagOptions());
+  // A tag or channel name typed across words reads whole once it's known.
   const parts = createMemo(() =>
-    searchQueryParts(session.query(), session.bindings())
+    searchQueryParts(
+      session.query(),
+      session.bindings(),
+      undefined,
+      searchOperatorKnownNames(operatorLookup())
+    )
   );
   const typedSearch = useTypedSearch();
   // Without typed search the query is all words, in the pills' category.
   const names = createMemo(() =>
     typedSearch()
       ? nameSearch(parts())
-      : { query: session.query(), category: session.category() }
+      : channelNameSearch({
+          query: session.query(),
+          category: session.category(),
+        })
   );
-  const operatorLookup = createSearchOperatorLookup(createTagOptions());
   const suggestions = createMobileSearchSuggestions(
     session.query,
     session.setQuery

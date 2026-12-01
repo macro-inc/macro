@@ -23,7 +23,7 @@ if (stack !== 'prod') {
 
 const BASE_NAME = 'openbao-ci';
 const tags = { project: BASE_NAME, environment: stack, tech_lead: 'wolf' };
-// A chained session lasts at most an hour anyway.
+// The workflow asks for one-hour sessions, longer than its `up` job.
 const maxSessionDuration = 3600;
 
 const zone = aws.route53.getZoneOutput({

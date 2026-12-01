@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 
 def normalize(field, value, suite):
-    if field in ("recipients", "cc", "bcc", "guests", "search_from", "assignees", "created_by"):
+    if field in ("recipients", "cc", "bcc", "guests", "search_from", "assignees", "created_by", "author"):
         people = {
             alias.casefold(): person["email"]
             for person in suite["people"]
@@ -24,6 +24,9 @@ def normalize(field, value, suite):
         }
         if field == "recipients":
             people.update({channel.casefold(): channel for channel in suite.get("channels", [])})
+        else:
+            # A first-person word names the viewer, as the web reads it.
+            people.update({word: "me" for word in ("me", "my", "mine", "myself", "i")})
         return sorted({people.get(term.strip().casefold(), term.strip()) for term in value or []})
     if field == "query":
         return value or ""

@@ -23,7 +23,7 @@ import {
   queryAccountSession,
 } from '../../auth/account-scope';
 import { queryClient } from '../../client';
-import type { SoupAstItemsData } from '../items';
+import type { SoupItemsData } from '../items';
 import { soupEntityKey } from './entity-input';
 import { graphqlSoupKeys } from './keys';
 
@@ -332,10 +332,10 @@ export function withoutPendingSoupEntities<T extends { id: string }>(
 
 /** Apply typed deletions after reconciliation; ID-only selectors remain available for Done. */
 export function withoutPendingGraphqlSoupDeletes(
-  data: SoupAstItemsData | undefined,
+  data: SoupItemsData | undefined,
   deletedKeys: ReadonlySet<string>,
   identity: 'entity' | 'id' = 'entity'
-): SoupAstItemsData | undefined {
+): SoupItemsData | undefined {
   const keyOf =
     identity === 'entity'
       ? soupEntityKey
@@ -350,14 +350,14 @@ export function withoutPendingGraphqlSoupDeletes(
   const removedIds = new Set(
     data.entities.filter(({ id }) => !visibleIds.has(id)).map(({ id }) => id)
   );
-  const itemsById = data.itemsById;
-  const removedItemIds: string[] = [];
-  for (const [id, item] of Object.entries(itemsById ?? {})) {
+  const entitiesById = data.entitiesById;
+  const removedRowIds: string[] = [];
+  for (const [id, entity] of Object.entries(entitiesById ?? {})) {
     const key =
-      identity === 'entity' ? soupEntityKey({ type: item.tag, id }) : id;
+      identity === 'entity' ? soupEntityKey({ type: entity.type, id }) : id;
     if (key !== undefined && deletedKeys.has(key)) {
       removedIds.add(id);
-      removedItemIds.push(id);
+      removedRowIds.push(id);
     } else {
       removedIds.delete(id);
     }
@@ -374,10 +374,10 @@ export function withoutPendingGraphqlSoupDeletes(
           totalCount: Math.max(0, group.totalCount - removed),
         };
   });
-  const remainingItems =
-    removedItemIds.length > 0 ? { ...itemsById } : itemsById;
-  if (remainingItems) {
-    for (const id of removedItemIds) delete remainingItems[id];
+  const remainingRows =
+    removedRowIds.length > 0 ? { ...entitiesById } : entitiesById;
+  if (remainingRows) {
+    for (const id of removedRowIds) delete remainingRows[id];
   }
-  return { ...data, entities, groups, itemsById: remainingItems };
+  return { ...data, entities, groups, entitiesById: remainingRows };
 }
