@@ -5,7 +5,9 @@
 Attribution of work to the code-mode invocation (agent session) and/or the
 routine run that caused it. A code-mode correlation is durable and validated
 against its session; a routine id is a signed Macro API token claim
-(`routine_id`) that needs no lookup. Neither grants access or changes the
+(`routine_id`) that needs no lookup, as is the run of it a code step's
+credential acts for (`routine_run_id`, `routine_root_id`, `routine_step`),
+which the AI it spends is recorded against. Neither grants access or changes the
 JWT's acting user. A correlation may carry a `SessionScope`, set where the
 harness mints the credential: then every service that accepts it refuses
 requests outside the scope (`403`), so a hidden session's limits hold in
@@ -47,7 +49,9 @@ code, not in its prompt. The harness also signs the scope into the credential
   credential signs (`current_scope`)); capture before spawning,
   scope each message. `current_routine()` feeds
   `macro_event_broker::Event.routine_id`, which keeps routines from starting
-  on routine writes. `by_program()` is true for any credential signed for an
+  on routine writes; `current_routine_run()` is the signed run, which a host's
+  usage recorder stamps on the AI the request spends, with
+  `current_session()` (`ai_usage::for_requests`). `by_program()` is true for any credential signed for an
   agent or a routine (`program`, set by `propagate`) or a correlated call, and
   inside `as_program`, which in-process agent tools use; email label events
   carry it as `automated` so labels a program adds start no routine. `may_share` says whether the request may change who can
@@ -69,7 +73,7 @@ code, not in its prompt. The harness also signs the scope into the credential
   narrowest is the one handlers see. Verified tokens of different users,
   or credentials that can't be told apart, are refused 400
   `conflicting_credentials` before any handler runs. `propagate` checks the signed scope, then scopes the validated
-  correlation, its verb and the signed routine, and answers a request that
+  correlation, its verb and the signed routine and run, and answers a request that
   recorded a sharing refusal with 403 `SharingRefused`, whatever error the
   handler mapped it to. `enforce_signed_scope` is the
   check alone, for a service with no database to look a correlation up in.

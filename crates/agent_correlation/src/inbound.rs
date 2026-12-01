@@ -1,7 +1,7 @@
 //! Optional attribution extraction and request-scoped propagation.
 
 use crate::{
-    context::{Attribution, SharingRefused},
+    context::{Attribution, RoutineRun, SharingRefused},
     domain::{Correlation, CorrelationError, CorrelationRepository, validate},
     scope::{SessionScope, SignedScope},
 };
@@ -337,7 +337,16 @@ async fn propagate_request(
     // The routine claim needs no lookup: the token's signature is its authority.
     let attribution = Attribution {
         correlation_id,
-        routine_id: token.and_then(|token| token.routine_id),
+        routine_id: token.as_ref().and_then(|token| token.routine_id),
+        routine_run: token
+            .as_ref()
+            .and_then(MacroApiToken::routine_run)
+            .map(|run| RoutineRun {
+                routine_id: run.routine_id,
+                run_id: run.run_id,
+                root_id: run.root_id,
+                step: run.step,
+            }),
         program,
         session_id: correlation.map(|(_, correlation)| correlation.session_id),
         scope: narrowest(
@@ -354,6 +363,7 @@ async fn propagate_request(
             "agent_sdk_request",
             agent_correlation_id = correlation_id.map(|id| id.to_string()),
             routine_id = attribution.routine_id.map(|id| id.to_string()),
+            routine_run_id = attribution.routine_run.map(|run| run.run_id.to_string()),
         ))
         .await
 }
