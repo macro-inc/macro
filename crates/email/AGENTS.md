@@ -133,6 +133,12 @@ tools — hexagonal, heavily feature-gated.
 
 ## Gotchas
 
+- Sender filter upsert and delete commit their rule and recomputed
+  `email_threads.is_signal` together. The service publishes changed thread IDs
+  after commit in batches of 50, up to 250 IDs per write. Both replies report
+  overflow. Request `include_push_status=true` on DELETE for the JSON reply.
+  The sender filter update touches only `is_signal`, so an updated-time
+  watermark cannot replay omitted changes.
 - Gmail and Outlook decide new-email notifications separately: Gmail in
   `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
   Outlook in `mailbox/projection.rs` (`should_notify`). Both ask

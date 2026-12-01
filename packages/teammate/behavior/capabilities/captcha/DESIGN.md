@@ -31,7 +31,8 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
   since right before the token went in, or the challenge is gone. The widget's callback running is
   not evidence (the solver runs it). `injected` means the token is in the form and the challenge is
   still shown. What `solveCaptcha` returns is the best attempt in the MCP server's record file,
-  never the model's text.
+  never the model's text. Ending the run tells the harness that outcome's kind (and a `solved`
+  one's evidence, nothing else of it), which it keeps on the run; a failed end doesn't fail the call.
 - **Bounded.** One OpenCode run per call, at most 8 model steps and 2 solves, and 5 minutes,
   enforced by `timeout` inside the sandbox so OpenCode and its MCP server stop too. No
   subagents, shell, files or web. The harness enforces each agent's solve budgets.
