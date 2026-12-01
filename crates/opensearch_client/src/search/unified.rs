@@ -359,11 +359,11 @@ pub struct UnifiedProjectSearchArgs {
 /// several shapes are subsets of others: a calendar doc carries exactly the
 /// `entity_id`, `name`, and `owner_id` that a project doc requires.
 ///
-/// Instead every entity's clause in the unified query is named after its
-/// entity, and OpenSearch reports the names a hit matched in its
-/// `matched_queries`. The discriminator therefore comes from the query this
-/// module wrote, not from the shape of the document or the name of the
-/// physical index it happened to live in.
+/// Instead every entity's clause in the unified query carries a filter named
+/// after its entity ([`entity_name_clause`]), and OpenSearch reports the names
+/// a hit matched in its `matched_queries`. The discriminator therefore comes
+/// from the query this module wrote, not from the shape of the document or the
+/// name of the physical index it happened to live in.
 #[derive(Debug)]
 pub(crate) enum UnifiedSearchIndex {
     AgentSession(super::agent_sessions::AgentSessionIndex),
@@ -777,6 +777,19 @@ impl From<Hit<UnifiedSearchIndex>> for SearchHit {
     }
 }
 
+/// The clause a hit's `matched_queries` names its entity by: a filter on the
+/// entity's own index, which every hit of that entity's clause matches.
+/// OpenSearch rewrites each named clause again in the fetch phase to report
+/// whether a hit matched it. Naming the entity's whole clause made that rerun
+/// every `has_child` join of a document or chat search, the costliest part of
+/// a search of several words on a large index.
+fn entity_name_clause<'a>(entity: &OpenSearchEntityType) -> QueryType<'a> {
+    let mut clause = BoolQueryBuilder::new();
+    clause.filter(QueryType::term("_index", entity.index_name()));
+    clause.name(entity.query_name());
+    clause.build().into()
+}
+
 #[tracing::instrument(skip(args), err)]
 fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchRequest<'static>> {
     // We don't support searching over an exhausted (done) cursor
@@ -802,7 +815,7 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
             &args.match_type,
             &args.excluded_terms,
         )?;
-        query.name(OpenSearchEntityType::AgentSessions.query_name());
+        query.filter(entity_name_clause(&OpenSearchEntityType::AgentSessions));
         bool_query.should(query.build().into());
     }
 
@@ -814,7 +827,7 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         let document_query_builder = DocumentQueryBuilder::from(document_search_args)
             .excluded_terms(args.excluded_terms.clone());
         let mut document_bool_query = document_query_builder.build_bool_query()?;
-        document_bool_query.name(OpenSearchEntityType::Documents.query_name());
+        document_bool_query.filter(entity_name_clause(&OpenSearchEntityType::Documents));
         let query_type: QueryType = document_bool_query.build().into();
         bool_query.should(query_type.to_owned());
     }
@@ -823,7 +836,7 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         let email_search_args: EmailSearchArgs = args.clone().into();
         let email_query_builder: EmailQueryBuilder = email_search_args.into();
         let mut email_bool_query = email_query_builder.build_bool_query()?;
-        email_bool_query.name(OpenSearchEntityType::Emails.query_name());
+        email_bool_query.filter(entity_name_clause(&OpenSearchEntityType::Emails));
         let query_type: QueryType = email_bool_query.build().into();
         bool_query.should(query_type.to_owned());
     }
@@ -837,7 +850,7 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
             ChannelMessageQueryBuilder::from(channel_message_search_args)
                 .excluded_terms(args.excluded_terms.clone());
         let mut channel_message_bool_query = channel_message_query_builder.build_bool_query()?;
-        channel_message_bool_query.name(OpenSearchEntityType::Channels.query_name());
+        channel_message_bool_query.filter(entity_name_clause(&OpenSearchEntityType::Channels));
         let query_type: QueryType = channel_message_bool_query.build().into();
         bool_query.should(query_type.to_owned());
     }
@@ -847,7 +860,7 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         let chat_query_builder =
             ChatQueryBuilder::from(chat_search_args).excluded_terms(args.excluded_terms.clone());
         let mut chat_bool_query = chat_query_builder.build_bool_query()?;
-        chat_bool_query.name(OpenSearchEntityType::Chats.query_name());
+        chat_bool_query.filter(entity_name_clause(&OpenSearchEntityType::Chats));
         let query_type: QueryType = chat_bool_query.build().into();
         bool_query.should(query_type.to_owned());
     }
@@ -860,7 +873,7 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         let call_record_query_builder = CallRecordQueryBuilder::from(call_record_search_args)
             .excluded_terms(args.excluded_terms.clone());
         let mut call_record_bool_query = call_record_query_builder.build_bool_query()?;
-        call_record_bool_query.name(OpenSearchEntityType::CallRecords.query_name());
+        call_record_bool_query.filter(entity_name_clause(&OpenSearchEntityType::CallRecords));
         let query_type: QueryType = call_record_bool_query.build().into();
         bool_query.should(query_type.to_owned());
     }
@@ -873,7 +886,7 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         let project_query_builder = ProjectQueryBuilder::from(project_search_args)
             .excluded_terms(args.excluded_terms.clone());
         let mut project_bool_query = project_query_builder.build_bool_query()?;
-        project_bool_query.name(OpenSearchEntityType::Projects.query_name());
+        project_bool_query.filter(entity_name_clause(&OpenSearchEntityType::Projects));
         let query_type: QueryType = project_bool_query.build().into();
         bool_query.should(query_type.to_owned());
     }
@@ -887,7 +900,7 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
             CalendarEventQueryBuilder::from(calendar_event_search_args)
                 .excluded_terms(args.excluded_terms.clone());
         let mut calendar_event_bool_query = calendar_event_query_builder.build_bool_query()?;
-        calendar_event_bool_query.name(OpenSearchEntityType::CalendarEvents.query_name());
+        calendar_event_bool_query.filter(entity_name_clause(&OpenSearchEntityType::CalendarEvents));
         let query_type: QueryType = calendar_event_bool_query.build().into();
         bool_query.should(query_type.to_owned());
     }

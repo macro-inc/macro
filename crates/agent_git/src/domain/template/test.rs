@@ -51,12 +51,11 @@ fn the_runtime_entry_points_are_embedded() {
         "AGENT.md",
         "CLAUDE.md",
         "cli.ts",
-        "index.ts",
+        "bin/agent",
         "package.json",
-        "bun.lock",
         "tsconfig.json",
         ".gitignore",
-        "behavior/index.ts",
+        "config/screen.json",
     ] {
         assert!(
             WORKSPACE_TEMPLATE

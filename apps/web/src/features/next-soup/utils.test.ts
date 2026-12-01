@@ -128,18 +128,6 @@ vi.mock('@queries/soup/graphql/optimistic-done', () => ({
 vi.mock('@queries/soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: operationMocks.refreshGraphqlSoup,
 }));
-vi.mock('@core/constant/featureFlags', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@core/constant/featureFlags')>();
-  return {
-    ...actual,
-    enableReminders: { key: 'enable-reminders' },
-    isFeatureEnabled: (flag: Parameters<typeof actual.isFeatureEnabled>[0]) =>
-      'key' in flag && flag.key === 'enable-reminders'
-        ? true
-        : actual.isFeatureEnabled(flag),
-  };
-});
 
 import type { SerializedSearchParams } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';

@@ -23,7 +23,18 @@ tag or channel name is typed with its own double quotes left out. The
 field draws every whole operator in the accent colour and offers operator
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
-move, Enter or a click writes the row, Escape hides them. As in Mail, a plain word
+move the highlight and leave the cursor where it is, Enter, Tab or a click writes
+the highlighted row, and Escape hides them. With no row highlighted, Enter and
+Tab write the first row while an operator is still being typed (`assignee:pi`,
+`type:`); a plain word, or an operator typed whole beside a longer one
+(`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
+Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
+last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
+closes them, and they come back when focus returns to the field. In the
+Command K **Search for** field the open rows take these keys before its
+results and its Escape, which closes the rows rather than the menu; in find in
+a channel the rows keep the arrows and the find bar steps matches only once
+they are closed. As in Mail, a plain word
 offers the filter it stands for first (`tasks` gives `type:task`, also `email`,
 `docs`, `unread`), and a word of three letters or more that starts a person's
 name offers `from:` and `assignee:` them; Enter alone still searches the words.
