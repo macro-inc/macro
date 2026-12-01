@@ -304,7 +304,9 @@ artifact_shared_results              the stored answer, the only thing served
   granted query keeps serving until the owner approves the change. A live
   grant the current version no longer declares keeps serving until revoked.
   When an editor, or any agent, adds or changes a read, the owner gets an
-  `artifact_shared_read_waiting` inbox notification.
+  `artifact_shared_read_waiting` inbox notification. When the agent acts for
+  the owner, the notice has no sender ("Agent"): the inbox drops a notice
+  whose sender is its recipient.
 - **Approval.** Only the recorded owner, a person signed in to the app (never
   a bot, a program, a team, or a folder's owner), with Owner on the query's
   database, approves, and only the query the current version declares

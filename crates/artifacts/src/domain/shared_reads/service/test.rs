@@ -60,7 +60,7 @@ struct World {
     /// Who the artifact is shared with.
     artifact_audience: Vec<String>,
     /// Notices sent: (owner, actor, names).
-    notices: Vec<(String, String, Vec<String>)>,
+    notices: Vec<(String, Option<String>, Vec<String>)>,
 }
 
 type Shared = Arc<Mutex<World>>;
@@ -408,14 +408,14 @@ impl SharedReadNotices for FakeNotices {
     async fn waiting(
         &self,
         owner: &MacroUserIdStr<'static>,
-        actor: &MacroUserIdStr<'static>,
+        actor: Option<&MacroUserIdStr<'static>>,
         _document_id: &str,
         _document_name: &str,
         names: &[String],
     ) {
         self.0.lock().unwrap().notices.push((
             owner.as_ref().to_owned(),
-            actor.as_ref().to_owned(),
+            actor.map(|actor| actor.as_ref().to_owned()),
             names.to_vec(),
         ));
     }
@@ -777,7 +777,8 @@ async fn the_owner_is_told_when_someone_else_asks_to_share() {
     service.saved(Some(&base), &own).await;
     assert!(world.lock().unwrap().notices.is_empty());
 
-    // An editor, or an agent acting for Ava, does.
+    // An editor does, as the sender. So does an agent acting for Ava, with
+    // no sender: the inbox drops a notice whose sender is its recipient.
     for (user_id, bot_id) in [(ben(), None), (ava(), Some(BotId::TEST_A))] {
         let theirs = version(
             DOCUMENT,
@@ -794,14 +795,10 @@ async fn the_owner_is_told_when_someone_else_asks_to_share() {
         vec![
             (
                 ava().as_ref().to_owned(),
-                ben().as_ref().to_owned(),
+                Some(ben().as_ref().to_owned()),
                 vec!["quotas".to_owned()]
             ),
-            (
-                ava().as_ref().to_owned(),
-                ava().as_ref().to_owned(),
-                vec!["quotas".to_owned()]
-            ),
+            (ava().as_ref().to_owned(), None, vec!["quotas".to_owned()]),
         ]
     );
 

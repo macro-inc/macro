@@ -254,7 +254,7 @@ impl SharedReadNotices for DssSharedReadNotices {
     async fn waiting(
         &self,
         owner: &MacroUserIdStr<'static>,
-        actor: &MacroUserIdStr<'static>,
+        actor: Option<&MacroUserIdStr<'static>>,
         document_id: &str,
         document_name: &str,
         names: &[String],
@@ -263,7 +263,7 @@ impl SharedReadNotices for DssSharedReadNotices {
             notification_entity: model_entity::EntityType::Document
                 .with_entity_string(document_id.to_owned()),
             secondary_notification_entity: None,
-            sender_id: Some(actor.clone()),
+            sender_id: actor.cloned(),
             recipient_ids: HashSet::from([owner.clone()]),
             notification: ArtifactSharedReadWaitingMetadata {
                 artifact_name: document_name.to_owned(),

@@ -166,12 +166,14 @@ pub trait SharedReadPeople: Send + Sync + 'static {
 /// Tells an artifact's owner that a read waits for their approval.
 pub trait SharedReadNotices: Send + Sync + 'static {
     /// `actor` (or the bot acting for them) added or changed the reads
-    /// `names` of `document_id`, which wait for `owner`. Failures are the
-    /// adapter's to log.
+    /// `names` of `document_id`, which wait for `owner`. `actor` is `None`
+    /// when the owner's own agent made the change: the notice then names no
+    /// sender, because the inbox never tells a sender about their own
+    /// change. Failures are the adapter's to log.
     fn waiting(
         &self,
         owner: &MacroUserIdStr<'static>,
-        actor: &MacroUserIdStr<'static>,
+        actor: Option<&MacroUserIdStr<'static>>,
         document_id: &str,
         document_name: &str,
         names: &[String],

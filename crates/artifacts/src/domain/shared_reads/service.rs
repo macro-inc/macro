@@ -683,10 +683,13 @@ where
                 .collect();
             tracing::Span::current().record("waiting", waiting.len());
             if !waiting.is_empty() {
+                // The owner's own agent is not someone else: naming the owner
+                // as the sender would keep the notice from them.
+                let actor = (publisher.user_id != owner).then_some(&publisher.user_id);
                 self.notices
                     .waiting(
                         &owner,
-                        &publisher.user_id,
+                        actor,
                         &version.document_id,
                         &document.name,
                         &waiting,
