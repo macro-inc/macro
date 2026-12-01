@@ -89,7 +89,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   or the JSON body) goes to the process's settling recorder, which charges
   only under `ENABLE_AI_USAGE_BILLING`. A caller that hangs up mid-stream does
   not stop the read: the rest is drained (up to ten minutes) so its usage is
-  still recorded. Span: `anthropic_gateway.messages`.
+  still recorded. Span: `anthropic_gateway.messages`, a child of the caller's
+  `traceparent` when it sends one (an agent teammate's wake does); the header
+  is never forwarded upstream.
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
   and counts usage against the agent account, with no session entity. It
