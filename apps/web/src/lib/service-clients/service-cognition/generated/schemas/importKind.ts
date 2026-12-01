@@ -29,4 +29,6 @@ export const ImportKind = {
   hubspot_company: 'hubspot_company',
   hubspot_contact: 'hubspot_contact',
   hubspot_deal: 'hubspot_deal',
+  asana_task: 'asana_task',
+  asana_project: 'asana_project',
 } as const;

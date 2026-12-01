@@ -402,7 +402,11 @@ export type ImportKind =
   /**  A HubSpot contact. */
   | 'hubspot_contact'
   /**  A HubSpot deal. */
-  | 'hubspot_deal';
+  | 'hubspot_deal'
+  /**  An Asana task or subtask. */
+  | 'asana_task'
+  /**  An Asana project, team or workspace. */
+  | 'asana_project';
 
 /**  Which source's staged plan an import review presents. */
 export type ImportReviewSource =
@@ -413,7 +417,9 @@ export type ImportReviewSource =
   /**  A Jira plan, staged by ImportFromJira. */
   | 'jira'
   /**  A HubSpot plan, staged by ImportFromHubspot. */
-  | 'hubspot';
+  | 'hubspot'
+  /**  An Asana plan, staged by ImportFromAsana. */
+  | 'asana';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
