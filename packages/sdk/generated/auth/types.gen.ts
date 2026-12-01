@@ -5465,7 +5465,7 @@ export type BuyTeamAgentComputerErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     /**
-     * No room for the size (`no_room`, with `size`), or the agent already has a computer
+     * No room for the size (`no_room`, with `size`), the agent already has a computer, or its declined computer is still settling (try again shortly)
      */
     409: TeamAgentErrorBody;
     500: ErrorResponse;

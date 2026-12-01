@@ -6095,7 +6095,7 @@
             }
           },
           "409": {
-            "description": "No room for the size (`no_room`, with `size`), or the agent already has a computer",
+            "description": "No room for the size (`no_room`, with `size`), the agent already has a computer, or its declined computer is still settling (try again shortly)",
             "content": {
               "application/json": {
                 "schema": {
