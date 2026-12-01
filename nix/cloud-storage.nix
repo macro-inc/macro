@@ -708,9 +708,12 @@
         outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
       };
 
-      guestCommonArgs = commonArgs // {
-        inherit (guestWorkspace) src cargoVendorDir;
-      };
+      guestCommonArgs =
+        commonArgs
+        // guestWorkspace.lockCheck
+        // {
+          inherit (guestWorkspace) src cargoVendorDir;
+        };
 
       guestCargoArtifacts = craneLib.buildDepsOnly (
         guestCommonArgs

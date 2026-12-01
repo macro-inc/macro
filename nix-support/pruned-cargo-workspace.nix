@@ -251,8 +251,10 @@ let
   lockFile = craneLib.writeTOML "Cargo.lock" prunedLock;
 
   # Whether a locked version satisfies a hakari requirement ("1", "0.13",
-  # "=1.2.3"): the components up to the first nonzero one must be equal. A
-  # prerelease requirement ("2.0.0-rc.25") matches prereleases of that version.
+  # "=1.2.3", "2.0.0-rc.25"): the release components up to the first nonzero
+  # one must be equal, all of them for "=". This is wider than cargo's rule
+  # for prereleases, never narrower, so no entry cargo would match is dropped;
+  # an entry it keeps that cargo would not match fails the offline build.
   satisfies =
     requirement: version:
     let
@@ -266,25 +268,31 @@ let
     in
     if builtins.match "[=^]?[0-9]+(\\.[0-9]+)*(-[0-9A-Za-z.]+)?" requirement == null then
       throw "pruned-cargo-workspace: unsupported hakari requirement '${requirement}'"
-    else if lib.hasInfix "-" bare then
-      release bare == release version && lib.hasInfix "-" version
     else
       lib.take significant wanted == lib.take significant locked;
 
-  reachableRegistry = filter (package: package ? source) reachable;
+  # Third-party packages hakari may name: registry and git ones, and the
+  # [patch] crates under vendor/, which the lock records without a source.
+  reachableThirdParty = filter (package: !(isMember package) && !(isHakari package)) reachable;
 
-  hakariKeeps =
-    key: spec:
+  # Whether hakari entry `key = spec` names `package`: by git source, by path
+  # (a [patch] crate under vendor/), or by version requirement.
+  hakariEntryMatches =
+    key: spec: package:
     let
       packageName = if isAttrs spec then spec.package or key else key;
-      candidates = filter (package: package.name == packageName) reachableRegistry;
     in
-    if isAttrs spec && spec ? git then
-      builtins.any (package: lib.hasPrefix "git+${spec.git}" package.source) candidates
-    else
-      builtins.any (
-        package: satisfies (if isAttrs spec then spec.version else spec) package.version
-      ) candidates;
+    packageName == package.name
+    && (
+      if isAttrs spec && spec ? git then
+        lib.hasPrefix "git+${spec.git}" (package.source or "")
+      else if isAttrs spec && spec ? path then
+        isLocal package
+      else
+        satisfies (if isAttrs spec then spec.version else spec) package.version
+    );
+
+  hakariKeeps = key: spec: builtins.any (hakariEntryMatches key spec) reachableThirdParty;
 
   pruneHakariTable = lib.filterAttrs hakariKeeps;
   pruneHakariTables =
@@ -303,7 +311,34 @@ let
       target = lib.mapAttrs (_: pruneHakariTables) hakariManifest.target;
     };
 
-  hakariManifestFile = craneLib.writeTOML "Cargo.toml" prunedHakariManifest;
+  # Every reachable package the full lock's hakari crate unifies must keep an
+  # entry, or its features would silently differ from a full-workspace build.
+  hakariEntries =
+    manifest:
+    concatMap (section: lib.mapAttrsToList (key: spec: { inherit key spec; }) (manifest.${section} or { })) [
+      "dependencies"
+      "build-dependencies"
+    ];
+  keptHakariEntries =
+    hakariEntries prunedHakariManifest
+    ++ concatMap hakariEntries (attrValues (prunedHakariManifest.target or { }));
+  keepsEntryFor =
+    package: builtins.any (entry: hakariEntryMatches entry.key entry.spec package) keptHakariEntries;
+  unifiedReachable = concatMap (
+    package:
+    filter (dependency: reachableKeys ? ${packageKey dependency}) (
+      map resolve (package.dependencies or [ ])
+    )
+  ) (filter isHakari lock.package);
+  unkeptUnified = filter (package: !(keepsEntryFor package)) unifiedReachable;
+
+  hakariManifestFile =
+    if unkeptUnified != [ ] then
+      throw "pruned-cargo-workspace: workspace-hack unifies ${
+        lib.concatMapStringsSep ", " packageKey unkeptUnified
+      } but the pruned workspace-hack keeps no entry for it"
+    else
+      craneLib.writeTOML "Cargo.toml" prunedHakariManifest;
 
   memberManifestFiles = lib.mapAttrs (
     dir: manifest: craneLib.writeTOML "Cargo.toml" manifest
@@ -319,7 +354,9 @@ let
       let
         rel = relative path;
       in
-      rel == "vendor" || builtins.any (dir: rel == dir || lib.hasPrefix "${dir}/" rel) usedPatchDirs;
+      builtins.any (
+        dir: rel == dir || lib.hasPrefix "${dir}/" rel || lib.hasPrefix "${rel}/" dir
+      ) usedPatchDirs;
   };
 
   # Only the members' files: mkDummySrc reads their manifests and target
@@ -347,9 +384,33 @@ let
       chmod -R +w $out
     ''}
   '';
+
+  # `name version` of each package in a Cargo.lock.
+  lockPackages =
+    file:
+    "awk '/^name = /{gsub(/\"/,\"\",$3); name=$3} /^version = /{gsub(/\"/,\"\",$3); print name\" \"$3}' ${file} | sort -u";
 in
 {
   inherit prunedLock;
+
+  # For buildDepsOnly and buildPackage: builds pass --offline, not --locked,
+  # so prove cargo's own lock after the build holds only packages the pruned
+  # lock (a subset of the repository's) already pinned.
+  lockCheck = {
+    preBuild = ''
+      cp Cargo.lock "$TMPDIR/pruned-Cargo.lock"
+    '';
+    postBuild = ''
+      ${lockPackages "\"$TMPDIR/pruned-Cargo.lock\""} > "$TMPDIR/pruned-packages"
+      ${lockPackages "Cargo.lock"} > "$TMPDIR/resolved-packages"
+      unpinned=$(comm -13 "$TMPDIR/pruned-packages" "$TMPDIR/resolved-packages")
+      if [ -n "$unpinned" ]; then
+        echo "cargo resolved packages the pruned lock does not pin:" >&2
+        echo "$unpinned" >&2
+        exit 1
+      fi
+    '';
+  };
   # The [patch.crates-io] dirs under vendor/ the members use.
   patchDirs = usedPatchDirs;
 
