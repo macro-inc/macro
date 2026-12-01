@@ -36,7 +36,9 @@ the gateway `/email` prefix.
   queue send behind the email domain backfill-job service.
 - `src/composition/agent_mailboxes.rs`: agent teammates' own mailboxes
   (`crates/agent_mailbox`) at `/email/agent-mailbox` and the internal
-  `DELETE /internal/agent-mailboxes/user/{user_id}`. `DEADSIMPLE_API_KEY` is
+  `DELETE /internal/agent-mailboxes/user/{user_id}`, plus the read-only
+  internal `GET`s under it that authentication_service's team_agents serves
+  to the agent's team admins. `DEADSIMPLE_API_KEY` is
   required; local stacks get the fake vendor's key and URL.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,
