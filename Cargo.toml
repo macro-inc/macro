@@ -12,6 +12,7 @@ members = [
   "crates/stripe_inbox",
   "crates/openbao_client",
   "crates/openbao_jwt_signer",
+  "crates/vault_provisioning",
   "crates/access_requests",
   "crates/source_items",
   "crates/agent_api_keys",

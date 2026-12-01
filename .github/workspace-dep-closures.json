@@ -17738,6 +17738,13 @@
       "crates/user_quota",
       "crates/workspace-hack"
     ],
+    "vault_provisioning": [
+      "crates/macro_tower_layers",
+      "crates/openbao_client",
+      "crates/openbao_jwt_signer",
+      "crates/vault_provisioning",
+      "crates/workspace-hack"
+    ],
     "web_search": [
       "crates/activity",
       "crates/agent",
