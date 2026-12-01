@@ -536,8 +536,8 @@ in
   options.macro.box.agent = {
     runtime = lib.mkOption {
       type = lib.types.package;
-      default = import ./_agent-runtime.nix { inherit pkgs; };
-      description = "node_modules for the starter agent, with @macro-inc/muppet and @macro-inc/sdk.";
+      default = import ./_image-runtime.nix { inherit pkgs; };
+      description = "node_modules for the starter agent, with @macro-inc/muppet and @macro-inc/sdk: the published release image-runtime.json pins.";
     };
     computerUse = {
       package = lib.mkOption {

@@ -109,7 +109,9 @@ in
       packages = lib.optionalAttrs (system == "x86_64-linux") {
         macro-box-claude-code = box.claudeCode;
         macro-box-claude-agent-acp = box.claudeAgentAcp;
-        macro-agent-runtime = box.agent.runtime;
+        # This tree's runtime, which main releases; images carry a pinned
+        # release instead (_image-runtime.nix).
+        macro-agent-runtime = import ./_agent-runtime.nix { inherit (container) pkgs; };
         macro-box-computer-use-linux = box.agent.computerUse.package;
         macro-box-docker = dockerImage "macro-box" container;
         macro-box-firecracker = firecrackerImage "macro-box-firecracker" firecracker;
@@ -155,6 +157,7 @@ in
           };
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
+          runtime = self'.packages.macro-agent-runtime;
         };
         macro-box-desktop = import ./_desktop-test.nix {
           inherit pkgs;

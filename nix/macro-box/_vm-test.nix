@@ -9,6 +9,9 @@
   guest,
   macrod,
   harnessd,
+  # This tree's agent runtime, not the image's pinned release, so the test
+  # runs today's teammate on today's starter.
+  runtime,
 }:
 let
   # A prebuilt glibc binary as an agent would download it: generic loader,
@@ -121,6 +124,7 @@ pkgs.testers.runNixOSTest {
       dataDisk
     ];
     macro.box.macrod = macrod;
+    macro.box.agent.runtime = runtime;
     macro.box.harnessd.package = harnessd;
     virtualisation.memorySize = 4096;
     virtualisation.cores = 4;
@@ -140,6 +144,7 @@ pkgs.testers.runNixOSTest {
       dataDisk
     ];
     macro.box.macrod = macrod;
+    macro.box.agent.runtime = runtime;
     macro.box.harnessd.package = harnessd;
     virtualisation.memorySize = 4096;
     virtualisation.diskSize = 4096;
@@ -160,6 +165,7 @@ pkgs.testers.runNixOSTest {
     macro.box = {
       inherit macrod;
       harnessd.package = harnessd;
+      agent.runtime = runtime;
       agentMode = true;
       dataDisk = null;
       # The guest's interactive tools are incidental to this node's checks.
@@ -224,6 +230,7 @@ pkgs.testers.runNixOSTest {
     macro.box = {
       inherit macrod;
       harnessd.package = harnessd;
+      agent.runtime = runtime;
       dataDisk = null;
       enrollFrom = "file:/etc/macro-box-test/enrollment.json";
     };
@@ -517,8 +524,8 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds("pgrep -u macro -f 'bun --preload [^ ]+/node_modules/@macro-inc/muppet/host/maintenance.ts /home/macro/agent/workspace/cli.ts run'")
           agent.succeed("[ $(systemctl show macro-agent.service --property=User --value) = macro ]")
           agent.succeed("[ $(stat -c %U /home/macro/agent/workspace) = macro ]")
-          # The image's packages, with muppet and the SDK beside them.
-          agent.succeed("[ $(readlink /home/macro/agent/workspace/node_modules) = ${nodes.agent.macro.box.agent.runtime}/node_modules ]")
+          # The runtime's packages, with muppet and the SDK beside them.
+          agent.succeed("[ $(readlink /home/macro/agent/workspace/node_modules) = ${runtime}/node_modules ]")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/sdk/dist/src/macro.js")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/muppet/package.json")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/observability/src/core.ts")
