@@ -65,6 +65,7 @@ function retireVisibleSnapshots(
 ) {
   return Telemetry.span('crm.access.retire', async (span) => {
     span.setAttr('crm.access.scope', scope ?? 'none');
+    span.setAttr('crm.access.generation', generation);
     await retireUnder(span, scope, generation);
   });
 }

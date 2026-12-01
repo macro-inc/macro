@@ -1895,6 +1895,9 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
             'crm.access.cleared',
             authorityClearedStorage(previous, result.authority)
           );
+          // The owner's push, which starts the pages' retirement, carries no
+          // trace context: the generation joins the two traces.
+          span.setAttr('crm.access.generation', result.authority.generation);
           return result;
         });
       },
