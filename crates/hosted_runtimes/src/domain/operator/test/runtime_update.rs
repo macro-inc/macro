@@ -218,3 +218,33 @@ async fn an_update_of_a_computer_asleep_at_its_claim_is_refused_as_deferred() {
     assert!(stored.deferred);
     assert!(operator.fleet.calls.lock().unwrap().is_empty());
 }
+
+/// The guest downloads only from the bucket its enrollment named, so a
+/// bundle presigned anywhere else never reaches it.
+#[tokio::test]
+async fn a_bundle_from_another_origin_than_the_deployments_is_refused_before_the_guest() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = computer_with_a_pending_update(&operator).await;
+    operator.repo.runtime_updates.lock().unwrap()[0].bundle = RuntimeBundle {
+        url: format!(
+            "http://localstack:4566/local-teammate-runtime/agent-runtime-bundles/{TO}/runtime.tar.zst?X-Amz-Signature=fixture"
+        ),
+        ..bundle()
+    };
+
+    operator.advance_runtime_update().await.unwrap();
+
+    let stored = operator.repo.runtime_updates.lock().unwrap()[0].clone();
+    assert_eq!(stored.outcome, Some(RuntimeUpdateOutcome::Refused));
+    assert!(!stored.deferred);
+    assert!(
+        !operator
+            .fleet
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|call| call.starts_with("update runtime")),
+        "{id}"
+    );
+}

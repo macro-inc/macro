@@ -63,7 +63,8 @@ owner and provider on purpose, so reads never join `email_links`. List rows have
 foreign key: the contacts worker removes them on account deletion.
 
 `agent_runtime_update` stores leased operator requests for one
-Firecracker teammate, from the dev CLI or a release rollout (`channel`,
+teammate computer on a host a control plane drives, from the dev CLI or a
+release rollout (`channel`,
 `release_version` and `batch` set together). Unfinished rows hold the
 computer and keep the presigned download URL, which is cleared when an
 outcome (and `finished_at`) is written. Rows that settled before migration

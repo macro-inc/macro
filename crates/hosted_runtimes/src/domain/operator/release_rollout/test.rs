@@ -13,7 +13,7 @@ use super::*;
 use crate::domain::fakes::{
     FakeReleaseCatalog, FakeReleaseChannels, FakeRepo, MovingClock, StoredRuntimeUpdate, now,
 };
-use crate::domain::ids::ComputerId;
+use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, MaxUnavailableMs, NewReleaseChannel, RuntimeMajor,
 };
@@ -21,6 +21,9 @@ use crate::domain::release_rollout::RolloutBatch;
 use crate::domain::runtime_release::{RuntimeCatalogError, release_key};
 use crate::domain::runtime_update::RuntimeUpdateOutcome;
 
+/// The hosts the control plane drives; the fakes treat every computer as
+/// on one (`ready` stands in).
+const DRIVEN: &[HostId] = &[HostId::new(Uuid::from_u128(1))];
 const OLD_SHA: &str = "1111111111111111111111111111111111111111";
 const NEW_SHA: &str = "2222222222222222222222222222222222222222";
 const DIGEST: &str = "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c";
@@ -227,7 +230,7 @@ async fn with_no_channel_rows_nothing_rolls() {
     let (rollout, _) = rollout(ChannelSettings::default(), 3).await;
     rollout.channels.channels.lock().unwrap().clear();
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     assert!(updates(&rollout).is_empty());
 }
@@ -248,8 +251,8 @@ async fn a_paused_channel_starts_nothing() {
 
     let (pages, _default) = Pages::capture();
 
-    rollout.pass().await.unwrap();
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     assert!(updates(&rollout).is_empty());
     assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
@@ -271,7 +274,7 @@ async fn following_the_newest_release_makes_it_the_candidate() {
     publish(&rollout.catalog, "1.2.0-rc.1", NEW_SHA);
     publish(&rollout.catalog, "2.0.0", NEW_SHA);
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     // With no computers, the candidate is promoted on the same pass.
     let promoted = channel(&rollout);
@@ -284,9 +287,9 @@ async fn following_the_newest_release_makes_it_the_candidate() {
         .set_candidate(&stable(), &version("1.2.0-rc.1"), now())
         .await
         .unwrap();
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).target, Some(version("1.2.0-rc.1")));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).target, Some(version("1.2.0-rc.1")));
     assert_eq!(channel(&rollout).candidate, None);
 }
@@ -304,7 +307,7 @@ async fn batches_start_only_after_the_previous_one_applied() {
     promote(&rollout, "1.1.0").await;
 
     // 10 computers in 10/50/100 percent batches: 1, then 4, then 5.
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(1)]);
     let first = &updates(&rollout)[0];
     assert_eq!(first.bundle.version, NEW_SHA);
@@ -319,7 +322,7 @@ async fn batches_start_only_after_the_previous_one_applied() {
     );
 
     // Nothing more starts while the first batch runs.
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(updates(&rollout).len(), 1);
 
     finish(
@@ -328,7 +331,7 @@ async fn batches_start_only_after_the_previous_one_applied() {
         RuntimeUpdateOutcome::Applied,
         now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(
         rollout.channels.computers.lock().unwrap()[&computer(1)].version,
         Some(version("1.1.0"))
@@ -350,7 +353,7 @@ async fn batches_start_only_after_the_previous_one_applied() {
         RuntimeUpdateOutcome::Applied,
         now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(5)]);
 
     finish(
@@ -361,7 +364,7 @@ async fn batches_start_only_after_the_previous_one_applied() {
     );
     // The last batch has 5, but at most 4 updates of a channel wait or
     // run at once; the fifth starts as soon as one finishes.
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(
         running(&rollout),
         vec![computer(6), computer(7), computer(8), computer(9)]
@@ -372,7 +375,7 @@ async fn batches_start_only_after_the_previous_one_applied() {
         RuntimeUpdateOutcome::Applied,
         now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(
         running(&rollout),
         vec![computer(7), computer(8), computer(9), computer(10)]
@@ -382,7 +385,7 @@ async fn batches_start_only_after_the_previous_one_applied() {
     // Once every computer runs it, the candidate becomes the target.
     let rest: Vec<ComputerId> = (7..=10).map(computer).collect();
     finish(&rollout, &rest, RuntimeUpdateOutcome::Applied, now());
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     let promoted = channel(&rollout);
     assert_eq!(promoted.target, Some(version("1.1.0")));
     assert_eq!(promoted.candidate, None);
@@ -398,7 +401,7 @@ async fn batches_start_only_after_the_previous_one_applied() {
         .get_mut(&computer(11))
         .unwrap()
         .ready = true;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(11)]);
 }
 
@@ -406,15 +409,15 @@ async fn batches_start_only_after_the_previous_one_applied() {
 async fn a_busy_computer_is_retried_after_a_doubling_backoff() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     finish(&rollout, &[computer(1)], RuntimeUpdateOutcome::Busy, now());
 
     // Five minutes after the first refusal.
     clock.advance(Duration::minutes(5) - Duration::seconds(1));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(updates(&rollout).len(), 1);
     clock.advance(Duration::seconds(1));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(1)]);
     assert_eq!(updates(&rollout)[1].rollout.as_ref().unwrap().batch, 1);
 
@@ -422,10 +425,10 @@ async fn a_busy_computer_is_retried_after_a_doubling_backoff() {
     let second = now() + Duration::minutes(5);
     finish(&rollout, &[computer(1)], RuntimeUpdateOutcome::Busy, second);
     clock.advance(Duration::minutes(10) - Duration::seconds(1));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(updates(&rollout).len(), 2);
     clock.advance(Duration::seconds(1));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(updates(&rollout).len(), 3);
     assert_eq!(channel(&rollout).pause, None);
 }
@@ -434,7 +437,7 @@ async fn a_busy_computer_is_retried_after_a_doubling_backoff() {
 async fn an_incompatible_computer_is_skipped_and_the_rest_promote() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 2).await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     finish(
         &rollout,
         &[computer(1)],
@@ -449,7 +452,7 @@ async fn an_incompatible_computer_is_skipped_and_the_rest_promote() {
     );
 
     clock.advance(Duration::hours(2));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     assert_eq!(updates(&rollout).len(), 2);
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
@@ -462,7 +465,7 @@ async fn an_incompatible_computer_is_skipped_and_the_rest_promote() {
 async fn a_rollback_pauses_the_channel_and_pages_once() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 3).await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout).len(), 3);
     finish(
         &rollout,
@@ -480,7 +483,7 @@ async fn a_rollback_pauses_the_channel_and_pages_once() {
     let (pages, _default) = Pages::capture();
     for _ in 0..5 {
         clock.advance(Duration::hours(2));
-        rollout.pass().await.unwrap();
+        rollout.pass(DRIVEN).await.unwrap();
     }
 
     assert_eq!(pages.messages().len(), 1);
@@ -501,7 +504,7 @@ async fn a_rollback_pauses_the_channel_and_pages_once() {
         .unpause(&stable(), clock.now())
         .await
         .unwrap();
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).pause, None);
     assert_eq!(running(&rollout), vec![computer(2)]);
     assert_eq!(pages.messages().len(), 1);
@@ -519,7 +522,7 @@ async fn a_batch_over_the_downtime_limit_halts_the_next() {
     )
     .await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(1), computer(2)]);
     {
         let mut stored = rollout.updates.runtime_updates.lock().unwrap();
@@ -535,7 +538,7 @@ async fn a_batch_over_the_downtime_limit_halts_the_next() {
         now() + Duration::seconds(50),
     );
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     assert_eq!(updates(&rollout).len(), 2);
     assert_eq!(
@@ -551,7 +554,7 @@ async fn a_candidate_missing_from_the_catalog_pauses_the_channel() {
     // check could leave.
     promote(&rollout, "1.3.0").await;
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     assert!(updates(&rollout).is_empty());
     let pause = channel(&rollout).pause.unwrap();
@@ -573,7 +576,7 @@ async fn a_sleeping_computer_blocks_neither_batches_nor_promotion() {
     // Stopped before the rollout began, and never started.
     set_ready(&rollout, computer(2), false);
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(1), computer(3)]);
     finish(
         &rollout,
@@ -581,7 +584,7 @@ async fn a_sleeping_computer_blocks_neither_batches_nor_promotion() {
         RuntimeUpdateOutcome::Applied,
         now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(4)]);
     finish(
         &rollout,
@@ -591,14 +594,14 @@ async fn a_sleeping_computer_blocks_neither_batches_nor_promotion() {
     );
 
     // Every running computer has it: the sleeper does not hold promotion.
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     let promoted = channel(&rollout);
     assert_eq!(promoted.target, Some(version("1.1.0")));
     assert!(running(&rollout).is_empty());
 
     // Once it runs, the next pass rolls the target to it.
     set_ready(&rollout, computer(2), true);
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(2)]);
 }
 
@@ -606,7 +609,7 @@ async fn a_sleeping_computer_blocks_neither_batches_nor_promotion() {
 async fn a_computer_that_slept_before_its_claim_is_deferred_then_backed_off() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 2).await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     // The control plane refused the first because it had hibernated, so
     // the guest never ran the update.
     for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
@@ -627,15 +630,15 @@ async fn a_computer_that_slept_before_its_claim_is_deferred_then_backed_off() {
     set_ready(&rollout, computer(1), false);
 
     // Asleep, it holds no promotion.
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
 
     // Awake again, it waits out the busy backoff, then starts.
     set_ready(&rollout, computer(1), true);
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert!(running(&rollout).is_empty());
     clock.advance(Duration::minutes(5));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(1)]);
 }
 
@@ -643,7 +646,7 @@ async fn a_computer_that_slept_before_its_claim_is_deferred_then_backed_off() {
 async fn a_control_plane_refusal_of_a_running_computer_backs_off() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     // Not marked deferred: the computer ran, so it was a try.
     finish(
         &rollout,
@@ -652,10 +655,10 @@ async fn a_control_plane_refusal_of_a_running_computer_backs_off() {
         now(),
     );
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert!(running(&rollout).is_empty());
     clock.advance(Duration::minutes(5));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(1)]);
 }
 
@@ -673,8 +676,8 @@ async fn a_held_computer_pauses_the_channel_and_pages_once() {
         .held_since = Some(now());
     let (pages, _default) = Pages::capture();
 
-    rollout.pass().await.unwrap();
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     assert!(updates(&rollout).is_empty());
     assert_eq!(
@@ -692,7 +695,7 @@ async fn a_computer_whose_guest_refuses_three_times_is_skipped() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
     promote(&rollout, "1.1.0").await;
     for refusal in 1..=3 {
-        rollout.pass().await.unwrap();
+        rollout.pass(DRIVEN).await.unwrap();
         assert_eq!(updates(&rollout).len(), refusal);
         finish(
             &rollout,
@@ -703,7 +706,7 @@ async fn a_computer_whose_guest_refuses_three_times_is_skipped() {
         clock.advance(Duration::hours(1));
     }
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     assert_eq!(updates(&rollout).len(), 3);
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
@@ -721,7 +724,7 @@ async fn an_agent_that_never_reports_back_counts_as_down_for_the_window() {
     )
     .await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
     finish(
         &rollout,
@@ -732,12 +735,12 @@ async fn an_agent_that_never_reports_back_counts_as_down_for_the_window() {
 
     // While it may still report back, the next batch waits.
     clock.advance(Duration::minutes(29));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(updates(&rollout).len(), 1);
     assert_eq!(channel(&rollout).pause, None);
 
     clock.advance(Duration::minutes(1));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(updates(&rollout).len(), 1);
     assert_eq!(
         channel(&rollout).pause.unwrap().reason.as_str(),
@@ -755,12 +758,12 @@ async fn a_followed_candidate_is_replaced_only_once_its_updates_finished() {
         1,
     )
     .await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
     assert_eq!(running(&rollout), vec![computer(1)]);
 
     publish(&rollout.catalog, "1.2.0", OLD_SHA);
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
 
     // Its applied update is recorded as the replaced candidate goes.
@@ -770,7 +773,7 @@ async fn a_followed_candidate_is_replaced_only_once_its_updates_finished() {
         RuntimeUpdateOutcome::Applied,
         now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
     assert_eq!(
         rollout.channels.computers.lock().unwrap()[&computer(1)].version,
@@ -795,7 +798,7 @@ async fn after_a_resume_a_held_computer_is_skipped_until_a_new_hold() {
             .held_since = Some(since);
     };
     hold(now());
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert!(channel(&rollout).pause.is_some());
 
     // The operator resumes without fixing it: the channel rolls on without
@@ -806,7 +809,7 @@ async fn after_a_resume_a_held_computer_is_skipped_until_a_new_hold() {
         .unpause(&stable(), clock.now())
         .await
         .unwrap();
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).pause, None);
     assert_eq!(running(&rollout), vec![computer(1)]);
     finish(
@@ -815,13 +818,13 @@ async fn after_a_resume_a_held_computer_is_skipped_until_a_new_hold() {
         RuntimeUpdateOutcome::Applied,
         clock.now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
 
     // A new hold after the resume pauses it again.
     clock.advance(Duration::minutes(1));
     hold(clock.now());
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert!(channel(&rollout).pause.is_some());
 }
 
@@ -846,7 +849,7 @@ async fn the_channel_span_names_the_releases_the_pass_acts_on() {
         .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
     {
         let _default = tracing::subscriber::set_default(subscriber);
-        rollout.pass().await.unwrap();
+        rollout.pass(DRIVEN).await.unwrap();
     }
 
     provider.force_flush().unwrap();
@@ -881,13 +884,13 @@ async fn a_batch_larger_than_the_in_flight_cap_fills_before_the_next_starts() {
     promote(&rollout, "1.1.0").await;
 
     // The first batch has 5; at most 4 run at once.
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), (1..=4).map(computer).collect::<Vec<_>>());
     let first: Vec<ComputerId> = (1..=4).map(computer).collect();
     finish(&rollout, &first, RuntimeUpdateOutcome::Applied, now());
 
     // The fifth still belongs to the first batch: the second waits for it.
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(5)]);
     assert_eq!(
         updates(&rollout)
@@ -922,7 +925,7 @@ async fn a_late_update_of_an_earlier_batch_is_judged_for_downtime() {
         }
     };
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(1), computer(2)]);
     // The second slept before its claim: deferred, it holds no batch.
     for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
@@ -942,13 +945,13 @@ async fn a_late_update_of_an_earlier_batch_is_judged_for_downtime() {
         RuntimeUpdateOutcome::Applied,
         clock.now() + Duration::seconds(30),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(3), computer(4)]);
 
     // It wakes and is retried in its own batch while the second runs.
     set_ready(&rollout, computer(2), true);
     clock.advance(Duration::minutes(5));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(
         running(&rollout),
         vec![computer(3), computer(4), computer(2)]
@@ -964,7 +967,7 @@ async fn a_late_update_of_an_earlier_batch_is_judged_for_downtime() {
         clock.now() + Duration::seconds(50),
     );
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     assert_eq!(channel(&rollout).target, None);
     assert_eq!(
@@ -977,14 +980,14 @@ async fn a_late_update_of_an_earlier_batch_is_judged_for_downtime() {
 async fn an_update_superseded_by_another_release_is_not_recorded_again() {
     let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     finish(
         &rollout,
         &[computer(1)],
         RuntimeUpdateOutcome::Applied,
         now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
 
     // On another channel it applies 1.2.0, then comes back.
@@ -1008,7 +1011,7 @@ async fn an_update_superseded_by_another_release_is_not_recorded_again() {
         .unwrap()
         .version = Some(version("1.2.0"));
 
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
 
     // It runs 1.2.0, so the channel rolls its 1.1.0 to it again.
     assert_eq!(
@@ -1029,25 +1032,25 @@ async fn a_new_candidate_waits_for_the_targets_updates() {
         1,
     )
     .await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     finish(
         &rollout,
         &[computer(1)],
         RuntimeUpdateOutcome::Applied,
         now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
 
     // A computer joins and gets the target.
     rollout.channels.add_computer(computer(2));
     set_ready(&rollout, computer(2), true);
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(running(&rollout), vec![computer(2)]);
 
     // A newer release waits until the target's update finished.
     publish(&rollout.catalog, "1.2.0", OLD_SHA);
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).candidate, None);
     assert_eq!(running(&rollout), vec![computer(2)]);
 
@@ -1057,7 +1060,7 @@ async fn a_new_candidate_waits_for_the_targets_updates() {
         RuntimeUpdateOutcome::Applied,
         now(),
     );
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
     assert_eq!(
         rollout.channels.computers.lock().unwrap()[&computer(2)].version,
@@ -1076,7 +1079,7 @@ async fn a_followed_candidate_is_replaced_only_once_its_downtime_is_judged() {
         1,
     )
     .await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
     finish(
         &rollout,
@@ -1088,12 +1091,12 @@ async fn a_followed_candidate_is_replaced_only_once_its_downtime_is_judged() {
     // Applied, but its agent has not reported back yet.
     publish(&rollout.catalog, "1.2.0", OLD_SHA);
     clock.advance(Duration::minutes(1));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
 
     rollout.updates.runtime_updates.lock().unwrap()[0].back_online_at =
         Some(now() + Duration::seconds(10));
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
 }
 
@@ -1101,7 +1104,7 @@ async fn a_followed_candidate_is_replaced_only_once_its_downtime_is_judged() {
 async fn the_fake_like_postgres_starts_nothing_on_a_held_computer() {
     let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
     promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
+    rollout.pass(DRIVEN).await.unwrap();
     finish(
         &rollout,
         &[computer(1)],
@@ -1113,7 +1116,7 @@ async fn the_fake_like_postgres_starts_nothing_on_a_held_computer() {
     assert_eq!(
         rollout
             .updates
-            .request_runtime_update(computer(1), &bundle)
+            .request_runtime_update(computer(1), &bundle, DRIVEN)
             .await
             .unwrap(),
         None
@@ -1123,7 +1126,7 @@ async fn the_fake_like_postgres_starts_nothing_on_a_held_computer() {
     assert!(
         rollout
             .updates
-            .request_runtime_update(computer(1), &bundle)
+            .request_runtime_update(computer(1), &bundle, DRIVEN)
             .await
             .unwrap()
             .is_some()

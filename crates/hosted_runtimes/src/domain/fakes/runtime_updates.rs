@@ -104,6 +104,7 @@ impl RuntimeUpdates for FakeRepo {
         &self,
         computer: ComputerId,
         bundle: &RuntimeBundle,
+        _hosts: &[HostId],
     ) -> Result<Option<Uuid>, FakeError> {
         let mut updates = self.runtime_updates.lock().unwrap();
         if updates
@@ -119,13 +120,15 @@ impl RuntimeUpdates for FakeRepo {
 
     /// As Postgres, except that it does not know the channel: it never
     /// refuses a paused channel or one that rolls another release, and it
-    /// counts every computer the rollout holds against `through`.
+    /// counts every computer the rollout holds against `through`. Nor does it
+    /// know hosts: every computer is on a driven one.
     async fn request_rollout_updates(
         &self,
         scope: &RolloutScope,
         through: u32,
         max_in_flight: u32,
         starts: &[RolloutStart],
+        _hosts: &[HostId],
     ) -> Result<Vec<ComputerId>, FakeError> {
         let mut updates = self.runtime_updates.lock().unwrap();
         let mut started = Vec::new();
@@ -154,7 +157,7 @@ impl RuntimeUpdates for FakeRepo {
             let unsettled = updates
                 .iter()
                 .any(|update| update.computer == start.computer && update.holds());
-            if (new && full) || unsettled || !start.bundle.valid() {
+            if (new && full) || unsettled || !start.bundle.well_formed() {
                 continue;
             }
             let mut update =

@@ -6,6 +6,7 @@ use tracing::Instrument;
 use tracing::field::Empty;
 
 use super::internal;
+use crate::domain::ids::HostId;
 use crate::domain::ports::{BundleUrls, ReleaseChannels, RuntimeReleaseCatalog};
 use crate::domain::release_channel::{PauseReason, ReleaseChannel};
 use semver::Version;
@@ -53,10 +54,12 @@ where
         }
     }
 
-    /// Move every channel's rollout one step. With no channels, nothing
-    /// happens; one channel's failure does not stop the others.
-    #[tracing::instrument(name = "computer.release_rollout.pass", skip_all, fields(channels = Empty), err)]
-    pub async fn pass(&self) -> Result<(), ComputerError> {
+    /// Move every channel's rollout one step, on the computers of `hosts`:
+    /// the hosts this control plane drives, the only ones whose updates it
+    /// claims. With no channels, nothing happens; one channel's failure does
+    /// not stop the others.
+    #[tracing::instrument(name = "computer.release_rollout.pass", skip_all, fields(channels = Empty, hosts = hosts.len()), err)]
+    pub async fn pass(&self, hosts: &[HostId]) -> Result<(), ComputerError> {
         let channels = self.channels.list().await.map_err(internal)?;
         tracing::Span::current().record("channels", channels.len());
         for channel in channels {
@@ -81,21 +84,21 @@ where
                 halted = Empty,
             );
             let name = channel.name.clone();
-            if let Err(error) = self.roll(channel).instrument(span).await {
+            if let Err(error) = self.roll(channel, hosts).instrument(span).await {
                 tracing::warn!(channel = %name, error = ?error, "release rollout failed for a channel");
             }
         }
         Ok(())
     }
 
-    async fn roll(&self, channel: ReleaseChannel) -> Result<(), ComputerError> {
+    async fn roll(&self, channel: ReleaseChannel, hosts: &[HostId]) -> Result<(), ComputerError> {
         let span = tracing::Span::current();
         if channel.pause.is_some() {
             record_releases(&channel);
             return self.page_once(&channel, PauseSource::Found).await;
         }
         let before = channel.clone();
-        let Some(channel) = self.follow_newest(channel).await? else {
+        let Some(channel) = self.follow_newest(channel, hosts).await? else {
             record_releases(&before);
             return Ok(());
         };
@@ -122,6 +125,7 @@ where
                     channel.settings.is_default,
                     &version,
                     channel.resumed_at,
+                    hosts,
                 )
                 .await
                 .map_err(internal)?
@@ -130,7 +134,7 @@ where
             return Ok(());
         }
 
-        let plan = self.plan(&channel, &version).await?;
+        let plan = self.plan(&channel, &version, hosts).await?;
         record_counts(&plan);
         if self.settle(&channel, &version, &plan).await? {
             return Ok(());
@@ -159,7 +163,7 @@ where
             };
             started = self
                 .updates
-                .request_rollout_updates(&scope, plan.through, MAX_IN_FLIGHT, &starts)
+                .request_rollout_updates(&scope, plan.through, MAX_IN_FLIGHT, &starts, hosts)
                 .await
                 .map_err(internal)?
                 .len();
@@ -186,10 +190,11 @@ where
         &self,
         channel: &ReleaseChannel,
         version: &Version,
+        hosts: &[HostId],
     ) -> Result<RolloutPlan, ComputerError> {
         let computers = self
             .channels
-            .channel_computers(&channel.name, channel.settings.is_default)
+            .channel_computers(&channel.name, channel.settings.is_default, hosts)
             .await
             .map_err(internal)?;
         let attempts = self
@@ -238,6 +243,7 @@ where
     async fn follow_newest(
         &self,
         channel: ReleaseChannel,
+        hosts: &[HostId],
     ) -> Result<Option<ReleaseChannel>, ComputerError> {
         if !channel.settings.follow_newest {
             return Ok(Some(channel));
@@ -257,7 +263,7 @@ where
             return Ok(Some(channel));
         }
         if let Some(rolling) = channel.candidate.clone().or_else(|| channel.target.clone()) {
-            let plan = self.plan(&channel, &rolling).await?;
+            let plan = self.plan(&channel, &rolling, hosts).await?;
             if self.settle(&channel, &rolling, &plan).await? {
                 return Ok(None);
             }

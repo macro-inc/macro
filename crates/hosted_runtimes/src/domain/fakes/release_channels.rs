@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use semver::Version;
 
 use super::FakeError;
-use crate::domain::ids::ComputerId;
+use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
     ChannelName, ChannelPause, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
@@ -244,11 +244,13 @@ impl ReleaseChannels for FakeReleaseChannels {
         Ok(std::mem::replace(&mut runtime.channel, channel.cloned()))
     }
 
-    /// Every computer here is an agent computer.
+    /// Every computer here is an agent computer, and `ready` stands in for
+    /// being on one of `hosts`.
     async fn channel_computers(
         &self,
         name: &ChannelName,
         is_default: bool,
+        _hosts: &[HostId],
     ) -> FakeResult<Vec<ChannelComputer>> {
         let mut computers: Vec<ChannelComputer> = self
             .computers
@@ -278,6 +280,7 @@ impl ReleaseChannels for FakeReleaseChannels {
         _is_default: bool,
         _version: &Version,
         _resumed_at: Option<DateTime<Utc>>,
+        _hosts: &[HostId],
     ) -> FakeResult<bool> {
         Ok(true)
     }

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT computer.id, computer.runtime_version,\n                       (computer.state->'phase'->>'phase' = 'running'\n                        AND computer.hibernated_at IS NULL\n                        AND computer.host_id = ANY($2)) AS \"ready!\",\n                       (\n                           SELECT max(CASE WHEN held.outcome = 'needs_operator'\n                                           THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')\n                                           ELSE held.deadline_at + interval '30 minutes' END)\n                           FROM agent_runtime_update held\n                           WHERE held.computer_id = computer.id\n                             AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)\n                                  OR (held.outcome IS NULL\n                                      AND held.deadline_at < now() - interval '30 minutes'))\n                       ) AS held_since\n                FROM hosted_runtime computer\n                WHERE computer.runtime_channel = $1\n                  AND computer.agent_user_id IS NOT NULL\n                  AND computer.state->'phase'->>'phase' <> 'destroying'\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "runtime_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "ready!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "held_since",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "50478e474df86a28199b69b796162798a008a950f1fc1faaa719cb98821bf401"
+}

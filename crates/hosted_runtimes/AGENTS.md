@@ -35,7 +35,8 @@ read it before changing behaviour.
   agent, `crates/firecracker_host_api`), dev-only `DockerFleet`,
   `ConfiguredFleet` (one host's fleet) and `HostFleets` (the `ports::Fleets`
   the operator drives: a `FirecrackerFleet` per host row with an endpoint,
-  or the local Docker home host).
+  or the local Docker home host). Both fleets run the runtime updater as
+  root (`exec_as_root`, `docker exec -u 0`), and only it.
 - `src/domain/operator/`: `hosts.rs` (home registration, per-host fleets,
   reconcile, and the guest image from the same fleet lookup for tracing)
   and `effects.rs` (the effect pass: each host's effects in lease
@@ -103,7 +104,12 @@ read it before changing behaviour.
   which the Teammate runtime release workflow writes. Malformed records are
   skipped with a warning. The same adapter is the `BundleUrls` port,
   presigning bundle downloads; agent_harness_service builds it from
-  `TEAMMATE_RUNTIME_BUCKET` and the process's AWS config.
+  `TEAMMATE_RUNTIME_BUCKET` and the process's AWS config. A bundle is
+  `well_formed` to be stored and `valid` against a `BundleOrigin` to run:
+  the operator checks it against its deployment's `runtime_bucket_url`
+  (`TeammateRuntimeBucketUrl`: the S3 bucket's virtual-hosted origin in dev
+  and prod, LocalStack path-style locally), the same origin the computer's
+  enrollment names and its updater accepts.
 - `src/domain/release_channel.rs`, port `ports/release_channels.rs`
   (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
   (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
@@ -134,7 +140,11 @@ read it before changing behaviour.
   pause, start (`request_rollout_updates`: one transaction under the
   channel row's NO KEY UPDATE lock, counts read once, only computers still
   on the channel start or fill a batch, `MAX_IN_FLIGHT` unsettled per
-  channel) or promote. Sleeping computers are deferred (block nothing); the
+  channel) or promote. A pass is given the hosts its replica drives
+  (`ComputerOperator::driven_hosts`, the hosts whose updates its update
+  pass claims): a computer elsewhere is never ready nor started, whether or
+  not its host has an endpoint (the local Docker home host has none).
+  Sleeping computers are deferred (block nothing); the
   update pass marks its own "not running at the claim" refusals
   (`defer_runtime_update`, `deferred_at`), and every other refusal is a
   try. Three refusals in a row skip a computer
