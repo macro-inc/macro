@@ -316,6 +316,10 @@ export default {
   copyGithubLink: 'Copy GitHub Link',
   prMerge: 'Merge',
   prMerging: 'Merging…',
+  prMergeConfirmTitle: 'Merge pull request?',
+  prMergeConfirmLabel: 'Merge pull request',
+  prMergeDescription:
+    'This will merge the pull request into its base branch on GitHub.',
   prMergeWaitsOnChecksTooltip: 'Merge is available once every check passes',
   prMergeConflictsTooltip: 'This pull request has merge conflicts',
   toastPrMergeRequested: 'Merge requested. GitHub is processing the stack.',

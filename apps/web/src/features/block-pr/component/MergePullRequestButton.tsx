@@ -21,7 +21,7 @@ export function confirmMergePullRequest(
 ) {
   return confirmDialog(
     {
-      title: 'Merge pull request?',
+      title: t('entityActions.prMergeConfirmTitle'),
       get body() {
         return (
           <div class="space-y-4 pt-2">
@@ -44,12 +44,12 @@ export function confirmMergePullRequest(
             <p>
               {target.includeStack
                 ? t('entityActions.prMergeStackDescription')
-                : 'This will merge the pull request into its base branch on GitHub.'}
+                : t('entityActions.prMergeDescription')}
             </p>
           </div>
         );
       },
-      confirmLabel: 'Merge pull request',
+      confirmLabel: t('entityActions.prMergeConfirmLabel'),
     },
     { owner }
   );
@@ -99,8 +99,8 @@ export function MergePullRequestButton(props: {
     retry()
       ? t('entityActions.prMergeRetryStatus')
       : action.pending()
-        ? 'Merging…'
-        : 'Merge';
+        ? t('entityActions.prMerging')
+        : t('entityActions.prMerge');
   const Control = props.grouped ? ButtonGroup.Button : Button;
   return (
     <Show
