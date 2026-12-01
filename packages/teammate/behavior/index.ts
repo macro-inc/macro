@@ -44,7 +44,6 @@ import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import { memoryCapabilities } from './capabilities/memory/index.ts';
-import type { PeopleClaude } from './capabilities/people/ask.ts';
 import {
   type PeopleContext,
   peopleContext,
@@ -74,6 +73,7 @@ import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
+import type { Side } from './context/side.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { diagnosisHandlers } from './events/handlers/diagnose.ts';
@@ -100,8 +100,8 @@ const cleanStopFile = 'clean-stop.json';
 export const assistant = (
   base: Base,
   agent: Agent,
-  /** How areas other than the wake run Claude Code: as a wake does. */
-  claude: PeopleClaude,
+  /** How areas ask a model one question, outside a wake (`context/side.ts`). */
+  side: Side,
   /** The agent's own capabilities, from its repository (`context/own.ts`). */
   own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
@@ -179,11 +179,12 @@ export const assistant = (
     heartbeat.decorations.heartbeat.lock,
     bootRecord
   );
-  const people = peopleContext(base, chat.decorations, claude);
+  const people = peopleContext(base, chat.decorations, side);
   const calls = callsContext(base, {
     chat: chat.decorations.chat,
     work: later.decorations.work,
     people: people.decorations.people,
+    side,
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
@@ -204,7 +205,7 @@ export const assistant = (
       );
       return answer.outcome === 'solved' || answer.outcome === 'noChallenge';
     },
-    claude,
+    side,
     decide: chat.decorations.chat.decide,
     schedules: scheduled.decorations.schedules,
   });

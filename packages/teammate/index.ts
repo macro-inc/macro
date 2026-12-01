@@ -6,9 +6,8 @@
  */
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
 import 'temporal-polyfill/global';
-import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
-import type { SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import {
   inSubprocess,
   resultLine,
@@ -58,6 +57,7 @@ import { ownCapabilities } from './behavior/context/own.ts';
 import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
 import { sessionFiles } from './behavior/context/sessions.ts';
 import { timedOut } from './behavior/context/shell.ts';
+import { sideCalls } from './behavior/context/side.ts';
 import {
   type Configured,
   exitCodes,
@@ -418,29 +418,6 @@ const spend = recordSpend({
   timeZone: base.config.timeZone,
 });
 
-// Claude gets the baseline, a way back into this agent with no key, how it
-// reaches Anthropic, and its git identity: nothing else of this process.
-const claudeEnvironment = async () =>
-  childEnvironment(process.env, {
-    ...(await wiring.relayed()),
-    ...launcher,
-    ...(await wiring.claudeAccess()),
-    ...(await base.environment()),
-  });
-const claudeSandbox = {
-  argv: started.sandbox,
-  spawn: (
-    [command = '', ...args]: readonly string[],
-    { cwd, env, signal }: Omit<SpawnOptions, 'command' | 'args'>
-  ) =>
-    spawn(command, args, {
-      cwd,
-      env,
-      signal,
-      stdio: ['pipe', 'pipe', 'inherit'],
-    }),
-};
-
 /** Who drives the screen: desktop calls wait for the agent's turn, and their spans record it. */
 const screen = browserPorts(base).driving;
 /** The times a take-over froze this process, for the desktop calls it froze mid-way. */
@@ -496,11 +473,25 @@ const sessionCopies = transcripts({
   join: base.join,
 });
 
+// One model runtime for wakes and side questions, made when first needed.
+let modelRuntime: Promise<ModelRuntime> | undefined;
+const models = (): Promise<ModelRuntime> => {
+  modelRuntime ??= base.relay().then(relayedRuntime);
+  return modelRuntime;
+};
+
+const side = sideCalls({
+  runtime: models,
+  spend,
+  trace,
+  now: () => base.clock.now().epochMilliseconds,
+});
+
 const piAgent = agentPi({
   model: base.config.model,
   thinking: base.config.thinking,
   openSession: piSessions({
-    runtime: async () => relayedRuntime(await base.relay()),
+    runtime: models,
     agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
     skills: [packagedSkills],
   }),
@@ -571,20 +562,16 @@ let assembled: Promise<Assistant> | undefined;
 /**
  * The behavior, with the agent's own capabilities, built once per process
  * and only by a command that needs it: `guard` never loads the agent's own
- * code, so a broken capability can't weaken the guards. An appraisal of
- * people runs Claude Code as a wake does, on the same ledger.
+ * code, so a broken capability can't weaken the guards. Its side questions
+ * (people's appraisals, a call's judge) go to the gateways a wake uses, on
+ * the same ledger.
  */
 export const assistant = (): Promise<Assistant> => {
   assembled ??= (async () =>
     makeAgent(
       base,
       agent,
-      {
-        executable: claude,
-        environment: claudeEnvironment,
-        sandbox: claudeSandbox,
-        spend,
-      },
+      side,
       await ownCapabilities({
         root: base.config.root,
         join: base.join,
