@@ -394,7 +394,10 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   const scheduleMailCatchUp = (reason: MailCatchUpReason, delayMs: number) => {
     mailCatchUpReason = reason;
     clearTimeout(mailCatchUpTimer);
-    mailCatchUpTimer = setTimeout(mailCatchUp.request, delayMs);
+    mailCatchUpTimer = setTimeout(() => {
+      mailCatchUpTimer = undefined;
+      mailCatchUp.request();
+    }, delayMs);
   };
   const runMailCatchUps = async () => {
     try {
@@ -402,18 +405,26 @@ export function createGraphqlSoupSubscriptionsLifecycle(
         mailCatchUpQueued = false;
         const complete = await catchUpMailLists(mailCatchUpReason);
         // A list a failed or cut-short read left behind gets one more pass
-        // for this break; a later break brings the next.
-        if (!complete && !mailCatchUpRetried && !disposed) {
+        // for this break, unless a later break already has one coming.
+        if (
+          !complete &&
+          !mailCatchUpRetried &&
+          !disposed &&
+          mailCatchUpTimer === undefined &&
+          !mailCatchUpQueued
+        ) {
           mailCatchUpRetried = true;
           scheduleMailCatchUp('retry', MAIL_CATCH_UP_RETRY_MS);
         }
-      } while (mailCatchUpQueued && !disposed);
+      } while (mailCatchUpQueued && !disposed && socketOpen);
     } finally {
       catchingUpMail = false;
     }
   };
+  // A pass waiting for the tab to show, or behind another, runs only while
+  // updates flow: once the socket closes, its reconnect brings the next.
   const mailCatchUp = createHiddenDeferral(() => {
-    if (disposed) return;
+    if (disposed || !socketOpen) return;
     if (catchingUpMail) {
       mailCatchUpQueued = true;
       return;
@@ -648,6 +659,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       setLiveSince(undefined);
       // Updates are off again: the reconnect that ends this break catches up.
       clearTimeout(mailCatchUpTimer);
+      mailCatchUpTimer = undefined;
+      mailCatchUpQueued = false;
     },
     updatesLiveSince() {
       const since = liveSince();

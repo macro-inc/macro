@@ -1750,6 +1750,9 @@ export function createSoupLiveQuery(
       signal?: AbortSignal
     ): Promise<boolean> => {
       if (!fetches()) return false;
+      // A pagination reset stops a read still waiting, which then settles
+      // without sending, as the deadline's abort does.
+      const paging = pagingGeneration;
       const reread = whileReading(trace);
       try {
         await query.refetch({
@@ -1763,8 +1766,8 @@ export function createSoupLiveQuery(
       } finally {
         reread.end();
       }
-      // Stopped while it waited for an earlier read: it read nothing.
-      if (signal?.aborted)
+      // Stopped while it waited for an earlier read: it may have read nothing.
+      if (signal?.aborted || pagingGeneration !== paging)
         throw new Error('first page read stopped before it was sent');
       return true;
     },

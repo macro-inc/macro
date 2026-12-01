@@ -944,6 +944,55 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
+  it('keeps the pass of a later break when an earlier pass times out', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'inbox' });
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>(() => {})
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    // The next break ends a second before the first pass gives up.
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_DEADLINE_MS - 1_000);
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    expect(spans[1]?.attrs.get('email.catch_up.reason')).toBe('reconnect');
+    lifecycle.dispose();
+  });
+
+  it('drops a pass a hidden tab held once the socket closes', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'inbox' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    lifecycle.socketClosed();
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+
+    lifecycle.socketConnected();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
   it('drops a pending catch-up when the socket closes again or the lifecycle ends', async () => {
     vi.useFakeTimers();
     spreadAt(0);

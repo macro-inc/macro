@@ -179,9 +179,11 @@ the Soup-backed thread list, and saved email views.
   at once; a hidden tab waits until it shows). Breaks that end together get
   one pass, a pass that did not read every list is tried once more, and the
   span is `email.lists.catch_up` (`revalidateMailListsAfterMissedUpdates`).
-  A scrolled list reads later pages up to the first that still starts where
-  it did; with keyset cursors new mail moves them all, so it reads every
-  loaded page then. A list mounted later reads the server as it mounts.
+  A scrolled list reads again only the later pages that no longer start
+  where the page before them now ends; with keyset cursors new mail moves
+  them all, so it reads every loaded page then. A read the pass gave up on
+  is taken over by the next pass's, which a request that never answers
+  would otherwise hold up. A list mounted later reads the server as it mounts.
   Desktop Home's Signal is the work feed, which follows the reconnect on its
   own.
 - Sender filter edits refresh mounted importance lists that read membership
