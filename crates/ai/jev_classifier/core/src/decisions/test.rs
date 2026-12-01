@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Evaluation, JevClassifier, JevProvider, Probability, YesNoQuestion};
 use ai_admission::{AdmissionFuture, DenyReason};
-use ai_usage::{UsageAmount, UsageEvent, UsageRecorder};
+use ai_usage_core::{UsageAmount, UsageEvent, UsageRecorder};
 use serde_json::{Value, json};
 use std::sync::{
     Mutex,

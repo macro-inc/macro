@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use ai_usage::{UsageAmount, UsageContext, UsageRecorder};
+use ai_usage_core::{UsageAmount, UsageContext, UsageRecorder};
 use serde_json::Value;
 
 use super::{

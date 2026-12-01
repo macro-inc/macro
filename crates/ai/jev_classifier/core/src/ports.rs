@@ -2,7 +2,7 @@
 
 use std::future::Future;
 
-use ai_usage::UsageContext;
+use ai_usage_core::UsageContext;
 use serde_json::Value;
 
 use super::models::{Evaluation, JevError, Probability, YesNoQuestion};
