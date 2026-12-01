@@ -457,6 +457,9 @@ existing credentials: no new pairing and no Claude login.
   keeps package docs out of the runtime. Keep the release workflow's
   `PATHS` (`tooling/xtask/crates/xtask_workflows/src/workflows/teammate_runtime_release.rs`)
   in step with its filesets and `docNames`.
+  Never delete or edit a release record or `contracts/<major>.json` in the
+  bucket: the release's patch search assumes contiguous patches, and S3
+  can't tell a missing key from a denied one without list permission.
 - After `packages/teammate/bun.lock` changes, update `outputHash` in
   `_agent-runtime.nix` from the fetch derivation's reported `got:` hash.
 - To upgrade computer-use-linux, change `version` in

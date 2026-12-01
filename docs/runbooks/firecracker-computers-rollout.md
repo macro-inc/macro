@@ -173,8 +173,9 @@ not shared across `zfs send`.
 ### Service-only runtime updates in dev
 
 Runtime releases publish themselves. Every push to `main` that touches
-the runtime's inputs runs **Teammate runtime release**, which releases only
-`main`'s tip. It evaluates `.#macro-agent-runtime`'s derivation and stops
+the runtime's inputs runs **Teammate runtime release**, which releases a
+commit on `main` that is the newest release's commit or a descendant of it.
+It evaluates `.#macro-agent-runtime`'s derivation and stops
 without building when the newest release of `packages/teammate`'s
 major.minor has it. Otherwise it builds the runtime and stops when that
 newest release holds the same archive. Otherwise it publishes the bundle
@@ -188,12 +189,15 @@ count up the patch; nothing is committed back, and a pull request never
 changes the patch. Raise the major when the starter template's dependency
 fields or `muppetApi` change (the `teammate runtime version` PR check says
 so), and the minor when you choose. The first release of a major pins its
-template contract in `agent-runtime-bundles/contracts/<major>.json`; a
-later release of that major with another contract fails and asks for the
-next major. Prerelease versions are refused. The workflow writes no
-database and updates no computer. A run whose commit is no longer `main`'s
-tip fails instead of releasing older code as a newer patch; to retry,
-dispatch the workflow from `main`, which releases the tip. The manual
+template contract in `agent-runtime-bundles/contracts/<major>.json`, just
+before its record; a later release of that major with another contract
+fails and asks for the next major. Never delete or edit a release record
+or a contract object: finding the newest patch assumes contiguous patches,
+and without list permission S3 can't tell a missing key from a denied one. Prerelease versions are refused. The workflow writes no
+database and updates no computer. A re-run of an old run, whose commit does
+not descend from the newest release's, fails instead of releasing older
+code as a newer patch; to retry, dispatch the workflow from `main`, which
+releases the tip. The manual
 rollout below and the release publish the same `<sha>/` bundle key: when a
 build is not byte-for-byte reproducible, the second publish for that commit
 fails, which is expected. The harness does not read the catalog yet
