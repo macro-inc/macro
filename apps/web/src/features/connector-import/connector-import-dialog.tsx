@@ -2,10 +2,9 @@ import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import {
   appConnectorKey,
   connectConnector,
-  useConnectors,
   useImportEligibility,
 } from '@queries/connectors';
-import { createMemo, type JSX } from 'solid-js';
+import type { JSX } from 'solid-js';
 import { ConnectorImportProvider } from './context/connector-import-context';
 import type { ConnectorImportContext } from './context/contracts';
 import type { ImportCategoryConfig } from './core/providers';
@@ -14,41 +13,12 @@ import {
   type ImportAlternative,
 } from './views/import-dialog';
 
-/** Apps either answer lists, so neither a stale list hides the other's. */
-const union = (
-  a: ReadonlySet<string>,
-  b: ReadonlySet<string>
-): ReadonlySet<string> => new Set([...a, ...b]);
-
 const PRODUCTION_CONTEXT: ConnectorImportContext = {
-  createConnections(offered) {
-    // Read for exactly the offered apps: a rollout flag that adds one starts
-    // a fresh read, never joins one from before it (see useImportEligibility).
-    const eligibility = useImportEligibility(offered);
-    // The shared list carries a connection the dialog just made (and refetches
-    // on focus, so returning from a consent tab shows the result).
-    const connectors = useConnectors();
-    const sharedImportable = createMemo<ReadonlySet<string>>(
-      () =>
-        new Set(
-          connectors
-            .list()
-            .flatMap((connector) =>
-              connector.target.type === 'app' &&
-              connector.status === 'connected' &&
-              connector.importAvailable
-                ? [connector.target.slug]
-                : []
-            )
-        )
-    );
-    return {
-      connected: () =>
-        union(eligibility.connected(), connectors.connectedApps()),
-      importable: () => union(eligibility.importable(), sharedImportable()),
-      ready: eligibility.ready,
-    };
-  },
+  // One answer per provider: the server's, read for exactly the offered
+  // apps, and kept current by every connection write (see
+  // useImportEligibility). It refetches on focus, so returning from a consent
+  // tab shows the result.
+  createConnections: (offered) => useImportEligibility(offered),
   connect: async (app, container) =>
     await connectConnector({ key: appConnectorKey(app.appSlug), container }),
   startAgentImport: (handoff) =>

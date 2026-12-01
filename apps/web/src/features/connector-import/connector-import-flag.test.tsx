@@ -2,6 +2,10 @@
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { queryClient } from '@queries/client';
 import { readConnectors } from '@queries/connectors';
+import {
+  dropConnector,
+  invalidateConnectors,
+} from '@queries/connectors/connectors';
 import { cognitionApiServiceClient } from '@service-cognition/client';
 import type { Connector } from '@service-cognition/generated/schemas';
 import {
@@ -12,7 +16,7 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { ConnectorImportPromotion } from './connector-import';
 import { IMPORT_CATEGORIES } from './core/catalog';
@@ -47,11 +51,20 @@ const posthog = vi.hoisted(() => {
 vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ posthog }),
 }));
+// The production client's timing (`@queries/client`): a read stays fresh for
+// five minutes. Retries are off so a failed read fails at once.
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
   return {
     queryClient: new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+      defaultOptions: {
+        queries: {
+          staleTime: 1000 * 60 * 5,
+          gcTime: 1000 * 60 * 10,
+          refetchOnWindowFocus: false,
+          retry: false,
+        },
+      },
     }),
   };
 });
@@ -168,6 +181,12 @@ function server() {
       const [read] = reads.splice(index, 1);
       read?.release(ok([hubspotConnector(importAvailable)]));
     },
+    /** Fail the newest eligibility read, as a server outage would. */
+    failLatest() {
+      const index = reads.findLastIndex((read) => read.eligibility);
+      const [read] = reads.splice(index, 1);
+      read?.release(err([{ code: 'SERVER_ERROR', message: 'down' }]));
+    },
   };
 }
 
@@ -279,6 +298,92 @@ it('leaves the shared connectors read to its other readers', async () => {
   await waitFor(() => expect(reads.eligibilityReads()).toBe(2));
   reads.answerAll(true);
   await expect(shared).resolves.toEqual([hubspotConnector(true)]);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
+  posthog.deliver([]);
+}, 60_000);
+
+it('reads eligibility again when the flag returns to providers it read before', async () => {
+  const reads = server();
+  renderPromotion();
+  await openDialog();
+  reads.answerAll(false);
+  await settled();
+  posthog.deliver([FLAG]);
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
+  reads.answerAll(true);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
+  posthog.deliver([]);
+  await waitFor(() => expect(hubspotRow()).toBeNull());
+  reads.answerAll(false);
+  await settled();
+
+  // The same providers again, read moments ago: still read again, and the
+  // earlier answer is not trusted meanwhile.
+  posthog.deliver([FLAG]);
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
+  await waitFor(() => expect(hubspotRow()).not.toBeNull());
+  expect(importHubspot()).toBeNull();
+  reads.answerAll(false);
+  await settled();
+  expect(importHubspot()).toBeNull();
+  posthog.deliver([]);
+}, 60_000);
+
+it('follows a connection removed while the dialog is open', async () => {
+  const reads = server();
+  renderPromotion();
+  posthog.deliver([FLAG]);
+  await waitFor(() => expect(cardOffersHubspot()).toBe(true));
+  await openDialog();
+  reads.answerAll(true);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
+
+  // What removing the connection does to the cached lists: the row goes at
+  // once, and every list is read again.
+  dropConnector('app/hubspot');
+  const refreshed = invalidateConnectors();
+  await waitFor(() => expect(importHubspot()).toBeNull());
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
+  const client = vi.mocked(cognitionApiServiceClient);
+  client.listConnectors.mockImplementation(async () => ok([]));
+  reads.answerAll(false);
+  await refreshed;
+  await settled();
+  expect(importHubspot()).toBeNull();
+  posthog.deliver([]);
+}, 60_000);
+
+it('keeps a verified answer through a failed background read', async () => {
+  const reads = server();
+  renderPromotion();
+  posthog.deliver([FLAG]);
+  await waitFor(() => expect(cardOffersHubspot()).toBe(true));
+  await openDialog();
+  reads.answerAll(true);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
+
+  const again = queryClient.invalidateQueries({
+    queryKey: ['connectors', 'importEligibility'],
+  });
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
+  reads.failLatest();
+  await again;
+  await settled();
+  expect(importHubspot()).not.toBeNull();
+  posthog.deliver([]);
+}, 60_000);
+
+it('offers a retry when the first eligibility read fails', async () => {
+  const reads = server();
+  renderPromotion();
+  posthog.deliver([FLAG]);
+  await waitFor(() => expect(cardOffersHubspot()).toBe(true));
+  await openDialog();
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
+  reads.failLatest();
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
+  reads.answerAll(true);
   await waitFor(() => expect(importHubspot()).not.toBeNull());
   posthog.deliver([]);
 }, 60_000);
