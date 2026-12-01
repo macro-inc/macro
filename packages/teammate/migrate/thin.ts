@@ -156,11 +156,20 @@ const escapes = (path: string, source: string, root: string): string[] =>
           .startsWith(`${root}/`)
     );
 
+/** Packages a moved capability imports for more than types. */
+const packages = (source: string): string[] =>
+  [
+    ...source
+      .replace(/^\s*(?:import|export)\s+type\b[^;]*;?/gm, '')
+      .matchAll(/(?:from|import)\s*\(?\s*['"]([^'"./][^'"]*)['"]/g),
+  ].map((match) => match[1] ?? '');
+
 /** Why a moved capability won't load as it is, if it won't. */
 const toPort = async (
   root: string,
   entries: ReadonlyMap<string, Entry>,
-  read: (sha: string) => Promise<Uint8Array>
+  read: (sha: string) => Promise<Uint8Array>,
+  resolves: (specifier: string) => boolean
 ): Promise<string | undefined> => {
   const index = entries.get(`${root}/index.ts`);
   if (index === undefined || index.type !== 'blob') return 'no index.ts';
@@ -175,14 +184,18 @@ const toPort = async (
       entry.type === 'blob' &&
       /\.[cm]?tsx?$/.test(path)
     ) {
-      const outside = escapes(
-        path,
-        decoder.decode(await read(entry.sha)),
-        root
-      );
+      const source = decoder.decode(await read(entry.sha));
+      const outside = escapes(path, source, root);
       if (outside.length > 0)
         reasons.push(
           `${path.slice(root.length + 1)} imports ${outside.join(', ')}`
+        );
+      const missing = packages(source).filter(
+        (specifier) => !resolves(specifier)
+      );
+      if (missing.length > 0)
+        reasons.push(
+          `${path.slice(root.length + 1)} imports ${missing.join(', ')}, which the runtime lacks`
         );
     }
   return reasons.length > 0 ? reasons.join('; ') : undefined;
@@ -194,7 +207,9 @@ export const plan = async (
   template: readonly TemplateFile[],
   version: string,
   /** The commit being moved, named in the record the teammate reads. */
-  from: string
+  from: string,
+  /** Whether the runtime resolves a package an own capability imports. */
+  resolves: (specifier: string) => boolean
 ): Promise<Plan> => {
   const entries = new Map<string, Entry>();
   const blobs = new Map<string, Uint8Array>();
@@ -209,6 +224,26 @@ export const plan = async (
     const sha = blobId(content);
     blobs.set(sha, content);
     entries.set(path, { mode, type: 'blob', sha, path });
+  };
+
+  // A repository already moved names its teammate version in package.json.
+  const manifest = template.find((file) => file.path === 'package.json');
+  const repinned = async (sha: string): Promise<boolean> => {
+    if (manifest === undefined) return false;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(decoder.decode(await read(sha)));
+    } catch {
+      return false;
+    }
+    const teammate =
+      typeof parsed === 'object' && parsed !== null
+        ? Reflect.get(parsed, 'teammate')
+        : undefined;
+    return (
+      typeof teammate === 'string' &&
+      blobId(pinned(manifest.content, teammate)) === sha
+    );
   };
 
   let standing = `## Standing instructions\n\n${noneYet}\n`;
@@ -243,7 +278,11 @@ export const plan = async (
     const top = path.split('/')[0] ?? '';
     if (starterTop.has(top)) {
       dropped.push(path);
-      if (!knownBlobs.has(entry.sha)) changed.push(path);
+      if (
+        !knownBlobs.has(entry.sha) &&
+        !(path === 'package.json' && (await repinned(entry.sha)))
+      )
+        changed.push(path);
       continue;
     }
     entries.set(path, entry);
@@ -252,7 +291,7 @@ export const plan = async (
 
   // One that would not load would fail every boot: it stays in history.
   for (const root of ownRoots) {
-    const reason = await toPort(root, entries, read);
+    const reason = await toPort(root, entries, read, resolves);
     if (reason !== undefined) porting.push({ path: root, reason });
   }
   const unported = (move: { readonly to: string }) =>
@@ -284,10 +323,13 @@ export const plan = async (
     const record: MovedRecord = {
       from,
       version,
-      dropped: changed.filter(
-        (path) =>
-          !unloadable.some((root) => path.startsWith(`behavior/${root}/`))
-      ),
+      dropped: [
+        ...(charterEdited ? ['AGENT.md'] : []),
+        ...changed.filter(
+          (path) =>
+            !unloadable.some((root) => path.startsWith(`behavior/${root}/`))
+        ),
+      ],
       unloadable: unloadable.map((root) => root.slice('capabilities/'.length)),
     };
     add(
@@ -519,7 +561,15 @@ const migrateWith = async (
     read,
     await readTemplate(options.template),
     options.version ?? teammatePackage.version,
-    from
+    from,
+    (specifier) => {
+      try {
+        Bun.resolveSync(specifier, resolve(options.template));
+        return true;
+      } catch {
+        return false;
+      }
+    }
   );
 
   const blockers = [
@@ -612,6 +662,13 @@ const message = (migration: Plan, version: string): string =>
           'Dropped files that no template version had; each is in the parent',
           'commit (git show HEAD^:<path>):',
           ...migration.changed.map((path) => `- ${path}`),
+        ]
+      : []),
+    ...(migration.charterEdited
+      ? [
+          '',
+          "AGENT.md's charter had been edited: only its standing instructions",
+          'are kept, and the rest is in the parent commit (git show HEAD^:AGENT.md).',
         ]
       : []),
     '',

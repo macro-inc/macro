@@ -294,6 +294,64 @@ test('a dry run works on a linked worktree, and a template must carry the runtim
   await expect(readTemplate(empty)).rejects.toThrow('no cli.ts');
 }, 60_000);
 
+test('a capability needing a package the runtime lacks is set aside, and an edited charter is named', async () => {
+  const repository = await seededAt('b368800bd4a', 'packages-and-charter');
+  await write(
+    join(repository, 'behavior/capabilities/charts/index.ts'),
+    `import type { Chart } from 'chart-types-not-installed';
+import { draw } from 'chart-lib-not-installed';
+import { z } from 'zod';
+
+export const capability = { name: 'charts', draw, z } satisfies Chart;
+`
+  );
+  const agent = await Bun.file(join(repository, 'AGENT.md')).text();
+  await Bun.write(
+    join(repository, 'AGENT.md'),
+    agent.replace('# Your charter', '# My charter')
+  );
+  await run(repository, 'git', 'add', '-A');
+  await run(repository, 'git', 'commit', '-q', '-m', 'Charts');
+  const head = (await run(repository, 'git', 'rev-parse', 'HEAD')).trim();
+
+  const applied = await migrate({
+    repository,
+    template,
+    apply: true,
+    dropChanged: true,
+  });
+  expect(applied.plan.charterEdited).toBe(true);
+  expect(applied.plan.porting).toContainEqual({
+    path: 'capabilities/charts',
+    reason: 'index.ts imports chart-lib-not-installed, which the runtime lacks',
+  });
+  // Tides imports nothing the runtime lacks, so it moves.
+  expect(
+    await Bun.file(join(repository, 'capabilities/tides/index.ts')).exists()
+  ).toBe(true);
+  expect(
+    await Bun.file(join(repository, 'state/memory/migration/moved.json')).json()
+  ).toEqual({
+    from: head,
+    version: teammatePackage.version,
+    dropped: ['AGENT.md', 'behavior/index.ts'],
+    unloadable: ['charts', 'weather'],
+  });
+  expect(await run(repository, 'git', 'log', '-1', '--format=%b')).toContain(
+    'git show HEAD^:AGENT.md'
+  );
+}, 60_000);
+
+test('a repository already moved is not changed by a later version', async () => {
+  const repository = await seededAt('40dd79ef1d8', 'repinned');
+  await migrate({ repository, template, apply: true, version: '0.1.0' });
+  const manifest = await Bun.file(join(repository, 'package.json')).json();
+  expect(manifest.teammate).toBe('0.1.0');
+  const later = await migrate({ repository, template, version: '0.9.0' });
+  expect(later.plan.changed).toEqual([]);
+  expect(later.blockers).toEqual([]);
+}, 60_000);
+
 test('charter text an owner edited is reported, and only the standing instructions are kept', async () => {
   const charter = await run(
     monorepo,
