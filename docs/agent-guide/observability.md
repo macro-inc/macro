@@ -583,12 +583,13 @@ change restarts the flow and its loads are timed like a fresh mount.
 Phases you will see:
 
 - Blocks: concurrent `block.component` (lazy module) and `block.data`; routed
-  file details use `document.load`. Image and PDF details time its phases:
-  `file.metadata`, `file.location` (`file.location.attempts` counts the polls
-  while a just-stored file is finalized), `file.transfer` (`file.size`) and,
-  for PDFs, `pdf.parse`; `file.prefetched=true` means an earlier action (an
-  email attachment's open) already loaded the file, under that action's span. Either passes its span into `doc.load` →
-  `doc.load.context` and into the sync socket's `traceparent`. `doc.editor` and
+  file details use `document.load`. Either passes its span into `doc.load` →
+  `doc.load.context` and into the sync socket's `traceparent`. Image and PDF
+  details time `document.load`'s phases: `file.metadata`, `file.location`
+  (`file.location.attempts` counts the polls while a just-stored file is
+  finalized), `file.transfer` (`file.size`) and, for PDFs, `pdf.parse`;
+  `file.prefetched=true` means an earlier action (an email attachment's open)
+  already loaded the file, under that action's span. `doc.editor` and
   `doc.editor.initialize` time the editor subtree and its initial sync; snapshot
   phases share the same flow. One open is one navigation/view trace; there is no
   `doc.open` root. `doc.create` ends at navigation and the new view owns the

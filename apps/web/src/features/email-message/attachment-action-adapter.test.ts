@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   downloadFile: vi.fn(),
   preloadFileViewer: vi.fn(),
   prefetchDocumentFile: vi.fn(),
+  discardPrefetchedDocumentFile: vi.fn(),
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({ openWithSplit: mocks.openWithSplit }),
@@ -22,6 +23,7 @@ vi.mock('@app/components/entity-detail/preload-file-viewer', () => ({
 }));
 vi.mock('@queries/storage/binary-document', () => ({
   prefetchDocumentFile: mocks.prefetchDocumentFile,
+  discardPrefetchedDocumentFile: mocks.discardPrefetchedDocumentFile,
 }));
 vi.mock('@queries/email/attachment', () => ({
   getEmailAttachmentDownloadUrl: mocks.getDownloadUrl,
@@ -36,6 +38,7 @@ beforeEach(() => {
     ok({ attachment_id: 'pdf', document_id: 'document' })
   );
   mocks.preloadFileViewer.mockResolvedValue(undefined);
+  mocks.openWithSplit.mockReturnValue({ status: 'opened' });
   mocks.getDownloadUrl.mockResolvedValue('https://files.example.com/signed');
   mocks.downloadFile.mockResolvedValue({ saved: true });
   vi.stubGlobal(
@@ -111,6 +114,28 @@ it('loads the viewer while the Drive copy is found and the file before the split
     { type: 'pdf', id: 'document' },
     { preferNewSplit: true }
   );
+});
+
+it('drops the prefetched file when its viewer is already open in a split', async () => {
+  mocks.openWithSplit.mockReturnValueOnce({ status: 'reused' });
+
+  await opener()({
+    db_id: 'pdf',
+    filename: 'Agenda.pdf',
+    mime_type: 'application/pdf',
+  });
+
+  expect(mocks.discardPrefetchedDocumentFile).toHaveBeenCalledWith('document');
+});
+
+it('keeps the prefetched file for a viewer that opens', async () => {
+  await opener()({
+    db_id: 'pdf',
+    filename: 'Agenda.pdf',
+    mime_type: 'application/pdf',
+  });
+
+  expect(mocks.discardPrefetchedDocumentFile).not.toHaveBeenCalled();
 });
 
 it('keeps opening other files from their Drive copy, which previews workbooks', async () => {

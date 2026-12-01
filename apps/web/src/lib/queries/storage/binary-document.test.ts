@@ -1,7 +1,11 @@
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../client';
-import { loadDocumentFile, prefetchDocumentFile } from './binary-document';
+import {
+  discardPrefetchedDocumentFile,
+  loadDocumentFile,
+  prefetchDocumentFile,
+} from './binary-document';
 
 const mocks = vi.hoisted(() => ({
   generation: 'session-1',
@@ -111,4 +115,13 @@ it('loads the file itself when the prefetch failed', async () => {
 
   expect(file.blob).toBe(bytes);
   expect(mocks.fetchBinary).toHaveBeenCalledTimes(2);
+});
+
+it('loads the file again after a prefetch no viewer took was discarded', async () => {
+  prefetchDocumentFile('doc');
+  discardPrefetchedDocumentFile('doc');
+
+  await loadDocumentFile('doc');
+
+  expect(mocks.getDocumentMetadata).toHaveBeenCalledTimes(2);
 });

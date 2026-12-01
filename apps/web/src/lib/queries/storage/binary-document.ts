@@ -53,7 +53,8 @@ export async function fetchBinaryDocumentData(
   const versionId = documentData.documentMetadata.documentVersionId;
 
   // A file just stored (an email attachment's first open) stays pending until
-  // its upload is finalized; each attempt is one more location request.
+  // its upload is finalized; each attempt is one more location request. A load
+  // that joins another's wait for the same version counts none.
   const location = await loadPhase(span, 'file.location', async (phase) => {
     let attempts = 0;
     const location = await waitForDocumentPresignedUrlReady({
@@ -147,6 +148,17 @@ function prefetchedFileQueryOptions(documentId: string, span?: Span) {
  */
 export function prefetchDocumentFile(documentId: string, span?: Span) {
   queryClient.prefetchQuery(prefetchedFileQueryOptions(documentId, span));
+}
+
+/**
+ * Drops a prefetched file that no viewer will take, such as one whose viewer
+ * was already open in a split, so a later load can't pick up its metadata.
+ */
+export function discardPrefetchedDocumentFile(documentId: string) {
+  queryClient.removeQueries({
+    queryKey: binaryDocumentKeys.prefetchedFile(documentId).queryKey,
+    exact: true,
+  });
 }
 
 /**

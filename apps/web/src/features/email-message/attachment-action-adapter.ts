@@ -9,7 +9,10 @@ import { type Span, Telemetry } from '@macro-inc/observability';
 import { getEmailAttachmentDownloadUrl } from '@queries/email/attachment';
 import { getEmailAttachmentDocument } from '@queries/email/integration';
 import { refetchSoupEntity } from '@queries/soup/cache';
-import { prefetchDocumentFile } from '@queries/storage/binary-document';
+import {
+  discardPrefetchedDocumentFile,
+  prefetchDocumentFile,
+} from '@queries/storage/binary-document';
 import { FileTypeMap } from '@service-storage/fileTypeMap';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
 import { ResultAsync } from 'neverthrow';
@@ -103,10 +106,13 @@ export function createEmailAttachmentOpener() {
       'email-attachment'
     );
 
-    openWithSplit(
+    const opened = openWithSplit(
       { type: blockName, id: document_id },
       { preferNewSplit: true }
     );
+    // A split already showing the file is focused, not loaded again.
+    if (opened.status === 'reused' || opened.status === 'unavailable')
+      discardPrefetchedDocumentFile(document_id);
   };
 
   const openAttachment = async (attachment: EmailAttachment) => {
