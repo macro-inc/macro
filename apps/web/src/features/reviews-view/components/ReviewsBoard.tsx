@@ -196,7 +196,10 @@ export function ReviewsBoard(props: {
     } finally {
       updateSet(review.id, false);
     }
-    if (action === 'merge' && !isCurrentQueryAccount(account)) return false;
+    if (action === 'merge' && !isCurrentQueryAccount(account)) {
+      updatePending(review.id);
+      return false;
+    }
     toast.success(`${ACTION_COPY[action].done} ${prDisplayName(target)}`);
     return true;
   };

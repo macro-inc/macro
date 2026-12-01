@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
-import type { TaskBoardMove } from '@app/features/tasks-view/core/task-board';
+import type {
+  TaskBoardColumn,
+  TaskBoardMove,
+} from '@app/features/tasks-view/core/task-board';
 import type { GithubPullRequestEntity } from '@entity';
 import { resetQueryAccountSession } from '@queries/auth/account-scope';
 import { authKeys } from '@queries/auth/keys';
@@ -21,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   failure: vi.fn(),
   move: undefined as ((request: TaskBoardMove) => Promise<boolean>) | undefined,
+  columns: undefined as (() => TaskBoardColumn[]) | undefined,
 }));
 const [viewer, setViewer] = createSignal('account-one');
 let client: QueryClient;
@@ -36,8 +40,12 @@ vi.mock('@core/context/user', () => ({
 }));
 vi.mock('@app/features/tasks-view/components/task-board', () => ({
   TaskBoard: {
-    Root: (props: { onMove: (request: TaskBoardMove) => Promise<boolean> }) => {
+    Root: (props: {
+      onMove: (request: TaskBoardMove) => Promise<boolean>;
+      columns: TaskBoardColumn[];
+    }) => {
       mocks.move = props.onMove;
+      mocks.columns = () => props.columns;
       return document.createElement('div');
     },
   },
@@ -97,6 +105,7 @@ afterEach(() => {
   client.clear();
   vi.clearAllMocks();
   mocks.move = undefined;
+  mocks.columns = undefined;
 });
 
 function mountBoard() {
@@ -208,6 +217,9 @@ describe('ReviewsBoard merge account', () => {
         release.resolve();
       }
       await expect(result).resolves.toBe(false);
+      expect(
+        mocks.columns?.().find((column) => column.id === 'merged')?.tasks
+      ).toHaveLength(0);
       expect(mocks.failure).not.toHaveBeenCalled();
       expect(mocks.success).not.toHaveBeenCalled();
     }
