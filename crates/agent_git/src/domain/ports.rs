@@ -145,7 +145,7 @@ pub trait RepoStore: Send + Sync + 'static {
         path: &str,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Err>> + Send;
 
-    /// The job digests on `main` (`state/jobs/*.json`) and the commit read;
+    /// The job digests on `main` (`.jobs/*.md`) and the commit read;
     /// `None` when there is no `main` yet.
     fn job_digests(
         &self,

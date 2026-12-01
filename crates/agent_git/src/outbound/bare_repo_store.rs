@@ -8,7 +8,7 @@ use tokio::io::AsyncWriteExt;
 use tracing::Instrument as _;
 use uuid::Uuid;
 
-use crate::domain::jobs::{DigestFile, DigestListing, JOBS_DIRECTORY, is_job_id};
+use crate::domain::jobs::{DigestFile, DigestListing, JOB_FILE_SUFFIX, JOBS_DIRECTORY, is_job_id};
 use crate::domain::migrations::{
     MANIFEST_FILE, MIGRATIONS_DIRECTORY, ManifestFile, ManifestListing, MigrationNumber,
 };
@@ -720,8 +720,8 @@ struct TreeEntry {
 
 /// The entry at `path` on `main`, if any; a symlinked parent directory is
 /// not followed, so its children are missing.
-/// The job digests in `ls-tree` output of `state/jobs/`: regular files
-/// named `<job id>.json` directly in it, nothing nested and nothing else.
+/// The job files in `ls-tree` output of `.jobs/`: regular files named
+/// `<job id>.md` directly in it, nothing nested and nothing else.
 fn digest_files(listed: &str) -> Vec<DigestFile> {
     let prefix = format!("{JOBS_DIRECTORY}/");
     listed
@@ -738,7 +738,7 @@ fn digest_files(listed: &str) -> Vec<DigestFile> {
             if mode != REGULAR_FILE_MODE {
                 return None;
             }
-            let job_id = path.strip_prefix(&prefix)?.strip_suffix(".json")?;
+            let job_id = path.strip_prefix(&prefix)?.strip_suffix(JOB_FILE_SUFFIX)?;
             is_job_id(job_id).then(|| DigestFile {
                 job_id: job_id.to_owned(),
                 blob_sha: object.to_owned(),
