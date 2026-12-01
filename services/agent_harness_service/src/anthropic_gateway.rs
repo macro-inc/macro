@@ -149,10 +149,8 @@ pub(super) struct GatewayState<Sessions, Computers> {
     brain_rollout: brain::BrainRollout,
     /// Screen take-over notices for agents' next brain request.
     screens: Option<Arc<crate::computers::screen::Screens>>,
-    /// Where agents' brain calls are stamped on their wakes, for billing.
-    wakes: Option<Arc<dyn crate::teammate_time::WakeStamper>>,
-    /// Each agent's monthly budget, a cap on its brain calls.
-    budgets: Option<Arc<dyn crate::teammate_time::BudgetCheck>>,
+    /// Where agents' brain calls are stamped on their wakes.
+    wakes: Option<Arc<dyn crate::teammates::WakeStamper>>,
 }
 
 impl<Sessions, Computers> GatewayState<Sessions, Computers> {
@@ -186,7 +184,6 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
             brain_rollout: brain::BrainRollout::default(),
             screens: None,
             wakes: None,
-            budgets: None,
         })
     }
 
@@ -203,21 +200,12 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
     }
 
     /// Stamp each agent's brain message on its wake, at its start and at the
-    /// end of its answer, so its runtime is billed by the server's clock.
+    /// end of its answer, by the server's clock.
     pub(super) fn with_wake_stamps(
         mut self,
-        wakes: Arc<dyn crate::teammate_time::WakeStamper>,
+        wakes: Arc<dyn crate::teammates::WakeStamper>,
     ) -> Self {
         self.wakes = Some(wakes);
-        self
-    }
-
-    /// Refuse an agent's brain messages once its month reached its budget.
-    pub(super) fn with_budgets(
-        mut self,
-        budgets: Arc<dyn crate::teammate_time::BudgetCheck>,
-    ) -> Self {
-        self.budgets = Some(budgets);
         self
     }
 
@@ -391,27 +379,13 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         if !state.brain_rollout.enabled(&brain.user_id).await {
             return Err(Rejection::AGENT_TEAMMATES_OFF);
         }
-        if endpoint == Endpoint::Messages
-            && let Some(budgets) = &state.budgets
-        {
-            match budgets.check(&brain.user_id).await {
-                crate::teammate_time::Budgeted::Open => {}
-                crate::teammate_time::Budgeted::Reached => return Err(Rejection::BUDGET_REACHED),
-                crate::teammate_time::Budgeted::Unknown => {
-                    return Err(Rejection::BUDGET_UNAVAILABLE);
-                }
-            }
-        }
         brain_agent = Some(brain.user_id.clone());
         if endpoint == Endpoint::Messages && state.wakes.is_some() {
-            let stamp = crate::teammate_time::stamp_of(&parts.headers, &brain, chrono::Utc::now());
+            let stamp = crate::teammates::stamp_of(&parts.headers, &brain, chrono::Utc::now());
             span.record("agent.wake.id", tracing::field::display(stamp.wake));
             wake_stamp = Some(stamp);
         }
-        // The brain's usage is filed under its wake, which reconciliation
-        // matches against the billed time.
-        let entity = wake_stamp.as_ref().map(|stamp| stamp.wake.0);
-        (brain.user_id, entity)
+        (brain.user_id, None)
     } else {
         let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
         span.record("agent.session.id", tracing::field::display(session.id));
@@ -807,7 +781,7 @@ struct UsageMeter {
     span: Span,
     /// The brain call's wake, stamped again when the answer ends.
     wake: Option<(
-        Arc<dyn crate::teammate_time::WakeStamper>,
+        Arc<dyn crate::teammates::WakeStamper>,
         teammate_billing::domain::models::WakeStamp,
     )>,
 }
@@ -877,27 +851,6 @@ impl Rejection {
         message: std::borrow::Cow::Borrowed(
             "send the agent session's Macro token as `Authorization: Bearer`",
         ),
-    };
-
-    /// The agent's month reached the budget its team set: a cap, lifted next
-    /// month or when the budget is raised.
-    const BUDGET_REACHED: Self = Self {
-        status: StatusCode::TOO_MANY_REQUESTS,
-        kind: "rate_limit_error",
-        outcome: "teammate_budget_reached",
-        retry_after_seconds: None,
-        message: std::borrow::Cow::Borrowed(
-            "teammate_budget_reached: this teammate's monthly budget is spent; its team can raise it",
-        ),
-    };
-
-    /// The budget could not be read: fail closed, briefly.
-    const BUDGET_UNAVAILABLE: Self = Self {
-        status: StatusCode::SERVICE_UNAVAILABLE,
-        kind: "overloaded_error",
-        outcome: "teammate_budget_unavailable",
-        retry_after_seconds: Some(10),
-        message: std::borrow::Cow::Borrowed("the teammate's budget could not be checked; retry"),
     };
 
     /// Fails closed: agent teammates are off for the calling agent, or its

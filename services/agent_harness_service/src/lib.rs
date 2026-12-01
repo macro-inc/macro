@@ -50,7 +50,7 @@ mod runtime_gauges;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
-mod teammate_time;
+mod teammates;
 mod trigger;
 mod voice_gateway;
 
@@ -1617,28 +1617,19 @@ pub async fn run() -> anyhow::Result<()> {
         config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
-    // Teammates billed on native time tracking: the gateway stamps each brain
-    // call on its wake, and a worker turns settled wakes into time entries.
-    let teammate_billing = teammate_time::billing(
-        pool.clone(),
-        Arc::clone(&entity_access),
-        broker.clone(),
-        (*connection_gateway).clone(),
-        event_broker_tracker.clone(),
-    );
-    let teammate_work_log = teammate_time::work_log(pool.clone(), Arc::clone(&entity_access));
-    let teammate_bills = teammate_time::bills(pool.clone());
-    teammate_time::spawn_worker(
-        Arc::clone(&teammate_billing),
-        teammate_time::TakeOverSync {
+    // Teammates' wakes, stamped by the gateway on each brain call, and their
+    // work log, with a worker that logs take-overs.
+    let teammate_wakes = teammates::wakes(pool.clone());
+    let teammate_work_log = teammates::work_log(pool.clone(), Arc::clone(&entity_access));
+    teammates::spawn_worker(
+        teammates::TakeOverSync {
             work_log: Arc::clone(&teammate_work_log),
-            bills: Arc::clone(&teammate_bills),
             pool: pool.clone(),
         },
         service_shutdown.clone(),
     );
-    let teammate_routes = teammate_time::router(teammate_time::TeammateRoutes {
-        billing: Arc::clone(&teammate_billing),
+    let teammate_routes = teammates::router(teammates::TeammateRoutes {
+        wakes: Arc::clone(&teammate_wakes),
         work_log: Arc::clone(&teammate_work_log),
         brains: brains.clone(),
         rollout: brain_rollout.clone(),
@@ -1654,12 +1645,7 @@ pub async fn run() -> anyhow::Result<()> {
         )?
         .with_brains(brains, brain_rollout)
         .with_screen_notices(Arc::clone(&screens))
-        .with_wake_stamps(teammate_billing)
-        .with_budgets(Arc::new(teammate_time::BudgetCap {
-            bills: Arc::clone(&teammate_bills),
-            work_log: Arc::clone(&teammate_work_log),
-            pool: pool.clone(),
-        })),
+        .with_wake_stamps(teammate_wakes),
     )
     .merge(teammate_routes)
     .merge(speech_gateway::router(speech.clone()))
@@ -2441,24 +2427,20 @@ pub async fn run() -> anyhow::Result<()> {
             .with_coding_agents(coding_agents)
             .with_claude_access(match &computer_operator {
                 Some(operator) => computer_claude
-                    .merge(teammate_time::work_log_reads_router(
-                        teammate_time::WorkLogReads {
-                            work_log: Arc::clone(&teammate_work_log),
-                            bills: Arc::clone(&teammate_bills),
-                            authorization_state: MacroAuthorizationState::new(Arc::new(
-                                authorization_service.clone(),
-                            )),
-                        },
-                    ))
+                    .merge(teammates::work_log_reads_router(teammates::WorkLogReads {
+                        work_log: Arc::clone(&teammate_work_log),
+                        authorization_state: MacroAuthorizationState::new(Arc::new(
+                            authorization_service.clone(),
+                        )),
+                    }))
                     .merge(computers::moves::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
                     .merge(screen_router.unwrap_or_default()),
-                None => computer_claude.merge(teammate_time::work_log_reads_router(
-                    teammate_time::WorkLogReads {
+                None => computer_claude.merge(teammates::work_log_reads_router(
+                    teammates::WorkLogReads {
                         work_log: Arc::clone(&teammate_work_log),
-                        bills: Arc::clone(&teammate_bills),
                         authorization_state: MacroAuthorizationState::new(Arc::new(
                             authorization_service.clone(),
                         )),

@@ -25,31 +25,22 @@ fn v7(at: DateTime<Utc>) -> Uuid {
 }
 
 #[test]
-fn a_brain_call_names_its_wake_job_and_zone() {
+fn a_brain_call_names_its_wake() {
     let wake = v7(now());
     let mut headers = HeaderMap::new();
     headers.insert(
         WAKE_HEADER,
         HeaderValue::from_str(&wake.to_string()).unwrap(),
     );
-    headers.insert(TASK_HEADER, HeaderValue::from_static(" task-1 "));
-    headers.insert(TIME_ZONE_HEADER, HeaderValue::from_static("Europe/Paris"));
     let stamp = stamp_of(&headers, &brain(), now());
     assert_eq!(stamp.wake, WakeId(wake));
-    assert_eq!(stamp.task_id.as_deref(), Some("task-1"));
-    assert_eq!(stamp.time_zone, Some(chrono_tz::Europe::Paris));
     assert_eq!(stamp.team_id, Uuid::from_u128(7));
 }
 
 #[test]
-fn a_call_naming_no_wake_goes_on_the_hours_wake_and_bad_values_are_dropped() {
+fn a_call_naming_no_wake_goes_on_the_hours_wake() {
     let mut headers = HeaderMap::new();
     headers.insert(WAKE_HEADER, HeaderValue::from_static("not-a-uuid"));
-    headers.insert(TIME_ZONE_HEADER, HeaderValue::from_static("Mars/Olympus"));
-    let long = "t".repeat(MAX_TASK_ID_CHARS + 1);
-    headers.insert(TASK_HEADER, HeaderValue::from_str(&long).unwrap());
     let stamp = stamp_of(&headers, &brain(), now());
     assert_eq!(stamp.wake, WakeId::unattributed(&brain().user_id, now()));
-    assert_eq!(stamp.task_id, None);
-    assert_eq!(stamp.time_zone, None);
 }

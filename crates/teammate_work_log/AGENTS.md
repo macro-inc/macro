@@ -15,7 +15,7 @@ CAPTCHA, sign-in), each linked to the task and entities it touched.
 ## Scope
 
 - Owns: `teammate_work_log`, `teammate_work_log_entity`.
-- Not here: the routes → `services/agent_harness_service/src/teammate_time.rs`
+- Not here: the routes → `services/agent_harness_service/src/teammates.rs`
   (`POST /brain/teammate/work-log` with the teammate's key,
   `GET /teammates/{agent}/work-log` for people); billed time →
   `crates/teammate_billing`.

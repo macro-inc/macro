@@ -9,15 +9,11 @@ default = []
 outbound = ["dep:sqlx"]
 
 [dependencies]
-agent_credentials = { path = "../agent_credentials" }
 chrono = { workspace = true }
-chrono-tz = { workspace = true }
 macro_user_id = { path = "../macro_user_id" }
 rootcause = { workspace = true }
-serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
-time_tracking = { path = "../time_tracking" }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v5", "v7"] }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }

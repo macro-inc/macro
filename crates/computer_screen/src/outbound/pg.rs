@@ -84,42 +84,7 @@ impl PgScreenRepo {
             })
             .collect()
     }
-
-    /// When people drove any of `computers` between `from` and `to`, so their
-    /// agents' brains were held: each take-over's start and end, an open one
-    /// ending at `to`. Teammate billing takes this time away from the agent's.
-    #[tracing::instrument(name = "computer_screen.drive_spans", skip_all, fields(computers = computers.len()), err)]
-    pub async fn drive_spans(
-        &self,
-        computers: &[ComputerId],
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
-    ) -> Result<Vec<DriveSpan>, PgScreenError> {
-        let ids: Vec<Uuid> = computers.iter().map(|id| id.as_uuid()).collect();
-        let rows = sqlx::query!(
-            r#"
-            SELECT started_at, COALESCE(ended_at, $3) AS "ended_at!"
-            FROM computer_screen_drives
-            WHERE computer_id = ANY($1)
-              AND started_at < $3
-              AND (ended_at IS NULL OR ended_at > $2)
-            ORDER BY started_at
-            "#,
-            &ids,
-            from,
-            to,
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|row| (row.started_at, row.ended_at))
-            .collect())
-    }
 }
-
-/// When a take-over started and ended (an open one ends at the read's end).
-pub type DriveSpan = (DateTime<Utc>, DateTime<Utc>);
 
 /// One take-over, as the audit keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]

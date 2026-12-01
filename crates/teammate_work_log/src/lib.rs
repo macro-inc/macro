@@ -14,7 +14,7 @@
 //! - **domain**: models, ports and the service.
 //! - **outbound**: Postgres (feature `outbound`).
 //!
-//! The routes live in `agent_harness_service` (`teammate_time`).
+//! The routes live in `agent_harness_service` (`teammates`).
 
 pub mod domain;
 

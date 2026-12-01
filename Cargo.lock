@@ -835,7 +835,6 @@ dependencies = [
  "teams",
  "tempfile",
  "thiserror 2.0.18",
- "time_tracking",
  "tokio",
  "tokio-retry",
  "tokio-stream",
@@ -21603,16 +21602,12 @@ dependencies = [
 name = "teammate_billing"
 version = "0.1.0"
 dependencies = [
- "agent_credentials",
  "chrono",
- "chrono-tz",
  "macro_db_migrator",
  "macro_user_id",
  "rootcause",
- "serde",
  "sqlx",
  "thiserror 2.0.18",
- "time_tracking",
  "tracing",
  "uuid",
  "workspace-hack",
