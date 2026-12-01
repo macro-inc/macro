@@ -11,7 +11,10 @@ use uuid::Uuid;
 use super::CompaniesRepositoryImpl;
 use crate::domain::{
     model::CrmError,
-    record_merge::{MergeError, MergeTargets, plan::FiledPerson},
+    record_merge::{
+        MergeError, MergeTargets,
+        plan::{self, FiledPerson},
+    },
 };
 use crate::outbound::record_merge::MergeChange;
 
@@ -72,14 +75,6 @@ impl CompanyMergeState {
         kept.sort();
         kept
     }
-
-    /// People moving to the company that stays.
-    pub(crate) fn moving_people(&self) -> usize {
-        self.people
-            .iter()
-            .filter(|person| person.record_id != self.survivor.id)
-            .count()
-    }
 }
 
 impl CompaniesRepositoryImpl {
@@ -92,9 +87,11 @@ impl CompaniesRepositoryImpl {
     }
 
     /// Take the merge's CRM locks: the exclusive privacy lock, the guard for
-    /// domains that newly stop syncing, every domain's lock in order, the
-    /// team, then the companies and their people, each in id order. Returns
-    /// the companies' state, read under those locks.
+    /// domains that newly stop syncing, every domain's lock in order (the
+    /// companies' domains and the domains of every address held by people who
+    /// share one across the companies, whose people merges run in the same
+    /// commit), the team, then the companies and their people, each in id
+    /// order. Returns the companies' state, read under those locks.
     #[tracing::instrument(name = "crm.merge.lock_companies", skip_all, fields(team_id = %team, companies = targets.all_sorted().len()), err)]
     pub(crate) async fn lock_company_merge(
         conn: &mut PgConnection,
@@ -110,15 +107,21 @@ impl CompaniesRepositoryImpl {
         for domain in state.kept_out() {
             Self::guard_team_domain_exclusion(&mut *conn, team, &domain).await?;
         }
-        let mut domains: Vec<&str> = state
+        let groups = plan::same_address_groups(&state.people);
+        let mut domains: Vec<String> = state
             .sources
             .iter()
             .chain(std::iter::once(&state.survivor))
-            .flat_map(|company| company.domains.iter().map(|d| d.domain.as_str()))
+            .flat_map(|company| company.domains.iter().map(|d| d.domain.clone()))
+            .chain(
+                groups
+                    .iter()
+                    .flat_map(|group| group.domains().map(str::to_owned)),
+            )
             .collect();
         domains.sort_unstable();
         domains.dedup();
-        for domain in domains {
+        for domain in &domains {
             Self::lock_team_domain(&mut *conn, &team, domain).await?;
         }
         if sqlx::query_scalar!("SELECT id FROM team WHERE id = $1 FOR KEY SHARE", team)
@@ -152,8 +155,19 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(db)?;
 
-        // Read again: a person may have been filed between the reads.
-        Self::company_merge_state(conn, team, targets).await
+        // Read again: a person may have been filed between the reads. One
+        // holding a shared address on a domain not locked above would make a
+        // people merge wait for that domain while holding these rows, so the
+        // merge is refused instead: its review changed anyway.
+        let state = Self::company_merge_state(conn, team, targets).await?;
+        let unlocked = plan::same_address_groups(&state.people)
+            .iter()
+            .flat_map(|group| group.domains().map(str::to_owned).collect::<Vec<_>>())
+            .any(|domain| domains.binary_search(&domain).is_err());
+        if unlocked {
+            return Err(MergeError::PreviewStale);
+        }
+        Ok(state)
     }
 
     /// The companies of a merge as they are now. A record merged away earlier
