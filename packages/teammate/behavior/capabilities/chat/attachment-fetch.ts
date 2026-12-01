@@ -12,6 +12,12 @@ import type { EmailLine } from './macro.ts';
 /** The most bytes read of one attachment. */
 export const downloadLimit = 20 * 1024 * 1024;
 
+/** How long one download may take, well under the script's own timeout. */
+export const downloadTimeoutMs = 60_000;
+
+/** A GET of a URL, stopped when `signal` aborts. */
+export type Get = (url: string, signal: AbortSignal) => Promise<Response>;
+
 /** File types read as images. */
 const imageFileTypes = new Set([
   'png',
@@ -54,10 +60,11 @@ const binaryFileTypes = new Set([
   'bin',
 ]);
 
-/** The body, or how big it is when that is over `limit`. */
+/** The body, or how big it is when that is over `limit`; throws once `signal` aborts. */
 export const readCapped = async (
   response: Response,
-  limit = downloadLimit
+  limit = downloadLimit,
+  signal?: AbortSignal
 ): Promise<Uint8Array | { readonly tooLarge: number }> => {
   const declared = Number(response.headers.get('content-length') ?? Number.NaN);
   if (declared > limit) {
@@ -67,15 +74,29 @@ export const readCapped = async (
   const chunks: Uint8Array[] = [];
   let length = 0;
   const reader = response.body?.getReader();
-  for (;;) {
-    const read = await reader?.read();
-    if (read === undefined || read.done) break;
-    length += read.value.length;
-    if (length > limit) {
+  // A stalled body: cancelling ends the pending read, and the abort is thrown below.
+  const stop = async () => {
+    try {
       await reader?.cancel();
-      return { tooLarge: length };
+    } catch {
+      // Already closed: the read ends anyway.
     }
-    chunks.push(read.value);
+  };
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    for (;;) {
+      const read = await reader?.read();
+      signal?.throwIfAborted();
+      if (read === undefined || read.done) break;
+      length += read.value.length;
+      if (length > limit) {
+        await reader?.cancel();
+        return { tooLarge: length };
+      }
+      chunks.push(read.value);
+    }
+  } finally {
+    signal?.removeEventListener('abort', stop);
   }
   return new Uint8Array(Buffer.concat(chunks));
 };
@@ -85,23 +106,31 @@ const isText = (text: string): boolean =>
   !text.includes('\u0000') &&
   (text.match(/�/g)?.length ?? 0) <= text.length / 100;
 
-/** A capped download of a URL: its bytes, or how big it was. */
-const download = async (
-  get: (url: string) => Promise<Response>,
+/** A capped download of a URL, given `timeoutMs` in all: its bytes, or how big it was. */
+export const download = async (
+  get: Get,
   url: string,
-  what: string
+  what: string,
+  timeoutMs = downloadTimeoutMs
 ): Promise<Uint8Array | { readonly tooLarge: number }> => {
-  const response = await get(url);
-  if (!response.ok)
-    throw new Error(`the ${what} could not be fetched (${response.status})`);
-  return readCapped(response);
+  const signal = AbortSignal.timeout(timeoutMs);
+  try {
+    const response = await get(url, signal);
+    if (!response.ok)
+      throw new Error(`the ${what} could not be fetched (${response.status})`);
+    return await readCapped(response, downloadLimit, signal);
+  } catch (error) {
+    if (signal.aborted)
+      throw new Error(`the ${what} took over ${timeoutMs / 1000}s to download`);
+    throw error;
+  }
 };
 
 /** A document's stored file, through its signed export URL, read up to the cap. */
 const documentFile = async (
   macro: Macro,
   id: string,
-  get: (url: string) => Promise<Response>
+  get: Get
 ): Promise<Uint8Array | { readonly tooLarge: number }> => {
   const { data, response } = await macro._client.storage.exportDocument({
     path: { document_id: id },
@@ -131,7 +160,7 @@ const extractedText = async (
 const document = async (
   macro: Macro,
   id: string,
-  get: (url: string) => Promise<Response>
+  get: Get
 ): Promise<Fetched> => {
   const handle = macro.documents.byId(id);
   const fileType = (await handle.fileType())?.toLowerCase() ?? '';
@@ -162,7 +191,7 @@ export const fetchAttachment = (
   macro: Macro,
   { type, id }: Attachment,
   email: (threadId: string) => Promise<readonly EmailLine[]>,
-  get: (url: string) => Promise<Response> = (url) => fetch(url)
+  get: Get = (url, signal) => fetch(url, { signal })
 ): Promise<Fetched> =>
   match(type)
     .with(

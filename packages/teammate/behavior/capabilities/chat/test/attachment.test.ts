@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { invoke } from '../../../../test/invoke.ts';
 import { type Fetched, type Shrink, textLimit, viewed } from '../attachment.ts';
 import {
+  download,
   downloadLimit,
   fetchAttachment,
   readCapped,
@@ -122,6 +123,23 @@ test('a download stops past the cap, declared or not', async () => {
   expect(await readCapped(new Response('1234'), 4)).toEqual(
     new Uint8Array(Buffer.from('1234'))
   );
+});
+
+test('a download that stalls is stopped at its deadline', async () => {
+  // A host that sends headers, then nothing.
+  const stalled = async () =>
+    new Response(new ReadableStream({ start: () => undefined }));
+  await expect(
+    download(stalled, 'https://slow.test/i', 'image', 50)
+  ).rejects.toThrow('the image took over 0.05s to download');
+  // A host that never answers, unless the request is aborted.
+  const silent = (_url: string, signal: AbortSignal) =>
+    new Promise<Response>((_, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason))
+    );
+  await expect(
+    download(silent, 'https://slow.test/i', 'image', 50)
+  ).rejects.toThrow('the image took over 0.05s to download');
 });
 
 /** Just enough of the SDK for attachments: a document, its extracted text, and its stored file. */
