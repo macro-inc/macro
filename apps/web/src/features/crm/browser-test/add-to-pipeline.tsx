@@ -208,6 +208,7 @@ function Fixture() {
     createCompany: () => mutation,
     createContact: () => mutation,
     contactInitials: (name) => (name ?? 'IO').slice(0, 2).toUpperCase(),
+    createContactPhoto: () => () => undefined,
     createNavigation: () => ({
       splitId: undefined,
       openWithSplit: () => {},
