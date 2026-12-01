@@ -32,6 +32,7 @@ import {
 } from './search-operator-filters';
 import {
   readSearchOperators,
+  SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   searchQueryParts,
   splitSearchTerms,
@@ -107,6 +108,16 @@ describe('searchOperatorQuery', () => {
     expect(pinned(both.calf)).toBe(false);
     expect(pinned(both.df)).toBe(false);
     expect(pinned(both.chanf)).toBe(true);
+
+    // Naming every type names calendar too.
+    const every = feedOf(
+      searchOperatorQuery(
+        compile(
+          SEARCH_OPERATOR_TYPES.map((type) => `type:${type}`).join(' OR ')
+        )
+      )
+    );
+    expect(pinned(every.calf)).toBe(false);
 
     // The Search view's own filters give way.
     const view = compileToAst(

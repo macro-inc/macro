@@ -26,9 +26,9 @@ const pinned = (target: unknown) =>
 
 /** The feed request the Search filter row sends for a type: it writes the
  * compiled filters through the view's query store. */
-const filterRowFeed = (type: string) => {
+const filterRowFeed = (type: string, tags: unknown[] = []) => {
   const store = createQueryStore();
-  store.replace(compileSearchQuery(searchFiltersSchema.parse({ type })));
+  store.replace(compileSearchQuery(searchFiltersSchema.parse({ type, tags })));
   return compileToAst(store.state);
 };
 
@@ -46,6 +46,10 @@ describe('compileSearchQuery', () => {
 
   it('leaves calendar events out of other types and while calendar search is off', () => {
     expect(pinned(filterRowFeed('task').calf)).toBe(true);
+    // The filter row has no tags for Calendar, so one kept from another
+    // type doesn't apply, as for Channels.
+    const tag = { propertyId: 'tags-1', type: 'select', value: 'finance-1' };
+    expect(pinned(filterRowFeed('calendar', [tag]).calf)).toBe(false);
     flags.calendarSearch = false;
     expect(pinned(filterRowFeed('calendar').calf)).toBe(true);
   });

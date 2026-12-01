@@ -438,12 +438,13 @@ export function searchOperatorQuery({
     ...(several ? searchIndexesFilters(indexes) : {}),
     ...query.include,
   };
-  // Calendar events list beside other types only when `type:` names them:
-  // a tag alone keeps leaving them out of the feed.
-  const exclude =
-    several && typeChosen && indexes.includes('calendar')
-      ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
-      : query.exclude;
+  // Calendar events list beside other types only when `type:` names them
+  // (all of them leaves no indexes): a tag alone keeps them out of the feed.
+  const typesCalendar =
+    typeChosen && (indexes === undefined || indexes.includes('calendar'));
+  const exclude = typesCalendar
+    ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
+    : query.exclude;
   // A tag narrows every kind that carries tags, as on the service, while a
   // type's own compile keeps tags to the types whose facets offer them.
   if (state.tags.length) {
