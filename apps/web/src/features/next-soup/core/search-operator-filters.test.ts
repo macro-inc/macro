@@ -367,13 +367,27 @@ describe('names still loading', () => {
     expect(picked.namesPending).toBe(false);
   });
 
-  it('still matches nothing for what no name can change', () => {
+  it('says it matches nothing, not that it waits, for what no name can change', () => {
     const filters = compileWith(
       'tag:finance type:task type:pdf',
       loading('tag')
     );
-    expect(filters.namesPending).toBe(true);
+    expect(filters.namesPending).toBe(false);
     expect(filters.matchesNothing).toBe(true);
+  });
+
+  it('waits for one alternative still loading beside one already known', () => {
+    const known: SearchOperatorLookup = {
+      ...loading('channel'),
+      channels: (name) => (name === 'launch' ? ['channel-launch'] : []),
+    };
+    expect(compileWith('in:#launch OR in:#general', known).namesPending).toBe(
+      true
+    );
+    const picked = compileWith('tag:fire OR tag:finance', loading('tag'), [
+      { token: 'tag:fire', tags: [{ propertyId: 'tags-1', optionId: 'f-1' }] },
+    ]);
+    expect(picked.namesPending, 'beside a tag picked by id').toBe(true);
   });
 
   it('holds an in: name alone from the service until channels load', () => {

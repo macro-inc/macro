@@ -267,16 +267,16 @@ export function searchOperatorFilters(
   let namesPending = false;
   const groupsOf = (name: SearchOperatorName) =>
     read.groups.filter((group) => group.name === name);
-  // A group whose names reach nothing while their kind loads waits for them.
+  // A group with a name reaching nothing while its kind loads waits for it,
+  // though its other alternatives already reach something.
   const waits = (
     group: SearchOperatorGroup,
-    ids: readonly unknown[],
-    kind: SearchOperatorNameKind
+    kind: SearchOperatorNameKind,
+    resolve: (name: string) => readonly unknown[]
   ) => {
     const pending =
-      ids.length === 0 &&
-      names(group).length > 0 &&
-      lookup.pending?.(kind) === true;
+      lookup.pending?.(kind) === true &&
+      names(group).some((name) => resolve(name).length === 0);
     if (pending) namesPending = true;
     return pending;
   };
@@ -321,31 +321,38 @@ export function searchOperatorFilters(
   const from = narrowed(
     groupsOf('from').map((group) => userIds(group, lookup.userId))
   );
-  const inGroups = groupsOf('in').flatMap((group) => {
-    const ids = unique([
-      ...names(group).flatMap(lookup.channels),
-      ...boundChannels(group),
-    ]);
-    return waits(group, ids, 'channel') ? [] : [ids];
-  });
+  const inGroups = groupsOf('in').flatMap((group) =>
+    waits(group, 'channel', lookup.channels)
+      ? []
+      : [
+          unique([
+            ...names(group).flatMap(lookup.channels),
+            ...boundChannels(group),
+          ]),
+        ]
+  );
   const channels = shared(inGroups) ?? [];
   // `in:` reaching no channel leaves channels and calls out, as on the
   // service, and nothing else: a name without a `#` still names a Mail label.
   const namesNoChannel = inGroups.length > 0 && channels.length === 0;
   const inboxes = narrowed(
-    groupsOf('inbox').flatMap((group) => {
-      const ids = unique([
-        ...names(group).flatMap(lookup.inboxes),
-        ...boundInboxes(group),
-      ]);
-      return waits(group, ids, 'inbox') ? [] : [ids];
-    })
+    groupsOf('inbox').flatMap((group) =>
+      waits(group, 'inbox', lookup.inboxes)
+        ? []
+        : [
+            unique([
+              ...names(group).flatMap(lookup.inboxes),
+              ...boundInboxes(group),
+            ]),
+          ]
+    )
   );
 
-  const tagGroups = groupsOf('tag').flatMap((group) => {
-    const ids = [...names(group).flatMap(lookup.tags), ...boundTags(group)];
-    return waits(group, ids, 'tag') ? [] : [ids];
-  });
+  const tagGroups = groupsOf('tag').flatMap((group) =>
+    waits(group, 'tag', lookup.tags)
+      ? []
+      : [[...names(group).flatMap(lookup.tags), ...boundTags(group)]]
+  );
   if (tagGroups.some((group) => group.length === 0)) matchesNothing = true;
   // The view's tag filter is one list, any of it or all of it. Groups of
   // alternatives that must each hold (`tag:a OR tag:b tag:c`) put the first
@@ -384,7 +391,8 @@ export function searchOperatorFilters(
     state,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
-    namesPending,
+    // What already matches nothing needs no names to say so.
+    namesPending: namesPending && !matchesNothing,
     labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
     documentTypes: documentTypes(groupsOf('type')),
@@ -394,7 +402,8 @@ export function searchOperatorFilters(
 /**
  * The text a query sends the search service: none when an `in:` name alone
  * is a channel the caller is in, which lists through the view's feed as
- * `in:#` alone does; its mail label waits for a word.
+ * `in:#` alone does (its mail label waits for a word), or while the caller's
+ * channels load, until it is known which the name is.
  */
 export function searchServiceText(
   parts: SearchQueryParts,
@@ -403,7 +412,6 @@ export function searchServiceText(
   const namesChannel = parts.channelNamesAlone.some(
     (name) => lookup.channels(name).length > 0
   );
-  // While channels load, an `in:` name alone waits to know which it names.
   const waits =
     parts.channelNamesAlone.length > 0 && lookup.pending?.('channel') === true;
   return namesChannel || waits ? '' : parts.serviceText;

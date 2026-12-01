@@ -1,7 +1,12 @@
+import { onlineManager } from '@tanstack/solid-query';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
-const channelsLoading = { value: false };
+const state = vi.hoisted(() => ({
+  directoryComplete: true,
+  directoryFailed: false,
+  inboxesPending: false,
+}));
 const items = [
   { bucket: 'channel', id: 'launch', data: { name: 'Launch' } },
   { bucket: 'channel', id: 'beta', data: { name: 'Launch "beta"' } },
@@ -12,15 +17,24 @@ vi.mock('@core/context/quickAccess', () => ({
   useQuickAccess: () => ({
     useList: (...buckets: string[]) => ({
       items: () => items.filter((item) => buckets.includes(item.bucket)),
-      isLoading: () => channelsLoading.value,
     }),
+  }),
+}));
+vi.mock('@core/context/channels', () => ({
+  useChannelDirectory: () => ({
+    complete: () => state.directoryComplete,
+    failed: () => state.directoryFailed,
   }),
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|viewer@example.com',
 }));
 vi.mock('@queries/email/mail-accounts', () => ({
-  useMailAccountsQuery: () => ({ isPending: true }),
+  useMailAccountsQuery: () => ({
+    get isPending() {
+      return state.inboxesPending;
+    },
+  }),
 }));
 vi.mock('@queries/gate', () => ({ queryReadyGate: () => false }));
 
@@ -65,19 +79,37 @@ describe('createSearchOperatorLookup', () => {
     });
   });
 
-  it('says which kinds of name are still loading', () => {
-    createRoot((dispose) => {
-      channelsLoading.value = true;
-      const lookup = createSearchOperatorLookup({
-        options: () => [],
-        defByOption: () => new Map(),
-        loading: () => true,
+  it('says which kinds of name are still loading, each by its own source', () => {
+    const pending = (tagsLoading: boolean) =>
+      createRoot((dispose) => {
+        const lookup = createSearchOperatorLookup({
+          options: () => [],
+          defByOption: () => new Map(),
+          loading: () => tagsLoading,
+        });
+        const kinds = (['tag', 'channel', 'inbox'] as const).filter(
+          (kind) => lookup().pending?.(kind) === true
+        );
+        dispose();
+        return kinds;
       });
-      expect(lookup().pending?.('tag')).toBe(true);
-      expect(lookup().pending?.('channel')).toBe(true);
-      expect(lookup().pending?.('inbox')).toBe(true);
-      channelsLoading.value = false;
-      dispose();
-    });
+    try {
+      expect(pending(false)).toEqual([]);
+      expect(pending(true)).toEqual(['tag']);
+      state.directoryComplete = false;
+      expect(pending(false), 'the directory still paging').toEqual(['channel']);
+      state.directoryFailed = true;
+      expect(pending(false), 'a failed read waits no longer').toEqual([]);
+      state.directoryFailed = false;
+      state.inboxesPending = true;
+      expect(pending(false)).toEqual(['channel', 'inbox']);
+      onlineManager.setOnline(false);
+      expect(pending(true), 'offline, nothing more will load').toEqual([]);
+    } finally {
+      onlineManager.setOnline(true);
+      state.directoryComplete = true;
+      state.directoryFailed = false;
+      state.inboxesPending = false;
+    }
   });
 });

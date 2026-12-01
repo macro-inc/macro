@@ -1846,7 +1846,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
             (!itemsSource().error() &&
               !itemsSource().isPlaceholderData() &&
               entities().length > 0),
-      isLoading: () => itemsSource().isLoading(),
+      isLoading: () => itemsSource().isLoading() || operatorNamesPending(),
       isFetching: () =>
         itemsSource().isFetching() ||
         searchQuery.isFetching ||

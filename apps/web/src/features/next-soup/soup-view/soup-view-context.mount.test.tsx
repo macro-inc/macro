@@ -479,9 +479,11 @@ describe('Operators alone while their names load', () => {
     vi.advanceTimersByTime(400);
 
     expect(view.source.isFetching(), 'shown loading').toBe(true);
+    expect(view.source.isLoading(), 'the load trace waits too').toBe(true);
     expect(view.rows()).toEqual([]);
 
     setLoaded(true);
     expect(view.source.isFetching()).toBe(false);
+    expect(view.source.isLoading()).toBe(false);
   });
 });
