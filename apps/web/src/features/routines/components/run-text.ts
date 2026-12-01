@@ -167,9 +167,9 @@ export function callsText(tally: {
   writes: number;
   reads: number;
 }): string {
-  if (!tally.writes && tally.reads === tally.calls)
+  if (tally.calls > 0 && tally.reads === tally.calls)
     return t('routineRuns.reads', { count: tally.reads });
-  if (!tally.reads && tally.writes === tally.calls)
+  if (tally.calls > 0 && tally.writes === tally.calls)
     return t('routineRuns.writes', { count: tally.writes });
   return `${t('routineRuns.calls', { count: tally.calls })} · ${listText([
     t('routineRuns.writes', { count: tally.writes }),

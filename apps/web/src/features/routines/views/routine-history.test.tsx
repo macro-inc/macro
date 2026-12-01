@@ -267,6 +267,45 @@ describe('runs list', () => {
     expect(rowNames()).toHaveLength(4);
   });
 
+  it('keeps the chosen run listed when a fold forms around it', () => {
+    const source = sources();
+    const [skip1, skip2, skip3] = SKIPS;
+    const [records, setRecords] = createSignal<HistoryRecord[]>([
+      TRIAGE,
+      skip2!,
+      skip3!,
+      ASK_ONLY,
+    ]);
+    render(() => (
+      <RoutineHistory
+        {...source}
+        records={records()}
+        isPending={false}
+        describeTrigger={(record) =>
+          record.skipped ? 'New email received' : undefined
+        }
+      />
+    ));
+    // Two skips in a row both show; choose the second.
+    expect(rowNames()).toHaveLength(4);
+    const second = runs().getAllByRole('listitem')[2]!;
+    fireEvent.click(within(second).getByRole('button'));
+    expect(
+      within(second).getByRole('button').getAttribute('aria-current')
+    ).toBe('true');
+    // A newer skip folds the two older ones, but the chosen one stays listed.
+    setRecords([TRIAGE, skip1!, skip2!, skip3!, ASK_ONLY]);
+    const more = rowButton('2 more skipped');
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(rowNames()).toHaveLength(6);
+    // Closing that fold still hides it.
+    fireEvent.click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(rowNames()).toHaveLength(4);
+    fireEvent.click(more);
+    expect(rowNames()).toHaveLength(6);
+  });
+
   it('filters by how runs ended, with a count on each filter', () => {
     renderHistory([TRIAGE, FAILED, ...SKIPS, ASK_ONLY]);
     const filters = within(

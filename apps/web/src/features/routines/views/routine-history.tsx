@@ -209,6 +209,8 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     chosenId: undefined as string | undefined,
     /** Folded skips someone opened, by the key of their row. */
     openSkips: [] as string[],
+    /** Folded skips someone closed, by the key of their row. */
+    closedSkips: [] as string[],
   });
   const chooseFilter = (filter: RunFilter) =>
     setState({ filter, visible: PAGE_SIZE });
@@ -222,12 +224,19 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
       ? visibleRecords().find((record) => record.id === state.chosenId)
       : undefined;
   const selected = () => chosen() ?? defaultRun(visibleRecords());
+  const isSelected = (record: HistoryRecord) =>
+    Boolean(record.id) && selected()?.id === record.id;
+  // A fold holding the chosen run shows it unless someone closed that fold,
+  // so loading more runs or a new skip arriving never hides the chosen row.
+  const skipsOpen = (key: string, folded: readonly HistoryRecord[]) =>
+    state.openSkips.includes(key) ||
+    (!state.closedSkips.includes(key) && folded.some(isSelected));
   // Skips fold everywhere but under Skipped, which is asking for them.
   const days = createMemo((): ListDay[] =>
     runDays(visibleRecords()).map((day) => {
       const entries = foldSkips(
         day.records,
-        state.openSkips,
+        skipsOpen,
         state.filter !== 'skipped'
       );
       return {
@@ -239,10 +248,16 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     })
   );
   const dayKeys = createMemo(() => days().map((day) => day.key));
-  const toggleSkips = (key: string) =>
-    setState('openSkips', (open) =>
-      open.includes(key) ? open.filter((each) => each !== key) : [...open, key]
-    );
+  const toggleSkips = (key: string, folded: readonly HistoryRecord[]) => {
+    const open = skipsOpen(key, folded);
+    const without = (keys: string[]) => keys.filter((each) => each !== key);
+    setState({
+      openSkips: open ? without(state.openSkips) : [...state.openSkips, key],
+      closedSkips: open
+        ? [...state.closedSkips, key]
+        : without(state.closedSkips),
+    });
+  };
   // Shift opens a run's conversation in a new split, as other lists do.
   const choose = (
     record: HistoryRecord,
@@ -255,8 +270,6 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   };
   const openIn = (resource: HistoryResource | undefined, newSplit: boolean) =>
     resource ? () => props.onOpen(resource, newSplit) : undefined;
-  const isSelected = (record: HistoryRecord) =>
-    Boolean(record.id) && selected()?.id === record.id;
   return (
     <div class="@container/runs flex min-h-0 flex-1">
       <div
@@ -361,8 +374,10 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                                       time={
                                         records()[0] && runTime(records()[0])
                                       }
-                                      open={state.openSkips.includes(entryKey)}
-                                      onToggle={() => toggleSkips(entryKey)}
+                                      open={skipsOpen(entryKey, records())}
+                                      onToggle={() =>
+                                        toggleSkips(entryKey, records())
+                                      }
                                     />
                                   )}
                                 </Match>
