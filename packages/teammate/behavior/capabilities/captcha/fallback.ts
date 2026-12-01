@@ -32,6 +32,7 @@ import {
   type Page,
   readFacts,
   settle,
+  settleMs,
   tokenInField,
 } from './page.ts';
 import { contextDestroyed, type SolveNeeds } from './solve.ts';
@@ -184,6 +185,9 @@ const lookAgain = async (page: Page): Promise<Detection> => {
   return readDetection(page);
 };
 
+/** How long after it went in a token is still worth submitting: under the providers' two minutes. */
+const tokenFreshMs = 90_000;
+
 /** The same token widget as before: a new one, or another kind, is a new check. */
 const sameWidget = (after: Detection, before: Detection): boolean =>
   after.kind === 'supported' &&
@@ -204,13 +208,16 @@ const whyFailed = (
   end: SideRunEnd | 'deadline',
   buttons: number
 ): HandOffWhy =>
-  end === 'timeout' || end === 'deadline'
-    ? 'fallbackOutOfTime'
-    : trigger === 'unsupported'
-      ? 'imageChallenge'
-      : trigger === 'injected' && buttons === 0
-        ? 'verifyButtonMissing'
-        : 'fallbackGaveUp';
+  match({ trigger, outOfTime: end === 'timeout' || end === 'deadline' })
+    .with({ outOfTime: true }, () => 'fallbackOutOfTime' as const)
+    .with({ trigger: 'unsupported' }, () => 'imageChallenge' as const)
+    .with({ trigger: 'injected' }, () =>
+      buttons === 0
+        ? ('verifyButtonMissing' as const)
+        : ('fallbackGaveUp' as const)
+    )
+    .with({ trigger: 'stillChallenged' }, () => 'fallbackGaveUp' as const)
+    .exhaustive();
 
 type FallbackRun = {
   readonly runId: string;
@@ -293,6 +300,8 @@ const drive = async (
   let tokensAsked = 0;
   /** Whether the run's own fresh token went into the widget's field. */
   let injectedHere = false;
+  // When the token in the field went in: the plain solve's, a settle before this run began.
+  let tokenAt = performance.now() - settleMs;
   const parent = span.traceparent();
 
   const tool = <Shape extends z.ZodRawShape>(
@@ -544,6 +553,7 @@ const drive = async (
               // A token is single-use.
               fresh = undefined;
               injectedHere = injected.filled > 0;
+              if (injectedHere) tokenAt = performance.now();
               return said('ok', {
                 filled: injected.filled,
                 callback: injected.callback,
@@ -623,6 +633,8 @@ const drive = async (
   if (
     after.kind === 'supported' &&
     (trigger === 'injected' || injectedHere) &&
+    // Well inside a token's two-minute life, so the agent's submit still carries a live one.
+    performance.now() - tokenAt < tokenFreshMs &&
     sameWidget(after, first) &&
     solvePageUrl(page.url()) === startPage &&
     (await tokenInField(page, after.challenge)) &&

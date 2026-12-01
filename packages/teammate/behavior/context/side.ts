@@ -16,6 +16,7 @@ import {
   SessionManager,
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
+import { match } from 'ts-pattern';
 import type { OpenSession } from '../agent/pi/index.ts';
 import { type ModelChoice, modelName } from '../agent/pi/models.ts';
 import { passthrough, type Trace } from '../agent/trace.ts';
@@ -151,44 +152,75 @@ export type Price = {
   readonly cacheWrite: number;
 };
 
+/** A model as the catalog has it: its API, whose payload shape the output cap follows, and its price. */
+export type Cataloged = { readonly api: string; readonly cost: Price };
+
+const record = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : {};
+
+const lower = (value: unknown, most: number): number =>
+  typeof value === 'number' ? Math.min(value, most) : most;
+
 /**
- * A request payload with its answer capped at `most` tokens, in whichever
- * provider's shape it has: Gemini's `generationConfig.maxOutputTokens`,
- * the Responses API's `max_output_tokens` (a payload with `input`), else
- * Messages' or Chat Completions' `max_tokens` / `max_completion_tokens`.
+ * A request payload with its answer capped at `most` tokens, in its API's
+ * own field; undefined for an API whose cap isn't known here, which never
+ * runs uncapped.
  */
-const capOutput = (payload: unknown, most: number): unknown => {
-  if (payload === null || typeof payload !== 'object') return payload;
-  const fields = payload as Record<string, unknown>;
-  const lower = (value: unknown): number =>
-    typeof value === 'number' ? Math.min(value, most) : most;
-  if ('contents' in fields) {
-    const generation =
-      fields.generationConfig !== null &&
-      typeof fields.generationConfig === 'object'
-        ? (fields.generationConfig as Record<string, unknown>)
-        : {};
-    return {
+export const capOutput = (
+  api: string,
+  payload: unknown,
+  most: number
+): Record<string, unknown> | undefined => {
+  const fields = record(payload);
+  return match(api)
+    .with('anthropic-messages', () => ({
       ...fields,
-      generationConfig: {
-        ...generation,
-        maxOutputTokens: lower(generation.maxOutputTokens),
-      },
-    };
-  }
-  if ('input' in fields)
-    return { ...fields, max_output_tokens: lower(fields.max_output_tokens) };
-  if ('max_completion_tokens' in fields)
-    return {
+      max_tokens: lower(fields.max_tokens, most),
+    }))
+    .with('openai-responses', () => ({
       ...fields,
-      max_completion_tokens: lower(fields.max_completion_tokens),
-    };
-  return { ...fields, max_tokens: lower(fields.max_tokens) };
+      max_output_tokens: lower(fields.max_output_tokens, most),
+    }))
+    .with('google-generative-ai', () => {
+      const config = record(fields.config);
+      return {
+        ...fields,
+        config: {
+          ...config,
+          maxOutputTokens: lower(config.maxOutputTokens, most),
+        },
+      };
+    })
+    .otherwise(() => undefined);
 };
 
-/** A request's tokens, estimated from its size: about four characters each, rounded up. */
-const estimatedTokens = (payload: unknown): number =>
-  Math.ceil(JSON.stringify(payload ?? null).length / 4);
+/** Tokens one image costs at most, whatever its size. */
+const imageTokens = 1_600;
+
+/**
+ * A request's input tokens, estimated from its size: an image (a long
+ * base64 string) at most {@link imageTokens}, everything else at three
+ * characters a token, which over-counts most text.
+ */
+export const estimatedTokens = (payload: unknown): number => {
+  let images = 0;
+  const text = JSON.stringify(payload ?? null, (key, value: unknown) => {
+    // An image's bytes: a data URL, or base64 under a `data` key (Messages' and Gemini's shape).
+    if (
+      typeof value === 'string' &&
+      value.length > 1_000 &&
+      (value.startsWith('data:image/') ||
+        (key === 'data' && /^[A-Za-z0-9+/=]+$/.test(value)))
+    ) {
+      images += 1;
+      return '';
+    }
+    return value;
+  });
+  return Math.ceil(text.length / 3) + images * imageTokens;
+};
 
 /**
  * Side runs: one Pi session each, held in memory and never written to a
@@ -202,15 +234,15 @@ export const sideRuns = ({
   openSession,
   spend,
   room,
-  price,
+  catalog,
   cwd,
 }: {
   readonly openSession: OpenSession;
   readonly spend: (entry: object) => Promise<void>;
   /** What the owner's day has left under its cap, in USD (`budget.ts` `dailyRoom`). */
   readonly room: () => Promise<number>;
-  /** A model's price; undefined for one the catalog doesn't price, which never starts. */
-  readonly price: (model: ModelChoice) => Promise<Price | undefined>;
+  /** A model's API and price; undefined for one the catalog doesn't have, which never starts. */
+  readonly catalog: (model: ModelChoice) => Promise<Cataloged | undefined>;
   /** An empty directory: the session's tools never touch it. */
   readonly cwd: string;
 }): SideRun => {
@@ -218,15 +250,20 @@ export const sideRuns = ({
     // Checked before anything starts, against what has finished: like a
     // wake's check (`budget.ts`), runs in flight can still take the day over.
     // Within a millionth of a dollar is room enough: the ledger sums floats.
-    const priced = await price(call.model);
+    const cataloged = await catalog(call.model);
+    if (
+      cataloged === undefined ||
+      capOutput(cataloged.api, {}, call.maxOutputTokens) === undefined
+    )
+      throw new Error(
+        `side run: ${modelName(call.model)} has no known price or output cap`
+      );
+    const { api, cost } = cataloged;
     const worstCaseUsd =
-      priced === undefined
-        ? Number.POSITIVE_INFINITY
-        : (call.maxTurns *
-            (call.inputCeilingTokens *
-              Math.max(priced.input, priced.cacheWrite) +
-              call.maxOutputTokens * priced.output)) /
-          1_000_000;
+      (call.maxTurns *
+        (call.inputCeilingTokens * Math.max(cost.input, cost.cacheWrite) +
+          call.maxOutputTokens * cost.output)) /
+      1_000_000;
     if ((await room()) + 1e-6 < worstCaseUsd)
       return { end: 'overBudget', turns: 0, costUsd: 0, spent: true };
     let turns = 0;
@@ -247,7 +284,7 @@ export const sideRuns = ({
       pi.on('before_provider_request', ({ payload }) => {
         if (estimatedTokens(payload) > call.inputCeilingTokens)
           stop('inputCeiling');
-        return capOutput(payload, call.maxOutputTokens);
+        return capOutput(api, payload, call.maxOutputTokens);
       });
       pi.on('before_provider_headers', ({ headers }) => {
         if (call.traceparent !== undefined)
@@ -272,6 +309,8 @@ export const sideRuns = ({
         sessionManager: SessionManager.inMemory(cwd),
         tools: call.tools,
         hooks,
+        // Thinking would share the answer's token cap, and a capped answer can't hold it.
+        thinking: 'off',
       });
       if (stopped === undefined) await session.prompt(call.prompt);
       const end: SideRunEnd =

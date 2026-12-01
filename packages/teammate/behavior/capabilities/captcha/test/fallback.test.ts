@@ -147,7 +147,7 @@ const solveWithFallback = async (
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
     provider: fallbackModel.provider,
-    // Haiku 4.5's price per million tokens, so the budget check has a real worst case:
+    // The default model's price per million tokens, so the budget check has a real worst case:
     // 6 turns x (60,000 in at the cache-write price + 1,024 out) = $0.48072.
     models: [
       {
@@ -189,7 +189,13 @@ const solveWithFallback = async (
       spent.push(entry);
     },
     room,
-    price: async ({ provider, id }) => runtime.getModel(provider, id)?.cost,
+    catalog: async ({ provider, id }) => {
+      const found = runtime.getModel(provider, id);
+      return found === undefined
+        ? undefined
+        : // The real model's API, so the output cap takes its payload's shape.
+          { api: 'anthropic-messages', cost: found.cost };
+    },
     cwd: join(directory, 'pi'),
   });
   const spans: { name: string; attributes: Record<string, unknown> }[] = [];

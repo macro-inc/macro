@@ -57,7 +57,15 @@ export const piSessions = ({
   readonly agentDirectory: string;
 }): OpenSession => {
   let made: Promise<ModelRuntime> | undefined;
-  return async ({ cwd, systemPrompt, model, sessionManager, tools, hooks }) => {
+  return async ({
+    cwd,
+    systemPrompt,
+    model,
+    sessionManager,
+    tools,
+    hooks,
+    thinking,
+  }) => {
     made ??= runtime();
     const modelRuntime = await made;
     const found = modelRuntime.getModel(model.provider, model.id);
@@ -93,6 +101,7 @@ export const piSessions = ({
       agentDir: agentDirectory,
       modelRuntime,
       model: found,
+      ...(thinking === undefined ? {} : { thinkingLevel: thinking }),
       resourceLoader,
       sessionManager,
       settingsManager,

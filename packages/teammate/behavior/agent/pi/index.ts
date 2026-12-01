@@ -96,6 +96,8 @@ export type OpenSession = (options: {
   readonly sessionManager: SessionManager;
   readonly tools: readonly ToolDefinition[];
   readonly hooks: ExtensionFactory;
+  /** No thinking for runs that cap their answers' tokens; the model's default otherwise. */
+  readonly thinking?: 'off';
 }) => Promise<AgentSession>;
 
 /** A run that has ended and left its session, for its digest. */

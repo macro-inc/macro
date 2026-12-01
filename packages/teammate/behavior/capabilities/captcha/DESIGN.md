@@ -35,7 +35,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   `/brain/captcha/recognize`, `solveToken` once and `inject` when the page has a token widget, an
   optional `clicker` port, and `done`): no bash, files or repository. Each tool checks the owner's
   take-over first, and a take-over stops the run. It drives the tab the check was found on.
-- **Only the check's own controls** (`controls.ts`). Middle option, pending Wolf's final call: a ref
+- **Only the check's own controls** (`controls.ts`). Middle option, pending the owner's final call: a ref
   is handed out only for an element inside the check's own frames, its widget (a `data-sitekey`
   element that is none of the page's controls, forms or regions and holds no page fields), its
   puzzle (a captcha-named element holding a 9- or 16-tile grid or a slider and no form, link or page
@@ -46,19 +46,26 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   same widget still holds the token and the page waits on such a button, the fallback ends
   `injected` (submit the form), not a hand-off. A deny list wins over every label of the control
   and every control around it, and a label whose control is elsewhere is never ours.
-- **Judged where it lands.** A click moves the pointer first, waits a frame, hit-tests the point
-  through shadow roots (CDP `DOM.getNodeForLocation`), judges that node the same way and requires it
-  to be the meant control (or a check frame), then presses with no further move. A drag starts only
-  on a slider, tile, puzzle or check frame and must end inside its own puzzle, track or frame, on a
-  point of the check's. A ref the page copies or plants gets nothing. A clicker port clicks only
-  through `clickAt`, which does the same; its own model spend is outside the budget check.
-  The solver gets only a puzzle's, tile's, widget's or slider's picture.
-- **Budget first.** Every request asks for at most 1,024 tokens out and none over about 60,000 in is
-  sent; with 6 turns and the model's catalog price that is the run's worst case (about $0.48 at
-  Haiku 4.5's price, cache writes included), which the day must have room for before it starts;
-  otherwise the answer is `budgetExceeded` (`daily`), handed off as usual. Like a wake's check, it
-  reads what has finished, so runs in flight can still take the day over. What a run spends is
-  recorded after.
+- **Judged where it lands.** A click moves the pointer first (on one DevTools session), waits a
+  frame, hit-tests the point through shadow roots (CDP `DOM.getNodeForLocation`), judges that node
+  the same way (it and every control around it, through shadow hosts), requires it to be the meant
+  control or a check frame (by the URL the browser loaded in it, never the page's `src`; the
+  widget's own box is never pressed), then presses and releases on the same session with nothing in
+  between. A drag starts only on a slider, tile, puzzle or check frame, must end inside its own
+  puzzle, track or frame, and its end is judged again before release (else it goes back and lets go
+  where it began). A ref the page copies or plants gets nothing. A clicker port clicks only through
+  `clickAt`, which does the same; its own model spend is outside the budget check. The judge runs
+  in the page's main world, so a page that rewrites built-ins (`RegExp`, `closest`) can still
+  mislead its label checks; frame checks are done outside the page. The solver gets only a
+  puzzle's, tile's, widget's or slider's picture.
+- **Budget first.** Thinking is off for side runs; every request asks for at most 1,024 tokens out
+  (in its API's own field; a model whose API isn't known here never runs) and none estimated over
+  60,000 in is sent (images at most 1,600 tokens, other text at three characters a token); with 6
+  turns and the model's catalog price that is the run's worst case (about $0.48 at the default
+  model's price, input at the cache-write rate), which the day must have room for before it
+  starts; otherwise the answer is `budgetExceeded` (`daily`), handed off as usual. Like a wake's
+  check, it reads what has finished, so runs in flight can still take the day over. What a run
+  spends is recorded after. `injected` also needs the token to be under 90 s old.
 - **Code decides the outcome.** The model's words decide nothing: the page is looked at after, as
   the plain solve does (a check that looks gone is read twice), and a failure hands off with a typed
   `why`. A fallback that throws leaves the plain outcome standing.

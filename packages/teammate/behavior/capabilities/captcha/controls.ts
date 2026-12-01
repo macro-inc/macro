@@ -62,6 +62,9 @@ const verifiesCheck = new RegExp(
   `^(${Object.values(verifyLabels).flat().map(escaped).join('|')})[\\s.!?…→]*$`,
   'u'
 );
+/** Labels of the page's own buttons that submit its form: the calling agent's to press. */
+const submitsForm =
+  /^(continue|next|submit|confirm|proceed|done|finish|sign up|sign in|log in|register|create account)\b/u;
 /** Words that make a pressable control never ours, wherever it is: deciding these is a person's. */
 const neverPress =
   /\b(buy|pay|payment|purchase|order|checkout|check out|delete|remove|cancel|unsubscribe|subscribe|subscription|transfer|send|money|donate|withdraw|close account|sign out|log ?out)\b/;
@@ -102,7 +105,6 @@ export type Snapshot = {
 
 /** What the page function below is given. */
 type ClassifyArguments = {
-  readonly prefix: string;
   /** Refs this run has given out: any other value with the prefix was planted, and is replaced. */
   readonly assigned: readonly string[];
   /** The ref to give an element of ours that has none of this run's yet; none when only judging. */
@@ -118,6 +120,7 @@ type ClassifyArguments = {
     readonly path: string;
   }[];
   readonly verifiesCheck: string;
+  readonly submitsForm: string;
   readonly neverPress: string;
   readonly besidePx: number;
   readonly labelLength: number;
@@ -213,6 +216,36 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
       .map(short)
       .filter((text) => text !== '');
   const labels = labelsOf(node);
+  const denied = new RegExp(given.neverPress, 'u');
+  const verifier = new RegExp(given.verifiesCheck, 'u');
+  const submitter = new RegExp(given.submitsForm, 'u');
+  // Up through shadow roots: a shadow host is around what it holds.
+  const composedParent = (control: Node): Node | null =>
+    control.parentElement ?? control.getRootNode().host ?? null;
+  // Every control a click on this one also reaches, itself first.
+  const pressedAround = (): Node[] => {
+    const found: Node[] = [];
+    let around: Node | null = node;
+    while (around !== null) {
+      if (around === node || around.matches(pressables)) found.push(around);
+      around = composedParent(around);
+    }
+    return found;
+  };
+  // Elements around it that announce a label (a shadow host's aria-label, say).
+  const labelledAround = (): Node[] => {
+    const found: Node[] = [];
+    let around: Node | null = composedParent(node);
+    while (around !== null) {
+      if (
+        around.getAttribute('aria-label') !== null ||
+        around.getAttribute('title') !== null
+      )
+        found.push(around);
+      around = composedParent(around);
+    }
+    return found;
+  };
 
   const inCheckFrame = ((): boolean => {
     // Only a subframe can be a check's own.
@@ -245,16 +278,31 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
   };
   const pageFields =
     'input:not([type="hidden"]):not([type="range"]):not([type="checkbox"]), select, textarea:not([name$="-response"])';
-  // A widget element that isn't one of the page's own controls, forms or regions.
+  // A widget element that is none of the page's own controls, forms or
+  // regions, and holds nothing pressable but the check's frames.
   const widgetElement = (widget: Node): boolean =>
     !widget.matches(pressables) &&
     !['FORM', 'BODY', 'MAIN', 'HTML'].includes(widget.tagName) &&
-    widget.querySelectorAll(pageFields).length === 0;
-  // A captcha-named element that holds a puzzle and nothing of the page's own.
+    widget.querySelectorAll(`${pressables}, ${pageFields}`).length === 0;
+  const textOf = (control: Node): string => short(control.textContent);
+  // A captcha-named element that holds a puzzle and nothing of the page's
+  // own: its buttons are image tiles or Verify-type, nothing else.
   const puzzleElement = (holder: Node): boolean => {
     if (!holder.matches(given.holders)) return false;
     if (holder.querySelectorAll(`form, a[href], ${pageFields}`).length > 0)
       return false;
+    const buttonsOk = Array.from(
+      holder.querySelectorAll(
+        'button, [role="button"], input[type="submit"], input[type="button"]'
+      )
+    ).every(
+      (button) =>
+        (textOf(button) === '' &&
+          button.querySelectorAll(given.tiles).length === 1) ||
+        (labelsOf(button).length > 0 &&
+          labelsOf(button).every((text) => verifier.test(normalized(text))))
+    );
+    if (!buttonsOk) return false;
     const tiles = holder.querySelectorAll(given.tiles).length;
     const sliders = holder.querySelectorAll(
       'input[type="range"], [role="slider"]'
@@ -305,18 +353,16 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
                 ? 'tile'
                 : 'button');
 
-  const denied = new RegExp(given.neverPress, 'u');
-  const verifier = new RegExp(given.verifiesCheck, 'u');
   // A click on a control is a click on every control around it: any of them denied denies it.
-  const deniedAround = (): boolean => {
-    let around: Node | null = node;
-    while (around !== null) {
-      if (labelsOf(around).some((text) => denied.test(normalized(text))))
-        return true;
-      around = around.parentElement?.closest(pressables) ?? null;
-    }
-    return false;
-  };
+  const deniedAround = (): boolean =>
+    pressedAround().some((around) =>
+      labelsOf(around).some((text) => denied.test(normalized(text)))
+    ) ||
+    labelledAround().some((around) =>
+      [around.getAttribute('aria-label'), around.getAttribute('title')].some(
+        (text) => text !== null && denied.test(normalized(text))
+      )
+    );
   // A label passes its click to its control: one whose control is elsewhere is never ours.
   const label = node.closest('label');
   const labelElsewhere =
@@ -342,9 +388,11 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
         gap(anchor.getBoundingClientRect(), node.getBoundingClientRect()) <=
         given.besidePx
     );
-  const verifyType =
-    labels.length > 0 &&
-    labels.every((text) => verifier.test(normalized(text)));
+  const verifyLabels = (control: Node): boolean =>
+    labelsOf(control).length > 0 &&
+    labelsOf(control).every((text) => verifier.test(normalized(text)));
+  // It and every control around it answer only the check: a Verify span inside a Continue button doesn't.
+  const verifyType = pressedAround().every(verifyLabels);
 
   const ours = ((): boolean => {
     if (role !== 'puzzle' && role !== 'frame' && deniedAround()) return false;
@@ -352,7 +400,8 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
     if (inCheckFrame) return true;
     if (role === 'frame') return checkFrameElement(node);
     if (role === 'widget' || role === 'puzzle') return true;
-    if (role === 'tile') return holder !== undefined;
+    // A tile is a picture, with no words of its own.
+    if (role === 'tile') return holder !== undefined && textOf(node) === '';
     if (role === 'slider' || role === 'checkbox')
       return holder !== undefined || inWidget;
     // A button: every label it has must only answer the check.
@@ -367,13 +416,19 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
   const visible = node.getClientRects().length > 0;
   const enabled =
     !node.matches(':disabled') && node.getAttribute('aria-disabled') !== 'true';
+  // A button that submits the page's form (Continue, Sign up), never one that backs out or deletes.
+  const submitsPage =
+    node.matches('button[type="submit"], input[type="submit"]') ||
+    (labels.length > 0 &&
+      labels.every((text) => submitter.test(normalized(text))));
   const pageAction =
     role === 'button' &&
     !ours &&
     !inCheckFrame &&
     visible &&
     enabled &&
-    !verifyType &&
+    submitsPage &&
+    !deniedAround() &&
     (formAround !== undefined || beside);
 
   // Marked through shadow roots: the hit may sit inside the meant control's shadow tree.
@@ -487,7 +542,6 @@ export const controlsOf = (page: Page): Controls => {
   const given = (
     extra: Pick<ClassifyArguments, 'nextRef' | 'armed' | 'role'>
   ): ClassifyArguments => ({
-    prefix,
     assigned: [...assigned],
     attribute: refAttribute,
     armedAttribute,
@@ -495,6 +549,7 @@ export const controlsOf = (page: Page): Controls => {
     tiles: tileElements,
     checkFrames,
     verifiesCheck: verifiesCheck.source,
+    submitsForm: submitsForm.source,
     neverPress: neverPress.source,
     besidePx,
     labelLength,
@@ -551,50 +606,29 @@ export const controlsOf = (page: Page): Controls => {
         )
     );
 
-  /**
-   * Whether the node at `point` now, hit-tested by the browser through
-   * shadow roots, is one of the check's own controls and, when `meant` is
-   * given, that control or inside it. A check's own frame there is the
-   * check's.
-   */
-  const ownsPoint = async (point: Point, meant?: Handle): Promise<boolean> => {
+  type Session = Awaited<
+    ReturnType<ReturnType<Page['context']>['newCDPSession']>
+  >;
+
+  /** Marks `meant` for the judge, runs `use`, and unmarks it. */
+  const marking = async <Value>(
+    meant: Handle | undefined,
+    use: (token: string | undefined) => Promise<Value>
+  ): Promise<Value> => {
+    if (meant === undefined) return use(undefined);
     const token = crypto.randomUUID();
-    await meant?.evaluate(
+    await meant.evaluate(
       (element, mark) =>
         (
           element as { setAttribute(name: string, value: string): void }
         ).setAttribute(mark.attribute, mark.token),
       { attribute: armedAttribute, token }
     );
-    const session = await page.context().newCDPSession(page);
     try {
-      await session.send('DOM.getDocument', { depth: 0 });
-      const { backendNodeId } = await session.send('DOM.getNodeForLocation', {
-        x: Math.round(point.x),
-        y: Math.round(point.y),
-        includeUserAgentShadowDOM: false,
-        ignorePointerEventsNone: false,
-      });
-      const { object } = await session.send('DOM.resolveNode', {
-        backendNodeId,
-      });
-      if (object.objectId === undefined) return false;
-      const { result } = await session.send('Runtime.callFunctionOn', {
-        objectId: object.objectId,
-        functionDeclaration: judgeSource,
-        arguments: [{ value: given({ armed: token }) }],
-        returnByValue: true,
-      });
-      const seen = result.value as Classified | undefined;
-      if (seen === undefined || !seen.ours) return false;
-      if (seen.role === 'frame' || meant === undefined) return true;
-      return seen.armed;
-    } catch {
-      return false;
+      return await use(token);
     } finally {
-      await session.detach().catch(() => undefined);
       await meant
-        ?.evaluate(
+        .evaluate(
           (element, attribute) =>
             (
               element as { removeAttribute(name: string): void }
@@ -605,15 +639,132 @@ export const controlsOf = (page: Page): Controls => {
     }
   };
 
-  /** Moves the pointer to `point`, lets the page react, then presses only if `point` is still the check's. */
-  const pressAt = async (point: Point, meant?: Handle): Promise<Acted> => {
-    await page.mouse.move(point.x, point.y);
-    await painted();
-    if (!(await ownsPoint(point, meant))) return 'refused';
-    await page.mouse.down();
-    await page.mouse.up();
-    return 'done';
+  /** Runs `use` with one DevTools session on the page: its pointer and its hit tests. */
+  const withSession = async <Value>(
+    use: (session: Session) => Promise<Value>
+  ): Promise<Value> => {
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send('DOM.getDocument', { depth: 0 });
+      return await use(session);
+    } finally {
+      await session.detach().catch(() => undefined);
+    }
   };
+
+  const pointer = (
+    session: Session,
+    type: 'mouseMoved' | 'mousePressed' | 'mouseReleased',
+    { x, y }: Point
+  ) =>
+    session.send('Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      button: type === 'mouseMoved' ? 'none' : 'left',
+      buttons: type === 'mousePressed' ? 1 : 0,
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+    });
+
+  /** Every frame's URL by its DevTools id, as the browser has it (never as the page says), and the main frame's id. */
+  const frameUrls = async (session: Session) => {
+    const { frameTree } = await session.send('Page.getFrameTree');
+    const urls = new Map<string, string>();
+    type Tree = {
+      readonly frame: { readonly id: string; readonly url: string };
+      readonly childFrames?: readonly Tree[];
+    };
+    const walk = (tree: Tree) => {
+      urls.set(tree.frame.id, tree.frame.url);
+      for (const child of tree.childFrames ?? []) walk(child);
+    };
+    walk(frameTree);
+    // A frame in another process is its own target, named by its frame's id.
+    const { targetInfos } = await session.send('Target.getTargets');
+    for (const { type, targetId, url } of targetInfos)
+      if (type === 'iframe' && !urls.has(targetId)) urls.set(targetId, url);
+    return { urls, main: frameTree.frame.id };
+  };
+
+  /**
+   * Whether the node at `point` now, hit-tested by the browser through
+   * shadow roots, is one of the check's own controls and, when `token`
+   * marks the meant control, that control or inside it. A frame counts as
+   * the check's only by the URL the browser loaded in it.
+   */
+  const judge = async (
+    session: Session,
+    point: Point,
+    token: string | undefined
+  ): Promise<boolean> => {
+    try {
+      const { urls, main } = await frameUrls(session);
+      const { backendNodeId, frameId } = await session.send(
+        'DOM.getNodeForLocation',
+        {
+          x: point.x,
+          y: point.y,
+          includeUserAgentShadowDOM: false,
+          ignorePointerEventsNone: false,
+        }
+      );
+      // A node in a subframe is ours only inside a check's own frame.
+      if (frameId !== main && !isCheckFrame(urls.get(frameId) ?? ''))
+        return false;
+      const { object } = await session.send('DOM.resolveNode', {
+        backendNodeId,
+      });
+      if (object.objectId === undefined) return false;
+      const { result } = await session.send('Runtime.callFunctionOn', {
+        objectId: object.objectId,
+        functionDeclaration: judgeSource,
+        arguments: [
+          { value: given(token === undefined ? {} : { armed: token }) },
+        ],
+        returnByValue: true,
+      });
+      const seen = result.value as Classified | undefined;
+      if (seen === undefined || !seen.ours) return false;
+      // The widget's own element is a box, not a control: only its frame is pressed.
+      if (seen.role === 'widget') return false;
+      if (seen.role === 'frame') {
+        const { node } = await session.send('DOM.describeNode', {
+          backendNodeId,
+        });
+        return (
+          node.frameId !== undefined &&
+          isCheckFrame(urls.get(node.frameId) ?? '')
+        );
+      }
+      return token === undefined || seen.armed;
+    } catch {
+      return false;
+    }
+  };
+
+  /** A point as the browser hit-tests and clicks it: whole CSS pixels, the same for both. */
+  const whole = ({ x, y }: Point): Point => ({
+    x: Math.round(x),
+    y: Math.round(y),
+  });
+
+  /**
+   * Moves the pointer to `point`, lets the page react, then presses only if
+   * the node there is still the check's (and `meant`'s), with nothing but
+   * the press in between, on the same DevTools session.
+   */
+  const pressAt = (at: Point, meant?: Handle): Promise<Acted> =>
+    marking(meant, (token) =>
+      withSession(async (session) => {
+        const point = whole(at);
+        await pointer(session, 'mouseMoved', point);
+        await painted();
+        if (!(await judge(session, point, token))) return 'refused';
+        await pointer(session, 'mousePressed', point);
+        await pointer(session, 'mouseReleased', point);
+        return 'done';
+      })
+    );
 
   const centre = async (handle: Handle): Promise<Point | undefined> => {
     const box = await handle.boundingBox();
@@ -742,28 +893,42 @@ export const controlsOf = (page: Page): Controls => {
       const element = await elementOf(ref);
       if (element === undefined) return 'missing';
       await element.scrollIntoViewIfNeeded({ timeout: actionMs });
-      const start = await centre(element);
+      const centred = await centre(element);
       const bounds = await dragBounds(element);
-      if (start === undefined || bounds === null) return 'missing';
+      if (centred === undefined || bounds === null) return 'missing';
       const clamp = (value: number) =>
         Math.max(-mostDrag, Math.min(mostDrag, value));
-      const end = { x: start.x + clamp(dx), y: start.y + clamp(dy) };
+      const start = whole(centred);
+      const end = whole({ x: start.x + clamp(dx), y: start.y + clamp(dy) });
       const inside =
         end.x >= bounds.x &&
         end.x <= bounds.x + bounds.width &&
         end.y >= bounds.y &&
         end.y <= bounds.y + bounds.height;
-      if (!inside || !(await ownsPoint(end))) return 'refused';
-      await page.mouse.move(start.x, start.y);
-      await painted();
-      if (!(await ownsPoint(start, element))) return 'refused';
-      await page.mouse.down();
-      try {
-        await page.mouse.move(end.x, end.y, { steps: 12 });
-      } finally {
-        await page.mouse.up();
-      }
-      return 'done';
+      if (!inside) return 'refused';
+      return marking(element, (token) =>
+        withSession(async (session) => {
+          await pointer(session, 'mouseMoved', start);
+          await painted();
+          if (!(await judge(session, start, token))) return 'refused';
+          await pointer(session, 'mousePressed', start);
+          const steps = 12;
+          for (let step = 1; step <= steps; step += 1)
+            await pointer(session, 'mouseMoved', {
+              x: Math.round(start.x + ((end.x - start.x) * step) / steps),
+              y: Math.round(start.y + ((end.y - start.y) * step) / steps),
+            });
+          await painted();
+          // Where it ends is judged too: if it isn't the check's, it goes back and lets go where it began.
+          if (!(await judge(session, end, undefined))) {
+            await pointer(session, 'mouseMoved', start);
+            await pointer(session, 'mouseReleased', start);
+            return 'refused';
+          }
+          await pointer(session, 'mouseReleased', end);
+          return 'done';
+        })
+      );
     },
     clickAt: (point) => pressAt(point),
     pageButtonWaits: async () => {
