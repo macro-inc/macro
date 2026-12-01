@@ -528,7 +528,11 @@ tools — hexagonal, heavily feature-gated.
   thread label write, and the agent tool `UpdateThreadLabels` routes `SPAM`
   there too. Never send the SPAM label alone for them; only the REST and
   GraphQL label routes (`update_thread_labels_for_user`) write exactly the
-  label they are given.
+  label they are given. Trash and Restore (`set_gmail_thread_trash`) move a
+  thread the same way: Gmail takes INBOX off mail that gains TRASH, so Trash
+  takes INBOX off after TRASH goes on, keeping Macro's copy in step before
+  Gmail's sync arrives, and Restore writes INBOX for received mail before
+  TRASH comes off; TRASH alone would bring the thread back archived.
 - `domain/recent_inbox.rs` merges a user's newest messages read live from
   each of their own inboxes (50 by default, at most 100); an inbox whose read
   fails is skipped. Subjects are cut to 200 characters and snippets to the
