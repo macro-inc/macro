@@ -55,7 +55,7 @@ async fn a_deal_entry_from_another_origin_with_the_same_path_is_not_taken(pool: 
     let owner = teammate(&pool, "hubspot-origin", team).await;
     let crm = crm_for(team, &[&owner]);
     // Deal 31's entry is made, then the process stops before the ledger
-    // records it.
+    // records it; it is then turned into another source's entry.
     crm.crash_after_create
         .lock()
         .unwrap()
@@ -74,6 +74,11 @@ async fn a_deal_entry_from_another_origin_with_the_same_path_is_not_taken(pool: 
             .replace("https://app.hubspot.com/", "https://crm.other.example/");
         *id
     };
+    // It is another source's entry, so no request of this import made it.
+    crm.requests
+        .lock()
+        .unwrap()
+        .retain(|_, made| *made != foreign);
 
     let report = import(&pool, inventory, crm.clone(), &owner).await;
 
@@ -97,7 +102,7 @@ async fn a_deal_entry_on_another_port_of_a_hubspot_host_is_not_taken(pool: PgPoo
     let owner = teammate(&pool, "hubspot-port", team).await;
     let crm = crm_for(team, &[&owner]);
     // Deal 31's entry is made, then the process stops before the ledger
-    // records it.
+    // records it; it is then turned into another source's entry.
     crm.crash_after_create
         .lock()
         .unwrap()
@@ -117,6 +122,11 @@ async fn a_deal_entry_on_another_port_of_a_hubspot_host_is_not_taken(pool: PgPoo
             .replace("https://app.hubspot.com/", "https://app.hubspot.com:444/");
         *id
     };
+    // It is another source's entry, so no request of this import made it.
+    crm.requests
+        .lock()
+        .unwrap()
+        .retain(|_, made| *made != foreign);
 
     let report = import(&pool, inventory, crm.clone(), &owner).await;
 

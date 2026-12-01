@@ -159,6 +159,9 @@ async fn a_teammate_taking_over_a_stopped_write_reuses_the_record_it_made(pool: 
         )
         .await
         .unwrap();
+    let CrmCreated::Record(pipeline) = pipeline else {
+        panic!("the pipeline was made");
+    };
     repo.record_written(
         &mate,
         &[WrittenObject::own(holder, WrittenKind::CrmRecord, pipeline)],

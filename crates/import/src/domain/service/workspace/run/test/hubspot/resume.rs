@@ -118,6 +118,9 @@ async fn a_record_a_stopped_write_recorded_is_reused(pool: PgPool) {
         )
         .await
         .unwrap();
+    let CrmCreated::Record(pipeline) = pipeline else {
+        panic!("the pipeline was made");
+    };
     let row = row_id(&pool, &owner, "pipeline:default").await;
     PgImportRepo::new(pool.clone())
         .record_written(
@@ -207,4 +210,85 @@ async fn a_record_the_ledger_did_not_take_is_not_linked_to(pool: PgPool) {
             .all(|(_, contact)| contact.company != Some(acme)),
         "{contacts:?}"
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_record_deleted_in_crm_after_a_stop_is_not_made_again(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-deleted", team).await;
+    let crm = crm_for(team, &[&owner]);
+    // CRM makes the company, then the process stops before the ledger records
+    // it; the user deletes it in Macro meanwhile.
+    crm.crash_after_create
+        .lock()
+        .unwrap()
+        .insert("No domain".to_owned());
+    let inventory = portal("hubspot-deleted@example.com");
+    import(&pool, inventory.clone(), crm.clone(), &owner).await;
+    crm.companies
+        .lock()
+        .unwrap()
+        .retain(|(_, name, _)| name != "No domain");
+
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    assert!(!report.failures.is_empty());
+    let companies = crm.companies.lock().unwrap().clone();
+    assert!(
+        companies.iter().all(|(_, name, _)| name != "No domain"),
+        "{companies:?}"
+    );
+    let row = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(&owner, row_id(&pool, &owner, "company:13").await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.entity_id, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_contact_whose_address_moved_to_another_contact_after_a_stop_is_still_its_own(
+    pool: PgPool,
+) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-moved", team).await;
+    let crm = crm_for(team, &[&owner]);
+    // CRM makes Bob's contact, then the process stops before the ledger
+    // records it; the user then moves Bob's address to another contact.
+    crm.crash_after_create
+        .lock()
+        .unwrap()
+        .insert("Person 22".to_owned());
+    let inventory = portal("hubspot-moved@example.com");
+    import(&pool, inventory.clone(), crm.clone(), &owner).await;
+    let made = {
+        let mut contacts = crm.contacts.lock().unwrap();
+        let (id, contact) = contacts
+            .iter_mut()
+            .find(|(_, contact)| contact.name == "Person 22")
+            .unwrap();
+        contact.emails = vec!["robert@acme.example".into()];
+        *id
+    };
+    let holder = Uuid::now_v7();
+    crm.contacts.lock().unwrap().push((
+        holder,
+        NewCrmContact {
+            name: "Another Bob".into(),
+            emails: vec!["bob@acme.example".into()],
+            company: None,
+        },
+    ));
+
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let row = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(&owner, row_id(&pool, &owner, "contact:22").await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.entity_id, Some(made.to_string()));
 }

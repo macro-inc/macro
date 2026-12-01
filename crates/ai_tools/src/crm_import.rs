@@ -4,11 +4,14 @@
 use std::sync::Arc;
 
 use bot_id::BotId;
-use crm::domain::record_import::{CrmRecordImports, ImportedDeal, ImportedOutcome};
+use crm::domain::import_requests::{ImportRecordKind, ImportRequest};
+use crm::domain::record_import::{
+    CrmRecordImports, Imported, ImportedDeal, ImportedOutcome, Requested,
+};
 use databases::domain::models::Viewer;
 use import::domain::ports::{
-    CrmCreateRequest, CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact,
-    NewDealEntry, WorkspaceWriter,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested, CrmTeam,
+    DealOutcome, NewCrmContact, NewDealEntry, WorkspaceWriter,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -100,11 +103,12 @@ impl CrmImportWriter for CrmRecordWriter {
         name: &str,
         domain: Option<&str>,
         request: CrmCreateRequest,
-    ) -> anyhow::Result<Uuid> {
-        Ok(self
-            .records
-            .create_company(&self.viewer(user), name, domain, request.as_uuid())
-            .await?)
+    ) -> anyhow::Result<CrmCreated> {
+        Ok(created(
+            self.records
+                .create_company(&self.viewer(user), name, domain, import_request(request))
+                .await?,
+        ))
     }
 
     async fn contact_by_email(
@@ -123,17 +127,18 @@ impl CrmImportWriter for CrmRecordWriter {
         user: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
         request: CrmCreateRequest,
-    ) -> anyhow::Result<Uuid> {
-        Ok(self
-            .records
-            .create_contact(
-                &self.viewer(user),
-                &contact.name,
-                &contact.emails,
-                contact.company,
-                request.as_uuid(),
-            )
-            .await?)
+    ) -> anyhow::Result<CrmCreated> {
+        Ok(created(
+            self.records
+                .create_contact(
+                    &self.viewer(user),
+                    &contact.name,
+                    &contact.emails,
+                    contact.company,
+                    import_request(request),
+                )
+                .await?,
+        ))
     }
 
     async fn create_deal_pipeline(
@@ -142,11 +147,12 @@ impl CrmImportWriter for CrmRecordWriter {
         name: &str,
         stages: &[String],
         request: CrmCreateRequest,
-    ) -> anyhow::Result<Uuid> {
-        Ok(self
-            .records
-            .create_deal_pipeline(&self.viewer(user), name, stages, request.as_uuid())
-            .await?)
+    ) -> anyhow::Result<CrmCreated> {
+        Ok(created(
+            self.records
+                .create_deal_pipeline(&self.viewer(user), name, stages, import_request(request))
+                .await?,
+        ))
     }
 
     async fn deal_entries(
@@ -166,7 +172,8 @@ impl CrmImportWriter for CrmRecordWriter {
         user: &MacroUserIdStr<'static>,
         pipeline: Uuid,
         deal: &NewDealEntry,
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
         let entry = ImportedDeal {
             company: deal.company,
             name: deal.name.clone(),
@@ -181,9 +188,55 @@ impl CrmImportWriter for CrmRecordWriter {
             owner: deal.owner.clone(),
             link: deal.link.clone(),
         };
-        Ok(self
-            .records
-            .add_deal_entry(&self.viewer(user), pipeline, &entry)
-            .await?)
+        Ok(created(
+            self.records
+                .add_deal_entry(
+                    &self.viewer(user),
+                    pipeline,
+                    &entry,
+                    import_request(request),
+                )
+                .await?,
+        ))
+    }
+
+    async fn requested(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        kind: CrmRecordKind,
+        request: CrmCreateRequest,
+        pipeline: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested> {
+        let kind = match kind {
+            CrmRecordKind::Company => ImportRecordKind::Company,
+            CrmRecordKind::Contact => ImportRecordKind::Contact,
+            CrmRecordKind::DealEntry => ImportRecordKind::DealEntry,
+        };
+        Ok(
+            match self
+                .records
+                .requested(&self.viewer(user), kind, import_request(request), pipeline)
+                .await?
+            {
+                Requested::Fresh => CrmRequested::Fresh,
+                Requested::Unfinished(id) => CrmRequested::Unfinished(id),
+                Requested::Made(id) => CrmRequested::Made(id),
+                Requested::Unavailable => CrmRequested::Unavailable,
+            },
+        )
+    }
+}
+
+fn import_request(request: CrmCreateRequest) -> ImportRequest {
+    ImportRequest {
+        team_id: request.team(),
+        id: request.as_uuid(),
+    }
+}
+
+fn created(imported: Imported) -> CrmCreated {
+    match imported {
+        Imported::Record(id) => CrmCreated::Record(id),
+        Imported::Unavailable => CrmCreated::Unavailable,
     }
 }

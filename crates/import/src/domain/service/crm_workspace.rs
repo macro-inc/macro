@@ -23,9 +23,9 @@ use crate::domain::models::{
     NotionPlanItem, ScanCounts, TeamClaim, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, CrmCreateRequest, CrmImportWriter, DealOutcome, EntityCreator,
-    ImportError, ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmRecordKind,
+    CrmRequested, DealOutcome, EntityCreator, ImportError, ImportRepo, NewCrmContact, NewDealEntry,
+    NotionPlanRepo, NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 pub(in crate::domain::service) mod plan;
@@ -376,6 +376,12 @@ where
         Ok(failed)
     }
 
+    #[tracing::instrument(
+        name = "import.crm.write_object",
+        skip_all,
+        fields(entity_id = %row.id, kind = ?row.kind, team_id = ?team, request_id = tracing::field::Empty, created = tracing::field::Empty),
+        err
+    )]
     async fn write_crm_object(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -430,9 +436,12 @@ where
                 // write or a teammate's, is found again rather than repeated.
                 let request =
                     CrmCreateRequest::for_object(team, self.workspace_source, &row.foreign_id);
+                tracing::Span::current()
+                    .record("request_id", tracing::field::display(request.as_uuid()));
                 let (id, created) = self
                     .find_or_create(user, &meta, &link(row, &meta), request, known, writer)
                     .await?;
+                tracing::Span::current().record("created", created);
                 if created {
                     self.repo
                         .record_written(
@@ -508,28 +517,58 @@ where
         } = known;
         match &meta.object {
             CrmObject::Pipeline { stages } => Ok((
-                writer
-                    .create_deal_pipeline(user, &meta.title, stages, request)
-                    .await?,
+                made(
+                    writer
+                        .create_deal_pipeline(user, &meta.title, stages, request)
+                        .await?,
+                )?,
                 true,
             )),
             CrmObject::Company { domain } => {
+                // What the request made comes first: a company it made and the
+                // user renamed or merged is still the one, and its domain may
+                // since name another.
+                match writer
+                    .requested(user, CrmRecordKind::Company, request, None)
+                    .await?
+                {
+                    CrmRequested::Made(id) | CrmRequested::Unfinished(id) => {
+                        return Ok((id, true));
+                    }
+                    CrmRequested::Unavailable => return Err(deleted()),
+                    CrmRequested::Fresh => {}
+                }
                 if let Some(domain) = domain
                     && let Some(existing) = writer.company_by_domain(user, domain).await?
                 {
                     return Ok((existing, false));
                 }
                 Ok((
-                    writer
-                        .create_company(user, &meta.title, domain.as_deref(), request)
-                        .await?,
+                    made(
+                        writer
+                            .create_company(user, &meta.title, domain.as_deref(), request)
+                            .await?,
+                    )?,
                     true,
                 ))
             }
             CrmObject::Contact { emails, company } => {
+                // What the request made comes first: a contact it made but did
+                // not finish (its further addresses) is finished below, never
+                // mistaken for another contact holding the address.
+                let unfinished = match writer
+                    .requested(user, CrmRecordKind::Contact, request, None)
+                    .await?
+                {
+                    CrmRequested::Made(id) => return Ok((id, true)),
+                    CrmRequested::Unavailable => return Err(deleted()),
+                    CrmRequested::Unfinished(_) => true,
+                    CrmRequested::Fresh => false,
+                };
                 // Only the primary address identifies a contact: a further
                 // address another contact holds must not merge the two.
-                if let Some(primary) = emails.first()
+                if !unfinished
+                    && let Some(primary) = emails.first()
                     && let Some(existing) = writer.contact_by_email(user, primary).await?
                 {
                     return Ok((existing, false));
@@ -550,7 +589,10 @@ where
                     emails: emails.clone(),
                     company,
                 };
-                Ok((writer.create_contact(user, &contact, request).await?, true))
+                Ok((
+                    made(writer.create_contact(user, &contact, request).await?)?,
+                    true,
+                ))
             }
             CrmObject::Deal(deal) => {
                 let pipeline = self
@@ -570,6 +612,16 @@ where
                     .ok_or(ImportError::NotReady(
                         "Its company has not been imported. Plan again to retry this deal.",
                     ))?;
+                match writer
+                    .requested(user, CrmRecordKind::DealEntry, request, Some(pipeline))
+                    .await?
+                {
+                    CrmRequested::Made(id) | CrmRequested::Unfinished(id) => {
+                        return Ok((id, true));
+                    }
+                    CrmRequested::Unavailable => return Err(deleted()),
+                    CrmRequested::Fresh => {}
+                }
                 let entries = match deal_entries.entry((pipeline, company)) {
                     std::collections::hash_map::Entry::Occupied(known) => known.into_mut(),
                     std::collections::hash_map::Entry::Vacant(slot) => slot.insert(
@@ -595,7 +647,11 @@ where
                     owner: deal.owner.clone(),
                     link: link.to_owned(),
                 };
-                let added = writer.add_deal_entry(user, pipeline, &entry).await?;
+                let added = made(
+                    writer
+                        .add_deal_entry(user, pipeline, &entry, request)
+                        .await?,
+                )?;
                 entries.insert(kinds.deal_link(link), added);
                 Ok((added, true))
             }
@@ -777,4 +833,19 @@ pub(in crate::domain::service) fn withdraw_kept_companies<'a>(
         loss.count = loss.count.saturating_sub(kept);
     }
     report.losses.retain(|loss| loss.count > 0);
+}
+
+/// The record a CRM create got; one the request made before and the user
+/// deleted since is not made again.
+fn made(created: CrmCreated) -> Result<Uuid> {
+    match created {
+        CrmCreated::Record(id) => Ok(id),
+        CrmCreated::Unavailable => Err(deleted()),
+    }
+}
+
+fn deleted() -> ImportError {
+    ImportError::NotReady(
+        "An earlier import made this record and it was deleted in Macro since, so it is not made again.",
+    )
 }
