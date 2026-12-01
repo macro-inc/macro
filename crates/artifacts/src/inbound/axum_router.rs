@@ -405,6 +405,8 @@ pub enum SharedReadErrorCode {
     WaitingForApproval,
     /// Neither approved nor declared.
     NotShared,
+    /// The saved query's answer is more than a shared read holds.
+    AnswerTooLarge,
 }
 
 /// A shared read's refusal: the message, and a code a page can act on.
@@ -440,6 +442,17 @@ impl IntoResponse for ArtifactError {
                     Json(SharedReadErrorResponse {
                         message: self.to_string(),
                         code: SharedReadErrorCode::NotShared,
+                        owner: None,
+                    }),
+                )
+                    .into_response();
+            }
+            Self::SharedReadTooLarge { .. } => {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(SharedReadErrorResponse {
+                        message: self.to_string(),
+                        code: SharedReadErrorCode::AnswerTooLarge,
                         owner: None,
                     }),
                 )

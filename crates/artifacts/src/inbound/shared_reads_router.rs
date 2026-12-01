@@ -437,6 +437,7 @@ where
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
+        (status = 422, description = "The answer is more than a shared read holds", body = SharedReadErrorResponse),
     )
 )]
 #[tracing::instrument(skip_all)]
@@ -474,6 +475,7 @@ where
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
+        (status = 422, description = "The answer is more than a shared read holds", body = SharedReadErrorResponse),
         (status = 409, description = "The artifact now declares another query", body = ErrorResponse),
     )
 )]
@@ -553,6 +555,7 @@ where
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
+        (status = 422, description = "The answer is more than a shared read holds", body = SharedReadErrorResponse),
     )
 )]
 #[tracing::instrument(skip_all)]

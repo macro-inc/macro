@@ -1,5 +1,6 @@
 import { statusError } from '@core/util/safeFetch';
 import type { dssFetch } from './client';
+import { errorBody } from './databases';
 import type { ApproveSharedReadRequest } from './generated/schemas/approveSharedReadRequest';
 import type { ArtifactResponse } from './generated/schemas/artifactResponse';
 import type { ArtifactVersionResponse } from './generated/schemas/artifactVersionResponse';
@@ -18,12 +19,17 @@ import type { ViewArtifactRequest } from './generated/schemas/viewArtifactReques
  */
 export const SHARED_READ_TOO_LARGE = 'shared_read_too_large';
 
-/** A 422 from a shared read's owner routes: its answer is too large to share. */
+/** A shared read's owner routes say when its answer is too large to share. */
 async function sharedReadError(response: Response) {
   const fallback = statusError(response.status);
-  return response.status === 422
-    ? { ...fallback, message: SHARED_READ_TOO_LARGE }
-    : fallback;
+  if (response.status !== 422) return fallback;
+  const { body } = await errorBody(response);
+  const tooLarge =
+    typeof body === 'object' &&
+    body !== null &&
+    'code' in body &&
+    body.code === 'answer_too_large';
+  return tooLarge ? { ...fallback, message: SHARED_READ_TOO_LARGE } : fallback;
 }
 
 /** The `/artifacts` routes the web app's artifact block uses. */
