@@ -722,6 +722,40 @@ describe('grid cell', () => {
     expect(onWrite).toHaveBeenCalledExactlyOnceWith(null);
   });
 
+  it('opens a Projects cell on its picker alone, searching the key typed on it', async () => {
+    const onMention = vi.fn(async () => true);
+    render(() => (
+      <GridCell
+        column={{
+          ...column,
+          dataType: 'ENTITY',
+          specificEntityType: 'INITIATIVE',
+        }}
+        value={null}
+        canEdit
+        onWrite={vi.fn(async () => true)}
+        onAddOption={vi.fn(async () => true)}
+        onMention={onMention}
+        renderMentionValue={() => <span>Spring</span>}
+        renderMentionPicker={(props) => <MentionPicker {...props} />}
+      />
+    ));
+    screen.getByRole('button', { name: /^Name/ }).focus();
+    await userEvent.keyboard('s');
+
+    const search = await screen.findByRole('textbox', { name: 'Find an item' });
+    expect((search as HTMLInputElement).value).toBe('s');
+    // The picker's search is the only field: the cell opens no editor beside it.
+    expect(screen.getAllByRole('textbox')).toEqual([search]);
+    await userEvent.keyboard('{Enter}');
+    expect(onMention).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: /^Name/ })
+      )
+    );
+  });
+
   it('opens an entity it is given an opener for on click and Enter, and still edits with F2', async () => {
     const onOpenMention = vi.fn();
     const onWrite = vi.fn(async () => true);
