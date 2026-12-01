@@ -79,3 +79,20 @@ test('a session another live process holds is refused; one left by a dead proces
   sessions.release('job', id);
   expect(existsSync(lock)).toBe(false);
 });
+
+test('two runs in one session share it, and the lock goes with the last of them', () => {
+  const sessions = store();
+  const lock = join(root, 'job', `${id}.lock`);
+  const first = sessions.open('job', id);
+  expect(sessions.open('job', id)).toBe(first);
+  sessions.release('job', id);
+  expect(existsSync(lock)).toBe(true);
+  sessions.release('job', id);
+  expect(existsSync(lock)).toBe(false);
+});
+
+test('an empty lock, left by a crash while it was made, is taken over', () => {
+  mkdirSync(join(root, 'job'), { recursive: true });
+  writeFileSync(join(root, 'job', `${id}.lock`), '');
+  expect(store().open('job', id).getSessionId()).toBe(id);
+});
