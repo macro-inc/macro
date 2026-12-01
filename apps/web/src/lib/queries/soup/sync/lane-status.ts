@@ -201,9 +201,12 @@ function laneRow(
  * One row for a calendar group's windows. The server names a stream's
  * windows `<prefix>-0`, `-1`, … in the order it plans them, leaving out the
  * months the cache already holds, so an id is not the same month from one
- * stream to the next: the row counts windows, not months. Once the pass has
- * completed, a group with no window in progress is done, as one whose
- * months the cache already held plans none.
+ * stream to the next: the row counts windows, not months. Nor can it tell
+ * how many windows the pass still plans (between windows, or after a
+ * stream stopped inside the group, every saved window can be complete), so
+ * the group is done only once the pass has completed with no window in
+ * progress, as one whose months the cache already held plans none. Until
+ * then a group with windows in this pass is in progress.
  */
 function calendarRow(
   prefix: string,
@@ -231,8 +234,8 @@ function calendarRow(
 
   let status: SyncLaneProgress;
   if (input.calendar === false) status = 'off';
-  else if (running > 0) status = 'in_progress';
-  else if (done > 0 || input.start?.complete) status = 'done';
+  else if (running === 0 && input.start?.complete) status = 'done';
+  else if (running > 0 || done > 0) status = 'in_progress';
   else if (count('done_earlier') > 0) status = 'done_earlier';
   else status = 'not_started';
 

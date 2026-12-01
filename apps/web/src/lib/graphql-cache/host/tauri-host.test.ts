@@ -2152,10 +2152,9 @@ describe('createTauriCacheHost', () => {
       invokeMock.mockImplementation((command: string) => {
         if (command !== 'graphql_cache_sync_lanes')
           return Promise.resolve(null);
+        // Tauri rejects with the error string, not an `Error`.
         return missing
-          ? Promise.reject(
-              new Error('Command graphql_cache_sync_lanes not found')
-            )
+          ? Promise.reject('Command graphql_cache_sync_lanes not found')
           : Promise.resolve(lanes);
       });
       const host = createTauriCacheHost({ scope: 'sync-lanes' });

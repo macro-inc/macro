@@ -53,6 +53,7 @@ const pagedReason = z.union([
 
 const session = z.object({
   number: z.number(),
+  tab: z.string(),
   startedAt: z.number(),
   mode: z.enum(['streamed', 'paged']),
   calendar: z.boolean(),

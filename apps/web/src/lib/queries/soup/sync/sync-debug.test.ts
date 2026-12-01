@@ -1,3 +1,4 @@
+import { syncLoginStorage } from '@core/util/cookies';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearSyncDebug,
@@ -6,11 +7,15 @@ import {
   reduceSyncDebug,
   SYNC_DEBUG_SESSIONS,
   SYNC_DEBUG_STREAMS,
+  SYNC_DEBUG_TAB,
   type SyncDebugEvent,
   type SyncDebugState,
   syncDebug,
 } from './sync-debug';
-import { readSyncDebugHistory } from './sync-debug-history';
+import {
+  readSyncDebugHistory,
+  writeSyncDebugHistory,
+} from './sync-debug-history';
 
 /** The state after `events`, each at its time. */
 function replay(
@@ -26,7 +31,17 @@ function replay(
 const iso = (at: number) => new Date(at).toISOString();
 
 const started: (readonly [SyncDebugEvent, number])[] = [
-  [{ type: 'run', run: 1, streamed: true, calendar: true }, 1_000],
+  [
+    {
+      type: 'run',
+      run: 1,
+      key: 1,
+      tab: 't1',
+      streamed: true,
+      calendar: true,
+    },
+    1_000,
+  ],
   [{ type: 'session', session: 's1' }, 1_000],
   [
     { type: 'pass_start', session: 's1', pass: 'first', startedAt: iso(900) },
@@ -380,12 +395,12 @@ describe('reduceSyncDebug', () => {
       [
         {
           type: 'paged_start',
-          run: 1,
+          key: 1,
           reason: { fallback: 'server_refused', status: 403 },
         },
         2_000,
       ],
-      [{ type: 'paged_end', run: 1, outcome: 'complete' }, 8_000],
+      [{ type: 'paged_end', key: 1, outcome: 'complete' }, 8_000],
     ]);
 
     expect(state?.mode).toBe('paged');
@@ -404,8 +419,19 @@ describe('reduceSyncDebug', () => {
     const state = replay([
       ...started,
       [{ type: 'stream_start', session: 's1', pass: 'first', index: 0 }, 1_000],
-      [{ type: 'interrupted', run: 1 }, 2_000],
-      [{ type: 'run', run: 2, streamed: false, calendar: false }, 2_500],
+      [{ type: 'interrupted', key: 1 }, 2_000],
+      // Another user's first session: the same number, a new key.
+      [
+        {
+          type: 'run',
+          run: 1,
+          key: 2,
+          tab: 't1',
+          streamed: false,
+          calendar: false,
+        },
+        2_500,
+      ],
       [
         {
           type: 'stream_end',
@@ -418,15 +444,17 @@ describe('reduceSyncDebug', () => {
         },
         2_600,
       ],
-      [{ type: 'interrupted', run: 1 }, 2_700],
+      [{ type: 'interrupted', key: 1 }, 2_700],
       [
-        { type: 'paged_start', run: 2, reason: { fallback: 'flag_off' } },
+        { type: 'paged_start', key: 2, reason: { fallback: 'flag_off' } },
         3_000,
       ],
     ]);
 
     expect(state).toEqual({
-      run: 2,
+      run: 1,
+      key: 2,
+      tab: 't1',
       startedAt: 2_500,
       streamedFlag: false,
       calendar: false,
@@ -475,6 +503,7 @@ describe('stored history', () => {
   beforeEach(() => {
     localStorage.clear();
     clearSyncDebug();
+    syncLoginStorage(true);
   });
 
   const streamEnd = (session: string, index: number): SyncDebugEvent => ({
@@ -497,7 +526,7 @@ describe('stored history', () => {
     });
     for (let index = 0; index < 60; index += 1)
       recordSyncDebug(streamEnd('s1', index));
-    recordSyncDebug({ type: 'interrupted', run });
+    recordSyncDebug({ type: 'interrupted', key: run });
 
     const stored = readSyncDebugHistory('user-1');
     expect(stored?.streams).toHaveLength(SYNC_DEBUG_STREAMS);
@@ -505,6 +534,7 @@ describe('stored history', () => {
     expect(stored?.sessions).toEqual([
       {
         number: 1,
+        tab: SYNC_DEBUG_TAB,
         startedAt: expect.any(Number),
         mode: 'streamed',
         calendar: true,
@@ -518,7 +548,8 @@ describe('stored history', () => {
     vi.resetModules();
     const reloaded = await import('./sync-debug');
     expect(reloaded.syncDebug()).toBeUndefined();
-    expect(reloaded.recordSyncDebugRun('user-1', true, true)).toBe(2);
+    reloaded.recordSyncDebugRun('user-1', true, true);
+    expect(reloaded.syncDebug()?.run).toBe(2);
     expect(reloaded.syncDebug()?.earlier.map((s) => s.number)).toEqual([1]);
     expect(reloaded.syncDebug()?.streams).toHaveLength(SYNC_DEBUG_STREAMS);
 
@@ -545,7 +576,8 @@ describe('stored history', () => {
     recordSyncDebugRun('user-1', true, true);
     expect(readSyncDebugHistory('user-2')).toBeUndefined();
 
-    expect(recordSyncDebugRun('user-2', true, true)).toBe(1);
+    recordSyncDebugRun('user-2', true, true);
+    expect(syncDebug()?.run).toBe(1);
     expect(syncDebug()?.earlier).toEqual([]);
     expect(readSyncDebugHistory('user-1')).toBeUndefined();
 
@@ -553,26 +585,33 @@ describe('stored history', () => {
     expect(syncDebug()).toBeUndefined();
     expect(readSyncDebugHistory('user-2')).toBeUndefined();
     // What the stopping sync records afterwards is dropped, not stored.
-    recordSyncDebug({ type: 'interrupted', run: 1 });
+    recordSyncDebug({ type: 'interrupted', key: 1 });
     expect(syncDebug()).toBeUndefined();
     expect(readSyncDebugHistory('user-2')).toBeUndefined();
   });
 
   it('records without browser storage', () => {
-    const fail = () => {
-      throw new Error('storage unavailable');
-    };
+    // Only the history's key fails: the login marker still reads.
+    const read = Storage.prototype.getItem;
     const getItem = vi.spyOn(Storage.prototype, 'getItem');
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
-    getItem.mockImplementation(fail);
-    setItem.mockImplementation(fail);
+    getItem.mockImplementation(function (this: Storage, key: string) {
+      if (key === 'macro:cache-sync-debug')
+        throw new Error('storage unavailable');
+      return read.call(this, key);
+    });
+    setItem.mockImplementation(() => {
+      throw new Error('storage full');
+    });
     try {
-      expect(recordSyncDebugRun('user-1', true, true)).toBe(1);
+      expect(recordSyncDebugRun('user-1', true, true)).toBeGreaterThan(0);
       recordSyncDebug({ type: 'session', session: 's1' });
       recordSyncDebug(streamEnd('s1', 0));
+      expect(syncDebug()?.run).toBe(1);
       expect(syncDebug()?.streams).toHaveLength(1);
       // The next session in this page is still numbered on.
-      expect(recordSyncDebugRun('user-1', true, true)).toBe(2);
+      recordSyncDebugRun('user-1', true, true);
+      expect(syncDebug()?.run).toBe(2);
     } finally {
       getItem.mockRestore();
       setItem.mockRestore();
@@ -590,6 +629,82 @@ describe('stored history', () => {
       })
     );
     expect(readSyncDebugHistory('user-1')).toBeUndefined();
-    expect(recordSyncDebugRun('user-1', true, true)).toBe(1);
+    recordSyncDebugRun('user-1', true, true);
+    expect(syncDebug()?.run).toBe(1);
+  });
+
+  // A sign-out clears the login marker first, then the history; wiping the
+  // cache then restarts the sync for the user still in memory, and stopping
+  // it records `interrupted`. Neither may store anything.
+  it('stores nothing once a sign-out began, until someone signs in again', () => {
+    const before = recordSyncDebugRun('user-1', true, true);
+    recordSyncDebug({ type: 'session', session: 's1' });
+    recordSyncDebug(streamEnd('s1', 0));
+
+    syncLoginStorage(false);
+    clearSyncDebug();
+    const restarted = recordSyncDebugRun('user-1', true, true);
+    recordSyncDebug({ type: 'session', session: 's2' });
+    recordSyncDebug(streamEnd('s2', 0));
+    recordSyncDebug({ type: 'interrupted', key: restarted });
+    recordSyncDebug({ type: 'interrupted', key: before });
+
+    expect(syncDebug()).toBeUndefined();
+    expect(localStorage.getItem('macro:cache-sync-debug')).toBeNull();
+
+    syncLoginStorage(true);
+    recordSyncDebugRun('user-1', true, true);
+    expect(syncDebug()?.run).toBe(1);
+    expect(readSyncDebugHistory('user-1')?.sessions).toHaveLength(1);
+  });
+
+  it('leaves alone what a later session stored, as a tab that lost the lead', () => {
+    const run = recordSyncDebugRun('user-1', true, true);
+    recordSyncDebug({ type: 'session', session: 's1' });
+    recordSyncDebug(streamEnd('s1', 0));
+    const mine = readSyncDebugHistory('user-1');
+    const [first] = mine?.sessions ?? [];
+    if (!mine || !first) throw new Error('nothing stored');
+
+    // The tab that leads now stored its session after this one.
+    const next = {
+      ...first,
+      number: 2,
+      tab: 'other-tab',
+      startedAt: 9_000,
+    };
+    writeSyncDebugHistory('user-1', {
+      sessions: [...mine.sessions, next],
+      streams: mine.streams,
+    });
+
+    recordSyncDebug(streamEnd('s1', 1));
+    recordSyncDebug({ type: 'interrupted', key: run });
+
+    const stored = readSyncDebugHistory('user-1');
+    expect(stored?.sessions.map((s) => [s.number, s.tab])).toEqual([
+      [1, SYNC_DEBUG_TAB],
+      [2, 'other-tab'],
+    ]);
+    expect(stored?.sessions[0]?.interruptedAt).toBeUndefined();
+    expect(stored?.streams).toHaveLength(1);
+    // This tab still shows what it recorded itself.
+    expect(syncDebug()?.streams).toHaveLength(2);
+  });
+
+  it('drops a previous user’s run settling after the switch', () => {
+    const previous = recordSyncDebugRun('user-1', true, true);
+    const current = recordSyncDebugRun('user-2', false, false);
+    expect(current).not.toBe(previous);
+    expect(syncDebug()?.run).toBe(1);
+
+    recordSyncDebug({ type: 'interrupted', key: previous });
+    recordSyncDebug({ type: 'paged_end', key: previous, outcome: 'failed' });
+
+    expect(syncDebug()?.interruptedAt).toBeUndefined();
+    expect(syncDebug()?.paged).toBeUndefined();
+    const stored = readSyncDebugHistory('user-2')?.sessions;
+    expect(stored).toHaveLength(1);
+    expect(stored?.[0]?.interruptedAt).toBeUndefined();
   });
 });

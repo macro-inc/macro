@@ -689,8 +689,10 @@ Settings → Debug (staff only) shows the sync
   `expected_lanes.json`, so a reorder edits the catalog, the fixture and that
   list). A pass's calendar windows (`calendar-near-*`, `calendar-far-*`) are
   one row counting the windows done; window ids are numbered per stream, so
-  the row counts windows, not months. "N of M lanes done" counts that list
-  (the calendar row only while calendars sync).
+  the row counts windows, not months, and the row cannot tell how many
+  windows remain: it is in progress once a window ran in the pass, and done
+  only once the pass completed. "N of M lanes done" counts that list (the
+  calendar row only while calendars sync).
 - Each lane's status comes from its saved state (`sync/lane-status.ts`),
   which the open view reads through the host's `sync.lanes` about once a
   second, skipping ticks while the tab is hidden: in progress (`resume`, or
@@ -713,5 +715,11 @@ Settings → Debug (staff only) shows the sync
   session, are kept in `localStorage` (`sync/sync-debug-history.ts`, the last
   20 sessions) for the signed-in user, removed on sign-out and replaced when
   another user's sync records; a tab that does not run the sync (or
-  stopped it when another tab took the lead) reads them each second.
-  Storage failures only lose the history.
+  stopped it when another tab took the lead) reads them each second. Only
+  the tab whose session is the latest stored one writes (each session names
+  its tab), so a tab that lost the lead never overwrites the new leader's,
+  and a run's events carry a key unique in its tab, so a run that settles
+  after a user switch changes nothing. Nothing is recorded without the
+  login marker, which a sign-out clears before it clears the history, so
+  a sync the sign-out's cache wipe restarts stores nothing. Storage failures
+  only lose the history.

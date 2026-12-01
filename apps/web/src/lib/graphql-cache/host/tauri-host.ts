@@ -1332,7 +1332,9 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         await ready;
         try {
           return await invoke<SyncLaneState[]>(SYNC_LANES_COMMAND);
-        } catch (error) {
+        } catch (rejection) {
+          // Tauri rejects with the command's error string, as `request` sees.
+          const error = cacheAuthorityError(rejection);
           // A native build older than the read cannot report lane state.
           if (isMissingCommand(error, SYNC_LANES_COMMAND)) return undefined;
           throw error;

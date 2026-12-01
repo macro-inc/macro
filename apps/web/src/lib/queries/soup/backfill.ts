@@ -1184,7 +1184,7 @@ export function runCacheSync(
     );
     return syncCache(userId, host, streamed, run).pipe(
       Effect.onInterrupt(() =>
-        Effect.sync(() => recordSyncDebug({ type: 'interrupted', run }))
+        Effect.sync(() => recordSyncDebug({ type: 'interrupted', key: run }))
       )
     );
   });
@@ -1199,7 +1199,7 @@ function syncCache(
 ): Effect.Effect<void> {
   const paged = (reason: PagedSyncReason) =>
     Effect.sync(() =>
-      recordSyncDebug({ type: 'paged_start', run, reason })
+      recordSyncDebug({ type: 'paged_start', key: run, reason })
     ).pipe(
       Effect.andThen(
         runSoupBackfills(userId, host, DEFAULT_SOUP_BACKFILL_LANES, reason)
@@ -1208,7 +1208,7 @@ function syncCache(
         Effect.sync(() =>
           recordSyncDebug({
             type: 'paged_end',
-            run,
+            key: run,
             outcome: pagedRunOutcome(exit),
           })
         )

@@ -145,10 +145,14 @@ describe('passLaneRows', () => {
       completedAt: done ? iso(11_500) : null,
       watermark: done ? iso(11_000) : null,
     });
-    const input = (saved: SyncLaneState[], calendar = true): PassLaneInput => ({
+    const input = (
+      saved: SyncLaneState[],
+      calendar = true,
+      complete = false
+    ): PassLaneInput => ({
       pass: 'first',
       saved,
-      start,
+      start: { ...start, complete },
       calendar,
     });
 
@@ -168,16 +172,36 @@ describe('passLaneRows', () => {
       items: 400,
     });
 
-    const done = passLaneRows(
+    // Between windows, or after a stream stopped inside the group, every
+    // saved window may be complete with more still to plan: not done yet.
+    const between = passLaneRows(
       input([
         window('calendar-near-0', 1, true),
         window('calendar-near-1', 2, true),
       ])
-    ).find((row) => row.id === 'calendar-near-*');
-    expect(done).toMatchObject({
+    );
+    expect(between.find((row) => row.id === 'calendar-near-*')).toMatchObject({
+      status: 'in_progress',
+      windows: { done: 2, inProgress: 0 },
+    });
+    expect(lanesDone(between).done).toBe(0);
+
+    // Once the pass completed, the group is done.
+    const done = passLaneRows(
+      input(
+        [
+          window('calendar-near-0', 1, true),
+          window('calendar-near-1', 2, true),
+        ],
+        true,
+        true
+      )
+    );
+    expect(done.find((row) => row.id === 'calendar-near-*')).toMatchObject({
       status: 'done',
       windows: { done: 2, inProgress: 0 },
     });
+    expect(lanesDone(done).done).toBe(1);
 
     // A sync without calendars plans no windows: the group does not count.
     const off = passLaneRows(input([], false));
@@ -201,7 +225,17 @@ describe('passLaneRows', () => {
 
   it('adds this tab’s failures, skipped lanes and write time to the saved state', () => {
     const state = replay([
-      [{ type: 'run', run: 1, streamed: true, calendar: true }, 1_000],
+      [
+        {
+          type: 'run',
+          run: 1,
+          key: 1,
+          tab: 't1',
+          streamed: true,
+          calendar: true,
+        },
+        1_000,
+      ],
       [{ type: 'session', session: 's1' }, 1_000],
       [
         {
@@ -294,7 +328,17 @@ describe('passLaneRows', () => {
 
   it('falls back to this tab’s streams when the host cannot report saved state', () => {
     const state = replay([
-      [{ type: 'run', run: 1, streamed: true, calendar: true }, 1_000],
+      [
+        {
+          type: 'run',
+          run: 1,
+          key: 1,
+          tab: 't1',
+          streamed: true,
+          calendar: true,
+        },
+        1_000,
+      ],
       [{ type: 'session', session: 's1' }, 1_000],
       [
         {
@@ -353,7 +397,7 @@ describe('passLaneRows', () => {
       channels: 'done',
       tasks: 'in_progress',
       'task-projects': 'not_started',
-      'calendar-near-*': 'done',
+      'calendar-near-*': 'in_progress',
       // A lane the order does not list still shows, after the listed ones.
       'lane-from-later': 'done',
     });
@@ -366,7 +410,17 @@ describe('syncPassStart', () => {
   // but not started a pass yet, then starts the first pass again.
   it('measures a reloaded page from the stored session until its own pass starts', () => {
     const before = replay([
-      [{ type: 'run', run: 1, streamed: true, calendar: true }, 1_000],
+      [
+        {
+          type: 'run',
+          run: 1,
+          key: 1,
+          tab: 't1',
+          streamed: true,
+          calendar: true,
+        },
+        1_000,
+      ],
       [{ type: 'session', session: 's1' }, 1_000],
       [
         {
@@ -382,7 +436,18 @@ describe('syncPassStart', () => {
     const history = syncDebugHistory(before);
 
     const reloaded = replay([
-      [{ type: 'run', run: 2, streamed: true, calendar: true, history }, 5_000],
+      [
+        {
+          type: 'run',
+          run: 2,
+          key: 1,
+          tab: 't2',
+          streamed: true,
+          calendar: true,
+          history,
+        },
+        5_000,
+      ],
     ]);
     const saved = [
       completed('channels', 2_000),
@@ -456,6 +521,7 @@ describe('syncPassStart', () => {
     const start = syncPassStart('second', undefined, [
       {
         number: 4,
+        tab: 't1',
         startedAt: 1_000,
         mode: 'streamed',
         calendar: true,
@@ -472,6 +538,7 @@ describe('syncPassStart', () => {
       },
       {
         number: 5,
+        tab: 't2',
         startedAt: 10_000,
         mode: 'streamed',
         calendar: true,
