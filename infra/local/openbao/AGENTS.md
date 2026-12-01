@@ -14,10 +14,11 @@ stack generator owns the container, instance volumes, and generated credentials.
   namespace, mount, policy, and JWT role setup lives in
   `../../openbao/openbao_provisioning.py`, which the hosted dev provisioning shares.
 - `../../../tooling/xtask/crates/xtask_local/src/local/gen_compose.rs`: container
-  and named-volume wiring; `local_env.rs` names the service's JWT signing key and
-  `localstack.rs` creates it and writes its public PEM; `passwords_vault.rs`
-  provisions every team after stack up and backs `just passwords_provision` for
-  teams created later.
+  and named-volume wiring; `local_env.rs` names the JWT signing keys of the
+  document storage service and of `openbao-provisioner`, and `localstack.rs`
+  creates both and writes their public PEMs; `passwords_vault.rs` runs
+  `bootstrap.py` after stack up (the provisioner identity, even with no teams,
+  then every team) and backs `just passwords_provision` for teams created later.
 
 ## Scope
 

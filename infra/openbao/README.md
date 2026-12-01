@@ -29,7 +29,8 @@ strings.
 `team_vault_spec.json` is the source of truth for what a team vault holds: the
 KV config, the `passwords-service` policy, and the service and lifecycle role
 bodies (code adds each role's `team_id` bound claim). The Python tools load it,
-and the Rust provisioner service will embed it. The provisioner policy pins its
+and the Rust provisioner (`crates/vault_provisioning`, served by
+`services/openbao_provisioner`) embeds it. The provisioner policy pins its
 values, so change the spec only together with re-running `bootstrap_root` with
 the provisioner key on every vault.
 

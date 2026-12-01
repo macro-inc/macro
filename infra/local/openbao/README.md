@@ -29,17 +29,22 @@ LocalStack provisioning creates the asymmetric P-256 KMS key
 ES256 JWTs with, and writes its public half to
 `infra/local/generated/<instance>/passwords-jwt.public.pem`. The local service
 environment gets `OPENBAO_ADDRESS`, `PASSWORDS_JWT_KMS_KEY_ID` (that alias), and
-`PASSWORDS_JWT_ISSUER`; no private key leaves LocalStack. Tearing LocalStack
-down replaces the key, so rerun the bootstrap below for each team afterwards.
+`PASSWORDS_JWT_ISSUER`; no private key leaves LocalStack. It also creates
+`alias/macro-local-openbao-provisioner-jwt` for the `openbao-provisioner`
+service (issuer `macro-local-openbao-provisioner`) and writes its public half to
+`openbao-provisioner-jwt.public.pem` in the same directory. Tearing LocalStack
+down replaces both keys, so rerun `just passwords_provision` afterwards.
 Generated environment files are ignored by git. Applications receive no OpenBao root token.
 
 ## Team vaults
 
 Creating a team does not create its vault namespace; until it exists, every
 Passwords action for that team fails with `vault_not_provisioned` ("This team's
-vault isn't set up yet."). As a stopgap until a provisioner does this
-automatically, `just run_local` and `just stack up` provision every existing
-team during stack startup through `bring_up`. `just stack update` does not
+vault isn't set up yet."). The `openbao-provisioner` service can create one,
+but the document storage service does not call it yet. Until it does,
+`just run_local` and `just stack up` provision every existing team during
+stack startup through `bring_up`. That run also bootstraps the root identities,
+including the provisioner's, even when there are no teams. `just stack update` does not
 provision team vaults. For a team created after startup, run:
 
 ```sh
@@ -49,7 +54,8 @@ just passwords_provision --instance <name>
 
 It copies the bootstrap credentials into the ignored instance directory
 (`infra/local/generated/<instance>/openbao-bootstrap.json`, mode `0600`, never
-printed) and runs `bootstrap.py` once with a `--team-id` per team. It is safe to
+printed) and runs `bootstrap.py` once with the provisioner's key and issuer and
+a `--team-id` per team. It is safe to
 repeat: provisioning never deletes or replaces values.
 
 To do the same by hand, copy the bootstrap credentials without printing them.
@@ -65,8 +71,13 @@ python3 infra/local/openbao/bootstrap.py \
   --address http://127.0.0.1:8200 \
   --team-id <team-uuid> \
   --jwt-public-key infra/local/generated/<instance>/passwords-jwt.public.pem \
-  --jwt-alg ES256 --jwt-issuer macro-local-passwords
+  --jwt-alg ES256 --jwt-issuer macro-local-passwords \
+  --provisioner-public-key infra/local/generated/<instance>/openbao-provisioner-jwt.public.pem \
+  --provisioner-issuer macro-local-openbao-provisioner
 ```
+
+`--team-id` is optional: without it the bootstrap sets up only the root-level
+identities.
 
 The provisioning logic lives in `infra/openbao/openbao_provisioning.py`, shared with the
 hosted dev entrypoint (`infra/openbao/README.md`). The bootstrap refuses remote origins

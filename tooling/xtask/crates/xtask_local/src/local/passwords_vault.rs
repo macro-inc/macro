@@ -1,8 +1,10 @@
-//! Local stopgap until a provisioner creates team namespaces: give every
-//! existing team its Passwords namespace in the instance's OpenBao. Creating a
-//! team does not create one, so a team made later needs `just
-//! passwords_provision` (or a stack restart). Reuses the idempotent
-//! `infra/local/openbao/bootstrap.py`, which never deletes values.
+//! Bootstrap the instance's OpenBao after stack up: the root-level lifecycle
+//! mount and the team-vault provisioner's identity (so `openbao-provisioner`
+//! can log in), then a Passwords namespace for every existing team. The
+//! document storage service does not call the provisioner yet, so a team made
+//! later still needs `just passwords_provision` (or a stack restart). Reuses
+//! the idempotent `infra/local/openbao/bootstrap.py`, which never deletes
+//! values.
 
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -13,14 +15,17 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 
 use super::instance::{Instance, Port};
-use super::local_env::PASSWORDS_JWT_ISSUER;
+use super::local_env::{OPENBAO_PROVISIONER_JWT_ISSUER, PASSWORDS_JWT_ISSUER};
+use super::localstack::{OPENBAO_PROVISIONER_JWT_PUBLIC_KEY_FILE, PASSWORDS_JWT_PUBLIC_KEY_FILE};
 use super::repo_root;
 use super::stage::Stage;
 
 /// `start.sh` writes the bootstrap credentials once initialization finishes.
 const BOOTSTRAP_WAIT: Duration = Duration::from_secs(90);
 
-/// Provision a namespace for every team in the instance database.
+/// Bootstrap the vault's root-level identities, then provision a namespace
+/// for every team in the instance database. Runs with no teams too: the
+/// provisioner's identity must exist before the first team does.
 pub fn provision_teams(stage: &Stage, instance: &Instance) -> Result<()> {
     let teams = team_ids(&container_output(
         instance,
@@ -35,15 +40,14 @@ pub fn provision_teams(stage: &Stage, instance: &Instance) -> Result<()> {
             "SELECT id FROM team ORDER BY id",
         ],
     )?)?;
-    if teams.is_empty() {
-        stage.note("  no teams yet: no team vaults to provision");
-        return Ok(());
-    }
     let init_file = copy_bootstrap_credentials(instance)?;
     let mut bootstrap = Command::new("python3");
     bootstrap.args(bootstrap_args(instance, &init_file, &teams));
     stage.run(
-        &format!("Provisioning {} team vault(s)", teams.len()),
+        &format!(
+            "Bootstrapping OpenBao and provisioning {} team vault(s)",
+            teams.len()
+        ),
         &mut bootstrap,
     )
 }
@@ -70,7 +74,7 @@ fn bootstrap_args(instance: &Instance, init_file: &Path, teams: &[uuid::Uuid]) -
         "--jwt-public-key".into(),
         instance
             .artifact_dir()
-            .join("passwords-jwt.public.pem")
+            .join(PASSWORDS_JWT_PUBLIC_KEY_FILE)
             .display()
             .to_string(),
         // LocalStack's P-256 key (`localstack.rs`), so the logins are ES256.
@@ -78,6 +82,14 @@ fn bootstrap_args(instance: &Instance, init_file: &Path, teams: &[uuid::Uuid]) -
         "ES256".into(),
         "--jwt-issuer".into(),
         PASSWORDS_JWT_ISSUER.into(),
+        "--provisioner-public-key".into(),
+        instance
+            .artifact_dir()
+            .join(OPENBAO_PROVISIONER_JWT_PUBLIC_KEY_FILE)
+            .display()
+            .to_string(),
+        "--provisioner-issuer".into(),
+        OPENBAO_PROVISIONER_JWT_ISSUER.into(),
     ];
     for team in teams {
         args.extend(["--team-id".into(), team.to_string()]);

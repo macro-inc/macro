@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -188,6 +189,31 @@ class BootstrapIntegration(unittest.TestCase):
         self.assertIn(b"hmac-sha256:", output)
         self.assertNotIn(b"synthetic-audit-password", output)
         self.assertNotIn(b"JBSWY3DPEHPK3PXP", output)
+
+
+class BootstrapEntrypoint(unittest.TestCase):
+    def test_bootstraps_the_provisioner_identity_without_any_team(self):
+        import bootstrap
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as directory:
+            service_key, provisioner_key = Path(directory, "service.pem"), Path(directory, "provisioner.pem")
+            service_key.write_text("service-public-key")
+            provisioner_key.write_text("provisioner-public-key")
+            arguments = [
+                "bootstrap.py", "--address", "http://127.0.0.1:8200",
+                "--jwt-public-key", str(service_key), "--jwt-alg", "ES256", "--jwt-issuer", "local-service",
+                "--provisioner-public-key", str(provisioner_key), "--provisioner-issuer", "local-provisioner",
+            ]
+            with patch.object(sys, "argv", arguments), patch.dict(os.environ, {"BAO_TOKEN": "synthetic"}), \
+                    patch("bootstrap.bootstrap_root", return_value=True) as root, \
+                    patch("bootstrap.provision_team") as team:
+                bootstrap.main()
+        root.assert_called_once()
+        self.assertEqual(root.call_args.args[1:], (
+            ["service-public-key"], "local-service", ["ES256"], "provisioner-public-key", "local-provisioner",
+        ))
+        team.assert_not_called()
 
 
 class LocalOriginGuard(unittest.TestCase):

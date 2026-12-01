@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Provision local Passwords teams without deleting or replacing secret data."""
+"""Bootstrap a local vault and provision Passwords teams without deleting or replacing secret data."""
 
 import argparse
 import json
@@ -34,7 +34,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--address", required=True)
     parser.add_argument("--init-file", type=Path, help="local bootstrap.json copied from the instance volume")
-    parser.add_argument("--team-id", required=True, type=UUID, action="append", help="repeat for each team")
+    parser.add_argument("--team-id", type=UUID, action="append", default=[],
+                        help="repeat for each team; omit to bootstrap the root identities only")
     parser.add_argument("--jwt-public-key", required=True, type=Path, action="append",
                         help="PEM public key to trust; repeat to trust the old and new key during a switch")
     parser.add_argument("--jwt-alg", required=True, action="append", choices=JWT_ALGORITHMS,

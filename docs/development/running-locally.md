@@ -373,7 +373,8 @@ persona accounts it created. It is safe to run against a stack that you tested i
 
 Passwords uses a local OpenBao server with team-scoped namespaces and single-node
 integrated Raft on a named Compose volume per instance. Startup initializes it once
-and unseals it automatically with a generated local seal key. Stack startup provisions
+and unseals it automatically with a generated local seal key. Stack startup bootstraps
+the vault's root identities, including the `openbao-provisioner` service's, and provisions
 every existing team; for a team created later run `just passwords_provision`
 (see the [local vault bootstrap](../../infra/local/openbao/README.md)). Container
 and stack restarts preserve credentials, TOTP seeds, and provisioning without a
