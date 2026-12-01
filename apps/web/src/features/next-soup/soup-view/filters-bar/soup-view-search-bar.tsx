@@ -7,8 +7,10 @@ import {
   searchPersonValueContinued,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
+import { searchOperatorKnownNames } from '@app/features/next-soup/core/search-operator-filters';
 import type {
   SearchOperatorBinding,
+  SearchOperatorKnownNames,
   SearchOperatorScope,
 } from '@app/features/next-soup/core/search-operators';
 import { useSoup } from '@app/features/next-soup/soup-context';
@@ -163,7 +165,12 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     tagFilter,
     typedSearch,
   } = useSoupView();
-  provideOperatorLookup(createSearchOperatorLookup(tagFilter));
+  const operatorLookup = createSearchOperatorLookup(tagFilter);
+  provideOperatorLookup(operatorLookup);
+  // Changes as names load, so the field redraws them whole from then.
+  const knownNames = createMemo(() =>
+    searchOperatorKnownNames(operatorLookup())
+  );
   onCleanup(() => provideOperatorLookup(undefined));
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
@@ -226,6 +233,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       operators={operators}
       floatingSuggestions={operators}
       bindings={searchBindings()}
+      knownNames={knownNames()}
       onBind={(binding) =>
         // A channel picked again for the same token replaces the one before.
         setSearchBindings([
@@ -267,6 +275,8 @@ export function SearchbarInput(
     bindings?: readonly SearchOperatorBinding[];
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
+    /** The tag and channel names it reads whole when typed across words. */
+    knownNames?: SearchOperatorKnownNames;
     /**
      * Keeps what a picked row's token stands for, for a host that keeps
      * bindings: a channel picked from several of one name is that one.
@@ -462,7 +472,8 @@ export function SearchbarInput(
       untrack(() => props.operators)
         ? searchOperatorHighlights(
             () => props.bindings ?? [],
-            () => props.scope
+            () => props.scope,
+            () => props.knownNames
           )(lex)
         : () => {}
     )

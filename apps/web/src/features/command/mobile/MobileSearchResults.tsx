@@ -1,5 +1,8 @@
 import { useCrmContactDiscovery } from '@app/features/crm/record-adapter';
-import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
+import {
+  type SearchOperatorLookup,
+  searchOperatorKnownNames,
+} from '@app/features/next-soup/core/search-operator-filters';
 import {
   SEARCH_OPERATOR_TYPES,
   type SearchQueryParts,
@@ -492,8 +495,15 @@ function MobileFullTextResults(props: {
  */
 export function MobileSearchResults() {
   const session = createMobileSearchEntry();
+  const operatorLookup = createSearchOperatorLookup(createTagOptions());
+  // A tag or channel name typed across words reads whole once it's known.
   const parts = createMemo(() =>
-    searchQueryParts(session.query(), session.bindings())
+    searchQueryParts(
+      session.query(),
+      session.bindings(),
+      undefined,
+      searchOperatorKnownNames(operatorLookup())
+    )
   );
   const typedSearch = useTypedSearch();
   // Without typed search the query is all words, in the pills' category.
@@ -505,7 +515,6 @@ export function MobileSearchResults() {
           category: session.category(),
         })
   );
-  const operatorLookup = createSearchOperatorLookup(createTagOptions());
   const suggestions = createMobileSearchSuggestions(
     session.query,
     session.setQuery
