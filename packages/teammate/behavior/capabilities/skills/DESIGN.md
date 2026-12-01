@@ -13,6 +13,9 @@ spec is "Packaged skills for agent teammates" (bead mac-goz5.22).
 | `library.ts`  | Which skill a name means (own, then team, then macro), text search over "use when", the contract as text, catalog entries, a run. |
 | `replay.ts`   | Replay tests: a recorded run in, the skill's decisions out. |
 | `index.ts`    | The `skills` module: `findSkills`, `describeSkill`, `runSkill`. |
+| `steps.ts`    | The real kit: browser steps, vault pastes (copy, then paste, in the agent's process), mail codes and links read with a wait. |
+| `subgoal.ts`  | A subgoal on the Claude path (`subgoal.md`): one small-model choice per step, checked against the page. The browser's fast loop replaces it with the same request and result. |
+| `context.ts`  | The area's context: the package's skills and a run with the real kit. |
 
 The package's skills live in `packages/teammate/skills/<name>/`, listed in
 `skills/index.ts`.

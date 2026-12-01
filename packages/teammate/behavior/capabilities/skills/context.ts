@@ -1,0 +1,93 @@
+/**
+ * The skills area's context: the skills the agent has (the package's, as
+ * `macro/<name>`) and a run with the real step kit. A subgoal runs on the
+ * Claude path (`subgoal.ts`) until the browser's fast loop lands.
+ */
+import { query } from '@anthropic-ai/claude-agent-sdk';
+import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import { packageSkills } from '../../../skills/index.ts';
+import type { Base } from '../../context/index.ts';
+import type { BrowserContext } from '../browser/context.ts';
+import type { MailboxContext } from '../mailbox/index.ts';
+import { type PeopleClaude, sdkAsk } from '../people/ask.ts';
+import {
+  copySecret,
+  copySecretCode,
+  createSecret,
+  type Needs as SecretsNeeds,
+  searchSecrets,
+} from '../secrets/index.ts';
+import { stepModel } from './config.ts';
+import type { Skills } from './index.ts';
+import { type Listed, run } from './library.ts';
+import { realKit } from './steps.ts';
+import { claudeSubgoal } from './subgoal.ts';
+
+/** Characters a generated password is drawn from. */
+const passwordAlphabet =
+  'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+';
+const passwordLength = 24;
+
+/** A strong password, from the platform's cryptographic random source. */
+const newPassword = (): string => {
+  const bytes = crypto.getRandomValues(new Uint8Array(passwordLength));
+  return [...bytes]
+    .map((byte) => passwordAlphabet[byte % passwordAlphabet.length] ?? '')
+    .join('');
+};
+
+export const skillsContext = (
+  base: Base,
+  areas: {
+    readonly browser: BrowserContext['browser'];
+    readonly secrets: SecretsNeeds;
+    readonly mailbox: MailboxContext['mailbox'];
+    /** Solves the human check on the current page: the captcha area's `solveCaptcha`. */
+    readonly captcha: (reason: string) => Promise<boolean>;
+    /** How it runs Claude Code: as the agent's wakes do. */
+    readonly claude: PeopleClaude;
+  }
+) => {
+  const listed: readonly Listed[] = packageSkills.map((skill) => ({
+    source: 'macro',
+    skill,
+  }));
+  const ask = sdkAsk({ query, defaultModel: stepModel, claude: areas.claude });
+  const step = areas.browser.step;
+  const kit = realKit({
+    step,
+    subgoal: claudeSubgoal({ step, ask }),
+    captcha: areas.captcha,
+    ask,
+    vault: {
+      copy: async (secret) => {
+        await ('code' in secret
+          ? copySecretCode(areas.secrets, { item: secret.item })
+          : copySecret(areas.secrets, secret));
+      },
+      find: async (name) =>
+        (await searchSecrets(areas.secrets, { query: name, limit: 5 })).find(
+          (hit) => hit.access === 'usable'
+        ),
+      newLogin: async ({ name, url, username }) =>
+        (
+          await createSecret(areas.secrets, {
+            name,
+            url,
+            kind: 'login',
+            username,
+            password: newPassword(),
+          })
+        ).item,
+    },
+    mailbox: areas.mailbox,
+    clock: base.clock,
+  });
+  const skills: Skills = {
+    list: () => listed,
+    run: (request) => run(listed, kit, request),
+  };
+  return behavior<Base>().decorate({ skills });
+};
+
+export type SkillsContext = ContextOf<ReturnType<typeof skillsContext>>;
