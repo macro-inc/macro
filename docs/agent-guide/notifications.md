@@ -95,7 +95,7 @@ Previewing marks the row seen, including
 notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
-marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it moves to the stack's next notification. Undo works as for a row. Choosing what's
+marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
 shown again re-aims it. A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
@@ -105,7 +105,8 @@ project, that split comes forward instead, as for any open item. Shift-click or 
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
-open preview moves to the next row. A toast offers **Undo**, as does
+open preview and the list's focus move to the next row, so `e` again completes
+that one and the arrows go on from it. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
 reads **You’re all caught up**; with nothing chosen the pane reads **No
 notification selected**.
