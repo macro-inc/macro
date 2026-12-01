@@ -117,20 +117,43 @@ pub type Rollout = ReleaseRollout<
     SystemClock,
 >;
 
-/// The release rollout pass, reading `TEAMMATE_RUNTIME_BUCKET` in the
-/// process's AWS region.
-pub(crate) async fn release_rollout(config: &Config, pool: &PgPool) -> anyhow::Result<Rollout> {
+/// What the channel image pass reads: the channels, and the image catalog in
+/// the same bucket as the runtime catalog.
+pub struct ChannelImages {
+    /// The environment's release channels.
+    pub channels: PgReleaseChannels,
+    /// The image release catalog, which also presigns the image files.
+    pub catalog: S3RuntimeReleaseCatalog,
+}
+
+/// The passes that roll releases out: runtimes and guest images.
+pub struct Releases {
+    /// The runtime release rollout.
+    pub rollout: Rollout,
+    /// The channel image pass's ports.
+    pub images: ChannelImages,
+}
+
+/// The release passes, reading `TEAMMATE_RUNTIME_BUCKET` (both catalogs) in
+/// the process's AWS region.
+pub(crate) async fn releases(config: &Config, pool: &PgPool) -> anyhow::Result<Releases> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
         macro_aws_config::s3_client().await,
         config.teammate_runtime_bucket.clone(),
     );
-    Ok(ReleaseRollout::new(
-        PgReleaseChannels::new(operator_pool(pool)),
-        PgComputerRepo::new(operator_pool(pool), config.computer_billing_policy()?),
-        catalog.clone(),
-        catalog,
-        SystemClock,
-    ))
+    Ok(Releases {
+        rollout: ReleaseRollout::new(
+            PgReleaseChannels::new(operator_pool(pool)),
+            PgComputerRepo::new(operator_pool(pool), config.computer_billing_policy()?),
+            catalog.clone(),
+            catalog.clone(),
+            SystemClock,
+        ),
+        images: ChannelImages {
+            channels: PgReleaseChannels::new(operator_pool(pool)),
+            catalog,
+        },
+    })
 }
 
 /// How long a screen waits for its hibernated computer to wake before it
@@ -405,13 +428,6 @@ fn computer_reachable(url: macro_service_urls::Url) -> Option<macro_service_urls
     (!loopback).then_some(url)
 }
 
-/// Whether image upgrades run in `environment`: development only, until a
-/// production rollout is approved. Runtime updates and release rollouts run
-/// everywhere: release channel rows decide what rolls where.
-fn image_upgrades_allowed(environment: macro_env::Environment) -> bool {
-    matches!(environment, macro_env::Environment::Develop)
-}
-
 /// The operator's periodic passes.
 #[derive(Debug, Clone, Copy, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
@@ -422,6 +438,7 @@ enum Pass {
     Overcommit,
     Moves,
     ImageUpgrade,
+    ChannelImages,
     RuntimeUpdate,
     ReleaseRollout,
     ClaudeSignIns,
@@ -437,7 +454,7 @@ impl Pass {
             Self::Overcommit => OVERCOMMIT_TICK,
             Self::Moves => MOVE_TICK,
             Self::ImageUpgrade | Self::RuntimeUpdate => IMAGE_UPGRADE_TICK,
-            Self::ReleaseRollout => RELEASE_ROLLOUT_TICK,
+            Self::ReleaseRollout | Self::ChannelImages => RELEASE_ROLLOUT_TICK,
             Self::ClaudeSignIns => CLAUDE_SIGN_IN_TICK,
             Self::ClaudeStatus => CLAUDE_STATUS_TICK,
         }
@@ -463,34 +480,34 @@ pub type HostedHarnessd = harnessd::Harnessd<PgHarnessService>;
 pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
     operator: Arc<Operator>,
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
-    release_rollout: Rollout,
+    releases: Releases,
     effect_signals: PgEffectSignals,
-    environment: macro_env::Environment,
     tracker: &TaskTracker,
     shutdown: CancellationToken,
 ) {
     let claude_sign_ins = Arc::new(claude_sign_ins);
-    let release_rollout = Arc::new(release_rollout);
-    let mut passes = vec![
+    let releases = Arc::new(releases);
+    // Every environment runs every pass: what rolls where is data (upgrade
+    // and release channel rows), never the environment.
+    let passes = [
         Pass::Effects,
         Pass::Timers,
         Pass::Reconcile,
         Pass::Overcommit,
         Pass::Moves,
+        Pass::ImageUpgrade,
+        Pass::ChannelImages,
         Pass::RuntimeUpdate,
         Pass::ReleaseRollout,
         Pass::ClaudeSignIns,
         Pass::ClaudeStatus,
     ];
-    if image_upgrades_allowed(environment) {
-        passes.push(Pass::ImageUpgrade);
-    }
     for pass in passes {
         tracker.spawn(run_pass(
             pass,
             Arc::clone(&operator),
             Arc::clone(&claude_sign_ins),
-            Arc::clone(&release_rollout),
+            Arc::clone(&releases),
             effect_signals.clone(),
             shutdown.clone(),
         ));
@@ -501,7 +518,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
     pass: Pass,
     operator: Arc<Operator>,
     claude_sign_ins: Arc<ClaudeSignInWatch<Ingress>>,
-    release_rollout: Arc<Rollout>,
+    releases: Arc<Releases>,
     effect_signals: PgEffectSignals,
     shutdown: CancellationToken,
 ) {
@@ -520,6 +537,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                 | Pass::Overcommit
                 | Pass::Moves
                 | Pass::ImageUpgrade
+                | Pass::ChannelImages
                 | Pass::RuntimeUpdate
                 | Pass::ReleaseRollout
                 | Pass::ClaudeSignIns
@@ -532,56 +550,65 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
             _ = interval.tick() => {}
             () = queued => {}
         }
-        let outcome: anyhow::Result<()> =
-            match pass {
-                Pass::Effects => operator
-                    .run_fleet_effects_until(shutdown.cancelled())
-                    .await
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::Timers => shutdown
-                    .run_until_cancelled(operator.fire_timers())
-                    .await
-                    .transpose()
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::Reconcile => shutdown
-                    .run_until_cancelled(operator.reconcile())
-                    .await
-                    .transpose()
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::Overcommit => shutdown
-                    .run_until_cancelled(operator.overcommit())
-                    .await
-                    .transpose()
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::Moves => shutdown
-                    .run_until_cancelled(operator.advance_moves())
-                    .await
-                    .transpose()
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::ImageUpgrade => shutdown
-                    .run_until_cancelled(operator.advance_image_upgrade())
-                    .await
-                    .transpose()
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::RuntimeUpdate => shutdown
-                    .run_until_cancelled(operator.advance_runtime_update())
-                    .await
-                    .transpose()
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::ReleaseRollout => shutdown
-                    .run_until_cancelled(release_rollout.pass())
-                    .await
-                    .transpose()
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::ClaudeSignIns => shutdown
+        let outcome: anyhow::Result<()> = match pass {
+            Pass::Effects => operator
+                .run_fleet_effects_until(shutdown.cancelled())
+                .await
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::Timers => shutdown
+                .run_until_cancelled(operator.fire_timers())
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::Reconcile => shutdown
+                .run_until_cancelled(operator.reconcile())
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::Overcommit => shutdown
+                .run_until_cancelled(operator.overcommit())
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::Moves => shutdown
+                .run_until_cancelled(operator.advance_moves())
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::ImageUpgrade => shutdown
+                .run_until_cancelled(operator.advance_image_upgrade())
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::ChannelImages => shutdown
+                .run_until_cancelled(
+                    operator
+                        .stage_channel_images(&releases.images.channels, &releases.images.catalog),
+                )
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::RuntimeUpdate => shutdown
+                .run_until_cancelled(operator.advance_runtime_update())
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::ReleaseRollout => shutdown
+                .run_until_cancelled(releases.rollout.pass())
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+            Pass::ClaudeSignIns => {
+                shutdown
                     .run_until_cancelled(operator.notify_claude_sign_ins(
                         &claude_sign_ins.sign_ins,
                         &claude_sign_ins.notices,
@@ -589,18 +616,19 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .await
                     .transpose()
                     .map(|_| ())
-                    .map_err(anyhow::Error::from),
-                Pass::ClaudeStatus => shutdown
-                    .run_until_cancelled(async {
-                        let computers = operator.awake_computers().await?;
-                        claude_sign_ins.harnessd.refresh_each(&computers).await;
-                        Ok::<_, hosted_runtimes::domain::service::ComputerError>(())
-                    })
-                    .await
-                    .transpose()
-                    .map(|_| ())
-                    .map_err(anyhow::Error::from),
-            };
+                    .map_err(anyhow::Error::from)
+            }
+            Pass::ClaudeStatus => shutdown
+                .run_until_cancelled(async {
+                    let computers = operator.awake_computers().await?;
+                    claude_sign_ins.harnessd.refresh_each(&computers).await;
+                    Ok::<_, hosted_runtimes::domain::service::ComputerError>(())
+                })
+                .await
+                .transpose()
+                .map(|_| ())
+                .map_err(anyhow::Error::from),
+        };
         let name: &'static str = pass.into();
         match outcome {
             Ok(()) => {
