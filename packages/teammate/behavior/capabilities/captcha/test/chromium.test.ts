@@ -399,9 +399,13 @@ test.skipIf(!available)(
   'each isolated reading of a solve is a span with its time, and the solve counts them',
   async () => {
     await open('/recaptcha');
-    const spans: { name: string; attributes: Record<string, unknown> }[] = [];
+    const spans: {
+      name: string;
+      attributes: Record<string, string | number | boolean>;
+    }[] = [];
     const trace: Trace = (name, run) => {
-      const span = { name, attributes: {} as Record<string, unknown> };
+      const attributes: Record<string, string | number | boolean> = {};
+      const span = { name, attributes };
       spans.push(span);
       return run({
         set: (key, value) => {
@@ -410,13 +414,15 @@ test.skipIf(!available)(
         traceparent: () => undefined,
       });
     };
-    await solveOnPage(
+    const outcome = await solveOnPage(
       { ...needs, trace },
       { solveId: 'solve-measured', runId: 'run-1' }
     );
+    expect(outcome).toEqual({ outcome: 'injected' });
     const reads = spans.filter(({ name }) => name === 'captcha.read');
-    // The find, the look before the token, the field count, the look after.
-    expect(reads.length).toBe(4);
+    expect(
+      reads.map(({ attributes }) => attributes['captcha.read_of'])
+    ).toEqual(['find', 'before', 'fields', 'after']);
     for (const { attributes } of reads)
       expect(typeof attributes['captcha.read_ms']).toBe('number');
     expect(

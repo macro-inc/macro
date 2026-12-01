@@ -140,7 +140,7 @@ const apply = async (
   const before = page.url();
   if (solvePageUrl(before) !== found.pageUrl) return { outcome: 'pageChanged' };
   // The page may have swapped its widget while the harness solved: the token is for the old one.
-  const ahead = await readPageFacts(page, measure);
+  const ahead = await readPageFacts(page, measure, 'before');
   if (!sameChallenge(detect(ahead.facts), found))
     return { outcome: 'pageChanged' };
   // Checked again on the tab itself: the owner may have taken over while we attached.
@@ -166,11 +166,11 @@ const apply = async (
 
   let afterRead: PageRead;
   try {
-    afterRead = await readPageFacts(page, measure);
+    afterRead = await readPageFacts(page, measure, 'after');
   } catch (error) {
     if (!contextDestroyed(error)) throw error;
     await settle(page, page.url());
-    afterRead = await readPageFacts(page, measure);
+    afterRead = await readPageFacts(page, measure, 'after');
   }
   const after = detect(afterRead.facts);
   // Moved on: a new document loaded (never a `pushState`).
@@ -207,11 +207,16 @@ export const solveOnPage = (
   needs.trace('captcha.solve', async (span) => {
     // Each reading of the page in its isolated world is a span of its own, and counted.
     let reads = 0;
-    const measure: Measure = (read) =>
+    const measure: Measure = (of, read) =>
       needs.trace('captcha.read', async (reading) => {
+        reading.set('captcha.read_of', of);
         const started = performance.now();
         try {
           return await read();
+        } catch (error) {
+          // The page moving on mid-read is expected, but this reading failed.
+          if (error instanceof NavigatedAway) reading.fail?.('navigatedAway');
+          throw error;
         } finally {
           reads += 1;
           span.set('captcha.reads', reads);

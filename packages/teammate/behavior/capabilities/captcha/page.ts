@@ -10,6 +10,7 @@ import {
   inIsolatedWorld,
   type Measure,
   NavigatedAway,
+  type ReadOf,
   unmeasured,
 } from './isolated.ts';
 
@@ -172,9 +173,10 @@ export type PageRead = {
  */
 export const readPageFacts = async (
   page: Page,
-  measure: Measure = unmeasured
+  measure: Measure = unmeasured,
+  of: ReadOf = 'find'
 ): Promise<PageRead> => {
-  const { value: read, loaderId } = await measure(() =>
+  const { value: read, loaderId } = await measure(of, () =>
     inIsolatedWorld(page, readPage, [markerNames])
   );
   return {
@@ -414,7 +416,7 @@ export const injectToken = async (
   );
   // How many fields took it is read where the page can't answer for itself.
   try {
-    const { value: filled } = await measure(() =>
+    const { value: filled } = await measure('fields', () =>
       inIsolatedWorld(page, fieldsHolding, [
         responseFields[challenge.kind],
         token,
