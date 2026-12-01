@@ -43,4 +43,4 @@ follow-up reminders.
 
 ## Related
 
-- Skill: `cloud-storage-hexagonal-architecture` · Rules: `.agents/rules/rust/architecture.md`
+- Skill: `hexagonal-pattern` · Rules: `.agents/rules/rust/architecture.md`

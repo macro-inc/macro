@@ -8,7 +8,7 @@ that needed follow-up fixes are called out inline.
 Scope: an endpoint on a service that already serves HTTP and already has a web
 client. For a new service, follow [new-service.md](new-service.md) §7 for the
 client plumbing. For an AI or MCP tool, use the
-[`create-ai-tool` skill](../../.agents/skills/create-ai-tool/SKILL.md).
+[`ai-tool-pattern` skill](../../.agents/skills/ai-tool-pattern/SKILL.md).
 
 ## Pick a model to copy
 
@@ -24,7 +24,7 @@ client plumbing. For an AI or MCP tool, use the
 - Add the operation to the service trait in `crates/<domain>/src/domain/ports.rs`,
   implement it in `domain/service.rs`, and add any repository method to the
   outbound adapter. Follow the
-  [hexagonal architecture skill](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md):
+  [hexagonal architecture skill](../../.agents/skills/hexagonal-pattern/SKILL.md):
   handlers run no SQL (CS-53), domain imports no transport (CS-51/52).
 - Take the access receipt (`EntityAccessReceipt<ViewAccessLevel>` etc.) as the
   argument, not a raw id plus a user id, so the domain can't be called without the

@@ -3,7 +3,7 @@ language: rust
 severity: error
 message: Domain modules must not reference transport types (axum, http) — response mapping belongs in inbound adapters.
 note: |-
-  Hexagonal architecture (cloud-storage-hexagonal-architecture skill): the
+  Hexagonal architecture (hexagonal-pattern skill): the
   domain layer must not know HTTP. Move IntoResponse impls and status-code
   mapping into the crate's inbound module (see chat's
   inbound/error_response.rs). Tests in domain test.rs files are exempt.

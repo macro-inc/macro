@@ -574,7 +574,7 @@ flowchart LR
     Outlook --> Tokens[Auth service token port]
 ```
 
-Check the [hexagonal boundary rules](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md)
+Check the [hexagonal boundary rules](../../.agents/skills/hexagonal-pattern/SKILL.md)
 on every implementation slice. Extract policy from touched legacy handlers into
 focused domain services. Keep unrelated email rewrites outside this change.
 Cross-domain work calls the owning service/port; outbound adapters do not import

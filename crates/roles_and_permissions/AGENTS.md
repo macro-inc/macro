@@ -34,4 +34,4 @@ item-level sharing — see Scope).
 
 ## Related
 
-- Skill: `cloud-storage-hexagonal-architecture` · Rules: `.agents/rules/rust/security.md`
+- Skill: `hexagonal-pattern` · Rules: `.agents/rules/rust/security.md`

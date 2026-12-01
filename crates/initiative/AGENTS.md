@@ -77,7 +77,7 @@ realtime appearance events do not re-ingest history.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`
-- Skill: `cloud-storage-hexagonal-architecture`
+- Skill: `hexagonal-pattern`
 
 `create_imported` is the trusted workspace-import creation path: it accepts a
 ledger-derived id, complete source markdown and the canonical

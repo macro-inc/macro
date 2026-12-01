@@ -3,7 +3,7 @@ language: rust
 severity: warning
 message: Inbound adapters must not run database queries — call a domain service backed by an outbound repository instead.
 note: |-
-  Hexagonal architecture (cloud-storage-hexagonal-architecture skill): a
+  Hexagonal architecture (hexagonal-pattern skill): a
   handler, tool, or listener that knows SQL is doing the domain's job.
   Route the operation through a domain service whose repository port is
   implemented in outbound. Tests are exempt. 8 legacy uses exist (all of

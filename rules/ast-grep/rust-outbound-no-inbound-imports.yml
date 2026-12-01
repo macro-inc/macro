@@ -3,7 +3,7 @@ language: rust
 severity: error
 message: Outbound adapters must not import from crate::inbound — adapters depend on the domain, not on each other.
 note: |-
-  Hexagonal architecture (cloud-storage-hexagonal-architecture skill): an
+  Hexagonal architecture (hexagonal-pattern skill): an
   outbound adapter that needs a type defined in inbound is a sign the type
   is transport-agnostic and belongs in the domain — move it there. Tests
   are exempt.

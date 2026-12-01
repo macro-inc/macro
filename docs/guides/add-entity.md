@@ -109,7 +109,7 @@ migrations, the SQLx cache, and tests.
 - Create `crates/<kind>` with `domain/{models,ports,service}`, `inbound/`
   (`axum_router`, `toolset`), and `outbound/` (`pg_<kind>_repo`), each behind
   features. Follow the
-  [hexagonal architecture skill](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md).
+  [hexagonal architecture skill](../../.agents/skills/hexagonal-pattern/SKILL.md).
   Add it to `members` in the root `Cargo.toml` and run `just hakari`.
 - **Host it in `services/document_storage_service`:** nest the router in
   `src/api.rs`, add state types to `src/api/context.rs`, construct the service in
@@ -376,7 +376,7 @@ upserts must not create an index by accident.
 
 ## 13. AI and MCP tools
 
-Follow the [create-ai-tool skill](../../.agents/skills/create-ai-tool/SKILL.md)
+Follow the [ai-tool-pattern skill](../../.agents/skills/ai-tool-pattern/SKILL.md)
 and `crates/ai_toolset/TOOL_DESIGN.md`. A new kind adds a whole toolset, which
 the skill doesn't cover:
 

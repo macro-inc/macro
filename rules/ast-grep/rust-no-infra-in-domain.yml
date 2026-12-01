@@ -3,7 +3,7 @@ language: rust
 severity: warning
 message: Domain modules must not reference infrastructure clients (AWS SDKs, redis, reqwest, opensearch, kafka) — put them in outbound adapters behind a port.
 note: |-
-  Hexagonal architecture (cloud-storage-hexagonal-architecture skill): the
+  Hexagonal architecture (hexagonal-pattern skill): the
   domain layer depends only on its own models and port traits. Wrap the
   client call in an outbound adapter and expose it through a port, the same
   way sqlx is handled (see rust-no-sqlx-in-domain). Tests in domain test.rs

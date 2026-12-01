@@ -43,4 +43,4 @@ checkout.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/security.md`
-- Skill: `cloud-storage-hexagonal-architecture`
+- Skill: `hexagonal-pattern`

@@ -42,4 +42,4 @@ HTTP endpoints directly; this crate does not register tools into a runtime.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/security.md`.
-- Skill: `cloud-storage-hexagonal-architecture`.
+- Skill: `hexagonal-pattern`.

@@ -8,7 +8,7 @@ Return to the [repository guide](../../AGENTS.md) for other task guides.
 - The Rust rules in [`.agents/rules/rust/`](../../.agents/rules/rust/) own the coding
   conventions, including errors, tracing, public docs, and test layout; the
   [config rule](../../.agents/rules/config-and-service-urls.md) owns configuration.
-- Follow the [hexagonal architecture skill](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md)
+- Follow the [hexagonal architecture skill](../../.agents/skills/hexagonal-pattern/SKILL.md)
   before changing backend Rust. Keep domain policy and authorization in domain
   services; inbound adapters call services and outbound adapters implement ports.
 - Find the owning crate before adding logic. Do not grow catch-all crates or

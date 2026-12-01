@@ -60,4 +60,4 @@ with an `UpstreamErrorResponse { message, code }` body.
 
 ## Related
 
-- Skills: `cloud-storage-hexagonal-architecture` · Docs: `docs/development/rust.md`
+- Skills: `hexagonal-pattern` · Docs: `docs/development/rust.md`

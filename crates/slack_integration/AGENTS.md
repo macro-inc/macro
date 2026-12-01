@@ -55,4 +55,4 @@ export, map it onto Macro channels/messages/users, and import it as a job.
 
 ## Related
 
-- Skill: `cloud-storage-hexagonal-architecture` · Rules: `.agents/rules/rust/architecture.md`
+- Skill: `hexagonal-pattern` · Rules: `.agents/rules/rust/architecture.md`
