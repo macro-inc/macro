@@ -4,6 +4,7 @@ import type { Guard } from '../guard.ts';
 import { ghIdentityGuard } from './gh-identity.ts';
 import { gitIdentityGuard } from './git-identity.ts';
 import { noEmail } from './no-email.ts';
+import { ownerFiles } from './owner-files.ts';
 import { replyRunGuard } from './reply-run.ts';
 
 /** Every guardrail on the agent's tool calls. Each is one file here, added to this list. */
@@ -18,4 +19,5 @@ export const guards: readonly Guard[] = [
       Object.keys(functions)
     ),
   }),
+  ownerFiles,
 ];

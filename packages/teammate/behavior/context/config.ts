@@ -46,7 +46,8 @@ export type Config = {
   };
 };
 
-const charterFile = 'AGENT.md';
+/** The owner's standing instructions, in the agent's repository. */
+export const charterFile = 'AGENT.md';
 const scriptsDirectory = '.scripts';
 const cliFile = 'cli.ts';
 const minute = 60_000;
