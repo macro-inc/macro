@@ -2,9 +2,7 @@
 use std::sync::Mutex;
 
 use chrono::{TimeZone, Utc};
-use entity_access::domain::models::{
-    AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel,
-};
+use entity_access_core::models::{AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel};
 
 use crate::model::SkillDocumentMetadata;
 

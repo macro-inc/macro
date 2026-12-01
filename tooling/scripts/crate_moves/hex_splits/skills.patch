@@ -1,5 +1,5 @@
 diff --git a/crates/agents/skills/core/Cargo.toml b/crates/agents/skills/core/Cargo.toml
-index 8d31206168e..7112c761857 100644
+index 8d31206168e..2488a8eabde 100644
 --- a/crates/agents/skills/core/Cargo.toml
 +++ b/crates/agents/skills/core/Cargo.toml
 @@ -7,6 +7,8 @@ version = "0.1.0"
@@ -11,6 +11,40 @@ index 8d31206168e..7112c761857 100644
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -14,7 +16,7 @@ anyhow = { workspace = true }
+ chrono = { workspace = true }
+ cognition = { workspace = true }
+ document_sub_type = { workspace = true, default-features = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, features = ["ports"] }
+ futures = { workspace = true }
+ macro_user_id = { workspace = true }
+ system_skills = { workspace = true }
+diff --git a/crates/agents/skills/core/src/model.rs b/crates/agents/skills/core/src/model.rs
+index 571520ea869..dda3ff64d10 100644
+--- a/crates/agents/skills/core/src/model.rs
++++ b/crates/agents/skills/core/src/model.rs
+@@ -36,7 +36,7 @@ pub enum SkillError {
+     ReadFailed(#[source] anyhow::Error),
+     /// The caller cannot view the skill document.
+     #[error("skill not found or access denied")]
+-    AccessDenied(#[source] entity_access::domain::models::AccessError),
++    AccessDenied(#[source] entity_access_core::models::AccessError),
+     /// The requested document is not an active markdown skill.
+     #[error("document is not an active skill; use ListSkills to find skills")]
+     NotASkill,
+diff --git a/crates/agents/skills/core/src/ports.rs b/crates/agents/skills/core/src/ports.rs
+index 4a4aecc6f6d..48a1993069d 100644
+--- a/crates/agents/skills/core/src/ports.rs
++++ b/crates/agents/skills/core/src/ports.rs
+@@ -1,6 +1,6 @@
+ //! Ports for skill functionality.
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use crate::model::{SkillContent, SkillDocumentMetadata, SkillError, SkillMatchType, SkillSummary};
 diff --git a/crates/agents/skills/core/src/service.rs b/crates/agents/skills/core/src/service.rs
 index de98593a654..ef5d69c2175 100644
 --- a/crates/agents/skills/core/src/service.rs
@@ -27,15 +61,20 @@ index de98593a654..ef5d69c2175 100644
  use macro_user_id::user_id::MacroUserIdStr;
  
 diff --git a/crates/agents/skills/core/src/service/test.rs b/crates/agents/skills/core/src/service/test.rs
-index fa3000327cc..3965d9fe20a 100644
+index fa3000327cc..fbf7ca58054 100644
 --- a/crates/agents/skills/core/src/service/test.rs
 +++ b/crates/agents/skills/core/src/service/test.rs
-@@ -1,3 +1,4 @@
+@@ -1,26 +1,25 @@
 +#![cfg_attr(not(test), allow(dead_code, unused_imports))]
  use std::sync::Mutex;
  
  use chrono::{TimeZone, Utc};
-@@ -9,18 +10,18 @@ use crate::model::SkillDocumentMetadata;
+-use entity_access::domain::models::{
+-    AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel,
+-};
++use entity_access_core::models::{AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel};
+ 
+ use crate::model::SkillDocumentMetadata;
  
  use super::*;
  
@@ -57,7 +96,7 @@ index fa3000327cc..3965d9fe20a 100644
          Self {
              results: Mutex::new(Some(Err(SkillError::SearchFailed(anyhow::anyhow!(
                  "search service unavailable"
-@@ -28,7 +29,7 @@ impl FakeSearcher {
+@@ -28,7 +27,7 @@ impl FakeSearcher {
          }
      }
  
@@ -66,7 +105,7 @@ index fa3000327cc..3965d9fe20a 100644
          Self {
              results: Mutex::new(None),
          }
-@@ -50,18 +51,18 @@ impl SkillSearcher for FakeSearcher {
+@@ -50,18 +49,18 @@ impl SkillSearcher for FakeSearcher {
      }
  }
  
@@ -88,7 +127,7 @@ index fa3000327cc..3965d9fe20a 100644
          Self {
              results: Mutex::new(Some(Err(SkillError::ListFailed(anyhow::anyhow!(
                  "soup service unavailable"
-@@ -69,7 +70,7 @@ impl FakeLister {
+@@ -69,7 +68,7 @@ impl FakeLister {
          }
      }
  
@@ -97,7 +136,7 @@ index fa3000327cc..3965d9fe20a 100644
          Self {
              results: Mutex::new(None),
          }
-@@ -90,11 +91,11 @@ impl SkillLister for FakeLister {
+@@ -90,11 +89,11 @@ impl SkillLister for FakeLister {
      }
  }
  
@@ -111,7 +150,7 @@ index fa3000327cc..3965d9fe20a 100644
      SkillSummary {
          document_id: uuid::Uuid::from_u128(id),
          name: name.to_string(),
-@@ -251,7 +252,7 @@ fn discovery_service(
+@@ -251,7 +250,7 @@ fn discovery_service(
      SkillServiceImpl::new(searcher, lister, FakeReader::unused())
  }
  
@@ -120,7 +159,7 @@ index fa3000327cc..3965d9fe20a 100644
      allowed: bool,
      document: Option<SkillDocumentMetadata>,
      content: Mutex<Option<Result<String, SkillError>>>,
-@@ -259,7 +260,7 @@ struct FakeReader {
+@@ -259,7 +258,7 @@ struct FakeReader {
  }
  
  impl FakeReader {
@@ -129,7 +168,7 @@ index fa3000327cc..3965d9fe20a 100644
          Self {
              allowed: false,
              document: None,
-@@ -268,7 +269,7 @@ impl FakeReader {
+@@ -268,7 +267,7 @@ impl FakeReader {
          }
      }
  
@@ -138,7 +177,7 @@ index fa3000327cc..3965d9fe20a 100644
          Self {
              allowed: true,
              document: Some(SkillDocumentMetadata {
-@@ -437,57 +438,6 @@ async fn missing_documents_and_content_failures_are_propagated() {
+@@ -437,57 +436,6 @@ async fn missing_documents_and_content_failures_are_propagated() {
      ));
  }
  

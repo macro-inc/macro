@@ -36,7 +36,7 @@ pub enum SkillError {
     ReadFailed(#[source] anyhow::Error),
     /// The caller cannot view the skill document.
     #[error("skill not found or access denied")]
-    AccessDenied(#[source] entity_access::domain::models::AccessError),
+    AccessDenied(#[source] entity_access_core::models::AccessError),
     /// The requested document is not an active markdown skill.
     #[error("document is not an active skill; use ListSkills to find skills")]
     NotASkill,
