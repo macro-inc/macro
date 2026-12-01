@@ -63,7 +63,7 @@ export type Plan = {
   readonly standing: string;
   /** `AGENT.md` text outside the standing instructions that someone changed. */
   readonly charterEdited: boolean;
-  /** Moved capabilities that need porting before they load. */
+  /** Own capabilities that would not load as they are: dropped, in history. */
   readonly porting: readonly Problem[];
   /** Anything that stops `--apply`: a person decides. */
   readonly problems: readonly Problem[];
@@ -232,10 +232,21 @@ export const plan = async (
     kept.push(path);
   }
 
+  // One that would not load would fail every boot: it stays in history.
   for (const root of ownRoots) {
     const reason = await toPort(root, entries, read);
-    if (reason !== undefined) porting.push({ path: root, reason });
+    if (reason === undefined) continue;
+    porting.push({ path: root, reason });
+    for (const move of moved.filter((item) => item.to.startsWith(`${root}/`))) {
+      entries.delete(move.to);
+      dropped.push(move.from);
+      changed.push(move.from);
+    }
   }
+  const keptMoves = moved.filter(
+    (move) => !porting.some((item) => move.to.startsWith(`${item.path}/`))
+  );
+  moved.splice(0, moved.length, ...keptMoves);
 
   for (const file of template) {
     if (file.path === 'AGENT.md' || !templated(file.path)) continue;
@@ -557,6 +568,14 @@ const message = (migration: Plan, version: string): string =>
           ...movedRoots(migration).map((root) => `- ${root}`),
         ]
       : []),
+    ...(migration.changed.length > 0
+      ? [
+          '',
+          'Dropped files that no template version had; each is in the parent',
+          'commit (git show HEAD^:<path>):',
+          ...migration.changed.map((path) => `- ${path}`),
+        ]
+      : []),
     '',
   ].join('\n');
 
@@ -599,7 +618,7 @@ export const summary = (outcome: Outcome): string => {
   if (migration.porting.length > 0)
     lines.push(
       '',
-      'Own capabilities to port before they load:',
+      'Own capabilities that would not load, so not moved (they stay in history):',
       ...migration.porting.map((item) => `  ${item.path}: ${item.reason}`)
     );
   if (outcome.blockers.length > 0)
