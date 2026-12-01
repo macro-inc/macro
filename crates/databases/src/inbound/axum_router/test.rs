@@ -1115,3 +1115,36 @@ async fn a_database_an_agent_duplicates_with_its_sdk_token_is_attributed_to_the_
         );
     }
 }
+
+#[tokio::test]
+async fn a_database_created_with_a_client_id_is_created_under_that_id() {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use tower::ServiceExt;
+
+    let id = "019ad100-0000-7000-8000-0000000000aa";
+    let (router, service) = fakes::create_router();
+    let response = router
+        .oneshot(
+            Request::post("/")
+                .header(header::AUTHORIZATION, "Bearer valid")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(format!(
+                    r#"{{"name": "Roadmap", "id": "{id}"}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let database: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(database["id"], id);
+    assert_eq!(
+        *service.create_ids.lock().unwrap(),
+        vec![Some(DatabaseId::from_uuid(Uuid::parse_str(id).unwrap()))]
+    );
+}
