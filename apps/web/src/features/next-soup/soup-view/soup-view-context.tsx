@@ -1049,6 +1049,23 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       initializing = false;
     }
   };
+  // Typed search holds Search's filters in its field. When the flag turns it
+  // on after Search opened, the filters its filter row picked go: the field
+  // couldn't show them.
+  createEffect(
+    on(
+      typedSearch,
+      (typed) => {
+        if (!typed || !enabled() || activeListView() !== 'search') return;
+        const preset = getViewPreset('search');
+        batch(() => {
+          queryFilters.replace(preset?.filters ?? null);
+          soup.predicates.set(preset?.clientFilters ?? {});
+        });
+      },
+      { defer: true }
+    )
+  );
 
   const showSupportedForeignEntitiesFF = useFeatureFlag(
     enableSupportedSoupForeignEntities
