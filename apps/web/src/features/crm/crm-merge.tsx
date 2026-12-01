@@ -2,6 +2,7 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { enableCrmMerge } from '@core/constant/featureFlags';
+import { isMobile } from '@core/mobile/isMobile';
 import { useFocusLock } from '@core/util/createControlledOpenSignal';
 import type { EntityData } from '@entity';
 import GitMergeIcon from '@icon/system/regular/git-merge.svg';
@@ -131,7 +132,9 @@ export const recordMerge = {
   request: mergeRequest,
   open: mergeOpen,
   close() {
-    lock().release();
+    // An opener that puts focus back does so once the dialog has gone; the
+    // lock's own return would land on the menu item or button that opened it.
+    lock().release(!(mergeRequest()?.returnFocus && !isMobile()));
     setMergeOpen(false);
   },
 };

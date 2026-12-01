@@ -196,7 +196,8 @@ again; a confirm that gets none keeps the review and says to merge again under
 the same request key. Refusals keep their own message. A merge the mutation
 queue holds can be closed: offline, the dialog says so at once; online (a cache
 owner handoff, other writes queued ahead), it says sending is taking longer once
-the merge has been held for two seconds. Closing clears the list selection, the
+the merge has been held for two seconds. Once offered, Close stays until the
+merge answers, even if the connection comes back first. Closing clears the list selection, the
 merge still runs once, and its toast (or, if it is refused, a failure toast)
 comes when it answers. Outside phone sheets, keyboard focus stays in the dialog
 as the steps change: the search, the record kept, Try again or Close, a ready

@@ -1413,7 +1413,7 @@ it.each([
   }
 );
 
-it('back online with the dialog open, drops the notice and finishes the merge as usual', async () => {
+it('back online with the dialog open, keeps Close until the merge answers, then finishes as usual', async () => {
   let answer!: (value: {
     ok: true;
     value: { survivorId: string; mergedIds: string[] };
@@ -1434,24 +1434,20 @@ it('back online with the dialog open, drops the notice and finishes the merge as
   await reviewKeeping('Kept Co');
   setOnline(false);
   fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
-  const close = await screen.findByRole('button', { name: 'Close' });
-  close.focus();
+  await screen.findByRole('button', { name: 'Close' });
 
+  // Reconnecting before the merge is sent takes nothing away.
   setOnline(true);
   expect(
     screen.queryByText(
       'You’re offline. The merge finishes when you’re back online, and you can close this.'
     )
   ).toBeNull();
-  expect(
-    screen.getByRole('button', { name: 'Back' }).hasAttribute('disabled')
-  ).toBe(true);
-  await settled();
-  // Close went away with the connection's return; the dialog keeps focus.
-  expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(
-    true
+  screen.getByText(
+    'Sending the merge is taking longer than usual. It finishes on its own, and you can close this.'
   );
-  expect(document.activeElement).not.toBe(document.body);
+  expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
 
   answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
   await vi.waitFor(() => expect(onMerged).toHaveBeenCalledOnce());

@@ -174,3 +174,30 @@ it('gives the keyboard back to the list even when neither row is in it', () => {
   expect(set).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(panel);
 });
+
+it('leaves putting focus back to an opener that does it, not to the menu item that opened the merge', async () => {
+  const opener = document.createElement('button');
+  const elsewhere = document.createElement('button');
+  document.body.append(opener, elsewhere);
+  onTestFinished(() => {
+    opener.remove();
+    elsewhere.remove();
+  });
+  const selection = mergeCandidates([company('a'), company('b')])!;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  // Without the opener's own return, the lock puts focus back where it was.
+  opener.focus();
+  openMerge(selection);
+  elsewhere.focus();
+  recordMerge.close();
+  await settle();
+  expect(document.activeElement).toBe(opener);
+
+  opener.focus();
+  openMerge(selection, { returnFocus: vi.fn() });
+  elsewhere.focus();
+  recordMerge.close();
+  await settle();
+  expect(document.activeElement).toBe(elsewhere);
+});

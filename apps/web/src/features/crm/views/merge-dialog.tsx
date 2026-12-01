@@ -24,13 +24,11 @@ import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import {
   type Accessor,
   type Component,
-  createEffect,
   createMemo,
   createSignal,
   For,
   type JSX,
   Match,
-  on,
   Show,
   Switch,
 } from 'solid-js';
@@ -251,7 +249,12 @@ export function MergeDialog(props: MergeDialogProps) {
     browserOffline();
     return deviceLooksOffline();
   };
-  const waiting = () => pending() && (offline() || heldAWhile());
+  // Once a confirm can be closed it stays closable until it answers, so
+  // reconnecting before the held delay doesn't take Close away again.
+  const waiting = createMemo(
+    (was: boolean) => pending() && (was || offline() || heldAWhile()),
+    false
+  );
   const waitingNotice = () =>
     offline() ? t('crm.mergeWaitingForConnection') : t('crm.mergeHeld');
   let closedWhileWaiting = false;
@@ -305,18 +308,6 @@ export function MergeDialog(props: MergeDialogProps) {
     setStep(next);
     focusStep();
   };
-  // Back online before the merge was held for long: Close gives way to the
-  // disabled Back, so focus waits on the dialog again.
-  createEffect(
-    on(
-      waiting,
-      (now, was) => {
-        if (was && !now && pending() && !closedWhileWaiting)
-          focusSoon(() => shell);
-      },
-      { defer: true }
-    )
-  );
 
   const survivor = () => picked().find((record) => record.id === keepId());
   const sources = () => picked().filter((record) => record.id !== keepId());
