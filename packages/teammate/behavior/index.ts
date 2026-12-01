@@ -26,6 +26,10 @@ import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { repositoryOf } from './capabilities/heartbeat/live.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
+import {
+  wakes as wakeDigest,
+  wakesDirectory,
+} from './capabilities/jobs/wakes.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
@@ -155,6 +159,16 @@ export const assistant = (
     .use(booted)
     .use(lifecycleHandlers(booted))
     .decorate({ commits })
+    // The runtime's `ended(run)` port: every wake's line, and a job's run cost.
+    .decorate({
+      wakeDigest: wakeDigest({
+        disk: base.disk,
+        join: base.join,
+        directory: base.join(base.state.jobs, wakesDirectory),
+        jobs: later.decorations.jobs,
+        commits,
+      }),
+    })
     .use(scheduled)
     .use(chat)
     .use(chatEvents)
