@@ -1128,6 +1128,10 @@ impl<
             }
         };
 
+        // Read before this join changes anything, so a failed read leaves no
+        // half-joined participant.
+        let recording_notice = self.recording_notice_for(&call, user_id.as_ref()).await?;
+
         // A user is active in one call at a time; joining this one switches
         // them out of any other.
         self.leave_other_active_call(user_id.copied(), call.id)
@@ -1173,7 +1177,6 @@ impl<
             .generate_token(&call.room_name, user_id.copied())
             .await
             .map_err(CallError::Internal)?;
-        let recording_notice = self.recording_notice_for(&call, user_id.as_ref()).await?;
 
         Ok(CallTokenResponse {
             started,
@@ -1328,6 +1331,7 @@ impl<
                 "not a call participant or invitee".to_string(),
             ));
         }
+        let recording_notice = self.recording_notice_for(&call, user_id.as_ref()).await?;
         if let Some((other_id, _)) = self
             .repo
             .find_active_call_for_user(user_id.copied())
@@ -1422,7 +1426,6 @@ impl<
             .map(|meeting| meeting.share_token.into());
         self.send_call_answered_event(&call.channel_id, call_id, user_id.copied())
             .await;
-        let recording_notice = self.recording_notice_for(&call, user_id.as_ref()).await?;
         Ok(CallTokenResponse {
             started: false,
             call_id: *call_id,

@@ -4288,6 +4288,7 @@ async fn token_mint_failure_releases_the_pending_guest_row() {
     active.channel_id = None;
     meeting.call_id = Some(active.id);
     let mut repo = MockCallRepository::new();
+    allow_default_recording(&mut repo);
     repo.expect_get_meeting()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(meeting)) }));

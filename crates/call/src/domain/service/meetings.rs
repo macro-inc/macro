@@ -416,6 +416,7 @@ impl<
             }
         }
         let (call, started) = self.prepare_meeting_call(&meeting).await?;
+        let recording_notice = self.recording_notice_for(&call, actor.as_ref()).await?;
         if let Some((other_id, _)) = self
             .repo
             .find_active_call_for_user(actor.copied())
@@ -496,7 +497,6 @@ impl<
         .map_err(CallError::Internal)?;
         self.send_meeting_answered_event(meeting.id, call.id, actor.copied())
             .await;
-        let recording_notice = self.recording_notice_for(&call, actor.as_ref()).await?;
         Ok(CallTokenResponse {
             started,
             call_id: call.id,
@@ -526,6 +526,10 @@ impl<
         }
         let (call, started) = self.prepare_meeting_call(&meeting).await?;
         let guest_id = GuestId::generate();
+        // Read before the guest is admitted, so a failed read admits no one.
+        let recording_notice = self
+            .recording_notice_for(&call, &guest_id.to_string())
+            .await?;
         // Lock and persist before minting so a join racing archival fails here.
         self.repo.add_guest(&call.id, guest_id, &name).await?;
         let rtc_token = match self
@@ -544,9 +548,6 @@ impl<
                 return Err(CallError::Internal(error));
             }
         };
-        let recording_notice = self
-            .recording_notice_for(&call, &guest_id.to_string())
-            .await?;
         Ok(CallTokenResponse {
             started,
             call_id: call.id,
