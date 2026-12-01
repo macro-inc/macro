@@ -105,6 +105,16 @@ export const formRespondRoute = defineRoute({
   externalSearch: '*',
 });
 
+/**
+ * An artifact's public page, outside the split layout: no app chrome and no
+ * login, for visitors and signed-in people alike.
+ */
+export const artifactPublicRoute = defineRoute({
+  id: 'artifact-public',
+  path: 'artifact/:artifactId/public',
+  externalSearch: '*',
+});
+
 export const bookingReceiptRoute = defineRoute({
   id: 'booking-receipt',
   path: 'booking/:id',
