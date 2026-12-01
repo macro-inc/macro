@@ -252,6 +252,12 @@ function SyncRow(props: {
       .with({ state: P.union('pending', 'synced', 'failed') }, () => 0)
       .exhaustive();
 
+  const stillReading = () =>
+    match(props.sync.status)
+      .with({ state: 'partial' }, (partial) => !partial.readComplete)
+      .with({ state: P.union('pending', 'synced', 'failed') }, () => false)
+      .exhaustive();
+
   async function runNow() {
     setBusy(true);
     const result = await Telemetry.span('database.sync.run', async (span) => {
@@ -319,6 +325,11 @@ function SyncRow(props: {
       <Show when={skippedRows() > 0}>
         <p class="pl-8 text-xs text-warning-ink">
           {t('databaseSyncs.skippedRows', { count: skippedRows() })}
+        </p>
+      </Show>
+      <Show when={stillReading()}>
+        <p class="pl-8 text-xs text-ink-muted">
+          {t('databaseSyncs.stillReading')}
         </p>
       </Show>
       <Show when={detachedNames().length > 0}>

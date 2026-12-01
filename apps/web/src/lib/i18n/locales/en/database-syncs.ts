@@ -35,6 +35,8 @@ export default {
     other:
       '{{count}} rows could not be written to this table. Each sync tries them again.',
   },
+  stillReading:
+    'The last sync stopped before reading the whole source. The next one picks up where it stopped, and no rows are removed until it has read everything.',
   detachedColumns: {
     one: '{{count}} column stopped syncing because it was deleted or its type changed: {{columns}}.',
     other:
