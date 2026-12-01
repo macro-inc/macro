@@ -17,13 +17,11 @@ const NAMED_PEOPLE_STALE_MS = 5 * 60 * 1000;
 /** How long typing settles before its names are asked. */
 const NAMES_DEBOUNCE_MS = 300;
 
-/**
- * Each asked name with the user ids of the people it names, and whether any
- * read failed (those names name nobody until they are asked again).
- */
+/** Each asked name with the user ids of the people it names. */
 type NamedSet = {
   people: Readonly<Record<string, readonly string[]>>;
-  failed: boolean;
+  /** The names whose read failed: they name nobody until asked again. */
+  failed: readonly string[];
 };
 
 async function readNamedPeople(
@@ -73,7 +71,7 @@ async function readNamedSet(
   );
   return {
     people,
-    failed: answers.some((answer) => answer.status === 'rejected'),
+    failed: names.filter((_, index) => answers[index]?.status === 'rejected'),
   };
 }
 
@@ -97,7 +95,7 @@ export function namedPeopleSetQueryOptions(
     // A set with a failed read is stale at once, so it is asked again on the
     // next use or reconnect instead of naming nobody for minutes.
     staleTime: (query: { state: { data?: NamedSet } }) =>
-      query.state.data?.failed ? 0 : NAMED_PEOPLE_STALE_MS,
+      query.state.data?.failed.length ? 0 : NAMED_PEOPLE_STALE_MS,
     placeholderData: (previous, previousQuery) =>
       previousQuery && asksForViewer(previousQuery.queryKey, userId)
         ? previous
@@ -133,11 +131,14 @@ export function useNamedPeople(
   }));
   const named = (name: string) => {
     if (!userId() || !names().includes(name)) return [];
-    const answers = queryReadyGate(query) ? query.data.people : {};
+    if (!queryReadyGate(query)) return undefined;
+    // A name whose read failed is being asked again while the set refetches.
+    if (query.isFetching && query.data.failed.includes(name)) return undefined;
+    const answers = query.data.people;
     return Object.hasOwn(answers, name) ? answers[name] : undefined;
   };
   const retryFailed = () => {
-    if (queryReadyGate(query) && query.data.failed)
+    if (queryReadyGate(query) && query.data.failed.length > 0)
       fireAndForget(query.refetch(), 'named-people');
   };
   return Object.assign(named, { retryFailed });

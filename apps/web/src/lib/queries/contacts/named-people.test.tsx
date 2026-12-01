@@ -11,10 +11,13 @@ import { type NamedPeople, useNamedPeople } from './named-people';
 const directory = vi.hoisted(() => ({
   people: {} as Record<string, string[] | 'fail'>,
   asked: [] as string[],
+  delayMs: 0,
 }));
 vi.mock('@service-storage/graphql-contacts', () => ({
   fetchContactNamedPeople: async ({ search }: { search: string }) => {
     directory.asked.push(search);
+    if (directory.delayMs > 0)
+      await new Promise((resolve) => setTimeout(resolve, directory.delayMs));
     const people = directory.people[search];
     if (people === 'fail') throw new Error('directory unavailable');
     return {
@@ -29,6 +32,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   directory.people = {};
   directory.asked = [];
+  directory.delayMs = 0;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -133,7 +137,10 @@ it('asks a failed name again when retried, as a repeated submit does', async () 
   expect(people('zed')).toEqual([]);
 
   directory.people = { zed: ['macro|zed@example.com'] };
+  directory.delayMs = 100;
   people.retryFailed();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(people('zed'), 'being asked again, not nobody').toBeUndefined();
   await settle();
   expect(people('zed')).toEqual(['macro|zed@example.com']);
 });
