@@ -20,15 +20,15 @@ use suggestions::domain::model::{
 };
 
 use super::*;
-use crate::domain::cadence::ROUTINES_EVERY;
-use crate::domain::generation::{
+use crate::cadence::ROUTINES_EVERY;
+use crate::generation::{
     GenerationState, GenerationStatus, MAX_ATTEMPTS, OverviewFacts, PastRun, REGENERATE_EVERY,
 };
-use crate::domain::model::{
+use crate::model::{
     ALL_SURFACES, AdmissionFacts, AudienceMember, LostGeneration, MAX_ROUTINE_SESSIONS,
 };
-use crate::domain::nightly::{ACTIVE_WITHIN, NIGHTLY_RETRY};
-use crate::domain::session::MAX_CLEANUP_ATTEMPTS;
+use crate::nightly::{ACTIVE_WITHIN, NIGHTLY_RETRY};
+use crate::session::MAX_CLEANUP_ATTEMPTS;
 
 /// The people the tests' flags are set for.
 const PEOPLE: usize = 32;

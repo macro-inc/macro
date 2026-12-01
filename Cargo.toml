@@ -528,6 +528,9 @@ members = [
   "crates/agents/skills/core",
   "crates/agents/skills/inbound",
   "crates/agents/skills/outbound",
+  "crates/agents/suggestion_generation/core",
+  "crates/agents/suggestion_generation/inbound",
+  "crates/agents/suggestion_generation/outbound",
 ]
 
 [workspace.dependencies]
@@ -1405,6 +1408,9 @@ stripe_provider = { path = "crates/types/stripe_provider" }
 stripe_sdk_types = { path = "crates/clients/stripe_sdk_types" }
 subsequence_match = { path = "crates/types/subsequence_match" }
 suggestion_generation = { path = "crates/agents/suggestion_generation" }
+suggestion_generation_core = { path = "crates/agents/suggestion_generation/core", default-features = false }
+suggestion_generation_inbound = { path = "crates/agents/suggestion_generation/inbound", default-features = false }
+suggestion_generation_outbound = { path = "crates/agents/suggestion_generation/outbound", default-features = false }
 suggestions = { path = "crates/agents/suggestions" }
 suggestions_db_utils = { path = "crates/agents/suggestions_db_utils" }
 sync_service_bebop_schema = { path = "services/sync-service/bebop-schema" }

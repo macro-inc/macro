@@ -18,8 +18,8 @@ use utoipa::IntoParams;
 
 use scheduled_action::domain::suggestions::model::RoutineSuggestions;
 
-use crate::domain::generation::GenerationOverview;
-use crate::domain::model::{
+use suggestion_generation_core::generation::GenerationOverview;
+use suggestion_generation_core::model::{
     GenerationError, GenerationStarted, RegenerationCooldown, RegenerationRefusal,
     RegenerationRunning, StartOutcome,
 };
@@ -182,9 +182,15 @@ where
 }
 
 impl<Repo, Sessions, Routines, SuggestionFeed, Flags> StartGeneration
-    for crate::domain::service::GenerationService<Repo, Sessions, Routines, SuggestionFeed, Flags>
+    for suggestion_generation_core::service::GenerationService<
+        Repo,
+        Sessions,
+        Routines,
+        SuggestionFeed,
+        Flags,
+    >
 where
-    Repo: crate::domain::ports::GenerationRepo,
+    Repo: suggestion_generation_core::ports::GenerationRepo,
     Sessions: agent_session::domain::routines::RoutineSessions,
     Routines: scheduled_action::domain::suggestions::ports::RoutineSuggestionApi,
     SuggestionFeed: suggestions::domain::ports::SuggestionApi,

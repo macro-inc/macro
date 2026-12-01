@@ -1097,7 +1097,7 @@ async fn routine_suggestions_read_the_latest_status(pool: PgPool) {
 struct Plans(bool);
 
 #[async_trait::async_trait]
-impl crate::domain::ports::Plans for Plans {
+impl suggestion_generation_core::ports::Plans for Plans {
     async fn paid(&self, _: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
         Ok(self.0)
     }
@@ -1107,8 +1107,8 @@ impl crate::domain::ports::Plans for Plans {
 async fn the_feed_counts_in_only_paid_readers_due_in_their_night(pool: PgPool) {
     use suggestions::domain::ports::SuggestionAudience;
 
-    use crate::domain::audience::PaidAudience;
-    use crate::domain::night;
+    use suggestion_generation_core::audience::PaidAudience;
+    use suggestion_generation_core::night;
 
     insert_user(&pool, OWNER).await;
     let repo = Arc::new(PgGenerationRepo::new(pool));

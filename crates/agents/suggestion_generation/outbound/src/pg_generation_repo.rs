@@ -19,13 +19,15 @@ use strum::IntoEnumIterator as _;
 use suggestions::domain::model::{GenerationSession, GenerationTrigger, SessionKind};
 use suggestions::domain::ports::GenerationSessions;
 
-use crate::domain::generation::{GenerationEvent, GenerationStatus, OverviewFacts, PastRun};
-use crate::domain::model::{
+use suggestion_generation_core::generation::{
+    GenerationEvent, GenerationStatus, OverviewFacts, PastRun,
+};
+use suggestion_generation_core::model::{
     AdmissionFacts, AudienceMember, LostGeneration, NewGeneration, StaleSession,
 };
-use crate::domain::nightly::NightlyOutcome;
-use crate::domain::ports::GenerationRepo;
-use crate::domain::session::{Cleanup, CleanupEvent, SessionEnding};
+use suggestion_generation_core::nightly::NightlyOutcome;
+use suggestion_generation_core::ports::GenerationRepo;
+use suggestion_generation_core::session::{Cleanup, CleanupEvent, SessionEnding};
 
 #[cfg(test)]
 mod test;

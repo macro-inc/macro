@@ -1,0 +1,28 @@
+[package]
+name = "suggestion_generation_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_session = { workspace = true, features = ["admission"] }
+axum = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+feature_flags = { workspace = true }
+macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
+macro_user_id = { workspace = true }
+scheduled_action = { workspace = true }
+serde = { workspace = true }
+suggestion_generation_core = { workspace = true, default-features = false }
+suggestions = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true }

@@ -282,7 +282,7 @@ fn overview_request() -> Request<Body> {
 /// with absent fields left out.
 #[tokio::test]
 async fn the_generation_overview_reads_as_the_web_app_polls_it() {
-    use crate::domain::generation::{GenerationState, GenerationStatus};
+    use suggestion_generation_core::generation::{GenerationState, GenerationStatus};
 
     let at = |rfc3339: &str| {
         chrono::DateTime::parse_from_rfc3339(rfc3339)

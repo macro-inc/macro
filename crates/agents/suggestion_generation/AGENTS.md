@@ -37,7 +37,7 @@ scheduling runtime.
   which words it for the trigger: only onboarding says the person is waiting.
 - Code here only schedules, waits, cleans up and logs. The sessions do all
   judging through the tools; no reconciliation, ranking or retiring here.
-- The lifecycles are pure tables in `src/domain/`, each tested over every
+- The lifecycles are pure tables in `core/src/`, each tested over every
   pair, and storage guards every write with them (see **State machines**).
 - Nightly: people on a paid plan (`Plans`, from AI billing's entitlements)
   seen in the last week (`suggestion_audience`: an app load with suggestions on,
@@ -126,11 +126,11 @@ scheduling runtime.
 
 ## Start here
 
-- `src/domain/service.rs`: starting, running and sweeping generations.
-- `src/domain/{generation,session,nightly,cadence}.rs`: the tables.
-- `src/outbound/pg_generation_repo.rs`: the tables, and the adapter for the
+- `core/src/service.rs`: starting, running and sweeping generations.
+- `core/src/{generation,session,nightly,cadence}.rs`: the tables.
+- `outbound/src/pg_generation_repo.rs`: the tables, and the adapter for the
   suggestions and routine suggestion crates' `GenerationSessions` and
-  `GenerationStatuses` ports; `src/domain/audience.rs` is suggestions'
+  `GenerationStatuses` ports; `core/src/audience.rs` is suggestions'
   `SuggestionAudience`.
 
 ## Scope
