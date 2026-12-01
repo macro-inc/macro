@@ -178,6 +178,7 @@ event contract (schema, sanitization, delivery semantics).
 - Run `OwnedEntityCleanup::prepare_team_deletion` before census and ordinary cleanup;
   namespace failures stop before entity, session, subscription or team deletion.
   Retain its optional opaque guard in `ClearedTeam` through billing and row deletion.
+  `delete_team` locks the team row (its `DELETE`) before the cascade reaches members, CRM pipelines and import receipts. CRM import writes hold that row `FOR KEY SHARE` first (`crates/crm/AGENTS.md`), so the delete waits for them instead of deadlocking. Keep the team row as the first row lock of any new team-scoped CRM writer.
 - Keep membership removal and rollback unchanged: vault items belong to the team,
   retain their creator, and lose departing members through current membership checks.
 

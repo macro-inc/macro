@@ -45,18 +45,23 @@ tools/HTTP/GraphQL surfaces over them.
   that lock and the stamp are bounded by a five-second `lock_timeout`
   (`Contended`); a pipeline's create reports a refusal as
   `PipelineCreated::Refused`. A viewer in no team any more is a team change.
-  Deal writes and contact completion lock the receipt first, then the member;
-  company, contact and pipeline creates take the member, then stamp the
-  receipt. Both hold the member in share mode, so neither order waits on the
-  other. Deleting a team cascades to `team_user` and `crm_import_requests` in
-  trigger order, so it can deadlock with an import still writing in that team:
-  the loser (rare, and the team is going) fails with a storage error.
+  Every import write locks its team row first (`FOR KEY SHARE`): company and
+  contact creates in `team_exists`, the deal write in `lock_import_write`,
+  contact completion in `complete_request`; pipeline provisioning takes the
+  team-share guard. Team deletion locks that row before it cascades into
+  members, pipelines and receipts, so it waits for an import or finishes
+  first, which the import then sees as a team change; never a lock cycle.
+  After it, deal writes and contact completion lock the receipt, then the
+  member; creates take the member, then stamp the receipt. Both hold the
+  member in share mode, so neither order waits on the other. A lock timeout
+  or deadlock (55P03, 40P01) on an import's own statements is `Contended`.
   A made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
   reserved with a fresh UUIDv7 record id and the record's own transaction
   stamps it made, only if still unmade for that id. A company or contact
   write rereads the receipt under the record's id lock before any check it
-  could refuse on, and any refused create rereads it again: a writer whose
+  could refuse on, and any refused create (except a classified membership
+  refusal, which stands) rereads it again: a writer whose
   record another write made meanwhile resolves the replay (never a refusal
   or another record holding the domain). A deal entry is authorized on its
   pipeline and its record before it is reserved. A contact is
