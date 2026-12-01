@@ -138,6 +138,8 @@ export type DatabaseRecordsViewProps = {
   onOpenDocumentMention?: (id: string) => void;
   /** Opens a Projects cell's project. */
   onOpenProjectMention?: (id: string) => void;
+  /** A Projects cell was written: projects open elsewhere read their rows again. */
+  onProjectReferencesChanged?: () => void;
   /** Opens what a record's title mentions, such as a pipeline row's company, in place of editing it. */
   onOpenTitleMention?: (id: string, type: DatabaseEntityType) => void;
   renderRelationCell?: (props: RelationCellProps) => JSX.Element;
@@ -321,6 +323,9 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
       },
       { label: column.name, option }
     );
+    // A project lists the rows that name it, so an open one reads them again.
+    if (saved.isOk() && column.specificEntityType === 'INITIATIVE')
+      props.onProjectReferencesChanged?.();
     return saved.isOk();
   }
   /** One cell of a saved record, by ids, as a timeline moves or regroups it. */

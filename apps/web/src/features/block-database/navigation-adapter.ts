@@ -1,5 +1,6 @@
 import { openProject } from '@app/features/projects/open-project';
 import { projectIsVisible } from '@app/features/projects/queries/project-identity';
+import { refreshProjectReferences } from '@app/features/projects/queries/project-revalidation';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -42,4 +43,9 @@ export function createDatabaseProjectNavigation() {
     });
   }
   return (id: string) => fireAndForget(open(id), 'database');
+}
+
+/** After a Projects cell's write: the projects it names read their rows again. */
+export function refreshReferencedProjects() {
+  fireAndForget(refreshProjectReferences(), 'database');
 }

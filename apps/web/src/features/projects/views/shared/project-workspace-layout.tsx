@@ -7,6 +7,7 @@ import { type ParentProps, Show } from 'solid-js';
 import type { ProjectWorkspaceProps } from '../../context/project-workspace';
 import { useProjectsContext } from '../../context/projects-context';
 import { canEditProject } from '../../core/project';
+import { ProjectReferencedBy } from './project-referenced-by';
 
 const PROJECT_PROPERTY_ORDER = [
   SYSTEM_PROPERTY_IDS.STATUS,
@@ -76,6 +77,13 @@ export function ProjectWorkspaceLayout(
           </Show>
         )}
       />
+      <Show when={projects.createReferencesSource}>
+        {(createReferences) => (
+          <ProjectReferencedBy
+            source={createReferences()(() => props.project.id)}
+          />
+        )}
+      </Show>
       {props.children}
     </SidePanel.Layout>
   );

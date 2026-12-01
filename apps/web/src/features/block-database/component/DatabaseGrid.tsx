@@ -56,6 +56,7 @@ import {
 import {
   createDatabaseDocumentNavigation,
   createDatabaseProjectNavigation,
+  refreshReferencedProjects,
 } from '../navigation-adapter';
 import {
   type DatabaseGridHost,
@@ -362,6 +363,7 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
                 renderMentionValue={renderMentionValue}
                 onOpenDocumentMention={openDocumentMention}
                 onOpenProjectMention={openProjectMention}
+                onProjectReferencesChanged={refreshReferencedProjects}
                 onOpenRecord={props.onOpenRecord}
                 renderRelationCell={(cell) => (
                   <DatabaseRelationCell

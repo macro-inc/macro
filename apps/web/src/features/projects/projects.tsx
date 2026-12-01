@@ -54,6 +54,8 @@ import {
 import { createProjectCollectionPersistence } from './project-collection-persistence';
 import { projectCollectionSearch } from './project-collection-search';
 import { ProjectShareLauncher } from './project-share';
+import { createProjectReferenceNavigation } from './open-project-reference';
+import { createProjectReferencesQuery } from './queries/project-references';
 import { createProjectSources } from './queries/project-sources';
 import { ProjectAssignment } from './views/project-assignment';
 import { ProjectsCollection } from './views/projects-collection';
@@ -70,6 +72,13 @@ export function createProjectsContext(): ProjectsContext {
       userId
     ),
     startDatesEnabled: () => startDates().enabled,
+    createReferencesSource: (id) => {
+      const query = createProjectReferencesQuery(getGraphqlSoupClient, id);
+      return {
+        references: query.references,
+        open: createProjectReferenceNavigation(),
+      };
+    },
   };
 }
 

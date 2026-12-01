@@ -8,7 +8,10 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../block-database/database-mentions';
-import { createDatabaseProjectNavigation } from '../block-database/navigation-adapter';
+import {
+  createDatabaseProjectNavigation,
+  refreshReferencedProjects,
+} from '../block-database/navigation-adapter';
 import { GridCell } from '../database/components/grid-cell';
 import type { DatabaseCellValue } from '../database/core/database-view';
 import { databaseWriteMessage } from '../database/core/write-failure';
@@ -65,6 +68,8 @@ export function createCrmPipelineEntries(
         toast.failure(databaseWriteMessage(saved.error));
         return false;
       }
+      if (cell.column.specificEntityType === 'INITIATIVE')
+        refreshReferencedProjects();
       await query.refetch();
       settle(key);
       return true;

@@ -2,6 +2,7 @@ import type { createTaskWithProperties } from '@block-md/util/taskComposerProper
 import type { Property, PropertyApiValues } from '@property/types';
 import type { Accessor, ParentProps } from 'solid-js';
 import { createContext, useContext } from 'solid-js';
+import type { ProjectReference } from '../core/project-reference';
 import type { ProjectAssignmentResult } from '../core/assignment';
 import type {
   Project,
@@ -52,6 +53,12 @@ export type ProjectCreationInput = {
 };
 
 /** Capabilities supplied by the production entry point or by a test. */
+/** The rows naming a project, and how one opens where it lives. */
+export type ProjectReferencesSource = {
+  references: Accessor<ProjectReference[]>;
+  open(reference: ProjectReference, newSplit: boolean): void;
+};
+
 export type ProjectsContext = {
   userId: Accessor<string | undefined>;
   /**
@@ -65,6 +72,8 @@ export type ProjectsContext = {
   ): ProjectsSource;
   createProjectSource(id: Accessor<string>): ProjectSource;
   createProjectIdentitySource(id: Accessor<string>): ProjectIdentitySource;
+  /** The project's Referenced by; a host without it lists none. */
+  createReferencesSource?(id: Accessor<string>): ProjectReferencesSource;
   createPropertyDefinitionsSource(): {
     properties: Accessor<readonly Property[]>;
     loading: Accessor<boolean>;

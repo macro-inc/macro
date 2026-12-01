@@ -28,7 +28,10 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../block-database/database-mentions';
-import { createDatabaseProjectNavigation } from '../block-database/navigation-adapter';
+import {
+  createDatabaseProjectNavigation,
+  refreshReferencedProjects,
+} from '../block-database/navigation-adapter';
 import { DatabaseToolbar } from '../database/components/database-toolbar';
 import { DatabaseProvider, useDatabase } from '../database/context/database';
 import type { CardMove } from '../database/core/board-moves';
@@ -210,6 +213,7 @@ function PipelineRecords(props: {
             <DatabaseMentionValue id={id} entityType={entityType} />
           )}
           onOpenProjectMention={openProjectMention}
+          onProjectReferencesChanged={refreshReferencedProjects}
           onOpenTitleMention={(id, entityType) => {
             if (entityType === 'COMPANY')
               props.onOpenRecord?.({ type: 'company', id });
