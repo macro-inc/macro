@@ -5,7 +5,6 @@ import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
-import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import BookmarkIcon from '@phosphor/bookmark-simple.svg';
@@ -563,7 +562,6 @@ function EmailSavedViewRows(props: {
   draggable?: boolean;
 }) {
   const { savedViewsList, savedViewCreation } = useEmailView();
-  const [attachCreateHotkeys] = useHotkeyDOMScope('create-saved-view', true);
   const create = useCreateEmailSavedView(props.dialogOwner ?? getOwner());
   const owner = props.dialogOwner ?? getOwner();
   const order = createEmailSavedViewOrder();
@@ -671,7 +669,6 @@ function EmailSavedViewRows(props: {
                 </p>
               </div>
               <Button
-                ref={attachCreateHotkeys}
                 size="sm"
                 variant="secondary"
                 onClick={() => run(() => create({ fromCurrent: false }))}
@@ -715,7 +712,6 @@ export function EmailSavedViewsSection() {
     isSidebarSectionOpen,
     setSidebarSectionOpen,
   } = useEmailView();
-  const [attachCreateHotkeys] = useHotkeyDOMScope('create-saved-view', true);
   const create = useCreateEmailSavedView();
   return (
     <Show when={savedViewsList && savedViewsEnabled()}>
@@ -730,7 +726,6 @@ export function EmailSavedViewsSection() {
             setSidebarSectionOpen(EMAIL_SAVED_VIEWS_SECTION_ID, true);
             create({ fromCurrent: false });
           }}
-          createButtonRef={attachCreateHotkeys}
         />
         <SavedViewList.Content>
           <EmailSavedViewRows draggable={!aside.isSheet()} />
