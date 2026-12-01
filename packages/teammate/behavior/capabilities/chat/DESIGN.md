@@ -42,12 +42,13 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    it changes, so no restart is needed. If the screen fails, it is asked again with less history,
    and failing that, a reply in a thread the agent has posted in is for it, so nothing is lost.
 3. **Pass on to a running task.** A reply in the thread a running task reports back in (the
-   task's `channelId` and `root`, from `steer/running.ts`; never a DM or a new root) isn't
-   queued: the task's run is left a note (`passedOnNote`, span `agent.note.add`) and is shown
-   it after its next tool call. If it hasn't taken the note after `fallbackMs` (60 s: it is
-   inside one long step), the message is queued after all, marked `passed_to`, and a reply run
-   answers from what it knows of the task (span `agent.note.fallback`). Anything else about a
-   running task reaches it through the reply run's `steerJob`.
+   task's `channelId` and `root`, from `steer/running.ts`; never a DM or a new root) gets no
+   reply run of its own: the task's run is left a note (`passedOnNote`, span `agent.note.add`)
+   and is shown it after its next tool call. The message also waits in the queue, so a restart
+   answers it. After `fallbackMs` (60 s, span `agent.note.fallback`): read by the task, it
+   leaves the queue; still unread (the task is inside one long step), a reply run answers too,
+   the message marked `passed_to`; the task ended without it, a reply run answers it. Anything
+   else about a running task reaches it through the reply run's `steerJob`.
 4. **Queue.** A message for the agent waits in `state/run/chat/queue`, so a restart doesn't lose
    it, and is batched with the rest of its channel. One conversation at a time per channel;
    channels don't wait on each other.

@@ -36,7 +36,7 @@ export type Listening = {
   readonly chat: Pick<ChatContext['chat'], 'me' | 'decide'>;
   readonly history: Pick<
     ChatContext['history'],
-    'recorded' | 'recent' | 'record' | 'wait'
+    'recorded' | 'recent' | 'record' | 'wait' | 'answered'
   >;
   readonly waiting: Pick<ChatContext['waiting'], 'push'>;
   readonly log: Pick<ChatContext['log'], 'event'>;
@@ -46,7 +46,7 @@ export type Listening = {
   /** Running tasks, and the notes they are left. */
   readonly steer: {
     readonly running: Pick<SteerPorts['running'], 'all'>;
-    readonly notes: Pick<SteerPorts['notes'], 'add' | 'waiting'>;
+    readonly notes: Pick<SteerPorts['notes'], 'add' | 'status' | 'claimOrphan'>;
   };
   readonly clock: Pick<ChatContext['clock'], 'sleep'>;
 };
@@ -70,9 +70,11 @@ const taskOfThread = async (
 };
 
 /**
- * Leaves a message for the running task whose thread it was posted in. If
- * the task hasn't read it after `fallbackMs` (it is inside one long step),
- * a reply run answers too, knowing it was passed on.
+ * Leaves a message for the running task whose thread it was posted in. The
+ * message also waits in the chat queue, so a restart answers it. If the task
+ * hasn't read it after `fallbackMs` (it is inside one long step, or it ended
+ * first), a reply run answers too; once the task has read it, it leaves the
+ * queue.
  */
 const passOn = async (
   message: Queued,
@@ -99,22 +101,37 @@ const passOn = async (
     },
     message.traceparent
   );
-  void trackMaintenanceTask(async () => {
-    await clock.sleep(fallbackMs);
-    if (!(await steer.notes.waiting(wakeId, note.id))) return;
-    await trace(
-      spans.fallback,
-      async (span) => {
-        span.set('chat.channel_id', message.channel_id);
-        span.set('chat.message_id', message.id);
-        span.set('agent.task_id', job.taskId);
-        span.set('agent.note.id', note.id);
-        const late = { ...message, passed_to: job.taskId };
-        if (await history.wait(late)) waiting.push(message.channel_id, late);
-      },
-      message.traceparent
-    );
-  });
+  await history.wait(message);
+  // Only the work after the wait is tracked: a drain needn't wait a minute for it.
+  void clock.sleep(fallbackMs).then(() =>
+    trackMaintenanceTask(() =>
+      trace(
+        spans.fallback,
+        async (span) => {
+          span.set('chat.channel_id', message.channel_id);
+          span.set('chat.message_id', message.id);
+          span.set('agent.task_id', job.taskId);
+          span.set('agent.note.id', note.id);
+          const status = await steer.notes.status(wakeId, note.id);
+          span.set('agent.note.status', status);
+          // Read in time (by the task, or by the run that answers what it left): the task answers.
+          if (status === 'taken')
+            return history.answered(message.channel_id, [message.id]);
+          // The task ended without it: a reply run answers, and nobody else.
+          if (status === 'orphaned') {
+            if (!(await steer.notes.claimOrphan(wakeId, note.id)))
+              return history.answered(message.channel_id, [message.id]);
+            return waiting.push(message.channel_id, message);
+          }
+          waiting.push(message.channel_id, {
+            ...message,
+            passed_to: job.taskId,
+          });
+        },
+        message.traceparent
+      )
+    )
+  );
 };
 
 /** The listener: records every message, and queues the ones that are for the agent. */
