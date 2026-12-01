@@ -71,8 +71,15 @@ floating **Project** action opens the initiative composer, not the Drive folder
 dialog. Search and filters sit on the right of the header, with navigation on the
 left; the Search projects hotkey focuses the same expandable field.
 The filter button
-opens Sort, Group, Status, Priority, Assignee, and Due date controls. Project rows
+opens Sort, Group, Status, Priority, Assignee, Tags, and Due date controls. Project rows
 keep Status, Priority, Assignees, Due date, and Updated columns on desktop/tablet.
+Projects take tags like tasks: the composer's Tags pill and the pill beside
+Status on a project (a sheet picker on touch) use the same personal and team
+tag sets, and rows show the tag chips after the name. Group by **Tag** puts a
+project in a section per tag (one with two tags appears in both), with untagged
+projects under **No tag**; the Tags filter ORs within tags and ANDs with other
+facets. Unsaved grouping and filters survive Back but not a reload; save a view
+(Share with the team) to keep them.
 A 14px progress ring follows the project name; hover or focus reveals its count.
 Headers become icons at 840px and below. Updated fades and collapses over 160ms
 at 600px, without animation under reduced motion. Phone rows use the same 44px

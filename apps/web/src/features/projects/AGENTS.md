@@ -43,6 +43,7 @@ Task projects are initiatives, not legacy Drive folders. `projects.tsx` composes
 - Keep the Add task menu and Documentation in desktop filtered-empty task lists as well as genuinely empty projects; retain their distinct messages and hide writes for read-only viewers.
 - Keep existing-task assignment failures selected for retry and reject stale completion after the project or picker lifetime changes.
 - Use PickerSheet for touch Add existing tasks, with search and actions pinned around a filling list; use accent InlineCheckbox rows, eligible-selection counts, stable selection order, 16px group gaps, and no dividers.
+- Tag projects through the shared tag sets (`useLocalDocTags` in the composer, `projects.tsx` building the collection's `ProjectTagCatalog` from the tag sets, a `pill` prop for touch sheets); create submits tag values as `multiSelectOption`, and Soup filters and groups `INITIATIVE` tags like task tags. Grouping by `tag` keys sections by option id and shows a project under each of its tags.
 - Capture read-only property-cell clicks as project navigation before inert property triggers swallow the event; leave editable cells to their property editors.
 
 ## Checks
