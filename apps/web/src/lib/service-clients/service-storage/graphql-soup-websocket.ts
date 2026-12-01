@@ -401,27 +401,31 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       mailCatchUp.request();
     }, delayMs);
   };
-  const runMailCatchUps = async () => {
+  const runMailCatchUp = async () => {
     try {
-      do {
-        mailCatchUpQueued = false;
-        const passBreak = mailBreak;
-        const complete = await catchUpMailLists(mailCatchUpReason);
-        // A list a failed or cut-short read left behind gets one more pass
-        // for this break, unless a later break ended meanwhile and brings
-        // its own.
-        if (
-          !complete &&
-          !mailCatchUpRetried &&
-          !disposed &&
-          mailBreak === passBreak
-        ) {
-          mailCatchUpRetried = true;
-          scheduleMailCatchUp('retry', MAIL_CATCH_UP_RETRY_MS);
-        }
-      } while (mailCatchUpQueued && !disposed && socketOpen);
+      const passBreak = mailBreak;
+      const complete = await catchUpMailLists(mailCatchUpReason);
+      // A list a failed or cut-short read left behind gets one more pass
+      // for this break, unless a later break ended meanwhile or a pass waits
+      // behind this one, which bring their own.
+      if (
+        !complete &&
+        !mailCatchUpRetried &&
+        !disposed &&
+        mailBreak === passBreak &&
+        !mailCatchUpQueued
+      ) {
+        mailCatchUpRetried = true;
+        scheduleMailCatchUp('retry', MAIL_CATCH_UP_RETRY_MS);
+      }
     } finally {
       catchingUpMail = false;
+    }
+    // The pass that waited behind this one starts as any pass does: once the
+    // latest break's server listens and the tab shows.
+    if (mailCatchUpQueued && !disposed) {
+      mailCatchUpQueued = false;
+      mailCatchUp.request();
     }
   };
   // A pass waiting for the tab to show, or behind another, runs only while
@@ -435,7 +439,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       return;
     }
     catchingUpMail = true;
-    fireAndForget(runMailCatchUps(), 'graphql-soup-subscriptions');
+    fireAndForget(runMailCatchUp(), 'graphql-soup-subscriptions');
   });
   const catchUpMailOnceLive = (reason: MailCatchUpReason) => {
     mailBreak += 1;

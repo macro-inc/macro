@@ -1024,6 +1024,65 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
+  it('starts a pass that waited behind another only once the latest break is ready', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client, receive } = subscriptionClient();
+    const inbox = mountList({ emailView: 'inbox' });
+    let finish!: (read: boolean) => void;
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finish = resolve))
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    // One break ends and waits behind the pass; then the subscriptions
+    // reattach on the open socket, and the server listens again later.
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    receive[1]?.({ hasNext: false });
+    setVisibility('visible');
+    finish(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('holds a pass that waited behind another while the tab is hidden', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'inbox' });
+    let finish!: (read: boolean) => void;
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finish = resolve))
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    setVisibility('hidden');
+    finish(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
   it('drops a pass a hidden tab held once the socket closes', async () => {
     vi.useFakeTimers();
     spreadAt(0);
