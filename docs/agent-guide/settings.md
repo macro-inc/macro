@@ -955,11 +955,12 @@ Provider Back returns to the combined integrations overview; navigation
 is local to each mounted Integrations page.
 
 Macro agents and external AI clients using Macro's MCP server can run
-`ImportNotionPage`, `ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`
-and the shared import ledger tools against the user's
+`ImportNotionPage`, `ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`,
+`ImportFromAsana` (with `enable-asana-import` on), `ImportFromClickup` (with
+`enable-clickup-import` on) and the shared import ledger tools against the user's
 connections saved in Macro.
 Verify a Notion import returns a document and a repeated import returns the
-existing document. For Linear/Jira workspace imports, verify planning writes no
+existing document. For Linear/Jira/Asana/ClickUp workspace imports, verify planning writes no
 Macro tasks before approval, source-specific reviews show task/project totals,
 and an approved import preserves task fields, comments, labels and relationships. These calls must not report that import tracking
 is unavailable.

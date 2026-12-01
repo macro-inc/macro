@@ -140,6 +140,7 @@ members = [
   "crates/import_hubspot",
   "crates/import_clickup",
   "crates/import_jira",
+  "crates/import_asana",
   "crates/initiative",
   "crates/initiative_description",
   "crates/item_filter_index",

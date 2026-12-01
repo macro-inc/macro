@@ -219,6 +219,7 @@ deny = [
     "agent_inmem",               # GenAI trace propagation tests
     "agent_session",             # GenAI span tests
     "ai_billing",                # Background usage span propagation tests only
+    "ai_tools",                  # Import writer no-email/no-tag trace tests only (dev-dependency)
     "ai_toolset",                # GenAI span tests
     "authentication_service",    # Session-code and token redaction span tests only (dev-dependency)
     "calendar_events",           # Calendar refresh span tests only (dev-dependency)
@@ -255,6 +256,7 @@ deny = [
     "import_notion",             # Notion request span and content-leak tests only (dev-dependency)
     "initiative",                # initiative.read span field tests only (dev-dependency)
     "lambda_runtime_api_client", # External crate allowed to use tracing-subscriber
+    "lexical_client",            # Refused-answer body redaction tests only (dev-dependency)
     "loom",                      # External concurrency testing dependency
     "macro_entrypoint",
     "macro_authorization",      # Credential-redaction span tests only
@@ -272,6 +274,7 @@ deny = [
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
     "search_service",            # Search-term redaction span tests only (dev-dependency)
     "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
+    "sync_service_client",       # Refused-answer body redaction tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
     "tracing-opentelemetry",     # OpenTelemetry integration requires tracing-subscriber
     "tracing-panic",             # External crate allowed to use tracing-subscriber
