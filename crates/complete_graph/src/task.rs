@@ -105,6 +105,7 @@ pub struct CreateTaskInput {
 }
 
 impl CreateTaskInput {
+    /// Validates the input: a UUIDv7 id and at most [`MAX_PROPERTIES`] values.
     fn into_task(self) -> Result<NewGraphqlTask, TaskCreationError> {
         let id = Uuid::parse_str(self.id.as_str())
             .ok()

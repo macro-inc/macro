@@ -57,9 +57,12 @@ async fn an_agent_retrying_for_its_user_gets_the_users_task() {
     );
 }
 
+/// Puts the fake service in the state a case starts from.
+type Arrange = fn(&FakeDocumentService);
+
 #[tokio::test]
 async fn an_id_held_by_anything_else_is_a_conflict() {
-    let cases: [(&str, fn(&FakeDocumentService)); 4] = [
+    let cases: [(&str, Arrange); 4] = [
         ("another owner's task", |service| {
             *service.document_owner.lock().unwrap() =
                 Some(Owner::from_principal_str("macro|someone-else@example.com").unwrap());
