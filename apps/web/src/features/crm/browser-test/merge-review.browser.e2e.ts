@@ -260,5 +260,81 @@ for (const device of DEVICES) {
         path: test.info().outputPath('closed-merge-refused-toast.png'),
       });
     });
+
+    test('a merge held while online says so after a moment, closes, and still merges once', async ({
+      page,
+    }) => {
+      await open(page, 'kind=company&holdOnline=1');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+      const confirm = dialog.getByRole('button', { name: 'Merge 2 companies' });
+      await expect(confirm).toBeEnabled();
+
+      await press(device, confirm);
+      await expect(
+        dialog.getByRole('button', { name: 'Merging…' })
+      ).toBeVisible();
+      // Held only for a moment, a merge says nothing and can't be closed yet.
+      await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(
+        0
+      );
+      const notice = dialog.getByText(
+        'Sending the merge is taking longer than usual. It finishes on its own, and you can close this.'
+      );
+      await expect(notice).toBeVisible({ timeout: 5_000 });
+      await page.screenshot({
+        path: test.info().outputPath('confirm-held-online.png'),
+      });
+      await press(device, dialog.getByRole('button', { name: 'Close' }));
+      await expect(dialog).toBeHidden();
+      await expect(page.getByLabel('Merged')).toHaveText('');
+
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('release-held'))
+      );
+      await expect(page.getByLabel('Merged')).toHaveText(
+        'Northwind Ltd into Northwind Ceramics'
+      );
+      const log = await calls(page).allTextContents();
+      expect(log).toContain('commit:held-online');
+      expect(log.filter((call) => call.startsWith('commit:ok'))).toHaveLength(
+        1
+      );
+    });
+
+    test('after a merge, focus lands on the row of the company kept', async ({
+      page,
+    }) => {
+      // Phone sheets leave focus as it was.
+      test.skip(device.hasTouch, 'desktop keyboard');
+      await open(page, 'kind=company');
+      const dialog = page.getByRole('dialog');
+      // The merge started from Northwind Ceramics; Northwind Ltd stays.
+      await reviewKeeping(page, device, 'Northwind Ltd');
+      const confirm = dialog.getByRole('button', { name: 'Merge 2 companies' });
+      await expect(confirm).toBeEnabled();
+      await confirm.focus();
+      await page.keyboard.press('Enter');
+
+      await expect(dialog).toBeHidden();
+      await expect(
+        page.locator('[data-record-row="northwind-ltd"]')
+      ).toBeFocused();
+    });
+
+    test('closed without merging, focus lands on the row it was opened from', async ({
+      page,
+    }) => {
+      test.skip(device.hasTouch, 'desktop keyboard');
+      await open(page, 'kind=company');
+      const dialog = page.getByRole('dialog');
+      await expect(
+        dialog.getByRole('button', { name: 'Review merge' })
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('[data-record-row="northwind"]')).toBeFocused();
+    });
   });
 }
