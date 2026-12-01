@@ -43,6 +43,7 @@ events to the `macro.properties` Kafka topic.
 - Add a property event: `src/domain/events.rs` → emit it in
   `src/domain/service_impl.rs` after the write succeeds → document it in
   `README.md`'s event table.
+- Attribute internal entity mutations to `bot_id::MACRO_SYSTEM_BOT_ID`; preserve channel/team bots directly and user-scoped bots as delegated actors. Unauthenticated writes remain unattributed.
 - Add a query: `src/outbound/<concern>_queries.rs` → its sibling `_test.rs`.
 
 ## Tool contracts

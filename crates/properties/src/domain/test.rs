@@ -1408,12 +1408,20 @@ async fn entity_property_event_set_failures_do_not_publish_before_commit() {
 }
 
 #[tokio::test]
-async fn entity_property_event_attributes_team_bot_but_not_system_access() {
+async fn entity_property_event_attributes_internal_and_bot_writes_without_impersonating_users() {
     let bot_id = BotId::new_from_uuid(uuid::uuid!("00000000-0000-0000-0000-000000000123"));
     let bot_access = EditReceipt::dangerously_assert_bot(
         bot_id.into_storage_id(),
         BotReceiptScope::Team {
             team_id: Uuid::new_v4(),
+        },
+        "doc1",
+        AccessEntityType::Document,
+    );
+    let channel_bot_access = EditReceipt::dangerously_assert_bot(
+        bot_id.into_storage_id(),
+        BotReceiptScope::Channel {
+            channel_id: Uuid::from_u128(0xC4),
         },
         "doc1",
         AccessEntityType::Document,
@@ -1435,7 +1443,14 @@ async fn entity_property_event_attributes_team_bot_but_not_system_access() {
     for (access, expected_actor) in [
         (bot_access, Some(bot_id.into_storage_id().to_string())),
         (unauthenticated_access, None),
-        (internal_access, None),
+        (
+            internal_access,
+            Some(bot_id::MACRO_SYSTEM_BOT_ID.into_storage_id().to_string()),
+        ),
+        (
+            channel_bot_access,
+            Some(bot_id.into_storage_id().to_string()),
+        ),
     ] {
         let property_definition_id = Uuid::from_u128(0xE704);
         let assignment = entity_property_for_event(
@@ -3567,15 +3582,24 @@ async fn entity_properties_cleared_event_publishes_once_for_authenticated_and_in
     let cases = [
         (
             edit_receipt("doc1", EntityType::Document),
-            serde_json::json!(caller_user_id()),
+            serde_json::json!({
+                "entity_id": "doc1",
+                "entity_type": "DOCUMENT",
+                "actor_user_id": caller_user_id(),
+            }),
         ),
         (
             EditReceipt::dangerously_assert_internal_user("doc1", AccessEntityType::Document),
-            serde_json::Value::Null,
+            serde_json::json!({
+                "entity_id": "doc1",
+                "entity_type": "DOCUMENT",
+                "actor_user_id": null,
+                "actor": "bot|00000000-0000-0000-0000-000000005759",
+            }),
         ),
     ];
 
-    for (access, expected_actor) in cases {
+    for (access, expected_metadata) in cases {
         let mut repo = MockPropertiesRepo::new();
         repo.expect_delete_entity_properties()
             .withf(|entity| {
@@ -3594,14 +3618,7 @@ async fn entity_properties_cleared_event_publishes_once_for_authenticated_and_in
             published.envelope["event_type"],
             "entity_properties.cleared"
         );
-        assert_eq!(
-            published.envelope["metadata"],
-            serde_json::json!({
-                "entity_id": "doc1",
-                "entity_type": "DOCUMENT",
-                "actor_user_id": expected_actor,
-            })
-        );
+        assert_eq!(published.envelope["metadata"], expected_metadata);
     }
 }
 
