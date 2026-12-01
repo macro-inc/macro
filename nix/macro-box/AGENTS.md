@@ -193,7 +193,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   image's `node_modules` (a `bun.lock` that differs from the image's is
   adopted and committed, unless the agent changed `package.json` from the
   template's first commit; then the boot fails: new packages need a new
-  image), then execs `bun cli.ts run`. Exit 0 (stop) and 75 (restart after a
+  image), then execs `bun cli.ts run` (with muppet's `host/maintenance.ts`
+  preloaded when the runtime has it). Exit 0 (stop) and 75 (restart after a
   land) are not failures; 78 counts unless the boot was on last-good.
   `agent-stopped` (`ExecStopPost`) counts
   any other exit before the runtime wrote `~/agent/state/last-good` for that
