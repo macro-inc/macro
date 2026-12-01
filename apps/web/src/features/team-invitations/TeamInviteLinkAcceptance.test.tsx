@@ -22,59 +22,67 @@ const state = vi.hoisted(() => ({
   teamError: undefined as unknown,
   joinError: undefined as unknown,
   currentTeamId: null as string | null,
-  // The viewer's team: not read yet, or read and being read again.
+  // The page's own read of the viewer's team: still loading, or paused
+  // offline before it ran.
   currentTeamLoading: false,
-  currentTeamFetching: false,
-  // Whether this page's own read of the viewer's team has landed; offline,
-  // the read pauses and the cached team stays.
-  currentTeamReadHere: true,
+  currentTeamPaused: false,
   join: vi.fn(),
   navigate: vi.fn(),
+  // Reads subscribe through `track`; a test calls `changed` after editing
+  // the state so the page sees the new answer.
+  track: () => {},
+  changed: () => {},
 }));
 
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: vi.fn(), failure: vi.fn() },
 }));
 vi.mock('@solidjs/router', () => ({ useNavigate: () => state.navigate }));
-vi.mock('@queries/team/invite-link', () => ({
-  useTeamByInviteLinkQuery: () => ({
-    get isPending() {
-      return !state.team && state.teamError === undefined;
-    },
-    get error() {
-      return state.teamError;
-    },
-    get data() {
-      return state.team;
-    },
-  }),
-  useJoinTeamByInviteLinkMutation: () => ({
-    isPending: false,
-    get isError() {
-      return state.joinError !== undefined;
-    },
-    get error() {
-      return state.joinError;
-    },
-    mutate: state.join,
-  }),
-}));
+vi.mock('@queries/team/invite-link', async () => {
+  const { createSignal } = await import('solid-js');
+  const [version, setVersion] = createSignal(0);
+  state.track = () => version();
+  state.changed = () => setVersion((n) => n + 1);
+  return {
+    useTeamByInviteLinkQuery: () => ({
+      get isPending() {
+        state.track();
+        return !state.team && state.teamError === undefined;
+      },
+      get error() {
+        state.track();
+        return state.teamError;
+      },
+      get data() {
+        state.track();
+        return state.team;
+      },
+    }),
+    useJoinTeamByInviteLinkMutation: () => ({
+      isPending: false,
+      get isError() {
+        return state.joinError !== undefined;
+      },
+      get error() {
+        return state.joinError;
+      },
+      mutate: state.join,
+    }),
+  };
+});
 
 vi.mock('@queries/team/teams', () => ({
-  useFreshCurrentTeamQuery: () => ({
+  useOwnCurrentTeamQuery: () => ({
     get isSuccess() {
-      return !state.currentTeamLoading;
+      state.track();
+      return !state.currentTeamLoading && !state.currentTeamPaused;
     },
     get isLoading() {
+      state.track();
       return state.currentTeamLoading;
     },
-    get isFetching() {
-      return state.currentTeamLoading || state.currentTeamFetching;
-    },
-    get isFetchedAfterMount() {
-      return state.currentTeamReadHere && !state.currentTeamFetching;
-    },
     get data() {
+      state.track();
       return state.currentTeamId === null
         ? null
         : { team: { id: state.currentTeamId } };
@@ -86,8 +94,7 @@ beforeEach(() => {
   state.team = undefined;
   state.currentTeamId = null;
   state.currentTeamLoading = false;
-  state.currentTeamFetching = false;
-  state.currentTeamReadHere = true;
+  state.currentTeamPaused = false;
   state.teamError = undefined;
   state.joinError = undefined;
   state.join.mockReset();
@@ -164,10 +171,10 @@ describe('TeamInviteLinkAcceptance', () => {
     expect(state.navigate).toHaveBeenCalledWith('/');
   });
 
-  it('waits for a new read before telling someone they already joined', () => {
+  it('waits for its own read before telling someone they already joined', () => {
     state.team = { team_id: 'team-1', team_name: 'Acme' };
     state.currentTeamId = 'team-1';
-    state.currentTeamFetching = true;
+    state.currentTeamLoading = true;
     render(() => <TeamInviteLinkAcceptance token="abc-123" />);
 
     expect(screen.getByRole('status', { name: 'Loading invite' })).toBeTruthy();
@@ -176,10 +183,10 @@ describe('TeamInviteLinkAcceptance', () => {
     ).toBeNull();
   });
 
-  it('offers to join when the new read can’t run, as offline', () => {
+  it('offers to join when its read can’t run, as offline', () => {
     state.team = { team_id: 'team-1', team_name: 'Acme' };
     state.currentTeamId = 'team-1';
-    state.currentTeamReadHere = false;
+    state.currentTeamPaused = true;
     render(() => <TeamInviteLinkAcceptance token="abc-123" />);
 
     expect(screen.getByRole('button', { name: 'Join Team' })).toBeTruthy();
@@ -203,11 +210,29 @@ describe('TeamInviteLinkAcceptance', () => {
   it('times the wait for the viewer’s team in the page’s view trace', () => {
     state.team = { team_id: 'team-1', team_name: 'Acme' };
     state.currentTeamId = 'team-1';
-    state.currentTeamFetching = true;
-    const waited = renderInViewTrace();
+    state.currentTeamLoading = true;
+    const { waited } = renderInViewTrace();
 
     expect(waited.get('team_invite.link.waited')).toBe(false);
     expect(waited.get('team_invite.membership.waited')).toBe(true);
+  });
+
+  it('keeps the view trace open from the link’s read to the viewer’s team', async () => {
+    state.currentTeamLoading = true;
+    const view = renderInViewTrace();
+    // The view's own mount hold lets go a microtask after mounting.
+    await Promise.resolve();
+    expect(view.settled()).toBe(false);
+
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.changed();
+    expect(screen.getByRole('status', { name: 'Loading invite' })).toBeTruthy();
+    expect(view.settled()).toBe(false);
+
+    state.currentTeamLoading = false;
+    state.changed();
+    expect(screen.getByRole('button', { name: 'Join Team' })).toBeTruthy();
+    expect(view.settled()).toBe(true);
   });
 
   it('doesn’t time the viewer’s team behind a link that was turned off', () => {
@@ -215,7 +240,7 @@ describe('TeamInviteLinkAcceptance', () => {
       { code: 'NOT_FOUND', message: 'Not found' },
     ]);
     state.currentTeamLoading = true;
-    const waited = renderInViewTrace();
+    const { waited } = renderInViewTrace();
 
     expect(
       screen.getByRole('heading', { name: 'Invite Link Not Valid' })
@@ -233,20 +258,24 @@ describe('TeamInviteLinkAcceptance', () => {
 });
 
 /**
- * Renders the page inside its route's view trace and returns each phase's
- * `waited` attribute: true for a phase the view waited on, false for one
- * that was ready when the view reached it.
+ * Renders the page inside its route's view trace. `waited` holds each
+ * phase's `waited` attribute: true for a phase the view waited on, false for
+ * one that was ready when the view reached it. `settled` says whether the
+ * view's span has finished.
  */
 function renderInViewTrace() {
   const disposeTelemetry = initializeUiOperationTelemetry();
   onTestFinished(disposeTelemetry);
   const waited = new Map<string, unknown>();
+  let settled = false;
   function RecordWaits() {
     const span = useFlow().span;
     const setAttr = span.setAttr.bind(span);
     vi.spyOn(span, 'setAttr').mockImplementation((key, value) => {
       setAttr(key, value);
       if (key.endsWith('.waited')) waited.set(key, value);
+      // Set once, as the view's last hold is released.
+      if (key === 'flow.phase_count') settled = true;
     });
     return null;
   }
@@ -256,5 +285,5 @@ function renderInViewTrace() {
       <TeamInviteLinkAcceptance token="abc-123" />
     </TraceFlow>
   ));
-  return waited;
+  return { waited, settled: () => settled };
 }

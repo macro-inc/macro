@@ -5,7 +5,7 @@ import {
   useJoinTeamByInviteLinkMutation,
   useTeamByInviteLinkQuery,
 } from '@queries/team/invite-link';
-import { useFreshCurrentTeamQuery } from '@queries/team/teams';
+import { useOwnCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
 import { Match, Show, Switch } from 'solid-js';
 import { InviteAction, InviteLoading, InviteMessage } from './invite-card';
@@ -21,28 +21,19 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
     () => props.token,
     () => true
   );
-  const currentTeamQuery = useFreshCurrentTeamQuery();
+  const membershipQuery = useOwnCurrentTeamQuery();
   // Keep the team on screen through a failed refetch; only a link the server
   // says is gone is "not valid".
   const team = () => (teamQuery.isPending ? undefined : teamQuery.data);
   const teamName = () => team()?.team_name ?? '';
-  // Whether the viewer's own team is the linked one. Only a read made on this
-  // page says so: a cached team, read again as the page opens, can predate
-  // leaving it, so it holds the page until the new read lands instead of
-  // hiding Join. A read that failed, or never ran (paused offline), means
-  // joining decides.
-  const cachedOnLinkedTeam = () => {
+  // Whether the viewer's own team is the linked one, from the page's own read
+  // (a cached team can predate leaving it). A read that failed, or never ran
+  // (paused offline), means joining decides.
+  const alreadyMember = () => {
     const linked = team();
-    if (!linked || !currentTeamQuery.isSuccess) return false;
-    return currentTeamQuery.data?.team.id === linked.team_id;
+    if (!linked || !membershipQuery.isSuccess) return false;
+    return membershipQuery.data?.team.id === linked.team_id;
   };
-  const membershipPending = () =>
-    currentTeamQuery.isLoading ||
-    (currentTeamQuery.isFetching && cachedOnLinkedTeam());
-  const alreadyMember = () =>
-    currentTeamQuery.isFetchedAfterMount &&
-    !currentTeamQuery.isFetching &&
-    cachedOnLinkedTeam();
   usePending('team_invite.link', () => teamQuery.isPending);
 
   const joinMutation = useJoinTeamByInviteLinkMutation({
@@ -61,13 +52,12 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
   const joinConflict = () =>
     joinMutation.isError &&
     thrownResultErrorHasCode(joinMutation.error, 'CONFLICT');
-  // The wait for the viewer's team shows only behind a link that loaded; the
-  // trace times exactly that wait, not one hidden behind an answer.
-  const waitingOnMembership = () =>
-    team() !== undefined &&
-    !linkGone() &&
-    !joinConflict() &&
-    membershipPending();
+  // An answer that needs no membership: the trace stops timing the read
+  // behind it. While the link loads, both reads hold the view, so it never
+  // settles between them.
+  const answered = () =>
+    linkGone() || joinConflict() || (!teamQuery.isPending && !team());
+  const waitingOnMembership = () => !answered() && membershipQuery.isLoading;
   usePending('team_invite.membership', waitingOnMembership);
 
   return (

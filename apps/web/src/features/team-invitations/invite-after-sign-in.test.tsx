@@ -34,10 +34,9 @@ vi.mock('@queries/team/teams', () => ({
     isLoading: false,
     data: null,
   }),
-  useFreshCurrentTeamQuery: () => ({
+  useOwnCurrentTeamQuery: () => ({
     isSuccess: true,
     isLoading: false,
-    isFetching: false,
     data: null,
   }),
 }));

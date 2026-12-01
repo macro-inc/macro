@@ -67,18 +67,27 @@ export function useCurrentTeamQuery(enabled?: Accessor<boolean>) {
   }));
 }
 
-/**
- * The current user's team, read again on mount even when cached, for a page
- * whose answer hides an action: a cached team can predate leaving it.
- */
-export function useFreshCurrentTeamQuery() {
-  const authenticated = useIsAuthenticated();
-  return useQuery(() => ({
-    queryKey: teamKeys.currentTeam.queryKey,
+/** One view's own read of the current user's team, under a key of its own. */
+export const ownCurrentTeamQueryOptions = (readId: string, enabled: boolean) =>
+  queryOptions({
+    queryKey: teamKeys.currentTeamRead(readId).queryKey,
     queryFn: fetchTeam,
-    enabled: authenticated() === true,
-    refetchOnMount: 'always' as const,
-  }));
+    enabled,
+    gcTime: 0,
+  });
+
+/**
+ * The current user's team, read by this view alone, for a page whose answer
+ * hides an action. Nothing cached and no read another view started answers
+ * it: either can predate leaving the team. Offline the read pauses and
+ * reports nothing.
+ */
+export function useOwnCurrentTeamQuery() {
+  const authenticated = useIsAuthenticated();
+  const readId = crypto.randomUUID();
+  return useQuery(() =>
+    ownCurrentTeamQueryOptions(readId, authenticated() === true)
+  );
 }
 
 /**

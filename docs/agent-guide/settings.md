@@ -245,8 +245,9 @@ router shows as `?next`, not Solid Router's location, which can still be the
 invite; once the location shows that page, its query (a lifecycle email's
 `?step`) is kept too (`components/app/first-run-from-invite.test.tsx`).
 Someone who opens the link of the team they're already on is told so instead
-of being asked to join; the page reads their team again first, so a cached
-team never hides **Join Team**. Channel invites (`/channel-invite`) also open before onboarding. Other `?redirect=` deep links, such as meetings, return there after
+of being asked to join; the page reads their team itself first, so neither a
+cached team nor a read another view started hides **Join Team**, and offline
+it offers **Join Team**. Channel invites (`/channel-invite`) also open before onboarding. Other `?redirect=` deep links, such as meetings, return there after
 sign-in, or after onboarding for a new account.
 An unanswered invite gets up to two reminder emails, with subjects starting
 **Reminder:**, 3 days after the last email and 4 days after that. Invites more
