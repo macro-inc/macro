@@ -148,7 +148,10 @@ through the same service.
   entity read's event-type filter reads the copied type from that index, so a row
   inserted without them never matches an entity read or mark-seen, and a
   migration that rewrites those `notification` columns must update
-  `user_notification` too.
+  `user_notification` too. A notification's entity changes after insert only
+  when a CRM merge files a retired company's or contact's notifications under
+  the record that stays (`outbound/merge.rs`, on the merge's transaction), and
+  it moves the copies with them.
 - Feature flags gate most adapters (`axum`, `ai_tool`, `clear_ios_push`,
   `schema`, and the default `kafka` for the Kafka publishers and consumer); building without the feature a caller needs silently drops the
   module instead of failing loudly — check `Cargo.toml` before assuming an

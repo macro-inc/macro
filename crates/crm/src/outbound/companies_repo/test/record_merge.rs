@@ -2292,3 +2292,124 @@ async fn stopping_sharing_removes_a_contact_rule_without_pointing_it_at_the_surv
         }]
     );
 }
+
+impl World {
+    /// A mention of the owner in a record's Discussion, as ingress files it:
+    /// under the record, on the notification and the owner's copy.
+    async fn mention(&self, entity_type: &str, record: Uuid) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO notification (id, notification_event_type, event_item_id, event_item_type, service_sender)
+             VALUES ($1, 'crm_discussion', $2, $3, 'test')",
+        )
+        .bind(id)
+        .bind(record.to_string())
+        .bind(entity_type)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO user_notification (user_id, notification_id, event_item_type, event_item_id, notification_event_type)
+             VALUES ($1, $2, $3, $4, 'crm_discussion')",
+        )
+        .bind(OWNER)
+        .bind(id)
+        .bind(entity_type)
+        .bind(record.to_string())
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
+    }
+
+    /// The record a notification is filed under, its owner's copy, and what
+    /// merges logged it was filed under before.
+    async fn filed(&self, notification: Uuid) -> (String, String, Vec<Value>) {
+        let entity: String =
+            sqlx::query_scalar("SELECT event_item_id FROM notification WHERE id = $1")
+                .bind(notification)
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        let copy: String = sqlx::query_scalar(
+            "SELECT event_item_id FROM user_notification WHERE notification_id = $1",
+        )
+        .bind(notification)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        let logged: Vec<Value> = sqlx::query_scalar(
+            "SELECT previous FROM crm_merge_changes
+             WHERE owner = 'notifications' AND table_name = 'notification' AND row_key->>'id' = $1
+             ORDER BY merge_id, seq",
+        )
+        .bind(notification.to_string())
+        .fetch_all(&self.pool)
+        .await
+        .unwrap();
+        (entity, copy, logged)
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_merged_companys_notifications_are_filed_under_the_one_that_stays(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let on_merged = world.mention("crm_company", merged).await;
+    let on_stays = world.mention("crm_company", stays).await;
+
+    world
+        .merge(&targets(stays, &[merged]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        world.filed(on_merged).await,
+        (
+            stays.to_string(),
+            stays.to_string(),
+            vec![json!({ "event_item_id": merged.to_string() })]
+        )
+    );
+    assert_eq!(
+        world.filed(on_stays).await,
+        (stays.to_string(), stays.to_string(), vec![])
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_merged_contacts_notifications_follow_it_to_the_last_one_it_went_into(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let first = world
+        .contact(None, Some("Pat"), &["a@home.example.com"], 1)
+        .await;
+    let second = world
+        .contact(None, Some("Pat"), &["b@home.example.com"], 1)
+        .await;
+    let last = world
+        .contact(None, Some("Pat"), &["c@home.example.com"], 1)
+        .await;
+    let on_first = world.mention("crm_contact", first).await;
+
+    world
+        .merge(&contact_targets(second, &[first]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+    world
+        .merge(&contact_targets(last, &[second]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        world.filed(on_first).await,
+        (
+            last.to_string(),
+            last.to_string(),
+            vec![
+                json!({ "event_item_id": first.to_string() }),
+                json!({ "event_item_id": second.to_string() }),
+            ]
+        )
+    );
+}

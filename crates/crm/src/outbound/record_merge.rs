@@ -1165,10 +1165,10 @@ where
             )
         }));
 
-        let favorite = favorite_type(record_type);
+        let entity_type = favorite_type(record_type);
         let favorites = favorites::outbound::merge::retarget_favorites_in(
             &mut *tx,
-            favorite,
+            entity_type,
             &sources,
             &survivor.to_string(),
         )
@@ -1193,6 +1193,25 @@ where
                 "favorite",
                 json!({ "user_id": user_id, "entity_type": favorite_tag, "entity_id": survivor }),
                 Value::Null,
+            )
+        }));
+
+        // Notifications filed under a merged record, such as a mention in its
+        // Discussion, go with it: the inbox lists only records that exist.
+        let notifications = notification::outbound::merge::refile_notifications_in(
+            &mut *tx,
+            entity_type,
+            &sources,
+            &survivor.to_string(),
+        )
+        .await
+        .map_err(db)?;
+        changes.extend(notifications.into_iter().map(|refiled| {
+            MergeChange::new(
+                "notifications",
+                "notification",
+                json!({ "id": refiled.id }),
+                json!({ "event_item_id": refiled.previous }),
             )
         }));
         Ok((changes, written))
