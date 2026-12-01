@@ -64,8 +64,8 @@ where
                 "computer.release_rollout.channel",
                 channel = %channel.name,
                 major = channel.major.get(),
-                target = channel.target.as_ref().map(ToString::to_string),
-                candidate = channel.candidate.as_ref().map(ToString::to_string),
+                target = Empty,
+                candidate = Empty,
                 paused = channel.pause.is_some(),
                 batch = Empty,
                 computers = Empty,
@@ -91,24 +91,22 @@ where
     async fn roll(&self, channel: ReleaseChannel) -> Result<(), ComputerError> {
         let span = tracing::Span::current();
         if channel.pause.is_some() {
+            record_releases(&channel);
             return self.page_once(&channel, PauseSource::Found).await;
         }
+        let before = channel.clone();
         let Some(channel) = self.follow_newest(channel).await? else {
-            span.record("halted", true);
+            record_releases(&before);
             return Ok(());
         };
-        span.record("target", channel.target.as_ref().map(ToString::to_string));
-        span.record(
-            "candidate",
-            channel.candidate.as_ref().map(ToString::to_string),
-        );
+        // The releases this pass acts on: after following the newest.
+        record_releases(&channel);
         let Some(version) = channel.candidate.clone().or_else(|| channel.target.clone()) else {
             return Ok(());
         };
 
         // The catalog, not the channel row, says what the release is.
         let Some(release) = self.catalog.get(&version).await.map_err(internal)? else {
-            span.record("halted", true);
             return self
                 .halt(&channel, format!("{version} is not in the release catalog"))
                 .await;
@@ -229,7 +227,6 @@ where
         let Some(reason) = &plan.halt else {
             return Ok(false);
         };
-        tracing::Span::current().record("halted", true);
         self.halt(channel, reason.clone()).await?;
         Ok(true)
     }
@@ -280,6 +277,7 @@ where
 
     /// Pause `channel` for `reason`, then page once about the pause.
     async fn halt(&self, channel: &ReleaseChannel, reason: String) -> Result<(), ComputerError> {
+        tracing::Span::current().record("halted", true);
         let reason = PauseReason::try_new(reason).map_err(internal)?;
         self.channels
             .pause(&channel.name, &reason, self.clock.now())
@@ -341,6 +339,16 @@ where
         }
         Ok(())
     }
+}
+
+/// Record the channel's target and candidate on its span.
+fn record_releases(channel: &ReleaseChannel) {
+    let span = tracing::Span::current();
+    span.record("target", channel.target.as_ref().map(ToString::to_string));
+    span.record(
+        "candidate",
+        channel.candidate.as_ref().map(ToString::to_string),
+    );
 }
 
 /// Who paused a channel the pass pages about.

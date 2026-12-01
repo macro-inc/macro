@@ -852,3 +852,46 @@ async fn after_a_resume_a_held_computer_is_skipped_until_a_new_hold() {
     rollout.pass().await.unwrap();
     assert!(channel(&rollout).pause.is_some());
 }
+
+#[tokio::test]
+async fn the_channel_span_names_the_releases_the_pass_acts_on() {
+    use opentelemetry::trace::TracerProvider;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    {
+        let _default = tracing::subscriber::set_default(subscriber);
+        rollout.pass().await.unwrap();
+    }
+
+    provider.force_flush().unwrap();
+    let spans = exporter.get_finished_spans().unwrap();
+    let channel_span = spans
+        .iter()
+        .find(|span| span.name == "computer.release_rollout.channel")
+        .unwrap();
+    let field = |key: &str| {
+        channel_span
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key.as_str() == key)
+            .map(|attribute| attribute.value.to_string())
+    };
+    // Recorded after following the newest release, not as the pass read it.
+    assert_eq!(field("candidate").as_deref(), Some("1.1.0"));
+    assert_eq!(field("started").as_deref(), Some("1"));
+    assert_eq!(field("halted"), None);
+}
