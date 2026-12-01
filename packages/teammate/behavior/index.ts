@@ -33,6 +33,7 @@ import {
   wakes as wakeDigest,
   wakesDirectory,
 } from './capabilities/jobs/wakes.ts';
+import { memoryCapabilities } from './capabilities/memory/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
@@ -204,6 +205,7 @@ export const assistant = (
     .use(chatCapabilities)
     .use(chatHandlers(chatEvents))
     .use(identityCapabilities)
+    .use(memoryCapabilities)
     .use(later)
     .use(laterCapabilities)
     .use(laterHandlers(chatEvents, scheduled, booted, later.sources.digests))
