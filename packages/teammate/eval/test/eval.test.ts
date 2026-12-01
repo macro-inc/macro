@@ -142,6 +142,7 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
         'eval-tap',
         'gh-identity',
         'git-identity',
+        'library-state',
         'no-email',
         'reply-run',
         'desktop-setup',

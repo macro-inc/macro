@@ -71,12 +71,14 @@ import {
   traceparentVariable,
 } from './behavior/context/telemetry.ts';
 import { startToolHost } from './behavior/context/tool-host/index.ts';
+import { transcripts } from './behavior/context/transcripts.ts';
 import { type Assistant, assistant as makeAgent } from './behavior/index.ts';
 
 const wakesLog = 'wakes';
 /** Pi's sessions, live (`state/run/sessions/<kind>/<id>.jsonl`), and Pi's own directory, kept empty. */
 const sessionsOwner = 'sessions';
 const piOwner = 'pi';
+const blobsOwner = 'blobs';
 const piAgentDirectory = 'agent';
 /** Where a script's process finds the wake it runs in (the secrets capability's session id). */
 const wakeVariable = 'MUPPET_WAKE_ID';
@@ -462,6 +464,33 @@ const toolEnvironment = async () =>
     ...(await base.environment()),
   });
 
+const sessionStore = sessionFiles({
+  directory: base.state.run(sessionsOwner),
+  cwd: base.config.root,
+  join: base.join,
+  now: () => isoText(base.clock.now()),
+});
+
+/** Every secret this process holds, by name, so no transcript keeps one. */
+const heldSecrets = async () => {
+  const names = await base.credentials.names();
+  const held = await Promise.all(
+    names.map(async (name) => ({
+      name,
+      value: await base.credentials.get(name),
+    }))
+  );
+  return [...held, { name: 'relay', value: (await base.relay()).token }];
+};
+
+const sessionCopies = transcripts({
+  live: sessionStore.file,
+  committedDirectory: base.state.private(sessionsOwner),
+  blobDirectory: base.state.log(blobsOwner),
+  secrets: heldSecrets,
+  join: base.join,
+});
+
 const piAgent = agentPi({
   model: base.config.model,
   thinking: base.config.thinking,
@@ -470,12 +499,21 @@ const piAgent = agentPi({
     agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
     skills: [packagedSkills],
   }),
-  sessions: sessionFiles({
-    directory: base.state.run(sessionsOwner),
-    cwd: base.config.root,
-    join: base.join,
-    now: () => isoText(base.clock.now()),
-  }),
+  sessions: sessionStore,
+  settled: async (kind, id) => {
+    await trace('agent.transcript.copy', async (span) => {
+      span.set('agent.session.kind', kind);
+      span.set('gen_ai.conversation.id', id);
+      const copied = await sessionCopies.copy(kind, id);
+      span.set('agent.transcript.entries', copied.entries);
+      span.set('agent.transcript.redactions', copied.redactions);
+    });
+    // A run's session reaches main with the next batch of the library's commits.
+    (await assistant()).decorations.commits.soon({
+      what: 'session',
+      urgent: false,
+    });
+  },
   toolHost: (environment) =>
     startToolHost({ sandbox: started.sandbox, environment }),
   extraTools: mcpTools({
