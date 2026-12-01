@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use ai_billing::AiAdmissionService;
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use ai_billing_core::AiAdmissionService;
+use ai_usage_core::{AiFeature, UsageContext, UsageRecorder};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 

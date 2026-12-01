@@ -1,7 +1,9 @@
 use std::sync::{Arc, Mutex};
 
-use ai_billing::{AiAdmissionError, AiAdmissionService, DenyReason, DisabledAiAdmissionService};
-use ai_usage::{AiFeature, UsageAmount, UsageEvent, UsageRecorder};
+use ai_billing_core::{
+    AiAdmissionError, AiAdmissionService, DenyReason, DisabledAiAdmissionService,
+};
+use ai_usage_core::{AiFeature, UsageAmount, UsageEvent, UsageRecorder};
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -80,7 +82,7 @@ impl AiAdmissionService for Denied {
         &'a self,
         _: &'a MacroUserIdStr<'_>,
         _: AiFeature,
-    ) -> ai_billing::AdmissionFuture<'a> {
+    ) -> ai_billing_core::AdmissionFuture<'a> {
         Box::pin(async { Err(AiAdmissionError::Denied(DenyReason::AllowanceExhausted)) })
     }
 }

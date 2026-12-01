@@ -3,8 +3,7 @@
 use std::sync::Arc;
 
 use ai_toolset::{
-    AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
-    ToolCallError, ToolResult,
+    AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolCallError, ToolResult,
 };
 use async_trait::async_trait;
 use macro_uuid::Uuid;
@@ -31,18 +30,6 @@ pub fn web_toolset() -> AsyncToolCollection<WebToolContext> {
     AsyncToolCollection::new()
         .add_tool::<WebSearch, WebToolContext>()
         .add_tool::<WebFetch, WebToolContext>()
-}
-
-impl ToolAnnotated for WebSearch {
-    const ANNOTATIONS: ToolAnnotations = ToolAnnotations::read_only("Search the web")
-        .with_open_world()
-        .without_idempotent();
-}
-
-impl ToolAnnotated for WebFetch {
-    const ANNOTATIONS: ToolAnnotations = ToolAnnotations::read_only("Fetch a web page")
-        .with_open_world()
-        .without_idempotent();
 }
 
 fn tool_error(error: WebSearchError) -> ToolCallError {

@@ -192,7 +192,7 @@ pub enum WebSearchError {
     InvalidRequest(String),
     /// Shared AI admission refused the request.
     #[error(transparent)]
-    Admission(#[from] ai_billing::AiAdmissionError),
+    Admission(#[from] ai_billing_core::AiAdmissionError),
     /// No provider credentials are configured.
     #[error("{0}")]
     NotConfigured(String),
@@ -232,4 +232,18 @@ impl From<ProviderError> for WebSearchError {
             ProviderError::Failed(error) => Self::Provider(error),
         }
     }
+}
+
+impl ai_tool_annotations::ToolAnnotated for WebSearch {
+    const ANNOTATIONS: ai_tool_annotations::ToolAnnotations =
+        ai_tool_annotations::ToolAnnotations::read_only("Search the web")
+            .with_open_world()
+            .without_idempotent();
+}
+
+impl ai_tool_annotations::ToolAnnotated for WebFetch {
+    const ANNOTATIONS: ai_tool_annotations::ToolAnnotations =
+        ai_tool_annotations::ToolAnnotations::read_only("Fetch a web page")
+            .with_open_world()
+            .without_idempotent();
 }
