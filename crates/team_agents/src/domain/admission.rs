@@ -143,28 +143,44 @@ impl<Accounts: AgentAccounts, Computers: ComputerAgents> AgentAdmission<Accounts
         agent_user_id: &MacroUserIdStr<'_>,
         team_id: Uuid,
     ) -> Result<AdmittedAgent, AdmissionError> {
-        let result = self.read_and_decide(agent_user_id, team_id).await;
-        let outcome = match &result {
-            Ok(_) => "admitted",
-            Err(AdmissionError::NotAdmitted(_)) => "not_admitted",
-            Err(AdmissionError::Unavailable) => "unavailable",
+        let account = self.account(agent_user_id).await;
+        let result = match account {
+            Ok(account) => {
+                self.decide_with_computer(agent_user_id, team_id, account)
+                    .await
+            }
+            Err(error) => Err(error),
         };
-        tracing::Span::current().record("outcome", outcome);
+        record_outcome(&result);
         result
     }
 
     /// The agent behind an account, admitted to the team its `team_agents`
     /// row is for; none when the account isn't an admitted agent. For callers
     /// that know only the account, such as the vault's directory, which
-    /// compares the team itself.
+    /// compares the team itself. Reads the account once.
+    #[tracing::instrument(
+        name = "team_agents.resolve",
+        skip_all,
+        fields(
+            agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()),
+            outcome = tracing::field::Empty,
+        )
+    )]
     pub async fn resolve(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
     ) -> Result<Option<AdmittedAgent>, AdmissionError> {
-        let Some(account) = self.account(agent_user_id).await? else {
-            return Ok(None);
+        let result = match self.account(agent_user_id).await {
+            Ok(Some(account)) => {
+                self.decide_with_computer(agent_user_id, account.team_id, Some(account))
+                    .await
+            }
+            Ok(None) => Err(NotAdmitted::NotAnAgent.into()),
+            Err(error) => Err(error),
         };
-        match self.admit(agent_user_id, account.team_id).await {
+        record_outcome(&result);
+        match result {
             Ok(admitted) => Ok(Some(admitted)),
             Err(AdmissionError::NotAdmitted(_)) => Ok(None),
             Err(AdmissionError::Unavailable) => Err(AdmissionError::Unavailable),
@@ -184,12 +200,12 @@ impl<Accounts: AgentAccounts, Computers: ComputerAgents> AgentAdmission<Accounts
             })
     }
 
-    async fn read_and_decide(
+    async fn decide_with_computer(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
         team_id: Uuid,
+        account: Option<AgentAccountFacts>,
     ) -> Result<AdmittedAgent, AdmissionError> {
-        let account = self.account(agent_user_id).await?;
         // Decide on the account first, so a non-agent never costs a computer lookup.
         decide(agent_user_id, team_id, account.clone(), true)?;
         let live = self
@@ -202,4 +218,13 @@ impl<Accounts: AgentAccounts, Computers: ComputerAgents> AgentAdmission<Accounts
             })?;
         Ok(decide(agent_user_id, team_id, account, live)?)
     }
+}
+
+fn record_outcome(result: &Result<AdmittedAgent, AdmissionError>) {
+    let outcome = match result {
+        Ok(_) => "admitted",
+        Err(AdmissionError::NotAdmitted(_)) => "not_admitted",
+        Err(AdmissionError::Unavailable) => "unavailable",
+    };
+    tracing::Span::current().record("outcome", outcome);
 }

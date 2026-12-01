@@ -36,6 +36,7 @@ struct Down;
 struct FakeAccounts {
     facts: Option<AgentAccountFacts>,
     down: bool,
+    reads: Arc<Mutex<u32>>,
 }
 
 impl AgentAccounts for FakeAccounts {
@@ -45,6 +46,7 @@ impl AgentAccounts for FakeAccounts {
         &self,
         _: &MacroUserIdStr<'_>,
     ) -> Result<Option<AgentAccountFacts>, Down> {
+        *self.reads.lock().unwrap() += 1;
         if self.down {
             return Err(Down);
         }
@@ -103,6 +105,7 @@ async fn an_agent_of_the_team_with_a_running_computer_is_admitted_with_its_creat
         FakeAccounts {
             facts: Some(facts()),
             down: false,
+            reads: Arc::default(),
         },
         running(),
     )
@@ -184,6 +187,7 @@ async fn an_account_that_is_not_admitted_is_refused_before_any_computer_lookup()
                 ..facts()
             }),
             down: false,
+            reads: Arc::default(),
         },
         computers.clone(),
     )
@@ -202,12 +206,14 @@ async fn any_dependency_failing_is_unavailable_never_admitted() {
     let up = FakeAccounts {
         facts: Some(facts()),
         down: false,
+        reads: Arc::default(),
     };
     let cases = [
         (
             FakeAccounts {
                 facts: Some(facts()),
                 down: true,
+                reads: Arc::default(),
             },
             running(),
         ),
@@ -229,7 +235,11 @@ async fn any_dependency_failing_is_unavailable_never_admitted() {
 
 #[tokio::test]
 async fn resolving_an_account_admits_it_to_its_own_team_or_finds_no_agent() {
-    let up = |facts: Option<AgentAccountFacts>| FakeAccounts { facts, down: false };
+    let up = |facts: Option<AgentAccountFacts>| FakeAccounts {
+        facts,
+        down: false,
+        reads: Arc::default(),
+    };
 
     let resolved = admission(up(Some(facts())), running())
         .resolve(&agent())
@@ -262,7 +272,8 @@ async fn resolving_an_account_admits_it_to_its_own_team_or_finds_no_agent() {
         admission(
             FakeAccounts {
                 facts: Some(facts()),
-                down: true
+                down: true,
+                reads: Arc::default(),
             },
             running()
         )
@@ -270,4 +281,19 @@ async fn resolving_an_account_admits_it_to_its_own_team_or_finds_no_agent() {
         .await,
         Err(AdmissionError::Unavailable)
     ));
+}
+
+#[tokio::test]
+async fn resolving_reads_the_account_once() {
+    let accounts = FakeAccounts {
+        facts: Some(facts()),
+        down: false,
+        reads: Arc::default(),
+    };
+    let reads = accounts.reads.clone();
+
+    let resolved = admission(accounts, running()).resolve(&agent()).await;
+
+    assert!(matches!(resolved, Ok(Some(_))));
+    assert_eq!(*reads.lock().unwrap(), 1);
 }
