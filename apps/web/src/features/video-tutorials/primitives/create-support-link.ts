@@ -19,8 +19,19 @@ export function createSupportLink() {
       : undefined
   );
 
+  // The person's own channel only: Macro team members own none.
+  const ownChannelId = createMemo(() => {
+    const id = channelId();
+    return directory
+      .channels()
+      .some((channel) => channel.id === id && channel.ownerId === userId())
+      ? id
+      : undefined;
+  });
+
   return {
     channelId,
+    ownChannelId,
     open: (id: string) => {
       openWithSplit({ type: 'channel', id }, { activate: true });
     },
