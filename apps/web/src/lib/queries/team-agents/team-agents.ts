@@ -77,6 +77,34 @@ export async function fetchTeamAgents(teamId: string): Promise<TeamAgents> {
   });
 }
 
+async function readTeammateHosts() {
+  return await Telemetry.span('team-agent.hosts', async (span) => {
+    const result = await teamAgentsClient.hosts();
+    if (result.isOk()) {
+      span.setAttr('hosts.count', result.value.hosts.length);
+      return result.value.hosts;
+    }
+    // Not enabled for this admin: only a Macro computer is offered.
+    if (result.error.some((error) => error.code === 'FORBIDDEN')) {
+      span.setAttr('hosts.enabled', false);
+      return [];
+    }
+    // Anything else is a failure the dialog shows, with Try again.
+    span.error("Couldn't read the admin's machines");
+    return (await throwOnErr(() => Promise.resolve(result))).hosts;
+  });
+}
+
+function teammateHostsQueryOptions(teamId: string) {
+  return queryOptions({
+    queryKey: teamAgentKeys.hosts(teamId).queryKey,
+    enabled: !!teamId,
+    retry: false,
+    refetchInterval: HOSTS_POLL_MS,
+    queryFn: readTeammateHosts,
+  });
+}
+
 /**
  * The admin's own machines that could run an agent, for the Invite dialog.
  * Empty when running agents on one's own machine isn't enabled, so the
@@ -84,28 +112,7 @@ export async function fetchTeamAgents(teamId: string): Promise<TeamAgents> {
  * report changes as its engine starts or its disk fills.
  */
 export function useTeammateHostsQuery(teamId: Accessor<string>) {
-  return useQuery(() => ({
-    queryKey: teamAgentKeys.hosts(teamId()).queryKey,
-    enabled: !!teamId(),
-    retry: false,
-    refetchInterval: HOSTS_POLL_MS,
-    queryFn: () =>
-      Telemetry.span('team-agent.hosts', async (span) => {
-        const result = await teamAgentsClient.hosts();
-        if (result.isOk()) {
-          span.setAttr('hosts.count', result.value.hosts.length);
-          return result.value.hosts;
-        }
-        // Not enabled for this admin: only a Macro computer is offered.
-        if (result.error.some((error) => error.code === 'FORBIDDEN')) {
-          span.setAttr('hosts.enabled', false);
-          return [];
-        }
-        // Anything else is a failure the dialog shows, with Try again.
-        span.error("Couldn't read the admin's machines");
-        return (await throwOnErr(() => Promise.resolve(result))).hosts;
-      }),
-  }));
+  return useQuery(() => teammateHostsQueryOptions(teamId()));
 }
 
 /** The team's agent teammates, oldest first; any member can read them. */
