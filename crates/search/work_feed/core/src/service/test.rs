@@ -1,12 +1,10 @@
-use attention_feed::{
-    domain::{
-        models::{Candidate, FeedNotification, FeedPosition, FeedRevision, MailFacts},
-        ports::NotificationTransition,
-    },
+use attention_feed_core::{
+    models::{Candidate, FeedNotification, FeedPosition, FeedRevision, MailFacts},
+    ports::NotificationTransition,
     test_support::*,
 };
 use entity_kind::Entity;
-use notification::domain::models::NotificationState;
+use notification_core::models::NotificationState;
 
 use super::*;
 use crate::models::{WorkFeedItemType, WorkFeedMode, WorkFeedStackKind};

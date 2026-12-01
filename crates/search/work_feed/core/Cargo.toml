@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-attention_feed = { workspace = true }
+attention_feed_core = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 document_sub_type = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
@@ -20,7 +20,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-attention_feed = { workspace = true, features = ["test-utils"] }
-notification = { workspace = true, default-features = true }
+attention_feed_core = { workspace = true, features = ["test-utils"] }
+notification_core = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

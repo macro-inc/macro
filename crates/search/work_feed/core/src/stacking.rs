@@ -15,7 +15,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use attention_feed::domain::{
+use attention_feed_core::{
     keying::channel_thread_root,
     models::{FeedNotification, sort_newest_first},
 };

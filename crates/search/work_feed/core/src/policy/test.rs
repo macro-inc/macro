@@ -1,4 +1,4 @@
-use attention_feed::test_support::viewer_id;
+use attention_feed_core::test_support::viewer_id;
 
 use super::*;
 use crate::models::WorkFeedMode;

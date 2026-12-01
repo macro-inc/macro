@@ -1,7 +1,7 @@
 use super::*;
-use attention_feed::test_support::*;
+use attention_feed_core::test_support::*;
 use entity_kind::EntityType;
-use notification::domain::models::NotificationState;
+use notification_core::models::NotificationState;
 
 const CHANNEL: u128 = 0xC0;
 const THREAD: u128 = 0x7A;

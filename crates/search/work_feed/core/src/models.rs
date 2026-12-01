@@ -1,7 +1,7 @@
 //! Work feed domain models: Home's items, stacks and scopes. Keys, tokens,
 //! viewers and errors are the shared feed layer's (`attention_feed`).
 
-use attention_feed::domain::models::{
+use attention_feed_core::models::{
     DoneReceipt, FeedKey, FeedNotification, FeedPosition, FeedRevision, counts_as_unseen,
 };
 use chrono::{DateTime, Utc};
