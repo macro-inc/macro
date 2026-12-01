@@ -34,13 +34,19 @@ tools/HTTP/GraphQL surfaces over them.
   (`record_entries`, indexed by record), never by scanning the pipeline.
 - Import requests (`src/domain/import_requests.rs`, table
   `crm_import_requests`, SQL in `src/outbound/import_requests.rs`): every
-  import create names a request `{team, id}`. In order: the caller's fresh
-  team must be the request's (else `CrmError::ImportTeamChanged`, nothing
-  read or written) and have CRM access; a made receipt is resolved as a
+  import create names a request `{team, id}`, whose team is the one the
+  import captured when its write started. In order: the caller's current
+  team must be that team (else `CrmError::ImportTeamChanged`, nothing read
+  or written; checked again at a company or contact's write) and have CRM
+  access; a made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
   reserved with a fresh UUIDv7 record id and the record's own transaction
-  stamps it made, only if still unmade for that id (a loser rolls back with
-  `ImportRequestAlreadyMade` and resolves the replay). A contact is
+  stamps it made, only if still unmade for that id. A company or contact
+  write rereads the receipt under the record's id lock before any check it
+  could refuse on, and any refused create rereads it again: a writer whose
+  record another write made meanwhile resolves the replay (never a refusal
+  or another record holding the domain). A deal entry is authorized on its
+  pipeline and its record before it is reserved. A contact is
   completed separately (checked: made, unfinished, its reserved id).
   Receipts never expire; they go with the team. Per kind, a replay returns:
   - company or contact (`CrmService::import_company` / `import_contact`,
@@ -56,7 +62,7 @@ tools/HTTP/GraphQL surfaces over them.
     source's stages are now; `Unavailable` once trashed, deleted or not
     visible.
   - deal entry (`import_entry` / `imported_entry`): authorized on the
-    pipeline before reserving; the row (with its reserved id) and the stamp
+    pipeline and the record it tracks before reserving; the row (with its reserved id) and the stamp
     commit in one transaction (`PipelineService::apply_import_entry`, the
     pipeline write lock's transaction through
     `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
