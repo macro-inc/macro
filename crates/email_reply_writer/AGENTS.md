@@ -36,6 +36,6 @@ metering; the email service reads the thread and saves the draft
 ## Gotchas
 
 - The request and response JSON are copied by the email service's harness
-  client (`services/email_service/src/outbound/harness_reply_writer.rs`);
+  client (`services/email_service/src/outbound/draft_reply.rs`);
   change both together.
 - Never log a model error's text or the thread: both can quote the mail.

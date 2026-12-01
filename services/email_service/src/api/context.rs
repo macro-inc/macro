@@ -238,6 +238,7 @@ pub(crate) struct ApiContext {
     >,
     pub mailbox_initializer: Arc<MailboxInitializer>,
     pub read_receipts: crate::composition::ReadReceipts,
+    pub draft_replies: Arc<crate::composition::DraftReplies>,
     pub invitations: Arc<InvitationSvc>,
     pub correlation: agent_correlation::inbound::CorrelationState,
     pub authorization_state: MacroAuthorizationState<AuthorizationService>,

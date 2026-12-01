@@ -67,3 +67,28 @@ fn other_events_are_ignored() {
     });
     assert_eq!(thread_to_classify(&read), None);
 }
+
+#[test]
+fn only_new_incoming_mail_can_draft_ahead_of_time() {
+    let thread_id = Uuid::new_v4();
+    assert_eq!(
+        owner_of_incoming(&received(thread_id, false)),
+        Some(owner())
+    );
+    assert_eq!(owner_of_incoming(&received(thread_id, true)), None);
+    let sent = EmailTopicEvent::MessageSent(MessageSentMetadata {
+        link_id: Uuid::new_v4(),
+        owner: owner(),
+        actor: None,
+        message_id: Uuid::new_v4(),
+        provider_message_id: "p".to_owned(),
+        thread_id,
+        provider_thread_id: "t".to_owned(),
+        subject: None,
+        to_emails: Vec::new(),
+        cc_emails: Vec::new(),
+        origin: EmailEventOrigin::ProviderSync,
+        sent_at: Utc::now(),
+    });
+    assert_eq!(owner_of_incoming(&sent), None);
+}

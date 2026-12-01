@@ -475,6 +475,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   with Nemotron temporal extraction and the shared admission/usage services.
   It also mounts the internal `/universal_input/thread-due-date` route, which reads
   a thread's due date for `email_focus_worker` and meters it as `EmailFocus`.
+- `crates/email_reply_writer` serves the internal `/email_reply/draft` route
+  (`with_email_reply` in `src/api.rs`, built in `src/lib.rs`): reply text for
+  Draft reply, acting as the thread's owner. The owner's chosen model while
+  their plan offers it, metered as `EmailDraftReply` and admitted first;
+  otherwise the free model, metered as the non-billable `EmailDraftReplyFree`.
+  `EntitlementPlans` in `src/scheduling.rs` reads the plan.
 - `src/scheduling.rs`: routine HTTP routes and background scheduling;
   domain/adapters live in `crates/scheduled_action`. Its run observers send
   `routine_run_finished` analytics and, for every run but one its owner

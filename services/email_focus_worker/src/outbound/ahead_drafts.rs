@@ -1,0 +1,140 @@
+//! Drafts ahead of time: for a thread whose new mail Focus says needs a
+//! reply, ask the email service to draft one as the thread's owner. The email
+//! service decides whether the owner turned that on, keeps to the day's cap,
+//! and never writes over a draft; this only asks, off the classification path.
+
+use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
+use macro_user_id::user_id::MacroUserIdStr;
+use reqwest::{Client, Url, header::HeaderValue};
+use rootcause::Report;
+use std::{sync::Arc, time::Duration};
+use tokio::sync::Semaphore;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tracing::Instrument;
+use uuid::Uuid;
+
+#[cfg(test)]
+mod test;
+
+/// Drafts asked for at once; each holds a model call of several seconds.
+const MAX_CONCURRENT_DRAFTS: usize = 4;
+/// Past the email service's own 30 s wait on the writer.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Asks the email service for drafts written ahead of time.
+#[derive(Clone)]
+pub struct AheadDrafts {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    client: Client,
+    base: Url,
+    key: HeaderValue,
+    slots: Arc<Semaphore>,
+    tracker: TaskTracker,
+    shutdown: CancellationToken,
+}
+
+impl AheadDrafts {
+    /// Call the email service at `base` with the internal `key`; requests run
+    /// on `tracker` and stop at `shutdown`. No retries: a repeated request
+    /// could repeat a model call, and the next new message asks again.
+    pub fn new(
+        base: &str,
+        key: &str,
+        tracker: TaskTracker,
+        shutdown: CancellationToken,
+    ) -> Result<Self, Report> {
+        let base = Url::parse(&format!("{}/", base.trim_end_matches('/')))?;
+        let mut key = HeaderValue::from_str(key)?;
+        key.set_sensitive(true);
+        let client = Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .build()?;
+        Ok(Self {
+            inner: Arc::new(Inner {
+                client,
+                base,
+                key,
+                slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DRAFTS)),
+                tracker,
+                shutdown,
+            }),
+        })
+    }
+
+    /// Ask for a draft for `owner`'s thread in the background, in the
+    /// current trace.
+    pub fn request(&self, owner: MacroUserIdStr<'static>, thread_id: Uuid) {
+        let inner = Arc::clone(&self.inner);
+        let span = tracing::info_span!(
+            "email_focus.draft_ahead",
+            %thread_id,
+            outcome = tracing::field::Empty,
+        );
+        self.inner.tracker.spawn(
+            async move {
+                let request = async {
+                    let Ok(_slot) = Arc::clone(&inner.slots).acquire_owned().await else {
+                        return;
+                    };
+                    let outcome = inner.send(&owner, thread_id).await;
+                    tracing::Span::current().record("outcome", outcome.as_str());
+                };
+                tokio::select! {
+                    () = inner.shutdown.cancelled() => {}
+                    () = request => {}
+                }
+            }
+            .instrument(span),
+        );
+    }
+}
+
+impl Inner {
+    async fn send(&self, owner: &MacroUserIdStr<'static>, thread_id: Uuid) -> String {
+        let Ok(url) = self
+            .base
+            .join(&format!("internal/threads/{thread_id}/draft-reply"))
+        else {
+            return "bad_url".to_owned();
+        };
+        let mut headers = reqwest::header::HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        let response = self
+            .client
+            .post(url)
+            .headers(headers)
+            .header(INTERNAL_API_KEY_HEADER, self.key.clone())
+            .header(INTERNAL_MACRO_USER_ID_HEADER, owner.as_ref())
+            .send()
+            .await;
+        match response {
+            Ok(response) if response.status().is_success() => response
+                .json::<serde_json::Value>()
+                .await
+                .ok()
+                .and_then(|body| {
+                    body.get("reason")
+                        .and_then(serde_json::Value::as_str)
+                        .or_else(|| body.get("outcome").and_then(serde_json::Value::as_str))
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| "unknown".to_owned()),
+            Ok(response) => {
+                // The status alone: a body can quote the mail.
+                tracing::warn!(status = %response.status(), "draft ahead of time refused");
+                format!("status_{}", response.status().as_u16())
+            }
+            Err(error) => {
+                tracing::warn!(timeout = error.is_timeout(), "draft ahead of time failed");
+                "failed".to_owned()
+            }
+        }
+    }
+}
