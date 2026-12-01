@@ -47,10 +47,6 @@ test("a skill's version is raised whenever its folder changes", async () => {
       ])
     )
   );
-  if (updating) {
-    await Bun.write(recordFile, `${JSON.stringify(now, null, 2)}\n`);
-    return;
-  }
   const unraised = Object.entries(now).flatMap(([name, { version, hash }]) => {
     const before = recorded[name];
     return before !== undefined &&
@@ -67,7 +63,12 @@ test("a skill's version is raised whenever its folder changes", async () => {
       ? [`${name}: version ${version} is below ${before.version}`]
       : [];
   });
+  // Checked before any update: rewriting the record never hides a missing raise.
   expect([...unraised, ...lowered]).toEqual([]);
+  if (updating) {
+    await Bun.write(recordFile, `${JSON.stringify(now, null, 2)}\n`);
+    return;
+  }
   // The record is current, so the next change is compared with this one.
   expect(now).toEqual(recorded);
 });
