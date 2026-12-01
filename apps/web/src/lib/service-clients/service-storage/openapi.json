@@ -1894,6 +1894,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2778,11 +2788,11 @@
             }
           },
           "403": {
-            "description": "The caller opens this artifact only as a visitor on its public link",
+            "description": "The caller opens this artifact only as a visitor on its public link (`link_only`)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/ArtifactAccessErrorResponse"
                 }
               }
             }
@@ -36778,6 +36788,26 @@
             "type": "string",
             "format": "uuid",
             "description": "The saved query the owner reviewed; refused with 409 when the artifact\nnow declares another."
+          }
+        }
+      },
+      "ArtifactAccessErrorCode": {
+        "type": "string",
+        "description": "Why a person is refused their own view of an artifact.",
+        "enum": ["link_only"]
+      },
+      "ArtifactAccessErrorResponse": {
+        "type": "object",
+        "description": "A refusal of a person's own view, with a code the app acts on.",
+        "required": ["message", "code"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ArtifactAccessErrorCode",
+            "description": "Which refusal."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, in words."
           }
         }
       },

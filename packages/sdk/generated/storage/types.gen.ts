@@ -1449,6 +1449,25 @@ export type ApproveSharedReadRequest = {
 };
 
 /**
+ * Why a person is refused their own view of an artifact.
+ */
+export type ArtifactAccessErrorCode = 'link_only';
+
+/**
+ * A refusal of a person's own view, with a code the app acts on.
+ */
+export type ArtifactAccessErrorResponse = {
+    /**
+     * Which refusal.
+     */
+    code: ArtifactAccessErrorCode;
+    /**
+     * What happened, in words.
+     */
+    message: string;
+};
+
+/**
  * A viewer's consent to a page acting as them.
  */
 export type ArtifactConsentResponse = {
@@ -27586,6 +27605,7 @@ export type GetPublicArtifactSharedReadErrors = {
      * Waiting for the owner's approval
      */
     409: SharedReadErrorResponse;
+    429: ErrorResponse;
 };
 
 export type GetPublicArtifactSharedReadError = GetPublicArtifactSharedReadErrors[keyof GetPublicArtifactSharedReadErrors];
@@ -27974,9 +27994,9 @@ export type ViewArtifactData = {
 export type ViewArtifactErrors = {
     401: ErrorResponse;
     /**
-     * The caller opens this artifact only as a visitor on its public link
+     * The caller opens this artifact only as a visitor on its public link (`link_only`)
      */
-    403: ErrorResponse;
+    403: ArtifactAccessErrorResponse;
     404: ErrorResponse;
 };
 

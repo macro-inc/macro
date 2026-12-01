@@ -193,6 +193,8 @@ export * from './approvePairingRequest';
 export * from './approvePairingRequestName';
 export * from './approvePairingRequestTeamId';
 export * from './approveSharedReadRequest';
+export * from './artifactAccessErrorCode';
+export * from './artifactAccessErrorResponse';
 export * from './artifactConsentResponse';
 export * from './artifactConsentStateResponse';
 export * from './artifactConsentStateResponseConsent';
