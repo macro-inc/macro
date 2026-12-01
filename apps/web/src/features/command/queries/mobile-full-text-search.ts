@@ -3,6 +3,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
   searchServiceText,
   withSearchOperatorQuery,
 } from '@app/features/next-soup/core/search-operator-filters';
@@ -123,10 +124,15 @@ export function createMobileFullTextSearch(
     },
     () => ({ enabled: browsing(), keepPreviousData: false })
   );
-  // The types `type:` and the other operators leave are alternatives.
+  // The types `type:` and the other operators leave are alternatives. The
+  // service resolved every name for its results; the lookup's names narrow
+  // only the browsed rows.
   const matches = createMemo(() => {
     const preset = query();
-    const inTypes = (operatorFilters()?.indexes ?? []).map((index) =>
+    const indexes = browsing()
+      ? operatorFilters()?.indexes
+      : searchResultIndexes(parts().read);
+    const inTypes = (indexes ?? []).map((index) =>
       createSearchResultFilter(index, preset)
     );
     return (entity: EntityData) =>

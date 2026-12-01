@@ -59,7 +59,10 @@ vi.mock('./views/project-assignment', () => ({}));
 vi.mock('./views/projects-collection', () => ({}));
 vi.mock('./views/projects-list', () => ({}));
 vi.mock('@app/features/crm/crm-record-properties', () => ({
-  useCrmRecordDefaultProperties: () => () => [],
+  useCrmRecordRows: () => ({
+    defaults: () => [],
+    hiddenDefinitionIds: () => [],
+  }),
 }));
 vi.mock('../entity-appearance/entity-appearance', () => ({
   useChangeEntityIcon: () => vi.fn(),

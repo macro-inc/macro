@@ -60,10 +60,15 @@ export type ProjectsContext = {
    */
   startDatesEnabled?: Accessor<boolean>;
   /**
-   * Empty Companies and Contacts rows for a project's Properties panel, for
-   * people who can use CRM. A host without CRM supplies none.
+   * Companies and Contacts in a project's Properties panel: empty rows for
+   * people who can use CRM, and the definitions the panel leaves out, set or
+   * not, for everyone else. A host without CRM supplies none, and its panel
+   * shows neither.
    */
-  crmRecordProperties?: Accessor<Property[]>;
+  crmRecordRows?: {
+    defaults: Accessor<Property[]>;
+    hiddenDefinitionIds: Accessor<readonly string[]>;
+  };
   createCollectionSource(
     filters?: Accessor<ProjectFilters>,
     enabled?: Accessor<boolean>

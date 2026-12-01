@@ -559,7 +559,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   consumer (group `suggestions-runs`, both `crates/suggestions`) beside the
   event intake, under the same readiness gate and shutdown.
   A routine's code steps are checked together, one file each; the owner's
-  time zone for `run.timezone` comes from their primary calendar
+  time zone for `run.timezone` comes from `calendar_events`' resolver, their
+  calendar settings' default, else their primary calendar's
   (`CalendarTimeZones`).
   A step waits up to five minutes for one of `ROUTINE_CODE_SLOTS` before its
   credential is minted, so its token and 30-second limit start when it runs;

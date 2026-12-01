@@ -80,7 +80,10 @@ vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: false, loading: false }),
 }));
 vi.mock('@app/features/crm/crm-record-properties', () => ({
-  useCrmRecordDefaultProperties: () => () => [],
+  useCrmRecordRows: () => ({
+    defaults: () => [],
+    hiddenDefinitionIds: () => [],
+  }),
 }));
 vi.mock('@app/features/next-soup/actions', () => ({
   makeCopyLinkAction: () => ({ executeByBlock: vi.fn() }),

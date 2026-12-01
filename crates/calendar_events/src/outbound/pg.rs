@@ -52,6 +52,7 @@ use crate::domain::{
         CalendarEventWriteOutcome, CalendarReminderDispatchRepo, CalendarRepository,
         GoogleCalendarSyncRepository, RetiredCalendarEvent,
     },
+    time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate},
 };
 
 /// PostgreSQL calendar repository.
@@ -2652,37 +2653,87 @@ impl CalendarRepository for PgCalendarRepository {
     }
 
     #[tracing::instrument(skip(self, requester_id), err)]
-    async fn primary_time_zone(&self, requester_id: &str) -> Result<Option<String>, Report> {
-        let time_zone = sqlx::query_scalar!(
+    async fn time_zone_facts(&self, requester_id: &str) -> Result<TimeZoneFacts, Report> {
+        // The requester's inboxes are found from both ends (owned by
+        // `macro_id`, delegated through `macro_user_links`) so each side
+        // probes its index; one `OR EXISTS` over `email_links` scanned every
+        // inbox and every calendar. The calendar's zone is read even when a
+        // zone is stored, so `TimeZoneFacts::resolve` alone decides which
+        // answers.
+        let row = sqlx::query!(
             r#"
-            SELECT calendar.time_zone
-            FROM email_links link
-            JOIN calendar_accounts account ON account.email_link_id = link.id
-            JOIN calendars calendar ON calendar.account_id = account.id
-            WHERE NOT calendar.is_deleted
-              AND account.sync_status <> 'disabled'
-              AND calendar.is_primary
-              AND (
-                    link.macro_id = $1
-                    OR EXISTS (
-                        SELECT 1
+            SELECT
+                preference.time_zone AS setting,
+                COALESCE(preference.ask_to_update, true) AS "ask_to_update!",
+                (
+                    SELECT calendar.time_zone
+                    FROM (
+                        SELECT link.id, link.is_primary, link.created_at, true AS owned
+                        FROM email_links link
+                        WHERE link.macro_id = requester.id
+                        UNION ALL
+                        SELECT link.id, link.is_primary, link.created_at, false AS owned
                         FROM macro_user_links delegation
-                        WHERE delegation.link_id = link.id
-                          AND delegation.primary_macro_id = $1
-                    )
-              )
-            ORDER BY
-                (link.macro_id = $1) DESC,
-                link.is_primary DESC,
-                link.created_at ASC
-            LIMIT 1
+                        JOIN email_links link ON link.id = delegation.link_id
+                        WHERE delegation.primary_macro_id = requester.id
+                          AND link.macro_id <> requester.id
+                    ) link
+                    JOIN calendar_accounts account ON account.email_link_id = link.id
+                    JOIN calendars calendar ON calendar.account_id = account.id
+                    WHERE NOT calendar.is_deleted
+                      AND account.sync_status <> 'disabled'
+                      AND calendar.is_primary
+                    ORDER BY link.owned DESC, link.is_primary DESC, link.created_at ASC
+                    LIMIT 1
+                ) AS primary_calendar
+            FROM (SELECT $1::text AS id) requester
+            LEFT JOIN calendar_time_zone_preferences preference
+                ON preference.user_id = requester.id
             "#,
             requester_id,
         )
-        .fetch_optional(&self.pool)
+        .fetch_one(&self.pool)
         .await
         .map_err(report)?;
-        Ok(time_zone.flatten())
+        Ok(TimeZoneFacts {
+            setting: row.setting,
+            primary_calendar: row.primary_calendar,
+            ask_to_update: row.ask_to_update,
+        })
+    }
+
+    #[tracing::instrument(skip(self, requester_id), err)]
+    async fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> Result<(), Report> {
+        let (stored_zone, zone_changes) = match change.time_zone {
+            TimeZoneUpdate::Keep => (None, false),
+            TimeZoneUpdate::Set(zone) => (Some(zone.name()), true),
+            TimeZoneUpdate::Clear => (None, true),
+        };
+        sqlx::query!(
+            r#"
+            INSERT INTO calendar_time_zone_preferences (user_id, time_zone, ask_to_update)
+            VALUES ($1, $2, COALESCE($3, true))
+            ON CONFLICT (user_id) DO UPDATE SET
+                time_zone = CASE
+                    WHEN $4 THEN EXCLUDED.time_zone
+                    ELSE calendar_time_zone_preferences.time_zone
+                END,
+                ask_to_update = COALESCE($3, calendar_time_zone_preferences.ask_to_update),
+                updated_at = now()
+            "#,
+            requester_id,
+            stored_zone,
+            change.ask_to_update,
+            zone_changes,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(report)?;
+        Ok(())
     }
 
     #[tracing::instrument(skip(self, requester_id), err)]
