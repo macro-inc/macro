@@ -32,6 +32,7 @@ vi.mock('@property/tags/TagDot', () => ({ TagDot: () => null }));
 vi.mock('@property/tags/useDocTags', () => ({}));
 vi.mock('@ui', () => ({
   Badge: (props: { children: JSX.Element }) => <span>{props.children}</span>,
+  Tooltip: (props: { children: JSX.Element }) => <>{props.children}</>,
 }));
 
 afterEach(cleanup);

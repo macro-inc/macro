@@ -5,7 +5,7 @@ import { type ResolvedTag, useDocTags } from '@property/tags/useDocTags';
 import { useSoupResolvedTags } from '@property/tags/useSoupResolvedTags';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
-import { Badge } from '@ui';
+import { Badge, Tooltip } from '@ui';
 import { cn } from '@ui/utils/classname';
 import { For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -70,7 +70,12 @@ export function ProjectRowReadOnlyTags(props: {
     <Show when={tags().length > 0}>
       <span class={cn('flex items-center gap-1', props.class)}>
         <For each={visible()}>
-          {(tag) => <TagBadge tag={tag} class="max-w-[14ch]" />}
+          {(tag) => (
+            // The chip truncates long names; the tooltip keeps them readable.
+            <Tooltip as="span" label={tag.label} class="min-w-0">
+              <TagBadge tag={tag} class="max-w-[14ch]" />
+            </Tooltip>
+          )}
         </For>
         <Show when={hidden() > 0}>
           <Badge variant="secondary" size="xs" class="shrink-0">

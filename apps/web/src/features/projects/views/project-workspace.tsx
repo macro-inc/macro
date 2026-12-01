@@ -1,5 +1,9 @@
 import { ProjectTimeTab } from '@app/features/time-tracking/project-time';
-import { InlineTagsPill } from '@property/tags/EntityRowTags';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import {
+  InlineTagsPill,
+  InlineTagsSheetPill,
+} from '@property/tags/EntityRowTags';
 import { Match, Show, Switch } from 'solid-js';
 import type { ProjectWorkspaceProps } from '../context/project-workspace';
 import { canEditProject } from '../core/project';
@@ -28,7 +32,10 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
                       <ProjectTags
                         projectId={props.project.id}
                         canEdit={canEditProject(props.project)}
-                        pill={InlineTagsPill}
+                        // Tablets show this view; touch picks in a sheet.
+                        pill={
+                          isTouchDevice() ? InlineTagsSheetPill : InlineTagsPill
+                        }
                       />
                     }
                   >
