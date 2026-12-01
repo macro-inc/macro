@@ -1783,7 +1783,10 @@ async fn clone_service(rollout: bool) -> (CloneService, FakeRepos, EchoBackend) 
         },
         WORKSPACE_TEMPLATE,
     );
-    service.create_repo(the_agent(), TEAM, &seed()).await.unwrap();
+    service
+        .create_repo(the_agent(), TEAM, &seed())
+        .await
+        .unwrap();
     (service, repos, backend)
 }
 
@@ -1804,7 +1807,10 @@ fn clone_credential(token: &CloneToken) -> GitCredential {
 async fn only_the_teams_admins_mint_a_clone_token_and_only_with_the_rollout_on() {
     let (service, repos, _) = clone_service(true).await;
 
-    let minted = service.mint_clone_token(&admin(), &the_agent()).await.unwrap();
+    let minted = service
+        .mint_clone_token(&admin(), &the_agent())
+        .await
+        .unwrap();
     assert!(minted.token.expose().starts_with("mct_"));
     let ttl = minted.expires_at - Utc::now();
     assert!(ttl > chrono::Duration::minutes(9) && ttl <= chrono::Duration::minutes(10));
@@ -1836,7 +1842,10 @@ async fn only_the_teams_admins_mint_a_clone_token_and_only_with_the_rollout_on()
 #[tokio::test]
 async fn a_clone_token_reads_once_over_protocol_v0_and_never_pushes() {
     let (service, repos, backend) = clone_service(true).await;
-    let minted = service.mint_clone_token(&admin(), &the_agent()).await.unwrap();
+    let minted = service
+        .mint_clone_token(&admin(), &the_agent())
+        .await
+        .unwrap();
     let with_v2 = |endpoint| GitRequest {
         git_protocol: Some("version=2".to_owned()),
         ..request(endpoint, b"")
@@ -1850,7 +1859,10 @@ async fn a_clone_token_reads_once_over_protocol_v0_and_never_pushes() {
             request(GitEndpoint::InfoRefs(GitService::ReceivePack), b""),
         )
         .await;
-    assert!(matches!(push, Err(AgentGitError::Forbidden(GitAccess::Push))));
+    assert!(matches!(
+        push,
+        Err(AgentGitError::Forbidden(GitAccess::Push))
+    ));
 
     // The advertisement does not spend it; the upload-pack does.
     for endpoint in [
@@ -1859,7 +1871,11 @@ async fn a_clone_token_reads_once_over_protocol_v0_and_never_pushes() {
         GitEndpoint::Rpc(GitService::UploadPack),
     ] {
         service
-            .serve_git(clone_credential(&minted.token), &the_agent(), with_v2(endpoint))
+            .serve_git(
+                clone_credential(&minted.token),
+                &the_agent(),
+                with_v2(endpoint),
+            )
             .await
             .unwrap();
     }
@@ -1876,7 +1892,11 @@ async fn a_clone_token_reads_once_over_protocol_v0_and_never_pushes() {
         GitEndpoint::Rpc(GitService::UploadPack),
     ] {
         let spent = service
-            .serve_git(clone_credential(&minted.token), &the_agent(), with_v2(endpoint))
+            .serve_git(
+                clone_credential(&minted.token),
+                &the_agent(),
+                with_v2(endpoint),
+            )
             .await;
         // Its holder is told it was used.
         assert!(matches!(spent, Err(AgentGitError::CloneTokenUsed)));
@@ -1901,8 +1921,14 @@ async fn a_clone_token_reads_once_over_protocol_v0_and_never_pushes() {
 async fn a_clone_token_opens_only_its_own_repo_and_only_until_it_expires() {
     let (service, repos, _) = clone_service(true).await;
     let other = MacroUserIdStr::try_from("macro|other-agent@example.com".to_owned()).unwrap();
-    service.create_repo(other.clone(), TEAM, &seed()).await.unwrap();
-    let minted = service.mint_clone_token(&admin(), &the_agent()).await.unwrap();
+    service
+        .create_repo(other.clone(), TEAM, &seed())
+        .await
+        .unwrap();
+    let minted = service
+        .mint_clone_token(&admin(), &the_agent())
+        .await
+        .unwrap();
 
     let wrong_repo = service
         .serve_git(
@@ -1943,7 +1969,10 @@ async fn a_clone_token_opens_only_its_own_repo_and_only_until_it_expires() {
 #[tokio::test]
 async fn a_clone_token_stops_working_when_its_minter_is_no_longer_an_admin() {
     let (service, _, _) = clone_service(true).await;
-    let minted = service.mint_clone_token(&admin(), &the_agent()).await.unwrap();
+    let minted = service
+        .mint_clone_token(&admin(), &the_agent())
+        .await
+        .unwrap();
     // The same service, but ADMIN has been demoted.
     let demoted = AgentGitServiceImpl::new(
         AgentGitAdapters {

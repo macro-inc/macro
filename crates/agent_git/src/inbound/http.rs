@@ -452,7 +452,9 @@ async fn create_clone_token<Service: AgentGitService, Auth: MacroAuthorizationSe
             &request.agent_user_id,
             &minted.token,
         ),
-        expires_in_seconds: (minted.expires_at - chrono::Utc::now()).num_seconds().max(0),
+        expires_in_seconds: (minted.expires_at - chrono::Utc::now())
+            .num_seconds()
+            .max(0),
         expires_at: minted.expires_at,
     }))
 }

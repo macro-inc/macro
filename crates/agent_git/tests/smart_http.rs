@@ -902,7 +902,12 @@ async fn a_clone_token_clones_its_repo_once_read_only_and_is_audited(pool: PgPoo
 
     // Read only: a push is refused, and it does not need the token unspent.
     std::fs::write(work.path().join("brain/memory.md"), "edited\n").unwrap();
-    assert!(git(&work.path().join("brain"), &["add", "memory.md"]).await.status.success());
+    assert!(
+        git(&work.path().join("brain"), &["add", "memory.md"])
+            .await
+            .status
+            .success()
+    );
     assert!(
         git(&work.path().join("brain"), &["commit", "-m", "edit"])
             .await
@@ -930,12 +935,11 @@ async fn a_clone_token_clones_its_repo_once_read_only_and_is_audited(pool: PgPoo
     assert_eq!(reused.status(), reqwest::StatusCode::UNAUTHORIZED);
 
     // The audit trail: who minted it, for which repo, and when it was used.
-    let row = sqlx::query!(
-        "SELECT agent_user_id, minted_by, spent_at FROM agent_repo_clone_tokens"
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let row =
+        sqlx::query!("SELECT agent_user_id, minted_by, spent_at FROM agent_repo_clone_tokens")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(row.agent_user_id, "macro|agent-a@example.com");
     assert_eq!(row.minted_by, "macro|admin@example.com");
     assert!(row.spent_at.is_some());
@@ -949,7 +953,10 @@ async fn an_expired_clone_token_clones_nothing(pool: PgPool) {
     let base_url = start_server(pool.clone(), storage.path(), 500 * 1024 * 1024).await;
     let client = AgentGitClient::new(base_url.clone(), INTERNAL_API_KEY.to_owned()).unwrap();
     let agent_a = MacroUserIdStr::try_from("macro|agent-a@example.com".to_owned()).unwrap();
-    client.create_repo(agent_a.clone(), TEAM_ID, seed()).await.unwrap();
+    client
+        .create_repo(agent_a.clone(), TEAM_ID, seed())
+        .await
+        .unwrap();
 
     let minted: serde_json::Value = mint_clone_token(&base_url, ADMIN_API_KEY, agent_a.as_ref())
         .await

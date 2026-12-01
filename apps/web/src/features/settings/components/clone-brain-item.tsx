@@ -53,7 +53,7 @@ export function CloneBrainMenuItem(props: { agent: CloneBrainAgent }) {
   const item = useCloneBrainItem(() => props.agent);
   return (
     <MenuItem
-      text={<span aria-live="polite">{item.label()}</span>}
+      text={item.label()}
       icon={<CloneBrainIcon copied={item.copied()} class="size-4 shrink-0" />}
       closeOnSelect={false}
       disabled={item.busy()}

@@ -367,8 +367,8 @@ where
         }
 
         let token = CloneToken::generate();
-        let expires_at = chrono::Utc::now()
-            + chrono::Duration::from_std(CLONE_TOKEN_TTL).map_err(internal)?;
+        let expires_at =
+            chrono::Utc::now() + chrono::Duration::from_std(CLONE_TOKEN_TTL).map_err(internal)?;
         self.adapters
             .repos
             .insert_clone_token(agent_user_id, &token.hash(), minted_by, expires_at)
