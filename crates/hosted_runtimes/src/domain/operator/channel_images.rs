@@ -30,18 +30,21 @@ use crate::domain::ids::HostId;
 use crate::domain::image::ChannelImage;
 use crate::domain::image_release::ImageRelease;
 
+use crate::domain::image_release::ImageCatalogError;
 use crate::domain::image_upgrade::{HostImages, StagedImage};
 use crate::domain::models::HostRecord;
 use crate::domain::ports::{
     ChannelResult, ComputerRepo, FleetHandle, Fleets, Harnesses, ImageReleaseCatalog,
     ReleaseChannels, SetupNotices,
 };
-use crate::domain::release_channel::ReleaseChannel;
+use crate::domain::release_channel::{
+    ChannelName, ReleaseChannel, ReleaseChannelError, RuntimeMajor,
+};
 use crate::domain::service::{Clock, ComputerError};
 
 /// The image new computers pinned to no channel are created from: the
-/// default channel's image target. A fleet of released images refuses to
-/// start without one ([`ChannelImage::Target`]); nothing else stands in.
+/// default channel's image target. Without one, those creations are refused
+/// for good ([`ChannelImage`]); nothing else stands in.
 pub async fn default_channel_image<Channels: ReleaseChannels>(
     channels: &Channels,
 ) -> ChannelResult<ChannelImage, Channels::Err> {
@@ -49,6 +52,112 @@ pub async fn default_channel_image<Channels: ReleaseChannels>(
         None => ChannelImage::NoChannel,
         Some(channel) => ChannelImage::of(channel.name, channel.image_target.as_ref()),
     })
+}
+
+/// Check at startup whether new computers have an image, logging an error
+/// (`computers.default_channel_image_missing = true`) when they do not. The
+/// control plane runs either way: only creations without an image are
+/// refused. Returns what it found.
+pub async fn check_default_channel_image<Channels: ReleaseChannels>(
+    channels: &Channels,
+) -> ChannelResult<ChannelImage, Channels::Err> {
+    let image = default_channel_image(channels).await?;
+    match &image {
+        ChannelImage::Target(image) => {
+            tracing::info!(%image, "new computers are created from the default channel's image");
+        }
+        missing => {
+            tracing::error!(
+                computers.default_channel_image_missing = true,
+                reason = %missing,
+                "new computers have no image to be created from"
+            );
+        }
+    }
+    Ok(image)
+}
+
+/// Why an image target could not be set by hand.
+#[derive(Debug, thiserror::Error)]
+pub enum SetImageError<Err: std::error::Error + Send + Sync + 'static> {
+    /// No image release has this version.
+    #[error("image {0} is not released: the image catalog has no record of it")]
+    NotReleased(Version),
+    /// The image bakes a teammate runtime of another major than the
+    /// channel's, so its agents could not run it.
+    #[error(
+        "image {version} bakes teammate runtime {runtime}, and channel {channel} runs major {major}"
+    )]
+    WrongRuntimeMajor {
+        /// The channel.
+        channel: ChannelName,
+        /// The channel's runtime major.
+        major: RuntimeMajor,
+        /// The image.
+        version: Version,
+        /// The runtime it bakes.
+        runtime: Version,
+    },
+    /// The catalog could not be read.
+    #[error(transparent)]
+    Catalog(#[from] ImageCatalogError),
+    /// The channel could not be read or written.
+    #[error(transparent)]
+    Channel(#[from] ReleaseChannelError<Err>),
+}
+
+/// Make released image `version` `name`'s image target at once, for an
+/// environment's first image or as a break-glass: unlike a candidate, it
+/// waits for no host to stage it (the channel image pass stages it after,
+/// and a host that lacks it refuses creations until then). Refused unless
+/// the catalog has the release and it bakes the channel's runtime major.
+/// Logged as one audit event (`release_channel.image_set = true`) naming
+/// `actor`, the channel, the target replaced and the new one.
+pub async fn set_image_target<Channels, Catalog>(
+    channels: &Channels,
+    catalog: &Catalog,
+    name: &ChannelName,
+    version: &Version,
+    actor: &str,
+    now: DateTime<Utc>,
+) -> Result<ReleaseChannel, SetImageError<Channels::Err>>
+where
+    Channels: ReleaseChannels,
+    Catalog: ImageReleaseCatalog,
+{
+    let channel = channels
+        .get(name)
+        .await?
+        .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+    let release = catalog
+        .get_image(version)
+        .await?
+        .ok_or_else(|| SetImageError::NotReleased(version.clone()))?;
+    let runtime = release.runtime_version();
+    if runtime.major != u64::from(channel.major.get()) {
+        return Err(SetImageError::WrongRuntimeMajor {
+            channel: channel.name,
+            major: channel.major,
+            version: version.clone(),
+            runtime: runtime.clone(),
+        });
+    }
+    let previous = channels.set_image_target(name, version, now).await?;
+    tracing::warn!(
+        release_channel.image_set = true,
+        actor,
+        channel = %name,
+        from = %previous
+            .as_ref()
+            .map_or_else(|| "none".to_owned(), ToString::to_string),
+        to = %version,
+        at = %now,
+        "release channel image target set by hand"
+    );
+    Ok(channels
+        .get(name)
+        .await?
+        .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?)
 }
 
 /// How long a host may take to fetch an image's files after it is asked.

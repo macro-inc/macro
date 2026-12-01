@@ -507,3 +507,125 @@ async fn new_computers_need_a_default_channel_with_an_image_target() {
         ChannelImage::Target(GuestImage::try_new("macro-box/1.0.2").unwrap())
     );
 }
+
+/// Every event this thread logs, as `message field=value …`.
+#[derive(Clone, Default)]
+struct Events(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+
+impl Events {
+    fn capture() -> (Self, tracing::subscriber::DefaultGuard) {
+        use tracing_subscriber::layer::SubscriberExt;
+        // Keep every callsite's interest live across tests (see the rollout
+        // tests' `Pages`).
+        static SHARED: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+        SHARED.get_or_init(|| tracing::Dispatch::new(tracing_subscriber::registry()));
+        let events = Self::default();
+        let guard =
+            tracing::subscriber::set_default(tracing_subscriber::registry().with(events.clone()));
+        (events, guard)
+    }
+
+    fn matching(&self, needle: &str) -> Vec<String> {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| event.contains(needle))
+            .cloned()
+            .collect()
+    }
+}
+
+struct Fields(String);
+
+impl tracing::field::Visit for Fields {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.push_str(&format!(" {}={value:?}", field.name()));
+    }
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Events {
+    fn on_event(
+        &self,
+        event: &tracing::Event<'_>,
+        _context: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        let mut fields = Fields(String::new());
+        event.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+}
+
+#[tokio::test]
+async fn without_a_default_image_the_check_logs_one_error_and_does_not_fail() {
+    use crate::domain::image::ChannelImage;
+    use crate::domain::operator::channel_images::check_default_channel_image;
+
+    let channels = FakeReleaseChannels::default();
+    let (events, _guard) = Events::capture();
+
+    assert_eq!(
+        check_default_channel_image(&channels).await.unwrap(),
+        ChannelImage::NoChannel
+    );
+
+    let missing = events.matching("computers.default_channel_image_missing=true");
+    assert_eq!(missing.len(), 1, "{missing:?}");
+}
+
+#[tokio::test]
+async fn an_operator_sets_a_released_image_as_the_target_at_once_and_it_is_audited() {
+    use crate::domain::operator::channel_images::{SetImageError, set_image_target};
+
+    let channels = FakeReleaseChannels::default();
+    let catalog = FakeReleaseCatalog::default();
+    channel(&channels, "stable", 1, false).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    release(&catalog, "1.0.2", "1.4.0");
+    release(&catalog, "2.0.0", "2.0.0");
+    let (events, _guard) = Events::capture();
+
+    // A version the catalog does not have is refused, and nothing is written.
+    assert!(matches!(
+        set_image_target(&channels, &catalog, &stable, &Version::new(1, 0, 9), "ops-a", now()).await,
+        Err(SetImageError::NotReleased(version)) if version == Version::new(1, 0, 9)
+    ));
+    // So is an image baking another runtime major than the channel's.
+    assert!(matches!(
+        set_image_target(
+            &channels,
+            &catalog,
+            &stable,
+            &Version::new(2, 0, 0),
+            "ops-a",
+            now()
+        )
+        .await,
+        Err(SetImageError::WrongRuntimeMajor { .. })
+    ));
+    assert_eq!(
+        channels.get(&stable).await.unwrap().unwrap().image_target,
+        None
+    );
+    assert!(events.matching("release_channel.image_set=true").is_empty());
+
+    let set = set_image_target(
+        &channels,
+        &catalog,
+        &stable,
+        &Version::new(1, 0, 2),
+        "ops-a",
+        now(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(set.image_target, Some(Version::new(1, 0, 2)));
+    assert_eq!(set.image_candidate, None);
+
+    let audit = events.matching("release_channel.image_set=true");
+    assert_eq!(audit.len(), 1, "{audit:?}");
+    assert!(audit[0].contains("actor=\"ops-a\""), "{}", audit[0]);
+    assert!(audit[0].contains("channel=stable"), "{}", audit[0]);
+    assert!(audit[0].contains("from=none"), "{}", audit[0]);
+    assert!(audit[0].contains("to=1.0.2"), "{}", audit[0]);
+}
