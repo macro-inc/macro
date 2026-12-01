@@ -15,7 +15,8 @@ use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
 use crate::domain::{
-    companies_repo::CrmCompanyListSort, model::CrmCompanyForSoup, service::CrmService,
+    companies_repo::CrmCompanyListSort, company_search::company_search_text,
+    model::CrmCompanyForSoup, service::CrmService,
 };
 
 use super::{
@@ -73,7 +74,7 @@ pub struct ListCompaniesResponse {
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[schemars(
     title = "ListCompanies",
-    description = "List the CRM companies tracked by the authenticated user's team, sorted by most recent interaction. Each row includes the company id, name, domains, last interaction time, and the company's own Stage / Owner / Revenue properties when set (not a pipeline deal's). Use the filters to narrow results: `search` for name/domain text, `stage` for the company's own Stage property, `owner_user_id` for companies owned by a user. Use GetCompany for one company's full details (contacts + all properties), and SetEntityProperty with entity_type=company to change the company's own Stage / Owner / Revenue or custom properties. Deals in a pipeline have their own stage and fields, separate from these: use FindPipelineEntries and UpdatePipelineEntries for them."
+    description = "List the CRM companies tracked by the authenticated user's team, sorted by most recent interaction. Each row includes the company id, name, domains, last interaction time, and the company's own Stage / Owner / Revenue properties when set (not a pipeline deal's). Use the filters to narrow results: `search` for name/domain text, `stage` for the company's own Stage property, `owner_user_id` for companies owned by a user. Use GetCompany for one company's full details (contacts + all properties), and SetEntityProperty with entity_type=company to change the company's own Stage / Owner / Revenue or custom properties. Deals in a pipeline have their own stage and fields, separate from these: use FindPipelineEntries and UpdatePipelineEntries for them. Where GetCompany, SetEntityProperty or the pipeline tools are absent, do the same through ExecuteCode: macro.crm.companyById(), the company's properties() and setProperty(), and the macro.crm.pipelines handles."
 )]
 pub struct ListCompanies {
     /// Case-insensitive substring matched against company names and domains.
@@ -154,6 +155,7 @@ where
                 user_id,
                 &[],
                 Some(false),
+                None,
                 CrmCompanyListSort::UpdatedAt,
                 None,
                 FETCH_LIMIT,
@@ -168,6 +170,7 @@ where
                     user_id,
                     &[],
                     Some(true),
+                    None,
                     CrmCompanyListSort::UpdatedAt,
                     None,
                     FETCH_LIMIT,
@@ -184,15 +187,7 @@ where
         }
 
         // Text filter first so the property fetch only covers candidates.
-        if let Some(search) = self
-            .search
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            let needle = search.to_lowercase();
-            companies.retain(|c| matches_search(c, &needle));
-        }
+        retain_search(&mut companies, self.search.as_deref());
 
         let stage_catalog =
             load_stage_option_catalog(&*service_context.properties, team_receipt.receipt()).await?;
@@ -309,6 +304,16 @@ where
             companies: items,
             summary,
         })
+    }
+}
+
+/// Keeps the companies whose name or a domain contains the search,
+/// case-insensitively; a website address matches by its host, as on the
+/// Companies list.
+pub(super) fn retain_search(companies: &mut Vec<CrmCompanyForSoup>, search: Option<&str>) {
+    if let Some(needle) = search.and_then(company_search_text) {
+        let needle = needle.to_lowercase();
+        companies.retain(|c| matches_search(c, &needle));
     }
 }
 

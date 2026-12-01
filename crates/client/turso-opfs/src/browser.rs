@@ -5,7 +5,7 @@ use crate::state::{
 };
 use js_sys::{Function, Object, Promise, Reflect};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     fmt,
     io::ErrorKind,
@@ -16,7 +16,7 @@ use std::{
 };
 use turso_core::{
     Buffer, Clock, Completion, CompletionError, Connection, Database, File, IO, LimboError,
-    MonotonicInstant, OpenFlags, OpenOptions, SqliteDialect, WallClockInstant,
+    MonotonicInstant, OpenFlags, OpenOptions, SqliteDialect, SyncMode, WallClockInstant,
     io::{FileId, FileSyncType},
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
@@ -27,15 +27,109 @@ use web_sys::{
     FileSystemRemoveOptions, FileSystemSyncAccessHandle, WorkerGlobalScope,
 };
 
+mod sidecar;
 #[cfg(test)]
 mod test;
 
+pub use sidecar::Sidecar;
+
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+
+/// Pages the connection keeps in Turso's page cache (about 31 MiB at the
+/// default 4 KiB page size).
+///
+/// Turso's wasm default is 100,000 pages (about 400 MB), and wasm linear memory
+/// never shrinks, so the cache grew with the database until the worker held
+/// hundreds of megabytes. Native Turso defaults to 2,000 pages; the browser keeps
+/// four times that, because a page the cache dropped is read again from the
+/// OPFS sync handle on the one worker that answers every tab.
+///
+/// The cap needs spilling, which `connect` turns on with it. Without spilling,
+/// a transaction that dirties more pages than the cap leaves nothing to evict,
+/// and Turso scans the whole cache before admitting each further page: clearing
+/// a 200 MB cache took 12 minutes instead of 2.4 seconds. A spill
+/// appends dirty pages to the WAL before COMMIT, as native Turso does by
+/// default; they stay uncommitted frames until the commit frame, and ROLLBACK
+/// discards them.
+/// Wasm Turso ships with spilling off because its asynchronous OPFS binding
+/// cannot wait for a spill's write mid-statement; the sync access handles here
+/// finish every write before it returns.
+const PAGE_CACHE_PAGES: i64 = 8_000;
+
+/// Whether the connection runs `synchronous = NORMAL`: a COMMIT appends to
+/// the WAL without flushing it, and the flush comes later
+/// ([`ConnectedOpfsSession::flush_wal`]) or before a checkpoint copies the
+/// WAL, as Turso syncs the log before backfilling it. A write the caller must
+/// not lose flushes before it answers ([`WalFlusher`]).
+///
+/// The WAL keeps every commit whole and in order, so a crash loses at most
+/// the newest unflushed commits and never corrupts the file. Writes that were
+/// never flushed survive the tab or the whole browser being killed; only an
+/// OS crash or power loss can drop them. `false` restores a flush in every
+/// COMMIT (`synchronous = FULL`, Turso's default).
+const DEFER_COMMIT_FLUSH: bool = true;
 
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = performance, js_name = now)]
     fn performance_now() -> f64;
+}
+
+/// The writes and flushes Turso has completed through this worker's OPFS
+/// handles since the worker started, across every file and session, and the
+/// time they took. A failed write or flush is not counted. Telemetry takes the
+/// difference across a statement or a checkpoint to split its time into
+/// writing (appending to the WAL, or copying it) and flushing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OpfsIoTotals {
+    /// Write requests: one per page, or per batch of pages Turso wrote together.
+    pub writes: u64,
+    /// Bytes those requests wrote.
+    pub write_bytes: u64,
+    /// Milliseconds spent in them.
+    pub write_ms: f64,
+    /// Flushes of a file to disk.
+    pub flushes: u64,
+    /// Milliseconds spent in them.
+    pub flush_ms: f64,
+}
+
+thread_local! {
+    static IO_TOTALS: Cell<OpfsIoTotals> = const {
+        Cell::new(OpfsIoTotals {
+            writes: 0,
+            write_bytes: 0,
+            write_ms: 0.0,
+            flushes: 0,
+            flush_ms: 0.0,
+        })
+    };
+}
+
+/// The writes and flushes made so far on this worker.
+pub fn io_totals() -> OpfsIoTotals {
+    IO_TOTALS.with(Cell::get)
+}
+
+fn count_write(bytes: usize, started_at: f64) {
+    let elapsed = performance_now() - started_at;
+    IO_TOTALS.with(|totals| {
+        let mut next = totals.get();
+        next.writes += 1;
+        next.write_bytes += bytes as u64;
+        next.write_ms += elapsed;
+        totals.set(next);
+    });
+}
+
+fn count_flush(started_at: f64) {
+    let elapsed = performance_now() - started_at;
+    IO_TOTALS.with(|totals| {
+        let mut next = totals.get();
+        next.flushes += 1;
+        next.flush_ms += elapsed;
+        totals.set(next);
+    });
 }
 
 /// Stable, payload-free error categories produced by the OPFS adapter.
@@ -197,6 +291,27 @@ impl OpfsOwner {
         &self.lock_name
     }
 
+    /// Returns this identity's side file, which a wipe or reset leaves alone.
+    pub fn sidecar(&self) -> Sidecar {
+        Sidecar::new(self.id, self.database_path())
+    }
+
+    /// Returns whether exactly one of the two approved paths exists, which
+    /// [`open`](Self::open) answers with [`OpenResult::ResetRequired`] after it
+    /// created the other. Creates nothing. A path that cannot be looked up is
+    /// left for `open` to report.
+    pub async fn is_torn(&self) -> bool {
+        let Ok(root) = worker_root().await else {
+            return false;
+        };
+        let mut exists = [false; 2];
+        for role in FileRole::ALL {
+            let entry = JsFuture::from(root.get_file_handle(self.paths.get(role))).await;
+            exists[role.index()] = !entry.is_err_and(|error| is_not_found(&error));
+        }
+        exists[0] != exists[1]
+    }
+
     /// Physically wipes and recreates both approved paths before any open.
     ///
     /// This is the recovery path after abrupt worker loss or a pre-open entry
@@ -295,11 +410,22 @@ impl OpfsOwner {
                     return Err(open_failure_after_cleanup(adapter_error, self));
                 }
             };
+            // A WAL left by a session that ended without flushing (a killed
+            // tab, a lost lock) may hold commits only the OS has. They count as
+            // unflushed, so the first flush makes them durable before anything
+            // read from them, such as a saved hydration cursor, outlives them.
+            let unflushed = role == FileRole::Wal
+                && !was_created
+                && handle.get_size().map_or(true, |size| size > 0.0);
             REGISTRY.with(|registry| {
-                registry
-                    .borrow_mut()
-                    .handles
-                    .insert(handle_id, RegisteredHandle { role, handle });
+                registry.borrow_mut().handles.insert(
+                    handle_id,
+                    RegisteredHandle {
+                        role,
+                        handle,
+                        unflushed,
+                    },
+                );
             });
         }
 
@@ -364,8 +490,9 @@ impl OpfsOwner {
         Ok(())
     }
 
-    /// Deletes both approved paths without recreating them, then releases the
-    /// lock. This discards a database that no context uses any more.
+    /// Deletes both approved paths and the side file without recreating them,
+    /// then releases the lock. This discards a database that no context uses
+    /// any more.
     ///
     /// Unlike [`Self::recovery_wipe`], a failed removal does not poison the
     /// registry: the lock is still released, the error is returned, and any
@@ -379,7 +506,10 @@ impl OpfsOwner {
                     .start_wipe(self.id, self.paths.clone())
             })
             .map_err(state_error)?;
-        let removed = remove_paths(&self.paths).await;
+        let removed = match remove_paths(&self.paths).await {
+            Ok(()) => self.sidecar().remove().await,
+            error => error,
+        };
         REGISTRY
             .with(|registry| registry.borrow_mut().machine.finish_wipe(self.id))
             .map_err(state_error)?;
@@ -496,6 +626,25 @@ impl OpfsSession {
                 return Err(ConnectFailure::poisoned(turso_error("connect", error)));
             }
         };
+        if let Err((operation, error)) = connection
+            .execute(format!("PRAGMA cache_size = {PAGE_CACHE_PAGES}"))
+            .map_err(|error| ("cache_size", error))
+            .and_then(|()| {
+                connection
+                    .execute("PRAGMA cache_spill = ON")
+                    .map_err(|error| ("cache_spill", error))
+            })
+        {
+            let _ = connection.close();
+            drop(connection);
+            drop(database);
+            self.armed = false;
+            poison(
+                self.owner,
+                "Turso page cache setup failure made session health uncertain",
+            );
+            return Err(ConnectFailure::poisoned(turso_error(operation, error)));
+        }
         if let Err(error) = REGISTRY.with(|registry| {
             registry
                 .borrow_mut()
@@ -563,6 +712,21 @@ impl fmt::Display for ConnectFailure {
 
 impl std::error::Error for ConnectFailure {}
 
+/// Flushes one connected session's WAL ([`ConnectedOpfsSession::flush_wal`]).
+#[derive(Clone, Copy, Debug)]
+pub struct WalFlusher {
+    owner: OwnerId,
+    session: SessionId,
+}
+
+impl WalFlusher {
+    /// Flushes the WAL when a write reached it since its last flush, and
+    /// returns whether it flushed. Fails once the session has closed.
+    pub fn flush(&self) -> Result<bool, OpfsError> {
+        flush_session_wal(self.owner, self.session)
+    }
+}
+
 /// Session owning the sole production Turso database and connection.
 pub struct ConnectedOpfsSession {
     owner: OwnerId,
@@ -610,6 +774,25 @@ impl ConnectedOpfsSession {
             .as_ref()
             .expect("armed connected session always owns its connection")
             .clone()
+    }
+
+    /// Flushes the WAL when a COMMIT appended to it since its last flush, or
+    /// when the session opened a non-empty WAL it cannot know was flushed, so
+    /// every commit made so far survives an OS crash or power loss. Returns
+    /// whether it flushed. A failed flush leaves the WAL due, and the next
+    /// call flushes it again.
+    pub fn flush_wal(&self) -> Result<bool, OpfsError> {
+        self.wal_flusher().flush()
+    }
+
+    /// A handle that flushes this session's WAL, for the storage to make a
+    /// write durable before it answers. It fails once the session
+    /// closes.
+    pub fn wal_flusher(&self) -> WalFlusher {
+        WalFlusher {
+            owner: self.owner,
+            session: self.session,
+        }
     }
 
     /// Consumes the session, calls its bound `Connection::close`, verifies the
@@ -927,6 +1110,53 @@ struct SessionReferences;
 struct RegisteredHandle {
     role: FileRole,
     handle: FileSystemSyncAccessHandle,
+    /// Whether a write reached this file since its last successful flush.
+    unflushed: bool,
+}
+
+/// Records that a write reached `id` (or that a flush made it durable).
+fn set_unflushed(id: HandleId, unflushed: bool) {
+    REGISTRY.with(|registry| {
+        if let Some(entry) = registry.borrow_mut().handles.get_mut(&id) {
+            entry.unflushed = unflushed;
+        }
+    });
+}
+
+/// Flushes the session's WAL when a write reached it since its last flush.
+/// Returns whether it flushed.
+fn flush_session_wal(owner: OwnerId, session: SessionId) -> Result<bool, OpfsError> {
+    let _operation =
+        OperationGuard::enter(owner, session).map_err(|error| turso_error("flush", error))?;
+    let wal = REGISTRY.with(|registry| {
+        let registry = registry.borrow();
+        registry
+            .handles
+            .iter()
+            .find(|(_, entry)| entry.role == FileRole::Wal)
+            .map(|(id, entry)| (*id, entry.unflushed, entry.handle.clone()))
+    });
+    let Some((id, unflushed, handle)) = wal else {
+        poison(
+            owner,
+            "active session has no registered OPFS WAL handle to flush",
+        );
+        return Err(OpfsError::new(
+            OpfsErrorKind::Lifecycle,
+            "active OPFS handle registry is invalid",
+        ));
+    };
+    if !unflushed {
+        return Ok(false);
+    }
+    let started_at = performance_now();
+    handle.flush().map_err(|error| {
+        let _ = js_handle_completion_error(owner, "OPFS flush", &error, ErrorKind::Other);
+        js_error(OpfsErrorKind::Flush, "OPFS flush", &error)
+    })?;
+    count_flush(started_at);
+    set_unflushed(id, false);
+    Ok(true)
 }
 
 #[derive(Clone, Debug)]
@@ -1138,6 +1368,7 @@ impl File for OpfsFile {
     ) -> turso_core::Result<Completion> {
         let _operation = OperationGuard::enter(self.owner, self.session)?;
         completion.keep_write_buffer_alive(buffer.clone());
+        let started_at = performance_now();
         let result = preflight_write_range(pos, [buffer.as_slice().len()])
             .and_then(|expected| {
                 write_all(
@@ -1156,6 +1387,11 @@ impl File for OpfsFile {
                 })
             })
             .map_err(LimboError::CompletionError);
+        if result.is_ok() {
+            count_write(buffer.as_slice().len(), started_at);
+        }
+        // A failed write may still have changed part of the file.
+        set_unflushed(self.handle, true);
         finish_completion(&completion, result);
         Ok(completion)
     }
@@ -1170,6 +1406,7 @@ impl File for OpfsFile {
         // All browser writes are synchronous, so the argument vector keeps
         // every buffer alive until all writes finish and completion fires.
         // Aggregate count and end offset are checked before the first write.
+        let started_at = performance_now();
         let result = (|| {
             let expected =
                 preflight_write_range(pos, buffers.iter().map(|buffer| buffer.as_slice().len()))?;
@@ -1197,6 +1434,13 @@ impl File for OpfsFile {
             }
         })()
         .map_err(LimboError::CompletionError);
+        if result.is_ok() {
+            count_write(
+                buffers.iter().map(|buffer| buffer.as_slice().len()).sum(),
+                started_at,
+            );
+        }
+        set_unflushed(self.handle, true);
         finish_completion(&completion, result);
         Ok(completion)
     }
@@ -1207,12 +1451,17 @@ impl File for OpfsFile {
         _sync_type: FileSyncType,
     ) -> turso_core::Result<Completion> {
         let _operation = OperationGuard::enter(self.owner, self.session)?;
+        let started_at = performance_now();
         let result = registered_handle(self.owner, self.session, self.handle).and_then(|handle| {
             handle.flush().map_err(|error| {
                 js_handle_completion_error(self.owner, "OPFS flush", &error, ErrorKind::Other)
             })?;
             Ok(0)
         });
+        if result.is_ok() {
+            count_flush(started_at);
+            set_unflushed(self.handle, false);
+        }
         finish_completion(&completion, result);
         Ok(completion)
     }
@@ -1233,6 +1482,8 @@ impl File for OpfsFile {
         let _operation = OperationGuard::enter(self.owner, self.session)?;
         let result = validate_position(len).and_then(|()| {
             let handle = registered_handle(self.owner, self.session, self.handle)?;
+            // A truncate changes the file as a write does.
+            set_unflushed(self.handle, true);
             handle.truncate_with_f64(len as f64).map_err(|error| {
                 js_handle_limbo_error(self.owner, "OPFS truncate", &error, ErrorKind::Other)
             })?;
@@ -1277,11 +1528,12 @@ fn approved_paths(database_name: &str) -> Result<Paths, OpfsError> {
         || database_name == "."
         || database_name == ".."
         || database_name.ends_with("-wal")
+        || database_name.ends_with(sidecar::SUFFIX)
         || database_name.contains(['/', '\\', '\0'])
     {
         return Err(OpfsError::new(
             OpfsErrorKind::InvalidName,
-            "database identity must be a direct child and must not use the reserved -wal suffix",
+            "database identity must be a direct child and must not use a reserved suffix",
         ));
     }
     let wal = format!("{database_name}-wal");
@@ -1848,7 +2100,15 @@ fn connect_turso_database(database: &Arc<Database>) -> turso_core::Result<Arc<Co
     {
         return Err(LimboError::CompletionError(error));
     }
-    database.connect()
+    // Turso's checkpoint in COMMIT, and the log restart it enables, change
+    // the WAL's state, and the connection then drops its page cache at the
+    // next read. cache-turso copies the WAL itself, at fewer points.
+    let connection = database.connect()?;
+    connection.wal_auto_actions_disable();
+    if DEFER_COMMIT_FLUSH {
+        connection.set_sync_mode(SyncMode::Normal);
+    }
+    Ok(connection)
 }
 
 #[cfg(test)]

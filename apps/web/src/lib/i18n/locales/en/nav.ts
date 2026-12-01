@@ -18,6 +18,7 @@ export default {
   scheduling: 'Scheduling',
   external: 'External',
   activity: 'Activity',
+  forYou: 'For you',
   recent: 'Recent',
   settings: 'Settings',
 
@@ -28,6 +29,7 @@ export default {
 
   // Open-in-split menu
   openInNewSplit: 'Open in new split',
+  openInNewTab: 'Open in new tab',
   openFullscreen: 'Open fullscreen',
   openInCurrentSplit: 'Open in current split',
   contentAlreadyOpen: 'Content already open',
@@ -35,16 +37,25 @@ export default {
   // Rail buttons
   hideFromSidebar: 'Hide from sidebar',
   unreadItems: 'Unread items',
+  unreadNotifications: {
+    one: '{{count}} unread notification',
+    other: '{{count}} unread notifications',
+  },
+  manyUnreadNotifications: {
+    other: 'More than {{count}} unread notifications',
+  },
   activeCall: 'Active call',
   returnToCall: 'Return to call',
   nextMeeting: 'Next meeting: {{time}}',
   more: 'More',
   moreOptions: 'More options',
   create: 'Create',
-  getMobileApp: 'Get the mobile app',
+  downloads: 'Downloads',
+  help: 'Help',
+  helpMessage: 'Message support',
+  helpCall: 'Book a call',
+  helpEmail: 'Email {{email}}',
   signedInAs: 'Signed in as {{name}}',
-  commandMenu: 'Command Menu',
-  searchEverything: 'Search everything',
 
   // Customize sidebar
   customizeSidebar: 'Customize sidebar',
@@ -74,4 +85,11 @@ export default {
   updateNativePreparingDescription:
     'Saving your work before Macro restarts to install the update.',
   updatePreparingRestart: 'Preparing to restart…',
+  updateDesktopFailedTitle: "Couldn't install the desktop app update",
+  updateNativeFailedDownloadingDescription:
+    'Macro is still on the version you had. The update is downloading again so you can try again.',
+  updateNativeFailedDescription:
+    'Macro is still on the version you had. Restart Macro to try installing the update again.',
+  updateDownloading: 'Downloading…',
+  updateTryAgain: 'Try again',
 };

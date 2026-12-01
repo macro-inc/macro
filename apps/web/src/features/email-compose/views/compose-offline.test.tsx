@@ -25,7 +25,8 @@ vi.mock('@queries/client', () => ({
     invalidateQueries: vi.fn(async () => {}),
   },
 }));
-vi.mock('@macro-inc/observability', () => ({
+vi.mock('@macro-inc/observability', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@macro-inc/observability')>()),
   Telemetry: { error: vi.fn(), info: vi.fn() },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
@@ -37,6 +38,9 @@ vi.mock('@service-storage/graphql-soup', () => ({
   graphqlCacheRecoveryState: () => undefined,
   graphqlDraftQueueBlocked: () => false,
   retryGraphqlCacheInitialization: async () => {},
+}));
+vi.mock('@service-storage/graphql-soup-transport', () => ({
+  graphqlSoupTransportDocument: (document: string) => document,
 }));
 vi.mock('@components/app/split-layout/components/SplitHeader', () => ({
   SplitHeaderLeft: () => null,

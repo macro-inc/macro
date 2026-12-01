@@ -22,6 +22,9 @@ pub struct Config {
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    /// In-plan AI allowance per Business seat per period, in cents at provider
+    /// cost. Mandatory; set in Doppler.
+    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
@@ -36,6 +39,10 @@ pub struct Config {
     pub internal_api_key: String,
     /// Key required by document storage's internal endpoints.
     pub document_storage_service_auth_key: String,
+    /// TypeSafe credential for the Jev classifier that routes unmentioned
+    /// thread replies to agents. Optional: while unset, only mentions and
+    /// explicit replies reach agents.
+    pub typesafe_api_key: jev::outbound::TypesafeApiKey,
 }
 
 impl Config {
@@ -46,6 +53,7 @@ impl Config {
             ai_billing::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
+                business: self.ai_usage_business_included_allowance_cents,
                 max: self.ai_usage_max_included_allowance_cents,
             },
             self.ai_usage_overage_markup_percent,

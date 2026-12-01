@@ -12,10 +12,10 @@ import {
 } from '@entity';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
+import ProjectIcon from '@icon/system/regular/cube.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
-import ProjectIcon from '@icon/system/regular/stack.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
+import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { Button, cn, Layer } from '@ui';
 import type { ComponentProps } from 'solid-js';
 import {
@@ -27,7 +27,11 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { STATUS_GROUP_HEADER_TINTS } from '../components/task-list/TaskGroupHeader';
+import {
+  EMPTY_GROUP_PROPERTY_IDS,
+  isNoDateGroup,
+  STATUS_GROUP_HEADER_TINTS,
+} from '../components/task-list/TaskGroupHeader';
 import { taskGanttDates } from '../queries/task-gantt';
 import type { TasksDataSource } from '../queries/use-tasks-query';
 import type { TaskGroupBy } from '../types';
@@ -90,6 +94,8 @@ export function TaskGanttView(props: {
   onToggleGroup: (id: string) => void;
   onOpen: (task: TaskEntityWithProperties, event: MouseEvent) => void;
   onCreate?: (dates: GanttCreation) => void;
+  /** Bars start at the Start Date and the zoom reaches hours for timed dates. */
+  startDates?: boolean;
   renderEntity: (
     task: Accessor<TaskEntityWithProperties>,
     label: JSX.Element
@@ -98,7 +104,9 @@ export function TaskGanttView(props: {
 }) {
   const dates = createMemo(() =>
     (props.source.boardRows ?? props.source.items)().flatMap((row) =>
-      row.kind === 'entity' ? [taskGanttDates(row.entity)] : []
+      row.kind === 'entity'
+        ? [taskGanttDates(row.entity, props.startDates)]
+        : []
     )
   );
   const range = createMemo(() => deriveGanttRange(dates()));
@@ -161,7 +169,7 @@ export function TaskGanttView(props: {
               Could not refresh tasks. Showing the last loaded timeline.
             </p>
           </Show>
-          <Gantt.Root range={range()} labelWidth={0}>
+          <Gantt.Root range={range()} labelWidth={0} hours={props.startDates}>
             <Gantt.SidebarToggle />
             <Gantt.Controls>
               <Gantt.TodayButton />
@@ -189,7 +197,7 @@ export function TaskGanttView(props: {
                     return (
                       task?.kind === 'entity' && (
                         <Gantt.DropPreview
-                          {...taskGanttDates(task.entity)}
+                          {...taskGanttDates(task.entity, props.startDates)}
                           title={task.entity.name}
                         />
                       )
@@ -243,7 +251,10 @@ export function TaskGanttView(props: {
                                           {item().entity.name}
                                         </span>
                                         <Gantt.DateHint
-                                          {...taskGanttDates(item().entity)}
+                                          {...taskGanttDates(
+                                            item().entity,
+                                            props.startDates
+                                          )}
                                           class="leading-3"
                                         />
                                       </span>
@@ -288,8 +299,21 @@ export function TaskGanttView(props: {
                                   </span>
                                 </Layer>
                                 <Switch>
-                                  <Match when={!group().groupId}>
-                                    <CircleDashedIcon class="size-3.5 shrink-0 text-ink-extra-muted" />
+                                  <Match
+                                    when={
+                                      !group().groupId ||
+                                      isNoDateGroup(
+                                        props.groupBy,
+                                        group().groupId
+                                      )
+                                    }
+                                  >
+                                    <PropertyEmptyIcon
+                                      propertyDefinitionId={
+                                        EMPTY_GROUP_PROPERTY_IDS[props.groupBy]
+                                      }
+                                      class="size-3.5 shrink-0 text-ink-extra-muted"
+                                    />
                                   </Match>
                                   <Match
                                     when={

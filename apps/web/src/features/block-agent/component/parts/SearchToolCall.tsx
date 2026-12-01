@@ -1,6 +1,5 @@
 /** A search: scope in the row, reported hits in the body. */
 
-import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import type { ToolDetail } from '@service-agent-fold/generated/types';
 import { Show } from 'solid-js';
 import { FoldedOutput, ToolCard } from '../../ui';
@@ -12,11 +11,9 @@ export function SearchToolCall(props: {
 }) {
   return (
     <ToolCard
-      icon={<SearchIcon class="size-4" />}
       title={props.common.label}
       subtitle={pathsSubtitle(props.detail.paths)}
       status={props.common.status}
-      muted={props.common.muted}
       trailing={props.common.trailing}
       hasContent={Boolean(props.detail.output)}
     >

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { TextField } from '@ui';
 import {
   conditionPlaceholder,
@@ -12,19 +13,21 @@ export function RoutineEventCondition(props: {
 }) {
   return (
     <TextField
-      class="mt-3"
+      class="grid gap-1.5"
       value={props.trigger.condition ?? ''}
       onChange={(value) => props.onChange(value.trim() ? value : undefined)}
     >
-      <TextField.Label>Only run if</TextField.Label>
+      <TextField.Label class="text-xs font-medium text-ink-muted">
+        {t('routineFilters.conditionLabel')}
+      </TextField.Label>
       <TextField.TextArea
         autoResize
         rows={2}
         maxLength={MAX_CONDITION_CHARS}
         placeholder={conditionPlaceholder(props.trigger)}
       />
-      <TextField.Description>
-        A yes/no question about each event. Events that answer no are skipped.
+      <TextField.Description class="text-xs leading-4 text-ink-muted">
+        {t('routineFilters.conditionHelp')}
       </TextField.Description>
     </TextField>
   );

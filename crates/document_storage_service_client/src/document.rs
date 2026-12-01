@@ -3,7 +3,9 @@ use crate::constants::MACRO_INTERNAL_USER_ID_HEADER_KEY;
 use super::DocumentStorageServiceClient;
 use anyhow::Result;
 use model::document::list::ListDocumentsWithAccessResponse;
-use model::document::response::{CreateDocumentRequest, CreateDocumentResponse};
+use model::document::response::{
+    CreateDocumentRequest, CreateDocumentResponse, EMAIL_ATTACHMENT_NOT_FOUND_CODE,
+};
 use model::document::{
     DocumentBasic, FileType,
     response::{GetDocumentResponse, LocationResponseData, LocationResponseV3},
@@ -16,6 +18,9 @@ use models_permissions::share_permission::access_level::AccessLevel;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod test;
+
 #[derive(Serialize, Deserialize)]
 pub struct GetDocumentTextResponse {
     pub text: String,
@@ -26,6 +31,10 @@ pub struct GetDocumentTextResponse {
 pub struct ExportDocumentResponse {
     pub presigned_url: String,
 }
+
+/// How long someone opening a file waits for its copy to be marked ready
+/// before the upload finalizer is left to do it.
+const UPLOAD_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[derive(Serialize)]
 struct ContentUploadedRequest {
@@ -82,6 +91,33 @@ impl DocumentStorageServiceClient {
         }
 
         Ok(())
+    }
+
+    /// Asks document storage to mark a document ready right after its bytes
+    /// were uploaded, instead of waiting for the upload finalizer. False when
+    /// document storage doesn't hold the bytes yet (409), which leaves the
+    /// document pending for the finalizer, as before. Types that need more
+    /// than their bytes are left to the finalizer and also answer true.
+    #[tracing::instrument(name = "dss.mark_document_upload_ready", skip(self), err)]
+    pub async fn mark_document_upload_ready(&self, document_id: &str) -> Result<bool> {
+        let mut headers = reqwest::header::HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        let response = self
+            .client
+            .post(format!(
+                "{}/internal/documents/{}/upload-ready",
+                self.url, document_id
+            ))
+            .headers(headers)
+            .timeout(UPLOAD_READY_TIMEOUT)
+            .send()
+            .await?;
+
+        match response.status() {
+            status if status.is_success() => Ok(true),
+            StatusCode::CONFLICT => Ok(false),
+            status => anyhow::bail!("marking an uploaded document ready failed: {status}"),
+        }
     }
 
     pub async fn get_document_basic(&self, document_id: &str) -> Result<Option<DocumentBasic>> {
@@ -470,7 +506,7 @@ impl DocumentStorageServiceClient {
         &self,
         req: CreateDocumentRequest,
         user_id: &str,
-    ) -> Result<CreateDocumentResponse> {
+    ) -> Result<CreateDocumentResponse, CreateDocumentInternalError> {
         let url = format!("{}/internal/documents", self.url);
 
         let res = self
@@ -479,22 +515,55 @@ impl DocumentStorageServiceClient {
             .json(&req)
             .header(MACRO_INTERNAL_USER_ID_HEADER_KEY, user_id)
             .send()
-            .await?;
+            .await
+            .map_err(CreateDocumentInternalError::internal)?;
 
         let status_code = res.status();
 
         if !status_code.is_success() {
             let body = res.text().await.unwrap_or("no body".to_string());
+            if status_code == StatusCode::NOT_FOUND
+                && serde_json::from_str::<ErrorCodeBody>(&body)
+                    .is_ok_and(|body| body.code == EMAIL_ATTACHMENT_NOT_FOUND_CODE)
+            {
+                return Err(CreateDocumentInternalError::EmailAttachmentNotFound);
+            }
             tracing::error!(
                 body=%body,
                 status=%status_code,
                 document_name=%req.document_name,
                 "external API error when creating document"
             );
-            anyhow::bail!("HTTP {}: {}", status_code, body);
+            return Err(CreateDocumentInternalError::Internal(
+                rootcause::report!("HTTP {status_code}: {body}").into_dynamic(),
+            ));
         }
 
-        let response_data = res.json::<CreateDocumentResponse>().await?;
-        Ok(response_data)
+        res.json::<CreateDocumentResponse>()
+            .await
+            .map_err(CreateDocumentInternalError::internal)
     }
+}
+
+/// Why [`DocumentStorageServiceClient::create_document_internal`] failed.
+#[derive(thiserror::Error, Debug)]
+pub enum CreateDocumentInternalError {
+    /// The request's `email_attachment_id` no longer exists, so there is
+    /// nothing to import. Retrying cannot succeed.
+    #[error("email attachment not found")]
+    EmailAttachmentNotFound,
+    /// The request failed or DSS answered with any other error.
+    #[error("{0}")]
+    Internal(rootcause::Report),
+}
+
+impl CreateDocumentInternalError {
+    fn internal(error: reqwest::Error) -> Self {
+        Self::Internal(rootcause::Report::new(error).into_dynamic())
+    }
+}
+
+#[derive(Deserialize)]
+struct ErrorCodeBody {
+    code: String,
 }

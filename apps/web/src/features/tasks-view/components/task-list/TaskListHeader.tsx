@@ -1,92 +1,119 @@
-import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
-import { cn } from '@ui';
+import {
+  ListColumnHeader,
+  type ListColumnHeaderProps,
+} from '@app/components/list/ListColumnHeader';
+import type { SortSelection } from '@app/features/soup';
+import CalendarIcon from '@icon/system/regular/calendar.svg';
+import ClockIcon from '@icon/system/regular/clock.svg';
+import ProjectIcon from '@icon/system/regular/cube.svg';
+import UserPlusIcon from '@icon/system/regular/user-plus.svg';
+import UsersIcon from '@icon/system/regular/users.svg';
+import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { Tooltip } from '@ui';
+import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import { useTasksView } from '../../tasks-view-context';
 import type { TaskSortId } from '../../types';
-import { taskGridTemplate } from './task-grid-template';
+import { type TaskGridColumnId, taskGridTemplate } from './task-grid-template';
 
-function SortableHeader(props: {
-  label: string;
-  area: string;
+type SortableHeaderProps = Omit<
+  ListColumnHeaderProps,
+  'onClick' | 'active' | 'reversed'
+> & {
   sortId?: TaskSortId;
-  align?: 'start' | 'end';
-  class?: string;
-}) {
-  const { state, setPrimarySort } = useTasksView();
-  const active = () => state.sort[0]?.id === props.sortId;
-  const reversed = () => active() && state.sort[0]?.reversed === true;
-  const alignment = () => {
-    if (props.align === 'end') return 'justify-end';
-    return 'justify-start';
-  };
+  reverseSortId?: TaskSortId;
+};
 
+const SEARCH_SORT: SortSelection<TaskSortId> = { id: 'updated_at' };
+function SortableHeader(props: SortableHeaderProps) {
+  const { state, source, setPrimarySort } = useTasksView();
+  const keepsSearchOrder = () =>
+    Boolean(state.search.trim()) && !source.sortsSearchResults;
+  const shownSort = () => (keepsSearchOrder() ? SEARCH_SORT : state.sort[0]);
+  const sortable = () => !keepsSearchOrder() && props.sortId !== undefined;
+  const active = () => {
+    const id = shownSort()?.id;
+    return (
+      id !== undefined && (id === props.sortId || id === props.reverseSortId)
+    );
+  };
+  const reversed = () =>
+    active() &&
+    (shownSort()?.id === props.reverseSortId || shownSort()?.reversed === true);
+  const sort = () => {
+    if (!props.sortId) return;
+    if (props.reverseSortId && state.sort[0]?.id === props.sortId) {
+      setPrimarySort(props.reverseSortId);
+      return;
+    }
+    setPrimarySort(props.sortId);
+  };
   return (
-    <div
-      role="columnheader"
-      class={cn('flex min-w-0 items-center', alignment(), props.class)}
-      style={{ 'grid-area': props.area }}
-    >
-      <Show
-        when={props.sortId}
-        fallback={<span class="truncate">{props.label}</span>}
-      >
-        {(sortId) => (
-          <button
-            type="button"
-            data-blocks-navigation
-            class={cn(
-              'flex h-full min-w-0 items-center gap-1 text-ink-extra-muted hover:text-ink',
-              active() && 'text-ink'
-            )}
-            onClick={() => setPrimarySort(sortId())}
-          >
-            <span class="truncate">{props.label}</span>
-            <ArrowDownIcon
-              class={cn(
-                'size-3 shrink-0 transition-transform',
-                reversed() && 'rotate-180'
-              )}
-            />
-          </button>
-        )}
-      </Show>
-    </div>
+    <ListColumnHeader
+      {...props}
+      active={active()}
+      reversed={reversed()}
+      onClick={sortable() ? sort : undefined}
+    />
   );
 }
 
-export function TaskListHeader() {
-  const { showTaskProject } = useTasksView();
+export function TaskListHeader(props: {
+  columns: readonly TaskGridColumnId[];
+  onTimestampWidthChange?: (width: number) => void;
+}) {
+  const showTaskProject = () => props.columns.includes('initiative');
+  const startDateEnabled = useStartDateEnabled();
   return (
     <div
       role="row"
-      class="task-grid-row grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted"
-      style={taskGridTemplate({ indicator: true, project: showTaskProject() })}
+      class={cn(
+        'task-grid-row task-grid-icon-creator grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted',
+        startDateEnabled() && 'task-grid-dates'
+      )}
+      style={taskGridTemplate(props.columns)}
     >
       <span role="columnheader" style={{ 'grid-area': 'indicator' }} />
-      <span
-        role="columnheader"
-        class="truncate"
-        style={{ 'grid-area': 'content' }}
-      >
-        Task
-      </span>
-      <SortableHeader label="Status" area="status" />
-      <SortableHeader label="Priority" area="priority" />
-      <SortableHeader label="Assignees" area="assignees" />
+      <SortableHeader label="Task" area="content" sortId="title" />
+      <SortableHeader
+        label="Due date"
+        area="dueDate"
+        sortId="due_date_earliest"
+        reverseSortId="due_date_latest"
+        narrowIcon={<CalendarIcon class="size-4" />}
+      />
       <Show when={showTaskProject()}>
-        <SortableHeader label="Project" area="initiative" />
+        <SortableHeader
+          label="Project"
+          area="initiative"
+          narrowIcon={<ProjectIcon class="size-4" />}
+        />
       </Show>
       <SortableHeader
-        label="Created By"
-        area="createdBy"
-        class="@max-[1220px]/u-list:hidden"
+        label="Assignees"
+        area="assignees"
+        class="@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1"
+        narrowIcon={<UsersIcon class="size-4" />}
       />
       <SortableHeader
         label="Updated"
         area="timestamp"
         sortId="updated_at"
+        class="task-updated-cell"
         align="end"
+        narrowIcon={<ClockIcon class="size-4" />}
+        onWidthChange={props.onTimestampWidthChange}
       />
+      <span
+        role="columnheader"
+        aria-label="Created by"
+        class="task-creator-cell ms-2 flex items-center justify-end"
+        style={{ 'grid-area': 'createdBy' }}
+      >
+        <Tooltip label="Created by" as="span" tabIndex={0}>
+          <UserPlusIcon class="size-4" role="img" aria-label="Created by" />
+        </Tooltip>
+      </span>
     </div>
   );
 }

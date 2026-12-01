@@ -1,3 +1,4 @@
+import { createLazyMemo } from '@solid-primitives/memo';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -30,6 +31,62 @@ describe('Button', () => {
     expect(button.hasAttribute('disabled')).toBe(false);
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([undefined, false])(
+    'keeps memoized content mounted through style and control changes with loading=%s',
+    (initialLoading) => {
+      const [variant, setVariant] = createSignal<'secondary' | 'primary'>(
+        'secondary'
+      );
+      const [loading, setLoading] = createSignal<boolean | undefined>(
+        initialLoading
+      );
+      const [tooltip, setTooltip] = createSignal<string>();
+      render(() => {
+        const content = createLazyMemo(() => <span>Linked item</span>);
+        return (
+          <Button variant={variant()} loading={loading()} tooltip={tooltip()}>
+            <span>{content()}</span>
+          </Button>
+        );
+      });
+      expect(screen.getByRole('button', { name: 'Linked item' })).toBeTruthy();
+
+      setVariant('primary');
+      expect(screen.getByRole('button', { name: 'Linked item' })).toBeTruthy();
+
+      setLoading(true);
+      setLoading(false);
+      expect(screen.getByRole('button', { name: 'Linked item' })).toBeTruthy();
+
+      setTooltip('Open linked item');
+      expect(screen.getByRole('button', { name: 'Linked item' })).toBeTruthy();
+      setTooltip(undefined);
+      expect(screen.getByRole('button', { name: 'Linked item' })).toBeTruthy();
+    }
+  );
+
+  it('reads a derived disabled prop from key handlers without unowned computations', () => {
+    const [native] = createSignal(true);
+    const [busy] = createSignal(false);
+    const onKeyDown = vi.fn();
+    // A conditional prop compiles to a getter that creates a memo on each
+    // read, as Kobalte triggers pass `disabled` to a Button they render.
+    render(() => (
+      <Button disabled={native() ? busy() : undefined} onKeyDown={onKeyDown}>
+        Create
+      </Button>
+    ));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Create' }), {
+      key: 'Enter',
+    });
+
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('inherits group settings only through explicit segments', () => {

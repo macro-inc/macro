@@ -12,6 +12,7 @@ import {
   type EditorThemeClasses,
   type LexicalEditor,
   type LexicalNode,
+  type LexicalUpdateJSON,
   type NodeKey,
   type SerializedLexicalNode,
   type Spread,
@@ -120,11 +121,23 @@ export class AgentSessionMentionNode extends DecoratorNode<
     const node = $createAgentSessionMentionNode({
       id: serializedNode.id,
       label: serializedNode.label,
-      mentionUuid: serializedNode.mentionUuid,
+      // Loro stores an absent uuid as null.
+      mentionUuid: serializedNode.mentionUuid ?? undefined,
       expanded: serializedNode.expanded,
     });
     $applyIdFromSerialized(node, serializedNode);
     return node;
+  }
+
+  updateFromJSON(
+    serializedNode: LexicalUpdateJSON<SerializedAgentSessionMentionNode>
+  ): this {
+    const self = super.updateFromJSON(serializedNode);
+    self.__id = serializedNode.id;
+    self.__label = serializedNode.label ?? undefined;
+    self.__mentionUuid = serializedNode.mentionUuid ?? undefined;
+    self.__expanded = serializedNode.expanded ?? false;
+    return self;
   }
 
   exportJSON(): SerializedAgentSessionMentionNode {

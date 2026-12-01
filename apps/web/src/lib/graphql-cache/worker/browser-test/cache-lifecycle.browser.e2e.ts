@@ -495,36 +495,6 @@ test('Cache actual logout cache lifecycle wipes the registered production host',
   await page.evaluate(() => window.cacheLifecycleHarness.dispose());
 });
 
-test('Cache actual GraphQL Soup selector stays default-off without browser cache resources', async ({
-  page,
-}, testInfo) => {
-  test.skip(
-    !testInfo.project.name.includes('production'),
-    'Cache rollout evidence requires the production bundle'
-  );
-  const requestedUrls: string[] = [];
-  page.on('request', (request) => requestedUrls.push(request.url()));
-  await page.goto(
-    testInfo.project.name.includes('production')
-      ? '/app/graphql-soup-rollout.html'
-      : '/graphql-soup-rollout.html'
-  );
-  await expect(page.locator('#result')).toHaveAttribute('data-status', 'ready');
-  const result = await page.evaluate(() =>
-    window.graphqlSoupRolloutHarness.resolveDefaultOff()
-  );
-  expect(result).toEqual({
-    cacheEnabled: false,
-    cacheHostPresent: false,
-    resources: { workerUrls: [], sharedWorkerUrls: [] },
-  });
-  expect(cacheResources(requestedUrls)).toEqual({
-    wasm: [],
-    engine: [],
-    coordinator: [],
-  });
-});
-
 test('Cache actual PostHog treatment override is lazy and kill applies on navigation', async ({
   page,
 }, testInfo) => {
@@ -634,7 +604,7 @@ test('Cache terminates each admitted mutating RPC before core without replay', a
       midSqlExecutionClaimed: false,
       oldRequestRejected: true,
       replacementRecordsEmpty: true,
-      replacementQueueEmpty: true,
+      replacementQueueKept: true,
       mutationAdmissionCount: 1,
       unexpectedReplacementMutatingAdmissionCount: 0,
       replacementAdmissionBarrierObserved: true,
@@ -667,9 +637,19 @@ test('Cache lock-safe incompatible namespace and corrupt queue payload recover e
   await page.goto('/app/cache-recovery.html');
   await expect(page.locator('#result')).toHaveAttribute('data-status', 'ready');
   const recoveryHookUrls = new Set<string>();
-  for (const [kind, openOutcome] of [
-    ['incompatible-namespace', 'reset-incompatible'],
-    ['corrupt-queue-payload', 'reset-corrupt'],
+  for (const [kind, openOutcome, queue] of [
+    // Another build's optimistic layers: nobody can tell what they mean.
+    [
+      'incompatible-namespace',
+      'reset-incompatible',
+      { queueOutcome: 'unreadable', queueKept: 0, queueDropped: 1 },
+    ],
+    // One more row, which cannot be decoded, beside the mutation it keeps.
+    [
+      'corrupt-queue-payload',
+      'reset-corrupt',
+      { queueOutcome: 'partial', queueKept: 1, queueDropped: 1 },
+    ],
   ] as const) {
     const result = await page.evaluate(
       async (recoveryKind) =>
@@ -688,12 +668,13 @@ test('Cache lock-safe incompatible namespace and corrupt queue payload recover e
       productionCoordinatorProtocolUnchanged: true,
       openOutcome,
       recordsWiped: true,
-      durableQueueWiped: true,
+      durableQueueKept: queue.queueKept === 1,
       usableAfterReset: true,
       storageResetRequiredCount: 1,
       logicalResetCount: 1,
       resetWipeCount: 1,
-      queueTelemetryObserved: true,
+      queueDepths: expect.arrayContaining([queue.queueKept]),
+      queueOutcomes: expect.arrayContaining([queue]),
     });
     recoveryHookUrls.add(result.browserTestWasmUrl);
   }

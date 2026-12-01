@@ -1,3 +1,4 @@
+import { committedWithMissingRows } from '@graphql-cache/exchange/effect-errors';
 import {
   executeOptimisticMutation,
   optimisticMutationDispositionOf,
@@ -49,6 +50,7 @@ const FAVORITE_ENTITY_TYPE_TO_GRAPHQL = {
   database_row: 'DATABASE_ROW',
   form: 'FORM',
   external_chat: 'EXTERNAL_CHAT',
+  harness: 'HARNESS',
 } satisfies Record<FavoriteEntityType, GraphqlEntityType>;
 
 const GRAPHQL_ENTITY_TYPE_TO_FAVORITE = {
@@ -76,6 +78,7 @@ const GRAPHQL_ENTITY_TYPE_TO_FAVORITE = {
   TEAM: 'team',
   USER: 'user',
   EXTERNAL_CHAT: 'external_chat',
+  HARNESS: 'harness',
 } satisfies Record<ReturnedGraphqlEntityType, FavoriteEntityType>;
 
 /** `WHATSAPP_GROUP` is a schema-only stub kept for released clients; the
@@ -157,12 +160,13 @@ function favoriteSoupEffects(
     skill: undefined,
     scheduled_action: undefined,
     initiative: 'GraphqlSoupInitiative',
+    // Databases and forms are favoritable but have no Soup entity.
     database: undefined,
     database_row: undefined,
-    // Forms are not favoritable; the service refuses them.
     form: undefined,
     // Standalone groups have no Soup entity.
     external_chat: undefined,
+    harness: undefined,
   } as const satisfies Record<FavoriteEntityType, string | undefined>;
   const typename = typenames[args.entityType];
   return typename
@@ -266,7 +270,10 @@ export function graphqlSetFavoriteResult(
     return { kind: 'queued', transactionId: disposition.transactionId };
   }
   if (disposition?.kind === 'permanently-failed') throw disposition.error;
-  if (result.error) throw result.error;
+  // A write missing some rows committed; the lists are read again for them.
+  if (result.error && !committedWithMissingRows(result)) throw result.error;
+  if (disposition?.kind === 'committed' && !disposition.data)
+    return { kind: 'committed' };
   const payload = result.data?.setFavorite;
   if (!payload) throw new Error('setFavorite mutation returned no data');
   if (payload.result.__typename === 'GraphqlMutationError') {
@@ -355,6 +362,7 @@ export function graphqlReorderFavoritesResult(
     throw disposition.error;
   }
   if (result.error) throw result.error;
+  if (disposition?.kind === 'committed') return { kind: 'committed' };
   if (!result.data) {
     throw new Error('reorderFavorites mutation returned no data');
   }

@@ -1,6 +1,8 @@
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_INBOX_SYNC_STATUS } from '@core/constant/featureFlags';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { queryClient } from '@queries/client';
+import { revalidateMailFolderLists } from '@queries/soup/graphql/mail-list-revalidation';
 import { invalidateAllSoup } from '@queries/soup/normalized-cache';
 import {
   BackfillStatus,
@@ -21,6 +23,12 @@ const throttledBackfillSoupRefresh = leadingAndTrailing(
   BACKFILL_SOUP_REFRESH_INTERVAL
 );
 
+const throttledFolderRefresh = leadingAndTrailing(
+  throttle,
+  () => fireAndForget(revalidateMailFolderLists(), 'email-folders'),
+  BACKFILL_SOUP_REFRESH_INTERVAL
+);
+
 // The gateway double-encodes the payload, so callers must JSON-parse `data.data`
 // (via `withParsedWebsocketPayload`) before passing it here.
 function asRefreshEmailEvent(payload: unknown): RefreshEmailEvent | undefined {
@@ -34,9 +42,8 @@ function asRefreshEmailEvent(payload: unknown): RefreshEmailEvent | undefined {
 /**
  * Handles `refresh_email` websocket events. Steady-state mutations
  * (`upsert_message`, `update_labels`, `delete_message`) already invalidate soup
- * through the notification-driven path, and reacting to them again would
- * double-refetch, so only `backfill_progress`, `backfill`, `link_removed`, and
- * `photo_synced` act here.
+ * through the notification-driven path. Spam/Trash lists have no local folder
+ * membership, so read them again without refetching cache-maintained views.
  *
  * Backfill produces no notifications, so these are its only refresh signals.
  * `backfill_progress` carries live progress: it refetches soup (throttled,
@@ -45,6 +52,7 @@ function asRefreshEmailEvent(payload: unknown): RefreshEmailEvent | undefined {
  * `SYNCING`, with a toast. The legacy `backfill` event now only signals
  * failure. `photo_synced` refetches the links list so the inbox's derived
  * `photo_url` lands once its self-contact photo finishes uploading.
+ * `focus_updated` belongs to the mounted Focus list (see `useEmailFocusQuery`).
  */
 export function handleRefreshEmail(payload: unknown): void {
   const event = asRefreshEmailEvent(payload);
@@ -55,6 +63,7 @@ export function handleRefreshEmail(payload: unknown): void {
     event.event === 'update_labels' ||
     event.event === 'delete_message'
   ) {
+    throttledFolderRefresh();
     queryClient.invalidateQueries({
       queryKey: emailKeys.composeDraftState._def,
     });
@@ -67,6 +76,7 @@ export function handleRefreshEmail(payload: unknown): void {
   if (event.event === 'link_removed') {
     clearBackfillProgress(event.link_id);
     invalidateAllSoup();
+    fireAndForget(revalidateMailFolderLists(), 'email-folders');
     invalidateEmailLinks();
     return;
   }
@@ -97,6 +107,7 @@ export function handleRefreshEmail(payload: unknown): void {
   // `SYNCING` with a toast.
   if (event.event === RefreshEmailEventOneOfOnethreeEvent.backfill_progress) {
     throttledBackfillSoupRefresh();
+    throttledFolderRefresh();
 
     if (event.status === BackfillStatus.complete) {
       clearBackfillProgress(event.link_id);

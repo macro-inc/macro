@@ -2,8 +2,7 @@
 use ai_toolset::telemetry::ToolCallSpan;
 use ai_toolset::tool_object::ToolSetCallable;
 use ai_toolset::{
-    AsyncToolCollection, RequestContext, RequestSchema, ToolResult, ToolSet as AiToolSet,
-    ToolSetError,
+    AsyncToolCollection, RequestContext, ToolResult, ToolSet as AiToolSet, ToolSetError,
 };
 use rig_agent::tool::{DynamicTool, ToolExecutionError};
 use std::sync::{Arc, RwLock};
@@ -158,9 +157,9 @@ impl ToolsetToolAdapter {
                             let telemetry = req_ctx
                                 .genai_telemetry
                                 .then(|| ToolCallSpan::begin(&tool_name, &args));
-                            let span = telemetry.as_ref().map_or_else(tracing::Span::none, |t| {
-                                t.span().clone()
-                            });
+                            let span = telemetry
+                                .as_ref()
+                                .map_or_else(tracing::Span::none, |t| t.span().clone());
                             let result: Result<ToolResult<serde_json::Value>, ToolSetError> =
                                 async {
                                     let callable = (deserializer)(&args)
@@ -176,7 +175,7 @@ impl ToolsetToolAdapter {
                             match result {
                                 Ok(Ok(value)) => crate::tool_media::model_output(value),
                                 Ok(Err(e)) => {
-                                    tracing::error!(error = ?e.internal_error, "toolset tool error");
+                                    log_tool_error("toolset tool error", &e.internal_error);
                                     Err(ToolExecutionError::other(e.description))
                                 }
                                 Err(ToolSetError::Deserialization(e)) => Err(invalid_args(e)),
@@ -200,12 +199,12 @@ impl ToolsetToolAdapter {
 pub struct DynToolSetAdapter;
 
 impl DynToolSetAdapter {
-    /// Create one [`DynamicTool`] per tool in `toolset`.
-    ///
-    /// Tool names and schemas are read from
-    /// [`AiToolSet::request_schemas`]. Calls are dispatched through the
-    /// shared `toolset`.
-    pub fn from_toolset<Context>(
+    /// Create one [`DynamicTool`] per provider definition in `definitions`,
+    /// built with [`provider_definition`] from `toolset`'s
+    /// [`AiToolSet::request_schemas`]. Calls are dispatched through the shared
+    /// `toolset`.
+    pub(crate) fn from_definitions<Context>(
+        definitions: Vec<rig_core::completion::ToolDefinition>,
         toolset: Arc<dyn AiToolSet<Context> + Send + Sync>,
         context: Arc<Context>,
         request_context: Arc<RwLock<RequestContext>>,
@@ -213,26 +212,18 @@ impl DynToolSetAdapter {
     where
         Context: Clone + Send + Sync + 'static,
     {
-        let schemas = toolset.request_schemas().unwrap_or_default();
-        schemas
+        definitions
             .into_iter()
-            .map(
-                |RequestSchema {
-                     name,
-                     description,
-                     schema,
-                 }| {
-                    let definition = provider_definition(name, description, &schema);
-                    Self::build(
-                        definition.name,
-                        definition.description,
-                        definition.parameters,
-                        toolset.clone(),
-                        context.clone(),
-                        request_context.clone(),
-                    )
-                },
-            )
+            .map(|definition| {
+                Self::build(
+                    definition.name,
+                    definition.description,
+                    definition.parameters,
+                    toolset.clone(),
+                    context.clone(),
+                    request_context.clone(),
+                )
+            })
             .collect()
     }
 
@@ -241,7 +232,7 @@ impl DynToolSetAdapter {
     /// Used to register a `SearchTools`-discovered tool with the live tool
     /// server mid-session so it becomes advertised and callable on the next
     /// turn. Calls dispatch through the shared `toolset` by name, exactly like
-    /// [`Self::from_toolset`].
+    /// [`Self::from_definitions`].
     pub fn loaded<Context>(
         name: String,
         description: String,
@@ -294,7 +285,7 @@ impl DynToolSetAdapter {
                     match toolset.try_tool_call(ctx, req_ctx, &tool_name, &args).await {
                         Ok(Ok(value)) => crate::tool_media::model_output(value),
                         Ok(Err(e)) => {
-                            tracing::error!(error = ?e.internal_error, "tool error");
+                            log_tool_error("tool error", &e.internal_error);
                             Err(ToolExecutionError::other(e.description))
                         }
                         Err(e) => Err(ToolExecutionError::other(e.to_string())),
@@ -305,7 +296,25 @@ impl DynToolSetAdapter {
     }
 }
 
+/// A failed tool's error, at ERROR. Its text can quote the call (an MCP
+/// tool's error is its result), and the event lands on the turn's span too,
+/// so inside `genai_telemetry::withhold_content` it says only that the tool
+/// failed.
+fn log_tool_error(message: &'static str, error: &anyhow::Error) {
+    if genai_telemetry::content_withheld() {
+        tracing::error!(
+            error = "the tool failed; its text is withheld with the call's content",
+            "{message}"
+        );
+    } else {
+        tracing::error!(error = ?error, "{message}");
+    }
+}
+
 /// Deserialization failures are invalid model-supplied arguments.
 fn invalid_args(e: serde_json::Error) -> ToolExecutionError {
     ToolExecutionError::invalid_args(e.to_string())
 }
+
+#[cfg(test)]
+mod test;

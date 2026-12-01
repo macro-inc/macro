@@ -1,7 +1,7 @@
 import { MacroMarkIcon } from '../../../app/components/graphics/MacroMarkIcon';
 import { WorkspaceTexture } from './WorkspaceTexture';
 import './workspace-intro.css';
-import CheckIcon from '@phosphor/check.svg';
+import CheckIcon from '@icon/system/regular/check.svg';
 import { createUniqueId, For, type JSX, onCleanup } from 'solid-js';
 import { ContinueButton } from '../flow/shared';
 import {
@@ -32,6 +32,10 @@ export function WorkspaceIntro(props: {
     );
   };
   onCleanup(() => burstAnimation?.cancel());
+
+  // The accent swaps in one frame and the burst is the only motion. Easing
+  // `--intro-accent` restyles the slide and repaints the glow, dot grid, icon
+  // and burst on every frame, which made picking a color lag on phones.
   const changeAccent = (color: string) => {
     if (color === accent().name) return;
     select(color);

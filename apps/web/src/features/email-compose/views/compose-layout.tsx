@@ -14,6 +14,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { FromInboxSelector } from '../components/from-inbox-selector';
 import { useCompose } from '../context/compose-context';
+import { ComposeHotkeyScope } from '../context/compose-hotkey-scope';
 import {
   registerCcBccHotkeys,
   revealRecipientField,
@@ -269,6 +270,9 @@ export function ComposeLayout(props: {
           setShowBcc={setShowBcc}
           onToRowFocusIn={collapseCcBccIfEmpty}
           actions={
+            // Tab runs To, Cc and Bcc when shown, Subject, then the body; the
+            // reveal buttons stay out of it, reached by click or by
+            // Cmd+Shift+C and Cmd+Shift+B.
             <Show when={!ctx.isMobile()}>
               <div class="flex shrink-0 items-center">
                 <Show when={!isCcVisible()}>
@@ -277,6 +281,7 @@ export function ComposeLayout(props: {
                     size="sm"
                     onClick={() => revealRecipientField(ccField)}
                     disabled={ctx.disabled()}
+                    tabIndex={-1}
                   >
                     Cc
                   </Button>
@@ -287,6 +292,7 @@ export function ComposeLayout(props: {
                     size="sm"
                     onClick={() => revealRecipientField(bccField)}
                     disabled={ctx.disabled()}
+                    tabIndex={-1}
                   >
                     Bcc
                   </Button>
@@ -308,7 +314,9 @@ export function ComposeLayout(props: {
           mobileScrollRef={() => mobileScrollRef}
           onAddFiles={ctx.onAddAttachments}
         />
-        {props.toolbar}
+        <ComposeHotkeyScope.Provider value={composeHotkeyScope}>
+          {props.toolbar}
+        </ComposeHotkeyScope.Provider>
       </div>
     </Dynamic>
   );

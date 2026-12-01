@@ -1,6 +1,6 @@
 import type { EntityData } from '../types/entity';
 
-/** Per-item outcomes of a GraphQL-enabled bulk delete, including retry targets. */
+/** Per-item outcomes of a bulk delete, including retry targets. */
 export class BulkDeleteFailure extends Error {
   readonly deletedEntities: EntityData[];
   readonly failedEntities: EntityData[];
@@ -8,7 +8,8 @@ export class BulkDeleteFailure extends Error {
   constructor(
     entities: EntityData[],
     readonly results: boolean[],
-    cause?: unknown
+    cause?: unknown,
+    readonly acknowledgements?: ReadonlyMap<string, Promise<boolean>>
   ) {
     const deletedEntities = entities.filter(
       (_, index) => results[index] === true

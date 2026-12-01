@@ -48,6 +48,7 @@ fn topic_events() -> Vec<(CallTopicEvent, Value)> {
         ),
         (
             CallTopicEvent::RecordArchived(CallRecordArchivedMetadata {
+                channel_thread: false,
                 call_id: uuid(CALL_ID),
                 channel_id: Some(uuid(CHANNEL_ID)),
                 created_by: user_id("macro|creator@example.com"),
@@ -75,6 +76,7 @@ fn topic_events() -> Vec<(CallTopicEvent, Value)> {
                     "participants": ["macro|creator@example.com", "macro|guest@example.com"],
                     "has_recording": true,
                     "archive_reason": "last_participant_left",
+                    "channel_thread": false,
                 },
             }),
         ),
@@ -141,6 +143,21 @@ fn topic_events() -> Vec<(CallTopicEvent, Value)> {
             }),
         ),
         (
+            CallTopicEvent::ListViewersUpdated(CallListViewersUpdatedMetadata {
+                call_id: uuid(CALL_ID),
+                change: CallListChange::Updated,
+                viewers: vec![user_id("macro|viewer@example.com")],
+            }),
+            json!({
+                "event_type": "call.list_viewers_updated",
+                "metadata": {
+                    "call_id": CALL_ID,
+                    "change": "updated",
+                    "viewers": ["macro|viewer@example.com"],
+                },
+            }),
+        ),
+        (
             CallTopicEvent::RecordImported(CallRecordImportedMetadata {
                 call_id: uuid(CALL_ID),
                 owner: user_id("macro|owner@example.com"),
@@ -164,6 +181,9 @@ fn macro_events() -> Vec<CallMacroEvent> {
             CallTopicEvent::RecordArchived(metadata) => CallMacroEvent::record_archived(metadata),
             CallTopicEvent::RecordUpdated(metadata) => CallMacroEvent::record_updated(metadata),
             CallTopicEvent::RecordDeleted(metadata) => CallMacroEvent::record_deleted(metadata),
+            CallTopicEvent::ListViewersUpdated(metadata) => {
+                CallMacroEvent::list_viewers_updated(metadata)
+            }
             CallTopicEvent::RecordSummarized(metadata) => {
                 CallMacroEvent::record_summarized(metadata)
             }

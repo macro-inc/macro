@@ -4,6 +4,7 @@
 
 import { render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
+import { okAsync } from 'neverthrow';
 import { type ComponentProps, type JSX, Show } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openUserCard, UserCardDrawer } from './UserCardDrawer';
@@ -12,9 +13,13 @@ const mocks = vi.hoisted(() => ({
   crmFlagEnabled: false,
   openWithSplit: vi.fn(),
   popoverSplit: vi.fn(),
-  getOrCreateDm: vi.fn(),
+  existingDm: vi.fn(),
   toastSuccess: vi.fn(),
   toastFailure: vi.fn(),
+}));
+
+vi.mock('@app/features/runtime-sharing/views/AgentRuntime', () => ({
+  AgentRuntime: () => null,
 }));
 
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -40,13 +45,13 @@ vi.mock('@core/context/user', () => ({
 }));
 
 vi.mock('@core/user', () => ({
+  isAgentAccount: () => false,
+  tryMacroId: () => undefined,
   useIsConnectedSecondaryInbox: () => () => false,
 }));
 
 vi.mock('@queries/channel/get-or-create-dm', () => ({
-  useGetOrCreateDirectMessageMutation: () => ({
-    mutateAsync: mocks.getOrCreateDm,
-  }),
+  existingDirectMessage: mocks.existingDm,
 }));
 
 vi.mock('@app/features/crm/record-adapter', () => ({
@@ -59,6 +64,10 @@ vi.mock('@queries/team/teams', () => ({
 
 vi.mock('@app/features/settings/bot-settings-user-action', () => ({
   createBotSettingsUserCardAction: () => () => undefined,
+}));
+
+vi.mock('@app/features/agent-screen/screen-user-action', () => ({
+  createScreenUserCardAction: () => () => undefined,
 }));
 
 vi.mock('./UserIcon', () => ({
@@ -89,7 +98,9 @@ beforeEach(() => {
   mocks.crmFlagEnabled = false;
   mocks.openWithSplit.mockReset();
   mocks.popoverSplit.mockReset();
-  mocks.getOrCreateDm.mockReset().mockResolvedValue({ channel_id: 'chan-1' });
+  mocks.existingDm
+    .mockReset()
+    .mockReturnValue(okAsync({ channelId: undefined, source: 'server' }));
   mocks.toastSuccess.mockReset();
   mocks.toastFailure.mockReset();
 });
@@ -121,17 +132,39 @@ describe('UserCardDrawer', () => {
     expect(screen.getByRole('button', { name: 'Assign task' })).toBeTruthy();
   });
 
-  it('opens a direct message and closes the sheet', async () => {
+  it('opens a DM that only the first message creates, and closes the sheet', async () => {
     const user = userEvent.setup({ skipHover: true });
     render(() => <UserCardDrawer />);
     openJane();
 
     await user.click(screen.getByRole('button', { name: 'DM' }));
 
-    expect(mocks.getOrCreateDm).toHaveBeenCalledWith({
-      recipient_id: 'macro|jane.doe@example.com',
-    });
+    expect(mocks.existingDm).toHaveBeenCalledWith(
+      'macro|current@example.com',
+      'macro|jane.doe@example.com',
+      undefined
+    );
+    expect(mocks.openWithSplit).toHaveBeenCalledWith(
+      { type: 'channel', id: expect.stringMatching(/^pending-dm-/) },
+      { preferNewSplit: false }
+    );
     expect(screen.queryByRole('button', { name: 'DM' })).toBeNull();
+  });
+
+  it('opens the existing DM with a person', async () => {
+    mocks.existingDm.mockReturnValue(
+      okAsync({ channelId: 'chan-1', source: 'server' })
+    );
+    const user = userEvent.setup({ skipHover: true });
+    render(() => <UserCardDrawer />);
+    openJane();
+
+    await user.click(screen.getByRole('button', { name: 'DM' }));
+
+    expect(mocks.openWithSplit).toHaveBeenCalledWith(
+      { type: 'channel', id: 'chan-1' },
+      { preferNewSplit: false, reopen: 'latest' }
+    );
   });
 
   it('copies the email and closes the sheet, which a toast confirms', async () => {

@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
   info: vi.fn(),
 }));
 vi.mock('@macro-inc/observability', () => ({
-  Telemetry: { info: mocks.info, warn: mocks.warn },
+  NOOP_SPAN: {},
+  Telemetry: { error: vi.fn(), info: mocks.info, warn: mocks.warn },
 }));
 vi.mock('./send-queue', async (original) => ({
   ...(await original<typeof import('./send-queue')>()),
