@@ -130,6 +130,7 @@ const labels: Record<string, string> = {
   'storage.postItemsSoupAst': 'Browse workspace',
   'search.unifiedSearch': 'Search workspace',
   'search.simpleUnifiedSearch': 'Search workspace',
+  'storage.entityMessageCreate': 'Post message',
   'storage.getDocument': 'Read document',
   'storage.getUserDocumentsHandler': 'List documents',
   'storage.postItemsSoupAstGrouped': 'Browse workspace',
