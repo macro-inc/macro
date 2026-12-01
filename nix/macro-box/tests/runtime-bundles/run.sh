@@ -59,7 +59,7 @@ submit() {
   output=$(printf '{"version":"%s","digest":"%s","url":"https://fixture.s3.amazonaws.com/agent-runtime-bundles/%s/runtime.tar.zst?X-Amz-Signature=fixture"}\n' "$1" "$2" "$1" |
     docker exec -i "$fixture" "$bin/bash" -lc '/opt/fixture/bin/update submit') || transport=$?
   printf '%s\n' "$output"
-  if [[ $output =~ macro-agent-runtime-result=([0123])$ ]]; then
+  if [[ $output =~ macro-agent-runtime-result=([012356])$ ]]; then
     return "${BASH_REMATCH[1]}"
   fi
   if (( transport == 0 )); then return 4; fi
@@ -125,7 +125,7 @@ assert_unchanged "$baseline"
 echo 'Incompatible behavior refuses the update before fencing'
 echo '{"apiLevel":3}' >"$work/node_modules/@macro-inc/muppet/package.json"
 package
-expect_exit 1 submit "$version_e" "$digest"
+expect_exit 6 submit "$version_e" "$digest"
 assert_unchanged "$baseline"
 echo '{"apiLevel":4}' >"$work/node_modules/@macro-inc/muppet/package.json"
 package
@@ -133,7 +133,7 @@ package
 echo 'Active work timeout releases the fence without a restart'
 guest 'echo busy >> /home/macro/.fixture/events'
 wait_until 'grep -q "delivering busy" /home/macro/.fixture/log'
-expect_exit 1 submit "$version_a" "$digest"
+expect_exit 5 submit "$version_a" "$digest"
 assert_unchanged "$baseline"
 guest 'test ! -e /run/macro-agent-runtime/fence && test ! -e /home/.macro-agent-runtime/current'
 
