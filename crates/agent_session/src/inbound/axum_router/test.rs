@@ -936,11 +936,11 @@ async fn the_teammates_own_session_opens_on_its_own_coder_on_its_computer() {
     bots.facts.team_agent_computer = Some(crate::domain::ports::TeamAgentComputer {
         agent: MacroUserIdStr::try_from(AGENT.to_owned()).unwrap(),
     });
-    let request = as_harness(body(
-        Some(BotId::TEST_A.as_uuid()),
-        "/srv/agent",
-        Some(AGENT),
-    ));
+    // macrod forwards the requester, the teammate, as the acting user.
+    let request = as_harness_for(
+        AGENT,
+        body(Some(BotId::TEST_A.as_uuid()), "/srv/agent", None),
+    );
 
     let response = router_for(opener.clone(), bots)
         .oneshot(request)
