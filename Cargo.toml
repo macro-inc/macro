@@ -537,6 +537,10 @@ members = [
   "crates/accounts/user_language/core",
   "crates/accounts/user_language/inbound",
   "crates/accounts/user_language/outbound",
+  "crates/billing/referral",
+  "crates/billing/referral/core",
+  "crates/billing/referral/inbound",
+  "crates/billing/referral/outbound",
 ]
 
 [workspace.dependencies]
@@ -1349,6 +1353,9 @@ rate_limit_inbound = { path = "crates/platform/rate_limit/inbound", default-feat
 rate_limit_outbound = { path = "crates/platform/rate_limit/outbound", default-features = false }
 readonly_pool = { path = "crates/platform/readonly_pool" }
 referral = { path = "crates/billing/referral" }
+referral_core = { path = "crates/billing/referral/core", default-features = false }
+referral_inbound = { path = "crates/billing/referral/inbound", default-features = false }
+referral_outbound = { path = "crates/billing/referral/outbound", default-features = false }
 reminders = { path = "crates/email/reminders" }
 remote_env_var = { path = "crates/platform/remote_env_var" }
 roles_and_permissions = { path = "crates/entities/roles_and_permissions", default-features = false }

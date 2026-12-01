@@ -3,8 +3,6 @@
 //! Provides routes:
 //! - `GET /code` — get the authenticated user's referral code
 
-use crate::domain::models::ReferralError;
-use crate::domain::ports::ReferralService;
 use axum::{Json, Router, extract::FromRef, http::StatusCode, response::IntoResponse};
 pub use get_referral_code::{__path_get_referral_code_handler, get_referral_code_handler};
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
@@ -13,6 +11,8 @@ use rate_limit::inbound::rate_limit_middleware;
 use rate_limit::{
     RateLimitConfig, RateLimitKey, RateLimitResult, RateLimitService, domain::models::RateLimitOk,
 };
+use referral_core::models::ReferralError;
+use referral_core::ports::ReferralService;
 use rootcause::Report;
 pub use send_invite::{
     __path_post_referral_invite_handler, PerIpReferralRateLimit, PerUserReferralRateLimit,
@@ -26,9 +26,15 @@ mod send_invite;
 #[cfg(test)]
 mod test;
 
-impl IntoResponse for ReferralError {
+/// HTTP response mapping for referral use-case errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct ReferralApiError(#[from] ReferralError);
+
+impl IntoResponse for ReferralApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let Self(error) = self;
+        let status_code = match &error {
             ReferralError::RateLimitExceeded(_) => StatusCode::TOO_MANY_REQUESTS,
             ReferralError::NotFound(_) => StatusCode::NOT_FOUND,
             ReferralError::Unauthorized => StatusCode::UNAUTHORIZED,
@@ -37,9 +43,9 @@ impl IntoResponse for ReferralError {
             ReferralError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
-        let mut message = self.to_string();
+        let mut message = error.to_string();
         if status_code.is_server_error() {
-            tracing::error!(error=?self, "internal server error");
+            tracing::error!(error=?error, "internal server error");
             // override internal server error to hide errors
             message = "internal server error".to_string();
         }

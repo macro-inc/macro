@@ -9,7 +9,7 @@ use macro_user_id::{
 };
 use std::future::Future;
 
-use crate::domain::models::{ReferralCode, ReferralError, TrackedReferral};
+use crate::models::{ReferralCode, ReferralError, TrackedReferral};
 
 /// Repository for accessing referral data from the database.
 ///

@@ -1,0 +1,14 @@
+# referral_inbound
+
+## What it is
+
+Part of `referral` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+
+## Boundaries
+
+- Depends on: `referral_core`.
+- Used by: the `referral` facade and composition roots.
+
+## Checks
+
+- `cargo check -p referral_inbound --all-features --tests`

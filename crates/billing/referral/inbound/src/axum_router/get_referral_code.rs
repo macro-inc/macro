@@ -3,9 +3,9 @@
 use axum::{Json, extract::State};
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
 
-use super::ReferralRouterState;
-use crate::domain::models::{ReferralCode, ReferralError};
-use crate::domain::ports::ReferralService;
+use super::{ReferralApiError, ReferralRouterState};
+use referral_core::models::ReferralCode;
+use referral_core::ports::ReferralService;
 
 /// Handler for `GET /referral-code`.
 ///
@@ -25,7 +25,7 @@ use crate::domain::ports::ReferralService;
 pub async fn get_referral_code_handler<T: ReferralService, R, Auth: MacroAuthorizationService>(
     State(state): State<ReferralRouterState<T, R, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
-) -> Result<Json<ReferralCode>, ReferralError> {
+) -> Result<Json<ReferralCode>, ReferralApiError> {
     let user = authorization.authorization.user;
     let code = state
         .service

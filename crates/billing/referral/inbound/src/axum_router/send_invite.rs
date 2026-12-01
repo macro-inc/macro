@@ -16,9 +16,8 @@ use rate_limit::{RateLimitConfig, RateLimitKey};
 use serde::Deserialize;
 use std::time::Duration;
 
-use super::ReferralRouterState;
-use crate::domain::models::ReferralError;
-use crate::domain::ports::ReferralService;
+use super::{ReferralApiError, ReferralRouterState};
+use referral_core::ports::ReferralService;
 
 /// The body which is used to describe the recipient email
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -51,7 +50,7 @@ pub async fn post_referral_invite_handler<
     State(state): State<ReferralRouterState<T, R, Auth>>,
     Cached(authorization): Cached<MacroAuthorizationExtractor<Auth, UserOrInternal>>,
     Json(SendInviteBody { recipient }): Json<SendInviteBody>,
-) -> Result<StatusCode, ReferralError> {
+) -> Result<StatusCode, ReferralApiError> {
     let user = authorization.authorization.user;
     let () = state
         .service

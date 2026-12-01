@@ -18,9 +18,9 @@ use rate_limit::{
 use rootcause::Report;
 use tower::ServiceExt;
 
-use crate::domain::models::{ReferralCode, ReferralError};
-use crate::domain::ports::ReferralService;
-use crate::inbound::axum_router::{ReferralRouterState, referral_router};
+use crate::axum_router::{ReferralRouterState, referral_router};
+use referral_core::models::{ReferralCode, ReferralError};
+use referral_core::ports::ReferralService;
 
 const TEST_USER_ID: &str = "macro|test@test.com";
 const INTERNAL_ACTING_USER_ID: &str = "macro|internal@test.com";

@@ -1,12 +1,12 @@
 use std::ops::Deref;
 
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
-use notification::domain::{
+use notification_core::{
     models::SendNotificationRequest, service::NotificationIngress, service::SendNotificationError,
 };
 use rootcause::Report;
 
-use crate::domain::{
+use crate::{
     models::ReferralError,
     models::TrackedReferral,
     ports::{MockReferralRepo, MockReferralRewarder, ReferralService},
@@ -20,13 +20,13 @@ struct MockNotificationIngressInner;
 impl NotificationIngress for MockNotificationIngressInner {
     async fn send_notification<
         'a,
-        T: notification::domain::models::Notification + Clone + 'static,
+        T: notification_core::models::Notification + Clone + 'static,
         U: serde::Serialize + Send + Sync + 'static,
     >(
         &'a self,
         _req: SendNotificationRequest<'a, T, U>,
     ) -> Result<
-        Option<notification::domain::models::NotificationResult<'a>>,
+        Option<notification_core::models::NotificationResult<'a>>,
         Report<SendNotificationError>,
     > {
         Ok(None)

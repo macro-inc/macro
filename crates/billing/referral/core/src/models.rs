@@ -4,7 +4,7 @@ pub use invite_email::{InviteToMacro, ReferralCode};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::ShortUuidConverter;
-use rate_limit::RateLimitExceeded;
+use rate_limit_core::models::RateLimitExceeded;
 
 /// A referral recorded for the first time.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,9 +39,7 @@ pub enum ReferralError {
 }
 
 /// Converts the referral code (short uuid) to the full uuid
-pub(crate) fn referral_code_to_uuid(
-    referral_code: &ReferralCode,
-) -> Result<uuid::Uuid, ReferralError> {
+pub fn referral_code_to_uuid(referral_code: &ReferralCode) -> Result<uuid::Uuid, ReferralError> {
     let short_uuid_converter = ShortUuidConverter::default();
     short_uuid_converter
         .to_uuid(&referral_code.0)

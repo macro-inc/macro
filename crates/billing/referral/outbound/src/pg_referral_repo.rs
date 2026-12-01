@@ -11,7 +11,7 @@ use macro_user_id::{
 use macro_uuid::ShortUuidConverter;
 use sqlx::PgPool;
 
-use crate::domain::{
+use referral_core::{
     models::{ReferralCode, TrackedReferral, referral_code_to_uuid},
     ports::ReferralRepo,
 };

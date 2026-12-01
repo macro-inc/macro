@@ -3,9 +3,9 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use macro_uuid::ShortUuidConverter;
 use sqlx::{Pool, Postgres};
 
-use crate::domain::models::ReferralCode;
-use crate::domain::ports::ReferralRepo;
-use crate::outbound::pg_referral_repo::PgReferralRepo;
+use crate::pg_referral_repo::PgReferralRepo;
+use referral_core::models::ReferralCode;
+use referral_core::ports::ReferralRepo;
 
 const REFERRER_UUID: &str = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 const REFERRER_ID: &str = "macro|referrer@test.com";
@@ -18,7 +18,7 @@ fn referrer_referral_code() -> ReferralCode {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_get_referral_code_for_user(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -37,7 +37,7 @@ async fn test_get_referral_code_for_user(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_get_referral_code_for_nonexistent_user(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -53,7 +53,7 @@ async fn test_get_referral_code_for_nonexistent_user(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_track_referral(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool.clone());
@@ -93,7 +93,7 @@ async fn test_track_referral(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_track_referral_invalid_code(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -110,7 +110,7 @@ async fn test_track_referral_invalid_code(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_track_referral_nonexistent_referrer(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -131,7 +131,7 @@ async fn test_track_referral_nonexistent_referrer(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_track_referral_nonexistent_referred_user(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -148,7 +148,7 @@ async fn test_track_referral_nonexistent_referred_user(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_complete_referral(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool.clone());
@@ -179,7 +179,7 @@ async fn test_complete_referral(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_complete_referral_invalid_code(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -196,7 +196,7 @@ async fn test_complete_referral_invalid_code(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_complete_referral_nonexistent_referrer(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -216,7 +216,7 @@ async fn test_complete_referral_nonexistent_referrer(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_complete_referral_nonexistent_referred_user(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -233,7 +233,7 @@ async fn test_complete_referral_nonexistent_referred_user(pool: Pool<Postgres>) 
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_complete_referral_not_tracked(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);
@@ -251,7 +251,7 @@ async fn test_complete_referral_not_tracked(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("referral_users"))
+    fixtures(path = "../../fixtures", scripts("referral_users"))
 )]
 async fn test_complete_referral_already_complete(pool: Pool<Postgres>) {
     let repo = PgReferralRepo::new(pool);

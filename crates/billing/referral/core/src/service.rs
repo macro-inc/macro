@@ -12,10 +12,10 @@ use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
 };
-use notification::domain::{models::SendNotificationRequestBuilder, service::NotificationIngress};
+use notification_core::{models::SendNotificationRequestBuilder, service::NotificationIngress};
 use rootcause::compat::boxed_error::IntoBoxedError;
 
-use crate::domain::{
+use crate::{
     models::{InviteToMacro, ReferralCode, ReferralError},
     ports::{ReferralRepo, ReferralRewarder, ReferralService},
 };
