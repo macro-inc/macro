@@ -26,7 +26,7 @@ pub(crate) struct Agents {
     pub contexts: Mutex<Vec<Option<TriggerContext>>>,
     pub cancelled: Mutex<usize>,
     pub fail_run: bool,
-    /// The apps each code-only run checked, and whether they are connected.
+    /// The apps each run starting with code checked, and whether they are connected.
     pub required: Mutex<Vec<Vec<AgentMcpServer>>>,
     pub apps_disconnected: bool,
 }
@@ -847,11 +847,11 @@ async fn code_steps_act_as_the_agent_unless_the_routine_operates_as_its_owner() 
     }
 }
 
-/// A routine whose code steps alone use its apps checks before each run that
-/// they are still connected, as preparing an Ask AI step does, and a
-/// disconnected app fails the run with the same refusal.
+/// A routine that starts with code checks before each run that its apps are
+/// still connected, as preparing an Ask AI step does, and a disconnected app
+/// fails the run with the same refusal.
 #[tokio::test]
-async fn a_code_only_run_checks_its_apps_are_connected_before_it_starts() {
+async fn a_run_starting_with_code_checks_its_apps_are_connected_before_it_starts() {
     let stripe = AgentMcpServer {
         app_slug: "stripe".into(),
         server_name: "Stripe".into(),
@@ -883,6 +883,30 @@ async fn a_code_only_run_checks_its_apps_are_connected_before_it_starts() {
         refused.downcast_ref::<agent_session::domain::routines::RoutineSessionError>(),
         Some(&agent_session::domain::routines::RoutineSessionError::AppNotConnected)
     );
+
+    // An Ask AI step after the code checks the apps only once it runs, so
+    // the code before it is checked up front too.
+    let code_then_agent = json!({
+        "steps": [
+            code_step("feed", "Feed it"),
+            { "type": "agent", "model": "m", "instructions": "Summarize" },
+        ],
+        "mcp_servers": [{ "app_slug": "stripe", "server_name": "Stripe" }],
+    });
+    let mixed = Fixture::new(Agents {
+        apps_disconnected: true,
+        ..Agents::default()
+    });
+    let refused = mixed
+        .runner
+        .prepare(&action(code_then_agent), &mut ExecutionHandle::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.downcast_ref::<agent_session::domain::routines::RoutineSessionError>(),
+        Some(&agent_session::domain::routines::RoutineSessionError::AppNotConnected)
+    );
+    assert!(mixed.agents.prepared.lock().unwrap().is_empty());
 
     let no_apps = Fixture::new(Agents::default());
     no_apps

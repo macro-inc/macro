@@ -19,8 +19,9 @@ each run.
   executor, with the owner's access) and at most one agent ("Ask
   AI") step through `target_runner.rs`. An old single-agent task runs as one
   agent step. Event trigger conditions are answered before a run starts
-  (`event_runs/condition.rs`), not by the runner. A run with no Ask AI step
-  whose code steps use the routine's apps checks them before it starts
+  (`event_runs/condition.rs`), not by the runner. A run that starts with
+  code checks the routine's apps before it starts, even when an Ask AI step
+  comes later
   (`RoutineAgents::require_apps`, validated as Macro's agent), so a
   disconnected app fails it with `AppNotConnected` and its notice names
   the apps to connect, as an Ask AI step's preparation does.

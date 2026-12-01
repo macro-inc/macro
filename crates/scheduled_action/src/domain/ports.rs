@@ -951,7 +951,7 @@ pub trait RoutineAgents: Send + Sync + 'static {
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Check `owner` still has every one of `apps` connected, as preparing
-    /// an Ask AI step does, for a run whose code steps alone use them.
+    /// an Ask AI step does, for a run that starts with code.
     /// Refuses with `RoutineSessionError::AppNotConnected` otherwise.
     fn require_apps(
         &self,
