@@ -2154,7 +2154,7 @@ export type Role = 'user' | 'assistant' | 'system';
  * text. Stored in `import_run.error_kind`; `None` on runs that failed
  * before it was recorded.
  */
-export type RunErrorKind = 'not_found' | 'forbidden' | 'access_lost' | 'connection_unavailable' | 'not_connected' | 'rate_limited' | 'unreachable' | 'usage_refused' | 'interrupted' | 'internal';
+export type RunErrorKind = 'not_found' | 'forbidden' | 'access_lost' | 'connection_unavailable' | 'not_connected' | 'rate_limited' | 'project_quota' | 'unreachable' | 'usage_refused' | 'interrupted' | 'internal';
 
 /**
  * Outcome of accepting/declining staged rows via `POST /import/run`.

@@ -2652,6 +2652,8 @@ export type RunErrorKind =
   | 'not_connected'
   /**  The source kept rate limiting the import. */
   | 'rate_limited'
+  /**  Macro's daily quota with the source ran out; it resets the next day. */
+  | 'project_quota'
   /**  The source could not be reached or answered with an error. */
   | 'unreachable'
   /**  The AI work planning needs was refused (usage or billing). */
