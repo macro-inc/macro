@@ -3,6 +3,7 @@ export default {
   viewScreen: 'View screen',
   screen: 'Screen',
   desktopTitle: '{{name}}’s desktop',
+  desktopTitleUnknown: 'Computer',
   screenTitle: '{{name}}’s screen',
   screenChipUnknown: 'A computer’s screen',
 

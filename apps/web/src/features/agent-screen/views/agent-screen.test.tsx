@@ -123,6 +123,7 @@ function renderView(
     deleted?: () => boolean;
     requestTicket?: ScreenCapabilities['requestTicket'];
     close?: () => void;
+    agentName?: string;
   } = {}
 ) {
   return render(() => {
@@ -150,7 +151,7 @@ function renderView(
       <View
         model={{
           harnessId: 'harness-1',
-          agentName: () => 'Scout',
+          agentName: () => route.agentName ?? 'Scout',
           canDrive: () => true,
           session,
           input,
@@ -560,10 +561,15 @@ describe('a deleted computer', () => {
         deleted: () => true,
         requestTicket,
         close,
+        // A deleted computer's owner is no longer in the list.
+        agentName: '',
       });
       await vi.advanceTimersByTimeAsync(60_000);
 
       expect(screen.getByText('This computer was deleted')).toBeTruthy();
+      // The picture is named for the computer, not "’s desktop".
+      expect(screen.getByLabelText('Computer')).toBeTruthy();
+      expect(screen.queryByText('’s desktop')).toBeNull();
       expect(requestTicket).not.toHaveBeenCalled();
       expect(connections).toEqual([]);
       expect(screen.queryByRole('button', { name: /Take over/ })).toBeNull();
