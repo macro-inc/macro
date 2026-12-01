@@ -37,6 +37,23 @@ fn without_a_setting_the_primary_calendar_answers() {
 }
 
 #[test]
+fn a_stored_name_no_longer_known_counts_as_unset() {
+    let facts = TimeZoneFacts {
+        setting: Some("Mars/Olympus_Mons".to_owned()),
+        primary_calendar: Some("America/New_York".to_owned()),
+        ask_to_update: true,
+    };
+
+    assert_eq!(
+        facts.resolve(),
+        Some(ResolvedTimeZone {
+            time_zone: Tz::America__New_York,
+            source: TimeZoneSource::PrimaryCalendar,
+        })
+    );
+}
+
+#[test]
 fn neither_leaves_the_zone_unknown() {
     assert_eq!(TimeZoneFacts::default().resolve(), None);
 }

@@ -7,5 +7,7 @@
 
 /**
  * The IANA zone to store as the caller's, such as `America/New_York`.
+Omit to keep the current one; pass `null` to forget it, so the
+primary calendar's zone answers again.
  */
 export type SetTimeZoneSettingsBodyTimeZone = string | null;

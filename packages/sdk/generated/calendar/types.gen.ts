@@ -1642,6 +1642,8 @@ export type SetTimeZoneSettingsBody = {
     askToUpdate?: boolean | null;
     /**
      * The IANA zone to store as the caller's, such as `America/New_York`.
+     * Omit to keep the current one; pass `null` to forget it, so the
+     * primary calendar's zone answers again.
      */
     timeZone?: string | null;
 };

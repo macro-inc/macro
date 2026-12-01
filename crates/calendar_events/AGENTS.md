@@ -272,11 +272,13 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   (`domain::time_zone::TimeZoneFacts::resolve`). Agents' current time, channel
   bots, routine runs, these tools, Focus and anything new that asks for "the
   person's zone" read it there; never read `calendars.time_zone` for that.
-  `time_zone_facts` reads both in one statement and reads the primary calendar
-  only while no zone is stored. The stored zone is Macro's own: nothing writes
-  it to Google or Outlook, and a primary calendar's zone change stops
-  mattering once the person picks one. The row's `ask_to_update` is their
-  switch for the web's prompt when the device's zone differs.
+  `time_zone_facts` reads both in one statement and `resolve` alone picks,
+  so a stored name the tz database stops knowing counts as unset. `PUT` with
+  `timeZone: null` forgets the stored zone (`TimeZoneUpdate::Clear`); a
+  missing key keeps it. The stored zone is Macro's own: nothing writes it to
+  Google or Outlook, and a primary calendar's zone change stops mattering
+  once the person picks one. The row's `ask_to_update` is their switch for
+  the web's prompt when the device's zone differs.
 - Google names the calendar an event was made on as its organizer, so an
   event on a secondary calendar has that calendar's id
   (`…@group.calendar.google.com`) as `organizer_email`; Google's

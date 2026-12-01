@@ -74,11 +74,15 @@ impl CalendarTimeZoneService for FakeService {
             .lock()
             .unwrap()
             .push((requester_id.to_owned(), change));
-        Ok(TimeZoneSettings {
-            time_zone: change.time_zone.map(|time_zone| ResolvedTimeZone {
+        let time_zone = match change.time_zone {
+            TimeZoneUpdate::Set(time_zone) => Some(ResolvedTimeZone {
                 time_zone,
                 source: TimeZoneSource::Setting,
             }),
+            TimeZoneUpdate::Keep | TimeZoneUpdate::Clear => None,
+        };
+        Ok(TimeZoneSettings {
+            time_zone,
             ask_to_update: change.ask_to_update.unwrap_or(true),
         })
     }
@@ -148,7 +152,7 @@ async fn storing_a_zone_stores_it_for_the_caller() {
         vec![(
             REQUESTER.to_owned(),
             TimeZoneSettingsChange {
-                time_zone: Some(Tz::America__Edmonton),
+                time_zone: TimeZoneUpdate::Set(Tz::America__Edmonton),
                 ask_to_update: None,
             },
         )]
@@ -185,8 +189,31 @@ async fn turning_the_prompt_off_keeps_the_zone() {
         vec![(
             REQUESTER.to_owned(),
             TimeZoneSettingsChange {
-                time_zone: None,
+                time_zone: TimeZoneUpdate::Keep,
                 ask_to_update: Some(false),
+            },
+        )]
+    );
+}
+
+#[tokio::test]
+async fn null_forgets_the_zone_so_the_calendar_answers_again() {
+    let service = Arc::new(FakeService::default());
+
+    let (status, _) = send(
+        service.clone(),
+        put(serde_json::json!({ "timeZone": null })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        *service.changes.lock().unwrap(),
+        vec![(
+            REQUESTER.to_owned(),
+            TimeZoneSettingsChange {
+                time_zone: TimeZoneUpdate::Clear,
+                ask_to_update: None,
             },
         )]
     );

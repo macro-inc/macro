@@ -52,7 +52,7 @@ use crate::domain::{
         CalendarEventWriteOutcome, CalendarReminderDispatchRepo, CalendarRepository,
         GoogleCalendarSyncRepository, RetiredCalendarEvent,
     },
-    time_zone::{TimeZoneFacts, TimeZoneSettingsChange},
+    time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate},
 };
 
 /// PostgreSQL calendar repository.
@@ -2654,17 +2654,18 @@ impl CalendarRepository for PgCalendarRepository {
 
     #[tracing::instrument(skip(self, requester_id), err)]
     async fn time_zone_facts(&self, requester_id: &str) -> Result<TimeZoneFacts, Report> {
-        // The primary calendar is read only while no zone is stored: CASE
-        // evaluates its subquery for that branch alone. The requester's inboxes
-        // are found from both ends (owned by `macro_id`, delegated through
-        // `macro_user_links`) so each side probes its index; one `OR EXISTS`
-        // over `email_links` scanned every inbox and every calendar.
+        // The requester's inboxes are found from both ends (owned by
+        // `macro_id`, delegated through `macro_user_links`) so each side
+        // probes its index; one `OR EXISTS` over `email_links` scanned every
+        // inbox and every calendar. The calendar's zone is read even when a
+        // zone is stored, so `TimeZoneFacts::resolve` alone decides which
+        // answers.
         let row = sqlx::query!(
             r#"
             SELECT
                 preference.time_zone AS setting,
                 COALESCE(preference.ask_to_update, true) AS "ask_to_update!",
-                CASE WHEN preference.time_zone IS NULL THEN (
+                (
                     SELECT calendar.time_zone
                     FROM (
                         SELECT link.id, link.is_primary, link.created_at, true AS owned
@@ -2684,7 +2685,7 @@ impl CalendarRepository for PgCalendarRepository {
                       AND calendar.is_primary
                     ORDER BY link.owned DESC, link.is_primary DESC, link.created_at ASC
                     LIMIT 1
-                ) END AS primary_calendar
+                ) AS primary_calendar
             FROM (SELECT $1::text AS id) requester
             LEFT JOIN calendar_time_zone_preferences preference
                 ON preference.user_id = requester.id
@@ -2707,18 +2708,27 @@ impl CalendarRepository for PgCalendarRepository {
         requester_id: &str,
         change: TimeZoneSettingsChange,
     ) -> Result<(), Report> {
+        let (stored_zone, zone_changes) = match change.time_zone {
+            TimeZoneUpdate::Keep => (None, false),
+            TimeZoneUpdate::Set(zone) => (Some(zone.name()), true),
+            TimeZoneUpdate::Clear => (None, true),
+        };
         sqlx::query!(
             r#"
             INSERT INTO calendar_time_zone_preferences (user_id, time_zone, ask_to_update)
             VALUES ($1, $2, COALESCE($3, true))
             ON CONFLICT (user_id) DO UPDATE SET
-                time_zone = COALESCE(EXCLUDED.time_zone, calendar_time_zone_preferences.time_zone),
+                time_zone = CASE
+                    WHEN $4 THEN EXCLUDED.time_zone
+                    ELSE calendar_time_zone_preferences.time_zone
+                END,
                 ask_to_update = COALESCE($3, calendar_time_zone_preferences.ask_to_update),
                 updated_at = now()
             "#,
             requester_id,
-            change.time_zone.map(|zone| zone.name()),
+            stored_zone,
             change.ask_to_update,
+            zone_changes,
         )
         .execute(&self.pool)
         .await

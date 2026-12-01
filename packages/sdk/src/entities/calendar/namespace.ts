@@ -199,13 +199,14 @@ export class CalendarNamespace {
 
   /**
    * Store `timeZone` (an IANA name such as `America/New_York`) as the user's
-   * default time zone. It is Macro's own: no Google or Outlook calendar, and
-   * no event, changes zone.
+   * default time zone, or pass `null` to forget it so their primary
+   * calendar's zone answers again. It is Macro's own: no Google or Outlook
+   * calendar, and no event, changes zone.
    *
    * @write
    * @idempotent
    */
-  async setTimeZone(timeZone: string): Promise<TimeZoneSettings> {
+  async setTimeZone(timeZone: string | null): Promise<TimeZoneSettings> {
     return unwrap(
       await this.client.calendar.setTimeZone({ body: { timeZone } }),
     );

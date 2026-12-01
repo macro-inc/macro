@@ -16,7 +16,7 @@ use crate::domain::models::{
 use crate::domain::ports::GoogleCalendarSyncRepository;
 use crate::domain::service::{CalendarService, GoogleCalendarBackfillFailureService};
 use crate::domain::team::{CalendarTeamRepository, TeamCalendarSharing};
-use crate::domain::time_zone::{TimeZoneFacts, TimeZoneSettingsChange};
+use crate::domain::time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate};
 use crate::outbound::pg_team::PgCalendarTeamRepository;
 use chrono::{Duration, SubsecRound, TimeZone};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -3820,7 +3820,7 @@ async fn time_zone_is_the_setting_else_the_primary_calendars(pool: PgPool) {
     repo.set_time_zone_settings(
         owner_id,
         TimeZoneSettingsChange {
-            time_zone: Some(chrono_tz::Tz::Europe__London),
+            time_zone: TimeZoneUpdate::Set(chrono_tz::Tz::Europe__London),
             ask_to_update: None,
         },
     )
@@ -3831,10 +3831,9 @@ async fn time_zone_is_the_setting_else_the_primary_calendars(pool: PgPool) {
         chosen,
         TimeZoneFacts {
             setting: Some("Europe/London".to_string()),
-            primary_calendar: None,
+            primary_calendar: Some("America/New_York".to_string()),
             ask_to_update: true,
-        },
-        "a stored zone answers without reading the calendar"
+        }
     );
     assert_eq!(
         chosen.resolve().map(|resolved| resolved.time_zone),
@@ -3844,7 +3843,7 @@ async fn time_zone_is_the_setting_else_the_primary_calendars(pool: PgPool) {
     repo.set_time_zone_settings(
         owner_id,
         TimeZoneSettingsChange {
-            time_zone: None,
+            time_zone: TimeZoneUpdate::Keep,
             ask_to_update: Some(false),
         },
     )
@@ -3854,10 +3853,35 @@ async fn time_zone_is_the_setting_else_the_primary_calendars(pool: PgPool) {
         repo.time_zone_facts(owner_id).await.unwrap(),
         TimeZoneFacts {
             setting: Some("Europe/London".to_string()),
-            primary_calendar: None,
+            primary_calendar: Some("America/New_York".to_string()),
             ask_to_update: false,
         },
         "turning the prompt off keeps the zone"
+    );
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Clear,
+            ask_to_update: None,
+        },
+    )
+    .await
+    .unwrap();
+    let cleared = repo.time_zone_facts(owner_id).await.unwrap();
+    assert_eq!(
+        cleared,
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: false,
+        },
+        "clearing the zone keeps the prompt switch"
+    );
+    assert_eq!(
+        cleared.resolve().map(|resolved| resolved.time_zone),
+        Some(chrono_tz::Tz::America__New_York),
+        "the primary calendar answers again"
     );
 
     assert_eq!(
@@ -3926,7 +3950,7 @@ async fn turning_the_prompt_off_first_leaves_the_zone_to_the_calendar(pool: PgPo
     repo.set_time_zone_settings(
         owner_id,
         TimeZoneSettingsChange {
-            time_zone: None,
+            time_zone: TimeZoneUpdate::Keep,
             ask_to_update: Some(false),
         },
     )

@@ -34,8 +34,7 @@ pub struct ResolvedTimeZone {
 pub struct TimeZoneFacts {
     /// The zone the person chose, as stored.
     pub setting: Option<String>,
-    /// Their primary calendar's zone, as the provider reported it. Read only
-    /// while `setting` is empty.
+    /// Their primary calendar's zone, as the provider reported it.
     pub primary_calendar: Option<String>,
     /// Whether the person wants to be asked when their device's zone differs.
     pub ask_to_update: bool,
@@ -43,8 +42,8 @@ pub struct TimeZoneFacts {
 
 impl TimeZoneFacts {
     /// The person's own setting, else their primary calendar's zone. A zone
-    /// that is not an IANA name counts as unknown, as calendar readers already
-    /// treat one the provider reported.
+    /// that is not an IANA name counts as unset, so a stored name a later
+    /// tz database no longer knows falls back to the calendar's.
     pub fn resolve(&self) -> Option<ResolvedTimeZone> {
         let chosen = parse(self.setting.as_deref()).map(|time_zone| ResolvedTimeZone {
             time_zone,
@@ -83,11 +82,23 @@ pub struct TimeZoneSettings {
     pub ask_to_update: bool,
 }
 
+/// What a settings change does to the stored zone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TimeZoneUpdate {
+    /// Leave it as it is.
+    #[default]
+    Keep,
+    /// Store this zone as theirs.
+    Set(Tz),
+    /// Forget it, so their primary calendar's zone answers again.
+    Clear,
+}
+
 /// A change to a person's time zone settings; an absent field is kept.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TimeZoneSettingsChange {
-    /// The zone to store as theirs.
-    pub time_zone: Option<Tz>,
+    /// What happens to the stored zone.
+    pub time_zone: TimeZoneUpdate,
     /// Whether to ask when the device's zone differs.
     pub ask_to_update: Option<bool>,
 }

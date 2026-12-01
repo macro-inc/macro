@@ -17,11 +17,11 @@ use axum::{
 use macro_authorization::{
     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 use crate::domain::{
     ports::CalendarTimeZoneService,
-    time_zone::{TimeZoneSettings, TimeZoneSettingsChange, parse_time_zone},
+    time_zone::{TimeZoneSettings, TimeZoneSettingsChange, TimeZoneUpdate, parse_time_zone},
 };
 
 /// The settings service and authentication boundary.
@@ -80,12 +80,25 @@ async fn private_no_store(mut response: Response) -> Response {
     response
 }
 
+/// Deserializes a field so that a missing key and an explicit `null`
+/// are distinguishable: missing → outer `None`, `null` → `Some(None)`.
+fn double_option<'de, T, D>(de: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Deserialize::deserialize(de).map(Some)
+}
+
 /// A change to the caller's settings; an absent field is kept.
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SetTimeZoneSettingsBody {
     /// The IANA zone to store as the caller's, such as `America/New_York`.
-    pub time_zone: Option<String>,
+    /// Omit to keep the current one; pass `null` to forget it, so the
+    /// primary calendar's zone answers again.
+    #[serde(default, deserialize_with = "double_option")]
+    pub time_zone: Option<Option<String>>,
     /// Whether to ask when the device's zone differs.
     pub ask_to_update: Option<bool>,
 }
@@ -121,12 +134,13 @@ pub async fn set_time_zone<S: CalendarTimeZoneService, A: MacroAuthorizationServ
     user: MacroAuthorizationExtractor<A, UserOrInternal>,
     Json(body): Json<SetTimeZoneSettingsBody>,
 ) -> Result<Json<TimeZoneSettings>, TimeZoneApiError> {
-    let time_zone = body
-        .time_zone
-        .as_deref()
-        .map(parse_time_zone)
-        .transpose()
-        .map_err(|_| TimeZoneApiError(StatusCode::BAD_REQUEST))?;
+    let time_zone = match body.time_zone {
+        None => TimeZoneUpdate::Keep,
+        Some(None) => TimeZoneUpdate::Clear,
+        Some(Some(name)) => TimeZoneUpdate::Set(
+            parse_time_zone(&name).map_err(|_| TimeZoneApiError(StatusCode::BAD_REQUEST))?,
+        ),
+    };
     let settings = state
         .service
         .set_time_zone_settings(

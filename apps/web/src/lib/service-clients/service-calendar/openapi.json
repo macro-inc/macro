@@ -3860,7 +3860,7 @@
           },
           "timeZone": {
             "type": ["string", "null"],
-            "description": "The IANA zone to store as the caller's, such as `America/New_York`."
+            "description": "The IANA zone to store as the caller's, such as `America/New_York`.\nOmit to keep the current one; pass `null` to forget it, so the\nprimary calendar's zone answers again."
           }
         }
       },
