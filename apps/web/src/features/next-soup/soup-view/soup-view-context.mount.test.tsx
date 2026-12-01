@@ -235,7 +235,7 @@ describe('SoupViewContextProvider setup', () => {
     }
   });
 
-  it('waits for a word in Search when a sender is all the operators set', () => {
+  it('lists a sender alone in Search through the service, without waiting for a word', () => {
     mocks.view = 'search';
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -261,9 +261,9 @@ describe('SoupViewContextProvider setup', () => {
       }));
       view?.setSearchText('type:channel');
       expect(view?.searchAwaitingInput()).toBe(false);
-      // The feed can't check who sent a channel's messages.
+      // The service lists what a sender sent, which the feed can't check.
       view?.setSearchText('type:channel from:me');
-      expect(view?.searchAwaitingInput()).toBe(true);
+      expect(view?.searchAwaitingInput()).toBe(false);
       view?.setSearchText('type:channel from:me launch');
       expect(view?.searchAwaitingInput()).toBe(false);
     } finally {
