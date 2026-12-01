@@ -107,7 +107,8 @@ export class ImportNamespace {
    * not imported again. The ledger stores each source's kind of item: a task
    * for Linear and Jira, a document for Notion and a channel for Slack, and
    * any other handle is refused. HubSpot records are written only by the
-   * reviewed HubSpot import, so they are refused here. An earlier mapping wins: the outcome is then
+   * reviewed HubSpot import and ClickUp items only by the reviewed ClickUp
+   * import, so they are refused here. An earlier mapping wins: the outcome is then
    * `already_imported` and `entry.item()` is the item recorded first.
    *
    * @write
@@ -133,6 +134,11 @@ export class ImportNamespace {
       .with('hubspot', () => {
         throw new MacroError(
           'A hubspot import is recorded only by the reviewed HubSpot import',
+        );
+      })
+      .with('clickup', () => {
+        throw new MacroError(
+          'A clickup import is recorded only by the reviewed ClickUp import',
         );
       })
       .exhaustive();
