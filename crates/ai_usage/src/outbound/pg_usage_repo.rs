@@ -116,11 +116,12 @@ impl UsageRepo for PgUsageRepo {
                 price_per_million_in, price_per_million_out,
                 price_per_million_cache_read, price_per_million_cache_write,
                 price_per_audio_minute, price_per_provider_credit, total,
-                count_usage, agent_api_key_id, agent_session_id
+                count_usage, agent_api_key_id, agent_session_id,
+                routine_id, routine_root_id, routine_run_id, routine_step
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-                $19, $20, $21
+                $19, $20, $21, $22, $23, $24, $25
             )
             "#,
             id,
@@ -144,6 +145,15 @@ impl UsageRepo for PgUsageRepo {
             count_usage,
             usage.agent_api_key_id,
             usage.agent_session_id,
+            usage.routine.map(|routine| routine.routine_id),
+            usage.routine.map(|routine| routine.root_id),
+            usage.routine.and_then(|routine| routine.run_id),
+            usage
+                .routine
+                .and_then(|routine| routine.step)
+                .map(i16::try_from)
+                .transpose()
+                .map_err(|error| UsageError::Other(error.into()))?,
         )
         .execute(&self.inner)
         .await?;
@@ -346,6 +356,9 @@ impl UsageRepo for PgUsageRepo {
                     entity: r.entity,
                     agent_api_key_id: r.agent_api_key_id,
                     agent_session_id: r.agent_session_id,
+                    // The admin report doesn't show it; routine usage is read
+                    // by the routine's own queries.
+                    routine: None,
                     cost: Usage {
                         amount: match (r.audio_seconds, r.provider_credits) {
                             (Some(seconds), _) => UsageAmount::Audio {

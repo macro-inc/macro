@@ -64,6 +64,14 @@ flexible admin query API.
   `for_agent_session`, which stamps the session on any event that names
   none. A service that keeps the recorder it was built with (image
   generation) gets no stamp and must carry the session in its request.
+- `UsageContext::with_routine` stores the routine a call was made for
+  (`routine_id`, `routine_root_id`: the parent of a sub-routine) and the run
+  and step (`routine_run_id`, `routine_step`). A condition check shares its
+  run's id; a code rewrite outside any run has none. Code's calls are
+  stamped by `for_requests`, which reads the agent session and routine run
+  the request's credential proves when the event is recorded, so a handler
+  that records in a spawned task must spawn it in
+  `agent_correlation::context::capture`.
 
 ## Related
 
