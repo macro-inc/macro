@@ -125,6 +125,9 @@ in
         MACRO_CODER_SESSION_LAUNCHER = lib.getExe config.macro.box.coderSessions.launcher;
         MACRO_CODER_WORKSPACE = config.macro.box.coderSessions.workspace;
         MACROD_SESSIONS_ENVIRONMENT = config.macro.box.coderSessions.environmentFile;
+        MACROD_SESSION_LIMITS = lib.concatStringsSep " " (
+          lib.mapAttrsToList (name: value: "${name}=${value}") config.macro.box.coderSessions.limits
+        );
       };
       serviceConfig = {
         Type = "oneshot";
