@@ -15,6 +15,7 @@ spec is "Packaged skills for agent teammates" (bead mac-goz5.22).
 | `index.ts`    | The `skills` module: `findSkills`, `describeSkill`, `runSkill`. |
 | `steps.ts`    | The real kit: browser steps, vault pastes (copy, then paste, in the agent's process), mail codes and links read with a wait. |
 | `subgoal.ts`  | A subgoal on the Claude path (`subgoal.md`): one small-model choice per step, checked against the page. The browser's fast loop replaces it with the same request and result. |
+| `telemetry.ts`| A run as one `skill.run` span (name, version, source, outcome, counts), a `skill.subgoal` or `skill.grant` child per step, and a line in the `skills` work log of the hosts and vault items it touched. |
 | `context.ts`  | The area's context: the package's skills and a run with the real kit. |
 
 The package's skills live in `packages/teammate/skills/<name>/`, listed in
