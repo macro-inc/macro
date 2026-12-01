@@ -49,6 +49,9 @@ export type ActivityEntityType =
   | 'user'
   | 'database'
   | 'form'
+  | 'crm-company'
+  | 'crm-contact'
+  | 'crm-pipeline'
   | { kind: 'unsupported'; raw: string };
 
 export type ActivityEvent = {
@@ -82,13 +85,16 @@ export type PropertyEntityType =
   | 'CHAT'
   | 'THREAD'
   | 'CHANNEL'
-  | 'USER';
+  | 'USER'
+  | 'COMPANY'
+  | 'CONTACT';
 
 /** Entity kinds the activity UI can resolve a name, icon, and link for. */
 export type ActivityDisplayEntityType =
   | PropertyEntityType
   | 'DATABASE'
-  | 'FORM';
+  | 'FORM'
+  | 'CRM_PIPELINE';
 
 export function toDisplayEntityType(
   entityType: ActivityEntityType
@@ -104,5 +110,8 @@ export function toDisplayEntityType(
     .with('user', () => 'USER' as const)
     .with('database', () => 'DATABASE' as const)
     .with('form', () => 'FORM' as const)
+    .with('crm-company', () => 'COMPANY' as const)
+    .with('crm-contact', () => 'CONTACT' as const)
+    .with('crm-pipeline', () => 'CRM_PIPELINE' as const)
     .exhaustive();
 }

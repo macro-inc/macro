@@ -1131,6 +1131,7 @@ not to account-wide paired machine count; a user can pair several computers.
 ### General
 
 - Reuse `InlineTitleEditor` for borderless entity renames; use a bare shared `Input` with focus styling for borderless draft names.
+- Decode CRM company/contact/pipeline activity as named entity kinds; resolve pipeline labels through the existing permission-checked item preview, not pipeline rows.
 - Keep contact removal and restoration beside Copy contact link in both record
   headers; keep company actions on Overview. Reuse the hidden mutations and
   confirm company contact/email-sync effects.

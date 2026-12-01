@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toDisplayEntityType } from '../core/event';
 import { decodeActivityEvent } from './decode';
 import {
   callStartedEvent,
@@ -20,6 +21,18 @@ import {
 } from './fixtures';
 
 describe('decodeActivityEvent', () => {
+  it.each([
+    ['CRM_COMPANY', 'crm-company', 'COMPANY'],
+    ['CRM_CONTACT', 'crm-contact', 'CONTACT'],
+    ['CRM_PIPELINE', 'crm-pipeline', 'CRM_PIPELINE'],
+  ] as const)(
+    'resolves %s activity to its existing entity display',
+    (wire, kind, display) => {
+      const event = decodeActivityEvent({ ...createdEvent, entityType: wire });
+      expect(event.entityType).toBe(kind);
+      expect(toDisplayEntityType(event.entityType)).toBe(display);
+    }
+  );
   it.each([
     [createdEvent, { kind: 'created' as const }],
     [editedEvent, { kind: 'edited' as const }],

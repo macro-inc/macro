@@ -54,6 +54,9 @@ export function decodeEntityType(
     .with('USER', () => 'user' as const)
     .with('DATABASE', () => 'database' as const)
     .with('FORM', () => 'form' as const)
+    .with('CRM_COMPANY', () => 'crm-company' as const)
+    .with('CRM_CONTACT', () => 'crm-contact' as const)
+    .with('CRM_PIPELINE', () => 'crm-pipeline' as const)
     .otherwise((raw) => ({ kind: 'unsupported' as const, raw }));
 }
 
