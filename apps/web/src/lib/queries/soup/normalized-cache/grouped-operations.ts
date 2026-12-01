@@ -7,6 +7,7 @@ import {
   computeGroupKeysForItem,
   type ResolvedGroupMeta,
   resolveGroupMetaForKey,
+  soupItemGroupProperties,
 } from '../grouped/api';
 import type { GroupByField, GroupMeta } from '../grouped/types';
 import type { SoupAstItemsGroupedPage } from '../items';
@@ -283,7 +284,11 @@ export function insertGroupedPage(
   for (const targetKey of targetKeys) {
     if (existingKeys.has(targetKey)) continue;
 
-    const meta = resolveGroupMetaForKey(groupBy, targetKey, item);
+    const meta = resolveGroupMetaForKey(
+      groupBy,
+      targetKey,
+      soupItemGroupProperties(item)
+    );
     if (!meta) return;
 
     groups.push(makeGroup(meta, itemId));
@@ -482,7 +487,11 @@ function syncMembership(
   for (const group of nextGroups) {
     if (currentGroups.has(group)) continue;
 
-    const meta = resolveGroupMetaForKey(groupBy, group, entity);
+    const meta = resolveGroupMetaForKey(
+      groupBy,
+      group,
+      soupItemGroupProperties(entity)
+    );
 
     if (!meta) return;
 

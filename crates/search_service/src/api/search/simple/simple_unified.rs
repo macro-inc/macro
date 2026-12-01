@@ -517,16 +517,18 @@ where
 }
 
 /// The span of one unified search. It carries what a slow search is filtered
-/// by: who called, the mode, and sizes. The request itself stays off it, since
-/// the query and the filter values are whatever the user typed or picked.
+/// by: who called (by their FusionAuth id, never the email-form user id, and
+/// only when the caller has one: internal callers often don't), the mode, and
+/// sizes. The request itself stays off it, since the query and the filter
+/// values are whatever the user typed or picked.
 fn unified_search_span(
     user: &MacroUserAuthentication,
     query_params: &SearchPaginationParams,
     req: &UnifiedSearchRequest,
 ) -> tracing::Span {
-    tracing::info_span!(
+    let span = tracing::info_span!(
         "perform_unified_search",
-        user_id = %user.user_context.user_id,
+        fusionauth_user_id = tracing::field::Empty,
         search.caller = caller_label(user),
         search.caller_agent = user.agent_id.is_some(),
         search.search_on = %req.search_on,
@@ -552,7 +554,12 @@ fn unified_search_span(
         search.rate_limit = tracing::field::Empty,
         search.rate_limit_remaining = tracing::field::Empty,
         search.rate_limit_wait_ms = tracing::field::Empty,
-    )
+    );
+    let fusion_user_id = user.user_context.fusion_user_id.as_str();
+    if !fusion_user_id.is_empty() {
+        span.record("fusionauth_user_id", fusion_user_id);
+    }
+    span
 }
 
 /// The entity types a search reaches, as one sorted span value: the
@@ -698,7 +705,7 @@ async fn search_unified_sources(
         return Err(SearchError::NoUserId);
     }
     let user_id = MacroUserId::parse_from_str(&user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
 
     let search_on = req.search_on;
@@ -1436,7 +1443,6 @@ pub async fn handler(
     let user = &authorization.authorization.user;
 
     tracing::info!(
-        user_id = user.user_context.user_id,
         search_on = ?req.search_on,
         "simple_unified_search"
     );

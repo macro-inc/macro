@@ -908,7 +908,10 @@ Development/local builds enable the flag by default. Use
 `VITE_ENABLE_UNIVERSAL_INPUT` for a local override; deployed builds follow PostHog.
 
 Command K’s Lexical input supports rich text and **@** mentions; there are no formatting
-or mention instruction cues and no Suggestions list beneath it.
+or mention instruction cues and no Suggestions list beneath it. Its text is
+Markdown, but every draft field except a body shows it as typed, without
+Markdown escapes (`in_progress`, not `in\_progress`), names and addresses in
+**Search for** and recipients included; inline code keeps its backslashes.
 Type directly; predictions refresh while typing, at most once every 200 ms with
 separate classification and field-extraction queues. Each queue keeps one request
 in flight and coalesces updates to the latest text; field extraction never blocks
@@ -979,9 +982,11 @@ Sender-only message scopes and speaker-only call scopes keep their operators
 in **Search for** and request search text: channel/call browsing cannot enforce
 those message-level filters. No unfiltered browse results appear while keywords
 are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
-**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails,
-results and submission pause until **Search for** is edited, so a provider
-failure cannot silently broaden the search.
+**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails
+or times out (or the client rejects its answer), **Search for** keeps the
+typed words, without filters from an earlier extraction, and its results and submission run on them, while the draft
+says automatic suggestions are unavailable; the person sees exactly what is
+searched and can add operators.
 
 Click a result or message snippet to open its actual location, or use **Up/Down**
 and then **Enter**. Keyboard selection scrolls into view while the editor keeps
@@ -1800,7 +1805,9 @@ never add a line break to the field, rows or not. The category strip and
 footer have transparent backgrounds.
 
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
-(word count does not matter) turns the menu into the shared Universal Input composer. The current
+(word count does not matter; search operators such as `type:task` or
+`assignee:me` don't count, as in phone Search, so an operator search stays a
+search) turns the menu into the shared Universal Input composer. The current
 text and insertion point transfer to its rich input in the same header row, with
 the same type size and padding. There is no additional title. The Macro logo hides
 when the rich input wraps or contains multiple lines, then returns on one line;

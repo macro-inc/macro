@@ -60,6 +60,7 @@ import {
   InfiniteQueryObserver,
 } from '@tanstack/solid-query';
 import { registerActivityRevalidator } from '../../queries/activity/push-registry';
+import { channelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { queryClient } from '../../queries/client';
 import { registerActiveGraphqlSoupQuery } from '../../queries/soup/graphql/active-queries';
 import { soupKeys } from '../../queries/soup/keys';
@@ -245,11 +246,12 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
   it('keeps notification and activity updates active with or without a cache host', () => {
     const unsubscribes: Array<ReturnType<typeof vi.fn>> = [];
-    const receive = new Map<unknown, (result: { data?: unknown }) => void>();
+    type SubscriptionResult = { data?: unknown; hasNext?: boolean };
+    const receive = new Map<unknown, (result: SubscriptionResult) => void>();
     const client = {
       query: vi.fn(),
       subscription: vi.fn((document) =>
-        resultSource((next: (result: { data?: unknown }) => void) => {
+        resultSource((next: (result: SubscriptionResult) => void) => {
           receive.set(document, next);
           const unsubscribe = vi.fn();
           unsubscribes.push(unsubscribe);
@@ -275,6 +277,14 @@ describe('GraphQL Soup subscription lifecycle', () => {
       expect(documents.includes(SoupUpdatesDocument)).toBe(
         host?.disabled === false
       );
+      expect(lifecycle.receivesSoupUpdates()).toBe(host?.disabled === false);
+      expect(Boolean(lifecycle.soupSubscription())).toBe(
+        host?.disabled === false
+      );
+      if (host?.disabled === false) {
+        receive.get(SoupUpdatesDocument)?.({ hasNext: false });
+        expect(lifecycle.soupSubscription()).toBeUndefined();
+      }
       const patch = {
         __typename: 'GraphqlNewNotification',
         notification: { id: 'one' },
@@ -289,6 +299,38 @@ describe('GraphQL Soup subscription lifecycle', () => {
     unregister();
     for (const unsubscribe of unsubscribes)
       expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it('catches up after a lagged Soup stream ends and reattaches', () => {
+    const receive = new Map<unknown, (result: { hasNext: boolean }) => void>();
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn((document) =>
+        resultSource((next: (result: { hasNext: boolean }) => void) => {
+          receive.set(document, next);
+          return { unsubscribe: vi.fn() };
+        })
+      ),
+    };
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(
+      client as never,
+      { disabled: false, onCacheGenerationChanged: () => () => {} } as never
+    );
+    expect(lifecycle.receivesSoupUpdates()).toBe(true);
+    const reconnect = vi.spyOn(
+      channelNotificationRefresh(client as never),
+      'reconnect'
+    );
+
+    receive.get(SoupUpdatesDocument)?.({ hasNext: false });
+    expect(lifecycle.receivesSoupUpdates()).toBe(false);
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    setVisibility('visible');
+    expect(lifecycle.receivesSoupUpdates()).toBe(true);
+    expect(reconnect).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+    expect(lifecycle.receivesSoupUpdates()).toBe(false);
   });
   it('refetches mounted call lists when a Soup update carries a call', async () => {
     const receive = new Map<unknown, (result: { data?: unknown }) => void>();
@@ -607,11 +649,19 @@ describe('GraphQL Soup subscription lifecycle', () => {
       subscription: vi.fn(() => resultSource(() => ({ unsubscribe: vi.fn() }))),
     };
     const attachmentList = vi.fn(async () => {});
+    const maintainedList = vi.fn(async () => {});
     const otherList = vi.fn(async () => {});
     const unregisterAttachments = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh: attachmentList,
       body: () => ({ ef: { l: { Attachment: 'pdf' } } }),
+    });
+    // The cache missed the pushes too, so a list it maintains refetches.
+    const unregisterMaintained = registerActiveGraphqlSoupQuery({
+      isEnabled: () => true,
+      refresh: maintainedList,
+      body: () => ({ ef: { l: { Attachment: 'image' } } }),
+      cacheMaintained: () => true,
     });
     const unregisterOther = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
@@ -630,10 +680,12 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
     lifecycle.connected();
     await vi.waitFor(() => expect(attachmentList).toHaveBeenCalledOnce());
+    expect(maintainedList).toHaveBeenCalledOnce();
     expect(otherList).not.toHaveBeenCalled();
 
     lifecycle.dispose();
     unregisterAttachments();
+    unregisterMaintained();
     unregisterOther();
   });
 

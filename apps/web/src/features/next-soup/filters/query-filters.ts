@@ -1,4 +1,5 @@
 import { soupItemMatchesTagFilter } from '@app/constants/list-views';
+import type { EntityData } from '@entity';
 import type { SoupBody, SoupItemsQueryFilters } from '@queries/soup/items';
 import type { SoupApiItem } from '@service-storage/generated/schemas';
 import { match } from 'ts-pattern';
@@ -313,4 +314,16 @@ export function soupItemMatchesProjectMembership(
     .with({ tag: 'chat' }, ({ data }) => data.projectId === projectId)
     .with({ tag: 'project' }, ({ data }) => data.parentId === projectId)
     .otherwise(() => true);
+}
+
+/** `soupItemMatchesProjectMembership` for a mapped entity (a folder's parent is its `projectId`). */
+export function entityMatchesProjectMembership(
+  entity: EntityData,
+  projectId: string
+): boolean {
+  return entity.type === 'document' ||
+    entity.type === 'chat' ||
+    entity.type === 'project'
+    ? entity.projectId === projectId
+    : true;
 }
