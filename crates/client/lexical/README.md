@@ -22,7 +22,7 @@ classification. EditorCore consumes explicit inputs and returns commits, structu
 and host effects, including DOM-first text suppression. Diffs encode the versioned
 12-opcode word/UTF-8 ABI without wire derives on model inputs.
 
-`lexical_loro` incrementally projects editor commits into Loro 1.17.1 and native
+`lexical_loro` incrementally projects editor commits into Loro 1.19.1 and native
 events back into raw editor changes, with schema-compatible container inference,
 durable-id matching, UTF-16 awareness cursors and consistency checks. Application
 sync policy and session orchestration remain outside the projection.
@@ -51,21 +51,22 @@ add workspace-hack dependencies. The root cargo-shear exceptions cover the
 reserved dependencies only; remove each as its first consumer lands. Give every new crate its own `AGENTS.md` and
 `CLAUDE.md` symlink, and check its wasm dependency tree.
 
-Rust pins Loro **1.17.1**. The Bun catalog stays on 1.16.3 and the sync-service
-npm package on main's ^1.13.7. sync_sim's default and legacy runs both use
-1.16.3, so the committed suite checks interop with 1.16.3 only. Version 1.16.3 included a core cross-document container fix, so
-the Rust pin does not go below it. The
-1.17.1 source retains the clock/randomness controls required by sessions:
+Rust pins Loro **1.19.1** (loro-internal 1.19.2). The Bun catalog and the
+sync-service npm package are on 1.19.1 as well. sync_sim's default run pairs
+the native editor with JS 1.19.1, and its legacy run with 1.16.3, the release
+tabs open before the bump still run. Version 1.16.3 included a core
+cross-document container fix, so no peer goes below it. The
+1.19 source retains the clock/randomness controls required by sessions:
 `set_record_timestamp(false)`, explicit `CommitOptions::timestamp`,
 `set_peer_id` immediately after new/fork, no detached editing or update timeout,
 and undo merge interval zero. Presence must use an injected clock, not the
 convenience real-time awareness wrapper.
 
-Verified source locations for Loro 1.17.1: transaction timestamps in
-`oplog.rs:1376`, random peers in `state.rs:498,528,572` and `loro.rs:295`,
-detached editing in `loro.rs:243,2932,2957`, optional diff clocks in
-`diff/diff_impl.rs:127`, and undo time/group merging in `undo.rs:651`.
-Presence retains postcard `EncodedState` (`awareness.rs:379`) and receiver-side
+Verified source locations for loro-internal 1.19.2 (crates.io): transaction
+timestamps in `oplog.rs:1752`, random peers in `state.rs:665,718,763` and
+`loro.rs:378`, detached editing in `loro.rs:326,4277,4307`, optional diff clocks
+in `diff/diff_impl.rs:130`, and undo time/group merging in `undo.rs:1603`.
+Presence retains postcard `EncodedState` (`awareness.rs:380`) and receiver-side
 expiry (`awareness.rs:680`); inject the clock when extracting that store.
 
 For legacy JavaScript regexes, use regress's `find_from_ucs2` over UTF-16 code

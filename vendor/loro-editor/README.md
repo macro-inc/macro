@@ -1,10 +1,11 @@
 # Editor Loro internal source
 
-This is the crates.io loro-internal 1.17.1 distribution from upstream revision
-`ef83c083f19aea0d590a46db2d541b3a5daf1339`. Public Loro and the TS peer stay 1.17.1;
-this changes neither the release pin nor the encoder/format.
+This is the crates.io loro-internal 1.19.2 distribution from upstream revision
+`449f677e3c6239eef32fae76707b324e3e921ea8`, the version public Loro 1.19.1
+resolves. Public Loro and the TS peer stay 1.19.1; this changes neither the
+release pin nor the encoder/format.
 
-Registry archive SHA-256: `7e533c1688430aa4fcdd933f00861e331c169a4158ee6d27d054e0558892d447`.
+Registry archive SHA-256: `e9ebc2a8d21db73a1b13b618cd4409f0962116c724c360e5213ec2bb5cc45b08`.
 The MIT license is retained from that exact upstream revision. Upstream agent
 guidance is retained as UPSTREAM-AGENTS.md. Optional author metadata, registry
 cache markers, standalone lockfiles and the redundant unnormalized manifest are
@@ -15,7 +16,7 @@ dependency for standalone tracker tests; it is absent from production dependency
 
 Every local runtime change below compiles only with loro-internal's
 `native-editor` feature, which is off by default. Off, this crate compiles from
-exactly the crates.io 1.17.1 Rust source and manifest (bar the declared manifest
+exactly the crates.io 1.19.2 Rust source and manifest (bar the declared manifest
 keys): each change is a whole item, statement, field or match arm gated on the
 feature beside the untouched upstream code it replaces, gated on its negation.
 `just check-loro-editor-vendor` strips the feature-off source and compares its
@@ -73,16 +74,17 @@ event unit tests and projection/session differential suites.
 Eligible editor-owned local commits can suspend event recording at the final
 commit boundary. Their undo manager checkpoints the new local op span and its
 container ids, preserving remote group conflicts without constructing duplicate
-document diffs. Pending event queues, paused/excluded edits, fixups, imports and
+document diffs. Since upstream 1.19 undo applies the inverse each local commit
+records (`LocalInverse`, attached to the commit's event) instead of checking the
+document out. A suspended commit has no event, so the transaction still records
+its inverse and leaves it in the document state; the projected checkpoint hands
+it to the undo manager, which keeps it only when it covers exactly the
+checkpoint's span. Undo of these commits therefore never checks out. Pending event queues, paused/excluded edits, fixups, imports and
 undo/redo retain ordinary event delivery. Suppression is opt-in and recording
 resumes even on native unwinding. The next event keeps upstream's start
 version: a suspended commit that writes a change moves it to the committed
 version, as upstream's converted event would; an empty projection commit keeps
 the unreported start from before the suspension.
-
-Local undo patch (`src/undo.rs`): skip the group-disjoint container scan when
-the remote diff map is empty; retain the same merge and remote-conflict rules.
-Upstream rationale: an empty remote row cannot conflict, so local undo pushes need no scan of the group.
 
 Local shallow-export optimization: reconstruct an eligible requested root from
 its cached shallow state plus a bounded retained prefix, avoiding reverse
@@ -108,15 +110,17 @@ snapshots, never shallow ones, and servers compact with this feature off. No
 consumer hashes, deduplicates or byte-compares a shallow snapshot. A new one
 must compare decoded state, or this path must change.
 
-`differential/` builds this crate with `native-editor` beside crates.io 1.17.1
+`differential/` builds this crate with `native-editor` beside crates.io 1.19.2
 and compares seeded scripts step by step (values, versions, undo, events and
 export bytes in every mode, shallow exports by decoded state); see its
 AGENTS.md.
 
 The editor undo manager accepts an optional millisecond time source for hosts
 that supply their own clock. An unset source retains the upstream system
-timestamp. The source is sampled at the existing checkpoint timestamp site;
-only a non-merged checkpoint advances the previous timestamp. Group boundaries,
+timestamp. The source is sampled when a checkpoint is recorded and passed to
+upstream's `record_checkpoint_at`; only a non-merged checkpoint advances the
+previous timestamp, and, as upstream, a clock that went backwards never merges.
+The interval is computed in i128 so any i64 host time is safe. Group boundaries,
 clear, navigation, peer changes and stack eviction retain their upstream rules.
 Callbacks run without a history borrow, and replacing a callback releases the
 previous capture outside both the history borrow and lock. The document session

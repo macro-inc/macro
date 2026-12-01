@@ -82,7 +82,7 @@ socket membership. Read-only Room diagnostics expose no mutable Loro handle.
 - `src/persistence_test.rs` checks failed first writes versus durable pending/failed
   archive writes, same-time log identities and actual cold replay after cache invalidation.
 
-The server encoder uses the workspace Loro 1.17.1 with the `vendor/loro-editor`
+The server encoder uses the workspace Loro 1.19.1 with the `vendor/loro-editor`
 `loro-internal` patch, the same release as the editor and session. Preserve the
 unchanged Worker corpus.
 

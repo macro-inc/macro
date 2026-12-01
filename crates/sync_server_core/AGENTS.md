@@ -47,6 +47,6 @@ Cloudflare Durable Objects and native simulation.
   or update can expose unpersisted causal parents. Retain operation-log IDs and keys;
   reload the snapshot and pending durable prefix, including partially completed writes.
 
-The server encoder uses the workspace Loro 1.17.1 with the `vendor/loro-editor`
+The server encoder uses the workspace Loro 1.19.1 with the `vendor/loro-editor`
 `loro-internal` patch, the same release as the editor and session. Preserve the
 unchanged Worker corpus.

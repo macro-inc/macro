@@ -3,7 +3,7 @@
 ## What it is
 
 The drift check for the editor's vendored loro-internal: with `native-editor`
-off, the copy must compile from exactly the crates.io 1.17.1 source and manifest.
+off, the copy must compile from exactly the crates.io 1.19.2 source and manifest.
 
 ## Start here
 

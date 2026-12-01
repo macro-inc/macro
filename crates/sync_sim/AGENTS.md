@@ -141,7 +141,7 @@ Observe snapshot statistics through the same pure real-document port as producti
 
 ## Checks
 
-- Run mixed_versions on the catalog lane (TS 1.16.3 against native 1.17.1); retain exact child version assertions and compare all content, VV, WAL and wire observations. `SYNC_SIM_TS_LORO=legacy` fails until the legacy alias pins a release older than the catalog.
+- Run mixed_versions on the catalog lane (TS 1.19.1 against native 1.19.1) and with `SYNC_SIM_TS_LORO=legacy` (TS 1.16.3, a tab on the previous release); retain exact child version assertions and compare all content, VV, WAL and wire observations.
 
 - `cargo test -p sync_sim` (includes reusable transaction reference comparisons, FIFO,
   completion/crash, uncertain retry, no-wipe, namespace isolation and lease-order contracts).
