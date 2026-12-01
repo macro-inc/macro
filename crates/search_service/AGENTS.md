@@ -179,7 +179,10 @@ per-entity-type search plus a unified search across them — mounted into
 - Typed Mail search operators are read out of the query by the service, so
   Mail's search field, the API, the SDK and the AI tools search the same way
   (`api/search/email_operators.rs`, after `split_search_terms`): `subject:`,
-  `from:`, `to:` (To, Cc and Bcc), `cc:`, `bcc:`, `in:<view>` (the last one
+  `from:` (`from:me` is `EmailQuery::from_me`: mail from any address of the
+  caller's own inboxes, resolved in `simple/filter.rs` `email_search` and
+  matched as whole addresses through `EmailSenderCondition`, never the word
+  "me"), `to:` (To, Cc and Bcc), `cc:`, `bcc:`, `in:<view>` (the last one
   wins; `in:focus` is the web app's and stays a word here), `in:<name>` and
   `label:` (a tag or inbox label of that name, matched with its phrase quotes
   left out through `as_typed`, so `label:"Q3 Plan"` finds a tag named
@@ -214,12 +217,20 @@ per-entity-type search plus a unified search across them — mounted into
   kinds; `inbox:<address>` to email; `in:#<channel>` (the whole name the
   caller sees, DMs left out, reading up to `MAX_CANDIDATE_PAGES` pages of
   candidates since an unnamed group matches by one member's name) to
-  channels and calls, and where the request or the other operators leave
-  neither it stays Mail's label operator; `from:` is the email
-  operator unless `type:` leaves email out and names channels or calls,
-  where it names senders and speakers, and then channel and call names no
-  longer match (a name says nothing of who posted or spoke). People are `me`
-  or an address. `OR` between two of the same operator joins their values,
+  channels and calls. Where the request reaches channels or calls and the
+  other operators leave them, `in:<name>` without a `#` (not one of Mail's
+  views or `focus`, `names_mail_view`) names the same channels and Mail's
+  label of that name (`EmailLabelMatch`), and `from:me` or an address names
+  who sent it: channel senders, call speakers, and mail from that address
+  (`EmailTextPart::From`, or `from_me`). Each kind keeps its own filter;
+  mail meets one sender or one label, so a group of two joined by `OR`
+  leaves email out (`Group::reaches_email`). Elsewhere (Mail's own field,
+  `type:email`, `-from:`, `-in:`, `from:<a name>`) both stay Mail's, which
+  the email operators read. A sender makes channel and call names stop
+  matching (a name says nothing of who posted or spoke). Alone, with no
+  word, a sender or an `in:` name searches the mail it reaches and channels
+  and calls drop out (`read_query`), as Mail's operators alone do. People
+  are `me` or an address. `OR` between two of the same operator joins their values,
   and an `OR` beside an operator that joins nothing is dropped; repeated
   without it, each must hold, and kinds that cannot meet them all are left
   out. Status, priority, assignees and authors need no lookup; tag, inbox and
@@ -233,8 +244,8 @@ per-entity-type search plus a unified search across them — mounted into
   `tag_filter_mode: all`. Every tag source applies them as groups: the
   OpenSearch builders through `build_tag_filter` (one nested clause per
   group) and the Postgres chat name search, one `?|` probe per group.
-  Refused with a 400, and not logged as errors: two `from:` on calls
-  (`SpeakersDontCombine`), operators or minus words leaving no word unless
+  Refused with a 400, and not logged as errors: two `from:` beside a
+  `type:` that names calls (`SpeakersDontCombine`; untyped, calls drop out), operators or minus words leaving no word unless
   only email is searched (`OperatorsNeedAWord`), more than
   `MAX_CHANNEL_NAMES` channel names. An unknown name or invalid value stays
   a word. A `tag:` or `in:#` value needs a letter, a digit or another

@@ -19,6 +19,7 @@ vi.mock('./persistence-scopes', () => ({
         remove: () => {},
         flush: async () => {},
         clear: async () => {},
+        dispose: () => {},
         prune: async () => {},
       },
     },

@@ -10,12 +10,20 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { CalendarEmbed } from '../components/CalendarEmbed';
+import { ConnectedCalendars } from '../components/connected-calendars';
 import { SourceControls } from '../components/SourceControls';
 import { useSetCalendarColor } from '../hooks/use-calendar-color';
 import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import { useCalendarSources } from '../hooks/use-calendar-sources';
+import { groupCalendarSourcesByAccount } from '../utils/calendar-source-groups';
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+
+const PARAMS = new URLSearchParams(location.search);
+/** `?surface=settings` shows Settings → Calendar's list instead of the sidebar. */
+const SETTINGS = PARAMS.get('surface') === 'settings';
+/** `?top=<px>` moves the calendar list down, to put a row anywhere in the window. */
+const LIST_TOP = `${Number(PARAMS.get('top') ?? 0)}px`;
 
 /**
  * The calendar sidebar's calendar list beside the week of 2 January 2030, over
@@ -42,7 +50,7 @@ function Fixture() {
   });
   return (
     <main class="flex h-dvh gap-4 bg-page p-4 text-ink">
-      <aside class="w-64 shrink-0">
+      <aside class="w-64 shrink-0" style={{ 'padding-top': LIST_TOP }}>
         <SourceControls
           sources={sources()}
           isVisible={isVisible}
@@ -73,12 +81,58 @@ function Fixture() {
   );
 }
 
+/** Settings → Calendar's connected calendars over the same calendar list. */
+function SettingsFixture() {
+  const { sources } = useCalendarSources();
+  const setCalendarColor = useSetCalendarColor();
+  const [accountColors, setAccountColors] = createSignal<
+    Record<string, string | undefined>
+  >({});
+  return (
+    <main
+      class="h-dvh overflow-y-auto bg-page p-4 text-ink"
+      style={{ 'padding-top': LIST_TOP }}
+    >
+      <div class="mx-auto max-w-2xl">
+        <ConnectedCalendars
+          accounts={groupCalendarSourcesByAccount(sources()).map((group) => ({
+            id: group.key,
+            email: group.emailAddress,
+            calendars: group.calendars,
+            needsPermission: false,
+            canManage: false,
+          }))}
+          loading={false}
+          error={false}
+          connecting={false}
+          canConnect={false}
+          onRetry={() => {}}
+          onConnect={() => {}}
+          onEnable={() => {}}
+          onDisconnect={() => {}}
+          isVisible={() => true}
+          onVisibilityChange={() => {}}
+          accountColor={(id) => accountColors()[id]}
+          onAccountColor={(id, color) =>
+            setAccountColors((current) => ({ ...current, [id]: color }))
+          }
+          onSourceColor={setCalendarColor}
+          countsAsBusy={() => true}
+          onCountsAsBusyChange={() => {}}
+          busyError={false}
+          onBusyRetry={() => {}}
+        />
+      </div>
+    </main>
+  );
+}
+
 const root = document.getElementById('root');
 if (root)
   render(
     () => (
       <QueryClientProvider client={queryClient}>
-        <Fixture />
+        {SETTINGS ? <SettingsFixture /> : <Fixture />}
       </QueryClientProvider>
     ),
     root

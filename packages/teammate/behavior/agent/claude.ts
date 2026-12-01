@@ -104,7 +104,8 @@ export const agentClaude = ({
   sandbox,
   wakeId,
   trace = passthrough,
-  screenDriver = async () => 'agent',
+  screenDriver,
+  processStopped = () => 0,
   started,
   shownInRequest = [],
 }: {
@@ -138,8 +139,10 @@ export const agentClaude = ({
   readonly wakeId: () => string;
   /** Runs `run` inside a span named `name`; spans record ids, counts and outcomes, never content. */
   readonly trace?: Trace;
-  /** Who drives the computer's screen, recorded on each desktop action's span. */
-  readonly screenDriver?: () => Promise<ScreenDriver>;
+  /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. Required: without it nothing would hold a desktop call. */
+  readonly screenDriver: () => Promise<ScreenDriver>;
+  /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
+  readonly processStopped?: () => number;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
@@ -187,6 +190,7 @@ export const agentClaude = ({
     const desktop = desktopActions({
       trace,
       driver: screenDriver,
+      stopped: processStopped,
       parent: span.traceparent(),
     });
     const abort = new AbortController();
@@ -240,16 +244,17 @@ export const agentClaude = ({
                 hooks: [
                   async (input) => {
                     if (input.hook_event_name !== 'PreToolUse') return {};
-                    const reason = refusal(guards, {
-                      tool: input.tool_name,
-                      input: input.tool_input,
-                      cwd: input.cwd,
-                      environment: env,
-                      event,
-                    });
-                    desktop.start(input.tool_use_id, input.tool_name);
-                    if (reason !== undefined)
-                      desktop.finish(input.tool_use_id, 'refused');
+                    const reason = await desktop.start(
+                      input.tool_use_id,
+                      input.tool_name,
+                      refusal(guards, {
+                        tool: input.tool_name,
+                        input: input.tool_input,
+                        cwd: input.cwd,
+                        environment: env,
+                        event,
+                      })
+                    );
                     return reason === undefined
                       ? {}
                       : {

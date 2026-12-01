@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM agent_session_gemini_4_replay\n            WHERE (agent_session_id, request_id) IN (\n                SELECT agent_session_id, request_id FROM agent_session_gemini_4_replay\n                WHERE created_at < now() - make_interval(days => $1)\n                ORDER BY created_at\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f8b0545aabdbce5eab0456f8374954040bf98023c221c71e5c78d3e4d8a6f64"
+}

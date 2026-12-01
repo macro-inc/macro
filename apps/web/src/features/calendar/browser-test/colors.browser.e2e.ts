@@ -53,15 +53,38 @@ const planning = () =>
     calendarIds: ['calendar-1'],
   });
 
-async function openColors(page: Page) {
+async function openColors(page: Page, path = '/colors.html') {
   // The calendar only reads ranges near today.
   await page.clock.setFixedTime(new Date('2030-01-02T15:00:00Z'));
   const server = await answerCalendar(page, {
     events: [planning()],
     calendars: calendars(),
   });
-  await openFixture(page, '/colors.html');
+  await openFixture(page, path);
   return server;
+}
+
+/**
+ * Opens a surface's calendar list in a window `height` tall, moved down so
+ * the Work calendar's color square sits halfway down: too far from either
+ * edge for the whole picker to fit above or below it.
+ */
+async function openWorkMidWindow(
+  page: Page,
+  surface: 'sidebar' | 'settings',
+  height: number
+) {
+  await page.setViewportSize({ width: 1280, height });
+  await openColors(page, `/colors.html?surface=${surface}`);
+  const trigger = page.getByRole('button', {
+    name: 'Color for Work (viewer@example.com)',
+    exact: true,
+  });
+  const box = await trigger.boundingBox();
+  if (!box) throw new Error('The Work color square is not on the page');
+  const top = Math.round(height / 2 - box.y - box.height / 2);
+  await openFixture(page, `/colors.html?surface=${surface}&top=${top}`);
+  return trigger;
 }
 
 test.describe("a calendar's color in the sidebar", () => {
@@ -138,5 +161,53 @@ test.describe("a calendar's color in the sidebar", () => {
 
     await expect(event).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
+test.describe('the calendar color picker', () => {
+  for (const surface of ['sidebar', 'settings'] as const) {
+    for (const height of [900, 640]) {
+      // Class web-cal-calendar-color: when this fails, the picker for a
+      // calendar in the middle of the list runs off the top or bottom of the
+      // window, hiding its heading and Close button or Reset to default.
+      test(`stays in a ${height}px window from the middle of the ${surface} list`, async ({
+        page,
+      }) => {
+        const trigger = await openWorkMidWindow(page, surface, height);
+        await trigger.click();
+
+        const picker = page.getByRole('dialog', { name: 'Calendar color' });
+        await expect(picker).toBeInViewport({ ratio: 1 });
+        await expect(
+          page.getByRole('button', {
+            name: 'Reset Color for Work (viewer@example.com)',
+          })
+        ).toBeInViewport({ ratio: 1 });
+        await page.getByRole('button', { name: 'Close color picker' }).click();
+        await expect(picker).toHaveCount(0);
+      });
+    }
+  }
+
+  // Class web-cal-calendar-color: when this fails, the picker opened from
+  // the keyboard leaves focus behind, or Escape doesn't close it and hand
+  // focus back to the calendar's square.
+  test('opens and closes from the keyboard where it stays in the window', async ({
+    page,
+  }) => {
+    const trigger = await openWorkMidWindow(page, 'sidebar', 640);
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+
+    const picker = page.getByRole('dialog', { name: 'Calendar color' });
+    await expect(picker).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        picker.evaluate((element) => element.contains(document.activeElement))
+      )
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   });
 });

@@ -55,7 +55,7 @@ pub struct AgentLoop {
     stream_tool_calls: bool,
     /// A router bound to the agent's own key or the dedicated Gemini 4 client.
     router: Option<ModelRouter<MeteredHttpClient>>,
-    gemini_4_replay: Option<crate::Gemini4ReplaySession>,
+    gemini_replay: Option<crate::GeminiReplaySession>,
 }
 
 impl AgentLoop {
@@ -82,7 +82,7 @@ impl AgentLoop {
             genai_telemetry: true,
             stream_tool_calls: false,
             router: None,
-            gemini_4_replay: None,
+            gemini_replay: None,
         }
     }
 
@@ -102,22 +102,34 @@ impl AgentLoop {
         Ok(self)
     }
 
-    /// Run a Gemini 4 model on its separately provisioned Developer API client.
-    /// Call after selecting the model.
-    pub fn with_gemini_4_client(
+    /// Run a Gemini model's calls through private signature replay, on the
+    /// shared client or, for Gemini 4 Neon and Carbon, on `dedicated`. Call
+    /// after selecting the model and starting `replay` on it.
+    pub fn with_gemini_replay(
         mut self,
-        client: &crate::Gemini4Client,
-        replay: crate::Gemini4ReplaySession,
+        replay: crate::GeminiReplaySession,
+        dedicated: Option<&crate::Gemini4Client>,
     ) -> Result<Self, AgentError> {
-        if !client.models().contains(&self.model.as_str()) {
+        if !crate::is_gemini_model(&self.model) {
             return Err(AgentError::UnknownModel(self.model));
         }
-        let router = ModelRouter::shared()?
-            .clone()
-            .with_gemini_4_client(client.bind(replay.clone())?, client.models());
+        let shared = ModelRouter::shared()?;
+        let router = if crate::requires_gemini_4_client(&self.model) {
+            let client = dedicated
+                .filter(|client| client.models().contains(&self.model.trim()))
+                .ok_or_else(|| AgentError::UnknownModel(self.model.clone()))?;
+            shared
+                .clone()
+                .with_gemini_4_client(client.bind(replay.clone())?, client.models())
+        } else {
+            self.router
+                .as_ref()
+                .unwrap_or(shared)
+                .with_gemini_replay(replay.clone())?
+        };
         router.route(&self.model)?;
         self.router = Some(router);
-        self.gemini_4_replay = Some(replay);
+        self.gemini_replay = Some(replay);
         Ok(self)
     }
 
@@ -479,7 +491,7 @@ impl AgentLoop {
                 user_tool_finisher: self.user_tool_finisher.clone(),
                 stream_tool_calls: self.stream_tool_calls,
                 result_limit: self.result_limit.clone(),
-                gemini_4_replay: self.gemini_4_replay.clone(),
+                gemini_replay: self.gemini_replay.clone(),
             },
             recorder: self.recorder.clone(),
             usage_ctx,
@@ -491,8 +503,8 @@ impl AgentLoop {
     }
 
     #[cfg(test)]
-    pub(crate) fn test_with_gemini_4_replay(mut self, replay: crate::Gemini4ReplaySession) -> Self {
-        self.gemini_4_replay = Some(replay);
+    pub(crate) fn test_with_gemini_replay(mut self, replay: crate::GeminiReplaySession) -> Self {
+        self.gemini_replay = Some(replay);
         self
     }
 
