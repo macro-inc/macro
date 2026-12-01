@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test';
 import type { RunOptions, Started } from '../../../context/shell.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
-import { xClipboard } from '../clipboard.ts';
+import { serveScript, xClipboard } from '../clipboard.ts';
 
 type Spawned = {
   readonly argv: readonly string[];
@@ -37,20 +37,19 @@ const fake = (exit?: number, read = { code: 0, stdout: 'from-a-page' }) => {
   return { started, ran, clipboard };
 };
 
-test('a copy is served from stdin by a detached xclip that lasts 20 seconds or one paste', async () => {
+test('a copy is served from stdin by a detached xclip that lasts 20 seconds or one paste, marked for the harness meanwhile', async () => {
   const { started, clipboard } = fake();
   await clipboard.put('the-value-0123456789');
   expect(started).toEqual([
     {
       argv: [
-        'timeout',
+        'sh',
+        '-c',
+        serveScript,
+        'sh',
+        'agent/state/shared/clipboard-secrets',
         '20',
-        'xclip',
-        '-selection',
-        'clipboard',
-        '-loops',
         '1',
-        '-quiet',
       ],
       options: { stdin: 'the-value-0123456789', detached: true },
     },
@@ -91,5 +90,33 @@ test('a shorter hold is passed to timeout, to the millisecond, and never past 20
   await clipboard.put('code', 8_000);
   await clipboard.put('code', 4_321.9);
   await clipboard.put('code', 60_000);
-  expect(started.map(({ argv }) => argv[1])).toEqual(['8', '4.321', '20']);
+  expect(started.map(({ argv }) => argv[5])).toEqual(['8', '4.321', '20']);
+});
+
+test('the server marks the clipboard as a secret while xclip serves it, and removes the mark after', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readdirSync } =
+    await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const home = mkdtempSync(join(tmpdir(), 'clipboard-home-'));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const marks = 'agent/state/shared/clipboard-secrets';
+  // Stands in for `timeout … xclip`: says which marks exist while it serves.
+  writeFileSync(
+    join(bin, 'timeout'),
+    `#!/bin/sh\nls "$HOME/${marks}" > "$HOME/seen"\ncat > /dev/null\nexit 3\n`
+  );
+  chmodSync(join(bin, 'timeout'), 0o755);
+  const served = Bun.spawnSync(
+    ['sh', '-c', serveScript, 'sh', marks, '20', '1'],
+    {
+      env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? ''}` },
+      stdin: new TextEncoder().encode('the-value'),
+    }
+  );
+  expect(served.exitCode).toBe(3);
+  const seen = (await Bun.file(join(home, 'seen')).text()).trim();
+  expect(seen).toMatch(/^[0-9]+$/);
+  expect(readdirSync(join(home, marks))).toEqual([]);
 });

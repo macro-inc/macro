@@ -11,6 +11,13 @@
  * already lost it (xclip exits when it does), so ending it touches nothing
  * of theirs. The next copy replaces ours the same way.
  *
+ * While it serves, the shell around it keeps a mark named after its pid in
+ * `~/agent/state/shared/clipboard-secrets`, so the harness never relays the
+ * clipboard to a person driving the screen meanwhile
+ * (`services/agent_harness_service/src/computers/screen/clipboard_secrets.rs`).
+ * The mark goes when the value does; one left by a killed shell names a
+ * process that is gone, which the harness doesn't count.
+ *
  * Typing into a focused password field is not done in v1: there is no
  * reliable way here to know the focused field is a password field.
  */
@@ -32,16 +39,25 @@ const settleMs = 150;
 const seconds = (ttlMs: number | undefined): string =>
   String(Math.floor(Math.min(ttlMs ?? Infinity, limits.seconds * 1000)) / 1000);
 
+/**
+ * Marks the clipboard as holding a secret (`$1`), then serves stdin with
+ * xclip for `$2` seconds or `$3` pastes, then removes the mark. xclip runs
+ * in the foreground (`-quiet`), so `timeout` ends the process that holds the
+ * selection.
+ */
+export const serveScript =
+  '[ -n "$HOME" ] || exit 1; mkdir -p "$HOME/$1" && : > "$HOME/$1/$$" || exit 1; ' +
+  'timeout "$2" xclip -selection clipboard -loops "$3" -quiet; served=$?; ' +
+  'rm -f "$HOME/$1/$$"; exit "$served"';
+
 const serve = (ttlMs: number | undefined) => [
-  'timeout',
+  'sh',
+  '-c',
+  serveScript,
+  'sh',
+  limits.secretMarks,
   seconds(ttlMs),
-  'xclip',
-  '-selection',
-  'clipboard',
-  '-loops',
   String(limits.pastes),
-  // In the foreground, so `timeout` ends the process that holds the selection.
-  '-quiet',
 ];
 const read = ['xclip', '-selection', 'clipboard', '-o'];
 
