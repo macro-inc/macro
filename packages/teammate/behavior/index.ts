@@ -38,6 +38,8 @@ import {
 } from './capabilities/secrets/index.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
+import { workersContext } from './capabilities/workers/context.ts';
+import { workersCapabilities } from './capabilities/workers/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
@@ -106,6 +108,7 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
+  const workers = workersContext(base, scheduled.decorations.schedules);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -140,6 +143,8 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(workers)
+    .use(workersCapabilities)
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
