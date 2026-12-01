@@ -24,6 +24,7 @@ const view = vi.hoisted(() => ({
   text: '',
   awaiting: false,
   people: undefined as SearchOperatorValues['people'] | undefined,
+  channelsLoading: false,
   setSearchText: vi.fn(),
   focusSearchField: vi.fn(),
 }));
@@ -57,7 +58,10 @@ vi.mock('./soup-view-context', () => ({
     typedSearch: () => true,
     searchAwaitingInput: () => view.awaiting,
     searchBindings: () => [],
-    searchOperatorLookup: () => LOOKUP,
+    searchOperatorLookup: () =>
+      view.channelsLoading
+        ? { ...LOOKUP, pending: (kind: string) => kind === 'channel' }
+        : LOOKUP,
     setSearchText: view.setSearchText,
     focusSearchField: view.focusSearchField,
   }),
@@ -73,6 +77,7 @@ beforeEach(() => {
   view.text = '';
   view.awaiting = false;
   view.people = undefined;
+  view.channelsLoading = false;
   view.setSearchText.mockReset();
   view.focusSearchField.mockReset();
 });
@@ -134,6 +139,16 @@ describe('Search with nothing found', () => {
     );
     expect(view.setSearchText).toHaveBeenCalledWith('budget in:#launchpad');
     expect(view.focusSearchField).toHaveBeenCalled();
+  });
+
+  it('names no channel while channels are still loading', () => {
+    view.text = 'budget in:#launch';
+    view.channelsLoading = true;
+    render(() => <EmptyState listView="search" search />);
+    const state = screen.getByRole('status');
+    expect(state.textContent).toContain('No results for "budget in:#launch"');
+    expect(state.textContent).not.toContain('No channel named');
+    expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
   });
 
   it('offers the person a name after assignee: means', () => {

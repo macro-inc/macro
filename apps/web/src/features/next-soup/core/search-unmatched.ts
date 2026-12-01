@@ -133,9 +133,12 @@ export function unmatchedSearchOperator(
   );
   const found: UnmatchedSearchOperator[] = [];
   const tokensOfGroups = groupTokens(tokens, read.groups);
+  // A kind whose names are still loading can't yet tell a missing name from
+  // one not loaded: say nothing about it until it has.
+  const loading = (kind: NamedKind) => lookup.pending?.(kind) === true;
   for (const [index, group] of read.groups.entries()) {
     const named = namedKind(group, lookup);
-    if (!named) continue;
+    if (!named || loading(named.kind)) continue;
     for (const value of group.values) {
       if (value.kind !== 'name' || named.reach(value.name).length > 0) continue;
       const token = tokensOfGroups[index]?.find(({ term }) =>
@@ -171,6 +174,7 @@ export function unmatchedSearchOperator(
       continue;
     const kind = value[1]?.toLowerCase() === 'inbox' ? 'inbox' : 'person';
     if (kind === 'person' && 'me'.startsWith(name.toLowerCase())) continue;
+    if (kind === 'inbox' && loading('inbox')) continue;
     found.push({ kind, name, start, end });
     break;
   }

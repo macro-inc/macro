@@ -79,6 +79,25 @@ describe('unmatchedSearchOperator', () => {
     ).toBeUndefined();
   });
 
+  it('names nothing of a kind whose names are still loading', () => {
+    const channelsLoading: SearchOperatorLookup = {
+      ...LOOKUP,
+      pending: (kind) => kind === 'channel',
+    };
+    expect(
+      unmatchedSearchOperator('budget in:#launch', channelsLoading)
+    ).toBeUndefined();
+    // Kinds that have loaded still say what they lack.
+    expect(
+      unmatchedSearchOperator('in:#launch tag:nope', channelsLoading)
+    ).toMatchObject({ kind: 'tag', name: 'nope' });
+    const inboxesLoading: SearchOperatorLookup = {
+      ...LOOKUP,
+      pending: (kind) => kind === 'inbox',
+    };
+    expect(unmatchedSearchOperator('inbox:me', inboxesLoading)).toBeUndefined();
+  });
+
   it('waits while a person may still become me', () => {
     expect(unmatchedSearchOperator('assignee:m', LOOKUP)).toBeUndefined();
     expect(unmatchedSearchOperator('author:ME', LOOKUP)).toBeUndefined();
