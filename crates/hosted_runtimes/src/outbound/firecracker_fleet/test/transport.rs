@@ -32,7 +32,25 @@ impl firecracker_host_rpc::HostControl for GrpcAgent {
     type Error = ErrorResponse;
 
     async fn host(&self) -> Result<HostInfo, ErrorResponse> {
-        Err(not_here())
+        Ok(HostInfo {
+            name: "microvm-1".to_owned(),
+            firecracker_version: "v1.18.0".to_owned(),
+            agent_version: None,
+            limits: None,
+            cpus: 32,
+            memory_total_bytes: 1 << 37,
+            memory_available_bytes: 1 << 36,
+            guest_resident_memory_bytes: 0,
+            ksm_shared_bytes: 0,
+            network_slots: firecracker_host_api::NetworkSlots {
+                total: 128,
+                free: 128,
+            },
+            images: vec![],
+            goldens: vec![],
+            move_address: None,
+            grpc_port: None,
+        })
     }
 
     async fn set_host_limits(&self, _limits: AgentLimits) -> Result<(), ErrorResponse> {
@@ -148,7 +166,11 @@ async fn serve_grpc(tasks: &TaskTracker, shutdown: &CancellationToken) -> u16 {
     let connections = tasks.clone();
     let shutdown = shutdown.clone();
     tasks.spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
+        loop {
+            let stream = tokio::select! {
+                () = shutdown.cancelled() => return,
+                accepted = listener.accept() => accepted.unwrap().0,
+            };
             let server = server.clone();
             let tasks = connections.clone();
             let shutdown = shutdown.clone();
@@ -223,7 +245,7 @@ async fn a_fleet_uses_grpc_exactly_while_its_agent_advertises_it() {
 }
 
 #[tokio::test]
-async fn a_failing_grpc_call_fails_rather_than_falling_back_to_rest() {
+async fn an_advertised_port_that_does_not_answer_keeps_the_fleet_on_rest() {
     // A port nothing listens on: bound, then released.
     let closed_port = {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -234,6 +256,24 @@ async fn a_failing_grpc_call_fails_rather_than_falling_back_to_rest() {
     agent_advertises(&server, Some(closed_port)).await;
 
     fleet.host().await.unwrap();
+    let listed = fleet.instances().await.unwrap();
+
+    assert!(listed.is_empty(), "still REST");
+}
+
+#[tokio::test]
+async fn a_failing_grpc_call_fails_rather_than_falling_back_to_rest() {
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let grpc_port = serve_grpc(&tasks, &shutdown).await;
+    let server = MockServer::start().await;
+    let fleet = fleet(&server);
+    agent_advertises(&server, Some(grpc_port)).await;
+    fleet.host().await.unwrap();
+
+    shutdown.cancel();
+    tasks.close();
+    tasks.wait().await;
     let error = fleet.instances().await.unwrap_err();
 
     assert!(

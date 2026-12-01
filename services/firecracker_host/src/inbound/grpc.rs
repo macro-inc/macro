@@ -18,7 +18,7 @@ use firecracker_host_api::{
     HostInfo, HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
 use firecracker_host_rpc::{
-    ExecInput, ExecInputStream, ExecOutput, ExecOutputStream, HostControl, HostMoves,
+    ExecInput, ExecInputStream, ExecOutput, ExecOutputStream, HostControl, HostMoves, until_last,
 };
 use futures::StreamExt;
 use tokio::time::Instant;
@@ -190,9 +190,11 @@ impl<Operations: HostOperations> HostControl for GrpcHost<Operations> {
                 message: format!("the guest did not take the exec: {error}"),
             })?;
 
-        // Two streams polled together, so stdin never waits for the output
-        // to be read nor the other way round. The input side yields
-        // nothing; it ends at the caller's half-close or a failed write.
+        // Two streams polled together whenever the answer is: writing stdin
+        // to the guest never waits on reading its output, nor the other way
+        // round. (Both wait while the caller reads no output: the answer is
+        // polled only as it is sent.) The input side yields nothing; it ends
+        // at the caller's half-close or a failed write.
         let to_guest =
             futures::stream::unfold((input, to_guest), |(mut input, mut to_guest)| async move {
                 let frame = match input.next().await? {
@@ -218,16 +220,10 @@ impl<Operations: HostOperations> HostControl for GrpcHost<Operations> {
             let next = (!output.is_last()).then_some(from_guest);
             Some((Some(Ok(output)), next))
         });
-        let output = futures::stream::select(from_guest, to_guest).filter_map(std::future::ready);
         // `select` runs until both sides end; the program's last frame ends
         // the answer.
-        let output = futures::stream::unfold(Some(Box::pin(output)), |output| async move {
-            let mut output = output?;
-            let frame: Result<ExecOutput, ErrorResponse> = output.next().await?;
-            let last = frame.as_ref().is_ok_and(ExecOutput::is_last);
-            Some((frame, (!last).then_some(output)))
-        });
-        Ok(output.boxed())
+        let output = futures::stream::select(from_guest, to_guest).filter_map(std::future::ready);
+        Ok(until_last(output))
     }
 }
 

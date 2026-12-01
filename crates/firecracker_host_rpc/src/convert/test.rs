@@ -564,3 +564,19 @@ fn exec_messages_survive_the_round_trip_and_the_trace_id_never_travels() {
         Err(ConversionError::Missing { field: "frame" })
     );
 }
+
+#[test]
+fn stdin_larger_than_one_agent_frame_is_refused() {
+    let largest = firecracker_host_api::exec::MAX_FRAME_BYTES as usize - 1;
+    let fits = proto::ExecRequest::from(ExecInput::Stdin(vec![0; largest]));
+    let too_large = proto::ExecRequest::from(ExecInput::Stdin(vec![0; largest + 1]));
+
+    assert!(ExecMessage::try_from(fits).is_ok());
+    assert!(matches!(
+        ExecMessage::try_from(too_large),
+        Err(ConversionError::Invalid {
+            field: "frame.stdin",
+            ..
+        })
+    ));
+}

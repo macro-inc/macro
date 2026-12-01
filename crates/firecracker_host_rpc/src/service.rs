@@ -46,6 +46,23 @@ impl ExecOutput {
     }
 }
 
+/// `output` until its last frame ([`ExecOutput::is_last`]) or its first
+/// error, whatever the stream would do after it.
+pub fn until_last<Error, Output>(output: Output) -> ExecOutputStream<Error>
+where
+    Error: Send + 'static,
+    Output: futures::Stream<Item = Result<ExecOutput, Error>> + Send + 'static,
+{
+    use futures::StreamExt;
+    futures::stream::unfold(Some(Box::pin(output)), |output| async move {
+        let mut output = output?;
+        let frame = output.next().await?;
+        let last = frame.as_ref().map_or(true, ExecOutput::is_last);
+        Some((frame, (!last).then_some(output)))
+    })
+    .boxed()
+}
+
 /// The input of an exec. Its end is a half-close: the program runs on.
 pub type ExecInputStream = BoxStream<'static, ExecInput>;
 

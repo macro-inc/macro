@@ -39,6 +39,11 @@ const FIRST_BACKOFF: Duration = Duration::from_millis(200);
 /// HTTP/2 pings, while idle too: a dead server is noticed before a call.
 const HTTP2_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(20);
 const HTTP2_KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(10);
+/// What one stream may have received and not yet read.
+pub(crate) const STREAM_WINDOW_BYTES: u32 = 1024 * 1024;
+/// What one connection may: many streams' worth, so a few streams whose
+/// readers stall (a busy exec) never stop the others sharing it.
+pub(crate) const CONNECTION_WINDOW_BYTES: u32 = 64 * STREAM_WINDOW_BYTES;
 /// The port of an `https` URL without one.
 const HTTPS_PORT: u16 = 443;
 
@@ -117,6 +122,8 @@ pub fn channel(endpoint: &Endpoint) -> Result<Channel, ConnectError> {
             .http2_keep_alive_interval(HTTP2_KEEPALIVE_INTERVAL)
             .keep_alive_timeout(HTTP2_KEEPALIVE_TIMEOUT)
             .keep_alive_while_idle(true)
+            .initial_stream_window_size(STREAM_WINDOW_BYTES)
+            .initial_connection_window_size(CONNECTION_WINDOW_BYTES)
             .connect_with_connector_lazy(connector),
     )
 }

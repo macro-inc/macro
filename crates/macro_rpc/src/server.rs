@@ -225,9 +225,10 @@ impl RpcServer {
                     .await;
             });
         }
-        for service in self.services.iter() {
+        // `""` is the server as a whole.
+        for service in self.services.iter().copied().chain([""]) {
             self.health
-                .set_service_status(*service, tonic_health::ServingStatus::NotServing)
+                .set_service_status(service, tonic_health::ServingStatus::NotServing)
                 .await;
         }
     }
@@ -255,6 +256,8 @@ impl RpcServer {
         http2
             .timer(TokioTimer::new())
             .max_concurrent_streams(self.settings.max_concurrent_streams)
+            .initial_stream_window_size(crate::client::STREAM_WINDOW_BYTES)
+            .initial_connection_window_size(crate::client::CONNECTION_WINDOW_BYTES)
             .keep_alive_interval(self.settings.http2_keepalive_interval)
             .keep_alive_timeout(self.settings.http2_keepalive_timeout);
         let connection =

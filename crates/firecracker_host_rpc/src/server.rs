@@ -21,7 +21,7 @@ use crate::errors::HostErrors;
 use crate::generated as proto;
 use crate::generated::host_control_server::HostControlServer;
 use crate::generated::host_moves_server::HostMovesServer;
-use crate::service::{ExecOutput, HostControl, HostMoves};
+use crate::service::{HostControl, HostMoves, until_last};
 
 /// Largest message either side encodes or decodes. An exec frame is at
 /// most `firecracker_host_api::exec::MAX_FRAME_BYTES` (1 MiB); a host with
@@ -283,7 +283,14 @@ where
             let message = incoming.message().await.ok()??;
             match ExecMessage::try_from(message) {
                 Ok(ExecMessage::Input(input)) => Some((input, incoming)),
-                Ok(ExecMessage::Start { .. }) | Err(_) => None,
+                Ok(ExecMessage::Start { .. }) => {
+                    tracing::warn!("a second exec start; the program's input ends");
+                    None
+                }
+                Err(error) => {
+                    tracing::warn!(error = %error, "malformed exec input; the program's input ends");
+                    None
+                }
             }
         })
         .boxed();
@@ -295,13 +302,8 @@ where
 
         // The answer ends at the last frame, whatever the implementation's
         // stream does after it, and at the caller's deadline.
-        let output = futures::stream::unfold(Some(output), |output| async move {
-            let mut output = output?;
-            let frame = output.next().await?;
-            let last = frame.as_ref().map_or(true, ExecOutput::is_last);
-            Some((frame, (!last).then_some(output)))
-        })
-        .map(|frame| frame.map(proto::ExecResponse::from).map_err(status));
+        let output =
+            until_last(output).map(|frame| frame.map(proto::ExecResponse::from).map_err(status));
         let output = bounded(Box::pin(output), deadline, || {
             Status::deadline_exceeded("the exec's deadline passed")
         });

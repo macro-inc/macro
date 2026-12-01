@@ -4,15 +4,18 @@
 //! The choice is the agent's answer to `GET /v1/host` (`grpcPort`), read
 //! over REST on every registration and memory pass: an upgraded agent
 //! moves its fleet to gRPC on the next pass, a rolled-back one moves it
-//! back. A choice that changes is logged, and every discovery records the
-//! transport on its span. It is never a fallback: a failing gRPC call
-//! fails, it is not retried over REST.
+//! back. Before moving, the fleet asks the agent for its host over gRPC
+//! once: an advertised port the network does not let through (a firewall
+//! not yet opened) keeps the fleet on REST, with a warning, and is asked
+//! again a minute later. A choice that changes is logged, and every
+//! discovery records the transport on its span. It is never a fallback: a
+//! failing gRPC call fails, it is not retried over REST.
 //!
 //! REST goes away, with this module's REST half and the discovery call,
 //! once every host advertises gRPC.
 
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use firecracker_host_api::HostInfo;
 use firecracker_host_api::client::{HostClient, HostEndpoint};
@@ -49,14 +52,28 @@ pub(crate) enum TransportKind {
     Grpc,
 }
 
+/// How long the gRPC question before a move to gRPC may take.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long an advertised port that did not answer is left before it is
+/// asked again.
+const PROBE_INTERVAL: Duration = Duration::from_secs(60);
+
+/// What the fleet uses, and what it last found unreachable.
+#[derive(Debug, Default)]
+struct Selection {
+    /// The advertised port and its client; `None` while on REST.
+    grpc: Option<(u16, HostRpcClient)>,
+    /// An advertised port that did not answer, and when.
+    unanswered: Option<(u16, Instant)>,
+}
+
 /// The REST client, and the gRPC one while the agent advertises gRPC.
 #[derive(Debug, Clone)]
 pub(crate) struct HostTransport {
     rest: RestHost,
     grpc: GrpcConnector,
     request_timeout: Duration,
-    /// The advertised port and its client; `None` while on REST.
-    selected: Arc<Mutex<Option<(u16, HostRpcClient)>>>,
+    selected: Arc<Mutex<Selection>>,
 }
 
 impl HostTransport {
@@ -87,8 +104,7 @@ impl HostTransport {
 
     /// The API over the transport chosen at the last discovery.
     pub(crate) fn api(&self) -> HostApi {
-        let selected = self.selected.lock().unwrap_or_else(PoisonError::into_inner);
-        match &*selected {
+        match &self.lock().grpc {
             Some((_, grpc)) => Either::Right(grpc.clone()),
             None => Either::Left(self.rest.clone()),
         }
@@ -104,42 +120,76 @@ impl HostTransport {
         let host = self.rest.host().await.map_err(|error| {
             FirecrackerFleetError::Client(firecracker_host_rpc::EitherError::Left(error))
         })?;
-        let kind = self.select(host_name, host.grpc_port)?;
+        let kind = self.select(host_name, host.grpc_port).await?;
         tracing::Span::current().record("transport", <&'static str>::from(kind));
         Ok(host)
     }
 
-    fn select(
+    async fn select(
         &self,
         host_name: &str,
         grpc_port: Option<u16>,
     ) -> Result<TransportKind, FirecrackerFleetError> {
-        let mut selected = self.selected.lock().unwrap_or_else(PoisonError::into_inner);
-        let current = selected.as_ref().map(|(port, _)| *port);
-        if current == grpc_port {
-            return Ok(match grpc_port {
-                Some(_) => TransportKind::Grpc,
-                None => TransportKind::Rest,
-            });
-        }
+        let (current, unanswered_recently) = {
+            let selected = self.lock();
+            let unanswered_recently = selected
+                .unanswered
+                .is_some_and(|(port, at)| Some(port) == grpc_port && at.elapsed() < PROBE_INTERVAL);
+            (
+                selected.grpc.as_ref().map(|(port, _)| *port),
+                unanswered_recently,
+            )
+        };
         let Some(port) = grpc_port else {
-            tracing::info!(
-                host = host_name,
-                transport = "rest",
-                "host agent no longer advertises gRPC; using REST"
-            );
-            *selected = None;
+            if current.is_some() {
+                tracing::info!(
+                    host = host_name,
+                    transport = "rest",
+                    "host agent no longer advertises gRPC; using REST"
+                );
+                self.lock().grpc = None;
+            }
             return Ok(TransportKind::Rest);
         };
+        if current == Some(port) {
+            return Ok(TransportKind::Grpc);
+        }
+        if unanswered_recently {
+            return Ok(TransportKind::Rest);
+        }
+
         let client = self.grpc_client(port)?;
-        tracing::info!(
-            host = host_name,
-            transport = "grpc",
-            grpc_port = port,
-            "host agent advertises gRPC; using it"
-        );
-        *selected = Some((port, client));
-        Ok(TransportKind::Grpc)
+        match client.with_timeout(PROBE_TIMEOUT).host().await {
+            Ok(_) => {
+                tracing::info!(
+                    host = host_name,
+                    transport = "grpc",
+                    grpc_port = port,
+                    "host agent advertises gRPC and answers it; using it"
+                );
+                let mut selected = self.lock();
+                selected.grpc = Some((port, client));
+                selected.unanswered = None;
+                Ok(TransportKind::Grpc)
+            }
+            Err(error) => {
+                tracing::warn!(
+                    host = host_name,
+                    transport = "rest",
+                    grpc_port = port,
+                    error = %error,
+                    "host agent advertises gRPC but does not answer it; staying on REST"
+                );
+                let mut selected = self.lock();
+                selected.grpc = None;
+                selected.unanswered = Some((port, Instant::now()));
+                Ok(TransportKind::Rest)
+            }
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Selection> {
+        self.selected.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn grpc_client(&self, port: u16) -> Result<HostRpcClient, FirecrackerFleetError> {

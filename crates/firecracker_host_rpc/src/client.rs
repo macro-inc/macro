@@ -3,9 +3,9 @@
 //!
 //! Every call carries a deadline (the client's timeout, or the one given to
 //! an exec), zstd compression, the caller's trace context and a
-//! `rpc.client` span (`macro_rpc::client`). Every unary request of the
-//! contract is idempotent, so each is retried while the agent cannot be
-//! reached; an exec is never sent twice.
+//! `rpc.client` span (`macro_rpc::client`). A unary request whose repeat
+//! does the work at most once (all but a restart) is retried while the
+//! agent cannot be reached; a restart and an exec are sent once.
 
 use std::time::Duration;
 
@@ -352,9 +352,18 @@ impl HostControl for HostRpcClient {
         computer_id: ComputerId,
         action: Action,
     ) -> Result<Computer, HostRpcError> {
+        // A repeated restart restarts again.
+        let idempotency = match action {
+            Action::Restart => Idempotency::Once,
+            Action::Start
+            | Action::Stop
+            | Action::Freeze
+            | Action::Unfreeze
+            | Action::Hibernate => Idempotency::Idempotent,
+        };
         let answer = unary(
             control("Power"),
-            Idempotency::Idempotent,
+            idempotency,
             self.timeout,
             proto::PowerRequest {
                 computer_id: computer_id.to_string(),

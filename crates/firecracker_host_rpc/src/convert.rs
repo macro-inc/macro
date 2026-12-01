@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use firecracker_host_api::exec::ExecRequest;
+use firecracker_host_api::exec::{ExecRequest, MAX_FRAME_BYTES};
 use firecracker_host_api::moves::{
     AdoptComputer, ExpectMove, MoveHolding, MoveTicket, Replicate, Replication, ReplicationState,
 };
@@ -906,7 +906,18 @@ impl TryFrom<proto::ExecRequest> for ExecMessage {
                     trace_id: None,
                 },
             },
-            proto::exec_request::Frame::Stdin(bytes) => Self::Input(ExecInput::Stdin(bytes)),
+            proto::exec_request::Frame::Stdin(bytes) => {
+                // The agent passes stdin on in frames of at most
+                // `MAX_FRAME_BYTES`, its kind byte included.
+                let largest = usize::try_from(MAX_FRAME_BYTES).unwrap_or(usize::MAX) - 1;
+                if bytes.len() > largest {
+                    return Err(invalid(
+                        "frame.stdin",
+                        format!("{} bytes, over the {largest} of one frame", bytes.len()),
+                    ));
+                }
+                Self::Input(ExecInput::Stdin(bytes))
+            }
             proto::exec_request::Frame::CloseStdin(_) => Self::Input(ExecInput::CloseStdin),
         })
     }

@@ -15,7 +15,7 @@ use tokio::time::Instant;
 
 use crate::errors::CallError;
 use crate::service::{
-    ExecInput, ExecInputStream, ExecOutput, ExecOutputStream, HostControl, HostMoves,
+    ExecInput, ExecInputStream, ExecOutput, ExecOutputStream, HostControl, HostMoves, until_last,
 };
 
 /// A REST call that failed.
@@ -117,9 +117,10 @@ impl HostControl for RestHost {
         Ok(self.0.replace_system_disk(computer_id, &request).await?)
     }
 
-    /// The WebSocket's two halves, driven by the output stream: while it is
-    /// read, `input` is forwarded too. The end of `input` leaves the program
-    /// running; dropping the output closes the WebSocket, which kills it.
+    /// The WebSocket's two halves, polled together while the output is
+    /// read: stdin is written without waiting for the output to be read, and
+    /// the other way round. The end of `input` leaves the program running;
+    /// dropping the output closes the WebSocket, which kills it.
     async fn exec(
         &self,
         computer_id: ComputerId,
@@ -128,54 +129,35 @@ impl HostControl for RestHost {
         deadline: Option<Instant>,
     ) -> Result<ExecOutputStream<RestError>, RestError> {
         let (sink, output) = self.0.exec(computer_id, request).await?.split();
-        let state = (Some(input), sink, output);
-        let frames = futures::stream::unfold(
-            state,
-            |(mut input, mut sink, mut output)| async move {
-                loop {
-                    tokio::select! {
-                        frame = output.next() => {
-                            let frame = match frame {
-                                Ok(Some(frame)) => frame,
-                                Ok(None) => return None,
-                                Err(error) => return Some((Err(RestError::from(error)), (None, sink, output))),
-                            };
-                            let frame = match frame {
-                                Frame::Stdout(bytes) => Ok(ExecOutput::Stdout(bytes)),
-                                Frame::Stderr(bytes) => Ok(ExecOutput::Stderr(bytes)),
-                                Frame::Exited(code) => Ok(ExecOutput::Exited(code)),
-                                Frame::Failed(message) => Ok(ExecOutput::Failed(message)),
-                                Frame::Start(_) | Frame::Stdin(_) | Frame::CloseStdin => {
-                                    Err(RestError::CallerFrame)
-                                }
-                            };
-                            return Some((frame, (input, sink, output)));
-                        }
-                        next = next_input(&mut input), if input.is_some() => {
-                            let sent = match next {
-                                Some(ExecInput::Stdin(bytes)) => sink.write_stdin(bytes).await,
-                                Some(ExecInput::CloseStdin) => sink.close_stdin().await,
-                                None => {
-                                    input = None;
-                                    Ok(())
-                                }
-                            };
-                            if let Err(error) = sent {
-                                return Some((Err(RestError::from(error)), (None, sink, output)));
-                            }
-                        }
-                    }
+        // Yields only a failed write; ends with `input`.
+        let to_agent = futures::stream::unfold(Some((input, sink)), |state| async move {
+            let (mut input, mut sink) = state?;
+            let sent = match input.next().await? {
+                ExecInput::Stdin(bytes) => sink.write_stdin(bytes).await,
+                ExecInput::CloseStdin => sink.close_stdin().await,
+            };
+            match sent {
+                Ok(()) => Some((None, Some((input, sink)))),
+                Err(error) => Some((Some(Err(RestError::from(error))), None)),
+            }
+        });
+        let from_agent = futures::stream::unfold(Some(output), |output| async move {
+            let mut output = output?;
+            let frame = match output.next().await {
+                Ok(Some(Frame::Stdout(bytes))) => Ok(ExecOutput::Stdout(bytes)),
+                Ok(Some(Frame::Stderr(bytes))) => Ok(ExecOutput::Stderr(bytes)),
+                Ok(Some(Frame::Exited(code))) => Ok(ExecOutput::Exited(code)),
+                Ok(Some(Frame::Failed(message))) => Ok(ExecOutput::Failed(message)),
+                Ok(Some(Frame::Start(_) | Frame::Stdin(_) | Frame::CloseStdin)) => {
+                    Err(RestError::CallerFrame)
                 }
-            },
-        );
-        Ok(bounded(Box::pin(frames), deadline, || RestError::DeadlineExceeded).boxed())
-    }
-}
-
-async fn next_input(input: &mut Option<ExecInputStream>) -> Option<ExecInput> {
-    match input {
-        Some(input) => input.next().await,
-        None => std::future::pending().await,
+                Ok(None) => Ok(ExecOutput::Failed("the host closed the exec".to_owned())),
+                Err(error) => Err(RestError::from(error)),
+            };
+            Some((Some(frame), Some(output)))
+        });
+        let frames = futures::stream::select(from_agent, to_agent).filter_map(std::future::ready);
+        Ok(bounded(until_last(frames), deadline, || RestError::DeadlineExceeded).boxed())
     }
 }
 
