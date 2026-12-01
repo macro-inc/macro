@@ -1,0 +1,48 @@
+[package]
+edition = "2024"
+name = "firecracker_host_rpc"
+publish = false
+version = "0.1.0"
+description = "The Firecracker host agent's control API as a service: proto, generated tonic code, and an SDK in firecracker_host_api types (service traits, server adapters, gRPC client)."
+
+[features]
+# `rest::RestHost`: the same traits over the REST `HostClient`, for callers
+# that still reach hosts without gRPC.
+rest = ["firecracker_host_api/client"]
+
+[dependencies]
+chrono = { workspace = true }
+firecracker_host_api = { path = "../firecracker_host_api" }
+futures = { workspace = true }
+macro_rpc = { path = "../macro_rpc" }
+prost = { workspace = true }
+prost-types = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tonic = { workspace = true, features = ["codegen"] }
+tonic-prost = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[build-dependencies]
+prost = { workspace = true }
+protox = { workspace = true }
+tonic-prost-build = { workspace = true }
+
+[dev-dependencies]
+hyper-util = { workspace = true, features = ["tokio"] }
+macro_tower_layers = { path = "../macro_tower_layers" }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+pretty_assertions = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tonic-health = { workspace = true }
+tower = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Used by the code `build.rs` generates into `OUT_DIR`.
+ignored = ["tonic-prost"]

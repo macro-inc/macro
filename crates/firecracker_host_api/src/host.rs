@@ -99,6 +99,12 @@ pub struct HostInfo {
     /// host does not receive computers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub move_address: Option<String>,
+    /// The port the agent serves this API over gRPC on (`firecracker_host_rpc`),
+    /// at the same address and with the same certificates as this one;
+    /// absent when it serves none. The control plane uses gRPC with a host
+    /// that advertises it, REST otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grpc_port: Option<u16>,
 }
 
 /// `PUT /v1/host/limits`: the host's memory policy, set by the control

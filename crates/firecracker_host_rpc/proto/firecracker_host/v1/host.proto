@@ -1,0 +1,512 @@
+// The Firecracker host agent's control API over gRPC: the contract of
+// `crates/firecracker_host_api`, whose doc comments define what each field
+// means. This file is the wire's source of truth; Rust code sees only the
+// `firecracker_host_api` types (`firecracker_host_rpc`'s SDK).
+//
+// Every request is idempotent: repeating it after a lost answer does the
+// work at most once and answers the same state.
+//
+// Errors: every error the agent answers carries a `google.rpc.ErrorInfo`
+// detail whose `domain` is `firecracker-host.macro.com` and whose `reason`
+// is the contract's `ErrorCode` in UPPER_SNAKE_CASE (`NOT_FOUND`,
+// `GOLDEN_NOT_READY`, ...); the gRPC code alone is coarser.
+
+syntax = "proto3";
+
+package firecracker_host.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The host, its goldens and images, and its computers.
+service HostControl {
+  // The host: capacity, measured memory, goldens.
+  rpc GetHost(GetHostRequest) returns (GetHostResponse);
+  // Set the host's memory limits (kept across restarts).
+  rpc SetHostLimits(SetHostLimitsRequest) returns (SetHostLimitsResponse);
+  // Every golden.
+  rpc ListGoldens(ListGoldensRequest) returns (ListGoldensResponse);
+  // Build a golden unless it is ready or building.
+  rpc BuildGolden(BuildGoldenRequest) returns (BuildGoldenResponse);
+  // Every image and where its staging stands.
+  rpc ListImages(ListImagesRequest) returns (ListImagesResponse);
+  // Stage an image unless it is in place with these contents. Answers at
+  // once; `ListImages` shows the outcome.
+  rpc StageImage(StageImageRequest) returns (StageImageResponse);
+  // Every computer, oldest first.
+  rpc ListComputers(ListComputersRequest) returns (ListComputersResponse);
+  // One computer.
+  rpc GetComputer(GetComputerRequest) returns (GetComputerResponse);
+  // Create the computer unless it exists (idempotent on control plane and
+  // generation).
+  rpc CreateComputer(CreateComputerRequest) returns (CreateComputerResponse);
+  // Destroy the computer and its disks; absent is fine.
+  rpc DestroyComputer(DestroyComputerRequest) returns (DestroyComputerResponse);
+  // Replace the enrollment and restart the guest's enrollment.
+  rpc SetEnrollment(SetEnrollmentRequest) returns (SetEnrollmentResponse);
+  // Remove the enrollment; absent is fine.
+  rpc ClearEnrollment(ClearEnrollmentRequest) returns (ClearEnrollmentResponse);
+  // Run a power action.
+  rpc Power(PowerRequest) returns (PowerResponse);
+  // Boot the computer from a system disk of another image, or back to its
+  // previous one, keeping its `/home` and identity.
+  rpc ReplaceSystemDisk(ReplaceSystemDiskRequest) returns (ReplaceSystemDiskResponse);
+  // Run a program in the guest. The first message is `start`, then any
+  // `stdin` and one `close_stdin`; ending the request stream (a half-close)
+  // leaves the program running. The answer streams `stdout` and `stderr`
+  // and ends with exactly one `exited` or `failed`. The call's deadline,
+  // when it has one, bounds the whole program; cancelling the call kills
+  // it.
+  rpc Exec(stream ExecRequest) returns (stream ExecResponse);
+}
+
+// Moving a computer between hosts (served only by hosts that move
+// computers; others answer UNIMPLEMENTED).
+service HostMoves {
+  // On the target: accept the computer from a source holding the ticket.
+  rpc ExpectMove(ExpectMoveRequest) returns (ExpectMoveResponse);
+  // What the host holds of a moving computer.
+  rpc GetMoveHolding(GetMoveHoldingRequest) returns (GetMoveHoldingResponse);
+  // Drop the staged copy, never the live computer.
+  rpc DropStaged(DropStagedRequest) returns (DropStagedResponse);
+  // On the source: start (or join) a replication round to the target.
+  rpc Replicate(ReplicateRequest) returns (ReplicateResponse);
+  // On the source: the last replication round.
+  rpc GetReplication(GetReplicationRequest) returns (GetReplicationResponse);
+  // On the source: shut the guest down and stage it (the next round is
+  // the final one).
+  rpc Release(ReleaseRequest) returns (ReleaseResponse);
+  // On the target: serve the staged computer, stopped.
+  rpc Adopt(AdoptRequest) returns (AdoptResponse);
+}
+
+message GetHostRequest {}
+
+message GetHostResponse {
+  Host host = 1;
+}
+
+message SetHostLimitsRequest {
+  HostLimits limits = 1;
+}
+
+message SetHostLimitsResponse {}
+
+message ListGoldensRequest {}
+
+message ListGoldensResponse {
+  repeated GoldenImage goldens = 1;
+}
+
+message BuildGoldenRequest {
+  GoldenKey key = 1;
+}
+
+message BuildGoldenResponse {
+  GoldenImage golden = 1;
+}
+
+message ListImagesRequest {}
+
+message ListImagesResponse {
+  repeated StagedImage images = 1;
+}
+
+message StageImageRequest {
+  string image = 1;
+  repeated ImageFileSource files = 2;
+}
+
+message StageImageResponse {
+  StagedImage image = 1;
+}
+
+message ListComputersRequest {}
+
+message ListComputersResponse {
+  repeated Computer computers = 1;
+}
+
+message GetComputerRequest {
+  string computer_id = 1;
+}
+
+message GetComputerResponse {
+  Computer computer = 1;
+}
+
+message CreateComputerRequest {
+  string computer_id = 1;
+  string control_plane_id = 2;
+  uint32 generation = 3;
+  string pairing_id = 4;
+  string image = 5;
+  ComputerRole role = 6;
+  ComputerResources resources = 7;
+  // The opaque enrollment document, as JSON. Carries a device secret.
+  bytes enrollment_json = 8;
+  bool start = 9;
+  bool return_when_resumed = 10;
+}
+
+message CreateComputerResponse {
+  Computer computer = 1;
+}
+
+message DestroyComputerRequest {
+  string computer_id = 1;
+}
+
+message DestroyComputerResponse {}
+
+message SetEnrollmentRequest {
+  string computer_id = 1;
+  uint32 generation = 2;
+  string pairing_id = 3;
+  // The opaque enrollment document, as JSON. Carries a device secret.
+  bytes enrollment_json = 4;
+}
+
+message SetEnrollmentResponse {
+  Computer computer = 1;
+}
+
+message ClearEnrollmentRequest {
+  string computer_id = 1;
+}
+
+message ClearEnrollmentResponse {}
+
+message PowerRequest {
+  string computer_id = 1;
+  Action action = 2;
+}
+
+message PowerResponse {
+  Computer computer = 1;
+}
+
+message ReplaceSystemDiskRequest {
+  string computer_id = 1;
+  string image = 2;
+}
+
+message ReplaceSystemDiskResponse {
+  Computer computer = 1;
+}
+
+message ExecRequest {
+  oneof frame {
+    ExecStart start = 1;
+    bytes stdin = 2;
+    CloseStdin close_stdin = 3;
+  }
+}
+
+message ExecStart {
+  string computer_id = 1;
+  repeated string argv = 2;
+  uint32 uid = 3;
+  uint32 gid = 4;
+  map<string, string> env = 5;
+  string cwd = 6;
+}
+
+message CloseStdin {}
+
+message ExecResponse {
+  oneof frame {
+    bytes stdout = 1;
+    bytes stderr = 2;
+    // The exit code (128 + signal when killed). Last.
+    int32 exited = 3;
+    // The program could not run or was lost. Last.
+    string failed = 4;
+  }
+}
+
+message ExpectMoveRequest {
+  string computer_id = 1;
+  // A secret: never logged.
+  string ticket = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message ExpectMoveResponse {
+  MoveHolding holding = 1;
+}
+
+message GetMoveHoldingRequest {
+  string computer_id = 1;
+}
+
+message GetMoveHoldingResponse {
+  MoveHolding holding = 1;
+}
+
+message DropStagedRequest {
+  string computer_id = 1;
+}
+
+message DropStagedResponse {}
+
+message ReplicateRequest {
+  string computer_id = 1;
+  string target = 2;
+  // A secret: never logged.
+  string ticket = 3;
+}
+
+message ReplicateResponse {
+  Replication replication = 1;
+}
+
+message GetReplicationRequest {
+  string computer_id = 1;
+}
+
+message GetReplicationResponse {
+  Replication replication = 1;
+}
+
+message ReleaseRequest {
+  string computer_id = 1;
+}
+
+message ReleaseResponse {
+  MoveHolding holding = 1;
+}
+
+message AdoptRequest {
+  string computer_id = 1;
+  string control_plane_id = 2;
+  uint32 generation = 3;
+}
+
+message AdoptResponse {
+  Computer computer = 1;
+}
+
+enum Action {
+  ACTION_UNSPECIFIED = 0;
+  ACTION_START = 1;
+  ACTION_STOP = 2;
+  ACTION_RESTART = 3;
+  ACTION_FREEZE = 4;
+  ACTION_UNFREEZE = 5;
+  ACTION_HIBERNATE = 6;
+}
+
+enum ComputerRole {
+  COMPUTER_ROLE_UNSPECIFIED = 0;
+  COMPUTER_ROLE_PERSON = 1;
+  COMPUTER_ROLE_AGENT = 2;
+}
+
+enum PowerState {
+  POWER_STATE_UNSPECIFIED = 0;
+  POWER_STATE_RUNNING = 1;
+  POWER_STATE_PAUSED = 2;
+  POWER_STATE_HIBERNATED = 3;
+  POWER_STATE_STOPPED = 4;
+}
+
+enum LaunchSource {
+  LAUNCH_SOURCE_UNSPECIFIED = 0;
+  LAUNCH_SOURCE_GOLDEN = 1;
+  LAUNCH_SOURCE_HIBERNATION = 2;
+  LAUNCH_SOURCE_COLD_BOOT = 3;
+}
+
+enum DiskBackend {
+  DISK_BACKEND_UNSPECIFIED = 0;
+  DISK_BACKEND_XFS_REFLINK = 1;
+  DISK_BACKEND_ZFS_DATASET_CLONE = 2;
+}
+
+enum ImageFileName {
+  IMAGE_FILE_NAME_UNSPECIFIED = 0;
+  IMAGE_FILE_NAME_VMLINUX = 1;
+  IMAGE_FILE_NAME_ROOTFS_EXT4 = 2;
+  IMAGE_FILE_NAME_BOOT_ARGS = 3;
+}
+
+message ComputerResources {
+  uint32 vcpus = 1;
+  uint32 memory_mib = 2;
+  uint32 root_disk_gib = 3;
+  uint32 home_disk_gib = 4;
+}
+
+message Usage {
+  uint64 resident_memory_bytes = 1;
+  uint64 private_memory_bytes = 2;
+  optional uint64 swap_bytes = 3;
+  uint64 cpu_usage_microseconds = 4;
+}
+
+message LaunchTimings {
+  LaunchSource source = 1;
+  DiskBackend disk_backend = 2;
+  uint64 disks_ms = 3;
+  uint64 queue_ms = 4;
+  uint64 jail_ms = 5;
+  uint64 jailer_ms = 6;
+  optional uint64 snapshot_load_ms = 7;
+  optional uint64 drives_patch_ms = 8;
+  optional uint64 mmds_ms = 9;
+  uint64 resume_ms = 10;
+  optional uint64 guest_agent_ms = 11;
+  optional uint64 macro_restore_ms = 12;
+  optional uint32 macro_restore_attempts = 13;
+  uint64 total_ms = 14;
+  optional uint64 lock_wait_ms = 15;
+  optional uint64 create_disks_ms = 16;
+  optional uint64 create_record_ms = 17;
+  optional uint64 other_ms = 18;
+}
+
+message Computer {
+  string computer_id = 1;
+  string control_plane_id = 2;
+  uint32 generation = 3;
+  string pairing_id = 4;
+  string image = 5;
+  ComputerRole role = 6;
+  ComputerResources resources = 7;
+  PowerState state = 8;
+  bool enrollment_present = 9;
+  google.protobuf.Timestamp created_at = 10;
+  Usage usage = 11;
+  bool restore_pending = 12;
+  LaunchTimings last_launch = 13;
+  optional string previous_image = 14;
+}
+
+message GoldenKey {
+  string image = 1;
+  uint32 vcpus = 2;
+  uint32 memory_mib = 3;
+}
+
+message GoldenImage {
+  GoldenKey key = 1;
+  oneof state {
+    GoldenBuilding building = 2;
+    GoldenReady ready = 3;
+    GoldenFailed failed = 4;
+  }
+}
+
+message GoldenBuilding {}
+
+message GoldenReady {
+  google.protobuf.Timestamp created_at = 1;
+}
+
+message GoldenFailed {
+  string message = 1;
+}
+
+message NetworkSlots {
+  uint32 total = 1;
+  uint32 free = 2;
+}
+
+message HostLimits {
+  uint64 guest_memory_max_bytes = 1;
+  optional uint64 squeeze_above_bytes = 2;
+  optional uint64 squeeze_below_bytes = 3;
+  repeated uint32 home_disk_gib = 4;
+}
+
+message Host {
+  string name = 1;
+  string firecracker_version = 2;
+  optional string agent_version = 3;
+  HostLimits limits = 4;
+  uint32 cpus = 5;
+  uint64 memory_total_bytes = 6;
+  uint64 memory_available_bytes = 7;
+  uint64 guest_resident_memory_bytes = 8;
+  uint64 ksm_shared_bytes = 9;
+  NetworkSlots network_slots = 10;
+  repeated string images = 11;
+  repeated GoldenImage goldens = 12;
+  optional string move_address = 13;
+  optional uint32 grpc_port = 14;
+}
+
+message ImageFileSource {
+  ImageFileName name = 1;
+  // May be presigned: a credential, never logged.
+  string url = 2;
+  string sha256 = 3;
+  uint64 bytes = 4;
+}
+
+message ImageFileDigest {
+  ImageFileName name = 1;
+  string sha256 = 2;
+  uint64 bytes = 3;
+}
+
+message ImageFileDigests {
+  repeated ImageFileDigest files = 1;
+}
+
+message StagedImage {
+  string image = 1;
+  oneof state {
+    ImageReady ready = 2;
+    ImageStaging staging = 3;
+    ImageFailed failed = 4;
+    ImageConflict conflict = 5;
+  }
+}
+
+message ImageReady {
+  // Absent for an image put in place by hand and never checked.
+  ImageFileDigests files = 1;
+}
+
+message ImageStaging {}
+
+message ImageFailed {
+  string reason = 1;
+}
+
+message ImageConflict {
+  repeated ImageFileDigest files = 1;
+}
+
+message MoveHolding {
+  string computer_id = 1;
+  bool live = 2;
+  bool staged = 3;
+  repeated string snapshots = 4;
+}
+
+message Replication {
+  oneof state {
+    ReplicationIdle idle = 1;
+    ReplicationRunning running = 2;
+    ReplicationDone done = 3;
+    ReplicationFailed failed = 4;
+  }
+  bool released = 5;
+  optional string snapshot = 6;
+  optional string incremental_from = 7;
+  uint64 bytes = 8;
+  google.protobuf.Timestamp started_at = 9;
+  google.protobuf.Timestamp finished_at = 10;
+}
+
+message ReplicationIdle {}
+
+message ReplicationRunning {}
+
+message ReplicationDone {}
+
+message ReplicationFailed {
+  string message = 1;
+}
