@@ -27993,6 +27993,85 @@
         }
       }
     },
+    "/private-links": {
+      "post": {
+        "tags": ["private-links"],
+        "summary": "Make a private link to an item the caller can see. The same item and path\nalways get the same token.",
+        "operationId": "create_private_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePrivateLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateLinkCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "500": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/private-links/{token}": {
+      "get": {
+        "tags": ["private-links"],
+        "summary": "Open a private link: the in-app path of its item, for a viewer who can see\nthe item through Macro's own permissions (a public link does not count).\nAn unknown link and a viewer without access both answer 404.",
+        "operationId": "resolve_private_link",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedPrivateLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "500": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/projects": {
       "get": {
         "tags": ["project"],
@@ -41097,6 +41176,57 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreatePrivateLink": {
+        "type": "object",
+        "description": "Request to make a private link.",
+        "required": ["entityType", "entityId", "path"],
+        "properties": {
+          "entityId": {
+            "type": "string",
+            "description": "Id of the item."
+          },
+          "entityType": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The type of an entity in Macro",
+                "enum": [
+                  "user",
+                  "chat",
+                  "channel",
+                  "channel_message",
+                  "document",
+                  "project",
+                  "email_thread",
+                  "calendar_event",
+                  "team",
+                  "call",
+                  "foreign_entity",
+                  "static_file",
+                  "crm_company",
+                  "crm_contact",
+                  "crm_pipeline",
+                  "reminder",
+                  "harness",
+                  "skill",
+                  "agent_session",
+                  "scheduled_action",
+                  "initiative",
+                  "database",
+                  "database_row",
+                  "form",
+                  "external_chat"
+                ]
+              }
+            ],
+            "description": "Kind of the item, whose access decides who may open the link."
+          },
+          "path": {
+            "type": "string",
+            "description": "The in-app path that shows the item, relative to `/app` (such as\n`/md/<id>` or `/channel/<id>?message=<id>`). It must name the item's id."
+          }
+        }
       },
       "CreateProjectRequest": {
         "type": "object",
@@ -61490,6 +61620,17 @@
           }
         }
       },
+      "PrivateLinkCreated": {
+        "type": "object",
+        "description": "A made private link.",
+        "required": ["token"],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The token for `/app/l/<token>`."
+          }
+        }
+      },
       "Project": {
         "type": "object",
         "required": ["id", "name", "userId"],
@@ -62722,6 +62863,17 @@
             "type": "integer",
             "format": "int32",
             "description": "Request revision being reviewed."
+          }
+        }
+      },
+      "ResolvedPrivateLink": {
+        "type": "object",
+        "description": "An opened private link, for a viewer with access.",
+        "required": ["path"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The in-app path to open, relative to `/app`."
           }
         }
       },

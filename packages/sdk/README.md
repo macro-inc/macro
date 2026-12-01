@@ -847,6 +847,18 @@ parent. Cursors are opaque; pass the returned cursor on the next request.
 reads activity handles. `ChannelPicture.byId(uploadId)` references an uploaded
 picture for `channel.setPicture(picture)`; omit it to clear the picture.
 
+### Private links
+
+`macro.privateLinks.create(item)` returns a link to a document, task, channel,
+message, chat, project, initiative, agent session, email thread, database or
+call for use outside Macro, such as in a GitHub pull request. It opens only for
+people signed in to Macro who can already see the item through Macro's sharing,
+never through a public link, and shows nobody else anything about the item.
+
+```ts
+const link = await macro.privateLinks.create(spec);
+```
+
 ### Meetings and calendar browsing
 
 `macro.meetings.create/list/active/lookup` returns meeting handles. `list()` contains

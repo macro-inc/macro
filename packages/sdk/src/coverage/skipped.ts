@@ -394,6 +394,8 @@ export const storageExcluded = [
   'deliverDatabaseWebhook',
   // Old numeric comment links resolve inside the web app only.
   'entityMessageLegacy',
+  // Opening a private link is the web app's: it turns the link into a page.
+  'resolvePrivateLink',
   'excludeDefaultViewHandler',
   'getAttachmentReferences',
   'getBatchChannelPreview',

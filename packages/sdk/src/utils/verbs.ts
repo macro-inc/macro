@@ -290,7 +290,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       createTaskHandler externalChatAdd createForm createHarnessPairing createInitiative
       entityMessageCreate createProjectHandler createUserApiKey createWebhook
       createSavedViewDefinition createSpreadsheet saveDatabaseQuery startCall
-      createTaskTemplate passwordsAgentCreate
+      createTaskTemplate passwordsAgentCreate createPrivateLink
     `,
     edited: `
       passwordsAgentUpdate passwordsAgentSetTotp

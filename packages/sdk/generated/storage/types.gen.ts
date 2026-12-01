@@ -5745,6 +5745,25 @@ export type CreatePipelineRequest = {
     stages?: Array<string>;
 };
 
+/**
+ * Request to make a private link.
+ */
+export type CreatePrivateLink = {
+    /**
+     * Id of the item.
+     */
+    entityId: string;
+    /**
+     * Kind of the item, whose access decides who may open the link.
+     */
+    entityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
+    /**
+     * The in-app path that shows the item, relative to `/app` (such as
+     * `/md/<id>` or `/channel/<id>?message=<id>`). It must name the item's id.
+     */
+    path: string;
+};
+
 export type CreateProjectRequest = {
     /**
      * The name of the project.
@@ -18450,6 +18469,16 @@ export type PresignedUrl = {
     sha: string;
 };
 
+/**
+ * A made private link.
+ */
+export type PrivateLinkCreated = {
+    /**
+     * The token for `/app/l/<token>`.
+     */
+    token: string;
+};
+
 export type Project = {
     /**
      * The time the project was created
@@ -19177,6 +19206,16 @@ export type ResolveRequest = {
      * Request revision being reviewed.
      */
     revision: number;
+};
+
+/**
+ * An opened private link, for a viewer with access.
+ */
+export type ResolvedPrivateLink = {
+    /**
+     * The in-app path to open, relative to `/app`.
+     */
+    path: string;
 };
 
 /**
@@ -37809,6 +37848,47 @@ export type AddPinHandlerResponses = {
 };
 
 export type AddPinHandlerResponse = AddPinHandlerResponses[keyof AddPinHandlerResponses];
+
+export type CreatePrivateLinkData = {
+    body: CreatePrivateLink;
+    path?: never;
+    query?: never;
+    url: '/private-links';
+};
+
+export type CreatePrivateLinkErrors = {
+    400: unknown;
+    401: unknown;
+    403: unknown;
+    500: unknown;
+};
+
+export type CreatePrivateLinkResponses = {
+    200: PrivateLinkCreated;
+};
+
+export type CreatePrivateLinkResponse = CreatePrivateLinkResponses[keyof CreatePrivateLinkResponses];
+
+export type ResolvePrivateLinkData = {
+    body?: never;
+    path: {
+        token: string;
+    };
+    query?: never;
+    url: '/private-links/{token}';
+};
+
+export type ResolvePrivateLinkErrors = {
+    401: unknown;
+    404: unknown;
+    500: unknown;
+};
+
+export type ResolvePrivateLinkResponses = {
+    200: ResolvedPrivateLink;
+};
+
+export type ResolvePrivateLinkResponse = ResolvePrivateLinkResponses[keyof ResolvePrivateLinkResponses];
 
 export type GetProjectsHandlerData = {
     body?: never;

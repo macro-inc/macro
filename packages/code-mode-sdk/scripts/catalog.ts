@@ -30,6 +30,7 @@ export const entityDirectories: readonly string[] = [
   'channels',
   'connected-apps',
   'ui',
+  'private-links',
   'external-chat',
   'whatsapp',
   'agent-mailbox',

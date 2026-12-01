@@ -160,6 +160,11 @@ enforced by the ordinary backend APIs.
   new pane of the tab the user prompted from, through the harness's
   `ui-commands` route; it resolves `sent`, `no_client` or `declined` with the
   item's `url` to link instead. Only works inside a running execution.
+- `src/entities/private-links/`: `macro.privateLinks.create(item)` returns
+  `/app/l/<token>` over DSS `POST /private-links` for any handle with a page;
+  it opens only for people who can see the item through Macro's sharing, never
+  a public link (`docs/design/private-links.md`). A `Message` links under its
+  channel's access. Opening a link (`GET /private-links/{token}`) stays app-only.
 - `src/entities/whatsapp/`: the owner's WhatsApp account and chat list; `WhatsAppChat.add()`
   returns an `ExternalChat`.
 - `src/entities/me/`: `macro.me.update()` sets the caller's name and profile

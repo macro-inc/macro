@@ -79,6 +79,8 @@ pub struct NewPrivateLink {
 #[serde(rename_all = "camelCase")]
 pub struct CreatePrivateLink {
     /// Kind of the item, whose access decides who may open the link.
+    // Inlined so it doesn't claim the shared `EntityType` component name.
+    #[schema(inline)]
     pub entity_type: EntityType,
     /// Id of the item.
     pub entity_id: String,

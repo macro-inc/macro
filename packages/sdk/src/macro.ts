@@ -43,6 +43,7 @@ import { TaskTemplateNamespace } from './entities/task-templates/namespace';
 import { TaskNamespace } from './entities/tasks/namespace';
 import { TeamNamespace } from './entities/teams/namespace';
 import { TimeNamespace } from './entities/time/namespace';
+import { PrivateLinksNamespace } from './entities/private-links/namespace';
 import { UiNamespace } from './entities/ui/namespace';
 import { UnfurlNamespace } from './entities/unfurls/namespace';
 import { UserNamespace } from './entities/users/namespace';
@@ -188,6 +189,10 @@ export type { PropertyDefinition } from './entities/properties/property-definiti
 export type { PropertyOption } from './entities/properties/property-option';
 export type { CreatedEntity } from './entities/routines/namespace';
 export type { RoutineRun, RoutineTemplate } from './entities/routines/routine';
+export {
+  type PrivateLinkItem,
+  PrivateLinksNamespace,
+} from './entities/private-links/namespace';
 export type { Task } from './entities/tasks/task';
 export type { Team } from './entities/teams/team';
 export {
@@ -288,6 +293,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   /** Open items in the Macro app tab the user prompted from. */
   readonly ui: UiNamespace;
+
+  /** Links to items for outside Macro that open only for people with access. */
+  readonly privateLinks: PrivateLinksNamespace;
 
   readonly favorites: FavoritesNamespace;
 
@@ -390,6 +398,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.email = new EmailNamespace(client);
     this.connectedApps = new ConnectedAppNamespace(client);
     this.ui = new UiNamespace(client);
+    this.privateLinks = new PrivateLinksNamespace(client);
     this.favorites = new FavoritesNamespace(client);
     this.foreignEntities = new ForeignEntityNamespace(client);
     this.forms = new FormNamespace(client);

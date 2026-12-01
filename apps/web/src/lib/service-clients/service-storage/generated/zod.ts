@@ -84156,6 +84156,76 @@ export const removePinHandlerResponse = zod.object({
 });
 
 /**
+ * @summary Make a private link to an item the caller can see. The same item and path
+always get the same token.
+ */
+export const createPrivateLinkBody = zod
+  .object({
+    entityId: zod.string().describe('Id of the item.'),
+    entityType: zod
+      .enum([
+        'user',
+        'chat',
+        'channel',
+        'channel_message',
+        'document',
+        'project',
+        'email_thread',
+        'calendar_event',
+        'team',
+        'call',
+        'foreign_entity',
+        'static_file',
+        'crm_company',
+        'crm_contact',
+        'crm_pipeline',
+        'reminder',
+        'harness',
+        'skill',
+        'agent_session',
+        'scheduled_action',
+        'initiative',
+        'database',
+        'database_row',
+        'form',
+        'external_chat',
+      ])
+      .describe('The type of an entity in Macro')
+      .describe(
+        'Kind of the item, whose access decides who may open the link.'
+      ),
+    path: zod
+      .string()
+      .describe(
+        "The in-app path that shows the item, relative to `\/app` (such as\n`\/md\/<id>` or `\/channel\/<id>?message=<id>`). It must name the item's id."
+      ),
+  })
+  .describe('Request to make a private link.');
+
+export const createPrivateLinkResponse = zod
+  .object({
+    token: zod.string().describe('The token for `\/app\/l\/<token>`.'),
+  })
+  .describe('A made private link.');
+
+/**
+ * @summary Open a private link: the in-app path of its item, for a viewer who can see
+the item through Macro's own permissions (a public link does not count).
+An unknown link and a viewer without access both answer 404.
+ */
+export const resolvePrivateLinkParams = zod.object({
+  token: zod.string(),
+});
+
+export const resolvePrivateLinkResponse = zod
+  .object({
+    path: zod
+      .string()
+      .describe('The in-app path to open, relative to `\/app`.'),
+  })
+  .describe('An opened private link, for a viewer with access.');
+
+/**
  * @summary List projects visible to the authenticated user.
  */
 export const getProjectsHandlerResponse = zod.object({

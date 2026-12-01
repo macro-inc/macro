@@ -38,9 +38,10 @@ opening it never counts the public link.
   "You don't have access" page. Signed out, it asks to sign in. The page title
   never changes. "Copy private link" sits beside every "Copy link", behind the
   `enable-private-links` flag.
-- **SDK**: `privateLink()` on handles with a page (`Document`, `Task`,
-  `Channel`, `Message`, `Chat`, `Project`, `Initiative`, `AgentSession`,
-  `EmailThread`, `Database`, `CallRecord`) returns the URL; code mode lists it.
+- **SDK**: `macro.privateLinks.create(item)` takes any handle with a page
+  (document, task, channel, message, chat, project, initiative, agent session,
+  email thread, database, call) and returns the URL; code mode and the MCP tools
+  list it under its own `private_links` entity.
 
 ## What does not change
 
