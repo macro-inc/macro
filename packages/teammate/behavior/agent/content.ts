@@ -40,8 +40,49 @@ export type ToolContent =
       readonly mimeType: ViewableImageType;
     };
 
-/** At most this many images, and this much base64, in one result: the rest are named, not shown. */
-export const imageLimits = { count: 4, base64Chars: 20 * 1024 * 1024 };
+/**
+ * At most this many images, and this much base64, in one result, and each
+ * image under the models' 5 MB: the rest are named, not shown.
+ */
+export const imageLimits = {
+  count: 4,
+  base64Chars: 20 * 1024 * 1024,
+  imageBase64Chars: 5 * 1024 * 1024,
+};
+
+/** Each type's first bytes, so a block's bytes are what it says they are. */
+const signatures: Readonly<
+  Record<ViewableImageType, (head: Buffer) => boolean>
+> = {
+  'image/png': (head) =>
+    head
+      .subarray(0, 8)
+      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  'image/jpeg': (head) =>
+    head.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
+  'image/gif': (head) => head.subarray(0, 4).toString('latin1') === 'GIF8',
+  'image/webp': (head) =>
+    head.subarray(0, 4).toString('latin1') === 'RIFF' &&
+    head.subarray(8, 12).toString('latin1') === 'WEBP',
+};
+
+/**
+ * Why an image can't go to the model, or undefined when it can: a block the
+ * API refuses stays in the session and fails every later turn, so anything
+ * that only looks like an image (say, JSON a script parsed from a page) is
+ * named, not shown.
+ */
+const unshowable = (
+  { mimeType, data }: ShownImage['shownImage'],
+  limits: typeof imageLimits
+): string | undefined => {
+  if (data.length > limits.imageBase64Chars) return 'the image is too large';
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length % 4 !== 0)
+    return 'the image data is not base64';
+  return signatures[mimeType](Buffer.from(data.slice(0, 24), 'base64'))
+    ? undefined
+    : `the bytes are not a ${mimeType}`;
+};
 
 const isShownImage = (value: unknown): value is ShownImage => {
   if (typeof value !== 'object' || value === null || !('shownImage' in value))
@@ -73,6 +114,8 @@ export const toolContent = (
   const lift = (value: unknown): unknown => {
     if (isShownImage(value)) {
       const { mimeType, data } = value.shownImage;
+      const refused = unshowable(value.shownImage, limits);
+      if (refused !== undefined) return { image: `not shown: ${refused}` };
       if (images.length >= limits.count)
         return {
           image: `not shown: a result shows at most ${limits.count} images`,
