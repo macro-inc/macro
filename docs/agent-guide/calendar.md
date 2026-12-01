@@ -27,7 +27,7 @@ calendar account metadata and other conferencing providers keep their original U
   Without a period, Calendar restores the last choice; new sessions default to
   Day on phones and Week on desktop. Event links preserve occurrence identity.
 - Desktop has one navigation-first row: previous/next, Today, and the title on
-  the left; view tabs/menu and New on the right. Booking links stay in the sidebar.
+  the left; Booking links, view tabs/menu, and New on the right.
   Search occupies no lane while its feature flag is off.
 - Phone header islands open navigation, month selection, Today, and Search.
   The drawer lists views, account calendars, booking links, and Settings.
@@ -46,14 +46,11 @@ calendar account metadata and other conferencing providers keep their original U
   for a direction-lock threshold rather than claiming the first noisy event.
 - Button and keyboard commands switch immediately, with a 140ms small slide/fade
   instead of a full-page transition. Rapid presses replace the previous animation;
-  reduced motion skips it. One FullCalendar instance updates dates/events within
-  its current view. Changing view type remounts that engine once; native gestures
-  hide and freeze it until settlement. The active projection stays hidden under
-  the visible live grid, so its date headers never paint a second layer.
+  reduced motion skips it. Each recycled slot owns exactly one real grid; date
+  changes retarget its existing FullCalendar instance, and changing view type
+  replaces that engine once. There is no projected grid or separate live layer.
   Cold event loads keep the real grid and dates visible, with placeholders inside
-  its cells rather than a lightweight-to-live swap. Adjacent periods stay prefetched.
-  Gesture frames share the live axis, scrollbar-adjusted column width, and header
-  height. Event drag/resize locks horizontal paging.
+  its cells. Adjacent periods stay prefetched. Event drag/resize locks horizontal paging.
   `j`/`n` and Right page forward; `k`/`p` and Left page backward. Focused
   date grids, text fields, menus, and other arrow-key widgets keep their keys.
 - Resizing preserves the period and last visible hour. One fixed phone time column
@@ -261,11 +258,10 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
-Noninteractive pages use query-free date/event projections. One shared FullCalendar
-instance remains mounted across date navigation and updates its event bindings.
-A view-type boundary replaces that instance instead of changing view reactively;
-native gestures freeze and hide it until settlement. Phone
-Month always uses MonthGrid without a hidden FullCalendar. Scroll position stays shared.
+Every slot renders its real dated grid throughout gestures and loading. FullCalendar
+instances survive recycled date assignments and are replaced only when the view type
+changes. Phone Month uses MonthGrid without a hidden FullCalendar. Scroll position
+stays shared. No projected page or separate shared live grid sits behind the real grid.
 Ten exact data ranges stay warm: seven mounted periods and three ahead of the pool.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
 release reads unless another consumer needs them. Only idle movement near the
@@ -275,7 +271,7 @@ apps, recently seen periods and the calendar
 list remain on the device for a week; fresh reads replace those restored results.
 
 Period headings follow the live viewport position. Each recycled slot updates
-its lightweight grid immediately, independently of occurrence readiness. Page
+its real grid immediately, independently of occurrence readiness. Page
 owners remain mounted and undimmed while occurrences load. An uncached range never shows events
 from the previous range. The existing representative event skeletons appear immediately,
 without synthetic FullCalendar events. Week/Day use sparse blocks with varied start times
@@ -287,7 +283,7 @@ with the existing short fade. Changing period carries feedback into the new cell
 Check Day, Week and three-day views after a partial swipe and after settling:
 all-day lanes, event columns, time labels and scroll position must not jump.
 Dragging, range selection and event editing belong only to the settled active
-grid. Long touch/trackpad sequences must keep adjacent projections visible;
+grid. Long touch/trackpad sequences must keep adjacent real grids visible;
 recycled inactive pages must not take keyboard focus.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
@@ -605,14 +601,11 @@ the same browser-local preferences) controls the app rail's Calendar badge:
 hides the badge and stops its upcoming-events fetch. The row previews the
 Calendar button beside the switch, with a sample `23m` pill only while it is on.
 
-Desktop `Booking links` lives below the sidebar mini calendar and above
-`Upcoming events` at every pane width, not in the header. Select an active link
-from the existing dropdown to copy it; `Manage booking links` opens Scheduling,
-even while links load or none are active. Its menu matches the sidebar trigger's
-width. Phone booking links stay in the navigation drawer. The first of the
-dropdown, the phone drawer's booking links or the Scheduling workspace to open
-after the person has a calendar that can take bookings (a primary, writable
-calendar on a connected inbox) sets up their default personal link
+Desktop `Booking links` uses the existing dropdown in the header's right group,
+before the view switcher and New. It collapses to a link icon below 600px pane width.
+Its entries copy existing links, and Manage opens Scheduling. Phone booking links
+stay in the navigation drawer. The first header, drawer, or Scheduling mount after a
+primary writable calendar connects sets up the default personal booking link
 (`usePersonalBookingProfile`). Until then the dropdown and drawer offer
 `Connect calendar` instead of links, the workspace's personal Booking links tab
 shows `Connect your calendar` with no New or Create with agent, and the scheduling
@@ -692,15 +685,19 @@ visibility checkboxes before the swatch and label. Account and individual-calend
 visibility remain separate; a single connected calendar is still listed.
 `Team out of office` is a feature-gated main row inside Calendars, not a separate
 section. It starts collapsed, with member-calendar visibility controls nested
-beneath it. Its parent checkbox toggles all member overlays; a member checkbox
-changes only that member. Folding does not change visibility. Account, Calendars,
-and team disclosure choices persist per user with the shared sidebar-group storage.
-The expanded team row also retains its existing upcoming absence list and
-navigation actions. Hiding a member closes that member's selected grid card;
-opening a hidden absence from the list still anchors its read-only card to the row.
+beneath it. Its parent checkbox toggles the chosen overlays without resetting member
+choices. At most five chosen members appear inline, prioritizing the selected event's
+member. Configure reuses the assignee people picker, with full-width search,
+selected-first ordering when opened, stable row positions while toggling, and the
+same keyboard and phone-sheet behavior. Choices persist per viewer/team; a new
+team defaults to five alphabetical teammates, or all for a smaller team. Folding
+does not change visibility. Account, Calendars, and team disclosures persist per
+user. With no chosen teammates, only the Team row and Configure remain; upcoming
+content appears only for a nonempty selection. Hiding a member closes its selected
+grid card without clearing saved pin intent.
 The left-aligned
 `Settings` control with a gear icon fills the sidebar footer; booking management
-lives in the `Booking links` dropdown rather than a separate footer shortcut.
+lives in the header's `Booking links` dropdown.
 On a tablet the footer adds `--mobile-content-inset-bottom` to its padding, so
 `Settings` sits above the floating dock instead of under it.
 An account checkbox toggles its calendars together in one update. The checkbox
@@ -789,7 +786,7 @@ and New stay on the right. The hidden sidebar's toggle leads the same row.
 Breakpoints use the calendar pane's width, including inline previews: below 760px
 views become a menu; below 600px Today shows its date and New becomes +. Below
 420px the title becomes a short month/year, and below 340px only the short month.
-Booking links remain in the sidebar. Search adds no lane while its feature flag
+Booking links collapses to a link icon below 600px. Search adds no lane while its feature flag
 is off. When enabled, it retains its existing inline field above 1040px and
 expanding icon treatment below that width, without making another header row.
 Click Search or press Cmd/Ctrl+F to expand and focus the wider inline search field.
@@ -834,7 +831,7 @@ text. Availability lives in the desktop sidebar's Upcoming events header and
 in the mobile header.
 
 Desktop navigation, title, view selection, and New occupy one row. The sidebar
-toggle leads it when hidden, and Booking links stay below the sidebar mini calendar.
+toggle leads it when hidden, and Booking links precedes the view switcher and New.
 The month title opens a 296px picker with 36px month/year choices and the shared
 selected fill. Y focuses Go to date, and Escape restores the title's focus.
 The same pane-width collapse order applies to inline previews and the workspace.
@@ -1259,10 +1256,11 @@ devices show no tooltips; the phone drawer's buttons keep the same accessible na
 With the `enable-calendar-team-ooo` flag on, teammates' Google Calendar out-of-office
 events overlay the grid as read-only chips titled `<name>: <event title>`.
 `Team out of office` appears as a collapsed-by-default main row inside Calendars
-when the team has other members. Expand it for per-member calendar checkboxes;
-the parent checkbox toggles all member overlays. Disclosures persist separately
-from visibility. The expanded group retains the next 90 days of absences, with
-ten rows plus its existing More/Show less controls and date-navigation actions.
+when the team has other members. Expand it for up to five chosen member rows and
+Configure for the full searchable people picker. The parent checkbox toggles chosen
+overlays; disclosures and viewer/team member choices persist separately. With
+chosen members, the group shows their next 90 days of absences, ten rows plus
+More/Show less and date-navigation actions. No upcoming area appears for zero choices.
 Coverage depends on each teammate connecting their calendar and
 using Google's out-of-office event type.
 

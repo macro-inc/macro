@@ -25,6 +25,14 @@ export function CalendarMainSkeleton(
           />
           <h1 class="min-w-0 truncate text-xl font-semibold">{props.title}</h1>
           <div class="flex-1" />
+          <ViewSkeleton.Control
+            control="Booking links"
+            class="hidden @min-[580px]/split-header:inline-flex"
+          />
+          <ViewSkeleton.Control
+            control={1}
+            class="@min-[580px]/split-header:hidden"
+          />
           <div class="hidden items-center gap-1 @min-[740px]/split-header:flex">
             <For each={CALENDAR_PERIODS}>
               {(view) => (
