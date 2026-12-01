@@ -309,7 +309,13 @@ async fn model_targets_use_macro_sessions_with_the_selected_model() {
             },
         });
         runner
-            .run(&owner(), &handle, PROMPT.into(), Some(context.clone()))
+            .run(
+                &owner(),
+                &handle,
+                PROMPT.into(),
+                Some(context.clone()),
+                &mut None,
+            )
             .await
             .unwrap();
         runner.cancel(&owner(), &handle).await.unwrap();
@@ -366,7 +372,7 @@ async fn fast_completion_keeps_owner_override_and_ids_in_one_prompt() {
         .unwrap();
     let start = Instant::now();
     runner
-        .run(&owner(), &handle, PROMPT.into(), None)
+        .run(&owner(), &handle, PROMPT.into(), None, &mut None)
         .await
         .unwrap();
     assert_eq!(Instant::now(), start);
@@ -438,7 +444,7 @@ async fn safe_reads_back_off_and_recover_without_replaying_prompt() {
         .await
         .unwrap();
     runner
-        .run(&owner(), &handle, PROMPT.into(), None)
+        .run(&owner(), &handle, PROMPT.into(), None, &mut None)
         .await
         .unwrap();
     let reads = runner.sessions.reads.lock().unwrap();
@@ -466,7 +472,7 @@ async fn repeated_status_failures_are_bounded() {
         .await
         .unwrap();
     let error = runner
-        .run(&owner(), &handle, PROMPT.into(), None)
+        .run(&owner(), &handle, PROMPT.into(), None, &mut None)
         .await
         .unwrap_err();
     assert_eq!(
@@ -494,7 +500,7 @@ async fn stalled_status_reads_are_bounded_too() {
         .unwrap();
     assert!(
         runner
-            .run(&owner(), &handle, PROMPT.into(), None)
+            .run(&owner(), &handle, PROMPT.into(), None, &mut None)
             .await
             .is_err()
     );
@@ -518,7 +524,7 @@ async fn ambiguous_prompt_is_never_retried_and_keeps_resource_for_failed_history
         .unwrap();
     assert!(
         runner
-            .run(&owner(), &handle, PROMPT.into(), None)
+            .run(&owner(), &handle, PROMPT.into(), None, &mut None)
             .await
             .is_err()
     );
@@ -603,7 +609,7 @@ async fn mismatched_session_or_action_never_reports_success() {
             prepared.unwrap();
             assert!(
                 runner
-                    .run(&owner(), &handle, PROMPT.into(), None)
+                    .run(&owner(), &handle, PROMPT.into(), None, &mut None)
                     .await
                     .is_err()
             );
@@ -643,7 +649,7 @@ async fn all_terminal_failures_and_authorization_errors_fail_without_retry() {
             .unwrap();
         assert!(
             runner
-                .run(&owner(), &handle, PROMPT.into(), None)
+                .run(&owner(), &handle, PROMPT.into(), None, &mut None)
                 .await
                 .is_err()
         );

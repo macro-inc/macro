@@ -4,6 +4,26 @@ use utoipa::OpenApi;
 use super::ApiDoc;
 
 #[test]
+fn the_scheduler_spec_includes_the_optional_event_item() {
+    let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+    let schemas = &spec["components"]["schemas"];
+    let event = schemas["RunStart"]["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|schema| schema["properties"]["event"].is_object())
+        .unwrap();
+    assert!(event["properties"]["item"].is_object());
+    assert!(
+        !event["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("item"))
+    );
+    assert_eq!(schemas["RunItem"]["properties"]["title"]["maxLength"], 120);
+}
+
+#[test]
 fn routine_task_schema_offers_programs_and_single_agent_tasks() {
     let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
     let schemas = &spec["components"]["schemas"];

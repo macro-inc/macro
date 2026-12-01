@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use agent_session::domain::routines::RoutineAgentSummary;
 use bots::domain::models::AgentMcpServer;
 use chrono::{TimeZone, Utc};
 use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
@@ -13,7 +14,9 @@ use trigger_context::{RoutineEvent, TaskSnapshot};
 
 use super::*;
 use crate::domain::{
-    event_runs::{ConfigurationRevision, EventAccessCapability, PendingEventRun},
+    event_runs::{
+        AuthorizedEventRun, ConfigurationRevision, EventAccessCapability, PendingEventRun,
+    },
     models::{ActionKind, ExecutionResource, ExecutionResourceType, RunVisibility},
 };
 
@@ -23,6 +26,7 @@ pub(crate) const OWNER: &str = "macro|routine@macro.com";
 #[derive(Default)]
 pub(crate) struct Agents {
     pub prepared: Mutex<Vec<(AgentStep, Vec<AgentMcpServer>)>>,
+    pub summary: Option<RoutineAgentSummary>,
     pub prompts: Mutex<Vec<String>>,
     pub contexts: Mutex<Vec<Option<TriggerContext>>>,
     pub cancelled: Mutex<usize>,
@@ -56,8 +60,10 @@ impl RoutineAgents for Agents {
         handle: &ExecutionHandle,
         prompt: String,
         context: Option<TriggerContext>,
+        summary: &mut Option<RoutineAgentSummary>,
     ) -> Result<()> {
         assert!(handle.agent.is_some(), "agents run only once prepared");
+        *summary = self.summary.clone();
         self.prompts.lock().unwrap().push(prompt);
         self.contexts.lock().unwrap().push(context);
         if !self.delay.is_zero() {
@@ -80,27 +86,21 @@ pub(crate) struct Content(
     pub Option<RoutineEvent>,
 );
 
-impl EventContentReader for Content {
-    async fn read(
-        &self,
-        _: &MacroUserIdStr<'static>,
-        _: &AuthorizedEventRun,
-    ) -> std::result::Result<Value, Report> {
-        self.0
-            .clone()
-            .map_err(|message| rootcause::report!(message).into_dynamic())
-    }
-}
-
 impl RoutineEventReader for Content {
     async fn read_event(
         &self,
         _: &MacroUserIdStr<'static>,
         _: &AuthorizedEventRun,
-    ) -> std::result::Result<RoutineEvent, Report> {
-        self.1
-            .clone()
-            .ok_or_else(|| rootcause::report!("the event is no longer available"))
+        for_agent: bool,
+    ) -> std::result::Result<RoutineEventContent, Report> {
+        Ok(RoutineEventContent {
+            item: self
+                .0
+                .clone()
+                .map_err(|message| rootcause::report!(message).into_dynamic())?,
+            event: self.1.clone().filter(|_| for_agent),
+            message_sender: None,
+        })
     }
 }
 
@@ -128,6 +128,58 @@ fn email() -> Value {
         "event": "email.message_received",
         "email": { "subject": "Invoice #42", "from": { "name": "Ada", "email": "sender@example.com" } },
     })
+}
+
+#[tokio::test]
+async fn an_agent_only_run_keeps_the_item_and_summary_even_when_the_agent_fails() {
+    let fixture = Fixture::new(Agents {
+        fail_run: true,
+        summary: Some(RoutineAgentSummary {
+            reply: Some("Started filing the invoice.".into()),
+            tool_calls: 2,
+            changes: Some(1),
+        }),
+        ..Agents::default()
+    });
+    let action = action(json!({
+        "model": "runtime/model", "prompt": "", "user_prompt": "File the invoice"
+    }));
+    let run = email_run(&action);
+    let mut handle = ExecutionHandle::default();
+    fixture
+        .runner
+        .run(&action, &mut handle, RoutineRun::Event(&run))
+        .await
+        .unwrap_err();
+
+    let recorded = serde_json::to_value(handle.run.unwrap()).unwrap();
+    let started_by = &recorded["started_by"];
+    assert_eq!(
+        started_by["item"],
+        json!({"kind": "email", "title": "Invoice #42", "from": "Ada"})
+    );
+    let agent = serde_json::to_value(&handle.steps[0]).unwrap();
+    assert_eq!(agent["kind"], "agent");
+    assert_eq!(agent["reply"], "Started filing the invoice.");
+    assert_eq!(agent["tool_calls"], 2);
+    assert_eq!(agent["changes"], 1);
+    assert_eq!(agent["error"], "initial agent action failed: Refusal");
+}
+
+#[test]
+fn message_item_clips_unicode_and_excludes_its_sender_id() {
+    let mut trigger = RoutineEventContent {
+        item: json!({"message": {"text": "あ".repeat(121), "sender": "macro|sender@example.com"}}),
+        event: None,
+        message_sender: None,
+    };
+    let item = run_item(&trigger).unwrap();
+    assert_eq!(item.kind, "message");
+    assert_eq!(item.title, "あ".repeat(120));
+    assert!(item.from.is_none());
+
+    trigger.message_sender = Some(format!("\0{}", "é".repeat(81)));
+    assert_eq!(run_item(&trigger).unwrap().from, Some("é".repeat(80)));
 }
 
 pub(crate) fn action(task: Value) -> ScheduledAction {
@@ -415,7 +467,10 @@ async fn a_task_status_change_hands_the_agent_the_task_instead_of_its_ids() {
     let agents = Arc::new(Agents::default());
     let runner: Runner = ProgramRunner::new(
         Arc::clone(&agents),
-        Arc::new(Content(Ok(json!({})), Some(task_status_changed.clone()))),
+        Arc::new(Content(
+            Ok(json!({"item": {"kind": "task", "name": "Ready for review"}})),
+            Some(task_status_changed.clone()),
+        )),
     );
     let routine_id = Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-0123456789ab").unwrap();
     let at = Utc.with_ymd_and_hms(2026, 10, 8, 13, 0, 0).unwrap();
@@ -761,6 +816,11 @@ async fn code_steps_get_the_trigger_and_hand_their_output_to_later_steps() {
         Some(&crate::domain::models::RunStart::Event {
             event: "email.message_received".into(),
             entity_id: run.pending.event.entity_id().map(|id| id.to_string()),
+            item: Some(RunItem {
+                kind: "email".into(),
+                title: "Invoice #42".into(),
+                from: Some("Ada".into()),
+            }),
         })
     );
     assert_eq!(

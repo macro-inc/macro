@@ -6,7 +6,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -16,22 +16,22 @@ use routine_program::{
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
 use trigger_context::{
-    ContextPerson, GithubWatch, RoutineContext, RoutineFiring, RoutineTrigger as ContextTrigger,
-    TriggerContext,
+    ContextPerson, GithubWatch, RoutineContext, RoutineEvent, RoutineFiring,
+    RoutineTrigger as ContextTrigger, TriggerContext,
 };
 
 use super::{
     code_upgrade::{NoCodeUpgrades, current_code},
-    event_runs::{AuthorizedEventRun, condition::EventContentReader},
     event_trigger::{
         ActionTrigger, ConditionRequirement, EventFilters, EventReference, RoutineTrigger,
     },
     execution::ExecutionHandle,
     knob_entities::unusable_items_known,
-    models::{RunInfo, RunStart, Schedule, ScheduledAction},
+    models::{RunInfo, RunItem, RunStart, Schedule, ScheduledAction},
     ports::{
         CodeOutcome, CodeRun, CodeUpgrades, KnobEntities, NoKnobEntities, NoRoutineCode,
-        RoutineAgents, RoutineCode, RoutineEventReader, RoutineRun, ScheduledAgentRunner,
+        RoutineAgents, RoutineCode, RoutineEventContent, RoutineEventReader, RoutineRun,
+        ScheduledAgentRunner,
     },
 };
 
@@ -94,7 +94,7 @@ impl<Agents, Content, Code, Upgrades> ScheduledAgentRunner
     for ProgramRunner<Agents, Content, Code, Upgrades>
 where
     Agents: RoutineAgents,
-    Content: EventContentReader + RoutineEventReader,
+    Content: RoutineEventReader,
     Code: RoutineCode,
     Upgrades: CodeUpgrades,
 {
@@ -128,16 +128,33 @@ where
         let routine_id = action.id.context("persisted routine required")?;
         let has_code = !program.code_steps().is_empty();
         let acts_as = program.code_identity();
-        // Code gets the triggering item whenever there is one.
-        let trigger = match firing {
-            RoutineRun::Event(run) if has_code => Some(self.trigger(owner, run).await?),
-            _ => None,
-        };
+        let for_agent = !program.agent_steps().is_empty();
+        let mut trigger = None;
+        if let RoutineRun::Event(run) = firing {
+            match self.content.read_event(owner, run, for_agent).await {
+                Ok(mut content) => {
+                    if has_code && let Value::Object(fields) = &mut content.item {
+                        let event = &run.pending.event;
+                        fields.insert("entity_id".into(), json!(event.entity_id()));
+                        if let Some(message_id) = event.message_id() {
+                            fields.insert("message_id".into(), json!(message_id));
+                        }
+                    }
+                    trigger = Some(content);
+                }
+                Err(_) if has_code => {
+                    tracing::warn!("routine trigger unavailable");
+                    bail!("The item that triggered this routine couldn't be read.");
+                }
+                Err(_) => {}
+            }
+        }
         let (mut info, code_context) = self
             .run_context(action, handle, firing, trigger.as_ref(), has_code)
             .await?;
         info.code_acts_as = has_code.then_some(acts_as);
         handle.run = Some(info);
+        let mut agent_event = trigger.and_then(|content| content.event);
         let program = current_code(
             self.code.as_ref(),
             self.upgrades.as_ref(),
@@ -199,14 +216,35 @@ where
                     }
                 }
                 Step::Agent(step) => {
-                    let result = self
-                        .agent(action, &program, step, firing, handle, &outputs)
-                        .await;
+                    let mut summary = None;
+                    let result = async {
+                        if handle.agent.is_none() {
+                            self.agents
+                                .prepare(action, step, &program.mcp_servers, handle)
+                                .await?;
+                        }
+                        let instructions = AgentInstructions::of(action, step);
+                        let context =
+                            self.context(action, &instructions, owner, firing, agent_event.take())?;
+                        let prompt =
+                            agent_prompt(&instructions, firing.event(), &handle.steps, &outputs);
+                        self.agents
+                            .run(owner, handle, prompt, context, &mut summary)
+                            .await
+                    }
+                    .await;
+                    let (reply, tool_calls, changes) = summary
+                        .map_or((None, None, None), |summary| {
+                            (summary.reply, Some(summary.tool_calls), summary.changes)
+                        });
                     handle.steps.push(StepRecord {
                         path,
                         duration_ms: Some(step_duration_ms(started)),
                         result: StepResult::Agent {
                             error: result.as_ref().err().map(ToString::to_string),
+                            reply,
+                            tool_calls,
+                            changes,
                         },
                     });
                     result?;
@@ -228,31 +266,9 @@ fn step_duration_ms(started: Instant) -> u32 {
 impl<Agents, Content, Code, Upgrades> ProgramRunner<Agents, Content, Code, Upgrades>
 where
     Agents: RoutineAgents,
-    Content: EventContentReader + RoutineEventReader,
+    Content: RoutineEventReader,
     Code: RoutineCode,
 {
-    /// The triggering item as code sees it: its content, plus the ids code
-    /// needs to act on it.
-    async fn trigger(
-        &self,
-        owner: &MacroUserIdStr<'static>,
-        run: &AuthorizedEventRun,
-    ) -> Result<Value> {
-        // Reports can carry content; keep them out of history and logs.
-        let mut content = self.content.read(owner, run).await.map_err(|_| {
-            tracing::warn!("routine trigger unavailable");
-            anyhow!("The item that triggered this routine couldn't be read.")
-        })?;
-        let event = &run.pending.event;
-        if let Value::Object(fields) = &mut content {
-            fields.insert("entity_id".into(), json!(event.entity_id()));
-            if let Some(message_id) = event.message_id() {
-                fields.insert("message_id".into(), json!(message_id));
-            }
-        }
-        Ok(content)
-    }
-
     /// Run one code step.
     #[tracing::instrument(name = "routine.code_step", skip_all, fields(
         acts_as = ?run.acts_as,
@@ -323,7 +339,7 @@ where
         action: &ScheduledAction,
         handle: &ExecutionHandle,
         firing: RoutineRun<'_>,
-        item: Option<&Value>,
+        trigger_content: Option<&RoutineEventContent>,
         has_code: bool,
     ) -> Result<(RunInfo, Value)> {
         let owner = action.owner_user()?;
@@ -353,6 +369,7 @@ where
                 RunStart::Event {
                     event: run.pending.event.event_name().as_str().to_owned(),
                     entity_id: run.pending.event.entity_id().map(|id| id.to_string()),
+                    item: trigger_content.and_then(run_item),
                 },
             ),
         };
@@ -373,6 +390,9 @@ where
                 json!({ "kind": "schedule", "schedule": schedule, "timezone": timezone })
             }
             RunStart::Event { event, .. } => {
+                let item = trigger_content
+                    .filter(|_| has_code)
+                    .map(|content| &content.item);
                 json!({ "kind": "event", "event": event, "item": item })
             }
             RunStart::Manual { by } => json!({ "kind": "manual", "by": by }),
@@ -395,37 +415,15 @@ where
         Ok((info, context))
     }
 
-    /// The run's one agent: prepared already when the run started with it.
-    /// It is told what fired the routine and what earlier steps did.
-    async fn agent(
-        &self,
-        action: &ScheduledAction,
-        program: &RoutineProgram,
-        step: &AgentStep,
-        firing: RoutineRun<'_>,
-        handle: &mut ExecutionHandle,
-        outputs: &Value,
-    ) -> Result<()> {
-        let owner = action.owner_user()?;
-        if handle.agent.is_none() {
-            self.agents
-                .prepare(action, step, &program.mcp_servers, handle)
-                .await?;
-        }
-        let instructions = AgentInstructions::of(action, step);
-        let context = self.context(action, &instructions, owner, firing).await?;
-        let prompt = agent_prompt(&instructions, firing.event(), &handle.steps, outputs);
-        self.agents.run(owner, handle, prompt, context).await
-    }
-
     /// None when the triggering event could not be read; the agent is then
     /// prompted with the event's ids instead.
-    async fn context(
+    fn context(
         &self,
         action: &ScheduledAction,
         instructions: &AgentInstructions,
         owner: &MacroUserIdStr<'static>,
         firing: RoutineRun<'_>,
+        event: Option<RoutineEvent>,
     ) -> Result<Option<TriggerContext>> {
         let firing = match firing {
             RoutineRun::Scheduled { scheduled_for } => RoutineFiring::Scheduled {
@@ -433,14 +431,13 @@ where
                 schedule: schedule(&action.trigger),
             },
             RoutineRun::Manual { requested_at } => RoutineFiring::Manual { requested_at },
-            RoutineRun::Event(run) => match self.content.read_event(owner, run).await {
-                Ok(event) => RoutineFiring::Event {
+            RoutineRun::Event(run) => match event {
+                Some(event) => RoutineFiring::Event {
                     event: Box::new(event),
                     conditions: conditions(&action.trigger, &run.pending.event),
                 },
-                Err(error) => {
+                None => {
                     tracing::warn!(
-                        error = ?error,
                         action_id = ?action.id,
                         "routine event unreadable; prompting with its ids"
                     );
@@ -461,6 +458,60 @@ where
             firing,
         })))
     }
+}
+
+/// Project only the title and sender from the same snapshot code gets.
+fn run_item(trigger: &RoutineEventContent) -> Option<RunItem> {
+    let item = &trigger.item;
+    let (kind, title, from) = if let Some(email) = item.get("email") {
+        (
+            "email",
+            email["subject"].as_str(),
+            email["from"]["name"].as_str(),
+        )
+    } else if let Some(message) = item.get("message") {
+        (
+            "message",
+            message["text"].as_str(),
+            trigger.message_sender.as_deref(),
+        )
+    } else if let Some(document) = item.get("item") {
+        (document["kind"].as_str()?, document["name"].as_str(), None)
+    } else if let Some(channel) = item.get("channel") {
+        ("channel", channel["name"].as_str(), None)
+    } else if let Some(call) = item.get("call") {
+        (
+            "call",
+            call["title"].as_str().or(call["channel"].as_str()),
+            None,
+        )
+    } else if let Some(github) = item.get("github") {
+        ("github", github["repository"].as_str(), None)
+    } else {
+        return None;
+    };
+    let title: String = title?
+        .trim()
+        .chars()
+        .filter(|&c| c != '\0')
+        .take(120)
+        .collect();
+    if title.is_empty() {
+        return None;
+    }
+    Some(RunItem {
+        kind: kind.to_owned(),
+        title,
+        from: from
+            .map(str::trim)
+            .map(|name| {
+                name.chars()
+                    .filter(|&c| c != '\0')
+                    .take(80)
+                    .collect::<String>()
+            })
+            .filter(|name| !name.is_empty()),
+    })
 }
 
 /// The routine's first schedule, as its cron expression and IANA zone.

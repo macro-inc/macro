@@ -53,6 +53,15 @@ pub enum StepResult {
         /// Why it failed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+        /// The agent's final reply, clipped to 400 characters.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reply: Option<String>,
+        /// Tool calls in the Ask AI turn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool_calls: Option<u32>,
+        /// Tool calls with a successful, recorded write, when known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        changes: Option<u32>,
     },
     /// Code ran.
     Code {

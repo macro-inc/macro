@@ -459,6 +459,20 @@ pub struct RunHistory {
     pub last_succeeded_at: Option<DateTime<Utc>>,
 }
 
+/// The item that triggered the run, captured under the routine owner's access.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RunItem {
+    /// The item's kind, such as email, message, task or document.
+    pub kind: String,
+    /// The item's title, clipped to 120 characters.
+    #[schema(max_length = 120)]
+    pub title: String,
+    /// The sender's display name, clipped to 80 characters when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(max_length = 80)]
+    pub from: Option<String>,
+}
+
 /// What started a run, for its page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -476,6 +490,9 @@ pub enum RunStart {
         event: String,
         /// The item the event is about.
         entity_id: Option<String>,
+        /// A snapshot of the item's name when the run started.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<RunItem>,
     },
     /// Its owner started it by hand.
     Manual {

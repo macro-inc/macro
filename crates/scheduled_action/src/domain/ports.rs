@@ -891,14 +891,25 @@ impl RoutineRun<'_> {
     }
 }
 
+/// One read of the event through the routine owner's access receipt.
+pub struct RoutineEventContent {
+    /// The item as code sees it.
+    pub item: serde_json::Value,
+    /// The structured account for Ask AI, when requested and readable.
+    pub event: Option<RoutineEvent>,
+    /// A channel message sender's display name, when available.
+    pub message_sender: Option<String>,
+}
+
 /// Reads the event a routine fired on, as the routine owner, through the
-/// run's access receipt. Content that is gone or unreadable is `Err`.
+/// run's access receipt. An unavailable item may still carry event metadata.
 pub trait RoutineEventReader: Send + Sync + 'static {
     fn read_event(
         &self,
         owner: &MacroUserIdStr<'static>,
         run: &AuthorizedEventRun,
-    ) -> impl Future<Output = Result<RoutineEvent, Report>> + Send;
+        for_agent: bool,
+    ) -> impl Future<Output = Result<RoutineEventContent, Report>> + Send;
 }
 
 /// Execution dependencies, separate from claim/history orchestration.
@@ -952,13 +963,15 @@ pub trait RoutineAgents: Send + Sync + 'static {
 
     /// Deliver `prompt` once to the prepared session, with the structured
     /// account of what fired the routine when there is one, and wait for its
-    /// outcome. Never replay the prompt after an ambiguous failure.
+    /// outcome. Keep a finished turn's summary even when it failed. Never
+    /// replay the prompt after an ambiguous failure.
     fn run(
         &self,
         owner: &MacroUserIdStr<'static>,
         handle: &ExecutionHandle,
         prompt: String,
         context: Option<TriggerContext>,
+        summary: &mut Option<agent_session::domain::routines::RoutineAgentSummary>,
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Best-effort stop of a session this run opened or tried to open. Safe

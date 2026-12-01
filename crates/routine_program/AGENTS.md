@@ -83,6 +83,8 @@ no I/O.
 
 ## Gotchas
 
+- An Ask AI `StepRecord` can carry the final reply and tool counts for the
+  runs page. Older records omit these fields.
 - `STEP_CONTEXT` types an event's channel message (`RoutineMessage`), the JSON
   `scheduled_action`'s `event_content.rs` (`message_json`) builds: a field
   added there is added to the type, or code can't read it. A change must keep

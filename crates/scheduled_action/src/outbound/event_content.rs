@@ -4,7 +4,8 @@
 //!
 //! Every read uses the run's access receipt or an id it covers. Nothing here
 //! is logged: the content is the user's, and only the classifier and the
-//! routine's agent see it.
+//! routine's agent see the full item. Its run record keeps a short title
+//! and the sender's display name when available.
 
 use call::domain::{
     models::{CallError, CallRecord},
@@ -38,12 +39,12 @@ use models_properties::service::{
 use properties::{EntityPropertyInfo, PropertiesService};
 use rootcause::{Report, compat::IntoRootcause};
 use serde_json::{Map, Value, json};
-use trigger_context::RoutineEvent;
+use std::time::Duration;
 
 use crate::domain::{
     event_runs::{AuthorizedEventRun, EventAccessCapability, condition::EventContentReader},
     event_trigger::{EventName, EventReference, EventSource},
-    ports::RoutineEventReader,
+    ports::{RoutineEventContent, RoutineEventReader},
 };
 
 mod routine_event;
@@ -122,13 +123,39 @@ where
     P: PropertiesService,
     K: CallRecordReader,
 {
+    // The report can carry item content. The runner records only a safe error.
+    #[tracing::instrument(name = "routine.event.read", skip_all, fields(
+        event_id = ?run.pending.event.event_id(),
+        read = tracing::field::Empty,
+        has_agent_context = tracing::field::Empty,
+    ))]
     async fn read_event(
         &self,
         owner: &MacroUserIdStr<'static>,
         run: &AuthorizedEventRun,
-    ) -> Result<RoutineEvent, Report> {
-        let content = self.content(owner, run).await?;
-        routine_event::routine_event(&run.pending.event, content)
+        for_agent: bool,
+    ) -> Result<RoutineEventContent, Report> {
+        let content = self.content(owner, run).await;
+        tracing::Span::current().record("read", content.is_ok());
+        let content = content?;
+        let event = &run.pending.event;
+        let item = envelope(owner, event, content_json(event, &content));
+        let message_sender = match &content {
+            EventContent::Channel {
+                message: Some(message),
+                ..
+            } => self.message_sender(&message.message).await,
+            _ => None,
+        };
+        let event = for_agent
+            .then(|| routine_event::routine_event(event, content).ok())
+            .flatten();
+        tracing::Span::current().record("has_agent_context", event.is_some());
+        Ok(RoutineEventContent {
+            item,
+            event,
+            message_sender,
+        })
     }
 }
 
@@ -172,6 +199,22 @@ where
     P: PropertiesService,
     K: CallRecordReader,
 {
+    async fn message_sender(&self, message: &Message) -> Option<String> {
+        if let Some(name) = embedded_sender_name(message) {
+            return Some(name.to_owned());
+        }
+        let user = message.sender_id.as_user()?;
+        // The run can proceed when the optional profile name is unavailable.
+        tokio::time::timeout(
+            Duration::from_millis(250),
+            self.channels.get_user_display_names(vec![user.clone()]),
+        )
+        .await
+        .ok()?
+        .ok()?
+        .remove(user)
+    }
+
     async fn content(
         &self,
         owner: &MacroUserIdStr<'static>,
@@ -484,6 +527,16 @@ fn channel_type(channel_type: ChannelType) -> &'static str {
         ChannelType::DirectMessage => "direct_message",
         ChannelType::Team => "team",
     }
+}
+
+fn embedded_sender_name(message: &Message) -> Option<&str> {
+    message
+        .imported_author
+        .as_ref()
+        .map(|author| author.name.as_str())
+        .or_else(|| message.bot_profile.as_ref().map(|bot| bot.name.as_str()))
+        .or(message.guest_name.as_deref())
+        .filter(|name| !name.trim().is_empty())
 }
 
 fn message_json(message: &Message) -> Value {
