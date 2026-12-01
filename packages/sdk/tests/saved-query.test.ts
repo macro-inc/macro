@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import { SavedQuery } from '../src/entities/databases/saved-query';
 import { DatabaseTable } from '../src/entities/databases/table';
 import { Macro } from '../src/macro';
 import { MacroApiError, MacroError } from '../src/utils';
@@ -36,6 +37,20 @@ function serve(answer: (request: Request) => Response) {
 
 const macro = () =>
   new Macro({ token: 'token', hosts: { storage: 'https://storage.test' } });
+
+test('a saved question found by id reads its SQL and needs a view before it shows', async () => {
+  serve(() => Response.json(saved));
+  const question = SavedQuery.byId(macro()._client, 'query-1');
+
+  expect(await question.sql()).toBe(saved.definition.query);
+  expect(() => question.toBlock()).toThrow(MacroError);
+  expect(() => question.withView({ title: 'Invites' })).toThrow(MacroError);
+
+  const shown = question.withView({ displayMode: 'table', title: 'Invites' });
+  expect(shown.id).toBe('query-1');
+  expect(shown.title).toBe('Invites');
+  expect(shown.toBlock()).toContain('"queryId":"query-1"');
+});
 
 test('saveQuery saves the SQL with its chart columns and returns the live block', async () => {
   const requests = serve(() => Response.json(saved, { status: 201 }));
