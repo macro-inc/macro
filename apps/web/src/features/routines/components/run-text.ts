@@ -161,12 +161,16 @@ export function listText(parts: readonly string[]): string {
   }).format(parts);
 }
 
-/** "30 calls · 2 writes, 28 reads". */
+/** "30 calls · 2 writes, 28 reads", or "2 reads" when every call was one kind. */
 export function callsText(tally: {
   calls: number;
   writes: number;
   reads: number;
 }): string {
+  if (!tally.writes && tally.reads === tally.calls)
+    return t('routineRuns.reads', { count: tally.reads });
+  if (!tally.reads && tally.writes === tally.calls)
+    return t('routineRuns.writes', { count: tally.writes });
   return `${t('routineRuns.calls', { count: tally.calls })} · ${listText([
     t('routineRuns.writes', { count: tally.writes }),
     t('routineRuns.reads', { count: tally.reads }),
