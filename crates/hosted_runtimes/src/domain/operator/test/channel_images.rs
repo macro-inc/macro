@@ -164,7 +164,7 @@ async fn a_following_channels_newest_image_is_staged_then_becomes_its_target() {
 }
 
 #[tokio::test]
-async fn a_host_that_does_not_admit_neither_stages_nor_holds_back_promotion() {
+async fn with_no_admitting_host_an_image_candidate_stays_the_candidate() {
     let operator = two_host_operator().await;
     let catalog = FakeReleaseCatalog::default();
     release(&catalog, "1.0.0", "2.0.0");
@@ -181,8 +181,106 @@ async fn a_host_that_does_not_admit_neither_stages_nor_holds_back_promotion() {
         .await
         .unwrap();
 
-    assert_eq!((pass.hosts, pass.promoted), (0, 1));
+    // With no admitting Firecracker host, nothing proves the candidate is
+    // held anywhere: it stays the candidate.
+    assert_eq!((pass.hosts, pass.promoted), (0, 0));
     assert!(stage_calls(&operator.fleet.microvm).is_empty());
+    let stored = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(stored.image_candidate, Some(Version::new(1, 0, 0)));
+    assert_eq!(stored.image_target, None);
+}
+
+#[tokio::test]
+async fn a_new_host_starts_admitting_only_once_it_holds_every_channel_image() {
+    let operator = two_host_operator().await;
+    // A host row added by hand: not yet confirmed to hold the images.
+    operator
+        .repo
+        .awaiting_images
+        .lock()
+        .unwrap()
+        .push((MICROVM, now()));
+    let catalog = FakeReleaseCatalog::default();
+    release(&catalog, "1.0.0", "2.0.0");
+    release(&catalog, "1.0.1", "2.0.0");
+    let channels = FakeReleaseChannels::default();
+    channel(&channels, "stable", 2, false).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .set_image_candidate(&stable, &Version::new(1, 0, 0), now())
+        .await
+        .unwrap();
+    channels
+        .promote_image_candidate(&stable, &Version::new(1, 0, 0), now())
+        .await
+        .unwrap();
+    channels
+        .set_image_candidate(&stable, &Version::new(1, 0, 1), now())
+        .await
+        .unwrap();
+    let staged = |image: &str, state: StagedImage| {
+        operator
+            .fleet
+            .microvm
+            .staged_by_image
+            .lock()
+            .unwrap()
+            .insert(image.to_owned(), state);
+    };
+    staged("macro-box/1.0.0", StagedImage::Absent);
+    staged("macro-box/1.0.1", StagedImage::Absent);
+
+    // Both the target and the candidate are staged; the host stays closed.
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+    assert_eq!((pass.awaiting, pass.opened, pass.staged), (1, 0, 2));
+    assert_eq!(
+        stage_calls(&operator.fleet.microvm),
+        vec!["stage macro-box/1.0.0", "stage macro-box/1.0.1"]
+    );
+
+    // The target alone is not enough.
+    staged("macro-box/1.0.0", StagedImage::Ready(Some(files())));
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+    assert_eq!((pass.awaiting, pass.opened), (1, 0));
+    assert_eq!(operator.repo.awaiting_images.lock().unwrap().len(), 1);
+
+    // Holding both, it opens. It did not admit yet, so the candidate waits
+    // for the next pass, when the host counts as admitting.
+    staged("macro-box/1.0.1", StagedImage::Ready(Some(files())));
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+    assert_eq!((pass.opened, pass.promoted), (1, 0));
+    assert!(operator.repo.awaiting_images.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_new_host_with_no_channel_images_to_hold_opens_at_once() {
+    let operator = two_host_operator().await;
+    operator
+        .repo
+        .awaiting_images
+        .lock()
+        .unwrap()
+        .push((MICROVM, now()));
+
+    let pass = operator
+        .stage_channel_images(
+            &FakeReleaseChannels::default(),
+            &FakeReleaseCatalog::default(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!((pass.awaiting, pass.opened), (1, 1));
+    assert!(operator.repo.awaiting_images.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
