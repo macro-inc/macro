@@ -30,19 +30,19 @@ use async_graphql::{Enum, ID, Object, Union};
 use model_notifications::{
     AgentProvider, AgentSessionMentionedMetadata, AgentSessionNotificationRef,
     AgentSessionSettledMetadata, AgentSessionWaitingForInputMetadata, AgentSignInExpiryMetadata,
-    AgentSignInExpiryStage, AiResponseMetadata, CalendarEventReminderMetadata, CallStartedMetadata,
-    ChannelInviteMetadata, ChannelMentionMetadata, ChannelMessageReactionMetadata,
-    ChannelMessageSendMetadata, ChannelReplyMetadata, ChannelType, CommentedOnDocumentMetadata,
-    ComputerSetupMetadata, ComputerSetupOutcome, CrmEmailSharingChangeReason,
-    CrmEmailSharingChangedMetadata, DocumentMentionMetadata, GithubPrCheckRun,
-    GithubPrCheckRunState, GithubPrComment, GithubPrCommentKind, GithubPrEventAction,
-    GithubPrEventStatus, GithubPrMention, GithubPrMentionLocation, GithubPrNotificationCommon,
-    GithubPrReview, GithubPrReviewState, GithubPrStatusChanged, GithubReviewRequested,
-    InboxReauthRequiredMetadata, InviteToTeamMetadata, MentionedInDocumentCommentMetadata,
-    NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata, ReminderMetadata,
+    AgentSignInExpiryStage, AiResponseMetadata, ArtifactSharedReadWaitingMetadata,
+    CalendarEventReminderMetadata, CallStartedMetadata, ChannelInviteMetadata,
+    ChannelMentionMetadata, ChannelMessageReactionMetadata, ChannelMessageSendMetadata,
+    ChannelReplyMetadata, ChannelType, CommentedOnDocumentMetadata, ComputerSetupMetadata,
+    ComputerSetupOutcome, CrmEmailSharingChangeReason, CrmEmailSharingChangedMetadata,
+    DocumentMentionMetadata, GithubPrCheckRun, GithubPrCheckRunState, GithubPrComment,
+    GithubPrCommentKind, GithubPrEventAction, GithubPrEventStatus, GithubPrMention,
+    GithubPrMentionLocation, GithubPrNotificationCommon, GithubPrReview, GithubPrReviewState,
+    GithubPrStatusChanged, GithubReviewRequested, InboxReauthRequiredMetadata,
+    InviteToTeamMetadata, MentionedInDocumentCommentMetadata, NewEmailMetadata, NotifEvent,
+    NotificationDocumentSubType, PingMetadata, ReminderMetadata,
     RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata, RoutineRunOutcome,
     RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
-    ArtifactSharedReadWaitingMetadata,
 };
 
 /// GraphQL channel type used by notification metadata.
@@ -1704,9 +1704,9 @@ impl From<NotifEvent> for GraphqlNotifEvent {
             NotifEvent::RuntimeAccessRemoved(metadata) => {
                 Self::RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata(metadata))
             }
-            NotifEvent::ArtifactSharedReadWaiting(metadata) => Self::ArtifactSharedReadWaiting(
-                GraphqlArtifactSharedReadWaitingMetadata(metadata),
-            ),
+            NotifEvent::ArtifactSharedReadWaiting(metadata) => {
+                Self::ArtifactSharedReadWaiting(GraphqlArtifactSharedReadWaitingMetadata(metadata))
+            }
             NotifEvent::InboxReauthRequired(metadata) => {
                 Self::InboxReauthRequired(GraphqlInboxReauthRequiredMetadata(metadata))
             }

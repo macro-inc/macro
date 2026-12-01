@@ -118,7 +118,9 @@ impl<T: SharedReadMaintenance> DatabaseEventsConsumer<T> {
         let consumer = KafkaEventConsumer::<SharedReadsGroup>::from_env(brokers)?;
         let consumer = KafkaConsumerAdapter::<SharedReadsGroup, ()>::new(consumer)
             .subscribe::<DatabaseSourceEvent>()
-            .map_err(|error| anyhow::anyhow!("failed to subscribe to the database topic: {error:?}"))?;
+            .map_err(|error| {
+                anyhow::anyhow!("failed to subscribe to the database topic: {error:?}")
+            })?;
         let consumer = MacroEventConsumerService::<DatabaseSourceEvent, _>::new(consumer);
         tracing::info!(
             topics = ?DatabaseSourceEvent::topics(),

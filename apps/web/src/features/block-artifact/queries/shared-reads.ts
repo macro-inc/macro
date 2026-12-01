@@ -43,22 +43,26 @@ export function sharesData(overview: SharedReadsResponse | undefined) {
   return overview?.reads.some((read) => read.grantedQueryId != null) ?? false;
 }
 
+function previewQueryOptions(documentId: string, name: string) {
+  return queryOptions({
+    queryKey: artifactKeys.sharedReadPreview(documentId, name).queryKey,
+    queryFn: async () =>
+      await throwOnErr(() =>
+        storageServiceClient.artifacts.previewSharedRead(documentId, name)
+      ),
+    // The preview runs the query; never refetch it behind the dialog.
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+}
+
 /** What approving `name` would share, run with the owner's access. */
 export function useSharedReadPreview(
   documentId: Accessor<string>,
   name: Accessor<string>
 ) {
   return useQuery(
-    () => ({
-      queryKey: artifactKeys.sharedReadPreview(documentId(), name()).queryKey,
-      queryFn: async () =>
-        await throwOnErr(() =>
-          storageServiceClient.artifacts.previewSharedRead(documentId(), name())
-        ),
-      // The preview runs the query; never refetch it behind the dialog.
-      staleTime: Number.POSITIVE_INFINITY,
-      retry: false,
-    }),
+    () => previewQueryOptions(documentId(), name()),
     () => queryClient
   );
 }
@@ -112,18 +116,22 @@ export function useSharedReadActions(documentId: Accessor<string>) {
   return { approve, revoke, refresh };
 }
 
+function exposingQueryOptions(databaseId: string) {
+  return queryOptions({
+    queryKey: artifactKeys.exposing(databaseId).queryKey,
+    queryFn: async () =>
+      (
+        await throwOnErr(() =>
+          storageServiceClient.artifacts.exposingDatabase(databaseId)
+        )
+      ).artifacts,
+  });
+}
+
 /** The artifacts sharing reads of a database, for its share dialog. */
 export function useArtifactsExposingDatabase(databaseId: Accessor<string>) {
   return useQuery(
-    () => ({
-      queryKey: artifactKeys.exposing(databaseId()).queryKey,
-      queryFn: async () =>
-        (
-          await throwOnErr(() =>
-            storageServiceClient.artifacts.exposingDatabase(databaseId())
-          )
-        ).artifacts,
-    }),
+    () => exposingQueryOptions(databaseId()),
     () => queryClient
   );
 }

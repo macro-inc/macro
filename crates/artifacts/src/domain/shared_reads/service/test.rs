@@ -686,11 +686,7 @@ async fn a_revoked_read_stops_serving() {
 async fn a_due_read_is_rerun_as_its_approver() {
     let (world, service) = world();
     approved(&service, false).await;
-    world
-        .lock()
-        .unwrap()
-        .answers_by_query
-        .insert(QUOTAS, 7);
+    world.lock().unwrap().answers_by_query.insert(QUOTAS, 7);
 
     assert_eq!(service.database_changed(SALES, now()).await.unwrap(), 1);
     let later = now() + chrono::TimeDelta::minutes(1);
@@ -742,11 +738,7 @@ async fn a_read_stops_when_its_approver_loses_access_or_leaves_the_team() {
 async fn a_frozen_read_is_never_rerun() {
     let (world, service) = world();
     approved(&service, true).await;
-    world
-        .lock()
-        .unwrap()
-        .answers_by_query
-        .insert(QUOTAS, 7);
+    world.lock().unwrap().answers_by_query.insert(QUOTAS, 7);
 
     assert_eq!(service.database_changed(SALES, now()).await.unwrap(), 0);
     assert_eq!(

@@ -17,7 +17,7 @@ use crate::domain::models::{ArtifactVersion, Declares};
 use crate::domain::ports::{ArtifactDocument, ArtifactDocuments, ArtifactVersions, VersionSaved};
 use crate::domain::shared_reads::api::{SharedReadMaintenance, SharedReadReader, SharedReadsApi};
 use crate::domain::shared_reads::models::{
-    Exposure, ExposingArtifact, GrantConfig, Person, QueryRun, REFRESH_INTERVAL, REFRESH_LEASE,
+    ExposingArtifact, Exposure, GrantConfig, Person, QueryRun, REFRESH_INTERVAL, REFRESH_LEASE,
     REFRESH_RETRY, RevokeReason, ServedRead, SharedReadGrant, SharedReadPreview, SharedReadState,
     SharedReadStatus, SharedReadsOverview, StoredAnswer,
 };
@@ -142,7 +142,11 @@ where
             .target(owner, query)
             .await?
             .ok_or(ArtifactError::QueryUnavailable)?;
-        if !self.queries.owns_database(owner, target.database_id).await? {
+        if !self
+            .queries
+            .owns_database(owner, target.database_id)
+            .await?
+        {
             return Err(ArtifactError::DatabaseNotOwned);
         }
         Ok(target)
@@ -231,12 +235,20 @@ where
             row_count = Empty,
         )
     )]
-    pub async fn refresh_grant(&self, grant: &SharedReadGrant, now: DateTime<Utc>) -> RefreshOutcome {
+    pub async fn refresh_grant(
+        &self,
+        grant: &SharedReadGrant,
+        now: DateTime<Utc>,
+    ) -> RefreshOutcome {
         let outcome = match self.try_refresh(grant, now).await {
             Ok(outcome) => outcome,
             Err(error) => {
                 tracing::warn!(error = %error, "shared read refresh failed; trying again later");
-                match self.store.defer_refresh(grant.id, now + REFRESH_RETRY).await {
+                match self
+                    .store
+                    .defer_refresh(grant.id, now + REFRESH_RETRY)
+                    .await
+                {
                     Ok(()) => {}
                     Err(error) => tracing::error!(error = %error, "could not defer a shared read"),
                 }
@@ -277,7 +289,11 @@ where
                 .await?;
             return Ok(RefreshOutcome::Checked);
         }
-        match self.queries.run(&grant.approved_by, grant.saved_query).await? {
+        match self
+            .queries
+            .run(&grant.approved_by, grant.saved_query)
+            .await?
+        {
             QueryRun::NoAccess => {
                 self.store
                     .revoke(grant.id, RevokeReason::AccessLost, now)
