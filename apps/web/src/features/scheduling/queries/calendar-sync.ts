@@ -1,10 +1,9 @@
 import { queryClient } from '@queries/client';
 import { schedulingKeys } from './keys';
 
-/** Read every open bookings list and insights view again. */
+/** Read every open bookings list again. */
 export function invalidateSchedulingBookings(): void {
   queryClient.invalidateQueries({ queryKey: schedulingKeys.bookings._def });
-  queryClient.invalidateQueries({ queryKey: schedulingKeys.insights._def });
 }
 
 /**

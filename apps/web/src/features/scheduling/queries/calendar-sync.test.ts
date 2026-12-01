@@ -12,14 +12,11 @@ afterEach(() => queryClient.clear());
 
 function seed() {
   const bookings = schedulingKeys.bookings('scope', 'from', 'to').queryKey;
-  const insights = schedulingKeys.insights('scope', 'from', 'to').queryKey;
   const settings = schedulingKeys.settings('scope').queryKey;
   queryClient.setQueryData(bookings, []);
-  queryClient.setQueryData(insights, []);
   queryClient.setQueryData(settings, {});
   const invalidated = () => ({
     bookings: queryClient.getQueryState(bookings)?.isInvalidated,
-    insights: queryClient.getQueryState(insights)?.isInvalidated,
     settings: queryClient.getQueryState(settings)?.isInvalidated,
   });
   return invalidated;
@@ -30,7 +27,6 @@ it('reads the bookings again when the host’s calendar changed', () => {
   handleSchedulingCalendarRefresh({ event: 'synced', link_id: 'link' });
   expect(invalidated()).toEqual({
     bookings: true,
-    insights: true,
     settings: false,
   });
 });
@@ -44,7 +40,6 @@ it.each([
   handleSchedulingCalendarRefresh(payload);
   expect(invalidated()).toEqual({
     bookings: false,
-    insights: false,
     settings: false,
   });
 });
