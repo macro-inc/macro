@@ -16,7 +16,8 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
        model: Kimi K3 ─ relay /brain/fireworks/v1/chat/completions ─ harness ─ Fireworks
        solve_captcha: read the challenge (site key, origin + path, widget params)
                       ─ relay /brain/captcha/solve ─ harness ─ CapSolver createTask / getTaskResult
-                      ─ token into the widget's field, its callback run, the page looked at again
+                      ─ token into the widget's field, its callback run (`data-callback`, or for a
+                        widget rendered from script the one in `___grecaptcha_cfg`), the page looked at again
   ← observed outcome + `next` (+ the owner's screen link when it's theirs to do)
 ```
 
