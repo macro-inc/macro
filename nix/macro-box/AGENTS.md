@@ -742,7 +742,11 @@ existing credentials: no new pairing and no Claude login.
   repository is public, so no credentials are needed, and the first
   evaluation on a machine downloads that commit's source once (~500 MB in
   the store). `version` is `null` while the pin is a `main` commit that was
-  never released (the first pin predates the first release).
+  never released (the first pin predates the first release). A released
+  pin also ships `identity` (`<sourceSha>:<digest>`, linked beside the
+  release's files), so the updater answers the rollout's request for that
+  release as already ready on a computer still on its image; an unreleased
+  pin ships none.
   Bump it to a newer release of the major the release channels roll out,
   never across majors: the updater checks every update's revision against
   the image runtime too, so a pin in an older major refuses the channel's

@@ -8,6 +8,12 @@
 # release was built from. That needs no credentials, unlike the private
 # bundle bucket; the first evaluation on a machine downloads the commit's
 # source once.
+#
+# A released pin also ships `identity`, `<sourceSha>:<digest>` as the guest
+# updater names a bundle: asked for that release, a computer still on its
+# image already runs it, so the rollout records it without a download. An
+# unreleased pin (`version` null) has none. The release's own files are
+# linked beside it, so the checked derivation stays the released one.
 { pkgs }:
 let
   inherit (pkgs) lib;
@@ -28,4 +34,16 @@ assert lib.assertMsg
   "image-runtime.json: release ${pin.version} is not ${pin.sourceSha}'s teammate ${teammateVersion}";
 assert lib.assertMsg (runtime.drvPath == pin.drvPath)
   "image-runtime.json: ${pin.sourceSha}'s .#macro-agent-runtime is ${runtime.drvPath}, not the released ${pin.drvPath}";
-runtime
+assert lib.assertMsg (
+  builtins.match "[0-9a-f]{64}" pin.digest != null
+) "image-runtime.json: digest must be the bundle's SHA-256";
+if pin.version == null then
+  runtime
+else
+  pkgs.runCommand "macro-agent-runtime-${pin.version}" { } ''
+    mkdir $out
+    for entry in ${runtime}/*; do
+      ln -s "$entry" $out/
+    done
+    printf '%s\n' ${lib.escapeShellArg "${pin.sourceSha}:${pin.digest}"} >$out/identity
+  ''
