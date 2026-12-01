@@ -242,6 +242,7 @@ pub const POST_READS: &[(&str, &str)] = &[
     ("POST", "/ai-cost/usage"),
     ("POST", "/chats/history_batch_messages"),
     ("POST", "/decisions"),
+    ("POST", "/decisions/batch"),
     ("POST", "/preview"),
     ("POST", "/email/messages/batch"),
     ("POST", "/v1/user_notifications/item/bulk"),
