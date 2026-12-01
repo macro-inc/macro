@@ -103,7 +103,7 @@ pub fn unseen_execute_code_description() -> String {
     description = format!(
         "{SESSION_EXECUTE_CODE}\n{NEVER_GUESS}\n{} {SESSION_CHECK_BACK}\n{PROGRAM}\n{RUNTIME}\nPresentView schema; execution.views.present(view) takes its view property:\n{}\n",
         SESSION_PRESENT.trim_end(),
-        dynamic_ui::present_view_schema(),
+        dynamic_ui::present_view_schema(dynamic_ui::Offer::Views),
     )
 )]
 pub struct ExecuteCode {
