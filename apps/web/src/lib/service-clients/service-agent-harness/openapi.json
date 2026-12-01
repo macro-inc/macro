@@ -5383,7 +5383,7 @@
           },
           "runtimeCredentialStale": {
             "type": "boolean",
-            "description": "The agent the session's runtime is running still holds a Macro\ncredential the session has since replaced: its Macro calls are\nrejected until the runtime relaunches it, which it does before the\nnext prompt. Omitted while false, so existing payloads are unchanged."
+            "description": "The agent the session's runtime is running still holds a Macro\ncredential the session has since replaced: its Macro calls are\nrejected until the runtime relaunches it, which it does before a\nprompt that finds the agent idle. Omitted while false, so existing\npayloads are unchanged."
           },
           "sandboxSize": {
             "$ref": "#/components/schemas/SandboxSize",

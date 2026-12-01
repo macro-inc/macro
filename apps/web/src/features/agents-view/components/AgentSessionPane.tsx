@@ -403,9 +403,9 @@ function SessionContent(props: {
                           <ChangesHandoff />
                           <ReviewNotesDock />
                           <LocalRuntimePrompt />
-                          <Show when={session()?.runtimeCredentialStale}>
-                            <StaleRuntimeCredentialNotice />
-                          </Show>
+                          <StaleRuntimeCredentialNotice
+                            stale={session()?.runtimeCredentialStale ?? false}
+                          />
                           <Show when={session()?.botId}>
                             {(botId) => (
                               <SessionAgentRuntime

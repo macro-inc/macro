@@ -689,8 +689,9 @@ pub struct AgentSessionResponse {
     pub external: Option<ExternalSessionResponse>,
     /// The agent the session's runtime is running still holds a Macro
     /// credential the session has since replaced: its Macro calls are
-    /// rejected until the runtime relaunches it, which it does before the
-    /// next prompt. Omitted while false, so existing payloads are unchanged.
+    /// rejected until the runtime relaunches it, which it does before a
+    /// prompt that finds the agent idle. Omitted while false, so existing
+    /// payloads are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub runtime_credential_stale: bool,
     /// When the session was created.

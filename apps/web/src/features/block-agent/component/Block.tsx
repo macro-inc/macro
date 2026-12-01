@@ -243,9 +243,9 @@ function AgentBlockContent(props: {
                     >
                       <ChangesHandoff />
                       <ReviewNotesDock />
-                      <Show when={session()?.runtimeCredentialStale}>
-                        <StaleRuntimeCredentialNotice />
-                      </Show>
+                      <StaleRuntimeCredentialNotice
+                        stale={session()?.runtimeCredentialStale ?? false}
+                      />
                       <AgentComposer
                         autofocus={
                           canAutofocusSplitContent &&

@@ -244,10 +244,13 @@ impl Adapter {
             tracing::warn!(session = %session.id, "the native agent did not exit; it keeps its replaced credential");
             return Ok(());
         }
+        // Launch before letting go of the old reader: if the launch fails, the
+        // next prompt finds the agent missing and relaunches from where the
+        // transcript was read up to, instead of replaying it.
+        let mut restarted = self.launch(herdr, session, text).await?;
         let Some(old) = guard.take() else {
             return Ok(());
         };
-        let mut restarted = self.launch(herdr, session, text).await?;
         restarted.path = old.path;
         restarted.cursor = old.cursor;
         restarted.log = old.log;
