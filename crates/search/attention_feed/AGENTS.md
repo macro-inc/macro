@@ -45,7 +45,7 @@ whose `DoneReceipt` is the undo token. Subscriptions run `FeedTriggers` through
 ## Recipes
 
 - Change how notifications key to candidates: `core/src/keying.rs` and the
-  matching `thread_keyed` SQL in `crates/search/soup/src/outbound/pg_soup_repo/attention.rs`,
+  matching `thread_keyed` SQL in `crates/search/soup/outbound/src/pg_soup_repo/attention.rs`,
   with tests on both sides.
 
 ## Checks
