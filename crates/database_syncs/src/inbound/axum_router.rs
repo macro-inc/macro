@@ -100,10 +100,6 @@ where
             get(sources_handler::<Service, EntityAccess, Authorization>),
         )
         .route(
-            "/syncs",
-            post(create_synced_database_handler::<Service, EntityAccess, Authorization>),
-        )
-        .route(
             "/{id}/syncs",
             post(create_sync_handler::<Service, EntityAccess, Authorization>)
                 .get(list_syncs_handler::<Service, EntityAccess, Authorization>),
@@ -216,41 +212,6 @@ where
         .sources(&user.authorization.user.macro_user_id)
         .await?;
     Ok(Json(sources))
-}
-
-/// Create a database, named after the source, whose one table is synced
-/// with it. Retrying with the same `id` answers the first attempt's sync.
-#[utoipa::path(
-    post,
-    tag = "databases",
-    operation_id = "create_synced_database",
-    path = "/databases/syncs",
-    request_body = NewSync,
-    responses(
-        (status = 201, body = DatabaseSync),
-        (status = 401, description = "Missing or invalid credentials", body = ErrorResponse),
-        (status = 404, description = "The source was not found, or the connection may not read it", body = ErrorResponse),
-        (status = 409, description = "The source is not connected, or the id names another sync", body = ErrorResponse),
-        (status = 429, description = "The source is rate limiting the connection; retry after `Retry-After`", body = ErrorResponse),
-        (status = 502, description = "The source could not be read", body = ErrorResponse),
-        (status = 500, body = ErrorResponse),
-    )
-)]
-#[tracing::instrument(err, skip_all)]
-pub async fn create_synced_database_handler<Service, EntityAccess, Authorization>(
-    State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
-    user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
-    Json(request): Json<NewSync>,
-) -> Result<(StatusCode, Json<DatabaseSync>), DatabaseSyncError>
-where
-    Service: DatabaseSyncsService,
-    Authorization: MacroAuthorizationService,
-{
-    let sync = state
-        .service
-        .create_synced_database(&user.authorization.user.macro_user_id, request)
-        .await?;
-    Ok((StatusCode::CREATED, Json(sync)))
 }
 
 /// Add a table synced with a source to the database. Its writes act with
@@ -400,7 +361,6 @@ where
 #[openapi(
     paths(
         sources_handler,
-        create_synced_database_handler,
         create_sync_handler,
         list_syncs_handler,
         sync_now_handler,

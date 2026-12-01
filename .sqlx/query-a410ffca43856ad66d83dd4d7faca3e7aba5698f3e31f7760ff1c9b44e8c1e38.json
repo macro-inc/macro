@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH deleted AS (\n                DELETE FROM database_syncs WHERE id = $1 AND database_id = $2 RETURNING id\n            )\n            INSERT INTO database_sync_tombstones (sync_id)\n            SELECT id FROM deleted\n            ON CONFLICT (sync_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a410ffca43856ad66d83dd4d7faca3e7aba5698f3e31f7760ff1c9b44e8c1e38"
+}
