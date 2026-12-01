@@ -39,7 +39,9 @@ import type {
   ScreenTicketRequest,
   SessionAutoArchiveResponse,
   SessionPullRequestsResponse,
+  SetStdioServer,
   SharePermissionV2,
+  StdioServer,
   ToolApprovalAnswerDto,
   UpdateSharePermissionRequestV2,
   Voice,
@@ -199,6 +201,27 @@ export const agentHarnessServiceClient = {
   /** Voices an agent teammate can speak with on calls. Team admins only. */
   voices() {
     return fetchWithToken<Voice[]>(`${agentHarnessHost}/voices`);
+  },
+  /**
+   * The local stdio servers an agent teammate's image can run, and which its
+   * owner turned on. Only its owner (its inviter) may read them; anyone else
+   * gets 404.
+   */
+  teammateStdioServers(account: string) {
+    return fetchWithToken<StdioServer[]>(
+      `${agentHarnessHost}/teammates/${encodeURIComponent(account)}/stdio-servers`
+    );
+  },
+  /** Turn one of an owned teammate's local stdio servers on or off. */
+  setTeammateStdioServer(account: string, name: string, enabled: boolean) {
+    return fetchWithToken<Record<string, never>>(
+      `${agentHarnessHost}/teammates/${encodeURIComponent(account)}/stdio-servers/${encodeURIComponent(name)}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled } satisfies SetStdioServer),
+      }
+    );
   },
   /** A WAV of the voice saying a fixed line; the first play bills the team. */
   voiceSample(model: string) {
