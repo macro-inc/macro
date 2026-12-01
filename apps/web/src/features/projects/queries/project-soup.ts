@@ -45,6 +45,20 @@ function crmAssociation(
 }
 
 /** Use the same bounded, authorized Soup cursor as tasks, scoped to initiatives. */
+/**
+ * ORs clauses as a balanced tree: the server caps filter nesting, which a
+ * left-leaning chain of a few dozen tags would exceed.
+ */
+function anyOf(
+  clauses: readonly GraphqlFilterPropertiesExpr[]
+): GraphqlFilterPropertiesExpr | undefined {
+  if (clauses.length <= 1) return clauses[0];
+  const middle = Math.ceil(clauses.length / 2);
+  const left = anyOf(clauses.slice(0, middle));
+  const right = anyOf(clauses.slice(middle));
+  return left && right ? { or: { left, right } } : left;
+}
+
 export function projectSoupInput(filters: ProjectFilters): SoupInput {
   const input = buildGraphqlEntitySoupInput(
     'INITIATIVE',
@@ -83,10 +97,8 @@ export function projectSoupInput(filters: ProjectFilters): SoupInput {
       },
     })
   );
-  if (tagClauses.length)
-    properties.push(
-      tagClauses.reduce((left, right) => ({ or: { left, right } }))
-    );
+  const anyTag = anyOf(tagClauses);
+  if (anyTag) properties.push(anyTag);
   if (filters.assignee)
     properties.push({
       literal: {

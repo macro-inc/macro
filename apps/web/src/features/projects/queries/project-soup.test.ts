@@ -458,6 +458,31 @@ describe('project Soup source', () => {
     });
   });
 
+  it('keeps many selected tags within the server filter depth', () => {
+    const tags = Array.from({ length: 100 }, (_, index) => ({
+      propertyDefinitionId: 'team-tags',
+      optionId: `tag-${index}`,
+    }));
+    const filter = projectSoupInput({ tags }).initial?.filters
+      ?.propertiesFilter;
+    const depth = (node: unknown): number => {
+      if (!node || typeof node !== 'object') return 0;
+      const children = Object.values(node).map(depth);
+      return 1 + Math.max(0, ...children);
+    };
+    const options: string[] = [];
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      const value = (node as { selectOption?: unknown }).selectOption;
+      if (typeof value === 'string') options.push(value);
+      Object.values(node).forEach(walk);
+    };
+    walk(filter);
+    expect(options.sort()).toEqual(tags.map((tag) => tag.optionId).sort());
+    // The server rejects filters nested deeper than 64.
+    expect(depth(filter)).toBeLessThan(40);
+  });
+
   it('keeps canonical descending Soup cursors even for a legacy ascending preference', () => {
     expect(
       projectSoupInput({ sort: 'created', descending: false })
