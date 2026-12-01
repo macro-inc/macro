@@ -369,7 +369,8 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             return Err(Rejection::AGENT_TEAMMATES_OFF);
         }
         brain_agent = Some(brain.user_id.clone());
-        (brain.user_id, None)
+        // An agent's model calls are its creator's AI usage, kept per agent.
+        (brain.payer, None)
     } else {
         let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
         span.record("agent.session.id", tracing::field::display(session.id));
@@ -475,7 +476,12 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 
     let meter = (endpoint == Endpoint::Messages).then(|| UsageMeter {
         recorder: state.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, owner).with_entity(entity),
+        context: match &brain_agent {
+            Some(agent) => UsageContext::new(AiFeature::AgentSession, owner)
+                .with_entity(entity)
+                .with_agent_user(agent.clone()),
+            None => UsageContext::new(AiFeature::AgentSession, owner).with_entity(entity),
+        },
         model: model.pricing_id(),
         usage: TokenUsage::default(),
         span: span.clone(),

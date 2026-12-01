@@ -36,6 +36,71 @@ impl PgUsageReader {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Each agent teammate's actual spend in `period`: every one of its calls,
+    /// counted against an allowance or not (`count_usage` says only that), in
+    /// cents at API prices, priced as [`UsageReader::usage_cost_cents_by_user`]
+    /// prices it. An agent's calls are its creator's usage (`user_id`) kept
+    /// per agent (`agent_user_id`); calls recorded before that are its own
+    /// (`user_id` is the agent, `agent_user_id` empty) and count too. Agents
+    /// with no spend are left out. Its caller is the teammate spending cap
+    /// (`teammate_billing`, PR #12870, which merges after this one): a limit
+    /// holds on what the teammate spent, even where usage is not counted.
+    pub async fn spend_cents_by_agent(
+        &self,
+        agents: &[MacroUserIdStr<'static>],
+        period: BillingPeriod,
+    ) -> Result<Vec<(MacroUserIdStr<'static>, i64)>> {
+        if agents.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<String> = agents.iter().map(|a| a.as_ref().to_string()).collect();
+        let rows = sqlx::query!(
+            r#"
+            WITH calls AS (
+                SELECT agent_user_id AS agent, total, input_tokens, output_tokens,
+                       cache_read_input_tokens, cache_write_input_tokens
+                FROM ai_usage
+                WHERE agent_user_id = ANY($1)
+                  AND created_at >= $2 AND created_at < $3
+                UNION ALL
+                SELECT user_id AS agent, total, input_tokens, output_tokens,
+                       cache_read_input_tokens, cache_write_input_tokens
+                FROM ai_usage
+                WHERE user_id = ANY($1) AND agent_user_id IS NULL
+                  AND created_at >= $2 AND created_at < $3
+            )
+            SELECT agent AS "agent_user_id!",
+                   COALESCE(SUM(COALESCE(
+                       total::float8,
+                       input_tokens::float8 / 1000000.0 * $4
+                           + output_tokens::float8 / 1000000.0 * $5
+                           + cache_read_input_tokens::float8 / 1000000.0 * $6
+                           + cache_write_input_tokens::float8 / 1000000.0 * $7
+                   )), 0)::float8 AS "usd!"
+            FROM calls
+            GROUP BY agent
+            "#,
+            &ids,
+            period.start,
+            period.end,
+            FALLBACK_PRICE_PER_MILLION_IN,
+            FALLBACK_PRICE_PER_MILLION_OUT,
+            FALLBACK_PRICE_PER_MILLION_CACHE_READ,
+            FALLBACK_PRICE_PER_MILLION_CACHE_WRITE,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| BillingError::Storage(e.into()))?;
+        rows.into_iter()
+            .map(|row| {
+                let agent = MacroUserIdStr::try_from(row.agent_user_id)
+                    .map_err(|e| BillingError::Storage(e.into()))?;
+                Ok((agent, crate::domain::pricing::cost_cents(row.usd)))
+            })
+            .filter(|row| !matches!(row, Ok((_, 0))))
+            .collect()
+    }
 }
 
 impl UsageReader for PgUsageReader {
