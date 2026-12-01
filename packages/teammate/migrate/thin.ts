@@ -84,6 +84,7 @@ export const blobId = (content: Uint8Array): string =>
 
 const knownBlobs = new Set(history.blobs);
 const knownManifests = new Set(history.manifests);
+const charterHeadings = new Set(history.charterHeadings);
 const starterTop = new Set(history.topLevel);
 const starterCapabilities = new Set(history.capabilities);
 
@@ -140,8 +141,13 @@ export const standingOf = (
     if (knownBlobs.has(blobId(encoder.encode(template))))
       return { standing: section(rest.slice(0, at)), charterEdited: false };
   }
+  // Edited: the charter resumes at the first heading any template's charter
+  // had, so the owner's own headings stay theirs.
+  const resumes = [...rest.matchAll(/^#{1,2} .*$/gm)].find((match) =>
+    charterHeadings.has(match[0].trimEnd())
+  );
   return {
-    standing: section(rest.slice(0, starts[0])),
+    standing: section(rest.slice(0, resumes?.index ?? rest.length)),
     charterEdited: true,
   };
 };
@@ -168,23 +174,33 @@ const importsOf = (source: string): string[] => [
 const relative = (specifier: string): boolean =>
   specifier.startsWith('./') || specifier.startsWith('../');
 
-/** Relative imports in a moved capability that reach outside it. */
-const escapes = (path: string, specifiers: readonly string[], root: string) =>
-  specifiers
-    .filter(relative)
-    .filter(
-      (specifier) =>
-        !posix
-          .normalize(posix.join(posix.dirname(path), specifier))
-          .startsWith(`${root}/`)
+/**
+ * Relative imports in a moved capability that reach outside it to a file
+ * the new tree won't have (another own capability that moves is fine).
+ */
+const escapes = (
+  path: string,
+  specifiers: readonly string[],
+  root: string,
+  kept: (path: string) => boolean
+) =>
+  specifiers.filter(relative).filter((specifier) => {
+    const target = posix.normalize(posix.join(posix.dirname(path), specifier));
+    return (
+      !target.startsWith(`${root}/`) &&
+      ![target, `${target}.ts`, `${target}.tsx`, `${target}/index.ts`].some(
+        kept
+      )
     );
+  });
 
 /** Why a moved capability won't load as it is, if it won't. */
 const toPort = async (
   root: string,
   entries: ReadonlyMap<string, Entry>,
   read: (sha: string) => Promise<Uint8Array>,
-  resolves: (specifier: string) => boolean
+  resolves: (specifier: string) => boolean,
+  kept: (path: string) => boolean
 ): Promise<string | undefined> => {
   const index = entries.get(`${root}/index.ts`);
   if (index === undefined || index.type !== 'blob') return 'no index.ts';
@@ -207,7 +223,7 @@ const toPort = async (
         reasons.push(`${name} does not parse`);
         continue;
       }
-      const outside = escapes(path, specifiers, root);
+      const outside = escapes(path, specifiers, root, kept);
       if (outside.length > 0)
         reasons.push(`${name} imports ${outside.join(', ')}`);
       const missing = specifiers.filter(
@@ -297,9 +313,19 @@ export const plan = async (
   }
 
   // One that would not load would fail every boot: it stays in history.
-  for (const root of ownRoots) {
-    const reason = await toPort(root, entries, read, resolves);
-    if (reason !== undefined) porting.push({ path: root, reason });
+  // Until none changes: one importing a capability set aside is set aside.
+  const aside = (path: string) =>
+    porting.some((item) => path.startsWith(`${item.path}/`));
+  const retained = (path: string) => entries.has(path) && !aside(path);
+  for (let changing = true; changing; ) {
+    changing = false;
+    for (const root of ownRoots) {
+      if (porting.some((item) => item.path === root)) continue;
+      const reason = await toPort(root, entries, read, resolves, retained);
+      if (reason === undefined) continue;
+      porting.push({ path: root, reason });
+      changing = true;
+    }
   }
   const unported = (move: { readonly to: string }) =>
     porting.some((item) => move.to.startsWith(`${item.path}/`));

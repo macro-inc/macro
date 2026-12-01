@@ -80,3 +80,18 @@ test('a message that cannot be sent is logged and tried again at the next start'
   await announceMove(fixture.context, fixture.schedules);
   expect(fixture.sent).toHaveLength(1);
 });
+
+test('a marker that cannot be written is logged and does not stop the start', async () => {
+  const fixture = moved();
+  const disk = {
+    ...fixture.context.disk,
+    write: async () => {
+      throw new Error('read-only');
+    },
+  };
+  await announceMove({ ...fixture.context, disk }, fixture.schedules);
+  expect(fixture.sent).toHaveLength(1);
+  expect(fixture.logged).toEqual([
+    { op: 'announce', outcome: 'marker failed', error: 'Error' },
+  ]);
+});

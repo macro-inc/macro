@@ -46,6 +46,8 @@ export type StarterHistory = {
   readonly capabilities: readonly string[];
   /** Every template `package.json`, whatever teammate version it names. */
   readonly manifests: readonly string[];
+  /** Every heading any template's `AGENT.md` had, but the standing one. */
+  readonly charterHeadings: readonly string[];
 };
 
 export const starterHistory = async (): Promise<StarterHistory> => {
@@ -63,6 +65,7 @@ export const starterHistory = async (): Promise<StarterHistory> => {
   const topLevel = new Set<string>();
   const capabilities = new Set<string>();
   const manifests = new Set<string>();
+  const charterHeadings = new Set<string>();
   for (const commit of commits) {
     const listing = await git('ls-tree', '-r', '-z', commit, '--', ...prefixes);
     for (const record of listing.split('\0')) {
@@ -77,6 +80,12 @@ export const starterHistory = async (): Promise<StarterHistory> => {
       if (!owned.has(top)) topLevel.add(top);
       const capability = /^behavior\/capabilities\/([^/]+)\//.exec(path)?.[1];
       if (capability !== undefined) capabilities.add(capability);
+      if (path === 'AGENT.md')
+        for (const heading of (await git('cat-file', 'blob', blob)).matchAll(
+          /^#{1,2} .*$/gm
+        ))
+          if (heading[0].trimEnd() !== '## Standing instructions')
+            charterHeadings.add(heading[0].trimEnd());
       if (path === 'package.json')
         manifests.add(
           manifestId(
@@ -90,6 +99,7 @@ export const starterHistory = async (): Promise<StarterHistory> => {
     topLevel: [...topLevel].sort(),
     capabilities: [...capabilities].sort(),
     manifests: [...manifests].filter((id) => id !== '').sort(),
+    charterHeadings: [...charterHeadings].sort(),
   };
 };
 

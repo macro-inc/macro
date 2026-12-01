@@ -311,6 +311,15 @@ import { z } from 'zod'
 export const capability = { name: 'charts', draw, z } satisfies Chart
 `
   );
+  // One own capability may import another that moves, not one set aside.
+  await write(
+    join(repository, 'behavior/capabilities/forecasts/index.ts'),
+    "import { capability as tides } from '../tides/index.ts';\n\nexport const capability = { name: 'forecasts', tides };\n"
+  );
+  await write(
+    join(repository, 'behavior/capabilities/gauges/index.ts'),
+    "import { capability as charts } from '../charts/index.ts';\n\nexport const capability = { name: 'gauges', charts };\n"
+  );
   // Strings and calls that read like imports are not.
   await write(
     join(repository, 'behavior/capabilities/notes/index.ts'),
@@ -336,6 +345,13 @@ export const capability = { name: 'notes', greeting, footer };
     dropChanged: true,
   });
   expect(applied.plan.charterEdited).toBe(true);
+  // The owner's own heading inside the instructions stays.
+  expect(applied.plan.standing).toBe(
+    `## Standing instructions\n\n${instruction}\n`
+  );
+  expect(
+    await Bun.file(join(repository, 'capabilities/forecasts/index.ts')).exists()
+  ).toBe(true);
   expect(applied.plan.porting).toContainEqual({
     path: 'capabilities/charts',
     reason:
@@ -354,7 +370,7 @@ export const capability = { name: 'notes', greeting, footer };
     from: head,
     version: teammatePackage.version,
     dropped: ['AGENT.md', 'behavior/index.ts'],
-    unloadable: ['charts', 'weather'],
+    unloadable: ['charts', 'gauges', 'weather'],
   });
   expect(await run(repository, 'git', 'log', '-1', '--format=%b')).toContain(
     'git show HEAD^:AGENT.md'

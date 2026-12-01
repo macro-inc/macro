@@ -125,5 +125,14 @@ export const announceMove = async (
     });
     return;
   }
-  await context.disk.write(noticed, `${record.from}\n`);
+  try {
+    await context.disk.write(noticed, `${record.from}\n`);
+  } catch (error) {
+    // The start goes on; the owner may hear it again on the next one.
+    await context.log.event(logStream, {
+      op: 'announce',
+      outcome: 'marker failed',
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+  }
 };

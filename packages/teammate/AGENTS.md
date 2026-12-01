@@ -38,8 +38,9 @@ what the template never had, and own capabilities that would load (moved to
 (`migrate/starter-history.json`) and names each dropped file someone changed
 (and an own capability that would not load), which `--apply` refuses to
 lose without `--drop-changed`; the commit lists them, and its parent keeps
-them. It also writes `state/memory/migration/moved.json`; on its first start
-after the move the teammate DMs its owner what was left out and wakes itself
+them. When it drops anything or the charter was edited, it also writes
+`state/memory/migration/moved.json`; on its first start after the move the
+teammate DMs its owner what was left out and wakes itself
 once to hear it (`behavior/capabilities/migration/notice.ts`). Dry run by default (nothing written, not even objects); `--apply`
 moves the branch only if it hasn't moved since. For a dev teammate,
 `MACRO_DEV_API_KEY=... tooling/scripts/teammate-thin-dry-run.sh <agent user id>`
