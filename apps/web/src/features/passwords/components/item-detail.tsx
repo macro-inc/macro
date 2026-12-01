@@ -10,10 +10,12 @@ import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import { Button, Dropdown, Input } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
+import { match, P } from 'ts-pattern';
 import type { PasswordFailure } from '../context/passwords-context';
 import { KIND_LAYOUTS, type PasswordSlotLabel } from '../core/kinds';
 import type {
   PasswordActivity,
+  PasswordCredentialUse,
   PasswordItem,
   PasswordValues,
   PasswordVersion,
@@ -110,8 +112,61 @@ export type ItemDetailActions = {
   copyValue: (value: string) => Promise<boolean>;
   loadCode: () => void;
   setTotp: (key: string) => Promise<boolean | undefined>;
+  clearCredentialUse: () => Promise<boolean | undefined>;
   loadHistory: () => void;
 };
+
+/**
+ * Where agents may send the item's value, as an agent pinned it. People who
+ * can edit the item may clear the pin.
+ */
+export function CredentialUseRow(props: {
+  use: PasswordCredentialUse;
+  canClear: boolean;
+  onClear: () => Promise<boolean | undefined>;
+}) {
+  const [busy, setBusy] = createSignal(false);
+  const hosts = () =>
+    new Intl.ListFormat(formatLocale(), {
+      style: 'long',
+      type: 'conjunction',
+    }).format(props.use.hosts);
+  const scheme = () =>
+    match(props.use.scheme)
+      .with('bearer', () => t('passwords.credentialSchemeBearer'))
+      .with({ header: P.string }, ({ header }) => header)
+      .exhaustive();
+  async function clear() {
+    setBusy(true);
+    try {
+      await props.onClear();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <FieldRow
+      label={t('passwords.credentialUse')}
+      actions={
+        <Show when={props.canClear}>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy()}
+            tooltip={t('passwords.credentialUseClearHint')}
+            onClick={() =>
+              fireAndForget(clear(), 'passwords-credential-use-clear')
+            }
+          >
+            {t('passwords.credentialUseClear')}
+          </Button>
+        </Show>
+      }
+    >
+      {t('passwords.credentialUseHosts', { hosts: hosts(), scheme: scheme() })}
+    </FieldRow>
+  );
+}
 
 /** Read view of an item; secret values stay masked until revealed. */
 export function ItemDetailBody(props: {
@@ -470,6 +525,15 @@ export function ItemDetailBody(props: {
             </Button>
           </form>
         </Show>
+      </Show>
+      <Show when={props.item.credentialUse}>
+        {(use) => (
+          <CredentialUseRow
+            use={use()}
+            canClear={props.item.canEdit}
+            onClear={props.actions.clearCredentialUse}
+          />
+        )}
       </Show>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 text-xs text-ink-muted">
         <Show when={props.item.lastUsedAt}>
