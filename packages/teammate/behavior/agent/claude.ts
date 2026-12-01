@@ -29,6 +29,7 @@ import {
   toolGate,
   toolMaskedAttribute,
   type WakeTool,
+  timedOutPrefix,
   wakePrompt,
 } from './wake.ts';
 
@@ -326,7 +327,7 @@ export const agentClaude = ({
             ms: timeoutMs,
           })
         );
-        return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
+        return { kind: 'failed', error: `${timedOutPrefix}${timeoutMs}ms` };
       } finally {
         cancel();
         await gate.settle();

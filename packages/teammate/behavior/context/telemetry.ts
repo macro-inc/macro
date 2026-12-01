@@ -174,6 +174,36 @@ export const spanRecord = (span: ReadableSpan): SpanRecord => {
   };
 };
 
+/** A ring that also tells its watchers of each span it keeps. */
+export type WatchedRing = SpanRing & {
+  /** Calls `listener` with each span recorded from now on; returns how to stop. */
+  readonly watch: (listener: (span: SpanRecord) => void) => () => void;
+};
+
+/**
+ * The ring, watched: e.g. failures are seen as their spans end. A watcher
+ * that throws is ignored, like the copy: telemetry never breaks the work.
+ */
+export const watchedRing = (ring: SpanRing): WatchedRing => {
+  const listeners = new Set<(span: SpanRecord) => void>();
+  return {
+    record: (span) => {
+      ring.record(span);
+      for (const listener of listeners)
+        try {
+          listener(span);
+        } catch {}
+    },
+    recent: (filter) => ring.recent(filter),
+    watch: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+};
+
 /** Copies each finished span into the ring. Never throws: telemetry must not break a wake. */
 export const ringProcessor = (ring: SpanRing): SpanProcessor => ({
   onStart: () => undefined,

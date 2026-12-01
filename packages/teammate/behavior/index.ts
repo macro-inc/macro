@@ -78,6 +78,7 @@ import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -196,7 +197,7 @@ export const assistant = (
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
-    .use(failureHandlers())
+    .use(failureHandlers({ version: packageJson.version }))
     .use(booted)
     .use(lifecycleHandlers(booted))
     .decorate({ commits })
@@ -246,6 +247,7 @@ export const assistant = (
     .use(skillsCapabilities)
     .use(telemetry)
     .use(telemetryCapabilities)
+    .use(telemetryHandlers(telemetry))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

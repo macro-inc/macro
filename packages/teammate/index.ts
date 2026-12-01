@@ -27,6 +27,7 @@ import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
+import { wakeIdAttribute } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { receiptsDirectoryOf } from './behavior/capabilities/chat/context.ts';
@@ -36,6 +37,10 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import {
+  scriptFailure,
+  scriptSpan,
+} from './behavior/capabilities/telemetry/failures.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -167,53 +172,66 @@ const load = loader({
 // same way, and reaches Macro through this process's relay. Each script that
 // passes is written to the repository, so it can import its packages, under
 // a fresh name, and only for as long as it takes to import it.
+/** How a script's process ended, as its span says. */
+const outcomeOf = (code: number): 'timed_out' | 'exited' | 'failed' => {
+  if (code === timedOut) return 'timed_out';
+  return code === 0 ? 'exited' : 'failed';
+};
+
 export const scripts: Scripts = {
   script: { file: base.config.scriptType, name: 'Script' },
   load,
   signatures: async (file, names) => (await check()).signatures(file, names),
-  run: inSubprocess({
-    timeoutMs: base.config.scriptTimeoutMs,
-    run: (source, { timeoutMs, wakeId }) =>
-      trace('agent.capability_script', async (span) => {
-        if (wakeId !== undefined) span.set('agent.wake_id', wakeId);
-        const parent = span.traceparent();
-        const ran = await base.shell.run(
-          [
-            ...started.sandbox,
-            process.execPath,
-            base.config.cli,
-            'exec',
-            resultFlag,
-            '-',
-          ],
-          {
-            cwd: base.config.root,
-            stdin: source,
-            env: {
-              ...(await wiring.relayed()),
-              ...launcher,
-              ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
-              ...(parent === undefined
-                ? {}
-                : { [traceparentVariable]: parent }),
-              ...telemetryEnvironment(process.env),
-            },
-            timeoutMs,
-          }
-        );
-        span.set(
-          'agent.script_outcome',
-          ran.code === timedOut
-            ? 'timed_out'
-            : ran.code === 0
-              ? 'exited'
-              : 'failed'
-        );
-        return ran.code === timedOut
-          ? { kind: 'timedOut', stdout: ran.stdout, stderr: ran.stderr }
-          : { kind: 'exited', ...ran };
-      }),
-  }),
+  run: (source, options = {}) =>
+    trace(scriptSpan, async (span) => {
+      if (options.wakeId !== undefined)
+        span.set(wakeIdAttribute, options.wakeId);
+      // Whether the script's process was stopped at its time limit.
+      let stopped = false;
+      const executed = await inSubprocess({
+        timeoutMs: base.config.scriptTimeoutMs,
+        run: async (source, { timeoutMs, wakeId }) => {
+          const parent = span.traceparent();
+          const ran = await base.shell.run(
+            [
+              ...started.sandbox,
+              process.execPath,
+              base.config.cli,
+              'exec',
+              resultFlag,
+              '-',
+            ],
+            {
+              cwd: base.config.root,
+              stdin: source,
+              env: {
+                ...(await wiring.relayed()),
+                ...launcher,
+                ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
+                ...(parent === undefined
+                  ? {}
+                  : { [traceparentVariable]: parent }),
+                ...telemetryEnvironment(process.env),
+              },
+              timeoutMs,
+            }
+          );
+          stopped = ran.code === timedOut;
+          span.set('agent.script_outcome', outcomeOf(ran.code));
+          return stopped
+            ? { kind: 'timedOut', stdout: ran.stdout, stderr: ran.stderr }
+            : { kind: 'exited', ...ran };
+        },
+      })(source, options);
+      // Why it failed, as a class, and the span failed with it: what the
+      // ring takes for a failure (`capabilities/telemetry/failures.ts`).
+      const failure = scriptFailure(executed, stopped);
+      if (failure !== undefined) {
+        span.set('agent.script_failure', failure);
+        span.fail?.(failure);
+      }
+      return executed;
+    }),
 };
 
 const ledger = fileLedger({

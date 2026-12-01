@@ -172,7 +172,16 @@ export const toolGate = ({
   };
 };
 
-const wakeSpan = 'agent.wake';
+/** A wake's span, and the attribute it (and each script's) keeps the wake's id in. */
+export const wakeSpan = 'agent.wake';
+export const wakeIdAttribute = 'agent.wake_id';
+
+/** How a wake that ran out of time fails, whichever brain ran it. */
+export const timedOutPrefix = 'timed out after ';
+
+/** Whether a wake's error is it running out of time. */
+export const wakeTimedOut = (error: string): boolean =>
+  error.startsWith(timedOutPrefix);
 
 /**
  * An agent whose every wake is one `agent.wake` span with a fresh id, which
@@ -199,7 +208,7 @@ export const spannedWakes = ({
       const id = wakeId();
       await started?.(wake.event, id);
       span.set('agent.event', wake.event.name);
-      span.set('agent.wake_id', id);
+      span.set(wakeIdAttribute, id);
       const woke = await run(wake, id, span);
       span.set('agent.outcome', woke.kind);
       return woke;
