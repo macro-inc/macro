@@ -22,6 +22,8 @@ const sources = vi.hoisted(() => ({
   companyError: undefined as Error | undefined,
   companyRetries: 0,
   addCompanyPage: undefined as (() => void) | undefined,
+  // The cache replays a search already on screen.
+  refreshing: false,
 }));
 
 function companyEntity(id: string, name: string, domain: string) {
@@ -171,7 +173,8 @@ vi.mock('@core/context/quickAccess', () => ({
   useQuickAccess: () => ({
     isLoading: () => false,
     useList: (options: { buckets: string[] }) => ({
-      isLoading: () => false,
+      isLoading: () => sources.refreshing,
+      isSearching: () => false,
       isLoadingMore: () => false,
       hasMore: () => false,
       error: () => undefined,
@@ -294,6 +297,7 @@ afterEach(() => {
   sources.companyError = undefined;
   sources.companyRetries = 0;
   sources.addCompanyPage = undefined;
+  sources.refreshing = false;
 });
 
 function renderSelector(
@@ -535,6 +539,17 @@ describe('a selector that can create what it lists', () => {
     await waitFor(() => expect(screen.queryByText('New project')).toBeNull());
     expect(screen.getByText('Launch plan')).toBeTruthy();
     expect(screen.queryByText(/Create project/)).toBeNull();
+  });
+
+  it('keeps offering a typed name while the cache replays its answer', async () => {
+    sources.refreshing = true;
+    renderCreatingSelector(async () => undefined);
+
+    fireEvent.input(screen.getByPlaceholderText('Change project...'), {
+      target: { value: 'Roadmap' },
+    });
+
+    expect(await screen.findByText('Create project “Roadmap”')).toBeTruthy();
   });
 
   it('stays open with nothing selected when creating fails', async () => {

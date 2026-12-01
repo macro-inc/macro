@@ -656,8 +656,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const creation = createEntityCreationOffer({
     creation: () => props.config.creation,
     query: inputValue,
+    // Settled once the search has answered; cache refreshes of an answered
+    // search keep the offer, so Enter's row never shifts under the user.
     settled: () =>
-      search() === inputValue().toLowerCase() && !isLoadingEntities(),
+      search() === inputValue().toLowerCase() &&
+      !quickAccess.isSearching() &&
+      !contactSearchPending() &&
+      !companySearchPending(),
     listedNames: () => entities().map(getEntityName),
     onCreated: (created) => {
       const selected = props.config.isMultiSelect
@@ -991,7 +996,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           inSheet={inSheet()}
           onChoose={() => fireAndForget(creation.choose(), 'property-picker')}
           onMouseEnter={() => {
-            if (!keyboardMode()) setSelectedIndex(listedCount());
+            if (keyboardMode()) return;
+            setSelectedIndex(listedCount());
+            highlight.release();
           }}
         />
       </Show>

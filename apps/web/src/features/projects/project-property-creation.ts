@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
+import { triggerFocusNewElement } from '@core/directive/focusInput';
 import { lazyNamed } from '@core/util/lazyNamed';
 import type {
   CreatedEntity,
@@ -12,6 +13,7 @@ import { initiativeClient } from '@service-storage/initiative';
 import { openDialog } from '@ui';
 import type { Owner } from 'solid-js';
 import type { ProjectDetail } from './core/project';
+import { NEW_PROJECT_NAME_SELECTOR } from './new-project-name-focus';
 import type { ProjectComposerDraft } from './primitives/create-project';
 import { createProjectMutation } from './queries/create-project';
 
@@ -63,7 +65,11 @@ export function useProjectPropertyCreation(options: {
         return undefined;
       }
     },
-    openComposer: () => openComposer(),
+    // On touch the tap raises the keyboard for the name field to come.
+    openComposer: () => {
+      triggerFocusNewElement(NEW_PROJECT_NAME_SELECTOR, { touchOnly: true });
+      openComposer();
+    },
   };
 
   // A failed create opens the composer again with its draft and the reason.

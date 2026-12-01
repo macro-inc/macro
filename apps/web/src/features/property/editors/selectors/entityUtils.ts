@@ -140,6 +140,9 @@ export function useQuickAccessEntities<T extends EntityType>(
   return {
     items,
     isLoading: () => enabled() && (list()?.isLoading() ?? false),
+    /** The current search has no answer yet; a refresh of one already on
+     * screen is not a search. */
+    isSearching: () => enabled() && (list()?.isSearching?.() ?? false),
     isLoadingMore: () => enabled() && (list()?.isLoadingMore() ?? false),
     hasMore: () => enabled() && (list()?.hasMore() ?? false),
     error: () => (enabled() ? list()?.error() : undefined),
