@@ -664,16 +664,24 @@ pub struct ApiResponse {
 
 impl ApiResponse {
     /// How long the app asked callers to wait, from a `Retry-After` header
-    /// in seconds.
+    /// in seconds or as an HTTP date (RFC 9110 §10.2.3); a date already past
+    /// is no wait.
     pub fn retry_after(&self) -> Option<std::time::Duration> {
-        self.headers
+        self.retry_after_from(std::time::SystemTime::now())
+    }
+
+    fn retry_after_from(&self, now: std::time::SystemTime) -> Option<std::time::Duration> {
+        let value = self
+            .headers
             .get(http::header::RETRY_AFTER)?
             .to_str()
             .ok()?
-            .trim()
-            .parse()
-            .ok()
-            .map(std::time::Duration::from_secs)
+            .trim();
+        if let Ok(seconds) = value.parse() {
+            return Some(std::time::Duration::from_secs(seconds));
+        }
+        let at = std::time::SystemTime::from(chrono::DateTime::parse_from_rfc2822(value).ok()?);
+        Some(at.duration_since(now).unwrap_or_default())
     }
 }
 
