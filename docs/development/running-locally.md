@@ -711,10 +711,9 @@ document storage, app and egress URLs) that the harness resolves through
 authentication_service and agent_harness_service; set them only to override.
 
 Harness config required for a fleet:
-`COMPUTERS_CONTROL_PLANE_ID`, `COMPUTERS_HOST_NAME`, `COMPUTERS_IMAGE`,
-and `COMPUTERS_AGENT_IMAGE` (agent teammates' computers). The local Docker host's
+`COMPUTERS_CONTROL_PLANE_ID` and `COMPUTERS_HOST_NAME`. The local Docker host's
 capacity comes from its `hosted_runtime_host` row like any host's
-([overcommit runbook](../runbooks/computer-overcommit.md)). The Docker images are `macro-box:latest` and `macro-box-agent:latest`
+([overcommit runbook](../runbooks/computer-overcommit.md)). The Docker images are always `macro-box:latest` and `macro-box-agent:latest` (agent teammates' computers), never a release channel's image
 (`run_local --computers docker` builds and loads both: `.#macro-box-docker`
 and `.#macro-box-agent-docker`).
 

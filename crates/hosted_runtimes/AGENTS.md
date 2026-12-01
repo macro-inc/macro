@@ -138,9 +138,13 @@ read it before changing behaviour.
   A host added later (`hosted_runtime_host.images_staged_at` NULL) takes no
   purchase (`reserve`, `allocation`) until the pass has staged all of them
   on it and marked it (`mark_host_images_staged`); past
-  `HOST_IMAGE_DEADLINE` each pass logs an error. New computers still boot the Doppler
-  images (`COMPUTERS_IMAGE`, `COMPUTERS_AGENT_IMAGE`), and nothing moves an
-  existing computer to its channel's image yet.
+  `HOST_IMAGE_DEADLINE` each pass logs an error. A new computer is created
+  from its channel's image target (`ComputerRepo::channel_image`: the pinned
+  channel, else the default; `image::ChannelImage`), read at each Create
+  effect; `FirecrackerFleet::create` refuses for good without one, and the
+  Docker fleet ignores it for its local builds (`docker_fleet::DOCKER_IMAGES`).
+  `operator::channel_images::default_channel_image` is the harness's startup
+  check. Nothing moves an existing computer to its channel's image yet.
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.

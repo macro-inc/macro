@@ -298,12 +298,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   on their TaskTracker; fleet effects drain for up to thirty seconds and release
   unfinished leases. See hosted_runtimes' AGENTS.md for redeploy grace,
   bounded effect execution, and hard-kill recovery.
-  `COMPUTERS_IMAGE` names the versioned image new computers are created
-  from: a Firecracker image such as `macro-box/2026-11-10`, or a Docker tag;
-  `COMPUTERS_AGENT_IMAGE` the agent-mode one agent teammates' computers get
-  (`macro-box-agent/2026-11-10`, `macro-box-agent:latest`). Each
-  computer records its own image; existing computers move only through an
-  image upgrade (the pass above), never by changing this value.
+  New Firecracker computers are created from their release channel's image
+  target (pinned channel, else the default); with a Firecracker fleet the
+  service refuses to start without a default channel that has one
+  (`require_default_image` in `src/computers.rs`). Docker computers run the
+  local builds. No image is configured. Each computer records its own image;
+  existing computers move only through an image upgrade (the pass above).
   HostedHarnesses pairing records the buyer as the harness owner, but the
   harness belongs to the computer's team: its owner and admins manage it
   (Claude sign-in included) and every member can run agents on it.
@@ -717,7 +717,8 @@ Read the stable identity from Doppler in deployed environments; local stacks
 explicitly set `local-<instance>`. Distinct control planes sharing a host
 must use distinct identities; replicas of one control plane share an identity.
 
-An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; how
+A Firecracker fleet also requires a default release channel with an image
+target (see the rollout runbook); how
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
 The computer operator leases service-only runtime update requests (the dev
