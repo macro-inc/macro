@@ -341,20 +341,28 @@ An import still being rolled out waits on a feature flag: `ImportSource::rollout
 (`with_import_rollout`: `outbound/import_rollout.rs` `FlaggedImports` over its
 flag client, `ImportsOff` without one, where a failed flag load is off) decides
 per user. `prepare_workspace_import` refuses with
-`ImportError::NotRolledOut(source)` before a run starts, and `plan_tracker`
-again before reading, so a run adopted after its flag went off reads nothing.
-The tracker tools answer it with `not_rolled_out_message`, calm and without a
-retry. The same key gates the web catalog row (`ImportProvider.flag`). This
-mirrors the CRM rollout gate on `wolf/crm-lift` name for name.
+`ImportError::NotRolledOut(source)` before a run starts, `plan_tracker` again
+before reading, `start_tracker_write` before an approval changes anything, and
+`write_tracker` before a resumed or adopted write, so turning the flag off
+stops reads and writes alike. The tracker tools answer it with
+`not_rolled_out_message`, calm and without a retry. The same key gates the web
+catalog row (`ImportProvider.flag`).
 
 ClickUp Workspaces, Spaces, Folders and Lists are groups (`clickup_workspace`,
 `clickup_space`, `clickup_folder`, `clickup_list`) and become Macro projects;
 tasks and subtasks are `clickup_task`. A ClickUp status's type maps the task
 status (`open` Not Started, `custom` In Progress, `done`/`closed` Completed).
 Tracker tasks are created with their source `IssueDates` as `SourceDates` where
-the reader has them (ClickUp does; Linear and Jira pass none yet). Readers skip
-ledger rows and runs of a source the build does not know (`known_source`), so
-rolling back past a new source is safe.
+the reader has them (ClickUp does; Linear and Jira pass none yet).
+
+Builds tolerate sources they do not know: `get`, `get_own_by_foreign_id` and
+`list_runs` skip such rows and runs (`known_source`), and stale-row repair
+(`fail_stale_importing`, `fail_stale_runs`) touches only the sources this
+build manages (`managed_sources`). Builds from before ClickUp have neither:
+they fail to list a ClickUp run and their reapers restage or fail ClickUp
+rows. So flip a new source's rollout flag (`enable-clickup-import`) only once
+the rollback baseline is a build that has both; while the flag is off there are
+no rows of that source for an older build to trip on.
 
 `ImportFromLinear`, `ImportFromJira` and `ImportFromClickup` use the same
 reviewed lifecycle as Notion. Hosts register their read-only

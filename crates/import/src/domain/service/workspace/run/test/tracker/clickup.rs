@@ -199,6 +199,7 @@ async fn a_clickup_write_dates_tasks_from_clickup(pool: PgPool) {
         CancellationToken::new(),
         tracker.clone(),
     )
+    .with_import_rollout(Arc::new(EveryoneOn))
     .scoped(ImportSource::Clickup);
     let rows = tracker_plan::rows(
         ImportSource::Clickup,
@@ -248,5 +249,66 @@ async fn a_clickup_write_dates_tasks_from_clickup(pool: PgPool) {
             .status
             .as_deref(),
         Some("Completed")
+    );
+}
+
+/// The rollout flag is a write kill switch: with it off, approving a ready
+/// ClickUp plan writes nothing, and neither does a write resumed or adopted.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_clickup_write_waits_on_its_rollout(pool: PgPool) {
+    let owner = teammate(&pool, "clickup-write-off", Uuid::now_v7()).await;
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    )
+    .scoped(ImportSource::Clickup);
+    let rows = tracker_plan::rows(
+        ImportSource::Clickup,
+        &workspace(),
+        NotionSharing::Personal,
+        true,
+    )
+    .unwrap();
+    let rows = tracker_plan::decide(&rows, &HashMap::new(), NotionSharing::Personal, true).unwrap();
+    let (review, _) = approved_source(&pool, &owner, &rows, ImportSource::Clickup).await;
+    let repo = PgImportRepo::new(pool.clone());
+    repo.finish_run(&owner, ImportSource::Clickup, RunStatus::Ready, None)
+        .await
+        .unwrap();
+
+    let approved = service
+        .start_workspace_write(
+            &owner,
+            ImportSource::Clickup,
+            review,
+            NotionWriteChoices::default(),
+        )
+        .await;
+    assert!(
+        matches!(
+            approved,
+            Err(ImportError::NotRolledOut(ImportSource::Clickup))
+        ),
+        "{approved:?}"
+    );
+    let resumed = service
+        .write_tracker(&owner, review, &JobControl::new(CancellationToken::new()))
+        .await;
+    assert!(
+        matches!(
+            resumed,
+            Err(ImportError::NotRolledOut(ImportSource::Clickup))
+        ),
+        "{resumed:?}"
+    );
+    assert!(service.creator.tracker_tasks.lock().unwrap().is_empty());
+    assert!(service.creator.tracker_projects.lock().unwrap().is_empty());
+    let runs = repo.list_runs(&owner).await.unwrap();
+    assert_eq!(
+        runs[0].status,
+        RunStatus::Ready,
+        "the plan is left as it was"
     );
 }

@@ -1,6 +1,8 @@
 -- Expand the ledger to ClickUp without rewriting existing rows. Older
--- binaries keep writing exactly the same source/kind pairs, and skip rows of
--- a source they do not know.
+-- binaries keep writing exactly the same source/kind pairs. Binaries from
+-- before this change cannot read ClickUp rows; none exist until the
+-- enable-clickup-import flag is turned on, which waits until such a binary is
+-- no longer the rollback baseline (see crates/import/AGENTS.md).
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE import_entity DROP CONSTRAINT import_entity_source_check;

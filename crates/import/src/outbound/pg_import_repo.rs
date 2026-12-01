@@ -78,6 +78,16 @@ struct ImportEntityDbRow {
     updated_at: DateTime<Utc>,
 }
 
+/// Every source this build manages. Stale-row repair touches only these, so
+/// a binary never "repairs" the rows or runs of a source it does not know
+/// (one a newer binary added) during a rolling deploy or a rollback.
+fn managed_sources() -> Vec<String> {
+    ImportSource::all()
+        .iter()
+        .map(|source| source.as_ref().to_owned())
+        .collect()
+}
+
 /// Whether this build knows `source`, logging one it does not.
 fn known_source(source: &str) -> bool {
     let known = ImportSource::from_str(source).is_ok();
@@ -567,11 +577,13 @@ impl ImportRepo for PgImportRepo {
                 last_error = 'the import was interrupted — select it again to retry',
                 updated_at = NOW()
             WHERE user_id = $1 AND status = 'importing'
+              AND source = ANY($3::text[])
               AND NOT (source IN ('notion', 'linear', 'jira', 'hubspot', 'clickup') AND metadata->'plan' IS NOT NULL)
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
+            &managed_sources(),
         )
         .execute(&self.pool)
         .await?;
@@ -704,11 +716,14 @@ impl ImportRepo for PgImportRepo {
                 error = 'discovery was interrupted — try again',
                 error_kind = 'interrupted',
                 updated_at = NOW()
-            WHERE user_id = $1 AND status IN ('running', 'importing') AND source NOT IN ('notion', 'linear', 'jira', 'hubspot', 'clickup')
+            WHERE user_id = $1 AND status IN ('running', 'importing')
+              AND source = ANY($3::text[])
+              AND source NOT IN ('notion', 'linear', 'jira', 'hubspot', 'clickup')
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
+            &managed_sources(),
         )
         .execute(&self.pool)
         .await?;

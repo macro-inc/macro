@@ -1954,3 +1954,105 @@ async fn rows_of_a_source_this_build_does_not_know_are_skipped(pool: PgPool) {
     );
     assert!(repo.get(&actor, row).await.unwrap().is_none());
 }
+
+/// An account with Slack, ClickUp and a source this build does not know,
+/// all left active an hour ago: stale-row repair fails only the Slack run
+/// and restages only the Slack row. The ClickUp run belongs to its lease
+/// and adoption, and the unknown source to the binary that wrote it.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stale_repair_touches_only_sources_this_build_manages(pool: PgPool) {
+    let actor = ledger_actor(&pool, "mixed-sources").await;
+    let repo = PgImportRepo::new(pool.clone());
+    for source in [ImportSource::Slack, ImportSource::Clickup] {
+        assert!(repo.start_run(&actor, source, &[]).await.unwrap());
+    }
+    // A newer binary's migration widened the checks; drop them to stand in.
+    sqlx::query!("ALTER TABLE import_run DROP CONSTRAINT import_run_source_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("ALTER TABLE import_entity DROP CONSTRAINT import_entity_source_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("ALTER TABLE import_entity DROP CONSTRAINT import_entity_kind_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO import_run (user_id, source, status) VALUES ($1, 'future_tracker', 'running')",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (slack, clickup, future) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query!(
+        r#"
+        INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata) VALUES
+            ($1, $4, 'slack', 'channel', 'C0123ABCD', 'importing', 'chat', '{"name": "general"}'::jsonb),
+            ($2, $4, 'clickup', 'clickup_task', '9hx', 'importing', 'chat', '{"plan": {}}'::jsonb),
+            ($3, $4, 'future_tracker', 'future_task', 'x:1', 'importing', 'chat', '{}'::jsonb)
+        "#,
+        slack,
+        clickup,
+        future,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_run SET updated_at = NOW() - interval '1 hour' WHERE user_id = $1",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_entity SET updated_at = NOW() - interval '1 hour' WHERE user_id = $1",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(repo.fail_stale_runs(&actor, 600).await.unwrap(), 1);
+    assert_eq!(repo.fail_stale_importing(&actor, 600).await.unwrap(), 1);
+
+    let runs = repo.list_runs(&actor).await.unwrap();
+    let status = |source| {
+        runs.iter()
+            .find(|run| run.source == source)
+            .map(|run| run.status)
+    };
+    assert_eq!(status(ImportSource::Slack), Some(RunStatus::Failed));
+    assert_eq!(status(ImportSource::Clickup), Some(RunStatus::Running));
+    assert_eq!(runs.len(), 2, "the unknown source's run is left out");
+    let statuses: Vec<(Uuid, String)> = sqlx::query!(
+        "SELECT id, status::text AS \"status!\" FROM import_entity WHERE user_id = $1 ORDER BY id",
+        actor.as_ref(),
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.id, row.status))
+    .collect();
+    assert_eq!(
+        statuses,
+        [
+            (slack, "staged".to_owned()),
+            (clickup, "importing".to_owned()),
+            (future, "importing".to_owned()),
+        ]
+    );
+    let future_run: String = sqlx::query_scalar!(
+        "SELECT status::text AS \"status!\" FROM import_run WHERE user_id = $1 AND source = 'future_tracker'",
+        actor.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(future_run, "running");
+}

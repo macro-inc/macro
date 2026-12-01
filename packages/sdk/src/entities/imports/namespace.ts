@@ -60,7 +60,7 @@ export interface NotionPageImport {
  * with the team's imports. Check it before copying an item into Macro, so
  * nothing is imported twice.
  *
- * @routing Use when tracking one external item being copied into Macro, checking whether it was already imported, or importing one Notion page; not a whole Notion, Linear or Jira workspace, which goes through a reviewed import.
+ * @routing Use when tracking one external item being copied into Macro, checking whether it was already imported, or importing one Notion page; not a whole Notion, Linear, Jira or ClickUp workspace, which goes through a reviewed import.
  *
  * @agent
  * Stage an item with `track` before creating anything for it, and stop when

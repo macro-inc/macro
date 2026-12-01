@@ -175,6 +175,9 @@ where
         review: Uuid,
         choices: NotionWriteChoices,
     ) -> Result<NotionImportReport> {
+        // The rollout flag is a write kill switch too: an approval after it
+        // went off changes nothing.
+        self.check_rolled_out(user).await?;
         let rows = self
             .repo
             .list(
@@ -261,6 +264,8 @@ where
         review: Uuid,
         control: &JobControl,
     ) -> Result<usize> {
+        // A write resumed or adopted after the flag went off writes nothing.
+        self.check_rolled_out(user).await?;
         let rows: Vec<_> = self
             .repo
             .list(user, Some(self.workspace_source), None)
