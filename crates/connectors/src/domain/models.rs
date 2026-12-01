@@ -370,6 +370,13 @@ impl ApiHandle {
         &self.app
     }
 
+    /// Whether the source names the vendor credential, so a later resolution
+    /// can be compared with [`Self::uses_same_credential`]. Macro Connect does
+    /// not: two resolutions of one Connect grant never compare equal.
+    pub fn has_credential_identity(&self) -> bool {
+        self.connection.credential_identity().is_some()
+    }
+
     /// Whether both resolutions identify the same vendor credential.
     pub fn uses_same_credential(&self, other: &Self) -> bool {
         self.user == other.user

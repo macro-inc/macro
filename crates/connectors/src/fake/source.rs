@@ -143,7 +143,8 @@ impl FakeSource {
                 response: row.response.clone(),
                 in_turn: row.in_turn.clone(),
                 responder: row.responder.clone(),
-                account: row.account.clone(),
+                // Macro Connect names no credential, as `ConnectApp` does not.
+                account: (row.source != SourceKind::Connect).then(|| row.account.clone()),
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -483,14 +484,14 @@ struct FakeApi {
     response: (http::StatusCode, String),
     in_turn: Arc<Mutex<VecDeque<ApiResponse>>>,
     responder: Option<Responder>,
-    account: String,
+    account: Option<String>,
     store: SharedStore,
 }
 
 #[async_trait::async_trait]
 impl ApiConnection for FakeApi {
     fn credential_identity(&self) -> Option<&str> {
-        Some(&self.account)
+        self.account.as_deref()
     }
 
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {

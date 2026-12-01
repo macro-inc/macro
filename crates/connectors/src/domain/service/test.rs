@@ -1008,6 +1008,32 @@ async fn a_fake_account_switch_is_another_credential_and_a_disable_disconnects()
     );
 }
 
+#[tokio::test]
+async fn a_connect_api_handle_names_no_credential_but_a_pipedream_one_does() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_connect_app("attio", true)
+        .with_macro_connect_enabled(&user())
+        .with_connection(&user(), FakeConnection::app("attio"))
+        .with_connection(&other_user(), FakeConnection::app("linear"));
+    let connectors = fake.build();
+
+    let connect = connectors
+        .connection(&user(), &app("attio"))
+        .await
+        .unwrap()
+        .unwrap();
+    let pipedream = connectors
+        .connection(&other_user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(!connect.has_credential_identity());
+    assert!(!connect.uses_same_credential(&connect));
+    assert!(pipedream.has_credential_identity());
+}
+
 #[test]
 fn a_sources_refusal_answers_as_the_error_it_means() {
     let refused =
