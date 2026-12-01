@@ -6,14 +6,17 @@
  * it survives a restart and can be handed over from any process; its record
  * (`tasks.ts`) says what the person waiting on it has been told.
  */
+import type { EventContext } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import { z } from 'zod';
 import { passthrough, type Trace } from '../../agent/claude.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import type { Job } from '../steer/running.ts';
 import noReport from './no-report.md' with { type: 'text' };
 import reportText from './report.md' with { type: 'text' };
 import reportThread from './report-thread.md' with { type: 'text' };
@@ -106,6 +109,31 @@ export const request = (
     id,
   });
 
+/** A task's firing, as far as its job goes: the schedule's name and what `start` wrote. */
+const Firing = z.object({
+  name: z.string().startsWith(prefix),
+  data: z
+    .object({
+      job: z
+        .object({
+          label: z.string(),
+          channelId: z.string().optional(),
+          root: z.string().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
+
+/** The job a wake does, if it is a task's run; undefined for any other wake. */
+export const jobOf = (event: EventContext): Job | undefined => {
+  const fired = Firing.safeParse(event.payload);
+  if (!fired.success) return undefined;
+  const { name, data } = fired.data;
+  // A task handed over before jobs were recorded is named by its schedule.
+  return { taskId: name, ...(data?.job ?? { label: name }) };
+};
+
 /** Tasks as one-off schedules that wake the agent. */
 export const later = ({
   schedules,
@@ -142,6 +170,14 @@ export const later = ({
         grace: taskGrace,
         data: {
           wake: request(asked, name),
+          // Who the task is for, so a message about it can find its run.
+          job: {
+            label: asked.label,
+            ...(asked.channelId === undefined
+              ? {}
+              : { channelId: asked.channelId }),
+            ...(asked.root === undefined ? {} : { root: asked.root }),
+          },
           ...(traceparent === undefined ? {} : { traceparent }),
         },
       });

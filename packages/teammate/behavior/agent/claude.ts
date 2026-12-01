@@ -107,6 +107,8 @@ export const agentClaude = ({
   screenDriver = async () => 'agent',
   started,
   shownInRequest = [],
+  notes = async () => undefined,
+  running,
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -144,7 +146,21 @@ export const agentClaude = ({
   readonly started?: (event: EventContext, id: string) => void;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
+  /**
+   * A running wake's notes (a message about its job, a change to its
+   * computer), as one text, each taken once: shown to it after each tool
+   * call. Undefined when there are none.
+   */
+  readonly notes?: (wakeId: string) => Promise<string | undefined>;
+  /** Told as each wake starts and as it ends, so others can find it while it runs. */
+  readonly running?: {
+    readonly started: (event: EventContext, wakeId: string) => Promise<void>;
+    readonly ended: (wakeId: string) => Promise<void>;
+  };
 }): Agent => {
+  // A note that can't be read now waits for the next tool call: it never fails this one.
+  const notesFor = (id: string): Promise<string | undefined> =>
+    notes(id).catch(() => undefined);
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
     id: string,
@@ -267,12 +283,20 @@ export const agentClaude = ({
               {
                 hooks: [
                   async (input) => {
-                    if (input.hook_event_name === 'PostToolUse')
-                      desktop.finish(
-                        input.tool_use_id,
-                        failedResult(input.tool_response) ? 'error' : 'ok'
-                      );
-                    return {};
+                    if (input.hook_event_name !== 'PostToolUse') return {};
+                    desktop.finish(
+                      input.tool_use_id,
+                      failedResult(input.tool_response) ? 'error' : 'ok'
+                    );
+                    const noted = await notesFor(id);
+                    return noted === undefined
+                      ? {}
+                      : {
+                          hookSpecificOutput: {
+                            hookEventName: 'PostToolUse',
+                            additionalContext: noted,
+                          },
+                        };
                   },
                 ],
               },
@@ -281,12 +305,21 @@ export const agentClaude = ({
               {
                 hooks: [
                   async (input) => {
-                    if (input.hook_event_name === 'PostToolUseFailure')
-                      desktop.finish(
-                        input.tool_use_id,
-                        input.is_interrupt === true ? 'interrupted' : 'error'
-                      );
-                    return {};
+                    if (input.hook_event_name !== 'PostToolUseFailure')
+                      return {};
+                    desktop.finish(
+                      input.tool_use_id,
+                      input.is_interrupt === true ? 'interrupted' : 'error'
+                    );
+                    const noted = await notesFor(id);
+                    return noted === undefined
+                      ? {}
+                      : {
+                          hookSpecificOutput: {
+                            hookEventName: 'PostToolUseFailure',
+                            additionalContext: noted,
+                          },
+                        };
                   },
                 ],
               },
@@ -345,9 +378,17 @@ export const agentClaude = ({
         started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
-        const woke = await wakeOnce(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
+        // A wake nobody can find still runs: it just can't be steered.
+        await running?.started(wake.event, id).catch(() => {
+          span.set('agent.running.recorded', false);
+        });
+        try {
+          const woke = await wakeOnce(wake, id, span);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          await running?.ended(id).catch(() => undefined);
+        }
       }),
   };
 };

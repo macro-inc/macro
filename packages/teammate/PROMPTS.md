@@ -67,6 +67,11 @@ Per-function docs reach the model only on demand, through
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
 
+Mid-run notes: a running wake is shown the notes left for it (a message
+about its job, a change to its computer) after each tool call, as the
+hook's `additionalContext`: `renderNotes` (`capabilities/steer/notes.md`,
+`note.md`; `capabilities/steer/deliver.ts`), called from `agent/claude.ts`.
+
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"
 (without `traceparent`), and again in the event JSON (with it).

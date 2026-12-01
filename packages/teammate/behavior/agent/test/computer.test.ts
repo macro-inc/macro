@@ -383,3 +383,119 @@ test('a screen driver that cannot be read is unknown, and the action is still re
   expect(spans[0]?.fields['computer.driver']).toBe('unknown');
   expect(spans[0]?.fields['computer.outcome']).toBe('ok');
 });
+
+test('a wake is shown its notes after a tool call, and is on record while it runs', async () => {
+  const shown: string[] = [];
+  const outputs: unknown[] = [];
+  const lifecycle: string[] = [];
+  const agent = agentClaude({
+    claude: () => 'claude',
+    mcpServers: {},
+    model: 'claude-test',
+    profile: () => ({
+      budgetUsd: 1,
+      timeoutMs: 60_000,
+      cwd: '/w',
+      directories: [],
+    }),
+    environment: async () => ({}),
+    after: () => () => undefined,
+    guards: [],
+    record: async () => undefined,
+    wakeId: () => '0190e3b0-0000-7000-8000-000000000003',
+    notes: async (id) => {
+      shown.push(id);
+      return shown.length === 1 ? 'Note n1 (message): stop' : undefined;
+    },
+    running: {
+      started: async (event, id) => {
+        lifecycle.push(`started ${event.name} ${id}`);
+      },
+      ended: async (id) => {
+        lifecycle.push(`ended ${id}`);
+      },
+    },
+    query: (params) =>
+      (async function* (): AsyncGenerator<SDKMessage, void> {
+        for (const [index, event] of (
+          ['PostToolUse', 'PostToolUseFailure'] as const
+        ).entries())
+          outputs.push(
+            ...(await call(
+              hooksOf(params.options, event),
+              event === 'PostToolUse'
+                ? {
+                    ...base,
+                    hook_event_name: event,
+                    tool_name: 'Bash',
+                    tool_input: {},
+                    tool_response: { content: [] },
+                    tool_use_id: `toolu_${index}`,
+                  }
+                : {
+                    ...base,
+                    hook_event_name: event,
+                    tool_name: 'Bash',
+                    tool_input: {},
+                    tool_use_id: `toolu_${index}`,
+                    error: 'boom',
+                  }
+            ))
+          );
+        yield* [];
+      })(),
+  });
+  await agent.wake(wake);
+  expect(outputs).toEqual([
+    {
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        additionalContext: 'Note n1 (message): stop',
+      },
+    },
+    {},
+  ]);
+  expect(lifecycle).toEqual([
+    'started later 0190e3b0-0000-7000-8000-000000000003',
+    'ended 0190e3b0-0000-7000-8000-000000000003',
+  ]);
+});
+
+test('notes that cannot be read never fail the tool call', async () => {
+  const outputs: unknown[] = [];
+  const agent = agentClaude({
+    claude: () => 'claude',
+    mcpServers: {},
+    model: 'claude-test',
+    profile: () => ({
+      budgetUsd: 1,
+      timeoutMs: 60_000,
+      cwd: '/w',
+      directories: [],
+    }),
+    environment: async () => ({}),
+    after: () => () => undefined,
+    guards: [],
+    record: async () => undefined,
+    wakeId: () => '0190e3b0-0000-7000-8000-000000000004',
+    notes: async () => {
+      throw new Error('disk gone');
+    },
+    query: (params) =>
+      (async function* (): AsyncGenerator<SDKMessage, void> {
+        outputs.push(
+          ...(await call(hooksOf(params.options, 'PostToolUse'), {
+            ...base,
+            hook_event_name: 'PostToolUse',
+            tool_name: 'Bash',
+            tool_input: {},
+            tool_response: { content: [] },
+            tool_use_id: 'toolu_0',
+          }))
+        );
+        yield* [];
+      })(),
+  });
+  await agent.wake(wake);
+  expect(outputs).toEqual([{}]);
+});

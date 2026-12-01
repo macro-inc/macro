@@ -16,6 +16,7 @@ import {
   checker,
   loader,
 } from '@macro-inc/muppet/utilities/scripts';
+import { isoText } from '@macro-inc/muppet/utilities/time';
 import { authorized } from './behavior/agent/authority.ts';
 import {
   budgeted,
@@ -30,6 +31,8 @@ import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { jobOf } from './behavior/capabilities/later/index.ts';
+import { steerPorts } from './behavior/capabilities/steer/context.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -231,6 +234,9 @@ const screen = browserPorts(base).driving;
 /** Which wake ran for which event, so a handler can read back its own wake's receipts. */
 const wakeIds = wakes();
 
+/** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
+const steer = steerPorts(base);
+
 const claudeAgent = agentClaude({
   query,
   claude,
@@ -249,6 +255,23 @@ const claudeAgent = agentClaude({
   screenDriver: async () => (await screen.driver()).kind,
   // A reply's request lists its conversation's messages already.
   shownInRequest: [conversationsSource],
+  notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
+  running: {
+    started: async (event, wakeId) => {
+      const job = jobOf(event);
+      await steer.running.started({
+        wakeId,
+        event: event.name,
+        startedAt: isoText(base.clock.now()),
+        ...(job === undefined ? {} : { job }),
+      });
+    },
+    // A note nobody took ends with its wake: whoever left it has its own fallback.
+    ended: async (wakeId) => {
+      await steer.running.ended(wakeId);
+      await steer.notes.clear(wakeId);
+    },
+  },
   sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);

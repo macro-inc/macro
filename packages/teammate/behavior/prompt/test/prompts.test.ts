@@ -21,6 +21,7 @@ import {
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import { renderNotes } from '../../capabilities/steer/deliver.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -241,6 +242,25 @@ test('side models', () => {
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
 const standing = '## Standing instructions\n\nNone yet.\n';
+
+test('notes for a running wake', () => {
+  expect(
+    renderNotes([
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: 'A message about this task: use the work email.',
+      },
+      {
+        id: 'note-2',
+        kind: 'computer',
+        at: '2026-11-30T12:01:00Z',
+        text: 'Your owner drove your screen.',
+      },
+    ])
+  ).toMatchSnapshot('notes');
+});
 
 test('charter', () => {
   expect(charter(standing)).toMatchSnapshot('new teammate');

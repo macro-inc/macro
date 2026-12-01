@@ -159,6 +159,7 @@ test('a task is saved, put on the clock, and only then acknowledged where it was
         },
         `${prefix}1`
       ),
+      job: { label: 'find invoice', channelId: 'c1', root: 'm1' },
       traceparent: context.spans.traceparent,
     },
   });
