@@ -21,7 +21,9 @@ pub trait RuntimeReleaseCatalog: Send + Sync {
         version: &Version,
     ) -> impl Future<Output = Result<Option<RuntimeRelease>, RuntimeCatalogError>> + Send;
 
-    /// The release with the highest SemVer precedence, prereleases included.
+    /// The release with the highest SemVer precedence, prereleases excluded:
+    /// a follow-newest channel never takes one; a prerelease reaches a
+    /// channel only by promotion.
     /// A malformed or vanished record is skipped with a warning for the next
     /// highest; only an unreadable catalog fails.
     fn newest(
@@ -29,7 +31,7 @@ pub trait RuntimeReleaseCatalog: Send + Sync {
     ) -> impl Future<Output = Result<Option<RuntimeRelease>, RuntimeCatalogError>> + Send {
         async move {
             let versions = self.list_versions().await?;
-            for version in versions.iter().rev() {
+            for version in versions.iter().rev().filter(|version| version.pre.is_empty()) {
                 match self.get(version).await {
                     Ok(Some(release)) => return Ok(Some(release)),
                     Ok(None) => {

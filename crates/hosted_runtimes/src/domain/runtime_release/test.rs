@@ -117,6 +117,13 @@ async fn a_release_outranks_its_prereleases() {
 }
 
 #[tokio::test]
+async fn newest_never_takes_a_prerelease() {
+    let catalog = catalog(&[("0.9.0", 0), ("1.0.0-rc.1", 1)]);
+    let newest = catalog.newest().await.expect("catalog").expect("a release");
+    assert_eq!(newest.version(), &version("0.9.0"));
+}
+
+#[tokio::test]
 async fn newest_skips_a_malformed_record() {
     let catalog = catalog(&[("0.9.0", 0)]);
     catalog.put(&release_key(&version("0.10.0")), "not json");
