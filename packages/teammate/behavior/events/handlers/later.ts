@@ -14,6 +14,7 @@ import type { Started } from '@macro-inc/muppet/utilities/boot';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Trace } from '../../agent/trace.ts';
+import { inLane } from '../../agent/wakes.ts';
 import type { Conversation, Incoming } from '../../capabilities/chat/entry.ts';
 import type { History } from '../../capabilities/chat/history.ts';
 import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
@@ -253,11 +254,13 @@ const runJob = async (
         )
       );
       await scheduleQuietCheck(context, job.id, quietAfter);
-      const woke = await context
-        .wake(asked)
-        .catch(
-          (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
-        );
+      // In the job's lane, so the computer is refused to a job that wasn't
+      // handed over as a computer job (`wakes.lane`).
+      const woke = await inLane({ jobId: job.id, computer: job.computer }, () =>
+        context.wake(asked)
+      ).catch(
+        (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
+      );
       recordOutcome(span, 'agent.schedule', woke);
       const after = await settle(context, job.id, wokeAs(woke));
       span.set('agent.job.status', after?.status ?? 'missing');

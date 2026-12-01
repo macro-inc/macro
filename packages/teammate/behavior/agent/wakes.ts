@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EventContext } from '@macro-inc/muppet/core/agent';
 
 /**
@@ -12,15 +13,46 @@ export type Wakes = {
   readonly started: (event: EventContext, id: string) => void;
   /** The id of the latest wake for this payload, or undefined if none started. */
   readonly of: (payload: unknown) => string | undefined;
+  /**
+   * The job a wake runs, and whether it may use the computer; undefined
+   * for a wake that runs no job (a reply, a call), which may.
+   */
+  readonly lane: (wakeId: string) => Lane | undefined;
 };
+
+/** A job's wake: which job, and whether it was handed over as a computer job. */
+export type Lane = { readonly jobId: string; readonly computer: boolean };
+
+/**
+ * The lane of the wake being started now. The job runner wakes the agent
+ * inside `inLane`; the wake that starts in that call records it.
+ */
+const current = new AsyncLocalStorage<Lane>();
+
+/** Runs `wake` so that the wake it starts is the job's, in its lane. */
+export const inLane = <Value>(lane: Lane, wake: () => Promise<Value>) =>
+  current.run(lane, wake);
+
+/** How many wakes' lanes are kept: far more than run at once. */
+const lanesKept = 200;
 
 /** Wakes by payload, held weakly: an event that is gone is forgotten with it. */
 export const wakes = (): Wakes => {
   const ids = new WeakMap<object, string>();
+  const lanes = new Map<string, Lane>();
   return {
     started: ({ payload }, id) => {
       if (typeof payload === 'object' && payload !== null) ids.set(payload, id);
+      const lane = current.getStore();
+      if (lane === undefined) return;
+      lanes.set(id, lane);
+      // The oldest go first: a wake long over needs no lane.
+      for (const old of lanes.keys()) {
+        if (lanes.size <= lanesKept) break;
+        lanes.delete(old);
+      }
     },
+    lane: (wakeId) => lanes.get(wakeId),
     of: (payload) =>
       typeof payload === 'object' && payload !== null
         ? ids.get(payload)
