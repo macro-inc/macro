@@ -2061,7 +2061,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    // The domain stays out of the span: it can come from an imported record.
+    #[tracing::instrument(skip_all, err)]
     async fn lookup_domain_metadata(
         &self,
         domain: &str,
@@ -2121,7 +2122,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         }))
     }
 
-    #[tracing::instrument(skip(self, metadata), err)]
+    // The domain stays out of the span: it can come from an imported record.
+    #[tracing::instrument(skip_all, err)]
     async fn upsert_domain_metadata(
         &self,
         domain: &str,
@@ -2224,7 +2226,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    // The domain stays out of the span: it can come from an imported record.
+    #[tracing::instrument(skip_all, err)]
     async fn insert_pending_domain(&self, domain: &str) -> Result<(), CrmError> {
         sqlx::query!(
             r#"
