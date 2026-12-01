@@ -441,6 +441,31 @@ describe('run list', () => {
     expect(key([skip('x'), skip('b'), skip('c'), skip('d')])).toBe('skips:d');
   });
 
+  it('lists the runs someone is looking at ahead of a fold', () => {
+    const list = [
+      ran('a'),
+      skip('b'),
+      skip('c'),
+      skip('d'),
+      skip('e'),
+      ran('f'),
+    ];
+    const rows = (lead: number) =>
+      foldSkips(
+        list,
+        () => false,
+        true,
+        () => lead
+      ).map((entry) =>
+        entry.kind === 'run'
+          ? entry.record.id
+          : `${entry.records.length} more as ${entry.key}`
+      );
+    expect(rows(0)).toEqual(['a', 'b', '3 more as skips:e', 'f']);
+    expect(rows(1)).toEqual(['a', 'b', 'c', '2 more as skips:e', 'f']);
+    expect(rows(2)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+  });
+
   it('lists two skips in a row without folding either', () => {
     expect(
       foldSkips([ran('a'), skip('b'), skip('c'), ran('d')], () => false).map(

@@ -224,17 +224,21 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     visible: PAGE_SIZE,
     /** The run someone chose; until then the newest that ran shows. */
     chosenId: undefined as string | undefined,
-    /** The run row keyboard focus last landed on in the list. */
+    /** The run row focus last landed on in the list, kept until another takes it. */
     focusedId: undefined as string | undefined,
     /** Folded skips someone opened (true) or closed (false), by run. */
     folds: {} as Record<string, boolean>,
+    /** Runs someone focused or chose, which a fold forming never hides. */
+    seen: {} as Record<string, true>,
   });
   const chooseFilter = (filter: RunFilter) =>
-    setState({ filter, visible: PAGE_SIZE });
+    setState({ filter, visible: PAGE_SIZE, focusedId: undefined });
   const counts = createMemo(() => filterCounts(props.records));
   const filtered = createMemo(() =>
     props.records.filter((record) => matchesFilter(record, state.filter))
   );
+  // Skips fold everywhere but under Skipped, which is asking for them.
+  const folding = () => state.filter !== 'skipped';
   // Newer runs arriving never push the chosen or focused run off the page.
   const visibleRecords = createMemo(() => {
     const records = filtered();
@@ -252,77 +256,110 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   const selected = () => chosen() ?? defaultRun(visibleRecords());
   const isSelected = (record: HistoryRecord) =>
     Boolean(record.id) && selected()?.id === record.id;
+  const remembered = (record: HistoryRecord) =>
+    record.id ? state.folds[record.id] : undefined;
+  const wasSeen = (record: HistoryRecord) =>
+    Boolean(record.id && state.seen[record.id]);
+  // A run someone focused or chose stays listed when newer skips fold the
+  // ones around it: it and the runs above it stay ahead of the fold, so no
+  // row moves under focus or the pointer. Closing a fold with it inside ends
+  // that.
+  const skipsLead = (after: readonly HistoryRecord[]) => {
+    let lead = 0;
+    for (const [index, record] of after.entries()) {
+      if (remembered(record) !== undefined) break;
+      if (wasSeen(record)) lead = index + 1;
+    }
+    return lead;
+  };
   // A fold keeps what someone last did to it, read from its newest run that
-  // remembers, so runs arriving or loading around it don't undo that. Until
-  // then it opens around the chosen or focused run, so a refetch that forms a
-  // fold never hides either.
+  // remembers, so runs arriving or loading around it don't undo that; one
+  // holding a seen run that was never closed in it opens.
   const skipsOpen = (folded: readonly HistoryRecord[]) => {
+    if (
+      folded.some((record) => wasSeen(record) && remembered(record) !== false)
+    )
+      return true;
     for (const record of folded) {
-      const open = record.id ? state.folds[record.id] : undefined;
+      const open = remembered(record);
       if (open !== undefined) return open;
     }
-    return folded.some(
-      (record) =>
-        isSelected(record) ||
-        (Boolean(record.id) && record.id === state.focusedId)
-    );
+    return false;
   };
-  // Skips fold everywhere but under Skipped, which is asking for them.
-  const days = createMemo((): ListDay[] =>
-    runDays(visibleRecords()).map((day) => {
+  // Folds are worked out through the end of the skips the page stops in, so
+  // the page boundary never changes a fold's runs or key; the list then shows
+  // only the page's runs of each.
+  const days = createMemo((): ListDay[] => {
+    const records = filtered();
+    const page = visibleRecords();
+    let end = page.length;
+    while (folding() && records[end]?.skipped && records[end - 1]?.skipped)
+      end += 1;
+    const shown = new Set(page);
+    return runDays(records.slice(0, end)).flatMap((day) => {
       const entries = foldSkips(
         day.records,
         skipsOpen,
-        state.filter !== 'skipped'
-      );
-      return {
-        key: day.key,
-        label: dayLabel(day.day),
-        entries: Object.fromEntries(entries.map((entry) => [entry.key, entry])),
-        order: entries.map((entry) => entry.key),
-      };
-    })
-  );
+        folding(),
+        skipsLead
+      ).flatMap((entry): RunListEntry[] => {
+        if (entry.kind === 'run') return shown.has(entry.record) ? [entry] : [];
+        const records = entry.records.filter((record) => shown.has(record));
+        return records.length ? [{ ...entry, records }] : [];
+      });
+      if (!entries.length) return [];
+      return [
+        {
+          key: day.key,
+          label: dayLabel(day.day),
+          entries: Object.fromEntries(
+            entries.map((entry) => [entry.key, entry])
+          ),
+          order: entries.map((entry) => entry.key),
+        },
+      ];
+    });
+  });
   const dayKeys = createMemo(() => days().map((day) => day.key));
-  const toggleSkips = (folded: readonly HistoryRecord[]) => {
-    const open = !skipsOpen(folded);
+  const toggleSkips = (folded: readonly HistoryRecord[], open: boolean) =>
     setState(
       'folds',
       Object.fromEntries(
         folded.flatMap((record) => (record.id ? [[record.id, open]] : []))
       )
     );
-  };
   let list: HTMLDivElement | undefined;
-  // Focus on a run row is remembered; a fold's toggle or the filters keep
-  // the last one, and leaving the list forgets it.
   const trackFocus = (event: FocusEvent) => {
     const row = (event.target as HTMLElement).closest<HTMLElement>(
       '[data-run-id]'
     );
-    if (row?.dataset.runId) setState('focusedId', row.dataset.runId);
-  };
-  const forgetFocus = (event: FocusEvent) => {
-    if (!list?.contains(event.relatedTarget as Node | null))
-      setState('focusedId', undefined);
+    const id = row?.dataset.runId;
+    if (!id) return;
+    setState('focusedId', id);
+    setState('seen', id, true);
   };
   // The last page takes its button away, so focus moves to the first run it
-  // added, opening the fold that run is in.
+  // added, or to the closed fold that run joined.
   const loadMore = () => {
     const shown = visibleRecords().length;
-    const first = filtered()[shown];
+    const first = filtered()[shown]?.id;
     const last = filtered().length <= shown + PAGE_SIZE;
-    const target = last && first?.id ? first.id : undefined;
-    setState({
-      visible: shown + PAGE_SIZE,
-      ...(target ? { focusedId: target } : {}),
-    });
-    if (!target || !list) return;
-    const rows = [...list.querySelectorAll<HTMLElement>('[data-run-id]')];
-    rows
-      .find((row) => row.dataset.runId === target)
-      ?.querySelector('button')
-      ?.focus();
+    setState('visible', shown + PAGE_SIZE);
+    if (!last || !first || !list) return;
+    const marked = (attribute: string, value: string | undefined) =>
+      [...(list?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? [])]
+        .find((element) => element.getAttribute(attribute) === value)
+        ?.querySelector('button');
+    const fold = days()
+      .flatMap((day) => Object.values(day.entries))
+      .find(
+        (entry) =>
+          entry.kind === 'moreSkipped' &&
+          entry.records.some((record) => record.id === first)
+      );
+    (
+      marked('data-run-id', first) ?? marked('data-fold-key', fold?.key)
+    )?.focus();
   };
   // Shift opens a run's conversation in a new split, as other lists do.
   const choose = (
@@ -332,7 +369,10 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   ) => {
     if (newSplit && props.splits && conversation)
       props.onOpen(conversation, true);
-    else setState('chosenId', record.id ?? undefined);
+    else {
+      setState('chosenId', record.id ?? undefined);
+      if (record.id) setState('seen', record.id, true);
+    }
   };
   const openIn = (resource: HistoryResource | undefined, newSplit: boolean) =>
     resource ? () => props.onOpen(resource, newSplit) : undefined;
@@ -390,7 +430,6 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                 aria-label={t('routineRuns.listLabel')}
                 class={cn(!selected() && 'mx-auto w-full max-w-3xl')}
                 onFocusIn={trackFocus}
-                onFocusOut={forgetFocus}
               >
                 {/* Keyed by date and run, so a new page or run keeps the rows it has. */}
                 <For each={dayKeys()}>
@@ -416,7 +455,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                             const folded = () => {
                               const current = entry();
                               return current?.kind === 'moreSkipped'
-                                ? current.records
+                                ? current
                                 : undefined;
                             };
                             return (
@@ -437,14 +476,21 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                                   )}
                                 </Match>
                                 <Match when={folded()}>
-                                  {(records) => (
+                                  {(fold) => (
                                     <MoreSkippedRow
-                                      count={records().length}
+                                      foldKey={fold().key}
+                                      count={fold().records.length}
                                       time={
-                                        records()[0] && runTime(records()[0])
+                                        fold().records[0] &&
+                                        runTime(fold().records[0])
                                       }
-                                      open={skipsOpen(records())}
-                                      onToggle={() => toggleSkips(records())}
+                                      open={fold().open}
+                                      onToggle={() =>
+                                        toggleSkips(
+                                          fold().records,
+                                          !fold().open
+                                        )
+                                      }
                                     />
                                   )}
                                 </Match>

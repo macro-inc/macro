@@ -105,6 +105,8 @@ export function RunListRow(props: {
 
 /** The row consecutive skips after the first fold into. */
 export function MoreSkippedRow(props: {
+  /** Marks the row, so the list can find a fold's toggle. */
+  foldKey?: string;
   count: number;
   time?: string;
   open: boolean;
@@ -112,7 +114,7 @@ export function MoreSkippedRow(props: {
 }) {
   const label = () => t('routineRuns.moreSkipped', { count: props.count });
   return (
-    <div role="listitem" aria-label={label()}>
+    <div role="listitem" aria-label={label()} data-fold-key={props.foldKey}>
       <button
         type="button"
         aria-expanded={props.open}

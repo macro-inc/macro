@@ -359,7 +359,13 @@ export function failurePoint(record: HistoryRecord):
 /** A row of the runs list: a run, or the skips folded under the one before them. */
 export type RunListEntry =
   | { kind: 'run'; key: string; record: HistoryRecord }
-  | { kind: 'moreSkipped'; key: string; records: HistoryRecord[] };
+  | {
+      kind: 'moreSkipped';
+      key: string;
+      records: HistoryRecord[];
+      /** Whether its runs are listed below it. */
+      open: boolean;
+    };
 
 /** A run's key in the list: its id, or for a run still starting, when and where it sits. */
 function runKey(record: HistoryRecord, index: number): string {
@@ -369,14 +375,16 @@ function runKey(record: HistoryRecord, index: number): string {
 /**
  * Runs as list rows. Of three or more consecutive skips the first shows, and
  * the rest fold into one row after it, listed below that row while `isOpen`
- * holds for the runs in it. Two in a row both show: folding one would save
- * no row. A fold is keyed by its oldest run, so a newer skip arriving above
- * it keeps its row.
+ * holds for the runs in it. `lead` says how many runs after the first stay
+ * listed ahead of the fold (runs someone is looking at). Two left in a row
+ * both show: folding one would save no row. A fold is keyed by its oldest
+ * run, so a newer skip arriving above it keeps its row.
  */
 export function foldSkips(
   records: readonly HistoryRecord[],
   isOpen: (folded: readonly HistoryRecord[]) => boolean,
-  fold = true
+  fold = true,
+  lead: (after: readonly HistoryRecord[]) => number = () => 0
 ): RunListEntry[] {
   const groups: HistoryRecord[][] = [];
   for (const record of records) {
@@ -386,25 +394,27 @@ export function foldSkips(
   }
   const entries: RunListEntry[] = [];
   let index = 0;
-  for (const [first, ...rest] of groups) {
-    if (!first) continue;
-    entries.push({ kind: 'run', key: runKey(first, index), record: first });
+  const listRun = (record: HistoryRecord) => {
+    entries.push({ kind: 'run', key: runKey(record, index), record });
     index += 1;
+  };
+  for (const [first, ...after] of groups) {
+    if (!first) continue;
+    const listed = Math.min(lead(after), after.length);
+    const rest = after.slice(listed);
+    listRun(first);
+    after.slice(0, listed).forEach(listRun);
     if (rest.length < 2) {
-      for (const record of rest) {
-        entries.push({ kind: 'run', key: runKey(record, index), record });
-        index += 1;
-      }
+      rest.forEach(listRun);
       continue;
     }
     const oldest = rest.at(-1) ?? first;
     const key = `skips:${runKey(oldest, index + rest.length - 1)}`;
-    entries.push({ kind: 'moreSkipped', key, records: rest });
     const open = isOpen(rest);
+    entries.push({ kind: 'moreSkipped', key, records: rest, open });
     for (const record of rest) {
-      if (open)
-        entries.push({ kind: 'run', key: runKey(record, index), record });
-      index += 1;
+      if (open) listRun(record);
+      else index += 1;
     }
   }
   return entries;
