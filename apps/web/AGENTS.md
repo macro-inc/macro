@@ -894,8 +894,9 @@ their view tabs from `createViewControls`;
 `databaseTitleMenuRows`) on touch, `TopBar` on desktop; both read
 `createDatabaseHeader` and `createDatabaseTransfers`. `DatabasePageRecords`
 provides `ColumnMenuContext` on touch, so `DatabaseColumnHeader` draws its menu
-as `ColumnMenuDrawer`, where Change type opens in the same sheet; embedded
-grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
+as `ColumnMenuDrawer`, where Change type opens in the same sheet; a CRM
+pipeline's page (`PipelineDatabaseEditor`) wraps its records in it too, and
+embedded grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
 the real header through that sheet.
 A touch menu item that opens a dialog, starts a rename or switches tables does
 so from the menu's `onCloseAutoFocus`: a Kobalte menu closing over an open
