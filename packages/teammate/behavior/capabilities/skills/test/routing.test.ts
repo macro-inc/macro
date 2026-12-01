@@ -109,6 +109,7 @@ describe('routing', () => {
   test('adds a short contract per suggested skill to the wake, and nothing when none fits', async () => {
     const skills = (suggested: readonly Listed[]): Skills => ({
       all: () => [],
+      guides: () => [],
       list: async () => [],
       suggest: async () => suggested,
       run: async () => {

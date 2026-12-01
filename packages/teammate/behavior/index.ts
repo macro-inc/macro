@@ -33,12 +33,12 @@ import {
   wakes as wakeDigest,
   wakesDirectory,
 } from './capabilities/jobs/wakes.ts';
-import { memoryCapabilities } from './capabilities/memory/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
+import { memoryCapabilities } from './capabilities/memory/index.ts';
 import type { PeopleClaude } from './capabilities/people/ask.ts';
 import {
   type PeopleContext,
@@ -245,10 +245,10 @@ export const assistant = (
     );
   // Each skill is in the catalog by its full name, for describe; the
   // always-shown list carries only the skills module's line.
-  const withSkills = catalogEntries(skills.decorations.skills.all()).reduce(
-    (behavior, entry) => behavior.capability(entry),
-    built
-  );
+  const withSkills = catalogEntries(
+    skills.decorations.skills.all(),
+    skills.decorations.skills.guides()
+  ).reduce((behavior, entry) => behavior.capability(entry), built);
   // The agent's own capabilities join the catalog beside the package's.
   const withOwn = unclaimed(withSkills.capabilities, own).reduce(
     (behavior, capability) => behavior.capability(capability),
