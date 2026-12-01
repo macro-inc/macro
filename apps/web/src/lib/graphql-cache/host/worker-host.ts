@@ -1878,6 +1878,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
           if (state !== 'ready')
             await readAvailability.waitUntilReady(ensureInitialized, 'write');
           const version = authorityObserver.version();
+          // The owner's push can update the observer before this reply lands.
+          const previous = authorityObserver.snapshot();
           const result = (await initializedRequest({
             kind: 'transition-authority',
             identity: options.scope,
@@ -1885,7 +1887,6 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
             policy,
             traceparent: span.traceparent(),
           })) as AuthorityTransition;
-          const previous = authorityObserver.snapshot();
           span.run(() =>
             authorityObserver.observe(result.authority, version, 'transition')
           );

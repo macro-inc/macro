@@ -670,6 +670,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         return Telemetry.span('crm.access.owner.request', async (span) => {
           await ready;
           const version = authorityObserver.version();
+          // The owner's event can update the observer before this reply lands.
+          const previous = authorityObserver.snapshot();
           const result = await span.run(() =>
             request<AuthorityTransition>('graphql_cache_transition_authority', {
               identity: options.scope,
@@ -677,11 +679,11 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
               policy,
             })
           );
-          const previous = authorityObserver.snapshot();
+          const previousGeneration = authorityObserver.snapshot()?.generation;
           span.run(() =>
             authorityObserver.observe(result.authority, version, 'transition')
           );
-          if (previous?.generation !== result.authority.generation) {
+          if (previousGeneration !== result.authority.generation) {
             pendingReads.clear();
             liveQueries.clear();
           }
