@@ -184,3 +184,71 @@ async fn a_refusal_keeps_only_a_typed_reason_never_the_body() {
     // Nothing the provider wrote about who may read what reaches a log.
     assert!(!format!("{error:?} {error}").contains("Ada"));
 }
+
+/// A failed answer keeps its status and a typed reason, never the body: the
+/// error is logged and recorded on spans, and a body can quote content.
+#[tokio::test]
+async fn a_failed_answer_keeps_only_its_status() {
+    let (_, service) = support::connected(
+        "asana",
+        vec![support::answer(
+            StatusCode::BAD_REQUEST,
+            json!({"errors": [{"message": "SENTINEL-provider-text about Ada"}]}),
+        )],
+    );
+    let connections = Connections::new(service, "asana", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let error = session
+        .read(
+            Method::GET,
+            "https://app.asana.com/api/1.0/workspaces",
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            TrackerError::Upstream {
+                status: 400,
+                reason: crate::domain::model::UpstreamReason::Other
+            }
+        ),
+        "{error:?}"
+    );
+    assert!(!format!("{error} {error:?}").contains("SENTINEL"));
+}
+
+/// A rate limit that outlasts the retries still holds the account for its
+/// `Retry-After`, so the next read waits instead of walking into it.
+#[tokio::test(start_paused = true)]
+async fn the_last_rate_limit_still_holds_the_account() {
+    let limited = || {
+        let mut answer = support::answer(StatusCode::TOO_MANY_REQUESTS, json!({}));
+        answer
+            .headers
+            .insert(http::header::RETRY_AFTER, "30".parse().unwrap());
+        answer
+    };
+    let (_, service) = support::connected(
+        "asana",
+        vec![
+            limited(),
+            limited(),
+            limited(),
+            limited(),
+            limited(),
+            support::ok(json!({"ok": true})),
+        ],
+    );
+    let connections = Connections::new(service, "asana", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let url = "https://app.asana.com/api/1.0/workspaces";
+    assert!(matches!(
+        session.read(Method::GET, url, None).await,
+        Err(TrackerError::Upstream { status: 429, .. })
+    ));
+    let exhausted = Instant::now();
+    session.read(Method::GET, url, None).await.unwrap();
+    assert_eq!(Instant::now() - exhausted, Duration::from_secs(30));
+}

@@ -179,16 +179,27 @@ pub enum TrackerError {
     #[error("Invalid issue tracker response: {0}")]
     Decode(String),
     /// The source rejected the fixed read request.
-    #[error("Issue tracker request failed ({status}): {message}")]
+    #[error("Issue tracker request failed ({status})")]
     Upstream {
         /// HTTP status, or 200 for GraphQL errors.
         status: u16,
-        /// Bounded provider explanation.
-        message: String,
+        /// What the refusal means, as far as the provider adapter can tell.
+        /// The provider's text is never kept: it can quote names or content.
+        reason: UpstreamReason,
     },
     /// The connection lookup or the call through it failed.
     #[error("Issue tracker transport failed: {0}")]
     Transport(rootcause::Report),
+}
+
+/// What a provider's failed answer means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpstreamReason {
+    /// The workspace lacks a feature or field an optional read needs
+    /// (Linear's schema and permission errors).
+    FeatureUnavailable,
+    /// Any other failure.
+    Other,
 }
 
 /// Why a provider refused a read.

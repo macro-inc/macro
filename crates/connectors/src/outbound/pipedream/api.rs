@@ -408,7 +408,7 @@ impl PipedreamClient {
     /// Open an MCP session on Pipedream's remote server, scoped to
     /// `record`'s app for `record.user_id`; Pipedream injects the account's
     /// credentials server-side, so no tokens pass through here.
-    #[tracing::instrument(skip_all, err, fields(app = %record.app_slug, user_id = %record.user_id))]
+    #[tracing::instrument(skip_all, err, fields(app = %record.app_slug))]
     pub(crate) async fn dial_mcp(&self, record: &PipedreamConnection) -> anyhow::Result<McpServer> {
         let upstream = self.mcp_upstream(record).await?;
 
@@ -437,7 +437,8 @@ impl PipedreamClient {
     /// Pipedream injects server-side. A non-2xx answer from the app is a
     /// response, not an error, so callers can read its status and back off.
     /// Never log the body: some apps return secrets.
-    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, user_id = %connection.user_id, method = ?request.method))]
+    /// The span names the app and method only: the user id is an email.
+    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, method = ?request.method))]
     pub(crate) async fn proxy(
         &self,
         connection: &PipedreamConnection,

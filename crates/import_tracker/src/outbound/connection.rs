@@ -10,7 +10,7 @@ use http::{HeaderMap, Method, StatusCode};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
 
-use crate::domain::model::{ForbiddenReason, TrackerError};
+use crate::domain::model::{ForbiddenReason, TrackerError, UpstreamReason};
 
 /// One account's request budget, retained across clients and retry delays.
 #[derive(Debug)]
@@ -165,35 +165,37 @@ impl<S: ApiConnectionsService> Session<S> {
                 || response.status.is_server_error()
                 || graphql_limited
             {
+                // Linear returns millisecond epoch resets for both request
+                // and complexity budgets; never immediately retry a 200 rate
+                // error. The last answer's wait is held too, so the next read
+                // on this account does not walk straight into the limit.
+                let reset = ["x-ratelimit-requests-reset", "x-ratelimit-complexity-reset"]
+                    .iter()
+                    .filter_map(|header| {
+                        response
+                            .headers
+                            .get(*header)?
+                            .to_str()
+                            .ok()?
+                            .parse::<u64>()
+                            .ok()
+                    })
+                    .filter_map(|millis| {
+                        std::time::UNIX_EPOCH
+                            .checked_add(Duration::from_millis(millis))?
+                            .duration_since(std::time::SystemTime::now())
+                            .ok()
+                    })
+                    .max();
+                self.pacer
+                    .hold(
+                        response
+                            .retry_after()
+                            .or(reset)
+                            .unwrap_or(Duration::from_secs(1 << attempt)),
+                    )
+                    .await;
                 if attempt < 4 {
-                    // Linear returns millisecond epoch resets for both request
-                    // and complexity budgets; never immediately retry a 200 rate error.
-                    let reset = ["x-ratelimit-requests-reset", "x-ratelimit-complexity-reset"]
-                        .iter()
-                        .filter_map(|header| {
-                            response
-                                .headers
-                                .get(*header)?
-                                .to_str()
-                                .ok()?
-                                .parse::<u64>()
-                                .ok()
-                        })
-                        .filter_map(|millis| {
-                            std::time::UNIX_EPOCH
-                                .checked_add(Duration::from_millis(millis))?
-                                .duration_since(std::time::SystemTime::now())
-                                .ok()
-                        })
-                        .max();
-                    self.pacer
-                        .hold(
-                            response
-                                .retry_after()
-                                .or(reset)
-                                .unwrap_or(Duration::from_secs(1 << attempt)),
-                        )
-                        .await;
                     continue;
                 }
             } else if response.status.is_success() {
@@ -217,7 +219,7 @@ impl<S: ApiConnectionsService> Session<S> {
             }
             return Err(TrackerError::Upstream {
                 status: response.status.as_u16(),
-                message: response.body.chars().take(500).collect(),
+                reason: UpstreamReason::Other,
             });
         }
         Err(TrackerError::Decode(
