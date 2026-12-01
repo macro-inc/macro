@@ -103,6 +103,8 @@
   {"typed": "in:#-", "operators": 0},
   {"typed": "in:inbox", "operators": 0},
   {"typed": "in:sent", "operators": 0},
+  {"typed": "in:trash", "operators": 0},
+  {"typed": "in:spam", "operators": 0},
   {"typed": "in:focus", "operators": 0},
   {"typed": "in:travel", "operators": 1},
   {"typed": "in:\"team lunch\"", "operators": 1},

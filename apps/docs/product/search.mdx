@@ -83,7 +83,7 @@ Macro Mail's search field reads search operators, as Gmail does: a name, a colon
 | `is:unread`, `is:read` | Unread, or read |
 | `is:starred` | Starred |
 | `is:shared` | In threads shared with you |
-| `has:attachment` | With an attachment |
+| `has:attachment` | With an attachment. `has:attachments` works too |
 | `after:2026/06/01` | Sent on or after a date |
 | `before:2026/07/01` | Sent before a date |
 | `newer_than:7d` | Sent in the last 7 days |
@@ -100,3 +100,4 @@ A few details:
 - `newer_than:` and `older_than:` take a number and a unit: `d` for days, `w` for weeks, `m` for months, `y` for years.
 - Operator names are not case sensitive, so `From:ana` works too.
 - An operator with a value it can't read, such as `is:important`, is searched as an ordinary word.
+- Search doesn't reach Spam or Trash. `in:trash` and `in:spam` find nothing and offer to open that folder, where you can look through its mail.
