@@ -74,23 +74,31 @@ export function MobileSearchInput() {
   // the query and unmounts the search row with its input (dropping the
   // keyboard). The Search view only exists for searching, so exiting from it
   // returns to the default view.
+  const composing = () =>
+    universalInputEnabled() && SearchState.session().universalInputActive();
+
   const handleClear = () => {
-    if (universalInputEnabled() && SearchState.session().universalInputActive())
-      SearchState.session().setQuery('');
+    if (composing()) SearchState.session().setQuery('');
     SearchState.close();
     if (foregroundView() === 'search') navigate('home');
   };
 
+  // The keyboard's Search key runs the full-text search and drops the
+  // keyboard to show the results, as Mail's field does. Universal Input's form
+  // makes the field its editor, where Return adds a line. WebKit sends the
+  // Enter that commits an input method's candidate with keyCode 229.
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' || composing()) return;
+    if (event.isComposing || event.keyCode === 229) return;
+
+    event.preventDefault();
+    SearchState.searchFullText();
+    inputRef?.blur();
+  };
+
   return (
     <>
-      <Show
-        when={
-          universalInputEnabled() &&
-          SearchState.session().universalInputActive() &&
-          SearchState.session()
-        }
-        keyed
-      >
+      <Show when={composing() && SearchState.session()} keyed>
         {(session) => (
           <Suspense>
             <MobileUniversalInput
@@ -149,7 +157,7 @@ export function MobileSearchInput() {
             }
             readOnly={sending()}
             aria-busy={sending()}
-            enterkeyhint="enter"
+            enterkeyhint={composing() ? 'enter' : 'search'}
             class="min-h-9 max-h-32 py-1.5 text-base text-transparent caret-ink"
             placeholder={t('commandMenu.mobileSearchPlaceholder')}
             value={SearchState.query()}
@@ -162,6 +170,7 @@ export function MobileSearchInput() {
             onCompositionEnd={(e) =>
               SearchState.setQuery(e.currentTarget.value)
             }
+            onKeyDown={handleKeyDown}
           />
         </div>
         {/* The empty field offers its tips beside the X, as Mail's does. */}

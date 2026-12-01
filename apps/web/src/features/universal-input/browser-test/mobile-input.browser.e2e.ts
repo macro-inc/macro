@@ -225,6 +225,29 @@ test('writes the search filters into Search for on mobile and opens a filtered h
   await expect(input).not.toBeVisible();
 });
 
+test('searches with the keyboard Search key until the form shows', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  await expect(input).toHaveAttribute('enterkeyhint', 'search');
+  await input.fill('birds');
+  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  await input.press('Enter');
+  await expect(input).toHaveValue('birds');
+  await expect(input).not.toBeFocused();
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"query":"birds"'
+  );
+  await expect(page.getByTestId('mobile-query')).toHaveText('birds');
+});
+
 test('keeps ordinary mobile search when the rollout flag is off and closes cleanly', async ({
   page,
 }) => {
@@ -233,14 +256,14 @@ test('keeps ordinary mobile search when the rollout flag is off and closes clean
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
   const input = page.getByRole('textbox', { name: 'Search', exact: true });
+  await expect(input).toHaveAttribute('enterkeyhint', 'search');
   await input.fill('notification clicks are broken on iOS');
-  await input.press('End');
   await input.press('Enter');
-  await input.pressSequentially('priority urgent');
-  await expect(input).toHaveValue(
-    'notification clicks are broken on iOS\npriority urgent'
+  await expect(input).toHaveValue('notification clicks are broken on iOS');
+  await expect(input).not.toBeFocused();
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"query":"notification clicks are broken on iOS"'
   );
-  await expect(input).toBeFocused();
   await expect(
     page.getByRole('button', { name: 'Create task', exact: true })
   ).not.toBeVisible();
