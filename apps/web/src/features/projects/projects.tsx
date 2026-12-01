@@ -23,6 +23,11 @@ import {
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import {
+  TagSetsQueryProvider,
+  useTagOptionSummaries,
+  useTagSetsReady,
+} from '@property/tags/tag-sets-context';
 import { queryClient } from '@queries/client';
 import {
   getGraphqlSoupCacheHost,
@@ -33,6 +38,7 @@ import { Button } from '@ui';
 import {
   type Accessor,
   createEffect,
+  createMemo,
   createSignal,
   ErrorBoundary,
   type JSX,
@@ -54,6 +60,7 @@ import { createProjectReferenceNavigation } from './open-project-reference';
 import {
   createProjectCollection,
   type ProjectListActivation,
+  type ProjectTagCatalog,
 } from './primitives/project-collection';
 import { createProjectCollectionPersistence } from './project-collection-persistence';
 import { projectCollectionSearch } from './project-collection-search';
@@ -136,9 +143,31 @@ type ProjectsTabProps = {
 export function ProjectsTab(props: ProjectsTabProps) {
   return (
     <Projects>
-      <ProjectsCollectionHost {...props} />
+      <TagSetsQueryProvider>
+        <ProjectsCollectionHost {...props} />
+      </TagSetsQueryProvider>
     </Projects>
   );
+}
+
+/** The viewer's tags, indexed for the collection's tag filter and grouping. */
+function useProjectTagCatalog(): ProjectTagCatalog {
+  const options = useTagOptionSummaries();
+  const ready = useTagSetsReady();
+  const byId = createMemo(
+    () => new Map(options().map((option) => [option.id, option]))
+  );
+  return {
+    ready,
+    options: () =>
+      options().map((option) => ({
+        id: option.id,
+        label: option.label,
+        color: option.color ?? undefined,
+      })),
+    definitionId: (optionId) => byId().get(optionId)?.propertyDefinitionId,
+    label: (optionId) => byId().get(optionId)?.label,
+  };
 }
 
 function ProjectsCollectionHost(props: ProjectsTabProps) {
@@ -163,6 +192,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
     if (activation.current === open) activation.current = undefined;
   });
   const persistence = createProjectCollectionPersistence(panel.handle);
+  const tags = useProjectTagCatalog();
   const collection = withSplitPanelOwner(
     listOwnedSlotName('initiatives:collection'),
     () =>
@@ -185,6 +215,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
           : undefined,
         scope: () => savedViews?.scope() ?? props.scope?.() ?? 'all',
         enabled: savedViews?.ready,
+        tags,
         userId: context.userId,
         onOpen: (id, metadata) => activation.current?.(id, metadata),
       })

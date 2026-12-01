@@ -29,6 +29,12 @@ export type ProjectDetail = Project & {
   createdAt: string;
 };
 
+/** A selected tag: an option of the tag definition that owns its set. */
+export type ProjectTagFilter = {
+  propertyDefinitionId: string;
+  optionId: string;
+};
+
 export type ProjectFilters = {
   query?: string;
   status?: string;
@@ -37,13 +43,20 @@ export type ProjectFilters = {
   owner?: string;
   dueBefore?: string;
   dueAfter?: string;
+  /** Matches projects with any of these tags. */
+  tags?: readonly ProjectTagFilter[];
   sort?: 'updated' | 'created';
   descending?: boolean;
   /** Only projects linked to this CRM company or contact. */
   crmRecord?: { type: 'company' | 'contact'; id: string };
 };
 
-export type ProjectListGroupBy = 'none' | 'status' | 'priority' | 'assignee';
+export type ProjectListGroupBy =
+  | 'none'
+  | 'status'
+  | 'priority'
+  | 'assignee'
+  | 'tag';
 
 /** Persisted presentation and editable filters, separate from search and scroll. */
 export type ProjectCollectionSettings = {
@@ -53,6 +66,8 @@ export type ProjectCollectionSettings = {
   dueBefore: string;
   dueAfter: string;
   mine: boolean;
+  /** Selected tag option ids; a project matches any of them. */
+  tags: string[];
   sort: NonNullable<ProjectFilters['sort']>;
   groupBy: ProjectListGroupBy;
 };
@@ -64,6 +79,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectCollectionSettings = {
   dueBefore: '',
   dueAfter: '',
   mine: false,
+  tags: [],
   sort: 'updated',
   groupBy: 'status',
 };

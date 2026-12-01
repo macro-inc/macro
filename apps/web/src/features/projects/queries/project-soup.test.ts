@@ -430,6 +430,34 @@ describe('project Soup source', () => {
     ).not.toHaveProperty('crmAssociation');
   });
 
+  it('matches any selected tag, and the tags together with the other facets', () => {
+    const input = projectSoupInput({
+      status: 'active',
+      tags: [
+        { propertyDefinitionId: 'team-tags', optionId: 'eng' },
+        { propertyDefinitionId: 'team-tags', optionId: 'ops' },
+      ],
+    });
+    const tag = (optionId: string) => ({
+      literal: {
+        entityType: 'INITIATIVE',
+        propertyDefinitionId: 'team-tags',
+        value: { selectOption: optionId },
+      },
+    });
+    expect(input.initial?.filters?.propertiesFilter).toMatchObject({
+      and: {
+        left: {
+          literal: {
+            propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+            value: { selectOption: 'active' },
+          },
+        },
+        right: { or: { left: tag('eng'), right: tag('ops') } },
+      },
+    });
+  });
+
   it('keeps canonical descending Soup cursors even for a legacy ascending preference', () => {
     expect(
       projectSoupInput({ sort: 'created', descending: false })
@@ -456,6 +484,7 @@ describe('project Soup source', () => {
           completedTaskCount: 3,
         },
         properties: [],
+        tagProperties: [],
       },
     ]);
   });

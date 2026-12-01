@@ -2,7 +2,10 @@ import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectRow, ProjectsSource } from '../context/projects-context';
 import type { ProjectFilters } from '../core/project';
-import { createProjectCollection } from './project-collection';
+import {
+  createProjectCollection,
+  type ProjectTagCatalog,
+} from './project-collection';
 
 describe('project collection', () => {
   it('passes filters to the source and follows the current assignee identity', () => {
@@ -213,7 +216,71 @@ describe('project collection', () => {
       dispose();
     });
   });
+
+  it('filters by visible tags once they load and groups each project under every tag it has', () => {
+    createRoot((dispose) => {
+      const [ready, setReady] = createSignal(false);
+      const labels: Record<string, string> = { eng: 'ENG', ops: 'OPS' };
+      const tags: ProjectTagCatalog = {
+        ready,
+        options: () => [],
+        definitionId: (id) => (labels[id] ? 'team-tags' : undefined),
+        label: (id) => labels[id],
+      };
+      let filters: () => ProjectFilters = () => ({});
+      let enabled: () => boolean = () => false;
+      const collection = createProjectCollection({
+        userId: () => 'user',
+        tags,
+        createSource: (input = () => ({}), isEnabled = () => true) => {
+          filters = input;
+          enabled = isEnabled;
+          return {
+            ...emptySource(),
+            rows: () => [
+              tagged('platform', ['eng']),
+              tagged('rollout', ['ops', 'eng', 'hidden']),
+              tagged('misc', ['hidden']),
+            ],
+          };
+        },
+      });
+      expect(enabled()).toBe(true);
+      collection.setTags(['eng', 'gone']);
+      // A restored tag selection waits for the tags instead of listing everything.
+      expect(enabled()).toBe(false);
+      setReady(true);
+      expect(enabled()).toBe(true);
+      expect(filters().tags).toEqual([
+        { propertyDefinitionId: 'team-tags', optionId: 'eng' },
+      ]);
+      collection.setGroupBy('tag');
+      const sections: [string, string[]][] = [];
+      for (const item of collection.items()) {
+        if (item.kind === 'group-header') sections.push([item.label, []]);
+        if (item.kind === 'entity') sections.at(-1)?.[1].push(item.entity.id);
+      }
+      expect(sections).toEqual([
+        ['ENG', ['platform', 'rollout']],
+        ['OPS', ['rollout']],
+        ['No tag', ['misc']],
+      ]);
+      dispose();
+    });
+  });
 });
+
+function tagged(id: string, optionIds: string[]): ProjectRow {
+  return {
+    ...row(id),
+    tagProperties: [
+      {
+        definition: { id: 'team-tags', data_type: 'TAG' },
+        value: { type: 'SelectOption', value: optionIds },
+      } as unknown as NonNullable<ProjectRow['tagProperties']>[number],
+    ],
+  };
+}
 
 function row(id: string): ProjectRow {
   return {

@@ -67,6 +67,7 @@ function ProjectViewSummary(props: {
             status: t('viewMenus.status'),
             priority: t('viewMenus.priority'),
             assignee: t('viewMenus.assignee'),
+            tag: t('viewMenus.tag'),
           }[props.config.settings.groupBy],
         })}
       </p>
@@ -83,6 +84,9 @@ function ProjectViewSummary(props: {
       </Show>
       <Show when={props.config.settings.priority}>
         <p>{t('viewMenus.priorityFilterApplied')}</p>
+      </Show>
+      <Show when={props.config.settings.tags.length > 0}>
+        <p>{t('viewMenus.tagFilterApplied')}</p>
       </Show>
       <Show when={props.config.settings.mine}>
         <p>{t('viewMenus.assignedToMe')}</p>

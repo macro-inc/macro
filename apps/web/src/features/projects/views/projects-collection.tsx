@@ -18,6 +18,7 @@ import {
 } from '@app/components/view-shell/ListHeader';
 import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
+import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { compareDateDesc } from '@core/util/date';
@@ -30,6 +31,7 @@ import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
+import { TagDot } from '@property/tags/TagDot';
 import { rescheduledStartDue } from '@property/utils/start-due';
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
@@ -157,11 +159,27 @@ export function ProjectsCollection(props: {
       selectionMode: 'single',
       options: [{ id: 'me', label: 'Assigned to me' }],
     },
+    ...(collection.tagCatalog.options().length
+      ? [
+          {
+            id: 'tag' as const,
+            label: t('viewMenus.tags'),
+            selectionMode: 'multiple' as const,
+            searchPlaceholder: t('viewMenus.filterByTag'),
+            options: collection.tagCatalog.options().map((tag) => ({
+              id: tag.id,
+              label: tag.label,
+              icon: () => <TagDot color={tag.color} />,
+            })),
+          },
+        ]
+      : []),
   ];
   const clearFilters = () => {
     collection.setStatus('');
     collection.setPriority('');
     collection.setMine(false);
+    collection.setTags([]);
     collection.setDueAfter('');
     collection.setDueBefore('');
   };
@@ -169,6 +187,7 @@ export function ProjectsCollection(props: {
     Number(Boolean(collection.status())) +
     Number(Boolean(collection.priority())) +
     Number(collection.mine()) +
+    Number(collection.tags().length > 0) +
     Number(Boolean(collection.dueAfter() || collection.dueBefore()));
   const filtered = () =>
     collection.scope() !== 'all' ||
@@ -199,6 +218,7 @@ export function ProjectsCollection(props: {
       collection.status(),
       collection.priority(),
       collection.mine(),
+      collection.tags(),
       collection.dueBefore(),
       collection.dueAfter(),
     ]);
@@ -382,12 +402,19 @@ export function ProjectsCollection(props: {
   );
   const isFilterSelected = (group: FilterGroup, id: string) => {
     if (group === 'assignee') return collection.mine();
+    if (group === 'tag') return collection.tags().includes(id);
     return (
       (group === 'status' ? collection.status() : collection.priority()) === id
     );
   };
   const selectFilter = (group: FilterGroup, id: string, selected: boolean) => {
     if (group === 'assignee') collection.setMine(selected);
+    else if (group === 'tag')
+      collection.setTags(
+        selected
+          ? [...new Set([...collection.tags(), id])]
+          : collection.tags().filter((tag) => tag !== id)
+      );
     else if (group === 'status') collection.setStatus(selected ? id : '');
     else collection.setPriority(selected ? id : '');
   };

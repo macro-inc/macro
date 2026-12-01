@@ -52,6 +52,11 @@ vi.mock('@app/components/view-shell', () => ({
   },
 }));
 vi.mock('@core/component/EntityIcon', () => ({ EntityIcon: () => null }));
+vi.mock('@property/tags/tag-sets-context', () => ({
+  TagSetsQueryProvider: (props: { children: unknown }) => props.children,
+  useTagOptionSummaries: () => () => [],
+  useTagSetsReady: () => () => true,
+}));
 vi.mock('./primitives/project-collection', () => ({}));
 vi.mock('./project-collection-persistence', () => ({}));
 vi.mock('./project-share', () => ({}));

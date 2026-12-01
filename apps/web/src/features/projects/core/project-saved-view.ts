@@ -14,8 +14,10 @@ const settingsSchema = z.strictObject({
   dueBefore: calendarDate,
   dueAfter: calendarDate,
   mine: z.boolean(),
+  // Views saved before tags carry none.
+  tags: z.array(z.string().max(200)).max(100).default([]),
   sort: z.enum(['updated', 'created']),
-  groupBy: z.enum(['none', 'status', 'priority', 'assignee']),
+  groupBy: z.enum(['none', 'status', 'priority', 'assignee', 'tag']),
 });
 const scopeSchema = z.enum(['all', 'assigned-to-me', 'created-by-me']);
 const definitionSchema = z

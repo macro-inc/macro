@@ -34,7 +34,7 @@ export function MobileProjectRow(props: ProjectRowProps) {
       <NarrowRowGrid variant="compact">
         <Entity.Slot placement="indicator" />
         <Entity.Slot placement="title" class="min-w-0 font-medium">
-          <ProjectRowName row={props.row} />
+          <ProjectRowName row={props.row} maxTags={0} />
         </Entity.Slot>
         <Entity.Slot placement="timestamp" class="flex items-center gap-1">
           <Show when={propertyFor(SYSTEM_PROPERTY_IDS.STATUS)}>

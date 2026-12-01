@@ -73,6 +73,20 @@ export function projectSoupInput(filters: ProjectFilters): SoupInput {
         },
       });
   }
+  // A project with any selected tag matches; tags AND with the other facets.
+  const tagClauses = (filters.tags ?? []).map(
+    ({ propertyDefinitionId, optionId }): GraphqlFilterPropertiesExpr => ({
+      literal: {
+        entityType: 'INITIATIVE',
+        propertyDefinitionId,
+        value: { selectOption: optionId },
+      },
+    })
+  );
+  if (tagClauses.length)
+    properties.push(
+      tagClauses.reduce((left, right) => ({ or: { left, right } }))
+    );
   if (filters.assignee)
     properties.push({
       literal: {
@@ -121,6 +135,7 @@ export function projectSoupRows(
   return items.flatMap((item) => {
     if (item.__typename !== 'GraphqlSoupInitiative') return [];
     const permission = item.viewerPermission;
+    const soup = mapGraphqlProperties(item.properties);
     return [
       {
         project: {
@@ -136,7 +151,10 @@ export function projectSoupRows(
               ? accessLevels[permission.accessLevel]
               : undefined,
         },
-        properties: projectProperties(mapGraphqlProperties(item.properties)),
+        properties: projectProperties(soup),
+        tagProperties: soup.filter(
+          (property) => property.definition.data_type === 'TAG'
+        ),
       },
     ];
   });
