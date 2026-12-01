@@ -55,6 +55,7 @@ it('opens a synced pull request beside the task, as the header pill does', () =>
   render(() => <GithubSidePanelSection documentId="task-1" isTask />);
 
   const title = screen.getByRole('button', { name: pullRequest.name });
+  expect(fireEvent.mouseDown(title)).toBe(false);
   fireEvent.click(title);
   fireEvent.click(title, { shiftKey: true });
 
