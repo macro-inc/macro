@@ -38,7 +38,8 @@ linked account. GitHub's permissions and branch protections decide every change;
 a refusal appears as a toast with GitHub's reason, and a change refreshes the PR
 status in place. Each action refreshes the PR it changed, even when navigation
 selects another PR while the request runs. Without a linked GitHub account the
-toast points to Settings.
+toast points to Settings. A sign-in change expires an open merge confirmation
+and prevents pending mutation startup from submitting it as the replacement user.
 Merged and closed PRs have no split button. PRs are not tasks and do not appear
 in the Tasks list. PRs cannot be favorited.
 **Ask Macro**, before Share, opens a new agent conversation whose unsent draft

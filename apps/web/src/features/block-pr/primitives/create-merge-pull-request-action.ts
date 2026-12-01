@@ -1,6 +1,10 @@
 import { toast } from '@core/component/Toast/Toast';
 import { ThrownResultError } from '@core/util/result';
 import {
+  currentQueryAccount,
+  isCurrentQueryAccount,
+} from '@queries/auth/account-scope';
+import {
   type MergeGithubPullRequestInput,
   useMergeGithubPullRequestMutation,
 } from '@queries/storage/pr-merge';
@@ -46,11 +50,14 @@ export function createMergePullRequestAction(options: {
     if (mutation.isPending) return;
     const snapshot = { ...target };
     if (options.canMerge?.(snapshot) === false) return;
+    const account = currentQueryAccount();
+    if (!account) return;
     const name = prDisplayName(snapshot);
     const confirmed = await options.confirm(snapshot);
     if (
       !confirmed ||
       mutation.isPending ||
+      !isCurrentQueryAccount(account) ||
       options.canMerge?.(snapshot) === false
     )
       return;
@@ -63,11 +70,13 @@ export function createMergePullRequestAction(options: {
     try {
       await mutation.mutateAsync(input);
     } catch (error) {
+      if (!isCurrentQueryAccount(account)) return;
       toast.failure(
         pullRequestFailureMessage(error, 'Failed to merge pull request')
       );
       return;
     }
+    if (!isCurrentQueryAccount(account)) return;
     toast.success(`Merged ${name}`);
     options.onMerged?.(snapshot);
   };

@@ -1,4 +1,10 @@
 import { throwOnErr } from '@core/util/result';
+import {
+  assertQueryAccount,
+  isCurrentQueryAccount,
+  mutationQueryAccount,
+} from '@queries/auth/account-scope';
+import { useQueryAccount } from '@queries/auth/use-query-account';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
@@ -39,10 +45,17 @@ export function invalidateMergedPullRequestCaches(): void {
 export function useMergeGithubPullRequestMutation(
   options?: UseMergeGithubPullRequestMutationOptions
 ) {
+  const account = useQueryAccount();
   return useMutation(() => ({
-    mutationFn: async (input: MergeGithubPullRequestInput) =>
-      await throwOnErr(() => authServiceClient.mergeGithubPullRequest(input)),
-    onSuccess: (response, input) => {
+    meta: { queryAccount: account() },
+    mutationFn: async (input: MergeGithubPullRequestInput, context) => {
+      assertQueryAccount(mutationQueryAccount(context));
+      return await throwOnErr(() =>
+        authServiceClient.mergeGithubPullRequest(input)
+      );
+    },
+    onSuccess: (response, input, _result, context) => {
+      if (!isCurrentQueryAccount(mutationQueryAccount(context))) return;
       invalidateMergedPullRequestCaches();
       options?.onSuccess?.(response, input);
     },
