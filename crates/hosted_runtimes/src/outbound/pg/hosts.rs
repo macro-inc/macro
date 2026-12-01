@@ -25,8 +25,10 @@ impl PgComputerRepo {
         let row = sqlx::query!(
             r#"
             INSERT INTO hosted_runtime_host
-                (id, name, awake_capacity_units, sold_capacity_units, total_vcpus, total_memory_mib)
-            VALUES ($1, $2, 0, 0, $3, $4)
+                (id, name, awake_capacity_units, sold_capacity_units, total_vcpus, total_memory_mib,
+                 images_staged_at)
+            -- A host its control plane registers holds no image files.
+            VALUES ($1, $2, 0, 0, $3, $4, now())
             ON CONFLICT (name) DO UPDATE
             SET total_vcpus = EXCLUDED.total_vcpus,
                 total_memory_mib = EXCLUDED.total_memory_mib,

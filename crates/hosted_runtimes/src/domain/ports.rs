@@ -416,6 +416,23 @@ pub trait ComputerRepo: Send + Sync + 'static {
 
     /// Every host row, with its backend and connection, oldest first.
     fn hosts(&self) -> impl Future<Output = Result<Vec<HostRecord>, Self::Err>> + Send;
+
+    /// Hosts not yet confirmed to hold the release channels' images, with
+    /// when each was registered: they take no purchase, whatever
+    /// `admitting` says, until [`Self::mark_host_images_staged`]. A host
+    /// added by hand starts here; one its control plane registers (the
+    /// local Docker host, which holds no image files) does not.
+    fn hosts_awaiting_images(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(HostId, DateTime<Utc>)>, Self::Err>> + Send;
+
+    /// Record that `host` holds every image the channels want, so it may
+    /// admit purchases. False when it already was recorded.
+    fn mark_host_images_staged(
+        &self,
+        host: HostId,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 }
 
 /// Takes back an agent teammate whose computer was released after failing
