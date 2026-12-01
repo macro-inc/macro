@@ -24,7 +24,8 @@ export type Subgoal = {
 /**
  * Why a subgoal came back. The fast loop's reasons: `secret_field` wants a
  * paste, `captcha` a human check solved, `dialog` an answer, `no_text` a
- * value the goal didn't give.
+ * value the goal didn't give, `no_code` a code that never reached the
+ * agent's own mailbox (the fast loop reads and types emailed codes itself).
  */
 export type SubgoalReason =
   | 'done'
@@ -37,7 +38,9 @@ export type SubgoalReason =
   | 'step_limit'
   | 'unanswered'
   | 'dialog'
-  | 'failing';
+  | 'failing'
+  /** The engine waited for a code in the agent's own mailbox and none came: ask for a new one, or retry. */
+  | 'no_code';
 
 /** What a subgoal returns: the part of the fast loop's outcome a skill reads. */
 export type SubgoalResult = {
