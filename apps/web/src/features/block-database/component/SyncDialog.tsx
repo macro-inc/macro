@@ -243,7 +243,13 @@ function SyncRow(props: {
   const failure = () =>
     match(props.sync.status)
       .with({ state: 'failed' }, (failed) => failed.failure)
-      .with({ state: P.union('pending', 'synced') }, () => undefined)
+      .with({ state: P.union('pending', 'synced', 'partial') }, () => undefined)
+      .exhaustive();
+
+  const skippedRows = () =>
+    match(props.sync.status)
+      .with({ state: 'partial' }, (partial) => partial.skippedRows)
+      .with({ state: P.union('pending', 'synced', 'failed') }, () => 0)
       .exhaustive();
 
   async function runNow() {
@@ -310,6 +316,11 @@ function SyncRow(props: {
           </p>
         )}
       </Show>
+      <Show when={skippedRows() > 0}>
+        <p class="pl-8 text-xs text-warning-ink">
+          {t('databaseSyncs.skippedRows', { count: skippedRows() })}
+        </p>
+      </Show>
       <Show when={detachedNames().length > 0}>
         <p class="pl-8 text-xs text-ink-muted">
           {t('databaseSyncs.detachedColumns', {
@@ -361,6 +372,10 @@ function SyncStatus(props: { sync: DatabaseSync }) {
       .with({ state: 'synced' }, () => ({
         label: t('databaseSyncs.statusSynced'),
         tone: 'text-success-ink',
+      }))
+      .with({ state: 'partial' }, () => ({
+        label: t('databaseSyncs.statusPartial'),
+        tone: 'text-warning-ink',
       }))
       .with({ state: 'failed' }, () => ({
         label: t('databaseSyncs.statusFailed'),

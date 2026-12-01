@@ -15,6 +15,7 @@ export default {
   tableRemoved: 'Its table was deleted',
   statusPending: 'Waiting for the first sync',
   statusSynced: 'Up to date',
+  statusPartial: 'Some rows did not sync',
   statusFailed: 'Last sync failed',
   lastSynced: 'Last synced {{time}}',
   neverSynced: 'Not synced yet',
@@ -29,6 +30,11 @@ export default {
   failureDatabaseUnavailable:
     'This table could not be written. It will try again on its schedule.',
   failureInternal: 'Something went wrong. It will try again on its schedule.',
+  skippedRows: {
+    one: '{{count}} row could not be written to this table. Each sync tries it again.',
+    other:
+      '{{count}} rows could not be written to this table. Each sync tries them again.',
+  },
   detachedColumns: {
     one: '{{count}} column stopped syncing because it was deleted or its type changed: {{columns}}.',
     other:
