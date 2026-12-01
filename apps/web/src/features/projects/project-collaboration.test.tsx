@@ -8,10 +8,15 @@ import { ProjectDiscussion } from './project-collaboration';
 const mocks = vi.hoisted(() => ({
   timeline: vi.fn(),
   link: vi.fn(),
-  scroll: vi.fn((_root: HTMLElement, _messageId: string) => () => {}),
+  scroll: vi.fn(
+    (_root: HTMLElement, _messageId: string, _options?: unknown) => () => {}
+  ),
 }));
 
-vi.mock('@core/messages/scroll-to-rendered-target', () => ({
+vi.mock('@core/messages/scroll-to-rendered-target', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@core/messages/scroll-to-rendered-target')
+  >()),
   scrollToRenderedTarget: mocks.scroll,
 }));
 
@@ -118,16 +123,19 @@ function setup(
   const [canWrite, setCanWrite] = createSignal(true);
   const [targetId, setTargetId] = createSignal(initialTargetId);
   const [requestKey, setRequestKey] = createSignal(0);
+  const [scrollReady, setScrollReady] = createSignal(true);
   return {
     setCanWrite,
     setTargetId,
     setRequestKey,
+    setScrollReady,
     ...render(() => (
       <ProjectDiscussion
         projectId={projectId}
         canWrite={canWrite()}
         targetId={targetId()}
         targetRequestKey={requestKey()}
+        scrollReady={scrollReady()}
         children={children}
       />
     )),
@@ -242,7 +250,11 @@ describe('project discussion uses the task conversation', () => {
     view.setRequestKey(1);
     expect(mocks.scroll).toHaveBeenCalledTimes(2);
     view.setTargetId(newId);
-    expect(mocks.scroll).toHaveBeenLastCalledWith(expect.anything(), newId);
+    expect(mocks.scroll).toHaveBeenLastCalledWith(
+      expect.anything(),
+      newId,
+      expect.anything()
+    );
     view.setTargetId(undefined);
     expect(mocks.scroll).toHaveBeenCalledTimes(3);
   });
@@ -251,6 +263,26 @@ describe('project discussion uses the task conversation', () => {
     setup();
     cleanup();
     setup(oldId, () => <p>sheet</p>);
+    expect(mocks.scroll).not.toHaveBeenCalled();
+  });
+
+  it('waits for the description to lay out, unless the reader scrolls first', () => {
+    const view = setup();
+    view.setScrollReady(false);
+    view.setTargetId(oldId);
+    expect(mocks.scroll).not.toHaveBeenCalled();
+    view.setScrollReady(true);
+    expect(mocks.scroll).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      oldId,
+      expect.anything()
+    );
+
+    mocks.scroll.mockClear();
+    view.setScrollReady(false);
+    view.setRequestKey(1);
+    window.dispatchEvent(new WheelEvent('wheel'));
+    view.setScrollReady(true);
     expect(mocks.scroll).not.toHaveBeenCalled();
   });
 });

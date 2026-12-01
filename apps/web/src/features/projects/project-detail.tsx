@@ -18,7 +18,14 @@ import { createOpenTracker } from '@core/internal/open-tracker';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Accessor, Match, Show, Suspense, Switch } from 'solid-js';
+import {
+  type Accessor,
+  createSignal,
+  Match,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { TaskCreateOptions } from '../tasks-view/types';
 import { ProjectContentSkeleton } from './components/project-skeletons';
@@ -110,6 +117,9 @@ function ProjectDetailHost(props: ProjectDetailProps) {
   const layout = useSplitLayout();
   const navigate = useNavigate();
   const timeFlag = useFeatureFlag(enableTimeTracking);
+  // The project whose description has laid out, so its discussion scrolls to
+  // a linked message only once the text above it stops moving.
+  const [descriptionSettled, setDescriptionSettled] = createSignal<string>();
   const sections = () => projectSections(timeFlag().enabled);
   const shownSection = () =>
     shownProjectSection(props.route.section, timeFlag());
@@ -235,6 +245,7 @@ function ProjectDetailHost(props: ProjectDetailProps) {
                     <ProjectDescription
                       projectId={project().id}
                       canEdit={canEditProject(project())}
+                      onSettled={() => setDescriptionSettled(project().id)}
                     />
                   }
                   discussion={
@@ -243,6 +254,7 @@ function ProjectDetailHost(props: ProjectDetailProps) {
                       canWrite={canDiscussProject(project())}
                       targetId={props.route.discussionId}
                       targetRequestKey={props.navigationRequest}
+                      scrollReady={descriptionSettled() === project().id}
                       children={
                         isMobile()
                           ? (conversation) => (
