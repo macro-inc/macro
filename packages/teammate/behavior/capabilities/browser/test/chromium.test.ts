@@ -265,6 +265,7 @@ test.skipIf(!available)(
       )
     );
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: 'http://127.0.0.1:1',
       apiKey: 'not-used',

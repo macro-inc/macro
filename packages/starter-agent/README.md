@@ -46,6 +46,7 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, screenshot | `chromium` on the computer, `DISPLAY` |
 | `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
 | `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
+| `mcp`       | The tools of the apps and MCP servers its owner connected for it, through the harness | its owner connects them in its Connections settings |
 
 An area whose credentials are missing stays quiet: nothing fails, and the
 agent says which credential to add when asked to use it. "Credentials" below

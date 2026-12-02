@@ -25,6 +25,7 @@ const upstream = () => {
 
 const handler = (fetch: (request: Request) => Promise<Response>) =>
   relayHandler({
+    gate: async () => undefined,
     targets: {
       storage: 'https://macro.example/dss',
       auth: 'https://auth.example',
@@ -105,6 +106,7 @@ describe('relayHandler: the gate', () => {
 describe('relayHandler: Anthropic', () => {
   const anthropicHandler = (fetch: (request: Request) => Promise<Response>) =>
     relayHandler({
+      gate: async () => undefined,
       targets: { storage: 'https://macro.example/dss' },
       capability,
       apiKey,
@@ -162,6 +164,7 @@ describe('relayHandler: Anthropic', () => {
 describe('relayHandler: brain routes', () => {
   const brainHandler = (fetch: (request: Request) => Promise<Response>) =>
     relayHandler({
+      gate: async () => undefined,
       targets: { storage: 'https://macro.example/dss' },
       capability,
       apiKey,
@@ -457,6 +460,7 @@ describe('relayHandler: local routes', () => {
       : undefined;
   const macro = upstream();
   const relay = relayHandler({
+    gate: async () => undefined,
     targets: { storage: 'https://macro.example/dss' },
     capability,
     apiKey,
@@ -501,11 +505,13 @@ describe('startRelay', () => {
         Response.json({ key: request.headers.get('x-macro-user-api-key') }),
     });
     const first = startRelay({
+      gate: async () => undefined,
       targets: { auth: macro.url.href },
       speech: 'https://egress.example/brain/inference',
       apiKey,
     });
     const second = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: 'https://egress.example/brain/inference',
       apiKey,
@@ -542,6 +548,7 @@ describe('startRelay', () => {
         }),
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: { storage: macro.url.href },
       speech: 'https://egress.example/brain/inference',
       apiKey,
@@ -663,6 +670,7 @@ describe('startRelay sockets', () => {
       },
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: `${harness.url.href}brain/inference`,
       apiKey,
@@ -710,6 +718,7 @@ describe('startRelay sockets', () => {
       fetch: () => new Response('forbidden', { status: 403 }),
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: `${harness.url.href}brain/inference`,
       apiKey,
@@ -746,6 +755,7 @@ describe('startRelay sockets', () => {
       },
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: `${harness.url.href}brain/inference`,
       apiKey,
@@ -779,6 +789,7 @@ describe('startRelay sockets', () => {
       },
     });
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: `${harness.url.href}brain/inference`,
       apiKey,

@@ -6,6 +6,12 @@
  * throws for a refusal, and a failure never quotes what the harness or the
  * app sent.
  */
+import type {
+  ConnectedApp as WireApp,
+  ConnectedToolResult as WireResult,
+  ConnectedToolSearch as WireSearch,
+  ConnectedTool as WireTool,
+} from '@macro-inc/sdk/generated/agent-harness';
 import { match, P } from 'ts-pattern';
 import { z } from 'zod';
 import { keyHeader, relayRefusalHeader } from '../../context/relay.ts';
@@ -18,17 +24,20 @@ export type Endpoint = { readonly origin: string; readonly key: string };
 /** The header a script names its wake in, so the relay counts its calls against that wake. */
 export const wakeHeader = 'x-muppet-wake-id';
 
+// Checked at run time, since a script can reach around the types, and tied
+// to the harness's generated wire types, so a change to its spec fails the
+// type-check here.
 export const ConnectedApp = z.object({
   kind: z.enum(serverKinds),
   key: z.string().min(1),
   name: z.string(),
-});
+}) satisfies z.ZodType<WireApp>;
 
 export const ConnectedTool = z.object({
   name: z.string().min(1),
   description: z.string().nullish(),
   inputSchema: z.record(z.string(), z.unknown()),
-});
+}) satisfies z.ZodType<WireTool>;
 
 export const Apps = z.array(ConnectedApp);
 export const Tools = z.array(ConnectedTool);
@@ -36,13 +45,13 @@ export const Tools = z.array(ConnectedTool);
 export const SearchAnswer = z.object({
   matches: z.array(z.object({ app: ConnectedApp, tool: ConnectedTool })),
   unsearched: z.array(ConnectedApp),
-});
+}) satisfies z.ZodType<WireSearch>;
 
 export const CallAnswer = z.object({
   isError: z.boolean(),
   content: z.array(z.record(z.string(), z.unknown())),
   structuredContent: z.record(z.string(), z.unknown()).nullish(),
-});
+}) satisfies z.ZodType<WireResult>;
 
 /** Why a request didn't give an answer: every way it can fail, as a value. */
 export type Failure =

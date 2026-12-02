@@ -11,7 +11,7 @@ export const owner = 'mcp';
 export const ledgerDirectory = 'calls';
 
 /** The variable the running agent sets in a script's process: the wake it runs in. */
-export const wakeVariable = 'MUPPET_WAKE_ID';
+export { wakeVariable } from '../secrets/config.ts';
 
 /** What calls made outside any running wake count under, together, for the per-wake cap. */
 export const outsideWake = 'outside-a-wake';
