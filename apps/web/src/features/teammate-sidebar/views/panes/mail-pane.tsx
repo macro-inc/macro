@@ -67,20 +67,10 @@ export function MailPane(props: { agent: TeamAgent }) {
         </Match>
         <Match when={!address()}>
           <PaneMessage
-            title={t('teammateSidebar.mailNoMailbox')}
-            description={t('teammateSidebar.mailNoMailboxDescription', {
+            title={t('teammateSidebar.mailSettingUp', {
               name: props.agent.name,
             })}
           />
-        </Match>
-        <Match when={openId()}>
-          {(messageId) => (
-            <MailMessage
-              agentUserId={agentUserId()}
-              messageId={messageId()}
-              onBack={() => setOpenId(undefined)}
-            />
-          )}
         </Match>
         <Match when={address()}>
           {(current) => (
@@ -110,7 +100,25 @@ export function MailPane(props: { agent: TeamAgent }) {
                   <p class="px-4 pb-3 text-xs text-ink-muted">{notice()}</p>
                 )}
               </Show>
-              <MailList mail={mail} address={current()} onOpen={setOpenId} />
+              {/* The address stays on top while a message is open. */}
+              <Show
+                when={openId()}
+                fallback={
+                  <MailList
+                    mail={mail}
+                    address={current()}
+                    onOpen={setOpenId}
+                  />
+                }
+              >
+                {(messageId) => (
+                  <MailMessage
+                    agentUserId={agentUserId()}
+                    messageId={messageId()}
+                    onBack={() => setOpenId(undefined)}
+                  />
+                )}
+              </Show>
             </>
           )}
         </Match>

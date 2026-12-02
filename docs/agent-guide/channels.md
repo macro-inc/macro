@@ -172,7 +172,8 @@ closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
 its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
 in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
-lists its mailbox read-only; Access lists the passwords it holds or asks for,
+shows its address on top (while its mailbox, made when it is added, is still
+being set up: "Setting up <name>'s mailbox…") and lists its mail read-only; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, and the channels it is in; Costs shows this
 month's actual model usage at API prices, in total and per day. The sidebar replaces the floating Work panel in these DMs.
 

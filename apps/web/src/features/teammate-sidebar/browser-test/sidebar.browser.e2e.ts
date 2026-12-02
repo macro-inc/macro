@@ -106,6 +106,8 @@ test('Mail lists the mailbox and opens a message read-only', async ({
     sidebar.getByText('export-nightly is ours', { exact: false })
   ).toBeVisible();
   await expect(sidebar.getByRole('textbox')).toHaveCount(0);
+  // The address stays on top while a message is open.
+  await expect(sidebar.getByText('atlas-7f2c@agents.macro.test')).toBeVisible();
   await shot(page, 'mail-message');
   await sidebar.getByRole('button', { name: 'Back to mail' }).click();
   await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(3);
@@ -143,7 +145,7 @@ test('Costs shows the month to date per day', async ({ page }) => {
 
 test('a brand-new teammate says what will show', async ({ page }) => {
   const { sidebar } = await open(page, 'pane=mail&state=empty');
-  await expect(sidebar.getByText('No mailbox yet')).toBeVisible();
+  await expect(sidebar.getByText('Setting up Atlas’s mailbox…')).toBeVisible();
   await choose(sidebar, 'tasks');
   await expect(sidebar.getByText('No tasks yet')).toBeVisible();
   await choose(sidebar, 'costs');
