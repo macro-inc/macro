@@ -25,6 +25,8 @@ const SINGLE_IMAGE_MAX_WIDTH = 400;
 const SINGLE_IMAGE_MAX_HEIGHT = 400;
 const MESSAGE_GALLERY_IMAGE_MAX_WIDTH = 200;
 const MESSAGE_GALLERY_IMAGE_MAX_HEIGHT = 200;
+// The `max-w-120` a message video had before it held a box.
+const MESSAGE_VIDEO_MAX_SIZE = 480;
 
 /**
  * The box a message image takes from its first frame: its own shape when the
@@ -48,6 +50,25 @@ function messageImageBox(item: MediaItem | undefined, large: boolean) {
     ) ?? {
       width: Math.min(maxWidth, maxHeight),
       height: Math.min(maxWidth, maxHeight),
+    }
+  );
+}
+
+/**
+ * The box a message video takes from its first frame: its own shape when the
+ * item carries a size, otherwise 16:9, the shape of most recordings. The
+ * video plays contained in it, so its metadata never resizes the tile.
+ */
+function messageVideoBox(item: MediaItem) {
+  return (
+    constrainImageDimensions(
+      item.width ?? undefined,
+      item.height ?? undefined,
+      MESSAGE_VIDEO_MAX_SIZE,
+      MESSAGE_VIDEO_MAX_SIZE
+    ) ?? {
+      width: MESSAGE_VIDEO_MAX_SIZE,
+      height: (MESSAGE_VIDEO_MAX_SIZE * 9) / 16,
     }
   );
 }
@@ -152,27 +173,30 @@ function MessageVideoTile(props: {
   const download = createFileDownload(() => mediaDownloadSource(props.item));
   const [isInlinePlaying, setIsInlinePlaying] = createSignal(false);
   const src = () => props.item.src;
-  const videoWidth = () => props.item.width ?? undefined;
-  const videoHeight = () => props.item.height ?? undefined;
+  const box = () => messageVideoBox(props.item);
 
   return (
-    <div class="flex min-w-0 max-w-120 flex-col overflow-hidden rounded-2xl border border-edge bg-surface">
-      <div class="group/video relative flex min-h-20 max-h-120 min-w-0 overflow-hidden">
+    <div
+      class="flex min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-edge bg-surface"
+      style={{ width: `${box().width}px` }}
+    >
+      <div
+        class="group/video relative min-w-0 overflow-hidden"
+        style={{ 'aspect-ratio': `${box().width} / ${box().height}` }}
+      >
         <Show
           when={isInlinePlaying()}
           fallback={
             <>
               <button
                 type="button"
-                class="block max-w-full"
+                class="absolute inset-0"
                 onClick={props.onOpen}
                 aria-label="Open video viewer"
               >
                 <MediaVideo.Preview
                   src={props.item.src}
-                  class="block max-h-120 max-w-full"
-                  width={videoWidth()}
-                  height={videoHeight()}
+                  class="size-full object-contain"
                   onError={props.onError}
                 />
                 <MediaVideo.PlayOverlay class="[&_svg]:size-6" />
@@ -191,13 +215,11 @@ function MessageVideoTile(props: {
           }
         >
           <video
-            class="block max-h-120 max-w-full"
+            class="absolute inset-0 size-full object-contain"
             controls
             autoplay
             playsinline
             src={src()}
-            width={videoWidth()}
-            height={videoHeight()}
             onError={() => props.onError?.()}
           />
         </Show>
