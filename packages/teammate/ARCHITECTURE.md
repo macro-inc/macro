@@ -57,6 +57,11 @@ lane integration supplies that session in production. The wake span records
 the role, model, and thinking level. `decide` is fixed to the platform's Jev
 decision endpoint. Voice calls use their own Pi session on the `call` role.
 
+Side calls made for a wake send its ID to the model gateway so the spending
+cap can recognize work that already started. This includes capability scripts
+and appraisals after a reply. Standalone call-watcher judgments start new work
+and send no wake ID.
+
 A teammate can replace whole role entries in `config/models.json`.
 Each entry has a provider-qualified `model` and a `thinking` level. The
 runtime reads and validates the file at startup, rejecting unknown roles

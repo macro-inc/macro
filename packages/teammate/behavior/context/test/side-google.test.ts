@@ -1,10 +1,15 @@
 import { expect, test } from 'bun:test';
 import { roles } from '../../agent/roles.ts';
+import { mainLoopHeader } from '../../agent/wake.ts';
+import { inWake } from '../../agent/wakes.ts';
 import { relayedRuntime } from '../pi.ts';
 import { startRelay } from '../relay.ts';
 import { sideCalls } from '../side.ts';
+import { wakeHeader } from '../wake-header.ts';
 
 const apiKey = 'mak_agent_key';
+const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
+const scriptWakeId = '0190e3b0-0000-7000-8000-0000000000c2';
 
 /** Gemini's streamed answer: one chunk with the text, its finish reason and its usage. */
 const answer = `data: ${JSON.stringify({
@@ -28,6 +33,8 @@ type Seen = {
   readonly search: string;
   readonly authorization: string | null;
   readonly googleKey: string | null;
+  readonly wake: string | null;
+  readonly loop: string | null;
   readonly body: unknown;
 };
 
@@ -44,6 +51,8 @@ test('a quick question, on the shipped quick role, goes to Gemini 4 Hydrogen thr
         search: url.search,
         authorization: request.headers.get('authorization'),
         googleKey: request.headers.get('x-goog-api-key'),
+        wake: request.headers.get(wakeHeader),
+        loop: request.headers.get(mainLoopHeader.name),
         body: await request.json(),
       });
       return new Response(answer, {
@@ -60,24 +69,30 @@ test('a quick question, on the shipped quick role, goes to Gemini 4 Hydrogen thr
   try {
     const spent: object[] = [];
     // The package's own roles, with no teammate override.
-    const side = sideCalls({
+    const options: Parameters<typeof sideCalls>[0] = {
       roles: roles(undefined, 'config/models.json'),
       runtime: () => relayedRuntime(relay),
       spend: async (entry) => {
         spent.push(entry);
       },
       now: () => 0,
-    });
+    };
+    const side = sideCalls(options);
+    const scriptSide = sideCalls({ ...options, scriptWakeId });
 
-    const reply = await side({
-      prompt: 'Is the page asking for a CAPTCHA?',
+    const judge: Parameters<typeof side>[0] = {
+      prompt: 'Should we join this meeting?',
       role: 'quick',
       timeoutMs: 10_000,
-      purpose: 'people.ask',
-    });
+      purpose: 'calls.judge',
+    };
+    const reply = await inWake(wakeId, () => side(judge));
+    await side(judge);
+    await scriptSide(judge);
 
     expect(reply).toBe('yes');
-    expect(seen).toHaveLength(1);
+    expect(seen.map((call) => call.wake)).toEqual([wakeId, null, scriptWakeId]);
+    expect(seen.map((call) => call.loop)).toEqual([null, null, null]);
     const [call] = seen;
     expect(call?.path).toBe(
       '/brain/google/v1beta/models/gemini-4-hydrogen:streamGenerateContent'
@@ -92,7 +107,7 @@ test('a quick question, on the shipped quick role, goes to Gemini 4 Hydrogen thr
       contents: [
         {
           role: 'user',
-          parts: [{ text: 'Is the page asking for a CAPTCHA?' }],
+          parts: [{ text: 'Should we join this meeting?' }],
         },
       ],
     });
@@ -103,15 +118,14 @@ test('a quick question, on the shipped quick role, goes to Gemini 4 Hydrogen thr
       'gemini-4-hydrogen'
     )?.cost;
     expect(rates?.input).toBeGreaterThan(0);
-    expect(spent).toEqual([
-      {
-        event: 'people.ask',
-        cost_usd: expect.closeTo(
-          (1000 * (rates?.input ?? 0) + 200 * (rates?.output ?? 0)) / 1_000_000,
-          9
-        ),
-      },
-    ]);
+    const charge = {
+      event: 'calls.judge',
+      cost_usd: expect.closeTo(
+        (1000 * (rates?.input ?? 0) + 200 * (rates?.output ?? 0)) / 1_000_000,
+        9
+      ),
+    };
+    expect(spent).toEqual([charge, charge, charge]);
   } finally {
     relay.stop();
     harness.stop(true);

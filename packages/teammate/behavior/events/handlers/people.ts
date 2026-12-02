@@ -1,4 +1,5 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
+import { inWake, type Wakes } from '../../agent/wakes.ts';
 import type { ChatContext } from '../../capabilities/chat/context.ts';
 import {
   Conversation,
@@ -52,11 +53,15 @@ export const showPeople: Section<
 /** After the agent has replied: the exchange is appraised, and nothing waits for it. */
 export const appraiseAfter = async (
   { wake }: Wake,
-  { people }: Pick<PeopleContext, 'people'>
+  {
+    people,
+    wakes,
+  }: Pick<PeopleContext, 'people'> & { readonly wakes: Pick<Wakes, 'of'> }
 ): Promise<void> => {
   const conversation = conversationOf(wake.event);
   // Returns at once: the next wake never waits on a model reading this one.
-  if (conversation !== undefined) people.appraise(conversation);
+  if (conversation !== undefined)
+    inWake(wakes.of(wake.event.payload), () => people.appraise(conversation));
 };
 
 /**
@@ -66,7 +71,7 @@ export const appraiseAfter = async (
  * card, and the appraisal is started and never waited on.
  */
 export const peopleHandlers = () =>
-  behavior<PeopleContext & ChatContext>().on(
+  behavior<PeopleContext & ChatContext & { readonly wakes: Wakes }>().on(
     (sources) => sources.hooks.postReply,
     appraiseAfter
   );
