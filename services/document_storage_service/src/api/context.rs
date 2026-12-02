@@ -679,6 +679,7 @@ pub(crate) type DssEntityMutationService =
         FormsServiceType,
         EntityAccessService,
         crate::outbound::entity_mutation::DssEntityLifecycleAdapter<DssEventBroker>,
+        InitiativeServiceType,
     >;
 
 /// Type alias for the favorites service.
@@ -1026,6 +1027,9 @@ pub(crate) type DssSseStreamService = WebhookEventStreamServiceImpl<
     EntityAccessService,
     PgWebhookRepo,
     crate::outbound::stream_contacts::ContactsStreamChecker<DssContactReads>,
+    crate::outbound::stream_team_agents::TeamAgentStreamChecker<
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    >,
 >;
 
 /// Type alias for the webhook-event SSE router state.
@@ -1049,6 +1053,9 @@ pub(crate) struct ApiContext {
     pub search_lanes: Arc<search_service::SearchLanes>,
     /// The search allowance each account's user API keys share, in Redis.
     pub api_key_search_buckets: Arc<dyn search_service::SearchTokenBuckets>,
+    /// The people a name typed after a search operator names, by the same
+    /// per-viewer directory reads as `contactsNamedBy`.
+    pub search_people_names: Arc<dyn search_service::SearchPeopleNames>,
     pub passwords_state: passwords::inbound::router::PasswordRouterState<AuthorizationService>,
     pub passwords_agent_state:
         passwords::inbound::agent_router::AgentRouterState<AuthorizationService>,
@@ -1088,10 +1095,13 @@ pub(crate) struct ApiContext {
     pub initiative_state: DssInitiativeState,
     pub initiative_activity_state: DssInitiativeActivityState,
     pub graphql_crm_context: graphql_crm::CrmGraphqlContext,
+    pub graphql_crm_mutation_context: graphql_crm::CrmMutationContext,
     pub graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext,
     pub graphql_time_tracking_context: graphql_time_tracking::TimeTrackingGraphqlContext,
     pub graphql_time_report_context: graphql_time_tracking::TimeReportGraphqlContext,
     pub graphql_database_rows_context: graphql_databases::DatabaseRowsGraphqlContext,
+    /// The databases service's reads of the rows that reference a project.
+    pub graphql_database_references_context: graphql_databases::DatabaseReferencesGraphqlContext,
     pub graphql_scheduled_action_context: graphql_scheduled_action::ScheduledActionGraphqlContext,
     pub graphql_contacts_context: graphql_contacts::ContactsGraphqlContext,
     pub graphql_calendar_context: graphql_calendar::CalendarGraphqlContext,
@@ -1109,6 +1119,11 @@ pub(crate) struct ApiContext {
     /// The Soup lists with their channels read from the primary, for pages
     /// that ask `channelReads: PRIMARY`.
     pub graphql_primary_channel_soup: graphql_soup::PrimaryChannelSoup<
+        <DssGraphqlSoupSchema as complete_graph::SoupSchemaService>::Service,
+    >,
+    /// The Soup lists on the sync stream's own replica connections, for
+    /// stream pages only.
+    pub graphql_sync_stream_soup: graphql_soup::SyncStreamSoup<
         <DssGraphqlSoupSchema as complete_graph::SoupSchemaService>::Service,
     >,
     pub graphql_soup_item_loader: graphql_soup::SoupItemDataLoader,
@@ -1159,6 +1174,13 @@ pub(crate) struct ApiContext {
     pub call_state: DssCallState,
     pub call_webhook_state: DssCallWebhookState,
     pub call_public_rate_limiter: DssWebhookRateLimiter,
+    /// Redis counters behind each user's streamed sync budget, over one
+    /// shared connection: every stream page charges it.
+    pub sync_stream_budget: rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>,
+    /// The operator's switch that turns the streamed sync off.
+    pub sync_stream_switch: std::sync::Arc<
+        crate::api::graphql_soup::stream::switch::SyncStreamSwitch<PostHogFeatureFlags>,
+    >,
     pub webhook_state: DssWebhookState,
     pub sse_stream_state: DssSseStreamState,
     pub mcp_subscription_state: DssMcpSubscriptionState,
@@ -1224,6 +1246,7 @@ impl From<&ApiContext> for SearchHandlerState {
             term_matching_rollout: ctx.search_term_matching.clone(),
             search_lanes: ctx.search_lanes.clone(),
             api_key_search_buckets: ctx.api_key_search_buckets.clone(),
+            people_names: ctx.search_people_names.clone(),
         }
     }
 }

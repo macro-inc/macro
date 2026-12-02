@@ -816,6 +816,9 @@ and task handles; `initiative.update({ name, members, sharePermission })` and
 dueAfter, dueBefore, sort })` iterates the matching initiatives with their Status,
 Priority, assignees, due date and progress over the tasks the caller can view;
 `initiatives.summaries()` reads every name in one request.
+`initiative.properties()`, `setProperty()` and `deleteProperty()` read and set
+its Status, Priority, Assignees, dates, Companies, Contacts and custom
+properties as on a task; initiatives can't be favorited.
 `initiative.description()` returns its description as Markdown, and
 `comments()`, `comment(body)` and `commentById(id)` read and write its
 discussion; `comment.reply(body)` answers a thread. Its comments are the same
@@ -1009,7 +1012,11 @@ replays only for clients that also ask `resume=true`, which `listen()` does
 not, so a reconnected listener gets the live stream as before.
 
 Handlers receive the same hydrated payloads as webhook deliveries — ORM
-handles for every entity the event names.
+handles for every entity the event names. When the listener is
+an agent teammate, events from `listen()` also carry `traceparent` (W3C), a
+span in the trace of the request that published the event, so a handler can
+continue that trace. Other listeners, webhook deliveries and older servers
+leave it undefined, and it is unvalidated.
 
 Five families are delivered: `document.*`, `channel.*`, `message.*`, `user.*`,
 and `agent_session.*`. Message events (`posted`, `patched`, `deleted`, `mentioned`,
@@ -1162,7 +1169,7 @@ supplied context, explicitly set `toolset: { type: 'none' }`:
 ```ts
 const answer = await macro.ai.structuredCompletion({
   prompt: 'Summarize these supplied notes: ...',
-  model: 'google/gemini-3.8-flash',
+  model: 'google/gemini-4-hydrogen',
   toolset: { type: 'none' },
   output_schema: {
     name: 'Summary',

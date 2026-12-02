@@ -78,10 +78,11 @@
       # for the Deno bootstrap and timer shims; `.lua` for the Redis scripts
       # `crates/rate_limit` embeds;
       # `.proto` for the protobuf files the `whatsmeow_proto` and
-      # `whatsmeow_signal` build scripts compile.
+      # `whatsmeow_signal` build scripts compile; `.schema` for the marker
+      # `cache-core` embeds with `include_bytes!`.
       assetFilter =
         path: _type:
-        builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua)$" path != null;
+        builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua|schema)$" path != null;
       # `crates/routine_program` embeds its catalog programs with `include_str!`.
       # Only these `.ts` files: matching every `.ts` would pull the web app into
       # the Rust source hash.
@@ -681,11 +682,12 @@
           }
         );
 
-      # The daemons baked into the Macro computer image (nix/macro-box), built
-      # like the deploy leaves: a pruned source, so only a change in their own
-      # crate closure rebuilds them, over third-party deps compiled once per
-      # Cargo.lock. A local stack with `--computers docker` builds these on
-      # every `run_local`.
+      # The daemons baked into the Macro computer image (nix/macro-box). A local
+      # stack with `--computers docker` builds these on every `run_local`, so
+      # they build from a workspace pruned to their own dependency closure
+      # (nix-support/pruned-cargo-workspace.nix): their third-party deps only
+      # rebuild when a guest crate's manifest or a package it locks changes,
+      # not on every dependency bump elsewhere in the repository.
       guestBinaryDefinitions = [
         {
           pname = "macrod";
@@ -697,15 +699,34 @@
         }
       ];
 
-      guestCargoArtifacts = craneLib.buildDepsOnly (
+      guestWorkspace = import ../nix-support/pruned-cargo-workspace.nix { inherit pkgs craneLib; } {
+        name = "macro-box-guest";
+        root = ../.;
+        memberDirs = builtins.concatMap (
+          def: workspaceDepClosures.${def.packageName}
+        ) guestBinaryDefinitions;
+        inherit crateDirSrc rootDepsSrc;
+        outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
+      };
+
+      guestCommonArgs =
         commonArgs
+        // guestWorkspace.lockCheck
         // {
-          dummySrc = depsDummySrc;
+          inherit (guestWorkspace) src cargoVendorDir;
+        };
+
+      guestCargoArtifacts = craneLib.buildDepsOnly (
+        guestCommonArgs
+        // {
+          inherit (guestWorkspace) dummySrc;
           pname = "macro-box-guest-deps";
           doCheck = false;
           cargoCheckCommand = "true";
+          # No --locked: the pruned lock is not cargo's own serialization.
+          # The vendored sources hold exactly its versions.
           cargoExtraArgs =
-            "--locked "
+            "--offline "
             + pkgs.lib.concatMapStringsSep " " (
               def: "--package ${def.packageName} --bin ${def.pname}"
             ) guestBinaryDefinitions;
@@ -716,13 +737,12 @@
       guestBinaryPackage =
         { pname, packageName }:
         craneLib.buildPackage (
-          commonArgs
+          guestCommonArgs
           // {
-            src = prunedDeploySrc "guest-${pname}" packageName;
             cargoArtifacts = guestCargoArtifacts;
             pname = "macro-box-${pname}";
             doCheck = false;
-            cargoExtraArgs = "--locked --package ${packageName} --bin ${pname}";
+            cargoExtraArgs = "--offline --package ${packageName} --bin ${pname}";
             CARGO_PROFILE = "release";
             installPhaseCommand = ''
               install -Dm0755 target/release/${pname} "$out/bin/${pname}"
@@ -1291,7 +1311,19 @@
                   cargoArtifacts.src
                   deployCargoArtifacts.src
                   lambdaDeployCargoArtifacts.src
+                ]
+              }
+              # The guest workspace keeps only the patches its lock uses.
+              ${pkgs.lib.concatMapStrings
+                (
+                  built:
+                  pkgs.lib.concatMapStrings (dir: ''
+                    diff -r ${vendoredPatchesSrc}/${dir} ${built}/${dir}
+                  '') guestWorkspace.patchDirs
+                )
+                [
                   guestCargoArtifacts.src
+                  guestWorkspace.src
                 ]
               }
               touch $out

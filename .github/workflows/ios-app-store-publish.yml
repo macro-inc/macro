@@ -11,7 +11,7 @@ on:
 jobs:
   publish:
     name: Release the approved iOS version on the App Store
-    runs-on: namespace-profile-linux-tiny-no-cache
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=10
     permissions:
       contents: read
     timeout-minutes: 10

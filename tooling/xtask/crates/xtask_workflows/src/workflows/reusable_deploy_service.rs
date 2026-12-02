@@ -151,7 +151,7 @@ pub fn reusable_deploy_service() -> Workflow {
 fn setup() -> Job {
     Job::default()
         .name(format!("Check {} artifacts", service_name()))
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_environment_priority(input("environment")))
         .add_output(
             SETUP.outputs.has_binaries.name(),
             CHECK.outputs.has_binaries.read(),
@@ -190,7 +190,7 @@ fn build_job(name: &str, gate: &JobOutput<Flag>) -> Job {
         .name(name)
         .needs(vec![SETUP.to_string()])
         .cond(gate.read().is_set())
-        .runs_on(runners::Runner::Mid.to_string())
+        .runs_on(runners::Runner::Mid.with_environment_priority(input("environment")))
         .add_step(steps::checkout_v4_action().clean(false))
         .add_step(steps::setup_bun_pinned())
         .add_step(steps::mount_nix_cache_volume())
@@ -372,11 +372,15 @@ fn deploy() -> Job {
             CHECK_MIGRATIONS.to_string(),
         ])
         .cond((!failure()).and(!cancelled()))
-        .runs_on(runners::Runner::Small.to_string())
+        .runs_on(runners::Runner::Small.with_environment_priority(input("environment")))
         .add_env(("PULUMI_HOME", "/pulumi"))
         .add_step(steps::checkout_v4())
         .add_step(get_project_name())
-        .add_step(download_handoff_artifacts())
+        .add_step(steps::download_handoff_artifacts(
+            service_name(),
+            SETUP.outputs.has_binaries.read(),
+            SETUP.outputs.has_lambdas.read(),
+        ))
         .add_step(steps::cache_pulumi_plugins())
         .add_step(steps::ensure_pulumi_home_writable())
         .add_step(deploy_service())
@@ -387,53 +391,6 @@ fn get_project_name() -> Step<Use> {
         .step()
         .id(PROJECT_NAME.id())
         .if_condition(input::<Str>("pulumi-stack-name").eq(""))
-}
-
-/// Pull the handoff tars from Namespace artifact storage into runner.temp
-/// (outside the workspace, which the composite action's checkout cleans).
-/// The composite's tar-path branch handles receipts + the extract guard.
-fn download_handoff_artifacts() -> Step<Run> {
-    Step::new("Download handoff artifacts")
-        .run(indoc::indoc! {r#"
-            set -euo pipefail
-            if ! command -v nsc >/dev/null 2>&1; then
-              echo "::error::nsc CLI not found — this job expects a Namespace runner (or add namespacelabs/nscloud-setup)"
-              exit 1
-            fi
-            mkdir -p "$RUNNER_TEMP/handoff"
-            if [[ "$HAS_BINARIES" == "true" ]]; then
-              nsc artifact download "$BASE/prebuilt-binaries.tar.gz" "$RUNNER_TEMP/handoff/prebuilt-binaries.tar.gz"
-            fi
-            if [[ "$HAS_LAMBDAS" == "true" ]]; then
-              nsc artifact download "$BASE/lambda-artifacts.tar.gz" "$RUNNER_TEMP/handoff/lambda-artifacts.tar.gz"
-            fi
-        "#})
-        .if_condition(
-            SETUP
-                .outputs
-                .has_binaries
-                .read()
-                .is_set()
-                .or(SETUP.outputs.has_lambdas.read().is_set()),
-        )
-        .shell("bash")
-        .add_env(Env::new(
-            "HAS_BINARIES",
-            SETUP.outputs.has_binaries.read(),
-        ))
-        .add_env(Env::new(
-            "HAS_LAMBDAS",
-            SETUP.outputs.has_lambdas.read(),
-        ))
-        .add_env(Env::new(
-            "BASE",
-            format!(
-                "handoff/{}-{}/{}",
-                github().run_id(),
-                github().run_attempt(),
-                service_name()
-            ),
-        ))
 }
 
 fn deploy_service() -> Step<Use> {

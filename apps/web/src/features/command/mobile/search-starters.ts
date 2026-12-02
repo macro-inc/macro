@@ -1,19 +1,21 @@
+import { isPhraseQuote } from '@app/components/view-shell/search-terms';
 import {
   isUnfinishedEmailSearchOperator,
   readsAsEmailSearchOperator,
 } from '@app/features/email-view/search/email-search-operators';
 import {
-  isPhraseQuote,
   isUnfinishedSearchOperator,
   readSearchOperators,
   readsAsSearchOperator,
   type SearchOperatorBinding,
+  type SearchOperatorType,
   searchBindingsIn,
   searchOperatorIndexes,
   searchOperatorSpans,
+  searchOperatorTypeNamed,
   splitSearchTerms,
 } from '@app/features/next-soup/core/search-operators';
-import { type TranslationKey, t } from '@app/lib/i18n';
+import { formatLocale, type TranslationKey, t } from '@app/lib/i18n';
 
 /**
  * The phone Search's starters: each writes its operator into the field and
@@ -42,6 +44,12 @@ export const SEARCH_DATE_SPANS = [
 ] as const satisfies readonly { value: string; label: TranslationKey }[];
 
 type StarterToken = { starter: SearchStarter; name: string; value: string };
+
+/**
+ * A value the text sets, as typed, and whether an `OR` joins it to the one
+ * before it as an alternative.
+ */
+type StarterValue = StarterToken & { token: string; joined: boolean };
 
 /** The starter a whole token belongs to, with its name and value. */
 function starterOf(token: string): StarterToken | undefined {
@@ -92,32 +100,89 @@ function tokensOf(text: string): string[] {
   return tokens;
 }
 
-/** The last operator `starter` sets in `text`, with a value, if any. */
-export function searchStarterValue(
+/** The tokens the search reads as whole operators in `text`. */
+function readOperatorTokens(
   text: string,
-  starter: SearchStarter,
-  bindings: readonly SearchOperatorBinding[] = []
-): StarterToken | undefined {
+  bindings: readonly SearchOperatorBinding[]
+): Set<string> {
   // As the search reads it: beside `type:task`, `is:unread` is a word.
-  const read = new Set(
+  return new Set(
     searchOperatorSpans(text, bindings).map(({ start, end }) =>
       text.slice(start, end)
     )
   );
-  return tokensOf(text)
-    .filter((token) => read.has(token))
-    .map(starterOf)
-    .filter(
-      (token): token is StarterToken =>
-        token?.starter === starter && token.value !== ''
-    )
-    .at(-1);
+}
+
+/**
+ * Every operator `starter` sets in `text` with a value, in order. An `OR`
+ * between two of them joins them as alternatives, as the search reads it.
+ */
+export function searchStarterValues(
+  text: string,
+  starter: SearchStarter,
+  bindings: readonly SearchOperatorBinding[] = []
+): StarterValue[] {
+  const read = readOperatorTokens(text, bindings);
+  const values: StarterValue[] = [];
+  let before: 'value' | 'or' | undefined;
+  for (const token of tokensOf(text)) {
+    const set = read.has(token) ? starterOf(token) : undefined;
+    if (set?.starter === starter && set.value !== '') {
+      values.push({ ...set, token, joined: before === 'or' });
+      before = 'value';
+    } else {
+      before =
+        before === 'value' && token.toUpperCase() === 'OR' ? 'or' : undefined;
+    }
+  }
+  return values;
+}
+
+/** What a From or Tag pill names a value. */
+function valueLabel({ starter, value }: StarterToken): string {
+  return starter === 'from' && value.toLowerCase() === 'me'
+    ? t('searchOperators.you')
+    : value;
+}
+
+/**
+ * The values as the search reads them, each once: those an `OR` joins as
+ * alternatives, and those it doesn't as all holding.
+ */
+function valuesLabel(values: readonly StarterValue[]): string {
+  const groups: string[][] = [];
+  for (const value of values) {
+    const label = valueLabel(value);
+    const group = value.joined ? groups.at(-1) : undefined;
+    if (group) {
+      if (!group.includes(label)) group.push(label);
+    } else groups.push([label]);
+  }
+  const or = new Intl.ListFormat(formatLocale(), { type: 'disjunction' });
+  return new Intl.ListFormat(formatLocale(), { type: 'conjunction' }).format(
+    groups.map((group) => or.format(group))
+  );
+}
+
+/** Each kind the `type:` operators in `set` name, once, in the order typed. */
+function typeLabels(set: readonly StarterToken[]): string[] {
+  return [
+    ...new Set(
+      set.map(({ value }) => {
+        const type = searchOperatorTypeNamed(value);
+        return type ? t(TYPE_KEYS[type]) : value;
+      })
+    ),
+  ];
 }
 
 /**
  * The text with `starter` started: its operators taken out and its name
  * written at the end, so the suggestions open for it; Unread is toggled. An
- * `OR` left without an operator on one side goes with them.
+ * `OR` left without an operator on one side goes with them. Several values
+ * stay, as the field keeps each one typed: the next `type:` adds another
+ * type, and the next sender or tag joins the last ones with an `OR`, after
+ * them at the end.
  */
 export function startSearchOperator(
   text: string,
@@ -125,11 +190,27 @@ export function startSearchOperator(
   bindings: readonly SearchOperatorBinding[] = []
 ): string {
   const tokens = tokensOf(text);
+  const values = searchStarterValues(text, starter, bindings);
+  const keeps =
+    starter === 'type' && typeLabels(values).length > 1
+      ? readOperatorTokens(text, bindings)
+      : undefined;
+  // Several senders or tags move to the end, as they were joined, so the new
+  // one joins them where its suggestions open.
+  const moved =
+    (starter === 'from' || starter === 'tag') &&
+    new Set(values.map(valueLabel)).size > 1
+      ? values.flatMap(({ token, joined }, index) =>
+          index > 0 && joined ? ['OR', token] : [token]
+        )
+      : [];
   // Only what the search reads as the starter's operator, or one still being
   // typed: `type:banana` is a word and stays.
   const removed = tokens.map(
     (token) =>
-      starterOf(token)?.starter === starter && isOperatorToken(token, bindings)
+      starterOf(token)?.starter === starter &&
+      isOperatorToken(token, bindings) &&
+      !keeps?.has(token)
   );
   // An `OR` that joined a removed operator goes with it.
   const joined = tokens.filter(
@@ -143,7 +224,8 @@ export function startSearchOperator(
     return rest.length ? `${rest.join(' ')} ` : '';
   }
   const name = starter === 'date' ? 'newer_than' : starter;
-  return [...joined, `${name}:`].join(' ');
+  const next = moved.length > 0 ? [...moved, 'OR', `${name}:`] : [`${name}:`];
+  return [...joined, ...next].join(' ');
 }
 
 /**
@@ -167,32 +249,33 @@ export function searchStarterApplies(
   );
 }
 
-/** What a starter's pill reads: its name, or the value the text sets. */
+/**
+ * What a starter's pill reads: its name, or the value the text sets; for
+ * Type, every kind the search reads as an alternative, and for From and Tag,
+ * every value, as alternatives where an `OR` joins them.
+ */
 export function searchStarterLabel(
   starter: SearchStarter,
-  set: StarterToken | undefined
+  values: readonly StarterValue[]
 ): string {
+  const set = values.at(-1);
   if (!set || starter === 'unread') return t(STARTER_KEYS[starter]);
-  if (starter === 'from' && set.value.toLowerCase() === 'me')
-    return t('searchOperators.you');
-  if (starter === 'type') {
-    const key = TYPE_KEYS[set.value.toLowerCase()];
-    return key ? t(key) : set.value;
+  if (starter === 'from' || starter === 'tag') return valuesLabel(values);
+  if (starter === 'type')
+    return new Intl.ListFormat(formatLocale(), {
+      type: 'disjunction',
+    }).format(typeLabels(values));
+  if (set.name === 'newer_than') {
+    const span = SEARCH_DATE_SPANS.find(
+      (candidate) => candidate.value === set.value.toLowerCase()
+    );
+    if (span) return t(span.label);
   }
-  if (starter === 'date') {
-    if (set.name === 'newer_than') {
-      const span = SEARCH_DATE_SPANS.find(
-        (candidate) => candidate.value === set.value.toLowerCase()
-      );
-      if (span) return t(span.label);
-    }
-    if (set.name === 'after')
-      return t('searchOperators.after', { date: set.value });
-    if (set.name === 'before')
-      return t('searchOperators.before', { date: set.value });
-    return `${set.name}:${set.value}`;
-  }
-  return set.value;
+  if (set.name === 'after')
+    return t('searchOperators.after', { date: set.value });
+  if (set.name === 'before')
+    return t('searchOperators.before', { date: set.value });
+  return `${set.name}:${set.value}`;
 }
 
 const STARTER_KEYS: Record<SearchStarter, TranslationKey> = {
@@ -203,7 +286,7 @@ const STARTER_KEYS: Record<SearchStarter, TranslationKey> = {
   unread: 'searchOperators.starterUnread',
 };
 
-const TYPE_KEYS: Partial<Record<string, TranslationKey>> = {
+const TYPE_KEYS: Record<SearchOperatorType, TranslationKey> = {
   doc: 'searchOperators.typeDoc',
   task: 'searchOperators.typeTask',
   email: 'searchOperators.typeEmail',

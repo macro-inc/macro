@@ -62,14 +62,17 @@ jobs:
       - validate
     name: Build and publish the runtime
     runs-on: namespace-profile-linux-mid;overrides.cache-tag=firecracker-image
+    outputs:
+      cli_sha256: ${{ steps.build-cli.outputs.sha256 }}
     env:
       ARTIFACT_DIR: target/agent-runtime
-    timeout-minutes: 45
+      CLI_DIR: target/agent-runtime-cli
+    timeout-minutes: 120
     steps:
-      - name: Checkout the bundle commit
+      - name: Checkout the workflow's commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
-          ref: ${{ inputs.source_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: 'false'
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
@@ -86,51 +89,166 @@ jobs:
           nix-cache-public-key: ${{ vars.NIX_CACHE_PUBLIC_KEY }}
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      - name: Build, hash and publish the runtime
+      - name: Setup Nix dev shell
+        uses: ./.github/actions/setup-nix-dev-shell
+        with:
+          shell: agent-daemon
+      - name: Configure Namespace remote sccache
+        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
+        run: |-
+          set -euo pipefail
+          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
+          trap 'rm -f "$env_file"' EXIT
+          if nsc cache sccache setup --cache_name sccache-ci > "$env_file"; then
+            # Register credential values as masked BEFORE exporting: GitHub only
+            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
+            # ~24h Namespace workspace token (registry + cache write) — printed
+            # verbatim in every subsequent step's env dump. Masking is selective by
+            # key name: masking non-secrets like the endpoint URL or key prefix
+            # would redact those strings everywhere in the logs.
+            while IFS= read -r line; do
+              k="${line%%=*}"
+              v="${line#*=}"
+              [ -n "$v" ] && [ "$k" != "$line" ] || continue
+              case "$k" in
+                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
+              esac
+            done < "$env_file"
+            cat "$env_file" >> "$GITHUB_ENV"
+            # The server checks the WebDAV backend before it reports ready, and the
+            # client's default 10s wait can run out. This limit has no env var.
+            sccache_conf="$RUNNER_TEMP/sccache.toml"
+            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
+            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
+            # Force the next compiler invocation to start a server with the new remote
+            # backend even if a setup hook happened to launch one already.
+            sccache --stop-server >/dev/null 2>&1 || true
+          else
+            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
+          fi
+      - id: build-cli
+        name: Build the rollout CLI
         run: |
           set -euo pipefail
-          [[ $ENVIRONMENT == dev && $(git rev-parse HEAD) == "$SOURCE_SHA" ]]
-          [[ $NIX_CACHE_URL =~ ^s3://([a-z0-9.-]+)\?(.*\&)?region=([a-z0-9-]+) ]]
+          export SQLX_OFFLINE=true
+
+          # A static binary works on the migrator without the build runner's libraries.
+          target=x86_64-unknown-linux-musl
+          # The billing dependency uses OpenSSL. Take the musl headers and archives
+          # from the same locked Nix input as the build tools.
+          openssl_dev=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkgsStatic.openssl^dev')
+          openssl_out=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkgsStatic.openssl^out')
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_INCLUDE_DIR="$openssl_dev/include"
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_LIB_DIR="$openssl_out/lib"
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_STATIC=1
+          cargo zigbuild --release --locked --target "$target" -p hosted_runtimes \
+            --features "$CLI_FEATURE" --bin "$CLI_BIN"
+
+          binary="${CARGO_TARGET_DIR:-target}/$target/release/$CLI_BIN"
+          headers=$(readelf -lW "$binary")
+          if grep -qE '^[[:space:]]*INTERP[[:space:]]' <<<"$headers"; then
+            echo '::error::the rollout CLI depends on shared libraries'
+            exit 1
+          fi
+          "$binary" --help
+          mkdir -p "$CLI_DIR"
+          install -m 0755 "$binary" "$CLI_DIR/$CLI_BIN"
+          digest=$(sha256sum "$CLI_DIR/$CLI_BIN" | cut -d ' ' -f1)
+          printf 'sha256=%s\n' "$digest" >>"$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          CLI_BIN: agent-runtime-update
+          CLI_FEATURE: runtime-update-cli
+      - name: Upload agent-runtime-cli artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: target/agent-runtime-cli
+          name: agent-runtime-cli
+          if-no-files-found: error
+          retention-days: '30'
+      - name: Checkout the bundle commit
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: 'false'
+          clean: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Build, hash and publish the runtime
+        run: |
+          # Shared by the Agent runtime rollout and the Teammate runtime release, each
+          # of which embeds it before its own script. Build `.#macro-agent-runtime` at
+          # the checked-out commit and publish it to the Nix cache bucket as the
+          # immutable bundle agent-runtime-bundles/<SOURCE_SHA>/{runtime.tar.zst,
+          # manifest.json}. Reads NIX_CACHE_URL and ARTIFACT_DIR; the functions read
+          # SOURCE_SHA.
+          set -euo pipefail
+
+          fail() {
+            echo "::error::$1" >&2
+            exit 1
+          }
+
+          # s3://<bucket>?region=<region>
+          [[ ${NIX_CACHE_URL:-} =~ ^s3://([a-z0-9.-]+)\?(.*\&)?region=([a-z0-9-]+) ]] ||
+            fail "the NIX_CACHE_URL repository variable is not an s3:// URL with a region"
           bucket=${BASH_REMATCH[1]}
           export AWS_DEFAULT_REGION=${BASH_REMATCH[3]}
-          prefix="agent-runtime-bundles/$SOURCE_SHA"
+          bundles=agent-runtime-bundles
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          tool() { nix shell --inputs-from . nixpkgs#awscli2 nixpkgs#zstd nixpkgs#jq -c "$@"; }
+          # Resolve the tools once: a run can make hundreds of bucket calls.
+          # shellcheck disable=SC2016 # the inner shell expands $PATH
+          tool_path=$(nix shell --inputs-from . nixpkgs#awscli2 nixpkgs#zstd nixpkgs#jq -c bash -c 'printf %s "$PATH"')
+          tool() { PATH=$tool_path command "$@"; }
           jq() { tool jq "$@"; }
 
-          nix build --print-build-logs --out-link "$work/runtime" .#macro-agent-runtime
-          tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-            -C "$work/runtime" -cf "$work/runtime.tar" bun.lock template.json node_modules
-          tool zstd -q -T1 -10 "$work/runtime.tar" -o "$work/runtime.tar.zst"
-          digest=$(sha256sum "$work/runtime.tar.zst" | cut -d' ' -f1)
-          mkdir -p "$ARTIFACT_DIR"
-          modules="$work/runtime/node_modules/@macro-inc"
-          jq -nS --arg version "$SOURCE_SHA" --arg digest "$digest" \
-            --slurpfile muppet "$modules/muppet/package.json" \
-            --slurpfile sdk "$modules/sdk/package.json" \
-            --slurpfile observability "$modules/observability/package.json" \
-            '{version: $version, digest: $digest, muppetApi: $muppet[0].apiLevel,
-              muppetVersion: $muppet[0].version, sdkVersion: $sdk[0].version,
-              observabilityVersion: $observability[0].version}' >"$ARTIFACT_DIR/manifest.json"
+          # Build and pack the runtime into $work/runtime.tar{,.zst}, set `digest` to
+          # the archive's SHA-256 and write $ARTIFACT_DIR/manifest.json.
+          build_runtime_bundle() {
+            nix build --print-build-logs --out-link "$work/runtime" .#macro-agent-runtime
+            tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+              -C "$work/runtime" -cf "$work/runtime.tar" bun.lock template.json node_modules transpiler-cache
+            tool zstd -q -T1 -10 "$work/runtime.tar" -o "$work/runtime.tar.zst"
+            digest=$(sha256sum "$work/runtime.tar.zst" | cut -d' ' -f1)
+            mkdir -p "$ARTIFACT_DIR"
+            local modules="$work/runtime/node_modules/@macro-inc"
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -nS --arg version "$SOURCE_SHA" --arg digest "$digest" \
+              --slurpfile teammate "$modules/teammate/package.json" \
+              --slurpfile muppet "$modules/muppet/package.json" \
+              --slurpfile sdk "$modules/sdk/package.json" \
+              --slurpfile observability "$modules/observability/package.json" \
+              '{version: $version, digest: $digest, muppetApi: $muppet[0].apiLevel,
+                teammateVersion: $teammate[0].version, teammateMuppetApi: $teammate[0].muppetApi,
+                muppetVersion: $muppet[0].version, sdkVersion: $sdk[0].version,
+                observabilityVersion: $observability[0].version}' >"$ARTIFACT_DIR/manifest.json"
+          }
 
-          publish() {
-            local path=$1 name=$2
-            if tool aws s3api put-object --bucket "$bucket" --key "$prefix/$name" \
+          # Create the bucket key $2 from the file $1. The key cannot be overwritten:
+          # a retry succeeds only if the bytes already there are exactly the same.
+          put_immutable() {
+            local path=$1 key=$2
+            if tool aws s3api put-object --bucket "$bucket" --key "$key" \
               --if-none-match '*' --body "$path" >/dev/null; then
               return
             fi
-            # The key cannot be overwritten. A retry succeeds only if the bytes
-            # already published to the immutable key are exactly the same.
-            tool aws s3api get-object --bucket "$bucket" --key "$prefix/$name" "$work/published" >/dev/null
-            cmp --silent "$work/published" "$path" || {
-              echo "$SOURCE_SHA already has different $name bytes" >&2
-              exit 1
-            }
+            tool aws s3api get-object --bucket "$bucket" --key "$key" "$work/published" >/dev/null
+            cmp --silent "$work/published" "$path" || fail "$key is already published with different bytes"
           }
-          publish "$work/runtime.tar.zst" runtime.tar.zst
-          publish "$ARTIFACT_DIR/manifest.json" manifest.json
-          echo "Published runtime $SOURCE_SHA (SHA-256 $digest)"
+
+          # Publish what build_runtime_bundle made, under $SOURCE_SHA.
+          publish_runtime_bundle() {
+            put_immutable "$work/runtime.tar.zst" "$bundles/$SOURCE_SHA/runtime.tar.zst"
+            put_immutable "$ARTIFACT_DIR/manifest.json" "$bundles/$SOURCE_SHA/manifest.json"
+            echo "Published runtime $SOURCE_SHA (SHA-256 $digest)"
+          }
+
+          # Runs after agent_runtime_bundle.sh, which the step embeds first.
+          [[ $ENVIRONMENT == dev && $(git rev-parse HEAD) == "$SOURCE_SHA" ]]
+          build_runtime_bundle
+          publish_runtime_bundle
         shell: bash
         env:
           ENVIRONMENT: ${{ inputs.environment }}
@@ -156,35 +274,43 @@ jobs:
     runs-on: db-migrator
     env:
       ARTIFACT_DIR: target/agent-runtime
-      SQLX_OFFLINE: 'true'
+      CLI_DIR: target/agent-runtime-cli
     timeout-minutes: 120
     steps:
-      - name: Checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
-        with:
-          clean: 'false'
-          persist-credentials: 'false'
-        env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
-          GIT_HTTP_LOW_SPEED_TIME: '60'
       - name: Download Build Artifacts
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           pattern: agent-runtime-manifest
           path: target/agent-runtime
           merge-multiple: 'true'
+      - name: Download Rollout CLI
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: agent-runtime-cli
+          path: target/agent-runtime-cli
       - name: Request the runtime update and wait for verification
         run: |
           set -euo pipefail
           [[ $ENVIRONMENT == dev && $GITHUB_REF == refs/heads/main ]]
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          bin="$CLI_DIR/agent-runtime-update"
+          [[ ${CLI_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || fail "the rollout CLI checksum is missing or invalid"
+          printf '%s  %s\n' "$CLI_SHA256" "$bin" | sha256sum --check --strict - \
+            || fail "the rollout CLI checksum could not be verified"
+          # Artifact downloads discard executable permissions.
+          chmod +x "$bin"
+
           [[ $NIX_CACHE_URL =~ ^s3://([a-z0-9.-]+)\?(.*\&)?region=([a-z0-9-]+) ]]
           bucket=${BASH_REMATCH[1]}
           region=${BASH_REMATCH[3]}
           secrets=$(mktemp -d "$RUNNER_TEMP/runtime-update.XXXXXX")
           chmod 700 "$secrets"
           trap 'rm -rf "$secrets"' EXIT
-
-          cargo build --release --locked -p hosted_runtimes --features runtime-update-cli --bin agent-runtime-update
 
           manifest="$ARTIFACT_DIR/manifest.json"
           digest=$(jq -er --arg version "$SOURCE_SHA" \
@@ -203,10 +329,11 @@ jobs:
           echo "::add-mask::$database_url"
           printf '%s' "$database_url" >"$secrets/database.url"
 
-          target/release/agent-runtime-update --environment dev --database-url-file "$secrets/database.url" \
+          "$bin" --environment dev --database-url-file "$secrets/database.url" \
             --request "$secrets/request.json" --computer "$COMPUTER" | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
         env:
+          CLI_SHA256: ${{ needs.build.outputs.cli_sha256 }}
           ENVIRONMENT: ${{ inputs.environment }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           COMPUTER: ${{ inputs.computer }}

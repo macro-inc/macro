@@ -16,7 +16,7 @@ import {
   materializeTaskSavedView,
   readTaskSavedView,
 } from '../filters/task-saved-view';
-import { type BuildTaskQueryOptions, buildTaskQuery } from './task-query';
+import { type BuildTaskQueryOptions, buildTaskSoupInput } from './task-query';
 import { buildTaskSearchRequest } from './task-search';
 
 vi.mock('@service-storage/websocket', () => ({
@@ -29,6 +29,39 @@ vi.mock('@service-connection/websocket', () => ({
   createConnectionBlockWebsocketEffect: vi.fn(),
   createConnectionWebsocketEffect: vi.fn(),
 }));
+
+type Tree = Record<string, unknown>;
+const lit = (literal: Record<string, unknown>): Tree => ({ literal });
+const and = (...trees: Tree[]) =>
+  trees.reduce((left, right) => ({ and: { left, right } }));
+const or = (...trees: Tree[]) =>
+  trees.reduce((left, right) => ({ or: { left, right } }));
+const not = (tree: Tree): Tree => ({ not: tree });
+const TASK = lit({ subType: 'TASK' });
+const entityRef = (propertyDefinitionId: string, entityRef: string) =>
+  lit({ propertyDefinitionId, value: { entityRef } });
+const taskDates = (
+  propertyDefinitionId: string,
+  dateRange: { start?: string; end?: string }
+) => lit({ propertyDefinitionId, entityType: 'TASK', value: { dateRange } });
+
+/** A task list's Soup input, by the parts these tests read. */
+function taskQuery(options: BuildTaskQueryOptions) {
+  const input = buildTaskSoupInput(options);
+  return {
+    input,
+    filters: input.filters,
+    documents: input.filters?.documentFilter,
+    properties: input.filters?.propertiesFilter,
+    crm: input.filters?.crmAssociation,
+    sort: {
+      sortMethod: input.sortMethod,
+      sortPropertyDefinitionId: input.sortPropertyDefinitionId,
+      sortDirection: input.sortDirection,
+    },
+    groupBy: 'groupBy' in input ? input.groupBy : undefined,
+  };
+}
 
 const options: BuildTaskQueryOptions = {
   tab: 'team-tasks',
@@ -45,11 +78,11 @@ describe('task reference scope', () => {
   };
 
   it('ANDs the referencing property into the list query', () => {
-    const query = buildTaskQuery({ ...options, facets: {}, reference });
-    expect(query.body.df).toEqual({ l: { dst: 'task' } });
-    expect(query.body.propf).toEqual({
-      l: { pd: reference.propertyDefinitionId, v: { er: 'company-1' } },
-    });
+    const query = taskQuery({ ...options, facets: {}, reference });
+    expect(query.documents).toEqual(TASK);
+    expect(query.properties).toEqual(
+      entityRef(reference.propertyDefinitionId, 'company-1')
+    );
   });
 
   it('keeps the scope when searching', () => {
@@ -73,95 +106,95 @@ describe('task reference scope', () => {
 
 describe('task CRM scope', () => {
   it('preserves activity membership in list, search, board and Gantt queries', () => {
-    const list = buildTaskQuery({
+    const list = taskQuery({
       ...options,
       crm: { type: 'activity' },
       groupBy: 'date',
     });
-    const search = buildTaskQuery({
+    const search = taskQuery({
       ...options,
       crm: { type: 'activity' },
       groupBy: 'date',
       nameContains: 'renewal',
     });
-    const board = buildTaskQuery({
+    const board = taskQuery({
       ...options,
       crm: { type: 'activity' },
       groupBy: 'project',
       board: true,
     });
-    const gantt = buildTaskQuery({
+    const gantt = taskQuery({
       ...options,
       crm: { type: 'activity' },
       groupBy: 'status',
     });
     for (const query of [list, search, board, gantt]) {
-      expect(query.body.crma).toBe('activity');
-      expect(JSON.stringify(query.body)).not.toContain('company-1');
+      expect(query.crm).toEqual({ activity: true });
+      expect(JSON.stringify(query.filters)).not.toContain('company-1');
     }
-    expect(list.groupBy).toEqual({ type: 'date' });
-    expect(search.body.df).toEqual({
-      '&': [{ l: { dst: 'task' } }, { l: { nc: 'renewal' } }],
-    });
+    expect(list.groupBy).toEqual({ field: 'DATE' });
+    expect(search.documents).toEqual(
+      and(TASK, lit({ nameContains: 'renewal' }))
+    );
     expect(board.groupBy).toEqual({
-      type: 'property',
+      field: 'PROPERTY',
       propertyDefinitionId: '00000001-0000-0000-0000-000000000014',
     });
     expect(gantt.groupBy).toEqual({
-      type: 'property',
+      field: 'PROPERTY',
       propertyDefinitionId: '00000001-0000-0000-0000-000000000002',
     });
   });
 
   it('scopes the list to the record without a property-only filter', () => {
-    const query = buildTaskQuery({
+    const query = taskQuery({
       ...options,
       facets: {},
       crm: { type: 'company', id: 'company-1' },
     });
-    expect(query.body.crma).toEqual({ company: 'company-1' });
-    expect(query.body.propf).toBeUndefined();
-    expect(query.body.df).toEqual({ l: { dst: 'task' } });
+    expect(query.crm).toEqual({ company: 'company-1' });
+    expect(query.properties).toBeUndefined();
+    expect(query.documents).toEqual(TASK);
     // Grouping and sort still apply to the scoped list.
     expect(query.groupBy).toEqual({
-      type: 'property',
+      field: 'PROPERTY',
       propertyDefinitionId: '00000001-0000-0000-0000-000000000002',
     });
   });
 
   it('searches by name inside the same scope', () => {
-    const query = buildTaskQuery({
+    const query = taskQuery({
       ...options,
       facets: {},
       crm: { type: 'contact', id: 'contact-1' },
       nameContains: 'renewal',
     });
-    expect(query.body.crma).toEqual({ contact: 'contact-1' });
-    expect(query.body.df).toEqual({
-      '&': [{ l: { dst: 'task' } }, { l: { nc: 'renewal' } }],
-    });
+    expect(query.crm).toEqual({ contact: 'contact-1' });
+    expect(query.documents).toEqual(
+      and(TASK, lit({ nameContains: 'renewal' }))
+    );
   });
 });
 
 it('uses explicit Project property grouping for board editing and Project grouping for lists', () => {
-  const boardQuery = buildTaskQuery({
+  const boardQuery = taskQuery({
     ...options,
     groupBy: 'project',
     board: true,
   });
-  const listQuery = buildTaskQuery({ ...options, groupBy: 'project' });
-  const sortedBoardQuery = buildTaskQuery({ ...options, board: true });
+  const listQuery = taskQuery({ ...options, groupBy: 'project' });
+  const sortedBoardQuery = taskQuery({ ...options, board: true });
 
   expect(boardQuery.groupBy).toEqual({
-    type: 'property',
+    field: 'PROPERTY',
     propertyDefinitionId: '00000001-0000-0000-0000-000000000014',
   });
   expect(listQuery.groupBy).toEqual({
-    type: 'project',
+    field: 'PROJECT',
   });
-  expect(sortedBoardQuery.params).toMatchObject({
-    sort_method: 'updated_at',
-    sort_direction: 'asc',
+  expect(sortedBoardQuery.sort).toMatchObject({
+    sortMethod: 'UPDATED_AT',
+    sortDirection: 'ASC',
   });
 });
 
@@ -172,23 +205,23 @@ const calendar = createDateBucketBoundaries(
 
 it('combines an exclusive overdue bound with status independently and freezes deadline grouping', () => {
   const dueDate = taskDueDatePredicate({ type: 'overdue' }, calendar);
-  const query = buildTaskQuery({
+  const query = taskQuery({
     ...options,
     groupBy: 'due_date',
     sort: [{ id: 'due_date_earliest' }],
     dueDate,
     calendar,
   });
-  expect(query.params.sort_method).toBe('property');
-  expect(query.params.sort_direction).toBe('asc');
-  expect(query.params.sort_property_definition_id).toBe(
+  expect(query.sort.sortMethod).toBe('PROPERTY');
+  expect(query.sort.sortDirection).toBe('ASC');
+  expect(query.sort.sortPropertyDefinitionId).toBe(
     '00000001-0000-0000-0000-000000000004'
   );
   expect(query.groupBy).toMatchObject({
-    type: 'property',
+    field: 'PROPERTY',
     propertyDefinitionId: '00000001-0000-0000-0000-000000000004',
     bucketing: {
-      type: 'date_ranges',
+      type: 'DATE_RANGES',
       missingValueBucketKey: 'no_due_date',
       ranges: [
         { key: 'overdue', start: null, end: calendar.boundaries.today },
@@ -211,19 +244,19 @@ it('combines an exclusive overdue bound with status independently and freezes de
       ],
     },
   });
-  expect(JSON.stringify(query.body.propf)).toContain(
+  expect(JSON.stringify(query.properties)).toContain(
     '2026-11-01T04:00:00.000Z'
   );
-  expect(JSON.stringify(query.body.propf)).toContain(
+  expect(JSON.stringify(query.properties)).toContain(
     '00000001-0000-0000-0002-000000000002'
   );
-  expect(JSON.stringify(query.body.propf)).toContain('"end"');
-  expect(JSON.stringify(query.body.propf)).toContain('"et":"TASK"');
-  expect(JSON.stringify(query.body.propf)).not.toContain('"start"');
+  expect(JSON.stringify(query.properties)).toContain('"end"');
+  expect(JSON.stringify(query.properties)).toContain('"entityType":"TASK"');
+  expect(JSON.stringify(query.properties)).not.toContain('"start"');
 });
 
 it('negates date presence and keeps due sorting out of scoped text search', () => {
-  const query = buildTaskQuery({
+  const query = taskQuery({
     ...options,
     facets: {},
     dueDate: { hasDate: false },
@@ -231,66 +264,57 @@ it('negates date presence and keeps due sorting out of scoped text search', () =
     searching: true,
     nameContains: 'renewal',
   });
-  expect(query.body.propf).toEqual({
-    '!': {
-      l: {
-        pd: '00000001-0000-0000-0000-000000000004',
-        et: 'TASK',
-        v: { dr: {} },
-      },
-    },
-  });
-  expect(query.params.sort_method).toBe('updated_at');
+  expect(query.properties).toEqual(
+    not(taskDates('00000001-0000-0000-0000-000000000004', {}))
+  );
+  expect(query.sort.sortMethod).toBe('UPDATED_AT');
 });
 
 it.each(['due_date_earliest', 'due_date_latest'] as const)(
   'uses the supported %s wire contract for flat and grouped task requests',
   (sort) => {
     for (const groupBy of ['none', 'due_date'] as const) {
-      const query = buildTaskQuery({
+      const query = taskQuery({
         ...options,
         groupBy,
         calendar,
         sort: [{ id: sort }],
       });
-      expect(query.params).toEqual({
-        expand: true,
-        limit: 100,
-        sort_method: 'property',
-        sort_property_definition_id: '00000001-0000-0000-0000-000000000004',
-        sort_direction: sort === 'due_date_earliest' ? 'asc' : 'desc',
+      expect(query.input.limit).toBe(100);
+      expect(query.sort).toEqual({
+        sortMethod: 'PROPERTY',
+        sortPropertyDefinitionId: '00000001-0000-0000-0000-000000000004',
+        sortDirection: sort === 'due_date_earliest' ? 'ASC' : 'DESC',
       });
       // Exclude the project entity itself, not children of a nil parent.
-      expect(query.body.pf).toEqual({
-        l: { pids: '00000000-0000-0000-0000-000000000000' },
-      });
+      expect(query.filters?.projectFilter).toEqual(
+        lit({ projectIdSelf: '00000000-0000-0000-0000-000000000000' })
+      );
     }
   }
 );
 
 it.each([
-  ['status', SYSTEM_PROPERTY_IDS.STATUS, 'asc', 'desc'],
-  ['priority', SYSTEM_PROPERTY_IDS.PRIORITY, 'desc', 'asc'],
+  ['status', SYSTEM_PROPERTY_IDS.STATUS, 'ASC', 'DESC'],
+  ['priority', SYSTEM_PROPERTY_IDS.PRIORITY, 'DESC', 'ASC'],
 ] as const)(
   'uses stored option order and reversible default direction for %s',
   (id, property, direction, reversed) => {
-    expect(buildTaskQuery({ ...options, sort: [{ id }] }).params).toMatchObject(
-      {
-        sort_method: 'property',
-        sort_property_definition_id: property,
-        sort_direction: direction,
-      }
-    );
+    expect(taskQuery({ ...options, sort: [{ id }] }).sort).toMatchObject({
+      sortMethod: 'PROPERTY',
+      sortPropertyDefinitionId: property,
+      sortDirection: direction,
+    });
     expect(
-      buildTaskQuery({ ...options, sort: [{ id, reversed: true }] }).params
-        .sort_direction
+      taskQuery({ ...options, sort: [{ id, reversed: true }] }).sort
+        .sortDirection
     ).toBe(reversed);
   }
 );
 describe('start dates', () => {
   it('groups by Start Date with its own past and missing buckets, filters and sorts on it', () => {
     const startDate = taskStartDatePredicate({ type: 'started' }, calendar);
-    const query = buildTaskQuery({
+    const query = taskQuery({
       ...options,
       facets: {},
       groupBy: 'start_date',
@@ -298,16 +322,16 @@ describe('start dates', () => {
       startDate,
       calendar,
     });
-    expect(query.params).toMatchObject({
-      sort_method: 'property',
-      sort_property_definition_id: SYSTEM_PROPERTY_IDS.START_DATE,
-      sort_direction: 'asc',
+    expect(query.sort).toMatchObject({
+      sortMethod: 'PROPERTY',
+      sortPropertyDefinitionId: SYSTEM_PROPERTY_IDS.START_DATE,
+      sortDirection: 'ASC',
     });
     expect(query.groupBy).toMatchObject({
-      type: 'property',
+      field: 'PROPERTY',
       propertyDefinitionId: SYSTEM_PROPERTY_IDS.START_DATE,
       bucketing: {
-        type: 'date_ranges',
+        type: 'DATE_RANGES',
         missingValueBucketKey: 'no_start_date',
         ranges: [
           { key: 'started', start: null, end: calendar.boundaries.today },
@@ -318,17 +342,15 @@ describe('start dates', () => {
         ],
       },
     });
-    expect(query.body.propf).toEqual({
-      l: {
-        pd: SYSTEM_PROPERTY_IDS.START_DATE,
-        et: 'TASK',
-        v: { dr: { end: calendar.boundaries.today } },
-      },
-    });
+    expect(query.properties).toEqual(
+      taskDates(SYSTEM_PROPERTY_IDS.START_DATE, {
+        end: calendar.boundaries.today,
+      })
+    );
   });
 
   it('filters on both dates at once and keeps start sorting out of text search', () => {
-    const query = buildTaskQuery({
+    const query = taskQuery({
       ...options,
       facets: {},
       dueDate: taskDueDatePredicate({ type: 'has_due_date' }, calendar),
@@ -336,23 +358,13 @@ describe('start dates', () => {
       sort: [{ id: 'start_date_latest' }],
       searching: true,
     });
-    expect(query.body.propf).toEqual({
-      '&': [
-        {
-          l: { pd: SYSTEM_PROPERTY_IDS.DUE_DATE, et: 'TASK', v: { dr: {} } },
-        },
-        {
-          '!': {
-            l: {
-              pd: SYSTEM_PROPERTY_IDS.START_DATE,
-              et: 'TASK',
-              v: { dr: {} },
-            },
-          },
-        },
-      ],
-    });
-    expect(query.params.sort_method).toBe('updated_at');
+    expect(query.properties).toEqual(
+      and(
+        taskDates(SYSTEM_PROPERTY_IDS.DUE_DATE, {}),
+        not(taskDates(SYSTEM_PROPERTY_IDS.START_DATE, {}))
+      )
+    );
+    expect(query.sort.sortMethod).toBe('UPDATED_AT');
     expect(
       buildTaskSearchRequest({
         query: 'launch',
@@ -388,15 +400,15 @@ describe('start dates', () => {
     ]);
     const due = [{ id: 'due_date_earliest' as const }];
     expect(withoutStartDateSort(due)).toBe(due);
-    const query = buildTaskQuery({
+    const query = taskQuery({
       ...options,
       groupBy: withoutStartDateGrouping('start_date', 'team-tasks'),
       sort: withoutStartDateSort([{ id: 'start_date_earliest' }]),
       calendar,
     });
-    expect(query.params).toMatchObject({ sort_method: 'updated_at' });
+    expect(query.sort).toMatchObject({ sortMethod: 'UPDATED_AT' });
     expect(query.groupBy).toEqual({
-      type: 'property',
+      field: 'PROPERTY',
       propertyDefinitionId: SYSTEM_PROPERTY_IDS.PRIORITY,
     });
   });
@@ -425,19 +437,15 @@ describe('start dates', () => {
 });
 
 it('sorts titles A to Z by default and Z to A when reversed', () => {
-  expect(
-    buildTaskQuery({ ...options, sort: [{ id: 'title' }] }).params
-  ).toEqual({
-    expand: true,
-    limit: 100,
-    sort_method: 'name',
-    sort_property_definition_id: undefined,
-    sort_direction: 'asc',
+  expect(taskQuery({ ...options, sort: [{ id: 'title' }] }).sort).toEqual({
+    sortMethod: 'NAME',
+    sortPropertyDefinitionId: undefined,
+    sortDirection: 'ASC',
   });
   expect(
-    buildTaskQuery({ ...options, sort: [{ id: 'title', reversed: true }] })
-      .params.sort_direction
-  ).toBe('desc');
+    taskQuery({ ...options, sort: [{ id: 'title', reversed: true }] }).sort
+      .sortDirection
+  ).toBe('DESC');
 });
 
 describe('saved task presentation', () => {
@@ -468,25 +476,25 @@ describe('saved task presentation', () => {
     expect(restored.layout).toBe('gantt');
     expect(restored.groupBy).toBe('project');
     expect(
-      buildTaskQuery({
+      taskQuery({
         ...options,
         ...restored,
         dueDate: taskDueDatePredicate(restored.dueDate, calendar),
         startDate: undefined,
       }).groupBy
     ).toEqual({
-      type: 'project',
+      field: 'PROJECT',
     });
     expect(restored.sort).toEqual(config.sort);
     expect(
-      buildTaskQuery({
+      taskQuery({
         ...options,
         ...restored,
         dueDate: taskDueDatePredicate(restored.dueDate, calendar),
         startDate: undefined,
         groupBy: 'none',
-      }).params
-    ).toMatchObject({ sort_method: 'created_at', sort_direction: 'asc' });
+      }).sort
+    ).toMatchObject({ sortMethod: 'CREATED_AT', sortDirection: 'ASC' });
   });
 
   it.each([
@@ -515,20 +523,20 @@ describe('saved task presentation', () => {
         { id: 'due_date_earliest', reversed: false },
         { id: 'priority', reversed: true },
       ]);
-      const query = buildTaskQuery({
+      const query = taskQuery({
         ...options,
         ...restored,
         dueDate: taskDueDatePredicate(restored.dueDate, calendar),
         startDate: undefined,
         calendar,
       });
-      expect(query.params).toMatchObject({
-        sort_method: 'property',
-        sort_property_definition_id: SYSTEM_PROPERTY_IDS.DUE_DATE,
-        sort_direction: 'asc',
+      expect(query.sort).toMatchObject({
+        sortMethod: 'PROPERTY',
+        sortPropertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE,
+        sortDirection: 'ASC',
       });
-      expect(query.body.propf).toBeDefined();
-      expect(query.groupBy).toMatchObject({ type: 'property' });
+      expect(query.properties).toBeDefined();
+      expect(query.groupBy).toMatchObject({ field: 'PROPERTY' });
     }
   );
 
@@ -582,14 +590,14 @@ describe('saved task presentation', () => {
     const restored = materializeTaskSavedView(config);
     expect(restored.layout).toBe('board');
     expect(
-      buildTaskQuery({
+      taskQuery({
         ...options,
         ...restored,
         dueDate: taskDueDatePredicate(restored.dueDate, calendar),
         startDate: undefined,
         groupBy: 'none',
-      }).params
-    ).toMatchObject({ sort_method: 'viewed_at', sort_direction: 'desc' });
+      }).sort
+    ).toMatchObject({ sortMethod: 'VIEWED_AT', sortDirection: 'DESC' });
   });
 
   it('keeps supported filters and sorts when future presentation settings are malformed', () => {
@@ -625,17 +633,17 @@ describe('saved task presentation', () => {
     expect(restored.groupBy).toBe('priority');
     expect(restored.sort).toEqual([{ id: 'created_at', reversed: true }]);
     expect(restored.facets.status).toEqual([status]);
-    const query = buildTaskQuery({
+    const query = taskQuery({
       ...options,
       ...restored,
       dueDate: taskDueDatePredicate(restored.dueDate, calendar),
       startDate: undefined,
       groupBy: 'none',
     });
-    expect(JSON.stringify(query.body.propf)).toContain(status);
-    expect(query.params).toMatchObject({
-      sort_method: 'created_at',
-      sort_direction: 'asc',
+    expect(JSON.stringify(query.properties)).toContain(status);
+    expect(query.sort).toMatchObject({
+      sortMethod: 'CREATED_AT',
+      sortDirection: 'ASC',
     });
   });
 
@@ -687,7 +695,7 @@ describe('saved task filter execution', () => {
       if (captured.isErr()) continue;
       const restored = materializeTaskSavedView(captured.value);
       for (const viewer of ['macro|a@example.com', 'macro|b@example.com']) {
-        const query = buildTaskQuery({
+        const query = taskQuery({
           ...options,
           ...restored,
           dueDate: taskDueDatePredicate(restored.dueDate, calendar),
@@ -703,38 +711,29 @@ describe('saved task filter execution', () => {
           userId: viewer,
         });
         if (tab === 'my-tasks') {
-          expect(query.body.df).toEqual({ l: { dst: 'task' } });
-          expect(query.body.propf).toEqual({
-            '|': [
-              {
-                l: {
-                  pd: '00000001-0000-0000-0000-000000000001',
-                  v: { er: viewer },
-                },
-              },
-              {
-                l: {
-                  pd: '00000001-0000-0000-0000-000000000001',
-                  v: { er: 'macro|fixed@example.com' },
-                },
-              },
-            ],
-          });
+          expect(query.documents).toEqual(TASK);
+          expect(query.properties).toEqual(
+            or(
+              entityRef('00000001-0000-0000-0000-000000000001', viewer),
+              entityRef(
+                '00000001-0000-0000-0000-000000000001',
+                'macro|fixed@example.com'
+              )
+            )
+          );
           expect(
             search.body.filters?.property_filters?.[0]?.entity_ids
           ).toEqual(['macro|fixed@example.com', viewer]);
         } else {
-          expect(query.body.df).toEqual({
-            '&': [
-              { l: { dst: 'task' } },
-              {
-                '|': [
-                  { l: { o: viewer } },
-                  { l: { o: 'macro|fixed@example.com' } },
-                ],
-              },
-            ],
-          });
+          expect(query.documents).toEqual(
+            and(
+              TASK,
+              or(
+                lit({ owner: viewer }),
+                lit({ owner: 'macro|fixed@example.com' })
+              )
+            )
+          );
           expect(search.body.filters?.document_filters?.owners).toEqual([
             'macro|fixed@example.com',
             viewer,
@@ -766,7 +765,7 @@ describe('saved task filter execution', () => {
       },
     });
     const restored = materializeTaskSavedView(config);
-    const query = buildTaskQuery({
+    const query = taskQuery({
       ...options,
       ...restored,
       dueDate: taskDueDatePredicate(restored.dueDate, calendar),
@@ -780,10 +779,10 @@ describe('saved task filter execution', () => {
       query: 'review',
       matchType: 'partial',
     });
-    expect(query.body.df).toEqual({ l: { dst: 'task' } });
-    expect(query.body.propf).toEqual({
-      l: { pd: '00000001-0000-0000-0000-000000000001', v: { er: 'user' } },
-    });
+    expect(query.documents).toEqual(TASK);
+    expect(query.properties).toEqual(
+      entityRef('00000001-0000-0000-0000-000000000001', 'user')
+    );
     expect(search.body.filters?.property_filters?.[0]?.entity_ids).toEqual([
       'user',
     ]);
@@ -822,14 +821,14 @@ describe('saved task filter execution', () => {
     (value) => {
       const { config, issues } = readTaskSavedView(value);
       const restored = materializeTaskSavedView(config);
-      const query = buildTaskQuery({
+      const query = taskQuery({
         ...options,
         ...restored,
         dueDate: taskDueDatePredicate(restored.dueDate, calendar),
         startDate: undefined,
       });
-      expect(query.body.df).toEqual({ l: { dst: 'task' } });
-      expect(query.body.propf).toBeUndefined();
+      expect(query.documents).toEqual(TASK);
+      expect(query.properties).toBeUndefined();
       expect(Object.values(restored.facets).flat()).toEqual([]);
       expect(issues.length).toBeGreaterThan(0);
     }
@@ -838,7 +837,7 @@ describe('saved task filter execution', () => {
   it('resolves relative people separately for every viewer in lists and searches', () => {
     for (const viewer of ['macro|a@example.com', 'macro|b@example.com']) {
       const facets = { assignees: ['@viewer'], 'created-by': ['@viewer'] };
-      const query = buildTaskQuery({ ...options, userId: viewer, facets });
+      const query = taskQuery({ ...options, userId: viewer, facets });
       const search = buildTaskSearchRequest({
         query: 'review',
         matchType: 'partial',
@@ -846,9 +845,9 @@ describe('saved task filter execution', () => {
         userId: viewer,
         facets,
       });
-      expect(query.body.propf).toEqual({
-        l: { pd: '00000001-0000-0000-0000-000000000001', v: { er: viewer } },
-      });
+      expect(query.properties).toEqual(
+        entityRef('00000001-0000-0000-0000-000000000001', viewer)
+      );
       expect(search.body.filters?.document_filters?.owners).toEqual([viewer]);
       expect(search.body.filters?.property_filters?.[0]?.entity_ids).toEqual([
         viewer,
@@ -864,7 +863,7 @@ describe('saved task filter execution', () => {
     const facetContext = {
       tagPropertyDefinitionByOptionId: new Map([[tag, property]]),
     };
-    const query = buildTaskQuery({ ...options, facets, facetContext });
+    const query = taskQuery({ ...options, facets, facetContext });
     const search = buildTaskSearchRequest({
       query: 'review',
       matchType: 'partial',
@@ -873,9 +872,9 @@ describe('saved task filter execution', () => {
       facets,
       facetContext,
     });
-    expect(JSON.stringify(query.body.propf)).toContain(tag);
-    expect(JSON.stringify(query.body.propf)).toContain(property);
-    expect(JSON.stringify(query.body.propf)).toContain(status);
+    expect(JSON.stringify(query.properties)).toContain(tag);
+    expect(JSON.stringify(query.properties)).toContain(property);
+    expect(JSON.stringify(query.properties)).toContain(status);
     expect(search.body.filters?.tag_option_ids).toEqual([tag]);
     expect(search.body.filters?.property_filters?.[0]?.option_ids).toEqual([
       status,
@@ -902,17 +901,15 @@ describe('Project task filters', () => {
     const restored = materializeTaskSavedView(saved.value);
     expect(restored.facets.project).toEqual(projectIds);
     expect(
-      buildTaskQuery({
+      taskQuery({
         ...options,
         ...restored,
         dueDate: undefined,
         startDate: undefined,
-      }).body.propf
-    ).toEqual({
-      '|': projectIds.map((id) => ({
-        l: { pd: SYSTEM_PROPERTY_IDS.PROJECT, v: { er: id } },
-      })),
-    });
+      }).properties
+    ).toEqual(
+      or(...projectIds.map((id) => entityRef(SYSTEM_PROPERTY_IDS.PROJECT, id)))
+    );
     expect(
       buildTaskSearchRequest({
         ...restored,
@@ -952,5 +949,19 @@ describe('Project task filters', () => {
     expect(materializeTaskSavedView(partial.config).facets.project).toEqual([
       projectIds[0],
     ]);
+  });
+});
+
+it('searches a date sort by Updated, newest first, whatever direction it carries', () => {
+  const query = taskQuery({
+    ...options,
+    facets: {},
+    crm: { type: 'contact', id: 'contact-1' },
+    nameContains: 'renewal',
+    sort: [{ id: 'due_date_earliest', reversed: true }],
+  });
+  expect(query.sort).toMatchObject({
+    sortMethod: 'UPDATED_AT',
+    sortDirection: 'DESC',
   });
 });

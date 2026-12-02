@@ -267,9 +267,14 @@ impl Job {
         self.record.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Only main-lane steps move the record: a background lane's step (the
+    /// computer images beside the bring-up) must not clear a failure the main lane
+    /// will return after joining it.
     pub(super) fn step_started(&self, label: &str, lane: &'static str) {
-        self.record().step_started(label);
-        self.save();
+        if lane == super::telemetry::MAIN_LANE {
+            self.record().step_started(label);
+            self.save();
+        }
         self.with_telemetry(|telemetry| telemetry.step_started(label, lane));
     }
 

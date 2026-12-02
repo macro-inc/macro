@@ -4,31 +4,29 @@
 use gh_workflow::expr::typed::{
     Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, github, matrix,
 };
-use gh_workflow::{
-    Event, Job, Level, Permissions, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule,
-};
+use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
 
 use crate::workflows::actions::{ActionsCheckout, DornyPathsFilter};
 use crate::workflows::{runners, steps, vars};
 
 mod android_native_check;
 mod ios_native_check;
-mod preview;
 #[cfg(test)]
 mod test;
 
 /// Frontend-only jobs share one small Namespace profile with a dedicated cache
 /// tag, so their Nix/Bun state lives on its own volume.
-fn web_runner() -> String {
+fn web_runner() -> runners::RunnerLabel {
     runners::Runner::Small.with_cache_tag(vars::WEB_CI_CACHE_TAG)
 }
 
 /// The mid-size (16x32) profile on the web CI cache volume and remote sccache,
 /// for the jobs that scale with cores: the generated-code job compiles the
-/// schema binaries (on its own cache tag), the app build compiles the browser wasm packages and runs
-/// Vite, typechecking runs the TS 7 compiler, and vitest runs about 1.9x faster
-/// on 16 cores than on the small profile's 8.
-fn mid_web_runner() -> String {
+/// schema binaries (on its own cache tag), the app build (`web_preview`)
+/// compiles the browser wasm packages and runs Vite, typechecking runs the TS 7
+/// compiler, and vitest runs about 1.9x faster on 16 cores than on the small
+/// profile's 8.
+pub(crate) fn mid_web_runner() -> runners::RunnerLabel {
     runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG)
 }
 
@@ -37,8 +35,8 @@ struct PathCheckOutputs {
     should_run: JobOutput<Flag>,
     /// Whether the change can alter generated code.
     codegen_changed: JobOutput<Flag>,
-    /// Whether the change can alter the web bundle.
-    web_artifact_changed: JobOutput<Flag>,
+    /// Whether the checks that build no wasm (Typecheck, Biome) should run.
+    static_should_run: JobOutput<Flag>,
     /// Whether the interface language browser tests' surfaces changed.
     i18n_changed: JobOutput<Flag>,
     /// Whether the database grid browser tests' surfaces changed.
@@ -54,7 +52,7 @@ const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
     PathCheckOutputs {
         should_run: JobOutput::new("path-check", "should_run"),
         codegen_changed: JobOutput::new("path-check", "codegen_changed"),
-        web_artifact_changed: JobOutput::new("path-check", "web_artifact_changed"),
+        static_should_run: JobOutput::new("path-check", "static_should_run"),
         i18n_changed: JobOutput::new("path-check", "i18n_changed"),
         database_grid_changed: JobOutput::new("path-check", "database_grid_changed"),
         calendar_details_changed: JobOutput::new("path-check", "calendar_details_changed"),
@@ -68,14 +66,12 @@ const BIOME_CHECK: JobHandle<()> = JobHandle::new("biome-check", ());
 const TEST: JobHandle<()> = JobHandle::new("test", ());
 const FUNCTIONAL: JobHandle<()> = JobHandle::new("functional", ());
 const BROWSER: JobHandle<()> = JobHandle::new("browser", ());
-const CYCLES: JobHandle<()> = JobHandle::new("cycles", ());
-const BUILD: JobHandle<()> = JobHandle::new("build", ());
 
 struct FilterOutputs {
     /// The `should_run` filter's match.
     should_run: StepOutput<Flag>,
-    /// The `web_artifact_changed` filter's match.
-    web_artifact_changed: StepOutput<Flag>,
+    /// The `static_should_run` filter's match.
+    static_should_run: StepOutput<Flag>,
     /// The `codegen_inputs` filter's match.
     codegen_inputs: StepOutput<Flag>,
     /// The `i18n_changed` filter's match.
@@ -92,7 +88,7 @@ const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
     "filter",
     FilterOutputs {
         should_run: StepOutput::new("filter", "should_run"),
-        web_artifact_changed: StepOutput::new("filter", "web_artifact_changed"),
+        static_should_run: StepOutput::new("filter", "static_should_run"),
         codegen_inputs: StepOutput::new("filter", "codegen_inputs"),
         i18n_changed: StepOutput::new("filter", "i18n_changed"),
         database_grid_changed: StepOutput::new("filter", "database_grid_changed"),
@@ -125,8 +121,6 @@ pub fn web_app_check_main() -> Workflow {
         .add_job(TEST, test())
         .add_job(FUNCTIONAL, functional())
         .add_job(BROWSER, browser())
-        .add_job(CYCLES, cycles())
-        .add_job(BUILD, build())
         .add_job(ios_native_check::JOB, ios_native_check::job())
 }
 
@@ -149,8 +143,8 @@ fn path_check() -> Job {
             CODEGEN.outputs.codegen_changed.read(),
         )
         .add_output(
-            PATH_CHECK.outputs.web_artifact_changed.name(),
-            FILTER.outputs.web_artifact_changed.read(),
+            PATH_CHECK.outputs.static_should_run.name(),
+            FILTER.outputs.static_should_run.read(),
         )
         .add_output(
             PATH_CHECK.outputs.i18n_changed.name(),
@@ -179,7 +173,7 @@ fn path_check() -> Job {
 fn typescript() -> Job {
     Job::default()
         .add_needs(PATH_CHECK)
-        .cond(PATH_CHECK.outputs.should_run.read().is_set())
+        .cond(PATH_CHECK.outputs.static_should_run.read().is_set())
         .name("Typecheck")
         .timeout_minutes(15u32)
         .runs_on(mid_web_runner())
@@ -208,7 +202,7 @@ fn typescript() -> Job {
 /// Typecheck's checks, each `(name, directory, command)`. They read the same
 /// installed tree and write nothing, so they run at once: in sequence they took
 /// about 106 s of a 179 s job. The SDK is built first, for the agent runtime.
-const TYPECHECKS: [(&str, &str, &str); 14] = [
+const TYPECHECKS: [(&str, &str, &str); 15] = [
     // `type-check` runs the native TypeScript 7 compiler.
     ("Check Types", "apps/web", "bun run type-check"),
     // Type-aware oxlint over all of `apps/web`; `no-floating-promises` is an
@@ -221,7 +215,7 @@ const TYPECHECKS: [(&str, &str, &str); 14] = [
     (
         "Check Functional Test Types",
         "apps/web",
-        "bun ../../node_modules/typescript-native/bin/tsc --noEmit --skipLibCheck --project tests/functional/tsconfig.json",
+        "bun run type-check:functional",
     ),
     (
         "Check Collaboration Package Types",
@@ -273,11 +267,17 @@ const TYPECHECKS: [(&str, &str, &str); 14] = [
         "packages/muppet",
         "bun run typecheck && bun run test",
     ),
-    // The template's own lockfile is what an agent's image installs from.
+    // The teammate package's own lockfile is what an agent's image installs from.
+    (
+        "Check Teammate",
+        "packages/teammate",
+        "bun run check && ../../tooling/scripts/starter-agent-lock.sh --check",
+    ),
+    // The template resolves @macro-inc/teammate as a workspace package.
     (
         "Check Starter Agent",
         "packages/starter-agent",
-        "bun run check && ../../tooling/scripts/starter-agent-lock.sh --check",
+        "bun run check",
     ),
 ];
 
@@ -374,8 +374,11 @@ fn generated_code() -> Job {
         .add_step(steps::seal_cargo_target())
 }
 
+/// Also runs the import cycle lint, which was a job of its own: it is one more
+/// `biome lint` over the same changed files.
 fn biome_check() -> Job {
     gated_web_job("Biome Check")
+        .cond(PATH_CHECK.outputs.static_should_run.read().is_set())
         .timeout_minutes(20u32)
         .add_step(checkout("Checkout Repo", true))
         .add_step(steps::prepare_blobless_checkout())
@@ -384,6 +387,8 @@ fn biome_check() -> Job {
         .add_step(steps::setup_dev_shell())
         .add_step(run_biome())
         .add_step(run_collaboration_biome())
+        .add_step(cycles_import_check())
+        .add_step(collaboration_cycles_import_check())
         .add_step(check_platform_rules())
         .add_step(steps::teardown_nix())
 }
@@ -448,46 +453,6 @@ fn browser() -> Job {
         .add_step(steps::teardown_nix())
 }
 
-fn cycles() -> Job {
-    gated_web_job("Cycles Import Check")
-        .timeout_minutes(15u32)
-        .add_step(checkout("Checkout", false))
-        .add_step(steps::mount_nix_cache_volume())
-        .add_step(steps::setup_nix_with_seed())
-        .add_step(steps::setup_dev_shell())
-        .add_step(cycles_import_check())
-        .add_step(collaboration_cycles_import_check())
-        .add_step(steps::teardown_nix())
-}
-
-/// The one web job without the Nix seed: it holds the preview deploy's AWS
-/// credentials, and PR jobs write the seed.
-fn build() -> Job {
-    let (preview_credentials, preview_steps) = preview::steps();
-    let job = gated_web_job("Build")
-        .timeout_minutes(15u32)
-        // Match preview/deploy capacity for Vite's chunk-rendering memory peak.
-        .runs_on(mid_web_runner())
-        .permissions(
-            Permissions::default()
-                .contents(Level::Read)
-                .pull_requests(Level::Write),
-        )
-        .add_step(checkout("Checkout Repo", false))
-        .add_step(steps::mount_web_build_check_cache_volume(false))
-        .add_step(steps::setup_nix())
-        .add_step(steps::setup_reqs_web("Setup", false))
-        .add_step(steps::configure_namespace_sccache(vars::WEB_SCCACHE_NAME))
-        .add_step(steps::start_sccache_server())
-        .add_step(run_build())
-        .add_step(steps::show_sccache_stats())
-        .add_step(preview_credentials);
-    preview_steps
-        .into_iter()
-        .fold(job, Job::add_step)
-        .add_step(steps::teardown_nix())
-}
-
 fn gated_web_job(name: &str) -> Job {
     Job::default()
         .add_needs(PATH_CHECK)
@@ -500,7 +465,7 @@ fn gated_web_job(name: &str) -> Job {
 /// --changed` needs the merge base and the icon permanence check a few old
 /// blobs, which git then fetches on demand. Fetching full history with every
 /// blob took Typecheck and Biome Check about 40 s.
-fn checkout(name: &str, full_history: bool) -> Step<Use> {
+pub(crate) fn checkout(name: &str, full_history: bool) -> Step<Use> {
     let checkout = ActionsCheckout::new(name);
     let checkout = if full_history {
         checkout.fetch_depth(0).filter("blob:none")
@@ -578,7 +543,11 @@ const DETECT_SCHEMA_CHANGES: &str = indoc::indoc! {r#"
 
 fn paths_filter() -> Step<Use> {
     let artifact_paths = crate::workflows::web_artifact_paths::yaml_list("  ");
+    let static_paths = crate::workflows::web_artifact_paths::yaml_list_without_rust_build("  ");
+    let also_checked = "  - 'services/lexical-service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai-editing-worker/**'\n  - 'services/mcp-chatgpt-worker/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
 
+    // `static_should_run` starts Typecheck and Biome, which build no wasm, so
+    // the workspace manifests and toolchain are left out of it.
     // `codegen_inputs` holds the `gen-api` scripts and the SDK and docs packages
     // that hold generated output; [`detect_schema_changes`] reads Rust changes
     // from git. xtask, flake.nix, the Nix dev-shell action, and
@@ -597,7 +566,7 @@ fn paths_filter() -> Step<Use> {
     DornyPathsFilter::new(
         "Filter changed paths",
             format!(
-                "should_run:\n{artifact_paths}  - 'services/lexical-service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai-editing-worker/**'\n  - 'services/mcp-chatgpt-worker/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\nweb_artifact_changed:\n{artifact_paths}codegen_inputs:\n  - 'apps/web/scripts/generate-api-schema.ts'\n  - 'apps/web/scripts/services.ts'\n  - 'packages/sdk/**'\n  - 'apps/docs/**'\n  - '.github/actions/setup-reqs-web/**'\ni18n_changed:\n  - 'apps/web/src/lib/i18n/**'\n  - 'apps/web/src/lib/core/component/ContextMenu.tsx'\n  - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n  - 'apps/web/src/features/settings/**'\ndatabase_grid_changed:\n  - 'apps/web/src/features/database/**'\n  - 'apps/web/src/components/gantt/**'\ncalendar_details_changed:\n  - 'apps/web/src/features/calendar-view/**'\n  - 'apps/web/src/features/calendar/**'\n  - 'apps/web/src/lib/queries/calendar/**'\nagent_screen_changed:\n  - 'apps/web/src/features/agent-screen/**'\n  - 'apps/web/src/features/channel/Channel/ChannelDetail.tsx'\n  - 'apps/web/src/features/settings/views/team-agent-dm-status.tsx'\n  - 'apps/web/src/components/priority-collapse/**'\n  - 'apps/web/src/lib/core/context/channels.ts'\n  - 'apps/web/src/features/channel/use-channel-participants.ts'\n  - 'apps/web/src/features/settings/primitives/team-agent-status.ts'\n  - 'apps/web/src/features/channel/Call/use-call.ts'\n  - 'apps/web/src/components/app/GlobalAppState.tsx'\n  - 'apps/web/src/lib/core/context/user.ts'\n  - 'apps/web/src/lib/core/user/displayName.ts'\n  - 'apps/web/src/components/app/split-layout/**'\n  - 'apps/web/src/components/ui/components/Dialog.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/LinkWithPreview.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/app-link-opener.ts'\n  - 'apps/web/src/lib/core/signal/unfurl.ts'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx'\n  - 'apps/web/src/lib/core/util/macroAppUrl.ts'\n"
+                "should_run:\n{artifact_paths}{also_checked}static_should_run:\n{static_paths}{also_checked}codegen_inputs:\n  - 'apps/web/scripts/generate-api-schema.ts'\n  - 'apps/web/scripts/services.ts'\n  - 'packages/sdk/**'\n  - 'apps/docs/**'\n  - '.github/actions/setup-reqs-web/**'\ni18n_changed:\n  - 'apps/web/src/lib/i18n/**'\n  - 'apps/web/src/lib/core/component/ContextMenu.tsx'\n  - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n  - 'apps/web/src/features/settings/**'\ndatabase_grid_changed:\n  - 'apps/web/src/features/database/**'\n  - 'apps/web/src/components/gantt/**'\ncalendar_details_changed:\n  - 'apps/web/src/features/calendar-view/**'\n  - 'apps/web/src/features/calendar/**'\n  - 'apps/web/src/lib/queries/calendar/**'\nagent_screen_changed:\n  - 'apps/web/src/features/agent-screen/**'\n  - 'apps/web/src/features/channel/Channel/ChannelDetail.tsx'\n  - 'apps/web/src/features/settings/views/team-agent-dm-status.tsx'\n  - 'apps/web/src/components/priority-collapse/**'\n  - 'apps/web/src/lib/core/context/channels.ts'\n  - 'apps/web/src/features/channel/use-channel-participants.ts'\n  - 'apps/web/src/features/settings/primitives/team-agent-status.ts'\n  - 'apps/web/src/features/channel/Call/use-call.ts'\n  - 'apps/web/src/components/app/GlobalAppState.tsx'\n  - 'apps/web/src/lib/core/context/user.ts'\n  - 'apps/web/src/lib/core/user/displayName.ts'\n  - 'apps/web/src/components/app/split-layout/**'\n  - 'apps/web/src/components/ui/components/Dialog.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/LinkWithPreview.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/app-link-opener.ts'\n  - 'apps/web/src/lib/core/signal/unfurl.ts'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx'\n  - 'apps/web/src/lib/core/util/macroAppUrl.ts'\n"
             ),
     )
     .step()
@@ -843,15 +812,4 @@ const PR_WASM_ENV: [(&str, &str); 6] = [
 
 pub(crate) fn with_pr_wasm_env(step: Step<Run>) -> Step<Run> {
     with_wasm_pkg_cache(PR_WASM_ENV.into_iter().fold(step, Step::add_env))
-}
-
-fn run_build() -> Step<Run> {
-    preview::build_env().into_iter().fold(
-        with_pr_wasm_env(
-            Step::new("Build")
-                .run("just build-dev")
-                .working_directory(xtask_paths::repo_dir!("apps/web")),
-        ),
-        Step::add_env,
-    )
 }

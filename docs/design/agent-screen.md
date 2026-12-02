@@ -14,11 +14,14 @@ keyboard and mouse, for example to type a sign-in code, then hand it back.
 - **Watching:** the live desktop, its state (connecting, live, reconnecting,
   waking, off, ended) and who is driving. There are no technical details in the
   viewer.
+- **Status line:** a short present-tense line under the viewer, and in the
+  header of a 1:1 DM with the agent, saying what it is doing ("Solving the
+  CAPTCHA…"), or that it is idle.
 - **Taking over:** owners and admins see Take over. While they drive, the
   viewer owns the keyboard (Macro's own shortcuts stay quiet), the agent is
-  paused, and every viewer sees "<name> is driving". Hand back (a button, or
-  holding Esc) takes an optional note for the agent. Stop watching closes the
-  view and hands back first.
+  paused, and every viewer sees "<name> is driving". Confirming Hand back
+  or holding Esc releases control. Stop watching closes the view and hands
+  back first.
 - **Phones:** pinch and pan move only the local view; one finger can view, touch
   (tap = click, drag) or scroll; a key bar with a text field types into the
   desktop, including IME text.
@@ -87,12 +90,12 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   bounded, then 503 with Retry-After; at once on a harness shutdown). The guest
   gets an advisory file (`~/agent/state/screen-driver`), and the agent's main
   loop (requests its runtime marks `x-macro-agent-loop: main` that offer tools)
-  gets a notice on take-over and on hand-back, with the note, each claimed by
-  one request at a time and kept until a finished answer was handed whole
-  to the agent's connection (a notice can be delivered twice; it carries the
-  same id each time). An
-  agent on its owner's own Claude plan calls
-  Anthropic directly, so it never gets the notices; it is still frozen.
+  gets a notice on take-over and on hand-back (which can carry a note from
+  the wire protocol), each claimed by one request at a time and kept until a
+  finished answer was handed whole to the agent's connection (a notice can be
+  delivered twice; it carries the same id each time). An agent on its owner's
+  own Claude plan calls Anthropic directly, so it never gets the notices; it
+  is still frozen.
 - **Robustness:** sockets are capped per person and per computer, tickets are
   rate limited, a slow viewer can't stall the socket, a sleeping computer is
   woken first, an open screen keeps the computer from hibernating (one
@@ -103,6 +106,20 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   driven for 10 minutes, or 2 minutes after its tab was hidden, ends as
   `idle`, so a forgotten tab stops keeping the computer awake and a forgotten
   take-over hands back. Viewers see who drives by name, never by user id.
+- **Status line:** the agent composes it only while someone watches: it
+  `POST`s `/brain/status` `{line, kind}` with its own API key (behind the
+  agent teammates rollout, not held while a person drives; `line: null`
+  writes nothing) and learns `{watched, screen,
+  dm}`, where `screen` is an open socket on its computer and `dm` someone other
+  than the agent tracking one of its 1:1 DMs in the connection gateway. A
+  changed line is stored once per agent (`team_agent_activity`, in
+  `crates/team_agents`), whose `pg_notify` reaches every replica's screen
+  sockets: each `state` carries `activity: {line, kind, at} | null`, sent
+  again when it changes (and re-read after the listener reconnects). The same report pushes `team_agent_activity`
+  (`{team_agent_id, channel_id, activity}`) to the people viewing each 1:1
+  DM, and the team agents REST listing carries the last line for first paint.
+  The report, the relay on each replica and each socket's re-send are one
+  trace. Spans record ids, counts and outcomes, never the line.
 - **Isolation in the browser:** noVNC runs in a sandboxed `srcdoc` frame without
   same-origin access, with a strict content security policy, so a bug in the
   decoder can't reach the Macro origin. Bytes cross on a message port, and the

@@ -5,6 +5,7 @@ mod creation;
 mod folders;
 /// The change journal's statements, shared with the cell store's batches.
 pub(crate) mod journal;
+mod references;
 /// Row identity statements, shared with the cell store's batches.
 pub(crate) mod rows;
 mod saved_queries;
@@ -611,6 +612,16 @@ where
                 ))
             })
             .collect::<Result<_, PositionError>>()?)
+    }
+
+    #[tracing::instrument(skip(self, entity_ids), fields(kind = kind.name(), entities = entity_ids.len()), err)]
+    async fn rows_referencing(
+        &self,
+        kind: models_databases::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<crate::domain::models::ReferencingRow>, Self::Error> {
+        references::rows_referencing(&self.pool, kind, entity_ids, limit).await
     }
 
     #[tracing::instrument(skip(self), err)]

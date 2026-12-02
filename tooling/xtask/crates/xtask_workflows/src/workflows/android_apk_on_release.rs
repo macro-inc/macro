@@ -78,7 +78,7 @@ fn publish_job() -> Job {
     Job::default()
         .name("Attach the APK to the release")
         .add_needs(BUILD)
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_priority(runners::JobPriority::Production))
         .timeout_minutes(10u32)
         .permissions(Permissions::default().contents(Level::Write))
         .add_env(("RELEASE_TAG", github().ref_name()))

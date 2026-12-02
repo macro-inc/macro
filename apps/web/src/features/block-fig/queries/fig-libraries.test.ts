@@ -4,13 +4,24 @@ import { expect, it, vi } from 'vitest';
 const soup = vi.hoisted(() => ({ options: [] as unknown[] }));
 vi.mock('@queries/soup/items', () => ({
   QUICK_ACCESS_FEED_OPTIONS: { ignoresNotifications: true },
-  useSoupAstItemsQuery: (_args: unknown, options?: () => unknown) => {
+  useSoupItemsQuery: (_input: unknown, options?: () => unknown) => {
     soup.options.push(options?.());
     return { isPending: true };
   },
 }));
 
-const { useFigLibrarySource } = await import('./fig-libraries');
+const { FIG_LIBRARY_DESIGNS_INPUT, useFigLibrarySource } = await import(
+  './fig-libraries'
+);
+const { firstPageRecord, recordedFirstPage } = await import(
+  '@queries/soup/graphql/first-page-golden'
+);
+
+it('sends the first page and input key library designs sent before', () => {
+  expect(firstPageRecord(FIG_LIBRARY_DESIGNS_INPUT, 'preview')).toEqual(
+    recordedFirstPage('fig.library-designs')
+  );
+});
 
 it('lists library designs without notifications, which it never shows', () => {
   createRoot((dispose) => {

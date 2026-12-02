@@ -6,6 +6,7 @@ import {
 import type { PolymorphicProps } from '@kobalte/core/polymorphic';
 import {
   type ComponentProps,
+  createMemo,
   For,
   type JSX,
   Show,
@@ -60,7 +61,7 @@ const buttonStyles = createVariants(
       ),
       value: cn(
         buttonFrames.value,
-        'px-2.5 not-touch:not-data-disabled:hover:bg-button-secondary-hover not-data-disabled:active:bg-button-secondary-hover popup-open:ring-[1.5px] popup-open:ring-accent aria-expanded:ring-[1.5px] aria-expanded:ring-accent',
+        'px-2.5 not-touch:not-data-disabled:hover:bg-button-secondary-hover not-data-disabled:active:bg-button-secondary-hover keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted keyboard:popup-open:ring-[1.5px] keyboard:popup-open:ring-accent',
         buttonPressedStyles
       ),
       accent: cn(
@@ -87,7 +88,7 @@ const buttonStyles = createVariants(
       ),
       row: cn(
         buttonFrames.row,
-        'not-touch:not-data-disabled:hover:bg-button-tertiary-hover not-data-disabled:active:bg-button-tertiary-pressed popup-open:bg-button-tertiary-pressed aria-expanded:ring-[1.5px] aria-expanded:ring-accent',
+        'not-touch:not-data-disabled:hover:bg-button-tertiary-hover keyboard:not-data-disabled:focus-visible:bg-button-tertiary-hover not-data-disabled:active:bg-button-tertiary-pressed popup-open:bg-button-tertiary-pressed',
         buttonPressedStyles
       ),
       danger: cn(
@@ -129,7 +130,12 @@ const buttonStyles = createVariants(
 export type ButtonVariantProps = VariantProps<typeof buttonStyles>;
 export type ButtonVariant = NonNullable<ButtonVariantProps['variant']>;
 export type ButtonSize = NonNullable<ButtonVariantProps['size']>;
-export type ButtonFinish = 'flat' | 'raised';
+/**
+ * `island` is the floating touch chrome material (`island` utility): every
+ * action in a mobile chrome row (sidebar toggle, filters, search, clear) is a
+ * 40px chrome island, so none can drift from the others.
+ */
+export type ButtonFinish = 'flat' | 'raised' | 'island';
 export type ButtonClassOptions = {
   variant?: ButtonVariant;
   /** Composed rows own their surface states without layering a second button face. */
@@ -142,6 +148,7 @@ export type ButtonClassOptions = {
 };
 
 function buttonFinishClasses(variant: ButtonVariant, finish?: ButtonFinish) {
+  if (finish === 'island') return undefined;
   if (finish === 'flat' || variant === 'outline' || variant === 'value') {
     return 'shadow-none';
   }
@@ -174,8 +181,20 @@ export function buttonClasses(options: ButtonClassOptions = {}) {
     buttonStyles({ variant: isBare ? null : variant, size: options.size }),
     isBare && 'border-transparent bg-transparent shadow-none',
     !isBare && buttonFinishClasses(variant, finish),
+    !isBare && finish === 'island' && islandFinishClasses(options.size),
     options.fullWidth && 'w-full',
     options.class
+  );
+}
+
+/**
+ * The chrome island's fill, edge and height; icon sizes are square. Like the
+ * row's tab pills, it never drops below 40px when Dynamic Type shrinks rem.
+ */
+function islandFinishClasses(size: ButtonSize | undefined) {
+  return cn(
+    'island pointer-events-auto h-10 min-h-[40px] min-w-[40px] touch:min-h-[40px] touch:min-w-[40px] rounded-full bg-chrome',
+    size?.startsWith('icon-') ? 'w-10 px-0' : 'px-3'
   );
 }
 
@@ -240,7 +259,10 @@ export function Button<T extends ValidComponent = 'button'>(
   ]);
   const variant = () => local.variant ?? 'primary';
   const size = () => local.size ?? 'md';
-  const unavailable = () => !!(local.disabled || local.loading);
+  // Memoized under the component: activation handlers read it outside any
+  // root, where a derived prop getter (Kobalte triggers pass one) would
+  // create a computation that is never disposed.
+  const unavailable = createMemo(() => !!(local.disabled || local.loading));
   const activation = createButtonActivation(unavailable, local);
   const tabIndexProps = () => {
     if (unavailable()) return { tabIndex: -1 };

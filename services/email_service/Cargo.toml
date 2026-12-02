@@ -70,8 +70,8 @@ name = "email_service_doppler_config"
 path = "src/doppler_config.rs"
 
 
-# Built only by the `build-service-bins` CI job, which needs the real binaries;
-# `test = false` keeps it out of the test job.
+# Built only by the email end-to-end suite's build, which needs the real
+# binaries; `test = false` keeps it out of the test job.
 [[test]]
 name = "service_binary_builds"
 path = "tests/service_binary_builds.rs"
@@ -97,6 +97,8 @@ sfs_delete = []
 
 [dependencies]
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
+agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
+agent_mailbox = { path = "../../crates/agent_mailbox", features = ["inbound", "outbound"] }
 calendar_events = { path = "../../crates/calendar_events", features = ["gateway-refresh", "google", "inbound", "postgres", "schema"] }
 anyhow = { workspace = true }
 authentication_service_client = { path = "../../crates/authentication_service_client" }

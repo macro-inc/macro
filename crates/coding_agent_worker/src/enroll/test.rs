@@ -11,7 +11,7 @@ const ENROLLMENT_JSON: &str = r#"{
     "computer_id": "00000000-0000-0000-0000-00000000000c",
     "pairing_id": "00000000-0000-0000-0000-00000000000a",
     "device_secret": "mhds_secret",
-    "name": "Standard computer",
+    "name": "Team computer",
     "role": "person",
     "deployment": {
         "agent_harness_url": "http://10.200.0.1:41009/agent-harness/",

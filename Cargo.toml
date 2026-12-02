@@ -17,6 +17,11 @@ members = [
   "crates/agent_credentials",
   "crates/agent_git",
   "crates/team_agents",
+  "crates/agent_wake",
+  "crates/teammate_billing",
+  "crates/teammate_work_log",
+  "crates/agent_mailbox",
+  "crates/agent_mailbox_fake_vendor",
   "crates/routines",
   "crates/routine_program",
   "crates/shown_text",
@@ -39,6 +44,7 @@ members = [
   "crates/ai_usage",
   "crates/attention_feed",
   "crates/bot_id",
+  "crates/brain_gateway",
   "crates/bot_token",
   "crates/bots",
   "crates/broadcast",
@@ -68,6 +74,7 @@ members = [
   "crates/jev",
   "crates/universal_input",
   "crates/database_sql",
+  "crates/database_syncs",
   "crates/database_webhooks",
   "crates/databases",
   "crates/databases_sql",
@@ -119,6 +126,7 @@ members = [
   "crates/computer_id",
   "crates/computer_screen",
   "crates/pairing_id",
+  "crates/computer_wake_client",
   "crates/harness_id",
   "crates/harness_token",
   "crates/harnessd",
@@ -135,7 +143,10 @@ members = [
   "crates/import_tracker",
   "crates/import_linear",
   "crates/import_hubspot",
+  "crates/import_attio",
+  "crates/import_clickup",
   "crates/import_jira",
+  "crates/import_asana",
   "crates/initiative",
   "crates/initiative_description",
   "crates/item_filter_index",
@@ -176,6 +187,7 @@ members = [
   "crates/slack_integration",
   "crates/soup_filter_cache_adapter",
   "crates/soup_filter_projection",
+  "crates/soup_sync_stream",
   "crates/soup_realtime",
   "crates/system_skills",
   "crates/system_status",
@@ -231,6 +243,7 @@ members = [
   "services/organization_retention_handler",
   "services/organization_retention_trigger",
   "crates/scheduled_action",
+  "crates/task_date_firings",
   "services/search_freshness_probe",
   "services/search_processing_service",
   "services/search_upload_handler",
@@ -400,7 +413,7 @@ livekit-protocol = "0.7.2"
 log = "0.4.26"
 logos = "0.16"
 lol_html = "2.4.0"
-loro = "=1.17.1"
+loro = "=1.19.1"
 lru = "0.16"
 md-5 = "0.10.6"
 merge = "0.2.0"
@@ -591,6 +604,7 @@ html5ever = "0.26"
 serde_urlencoded = "0.7.1"
 strum_macros = "0.27.1"
 unicode-segmentation = "1.9.0"
+unicode-normalization = "0.1.25"
 url = "2.5.0"
 zip = { version = "9.0.5", default-features = false, features = [
   "aes-crypto",

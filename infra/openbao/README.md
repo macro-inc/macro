@@ -57,4 +57,4 @@ at startup. Rotate in this order:
 
 It prints only the namespace it provisioned. The roles disable JWT clock
 leeway, so the document storage service and the vault must keep synchronized
-clocks (both run on Fargate with Amazon Time Sync).
+clocks (both use Amazon Time Sync).

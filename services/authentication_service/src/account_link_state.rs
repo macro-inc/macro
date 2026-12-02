@@ -149,7 +149,7 @@ pub(crate) enum SignedState {
 }
 
 /// An error encountered while signing or verifying account-link state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum AccountLinkStateError {
     /// The payload could not be serialized.
     #[error("account-link state payload could not be serialized")]
@@ -161,12 +161,10 @@ pub(crate) enum AccountLinkStateError {
     #[error("account-link state signature is invalid")]
     InvalidSignature,
     /// The token is authentic but has reached its expiration time. Carries
-    /// the pending link it named so the caller can release that row.
+    /// the state, so the caller can release the pending link it named and
+    /// send the browser back to where the link started.
     #[error("account-link state token has expired")]
-    Expired {
-        /// The pending link the expired state was issued for.
-        link_id: Uuid,
-    },
+    Expired(Box<AccountLinkState>),
 }
 
 /// The HMAC key that signs account-link state. Never printed.
@@ -260,15 +258,12 @@ pub(crate) fn verify_signed_state(
     let state: SignedState =
         serde_json::from_slice(&json).map_err(|_| AccountLinkStateError::Malformed)?;
 
-    if let SignedState::AccountLink(link) = &state
-        && current_timestamp >= link.exp
-    {
-        return Err(AccountLinkStateError::Expired {
-            link_id: link.link_id,
-        });
+    match state {
+        SignedState::AccountLink(link) if current_timestamp >= link.exp => {
+            Err(AccountLinkStateError::Expired(Box::new(link)))
+        }
+        state => Ok(state),
     }
-
-    Ok(state)
 }
 
 fn split_token(token: &str) -> Result<(&str, &str), AccountLinkStateError> {

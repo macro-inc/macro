@@ -267,18 +267,16 @@ describe('scrolling to a linked Discussion message', () => {
     expect(scrolledIds()).toEqual(['m2']);
   });
 
-  it('expires a navigation when the editor never becomes ready', () => {
+  it('lands on the comment when the editor becomes ready long after the link', () => {
     vi.useFakeTimers();
     setLocationReady(false);
     setCommentId('m2');
     setRenderedMessageIds(['m2']);
     setup();
 
-    vi.advanceTimersByTime(10_000);
-    setLocationReady(true);
+    vi.advanceTimersByTime(30_000);
     expect(scrolledIds()).toEqual([]);
-
-    navigate('m2');
+    setLocationReady(true);
     expect(scrolledIds()).toEqual(['m2']);
   });
 

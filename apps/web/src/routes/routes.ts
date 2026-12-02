@@ -650,6 +650,7 @@ export const routinesRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: ROUTINES_ROUTE_ID,
   path: 'routines',
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 

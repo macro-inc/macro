@@ -6,7 +6,10 @@ import { expect, it, vi } from 'vitest';
 vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
   useCalendarSearchUiFlag: () => () => true,
 }));
-vi.mock('@queries/soup/search', () => ({ useSearchSoupQuery: vi.fn() }));
+vi.mock('@queries/soup/search', () => ({
+  useSearchSoupQuery: vi.fn(),
+  validateSearchServiceText: (text: string) => text.trim().length > 0,
+}));
 
 import {
   calendarEventMentionItems,
@@ -127,4 +130,22 @@ it('lists events shared with your channels after your own, in their order', () =
   expect(
     mentionTitles(own, { isPending: true, status: 'pending', data: undefined })
   ).toEqual(['Standup B', 'Standup A']);
+});
+
+it("searches events from the first character, as the menu's other searches do", () => {
+  const enabledFor = (term: string) => {
+    const enabled: boolean[] = [];
+    vi.mocked(useSearchSoupQuery).mockImplementation((_args, options) => {
+      enabled.push(Boolean(options?.().enabled));
+      return NO_SHARES as unknown as ReturnType<typeof useSearchSoupQuery>;
+    });
+    createRoot((dispose) => {
+      useCalendarEventMention({ enabled: () => true, searchTerm: () => term });
+      dispose();
+    });
+    return enabled.every(Boolean) && enabled.length > 0;
+  };
+  expect(enabledFor('st')).toBe(true);
+  expect(enabledFor('s')).toBe(true);
+  expect(enabledFor('  ')).toBe(false);
 });

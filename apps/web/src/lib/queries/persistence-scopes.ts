@@ -8,12 +8,15 @@ import { authKeys } from './auth/keys';
 import { hasCachedUserIdentity } from './auth/user-info-cache';
 import { calendarKeys } from './calendar/keys';
 import { channelKeys } from './channel/keys';
-import { createPersistenceKey, type PersistScope } from './persistence';
+import type { PersistScope } from './persistence';
+import {
+  type AccountScopedStore,
+  accountScopedStoreName,
+} from './persistence/account-scoped-stores';
 import {
   createPerQueryIDBStore,
   type StringKeyPrefix,
 } from './persistence/per-query-idb';
-import { soupKeys } from './soup/keys';
 
 /**
  * The REST channel list and channel activity reads earlier versions saved in
@@ -52,13 +55,24 @@ export function shouldPersistCalendarQuery(queryKey: QueryKey): boolean {
   );
 }
 
+export function shouldPersistOwnUserNameQuery(queryKey: QueryKey): boolean {
+  // Only a key naming its viewer has an owner to restore it for; the legacy
+  // unscoped key and a disabled (unknown-account) query have none.
+  const prefix = authKeys.userNameSelf._def;
+  return (
+    partialMatchKey(queryKey, prefix) &&
+    typeof queryKey[prefix.length] === 'string' &&
+    queryKey[prefix.length] !== ''
+  );
+}
+
 export function createQueryPersistenceScopes(
-  buster: string
-): readonly PersistScope[] {
+  buster: string,
   // A failed durable logout wipe can rotate this shared scope before relaunch.
-  const accountScope = getOrCreateCacheScope();
-  const scopedKey = (name: string) =>
-    createPersistenceKey(`${name}-${accountScope}`, 1);
+  accountScope: string = getOrCreateCacheScope()
+): readonly PersistScope[] {
+  const scopedKey = (store: AccountScopedStore) =>
+    accountScopedStoreName(store, accountScope);
   const channels = createPerQueryIDBStore({ dbName: scopedKey('channels') });
   // By key range, so a launch with nothing left to delete reads no entry and
   // the restores queued behind it barely wait.
@@ -87,14 +101,16 @@ export function createQueryPersistenceScopes(
     ...(isNativeMobilePlatform()
       ? [
           {
+            // REST Soup list pages are no longer read or persisted. The scope
+            // stays listed so logout still wipes what earlier versions saved
+            // here.
             store: createPerQueryIDBStore({
               dbName: scopedKey('soup-list-queries'),
             }),
             maxAge: { value: 7, unit: 'd' },
             buster,
-            shouldPersist: (queryKey: QueryKey) =>
-              partialMatchKey(queryKey, soupKeys.astItems._def),
-            shouldRestore: hasLoginCookie,
+            shouldPersist: () => false,
+            shouldRestore: () => false,
           } satisfies PersistScope,
           {
             // A cold start draws the periods seen last, in their calendar
@@ -126,6 +142,17 @@ export function createQueryPersistenceScopes(
             // Keep persisting logout to supersede the old identity, but never
             // hydrate that marker into a new login (which would clear its cookie).
             shouldRestoreData: hasCachedUserIdentity,
+          } satisfies PersistScope,
+          {
+            // The viewer's own editable name: without it an offline relaunch
+            // shows Account settings' name fields empty, as if unset.
+            store: createPerQueryIDBStore({
+              dbName: scopedKey('user-name-self'),
+            }),
+            maxAge: { value: 7, unit: 'd' },
+            buster,
+            shouldPersist: shouldPersistOwnUserNameQuery,
+            shouldRestore: hasLoginCookie,
           } satisfies PersistScope,
         ]
       : []),

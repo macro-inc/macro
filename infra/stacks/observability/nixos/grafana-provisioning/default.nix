@@ -21,6 +21,9 @@
 let
   dashboard = file: import file { inherit lib; };
   dev = dashboard ./dashboards.nix;
+  aws = import ./aws { inherit lib; };
+  slo = dashboard ./slo/dashboards.nix;
+  fromDatadog = import ./datadog-dashboards { inherit lib; };
   provider = name: files: {
     inherit name files;
     folder = "Macro";
@@ -88,6 +91,43 @@ in
         dashboard = dashboard ./ci-dashboard.nix;
       }
     ])
+    # The on-call home dashboard: Grafana's home page in the cluster
+    # (`dashboards.default_home_dashboard_path`).
+    (provider "macro-home" [
+      {
+        name = "home.json";
+        dashboard = slo.home;
+      }
+    ])
+    (provider "macro-slo" [
+      {
+        name = "slo.json";
+        dashboard = slo.slo;
+      }
+    ])
+    (provider "macro-apm" [
+      {
+        name = "apm-services.json";
+        dashboard = dashboard ./apm/services.nix;
+      }
+      {
+        name = "apm-service.json";
+        dashboard = dashboard ./apm/service.nix;
+      }
+    ])
+    (provider "macro-errors" [
+      {
+        name = "error-tracking.json";
+        dashboard = (import ./error-tracking.nix { inherit lib; }).dashboard;
+      }
+    ])
+    # Grafana's own speed, from its metrics and request log.
+    (provider "macro-grafana" [
+      {
+        name = "grafana-performance.json";
+        dashboard = dashboard ./grafana-performance.nix;
+      }
+    ])
     (provider "macro" [
       {
         name = "dev.json";
@@ -98,5 +138,12 @@ in
         dashboard = dev.database;
       }
     ])
-  ];
+    # CloudWatch views of every AWS service we run (./aws), in their own folder.
+    ((provider "macro-aws" aws.files) // { folder = "AWS"; })
+  ]
+  # Datadog's dashboards, ported: a provider (so a ConfigMap) each, which
+  # keeps every ConfigMap well under Kubernetes' 1 MiB.
+  ++ map (
+    file: provider "macro-dd-${lib.removeSuffix ".json" file.name}" [ file ]
+  ) fromDatadog.dashboards;
 }
