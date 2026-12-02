@@ -296,7 +296,7 @@ its invite name and asks what to take on.
 Wherever an agent teammate's name carries the Agent tag (its Members row,
 its messages, its Work heading, the phone member card), the tag says whose
 it is: **<Owner>'s Agent**, the first name of the person who added it, or of
-the team's owner when that person isn't known (`useAgentOwnerId`, `AgentTag`
+the team's owner when that person isn't known or has left the team (`useAgentOwnerId`, `AgentTag`
 with a `userId`). A long name is cut, with the whole tag on hover. Bots and
 accounts that aren't one of the team's agents keep the plain **Agent** tag.
 
