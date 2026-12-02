@@ -622,6 +622,10 @@ The new split stays active with the keyboard: the split focus tracker lets only 
 focus change made after the latest activation claim it, so the press's own focus
 in the list, however late it is handled, doesn't take activation back
 (`tests/splitFocusTracker-order.test.ts`).
+A plain click in a split that isn't active makes it active, also when the open
+replaces the clicked row, as Tasks and Mail lists do: the tracker remembers the
+split a press lands in, and when focus then falls to the page within a second,
+it activates that split unless another activation came after the press.
 Unmodified clicks keep each surface’s default (same split, preview, or new split).
 Existing-content deduplication and split-capacity limits still apply; touch devices
 continue to navigate in place. When another split already shows the target, even
