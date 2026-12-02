@@ -45,6 +45,7 @@ GraphQL cache — native for tests/Tauri, OPFS-backed on wasm32.
 ## Checks
 
 - `cargo test -p cache-turso` (`SQLX_OFFLINE` unset).
+- `cargo test -p cache-turso --lib batch_uses_indexed_point_lookups_in_a_large_population -- --nocapture` verifies the shared record-batch plan and VM budget at 10k/20k rows, including catalog option keys.
 - `cargo test -p cache-turso --test people_sql`: real local counts, late matches, Unicode LIKE, DISTINCT, grouping, virtual columns, bounded output and scope refusal. The shared contract also runs over OPFS in `tests/web.rs`. `--release --test people_sql -- --ignored --nocapture` exercises 100k records plus self and persisted reopening.
 - `cargo test --release -p cache-turso --test contacts -- --ignored --nocapture`: hydrate 100k normalized contacts in bounded pages, reopen, search, and materialize only winners. The regular native and OPFS contact suites also check account resets and omitted viewer wrappers.
 - `cargo test -p cache-turso --test people`: context publication, stale writes, membership, exclusions, late winners, DM deduplication, ranked continuation/clock/epoch fencing, and scoped bounded reference evidence without allowing context-only membership; the same scenario runs over OPFS. `--release --test people -- --ignored --nocapture` measures 100k-row policy searches.
