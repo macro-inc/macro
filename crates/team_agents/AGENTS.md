@@ -117,6 +117,7 @@ the report's trace.
 - `src/domain/service/removal.rs`: removing an agent and finishing a removal.
 - `src/domain/ports.rs`: what the service needs from other crates.
 - `src/domain/admission.rs`: agent admission for the vault.
+- [Hire intent proof](HIRE_INTENT.md): test-only offer and receipt protocol.
 
 ## Scope
 

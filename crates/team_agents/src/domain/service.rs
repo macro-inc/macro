@@ -28,6 +28,8 @@ use super::voice::AgentVoice;
 
 mod removal;
 #[cfg(test)]
+mod hire_intent;
+#[cfg(test)]
 mod test;
 
 /// The PostHog flag for agent teammates, shared with the web app. Off, or
