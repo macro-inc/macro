@@ -41,7 +41,7 @@ use uuid::Uuid;
 
 pub use msk_iam::{MskIamClientContext, configure_sasl_iam};
 pub use statistics::ConsumerStatistics;
-use statistics::StatisticsContext;
+use statistics::{Revoked, StatisticsContext};
 
 mod msk_iam;
 pub mod progress;
@@ -376,6 +376,7 @@ fn create_consumer_from_env<T>(
                     inner: DefaultConsumerContext,
                     observer,
                     offset_resets: statistics::offset_resets_counter(),
+                    revoked: Revoked::default(),
                 })
                 .map_err(KafkaConsumerError::Plaintext)?,
         ),
@@ -387,6 +388,7 @@ fn create_consumer_from_env<T>(
                         inner: MskIamClientContext::from_env(),
                         observer,
                         offset_resets: statistics::offset_resets_counter(),
+                        revoked: Revoked::default(),
                     })
                     .map_err(KafkaConsumerError::MskIam)?,
             )
@@ -683,6 +685,16 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// The partitions currently assigned to this group member.
     pub fn assignment(&self) -> KafkaResult<TopicPartitionList> {
         either::for_both!(&self.consumer.0, consumer => consumer.assignment())
+    }
+
+    /// The partitions this member lost since the last call, as `(topic,
+    /// partition)`. The client forgets a lost partition's marks, and whoever
+    /// is assigned it next, this member included, reads from the group's
+    /// committed offset. A consumer that keeps its own record of a
+    /// partition's marks or unfinished records forgets the partition's here.
+    /// Rebalances run inside [`Self::recv`], so call it after each receive.
+    pub fn take_revoked(&self) -> Vec<(String, i32)> {
+        either::for_both!(&self.consumer.0, consumer => consumer.context().revoked.take())
     }
 }
 

@@ -113,6 +113,12 @@ impl<T: GroupName, M> KafkaConsumerAdapter<T, M> {
         self.inner.mark_handled(message)
     }
 
+    /// The partitions this member lost since the last call; see
+    /// [`KafkaEventConsumer::take_revoked`].
+    pub fn take_revoked(&self) -> Vec<(String, i32)> {
+        self.inner.take_revoked()
+    }
+
     /// Commits a message using the caller-selected commit mode.
     pub fn commit_message(
         &self,

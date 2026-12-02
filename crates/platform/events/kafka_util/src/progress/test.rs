@@ -158,6 +158,7 @@ async fn an_idle_consumer_at_the_latest_offsets_is_progressing() {
         .create_with_context(StatisticsContext {
             inner: DefaultConsumerContext,
             offset_resets: offset_resets_counter(),
+            revoked: crate::statistics::Revoked::default(),
             observer: Some(observer),
         })
         .expect("consumer");
