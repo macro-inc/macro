@@ -52,7 +52,8 @@ before touching the edit flow.
 
 - Owns: the AI document-editing session (joining the doc, agent orchestration,
   applying edits), Canvas/DOCX/forms/spreadsheet AI endpoints, revision-checked
-  markdown body reads and writes, and comment-mark anchoring.
+  markdown body reads and writes, comment-mark anchoring, and artifact card
+  preview screenshots.
 - Not here: the Loro/sync-service wire protocol itself, shared with the web
   app via `@macro-inc/collaboration`; browser auth and sync HTTP policy stay
   in `apps/web`.
@@ -110,6 +111,22 @@ The isolated render context loads no user cookies and never joins live sync.
 Without browser configuration, Canvas rendering and measured edits fail clearly;
 other document editing endpoints do not require this browser. Do not deploy the
 worker or reset an existing preview to configure it.
+
+## Artifact previews
+
+`POST /artifact-preview` (`src/endpoints/artifact-preview.ts`, rendering in
+`src/artifact-preview/render.ts`) screenshots an artifact page for its card on
+the Artifacts page. Only the document storage service calls it, with
+`x-internal-auth-key: <INTERNAL_API_KEY>` (401 otherwise; closed while the key is
+unset). It opens `ARTIFACT_RENDER_URL`, the web app's `artifact-render.html`
+render host (set in every `wrangler.toml` vars block), in a fresh browser context
+from `withFreshPage` in `src/canvas/browser.ts`, which shares the canvas leases
+and `CANVAS_BROWSER_URL` locally; `window.renderArtifactPreview` frames the
+artifact and waits until it is ready. The answer is a 640x400 WebP (1280x800 at
+half scale, at most 512 KiB, else 502); 422 `page_not_ready`, 503 when no lease
+or browser is free, 504 after 20 s. Never log, record or return the request's
+`frameUrl` (its fragment holds a content token) or `credential`; errors recorded
+on the `artifact.preview.render` span are redacted.
 
 Local performance scripts in `scripts/benchmark-canvas.mjs` and
 `collect-canvas-benchmark-traces.mjs` benchmark disposable source copies and export

@@ -31,6 +31,7 @@ binding = "BROWSER"
 
 [vars]
 CANVAS_RENDER_URL = "https://macro.com/app/canvas-render.html"
+ARTIFACT_RENDER_URL = "https://macro.com/app/artifact-render.html"
 CANVAS_BROWSER_URL = ""
 # Tags exported spans with deployment.environment, matching the Datadog
 # agent's DD_ENV so the env-scoped trace views include them.
@@ -49,6 +50,7 @@ port = 8933
 
 [env.local.vars]
 CANVAS_RENDER_URL = "https://localhost:8090/canvas-render.html"
+ARTIFACT_RENDER_URL = "https://localhost:8090/artifact-render.html"
 CANVAS_BROWSER_URL = ""
 ENVIRONMENT = "local"
 OTEL_EXPORTER_OTLP_ENDPOINT = "http://otel-collector:4318/v1/traces"
@@ -69,6 +71,7 @@ binding = "BROWSER"
 
 [env.dev.vars]
 CANVAS_RENDER_URL = "https://dev.macro.com/app/canvas-render.html"
+ARTIFACT_RENDER_URL = "https://dev.macro.com/app/artifact-render.html"
 CANVAS_BROWSER_URL = ""
 ENVIRONMENT = "development"
 OTEL_EXPORTER_OTLP_ENDPOINT = "https://macro-prox-dev.macroverse.workers.dev/i/otlp/v1/traces"
@@ -91,6 +94,7 @@ binding = "BROWSER"
 
 [env.playground.vars]
 CANVAS_RENDER_URL = "https://dev.macro.com/app/canvas-render.html"
+ARTIFACT_RENDER_URL = "https://dev.macro.com/app/artifact-render.html"
 CANVAS_BROWSER_URL = ""
 ENVIRONMENT = "development"
 OTEL_EXPORTER_OTLP_ENDPOINT = "https://macro-prox-dev.macroverse.workers.dev/i/otlp/v1/traces"
@@ -113,6 +117,7 @@ binding = "BROWSER"
 
 [env.prod.vars]
 CANVAS_RENDER_URL = "https://macro.com/app/canvas-render.html"
+ARTIFACT_RENDER_URL = "https://macro.com/app/artifact-render.html"
 CANVAS_BROWSER_URL = ""
 ENVIRONMENT = "production"
 OTEL_EXPORTER_OTLP_ENDPOINT = "https://macro-prox-prod.macroverse.workers.dev/i/otlp/v1/traces"
