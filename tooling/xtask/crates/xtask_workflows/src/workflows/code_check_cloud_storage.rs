@@ -124,9 +124,9 @@ pub fn code_check_cloud_storage() -> Workflow {
         .add_job(GRAPHQL_SCHEMA_COMPAT, graphql_schema_compat())
 }
 
-/// Where the test job leaves the suite's JUnit report.
-const NEXTEST_JUNIT: RuntimePath<'static> =
-    xtask_paths::runtime_path!("/tmp/main-tests-reports/nextest.xml");
+/// Where the test job leaves the suite's JUnit reports, one per nextest run.
+const NEXTEST_REPORTS: RuntimePath<'static> =
+    xtask_paths::runtime_path!("/tmp/main-tests-reports/nextest");
 
 /// Where `path-check` keeps the release `xtask_nextest_filter` binary (keyed by
 /// its source trees and `Cargo.lock`) and the target dir that builds it.
@@ -151,10 +151,17 @@ pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
     };
     // PR merge commits need both parents for `git merge-base`; fetching the
     // entire repo (every branch) is not required. Against an older commit of
-    // `main` the history reaches back to it, without blobs.
+    // `main` the history reaches back to it, with blobs: the package selection
+    // checks the older commit out when a manifest changed, and the checkout
+    // keeps no credential to fetch a missing blob later.
     let checkout = match &base {
-        Some(_) => steps::checkout_action(true, false).filter("blob:none"),
+        Some(_) => steps::checkout_action(true, false),
         None => steps::checkout_action(false, false).fetch_depth(2),
+    };
+    // `Main Tests` keeps its own volume, which no pull request job writes.
+    let cache_tag = match &base {
+        Some(_) => vars::MAIN_TESTS_CACHE_TAG,
+        None => vars::CI_CACHE_TAG,
     };
     let filter = match (&base, &every) {
         (Some(base), Some(every)) => paths_filter()
@@ -170,7 +177,7 @@ pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
     };
     Job::default()
         .timeout_minutes(10u32)
-        .runs_on(runners::Runner::Small.with_cache_tag(vars::CI_CACHE_TAG))
+        .runs_on(runners::Runner::Small.with_cache_tag(cache_tag))
         .add_output(
             PATH_CHECK.outputs.should_run.name(),
             should_run.clone().then_else("true", "false"),
@@ -314,6 +321,9 @@ fn graphql_schema_compat() -> Job {
 /// cargo nextest against postgres + redis service containers. Skipped when
 /// the path filter selected no Rust packages (Nix-only / unmapped files) or
 /// when `skip_tests` is set (`.sqlx`-only diffs still clippy the snapshot).
+/// Only `Main Tests` runs it, on a volume no pull request job writes and
+/// without the Nix seed they write, so a pull request cannot shape `main`'s
+/// verdict through a cache.
 pub(crate) fn test() -> Job {
     steps::gated_job(&PATH_CHECK.outputs.should_run)
         .timeout_minutes(20u32)
@@ -326,7 +336,7 @@ pub(crate) fn test() -> Job {
                 .and(PATH_CHECK.outputs.rust_packages.read().ne("none"))
                 .and(PATH_CHECK.outputs.skip_tests.read().is_unset()),
         )
-        .runs_on(runners::Runner::Large.with_cache_tag(vars::CI_CACHE_TAG))
+        .runs_on(runners::Runner::Large.with_cache_tag(vars::MAIN_TESTS_CACHE_TAG))
         .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))
         .add_env(("RUST_PACKAGES", PATH_CHECK.outputs.rust_packages.read()))
         .add_env(("NEXTEST_TEST_THREADS", vars::NEXTEST_TEST_THREADS))
@@ -343,39 +353,60 @@ pub(crate) fn test() -> Job {
         .add_step(steps::start_opensearch().if_condition(runs_opensearch_tests()))
         .add_step(steps::mount_cache_volume())
         .add_step(steps::reuse_cargo_target())
-        .add_step(steps::setup_nix_with_seed())
+        .add_step(steps::setup_nix())
         .add_step(steps::setup_dev_shell().timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES))
         .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
         .add_step(steps::start_sccache_server())
         .add_step(steps::code_mode_assets())
         .add_step(configure_postgres())
         .add_step(prepare_tests())
+        .add_step(clear_junit_report())
         .add_step(run_tests())
-        .add_step(keep_junit_report())
+        .add_step(keep_junit_report("nextest"))
+        .add_step(setup_execution_runtime())
+        .add_step(test_execution_runtime())
+        .add_step(keep_junit_report("deno"))
+        .add_step(steps::create_search_indices().if_condition(runs_opensearch_tests()))
+        .add_step(test_content_search())
+        .add_step(keep_junit_report("opensearch"))
         .add_step(
-            steps::upload_artifact("main-tests-report-cloud-storage", NEXTEST_JUNIT)
+            steps::upload_artifact("main-tests-report-cloud-storage", NEXTEST_REPORTS)
                 .add_with(("if-no-files-found", "ignore"))
                 .add_with(("retention-days", 7))
                 .if_condition(always()),
         )
-        .add_step(setup_execution_runtime())
-        .add_step(test_execution_runtime())
-        .add_step(steps::create_search_indices().if_condition(runs_opensearch_tests()))
-        .add_step(test_content_search())
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
         .add_step(steps::seal_cargo_target())
 }
 
-/// The main run's JUnit report, before the Deno and OpenSearch runs write
-/// theirs over it, for the alert to name the tests that failed.
-fn keep_junit_report() -> Step<Run> {
-    Step::new("Keep the JUnit report")
+/// Where nextest writes the `ci` profile's JUnit report, on the persistent
+/// target volume.
+const NEXTEST_JUNIT: &str = "target/nextest/ci/junit.xml";
+
+/// Remove a report an earlier job left on the volume, so a run that fails
+/// before nextest writes one uploads nothing rather than a stale report.
+fn clear_junit_report() -> Step<Run> {
+    Step::new("Clear the last JUnit report")
+        .run(r#"rm -f "$NEXTEST_JUNIT""#)
+        .add_env(("NEXTEST_JUNIT", NEXTEST_JUNIT))
+}
+
+/// Move the report the previous nextest run wrote to `<name>.xml`, before the
+/// next run (Deno, OpenSearch) writes its own in the same place, for the
+/// alert and the main guard to name the tests that failed. A run that did not
+/// get to write one leaves nothing.
+fn keep_junit_report(name: &str) -> Step<Run> {
+    Step::new(format!("Keep the {name} JUnit report"))
         .run(indoc::indoc! {r#"
-            mkdir -p "$(dirname "$NEXTEST_JUNIT")"
-            cp target/nextest/ci/junit.xml "$NEXTEST_JUNIT" || echo "No JUnit report was written"
+            if [ -f "$NEXTEST_JUNIT" ]; then
+              mkdir -p "$NEXTEST_REPORTS"
+              mv "$NEXTEST_JUNIT" "$NEXTEST_REPORTS/$REPORT.xml"
+            fi
         "#})
-        .add_env(("NEXTEST_JUNIT", NEXTEST_JUNIT.as_str()))
+        .add_env(("NEXTEST_JUNIT", NEXTEST_JUNIT))
+        .add_env(("NEXTEST_REPORTS", NEXTEST_REPORTS.as_str()))
+        .add_env(("REPORT", name))
         .if_condition(always())
 }
 

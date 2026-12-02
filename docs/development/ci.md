@@ -49,15 +49,22 @@ request: the web app's Vitest shards, functional and browser suites
 Redis (`cloud_storage_tests.yml`). It runs on pushes to `main` that change
 what they test, queued like the email suites below (one run at a time, never
 cancelled, only the newest push waiting), nightly at 03:00 UTC, and by hand
-(`gh workflow run main_tests.yml`, on `main` only: the alert reads `main`'s
-runs).
+(`gh workflow run main_tests.yml`). Only pushes and the nightly run post to
+Macro Alerts; a run by hand posts nothing, and one on `main` that passes
+counts as a pass.
 
 A push tests the changes since the newest commit `Main Tests` passed at that
 `main` still descends from (its first job, `Find the last pass`), not just
 the pushed commit: the path filters and the nextest package selection read
 that range, so the pushes it skipped or replaced, and the failing ones until
-a run passes, are covered. The nightly run, a run by hand, and a push with no
-pass to compare with run every suite.
+a run passes, are covered. A range that changes the test workflows, their
+generator or a composite action runs every web suite. The nightly run, a run
+by hand, and a push with no pass to compare with run every suite.
+
+The suites keep runner volumes of their own (cache tags `main-tests` and
+`main-tests-web`) and skip the Nix seed and wasm package HTTP cache, which
+pull request jobs write, so a pull request cannot leave files there that
+`main`'s verdict reads. They share the CI sccache with release builds.
 
 A run by hand on a branch (`gh workflow run main_tests.yml --ref <branch>`)
 tests everything on that branch and posts nothing; use it before merging a
@@ -70,10 +77,12 @@ it posts when the pushes or the nightly run turn red, and `✅ Resolved` when
 they pass again. The message names the commit, the commit `Main Tests` last
 passed at, the commits since with their pull requests and authors, the jobs
 that failed with their step, and the test cases the JUnit reports name
-(artifacts `main-tests-report-*`).
+(artifacts `main-tests-report-*`: the Vitest shards and each nextest run,
+including the Deno and OpenSearch ones). The functional and browser suites
+write no JUnit report, and a job that failed before its tests ran has none:
+the message then names only the job and step.
 
-1. Open the run and the failed job's log. Each test job keeps its JUnit
-   report as an artifact.
+1. Open the run and the failed job's log.
 2. Run the failing test locally: `bun run test <file>` in `apps/web`,
    `bun run test:functional`, the browser suite's `just test-*-browser`
    recipe, or `cargo nextest run -p <package> <test>`.

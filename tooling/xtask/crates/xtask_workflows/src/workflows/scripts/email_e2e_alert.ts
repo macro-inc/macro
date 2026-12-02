@@ -157,7 +157,18 @@ export type Change = {
   title: string;
   /** Its author's GitHub login, or the name in the commit when it has none. */
   author: string;
+  /** The pull request that merged it, when its title has no `(#N)`. */
+  pr?: number;
 };
+
+/** The commits since the last pass: how many, and the newest of them. */
+export type Changes = {
+  total: number;
+  /** The newest commits, oldest first. */
+  commits: Change[];
+};
+
+const PR_SUFFIX = /\s*\(#(\d+)\)$/;
 
 function env(name: string): string {
   const value = process.env[name];
@@ -500,19 +511,28 @@ function which(context: Context): string {
 }
 
 
-/** The commits since the last pass, newest first, each with its PR and author. */
-export function changesLine(context: Context, changes: Change[]): string {
+/** The pull request a commit's title names, as GitHub's squash merge writes it. */
+function titlePr(title: string): number | undefined {
+  const pr = PR_SUFFIX.exec(title)?.[1];
+  return pr ? Number(pr) : undefined;
+}
+
+/**
+ * The commits since the last pass, newest first, each with its PR and author.
+ * `total` counts the whole range when `changes` holds only its newest commits.
+ */
+export function changesLine(context: Context, changes: Change[], total = changes.length): string {
   const shown = [...changes]
     .reverse()
     .slice(0, NAMED)
     .map((change) => {
-      const pr = /\(#(\d+)\)$/.exec(change.title)?.[1];
-      const title = plain(change.title.replace(/\s*\(#\d+\)$/, ''));
+      const pr = titlePr(change.title) ?? change.pr;
+      const title = plain(change.title.replace(PR_SUFFIX, ''));
       const link = pr ? ` ([#${pr}](${context.repoUrl}/pull/${pr}))` : '';
       return `${code(short(change.sha))} ${title}${link} by ${plain(change.author)}`;
     });
-  const more = changes.length > NAMED ? `\nand ${changes.length - NAMED} more` : '';
-  return `Commits since (${changes.length}):\n${shown.map((line) => `- ${line}`).join('\n')}${more}`;
+  const more = total > shown.length ? `\nand ${total - shown.length} more` : '';
+  return `Commits since (${total}):\n${shown.map((line) => `- ${line}`).join('\n')}${more}`;
 }
 
 export function failureMessage(
@@ -520,7 +540,7 @@ export function failureMessage(
   jobs: FailedJob[],
   findings: Findings | null,
   lastGreen: StreamRun | null,
-  changes: Change[] = [],
+  changes: Changes = { total: 0, commits: [] },
 ): string {
   const lines = [`🚨 · **${context.workflow} failed on ${context.branch}** · ${which(context)}`];
   lines.push(`Failed jobs: ${jobsLine(context.workflow, jobs)}`);
@@ -550,8 +570,8 @@ export function failureMessage(
     lines.push(
       `Last passed at ${code(short(lastGreen.head_sha))} · [changes since](${context.repoUrl}/compare/${lastGreen.head_sha}...${context.sha})`,
     );
-    if (changes.length > 0) {
-      lines.push(changesLine(context, changes));
+    if (changes.commits.length > 0) {
+      lines.push(changesLine(context, changes.commits, changes.total));
     }
   }
   lines.push(
@@ -612,22 +632,56 @@ async function github(path: string): Promise<any> {
   }
 }
 
+/** The compare API's page size, and its largest. */
+const COMPARE_PAGE = 100;
+
 /**
- * The commits after `base` up to `head`, oldest first, as the compare API
- * lists them (at most 250). Empty when the API cannot say: the message still
+ * The commits after `base` up to `head`: how many, and the newest pages of
+ * them, oldest first (the compare API lists the oldest first, a page at a
+ * time). The shown commits whose title names no pull request get the one
+ * GitHub links them to. Empty when the API cannot say: the message still
  * links the comparison.
  */
-async function changesBetween(repo: string, base: string, head: string): Promise<Change[]> {
+async function changesBetween(repo: string, base: string, head: string): Promise<Changes> {
+  const compare = (page: number) =>
+    github(`/repos/${repo}/compare/${base}...${head}?per_page=${COMPARE_PAGE}&page=${page}`);
+  const toChange = (commit: any): Change => ({
+    sha: commit.sha,
+    title: String(commit.commit?.message ?? '').split('\n')[0],
+    author: commit.author?.login ?? commit.commit?.author?.name ?? 'unknown',
+  });
   try {
-    const compare = await github(`/repos/${repo}/compare/${base}...${head}?per_page=100`);
-    return (compare.commits ?? []).map((commit: any) => ({
-      sha: commit.sha,
-      title: String(commit.commit?.message ?? '').split('\n')[0],
-      author: commit.author?.login ?? commit.commit?.author?.name ?? 'unknown',
-    }));
+    const first = await compare(1);
+    const total: number = first.total_commits ?? (first.commits ?? []).length;
+    const pages = Math.max(1, Math.ceil(total / COMPARE_PAGE));
+    let raw: any[] = first.commits ?? [];
+    if (pages > 1) {
+      const last = await compare(pages);
+      raw = last.commits ?? [];
+      if (raw.length < NAMED && pages > 2) {
+        raw = [...((await compare(pages - 1)).commits ?? []), ...raw];
+      } else if (raw.length < NAMED) {
+        raw = [...(first.commits ?? []), ...raw];
+      }
+    }
+    const commits = raw.map(toChange);
+    await Promise.all(
+      commits.slice(-NAMED).map(async (change) => {
+        if (titlePr(change.title) !== undefined) {
+          return;
+        }
+        try {
+          const pulls: any[] = await github(`/repos/${repo}/commits/${change.sha}/pulls`);
+          change.pr = pulls.find((pull) => pull.merged_at)?.number ?? pulls[0]?.number;
+        } catch (error) {
+          console.log(`Could not find the pull request of ${short(change.sha)}: ${error}`);
+        }
+      }),
+    );
+    return { total, commits };
   } catch (error) {
     console.log(`Could not list the commits since ${short(base)}: ${error}`);
-    return [];
+    return { total: 0, commits: [] };
   }
 }
 
@@ -668,6 +722,13 @@ export async function main() {
     runUrl: run.html_url,
     whatToDo: process.env.EMAIL_E2E_ALERT_WHAT_TO_DO || undefined,
   };
+  // A workflow that works out the last pass itself (Main Tests' base job,
+  // which checks that the commit descends from it) names it, so the alert
+  // and the main guard read the range the run tested.
+  const named = process.env.EMAIL_E2E_ALERT_LAST_GREEN;
+  if (decision.post === 'failure' && named !== undefined) {
+    decision.lastGreen = named ? { id: 0, run_number: 0, head_sha: named } : null;
+  }
   const outputs = [`shows=${decision.failing ? 'failing' : 'passing'}`];
   if (decision.post === 'failure') {
     outputs.push('turned_red=true', `last_green=${decision.lastGreen?.head_sha ?? ''}`);
@@ -679,7 +740,9 @@ export async function main() {
   } else {
     const lastGreen = decision.post === 'failure' ? decision.lastGreen : null;
     const changes =
-      lastGreen && lastGreen.head_sha !== context.sha ? await changesBetween(repo, lastGreen.head_sha, context.sha) : [];
+      lastGreen && lastGreen.head_sha !== context.sha
+        ? await changesBetween(repo, lastGreen.head_sha, context.sha)
+        : { total: 0, commits: [] };
     const message =
       decision.post === 'failure'
         ? failureMessage(context, failed, readFindings(env('EMAIL_E2E_REPORTS')), decision.lastGreen, changes)

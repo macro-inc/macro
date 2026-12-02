@@ -73,6 +73,10 @@ const WHAT_TO_DO: &str = "docs/development/ci.md#when-main-tests-fail";
 pub(crate) struct BaseOutputs {
     /// The commit `main` last passed at, or empty to test everything.
     pub(crate) sha: JobOutput<Str>,
+    /// The newest commit `main` passed at that this one descends from, for
+    /// every event; empty when there is none. The alert and the main guard
+    /// read the range from it.
+    pub(crate) last_green: JobOutput<Str>,
 }
 
 /// The job that finds the commit to test the changes since.
@@ -80,17 +84,20 @@ pub(crate) const BASE: JobHandle<BaseOutputs> = JobHandle::new(
     "base",
     BaseOutputs {
         sha: JobOutput::new("base", "sha"),
+        last_green: JobOutput::new("base", "last_green"),
     },
 );
 
 struct FindOutputs {
     sha: StepOutput<Str>,
+    last_green: StepOutput<Str>,
 }
 
 const FIND: StepHandle<FindOutputs> = StepHandle::new(
     "find",
     FindOutputs {
         sha: StepOutput::new("find", "sha"),
+        last_green: StepOutput::new("find", "last_green"),
     },
 );
 
@@ -139,6 +146,7 @@ pub fn main_tests() -> Workflow {
                 &[BASE.to_string(), WEB.to_string(), CLOUD.to_string()],
                 REPORTS,
                 WHAT_TO_DO,
+                BASE.outputs.last_green.read(),
             ),
         )
 }
@@ -155,6 +163,10 @@ fn base() -> Job {
             ..Default::default()
         })
         .add_output(BASE.outputs.sha.name(), FIND.outputs.sha.read())
+        .add_output(
+            BASE.outputs.last_green.name(),
+            FIND.outputs.last_green.read(),
+        )
         .add_step(
             Step::new("Find the commit main last passed at")
                 .run(include_str!("scripts/main_tests_base.sh"))

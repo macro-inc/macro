@@ -18,7 +18,7 @@ on:
         default: ''
 jobs:
   path-check:
-    runs-on: namespace-profile-linux-small;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-small;overrides.cache-tag=main-tests
     outputs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true') && 'true' || 'false' }}
       doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
@@ -34,7 +34,6 @@ jobs:
           clean: 'false'
           fetch-depth: '0'
           persist-credentials: 'false'
-          filter: blob:none
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
@@ -343,7 +342,7 @@ jobs:
     needs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.rust_packages != 'none' && needs.path-check.outputs.skip_tests != 'true'
-    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=main-tests
     env:
       CARGO_TARGET_REBUILD_ALL: ${{ needs.path-check.outputs.query_data == 'true' && 'the pull request changes query data' || '' }}
       RUST_PACKAGES: ${{ needs.path-check.outputs.rust_packages }}
@@ -711,8 +710,6 @@ jobs:
           NODE_SCRIPT
       - name: Setup Nix
         uses: ./.github/actions/setup-nix
-        with:
-          seed-cache: sccache-ci
       - name: Setup Nix dev shell
         uses: ./.github/actions/setup-nix-dev-shell
         timeout-minutes: 15
@@ -851,6 +848,10 @@ jobs:
           [ "$dated" -gt 0 ]
           just initialize_dbs
           just setup_test_template
+      - name: Clear the last JUnit report
+        run: rm -f "$NEXTEST_JUNIT"
+        env:
+          NEXTEST_JUNIT: target/nextest/ci/junit.xml
       - name: run tests
         run: |
           set -euo pipefail
@@ -925,21 +926,17 @@ jobs:
           fi
 
           cargo nextest run "${common[@]}" "${pkg_args[@]}"
-      - name: Keep the JUnit report
+      - name: Keep the nextest JUnit report
         if: always()
         run: |
-          mkdir -p "$(dirname "$NEXTEST_JUNIT")"
-          cp target/nextest/ci/junit.xml "$NEXTEST_JUNIT" || echo "No JUnit report was written"
+          if [ -f "$NEXTEST_JUNIT" ]; then
+            mkdir -p "$NEXTEST_REPORTS"
+            mv "$NEXTEST_JUNIT" "$NEXTEST_REPORTS/$REPORT.xml"
+          fi
         env:
-          NEXTEST_JUNIT: /tmp/main-tests-reports/nextest.xml
-      - name: Upload main-tests-report-cloud-storage artifact
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          path: /tmp/main-tests-reports/nextest.xml
-          name: main-tests-report-cloud-storage
-          if-no-files-found: ignore
-          retention-days: '7'
+          NEXTEST_JUNIT: target/nextest/ci/junit.xml
+          NEXTEST_REPORTS: /tmp/main-tests-reports/nextest
+          REPORT: nextest
       - name: Set up code execution runtime
         if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'code_execution') || contains(env.RUST_PACKAGES, 'agent_code_mode') || contains(env.RUST_PACKAGES, 'agent_harness_service')
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -1022,6 +1019,17 @@ jobs:
           cargo nextest run "${common[@]}" "${pkg_args[@]}"
         env:
           NEXTEST_RUN_DENO_TESTS: 'true'
+      - name: Keep the deno JUnit report
+        if: always()
+        run: |
+          if [ -f "$NEXTEST_JUNIT" ]; then
+            mkdir -p "$NEXTEST_REPORTS"
+            mv "$NEXTEST_JUNIT" "$NEXTEST_REPORTS/$REPORT.xml"
+          fi
+        env:
+          NEXTEST_JUNIT: target/nextest/ci/junit.xml
+          NEXTEST_REPORTS: /tmp/main-tests-reports/nextest
+          REPORT: deno
       - name: create the search indices
         if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'opensearch_client')
         run: |
@@ -1125,6 +1133,25 @@ jobs:
         env:
           NEXTEST_RUN_OPENSEARCH_TESTS: 'true'
           SEARCH_TEST_OPENSEARCH_URL: http://127.0.0.1:9200
+      - name: Keep the opensearch JUnit report
+        if: always()
+        run: |
+          if [ -f "$NEXTEST_JUNIT" ]; then
+            mkdir -p "$NEXTEST_REPORTS"
+            mv "$NEXTEST_JUNIT" "$NEXTEST_REPORTS/$REPORT.xml"
+          fi
+        env:
+          NEXTEST_JUNIT: target/nextest/ci/junit.xml
+          NEXTEST_REPORTS: /tmp/main-tests-reports/nextest
+          REPORT: opensearch
+      - name: Upload main-tests-report-cloud-storage artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: /tmp/main-tests-reports/nextest
+          name: main-tests-report-cloud-storage
+          if-no-files-found: ignore
+          retention-days: '7'
       - name: show sccache stats
         if: always()
         run: sccache --show-stats || true

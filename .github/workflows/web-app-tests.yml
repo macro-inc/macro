@@ -13,11 +13,11 @@ jobs:
   path-check:
     runs-on: namespace-profile-linux-tiny-no-cache
     outputs:
-      should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true') && 'true' || 'false' }}
-      i18n_changed: ${{ (inputs.base == '' || steps.filter.outputs.i18n_changed == 'true') && 'true' || 'false' }}
-      database_grid_changed: ${{ (inputs.base == '' || steps.filter.outputs.database_grid_changed == 'true') && 'true' || 'false' }}
-      calendar_details_changed: ${{ (inputs.base == '' || steps.filter.outputs.calendar_details_changed == 'true') && 'true' || 'false' }}
-      agent_screen_changed: ${{ (inputs.base == '' || steps.filter.outputs.agent_screen_changed == 'true') && 'true' || 'false' }}
+      should_run: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.should_run == 'true') && 'true' || 'false' }}
+      i18n_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.i18n_changed == 'true') && 'true' || 'false' }}
+      database_grid_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.database_grid_changed == 'true') && 'true' || 'false' }}
+      calendar_details_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.calendar_details_changed == 'true') && 'true' || 'false' }}
+      agent_screen_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.agent_screen_changed == 'true') && 'true' || 'false' }}
     timeout-minutes: 10
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] path-check runs git over main's commits
@@ -143,6 +143,11 @@ jobs:
               - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx'
               - 'apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx'
               - 'apps/web/src/lib/core/util/macroAppUrl.ts'
+            suite_changed:
+              - '.github/workflows/main_tests.yml'
+              - '.github/workflows/web-app-tests.yml'
+              - '.github/actions/**'
+              - 'tooling/xtask/crates/xtask_workflows/**'
           base: ${{ inputs.base }}
           ref: ${{ github.sha }}
   test:
@@ -150,7 +155,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Test (${{ matrix.shard }}/3)
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=main-tests-web
     timeout-minutes: 30
     strategy:
       matrix:
@@ -180,8 +185,6 @@ jobs:
         continue-on-error: true
       - name: Setup Nix
         uses: ./.github/actions/setup-nix
-        with:
-          seed-cache: sccache-ci
       - name: Setup
         uses: ./.github/actions/setup-reqs-web
       - name: Configure Namespace remote sccache
@@ -221,14 +224,12 @@ jobs:
         run: just build-agent-fold-wasm
         env:
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
-          WASM_PKG_HTTP_CACHE: '1'
         timeout-minutes: 15
         working-directory: apps/web
       - name: Build natural-time WASM for tests
         run: just build-natural-time-wasm
         env:
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
-          WASM_PKG_HTTP_CACHE: '1'
         timeout-minutes: 15
         working-directory: apps/web
       - name: Test
@@ -255,7 +256,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Functional Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=main-tests-web
     timeout-minutes: 15
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
@@ -277,8 +278,6 @@ jobs:
         continue-on-error: true
       - name: Setup Nix
         uses: ./.github/actions/setup-nix
-        with:
-          seed-cache: sccache-ci
       - name: Setup
         uses: ./.github/actions/setup-reqs-web
         with:
@@ -328,7 +327,6 @@ jobs:
           CARGO_PROFILE_AI_ENGINE_WASM_LTO: 'off'
           CARGO_PROFILE_AI_ENGINE_WASM_CODEGEN_UNITS: '16'
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
-          WASM_PKG_HTTP_CACHE: '1'
         working-directory: apps/web
       - name: Functional Browser Tests
         run: bun run test:functional
@@ -346,7 +344,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Browser Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=main-tests-web
     timeout-minutes: 20
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
@@ -369,8 +367,6 @@ jobs:
         continue-on-error: true
       - name: Setup Nix
         uses: ./.github/actions/setup-nix
-        with:
-          seed-cache: sccache-ci
       - name: Setup
         uses: ./.github/actions/setup-reqs-web
         with:
@@ -412,7 +408,6 @@ jobs:
         run: just build-agent-fold-wasm
         env:
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
-          WASM_PKG_HTTP_CACHE: '1'
         timeout-minutes: 15
         working-directory: apps/web
       - name: Sign-up Browser Tests
@@ -442,11 +437,6 @@ jobs:
           bunx playwright install-deps chromium
           just test-agent-screen-browser
         working-directory: apps/web
-      - name: CAPTCHA Vision Lab Checks
-        run: |-
-          bun install --frozen-lockfile
-          bun run check:gate
-        working-directory: packages/captcha-vision-lab
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix

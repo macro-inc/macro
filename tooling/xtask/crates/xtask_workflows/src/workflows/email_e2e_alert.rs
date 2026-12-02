@@ -115,13 +115,20 @@ pub(crate) fn job_to(channel: &Channel, needs: &[&JobHandle<()>], report: &str) 
         needs.iter().map(|need| need.to_string()).collect(),
         download(report),
         None,
+        None,
     )
 }
 
 /// [`job`], reading every artifact whose name matches `pattern`, each in a
 /// directory of its own, and linking `what_to_do` (a path in the repository)
-/// from a failure.
-pub(crate) fn job_reading(needs: &[String], pattern: &str, what_to_do: &'static str) -> Job {
+/// from a failure. `last_green` names the commit the workflow last passed at
+/// (empty for none), in place of the one the alert would find in the runs.
+pub(crate) fn job_reading(
+    needs: &[String],
+    pattern: &str,
+    what_to_do: &'static str,
+    last_green: Expr<Str>,
+) -> Job {
     job_with(
         &MACRO_ALERTS,
         needs.to_vec(),
@@ -131,6 +138,7 @@ pub(crate) fn job_reading(needs: &[String], pattern: &str, what_to_do: &'static 
             .step()
             .continue_on_error(true),
         Some(what_to_do),
+        Some(last_green),
     )
 }
 
@@ -139,10 +147,15 @@ fn job_with(
     needs: Vec<String>,
     download: Step<Use>,
     what_to_do: Option<&'static str>,
+    last_green: Option<Expr<Str>>,
 ) -> Job {
     let decide = match what_to_do {
         Some(path) => decide(channel).add_env(("EMAIL_E2E_ALERT_WHAT_TO_DO", path)),
         None => decide(channel),
+    };
+    let decide = match last_green {
+        Some(sha) => decide.add_env(("EMAIL_E2E_ALERT_LAST_GREEN", sha)),
+        None => decide,
     };
     Job::default()
         .name(channel.job)

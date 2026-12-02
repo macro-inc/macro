@@ -136,6 +136,14 @@ pub const CI_SCCACHE_NAME: &str = "sccache-ci";
 /// volume.
 pub const WEB_CI_CACHE_TAG: &str = "web-ci";
 
+/// The runner volume of `Main Tests`' web suites, which no pull request job
+/// writes ([`super::web_app_check_main::main_web_runner`]).
+pub const MAIN_TESTS_WEB_CACHE_TAG: &str = "main-tests-web";
+
+/// The runner volume of `Main Tests`' workspace suite, which no pull request
+/// job writes.
+pub const MAIN_TESTS_CACHE_TAG: &str = "main-tests";
+
 /// Nix-only PR checks. They read a Nix store back, so they stay off the small
 /// profile's default volume, where other jobs would overwrite that store.
 pub const NIX_CHECKS_CACHE_TAG: &str = "nix-checks";

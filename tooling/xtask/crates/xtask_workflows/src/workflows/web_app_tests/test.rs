@@ -10,35 +10,36 @@ fn job<'a>(yaml: &'a str, id: &str, next_id: &str) -> &'a str {
         .unwrap_or_else(|| panic!("{id} job"))
 }
 
+/// The suites reuse wasm packages from their own volume only, never from the
+/// HTTP cache pull request jobs write.
 #[test]
-fn every_step_that_reuses_wasm_packages_shares_them_across_nodes() {
+fn every_step_that_reuses_wasm_packages_reads_only_its_volume() {
     let yaml = web_app_tests().to_string().expect("workflow yaml");
     let package_cache = format!("WASM_PKG_CACHE_DIR: {}", vars::WASM_PKG_CACHE_DIR);
     assert!(yaml.contains(&package_cache), "{yaml}");
-    assert_eq!(
-        yaml.matches("WASM_PKG_HTTP_CACHE: '1'").count(),
-        yaml.matches(&package_cache).count(),
-        "{yaml}"
-    );
+    assert!(!yaml.contains("WASM_PKG_HTTP_CACHE"), "{yaml}");
 }
 
 #[test]
-fn test_jobs_restore_the_nix_seed_and_read_no_secret() {
+fn test_jobs_read_no_cache_a_pull_request_writes_and_no_secret() {
     let yaml = web_app_tests().to_string().expect("workflow yaml");
+    let tag = format!("cache-tag={}", vars::MAIN_TESTS_WEB_CACHE_TAG);
+    let browser = &yaml[yaml.find("\n  browser:\n").expect("browser job")..];
+    assert!(!browser.contains("seed-cache"), "{browser}");
+    assert!(browser.contains(&tag), "{browser}");
+    assert!(
+        !yaml.contains(&format!("cache-tag={}", vars::WEB_CI_CACHE_TAG)),
+        "no job uses the PR checks' volume: {yaml}"
+    );
     for (id, next) in [("test", "functional"), ("functional", "browser")] {
         let job = job(&yaml, id, next);
-        assert!(
-            job.contains("seed-cache: sccache-ci"),
-            "{id} restores the Nix seed: {job}"
-        );
+        assert!(!job.contains("seed-cache"), "{id}: {job}");
+        assert!(job.contains(&tag), "{id} keeps its own volume: {job}");
         assert!(
             job.contains("needs.path-check.outputs.should_run == 'true'"),
             "{id} runs when the suites' inputs changed: {job}"
         );
     }
-    assert!(!yaml.contains("aws-access-key-id"), "{yaml}");
-    // The jobs mount the `node_modules` PR checks write, so they may hold no
-    // more than a PR check does.
     assert!(
         !yaml.contains("${{ secrets."),
         "the suites read no secret: {yaml}"
@@ -59,7 +60,7 @@ fn suites_run_over_the_changes_since_the_last_pass() {
         "agent_screen_changed",
     ] {
         let expected = format!(
-            "{output}: ${{{{ (inputs.base == '' || steps.filter.outputs.{output} == 'true') && 'true' || 'false' }}}}"
+            "{output}: ${{{{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.{output} == 'true') && 'true' || 'false' }}}}"
         );
         assert!(path_check.contains(&expected), "{expected}: {path_check}");
     }
@@ -73,6 +74,15 @@ fn suites_run_over_the_changes_since_the_last_pass() {
         path_check.contains(r#"if: '!(inputs.base == '''')'"#),
         "no filter without a commit to compare with: {path_check}"
     );
+    // A change to how the suites run runs every suite.
+    for path in [
+        "suite_changed:",
+        "- '.github/workflows/web-app-tests.yml'",
+        "- '.github/workflows/main_tests.yml'",
+        "- 'tooling/xtask/crates/xtask_workflows/**'",
+    ] {
+        assert!(path_check.contains(path), "{path}: {path_check}");
+    }
 }
 
 /// Each shard keeps a JUnit report for the alert to name the failed tests.

@@ -51,6 +51,11 @@ fn every_suite() -> Expr<Bool> {
 fn tests_path_check() -> Job {
     let flag = |output: StepOutput<Flag>| {
         every_suite()
+            .or(web_app_check_main::FILTER
+                .outputs
+                .suite_changed
+                .read()
+                .is_set())
             .or(output.read().is_set())
             .then_else("true", "false")
     };

@@ -1,16 +1,13 @@
 set -euo pipefail
 
-# Writes `sha`: the newest commit of `main` this workflow passed at that the
-# tested commit descends from, so a push tests every change since `main` last
-# passed: the pushes the path filter skipped or the queue replaced, and the
-# failing ones, until a run passes again. Empty for the nightly sweep and a
-# run by hand, and when no pass is found, which runs every suite.
-if [ "$EVENT" != "push" ]; then
-  echo "A $EVENT run tests everything"
-  echo "sha=" >> "$GITHUB_OUTPUT"
-  exit 0
-fi
-
+# Writes `last_green`: the newest commit of `main` this workflow passed at
+# that the tested commit descends from, for any event; the alert and the main
+# guard read the range from it. Writes `sha`: the same commit for a push, so a
+# push tests every change since `main` last passed (the pushes the path filter
+# skipped or the queue replaced, and the failing ones, until a run passes
+# again), and empty for the nightly sweep and a run by hand, which run every
+# suite. Both are empty when no pass is found, which runs every suite.
+last_green=""
 passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_FILE/runs?branch=main&status=success&per_page=50" \
   --jq '.workflow_runs[].head_sha')
 for sha in $passed; do
@@ -19,12 +16,20 @@ for sha in $passed; do
   status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status) || continue
   case "$status" in
     ahead | identical)
-      echo "main last passed at $sha; testing the changes since"
-      echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      exit 0
+      last_green=$sha
+      break
       ;;
   esac
 done
+echo "last_green=$last_green" >> "$GITHUB_OUTPUT"
 
-echo "No pass on main to compare with; running every suite"
-echo "sha=" >> "$GITHUB_OUTPUT"
+if [ "$EVENT" != "push" ]; then
+  echo "A $EVENT run tests everything"
+  echo "sha=" >> "$GITHUB_OUTPUT"
+elif [ -n "$last_green" ]; then
+  echo "main last passed at $last_green; testing the changes since"
+  echo "sha=$last_green" >> "$GITHUB_OUTPUT"
+else
+  echo "No pass on main to compare with; running every suite"
+  echo "sha=" >> "$GITHUB_OUTPUT"
+fi

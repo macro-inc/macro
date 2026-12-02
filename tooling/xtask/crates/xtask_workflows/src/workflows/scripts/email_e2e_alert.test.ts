@@ -553,7 +553,7 @@ describe('findings', () => {
       { sha: sha('b'), title: 'feat(crm): add a <filter> (#41)', author: 'first-author' },
       { sha: sha('c'), title: 'fix(crm): keep the filter', author: 'Second Author' },
     ];
-    const message = failureMessage(CONTEXT, [], null, streamRun(7), changes);
+    const message = failureMessage(CONTEXT, [], null, streamRun(7), { total: 2, commits: changes });
 
     assert.match(
       message,
@@ -566,9 +566,16 @@ describe('findings', () => {
       ),
     );
     assert.doesNotMatch(message, /@/);
-    assert.doesNotMatch(failureMessage(CONTEXT, [], null, null, changes), /Commits since/);
+    assert.doesNotMatch(failureMessage(CONTEXT, [], null, null, { total: 2, commits: changes }), /Commits since/);
     const many = Array.from({ length: 11 }, (_, index) => ({ sha: sha('d'), title: `change ${index}`, author: 'a' }));
     assert.match(changesLine(CONTEXT, many), /- `ddddddd` change 3 by a\nand 3 more$/);
+    // Only the newest page of a longer range: the count is the range's.
+    assert.match(changesLine(CONTEXT, many, 125), /^Commits since \(125\):\n- `ddddddd` change 10 by a\n[^]*and 117 more$/);
+    // A title without the suffix links the pull request GitHub found for it.
+    assert.match(
+      changesLine(CONTEXT, [{ sha: sha('e'), title: 'fix: a custom title', author: 'a', pr: 52 }]),
+      /- `eeeeeee` fix: a custom title \(\[#52\]\(https:\/\/github\.com\/o\/r\/pull\/52\)\) by a$/,
+    );
   });
 
   test('a failure links the page the workflow names', () => {

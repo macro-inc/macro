@@ -119,6 +119,28 @@ fn base_job_reads_only() {
     assert_eq!(base["permissions"]["actions"], "read");
     assert_eq!(base["permissions"]["contents"], "read");
     assert_eq!(base["outputs"]["sha"], "${{ steps.find.outputs.sha }}");
+    assert_eq!(
+        base["outputs"]["last_green"],
+        "${{ steps.find.outputs.last_green }}"
+    );
+}
+
+/// The alert names the range the base job found, which checked ancestry over
+/// every event's passes, not the one it would find among its own event's runs.
+#[test]
+fn the_alert_reads_the_last_pass_the_base_job_found() {
+    let workflow = workflow();
+    let steps = workflow["jobs"]["email-e2e-alert"]["steps"]
+        .as_sequence()
+        .expect("steps");
+    let decide = steps
+        .iter()
+        .find(|step| step["id"] == "decide")
+        .expect("decide step");
+    assert_eq!(
+        decide["env"]["EMAIL_E2E_ALERT_LAST_GREEN"],
+        "${{ needs.base.outputs.last_green }}"
+    );
 }
 
 /// Runs `scripts/main_tests_base.sh` with `gh` faked by `runs` (the shas of
@@ -193,32 +215,33 @@ fn a_push_tests_the_changes_since_the_newest_pass_it_descends_from() {
             ("oldest", "ahead"),
         ],
     );
-    assert_eq!(output, "sha=older\n", "{log}");
+    assert_eq!(output, "last_green=older\nsha=older\n", "{log}");
 }
 
 #[test]
 fn a_push_of_the_commit_that_passed_compares_with_itself() {
     let (output, _) = find_base("push", &["head"], &[("head", "identical")]);
-    assert_eq!(output, "sha=head\n");
+    assert_eq!(output, "last_green=head\nsha=head\n");
 }
 
 #[test]
 fn an_unknown_commit_is_skipped() {
     let (output, _) = find_base("push", &["gone", "older"], &[("older", "ahead")]);
-    assert_eq!(output, "sha=older\n");
+    assert_eq!(output, "last_green=older\nsha=older\n");
 }
 
 #[test]
 fn with_no_pass_to_compare_with_every_suite_runs() {
     let (output, log) = find_base("push", &["other"], &[("other", "behind")]);
-    assert_eq!(output, "sha=\n");
+    assert_eq!(output, "last_green=\nsha=\n");
     assert!(log.contains("running every suite"), "{log}");
 }
 
 #[test]
 fn the_sweep_and_a_run_by_hand_test_everything() {
+    // They still name the last pass, for the alert and the main guard.
     for event in ["schedule", "workflow_dispatch"] {
         let (output, _) = find_base(event, &["older"], &[("older", "ahead")]);
-        assert_eq!(output, "sha=\n", "{event}");
+        assert_eq!(output, "last_green=older\nsha=\n", "{event}");
     }
 }
