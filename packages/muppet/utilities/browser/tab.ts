@@ -3,7 +3,7 @@
  * steps. Each use connects, works in the default context (the profile's,
  * with what it is signed in to) and disconnects; the browser keeps running.
  */
-import { chromium as playwright } from 'playwright-core';
+import type { chromium as playwright } from 'playwright-core';
 
 type Page = Awaited<
   ReturnType<Awaited<ReturnType<typeof playwright.connectOverCDP>>['newPage']>
@@ -85,7 +85,10 @@ export const withTab = async <Value>(
   endpoint: string,
   use: (tab: Tab) => Promise<Value>
 ): Promise<Value> => {
-  const browser = await playwright.connectOverCDP(endpoint);
+  // Loaded on first use: Playwright takes a quarter second to import, on
+  // every process that loads this module.
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.connectOverCDP(endpoint);
   try {
     const [context] = browser.contexts();
     if (context === undefined) throw new Error('the browser has no window');
