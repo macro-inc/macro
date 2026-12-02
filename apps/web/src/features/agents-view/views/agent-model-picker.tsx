@@ -51,6 +51,14 @@ export function AgentModelPicker(props: {
     resolveSelection(props.modelOverride, selectedCatalog.models()) ??
     props.selected?.defaultModel ??
     selectedCatalog.currentModel();
+  // A host that saves resolved ids never holds a channel, so its newest
+  // release reads as the row of the channel it was picked from.
+  const selection = () => {
+    if (props.modelOverride && !props.resolveChannels)
+      return props.modelOverride;
+    const current = model();
+    return current ? selectionForModel(current, suggestedModels()) : undefined;
+  };
   const picked = (choice: string, catalog: readonly { id: string }[]) =>
     props.resolveChannels ? resolveSelection(choice, catalog) : choice;
 
@@ -61,11 +69,7 @@ export function AgentModelPicker(props: {
         showModelLabel: true,
         agents: props.agents.filter((agent) => agent.id !== MACRO_PERSONA_ID),
         model: model(),
-        selection:
-          props.modelOverride ??
-          (model()
-            ? selectionForModel(model()!, suggestedModels())
-            : undefined),
+        selection: selection(),
         models: models(),
         suggestedModels: suggestedModels(),
         suggestedSelected: props.selected?.id === MACRO_PERSONA_ID,

@@ -22,6 +22,7 @@ import type {
 } from '@components/app/split-layout/layoutManager';
 import type { PromptSubmitSurface } from '@core/agent-session/prompt-telemetry';
 import {
+  isChannelRef,
   resolveSelection,
   selectionChannel,
 } from '@core/component/AI/constant/model-channels';
@@ -204,6 +205,11 @@ export function createInputActions(
     resolveSelection(fields().model || undefined, catalog.models()) ??
     catalog.currentModel() ??
     '';
+  /** The channel the sent model came from, only when it resolved to one. */
+  const sentChannel = () =>
+    resolveSelection(fields().model || undefined, catalog.models())
+      ? selectionChannel(fields().model || undefined)
+      : undefined;
   const attachmentCount = () => chat.attachments.attached().length;
   const validateEmailDraft: InputCapabilities['validateEmailDraft'] = (
     input
@@ -269,6 +275,14 @@ export function createInputActions(
     if (input.intent === 'message') return validateMessage(input.fields);
     if (input.intent === 'ai' && selectedAgent()?.unavailableReason)
       return selectedAgent()?.unavailableReason;
+    // A channel resolves against the live catalog; sending before it loads
+    // would silently run the default model instead.
+    if (
+      input.intent === 'ai' &&
+      isChannelRef(input.fields.model) &&
+      catalog.pending()
+    )
+      return 'Loading models';
   };
   const emailDrafts = new Map<string, SubmissionDraft>();
   // Each submission saves into one draft and keeps it until the submission
@@ -360,7 +374,7 @@ export function createInputActions(
           prompt,
           botId: agent?.botId,
           modelOverride: model() || undefined,
-          modelChannel: selectionChannel(fields().model || undefined),
+          modelChannel: sentChannel(),
           modelFallback: catalog.pending(),
           userId: userId,
           submitSurface: host.submitSurface ?? 'other',

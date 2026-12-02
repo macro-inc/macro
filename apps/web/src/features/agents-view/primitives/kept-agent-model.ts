@@ -1,5 +1,4 @@
 import { makePersistedState } from '@app/lib/persistence';
-import { upgradeLegacySelection } from '@core/component/AI/constant/model-channels';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import { createStore } from 'solid-js/store';
 
@@ -17,26 +16,20 @@ export function createKeptAgentModels(userId: string | undefined) {
       storages: {
         restore: () => {
           if (!userId) return;
-          const stored = storage.read(userId);
+          // A v1 choice carries over as it was: a custom agent's runtime may
+          // not list its models, and a channel needs the list to resolve.
           const value: unknown = JSON.parse(
-            stored ?? legacy.read(userId) ?? '{}'
+            storage.read(userId) ?? legacy.read(userId) ?? '{}'
           );
           if (!value || typeof value !== 'object' || Array.isArray(value))
             return;
           return Object.fromEntries(
-            Object.entries(value)
-              .filter(
-                (entry): entry is [string, string] =>
-                  entry[0].length > 0 &&
-                  typeof entry[1] === 'string' &&
-                  entry[1].length > 0
-              )
-              // Saved before channels: nobody could pin then, so a release
-              // of a channel follows the channel.
-              .map(([agentId, model]) => [
-                agentId,
-                stored === null ? upgradeLegacySelection(model) : model,
-              ])
+            Object.entries(value).filter(
+              ([agentId, model]) =>
+                agentId.length > 0 &&
+                typeof model === 'string' &&
+                model.length > 0
+            )
           );
         },
         write: (value) => {

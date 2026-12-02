@@ -24,6 +24,7 @@ describe('channelOf', () => {
     [{ id: 'anthropic/claude-haiku-5-5' }, 'haiku', [5, 5]],
     [{ id: 'google/gemini-4-hydrogen' }, 'hydrogen', [4]],
     [{ id: 'claude-3-7-sonnet-20250219' }, 'sonnet', [3, 7]],
+    [{ id: 'claude-opus-4-1-2025-08-05' }, 'opus', [4, 1]],
     // Selector options, with a display label.
     [{ id: 'openai/gpt-6.1-astra', label: 'GPT-6.1 Astra' }, 'astra', [6, 1]],
     // Cursor display names on Cursor ids.
@@ -48,6 +49,7 @@ describe('channelOf', () => {
     { id: 'openai/gpt-5.6-terra', name: 'OpenAI/GPT-5.6 Terra' },
     { id: 'openai/gpt-6-astra-mini' },
     { id: 'openai/gpt-6-astra-codex' },
+    { id: 'claude-opus-4-5', name: 'Opus 4.5 [beta]' },
     // A harness default names a channel model only in its description.
     {
       id: 'default',

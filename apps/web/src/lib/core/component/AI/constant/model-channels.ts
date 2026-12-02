@@ -32,16 +32,19 @@ export type ModelChannel = {
   provider: 'anthropic' | 'openai' | 'google';
 };
 
-/** Every channel, in the order the selector suggests them. */
+/**
+ * Every channel, in the order the selector suggests them. Suggested shows at
+ * most five, so the flagship lines come first and the small ones last.
+ */
 export const MODEL_CHANNELS: readonly ModelChannel[] = [
   { id: 'opus', keyword: 'opus', provider: 'anthropic' },
   { id: 'sonnet', keyword: 'sonnet', provider: 'anthropic' },
-  { id: 'haiku', keyword: 'haiku', provider: 'anthropic' },
-  { id: 'fable', keyword: 'fable', provider: 'anthropic' },
   { id: 'astra', keyword: 'astra', provider: 'openai' },
   { id: 'sol', keyword: 'sol', provider: 'openai' },
-  { id: 'luna', keyword: 'luna', provider: 'openai' },
   { id: 'hydrogen', keyword: 'hydrogen', provider: 'google' },
+  { id: 'fable', keyword: 'fable', provider: 'anthropic' },
+  { id: 'haiku', keyword: 'haiku', provider: 'anthropic' },
+  { id: 'luna', keyword: 'luna', provider: 'openai' },
 ];
 
 /**
@@ -80,7 +83,8 @@ const PROVIDER_WORDS = new Set([
 const VERSION = /^\d+(\.\d+)*$/;
 
 /** `[1m]` on an id, "(1M context)" in a name. */
-const CONTEXT_SUFFIX = /\[[^\]]*\]|\(\s*\d+\s*[km]\s+context\s*\)/gi;
+const CONTEXT_SUFFIX = /\[\s*\d+\s*[km]\s*\]|\(\s*\d+\s*[km]\s+context\s*\)/gi;
+const HAS_CONTEXT_SUFFIX = new RegExp(CONTEXT_SUFFIX.source, 'i');
 
 type Reading =
   | { kind: 'none' }
@@ -174,8 +178,7 @@ export function channelOf(
 
   const idVersion = fromId.kind === 'member' ? fromId.version : undefined;
   const extendedContext =
-    /\[[^\]]*\]/.test(option.id) ||
-    /\(\s*\d+\s*[km]\s+context\s*\)/i.test(label);
+    HAS_CONTEXT_SUFFIX.test(option.id) || HAS_CONTEXT_SUFFIX.test(label);
   return {
     channel: member.channel,
     version: member.version ?? idVersion,
