@@ -4,18 +4,11 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-import type { TeamAgentCostDayComputerCostCents } from './teamAgentCostDayComputerCostCents';
-import type { TeamAgentCostDayComputerMinutes } from './teamAgentCostDayComputerMinutes';
 
 /**
  * One UTC day of an agent's costs.
  */
 export interface TeamAgentCostDay {
-  /** The computer's cost that day; not measured yet, always `null`. */
-  computerCostCents?: TeamAgentCostDayComputerCostCents;
-  /** Minutes the computer was awake that day; not measured yet, always
-`null`. */
-  computerMinutes?: TeamAgentCostDayComputerMinutes;
   /** The UTC day. */
   date: string;
   /** Model usage, in cents at provider cost. */

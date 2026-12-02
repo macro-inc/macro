@@ -6010,7 +6010,7 @@
     "/team_agents/{agent_user_id}/costs": {
       "get": {
         "tags": ["team-agents"],
-        "summary": "What the agent cost in a UTC month, per day: model usage at provider\ncost, in cents. The computer fields are `null` until its awake time is\nmetered. Requires a team admin or owner.",
+        "summary": "What the agent cost in a UTC month, per day: model usage at provider\ncost, in cents. Requires a team admin or owner.",
         "operationId": "get_team_agent_costs",
         "parameters": [
           {
@@ -11337,16 +11337,6 @@
         "description": "One UTC day of an agent's costs.",
         "required": ["date", "modelCostCents"],
         "properties": {
-          "computerCostCents": {
-            "type": ["integer", "null"],
-            "format": "int64",
-            "description": "The computer's cost that day; not measured yet, always `null`."
-          },
-          "computerMinutes": {
-            "type": ["integer", "null"],
-            "format": "int64",
-            "description": "Minutes the computer was awake that day; not measured yet, always\n`null`."
-          },
           "date": {
             "type": "string",
             "format": "date",
@@ -11370,16 +11360,6 @@
           "days"
         ],
         "properties": {
-          "computerCostCents": {
-            "type": ["integer", "null"],
-            "format": "int64",
-            "description": "The computer's cost over the month; not measured yet, always `null`."
-          },
-          "computerMinutes": {
-            "type": ["integer", "null"],
-            "format": "int64",
-            "description": "The computer's awake minutes over the month; not measured yet, always\n`null`."
-          },
           "currency": {
             "$ref": "#/components/schemas/CostCurrency",
             "description": "Always `usd`."

@@ -4,21 +4,13 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-
 import type { CostCurrency } from './costCurrency';
 import type { TeamAgentCostDay } from './teamAgentCostDay';
-import type { TeamAgentCostsComputerCostCents } from './teamAgentCostsComputerCostCents';
-import type { TeamAgentCostsComputerMinutes } from './teamAgentCostsComputerMinutes';
 
 /**
  * What an agent cost in one month.
  */
 export interface TeamAgentCosts {
-  /** The computer's cost over the month; not measured yet, always `null`. */
-  computerCostCents?: TeamAgentCostsComputerCostCents;
-  /** The computer's awake minutes over the month; not measured yet, always
-`null`. */
-  computerMinutes?: TeamAgentCostsComputerMinutes;
   /** Always `usd`. */
   currency: CostCurrency;
   /** Every day of the month, oldest first; a day without usage is zero. */
