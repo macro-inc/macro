@@ -241,24 +241,24 @@ class PackageRenames(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             recorded = {
-                'crate/fixtures/real/record.jsonl': '{"path":"../model-entity", "dep":"model-entity"}\n',
-                'crate/record.sse': 'data: model-entity ../model-entity\n',
-                'crate/testdata/input.txt': 'model-entity\n',
-                'crate/migrations/applied.sql': "SELECT 'model-entity';\n",
+                'crate/fixtures/real/record.jsonl': '{"path":"../example-package", "dep":"example-package"}\n',
+                'crate/record.sse': 'data: example-package ../example-package\n',
+                'crate/testdata/input.txt': 'example-package\n',
+                'crate/migrations/applied.sql': "SELECT 'example-package';\n",
                 'tooling/scripts/crate_moves/test_move_crates.py': Path(__file__).read_text(),
                 'tooling/scripts/crate_moves/rename_packages.py': Path(__file__).with_name('rename_packages.py').read_text(),
-                'tooling/scripts/crate_moves/maps/history.txt': 'model-entity=model_entity\n',
+                'tooling/scripts/crate_moves/maps/history.txt': 'example-package=example_package\n',
             }
-            for name, content in {**recorded, 'crate/tests/package.rs': 'assert_eq!(env!("CARGO_PKG_NAME"), "model-entity");\n', 'Cargo.toml': '[dependencies]\nmodel-entity = { path="crates/model-entity" }\n'}.items():
+            for name, content in {**recorded, 'crate/tests/package.rs': 'assert_eq!(env!("CARGO_PKG_NAME"), "example-package");\n', 'Cargo.toml': '[dependencies]\nexample-package = { path="crates/example-package" }\n'}.items():
                 target = root / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(content)
             subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
             subprocess.run(['git', 'add', '.'], cwd=root, check=True)
             renamer = Path(os.environ.get('CRATE_RENAMER', Path(__file__).with_name('rename_packages.py'))).resolve()
-            subprocess.run([sys.executable, '-B', str(renamer), 'model-entity=model_entity'], cwd=root, check=True, capture_output=True)
-            self.assertEqual((root / 'Cargo.toml').read_text(), '[dependencies]\nmodel_entity = { path="crates/model_entity" }\n')
-            self.assertEqual((root / 'crate/tests/package.rs').read_text(), 'assert_eq!(env!("CARGO_PKG_NAME"), "model_entity");\n')
+            subprocess.run([sys.executable, '-B', str(renamer), 'example-package=example_package'], cwd=root, check=True, capture_output=True)
+            self.assertEqual((root / 'Cargo.toml').read_text(), '[dependencies]\nexample_package = { path="crates/example_package" }\n')
+            self.assertEqual((root / 'crate/tests/package.rs').read_text(), 'assert_eq!(env!("CARGO_PKG_NAME"), "example_package");\n')
             for name, content in recorded.items():
                 self.assertEqual((root / name).read_bytes(), content.encode())
 

@@ -1,4 +1,4 @@
-module github.com/macro-inc/macro/crates/whatsmeow_signal/testdata/generator
+module github.com/macro-inc/macro/crates/whatsapp/whatsmeow_signal/testdata/generator
 
 go 1.25.0
 

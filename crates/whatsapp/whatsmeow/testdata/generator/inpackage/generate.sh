@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the test vectors under crates/whatsmeow/testdata from
+# Regenerates the test vectors under crates/whatsapp/whatsmeow/testdata from
 # whatsmeow's own code at the pinned revision. Test tooling only; not run in CI.
 #
 # Usage: generate.sh [path to a whatsmeow checkout]

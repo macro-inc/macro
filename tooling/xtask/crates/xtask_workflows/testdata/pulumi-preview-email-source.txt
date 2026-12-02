@@ -1,1 +1,1 @@
-crates/email/src/lib.rs
+crates/email/email/src/lib.rs

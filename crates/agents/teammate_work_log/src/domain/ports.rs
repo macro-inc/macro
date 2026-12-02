@@ -45,7 +45,7 @@ pub trait WorkLogRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<WorkLogKind>, Self::Err>> + Send;
 }
 
-/// Teams, as their owners (`crates/team_agents`, `crates/teams`) answer.
+/// Teams, as their owners (`crates/agents/team_agents`, `crates/accounts/teams`) answer.
 pub trait TeamMembership: Send + Sync + 'static {
     /// The team the teammate belongs to, when `reader` is on it too.
     fn shared_team(

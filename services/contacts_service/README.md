@@ -4,7 +4,7 @@ A service for adding and querying contacts
 ## Contact list backfill and audit
 
 `contacts_backfill` (`src/bin/contacts_backfill.rs`, logic in
-`crates/contacts/src/domain/backfill.rs`) fills `contact_list_members`
+`crates/comms/contacts/core/src/backfill.rs`) fills `contact_list_members`
 (`interacted`) and `contact_inbox_members` (`gmail`, `outlook`) from what the
 database already records, and audits the legacy `contacts_connections` graph.
 It reads `DATABASE_URL`, writes a JSON report to `--report`, and logs

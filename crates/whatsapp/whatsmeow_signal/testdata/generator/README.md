@@ -1,6 +1,6 @@
 # go.mau.fi/libsignal oracle
 
-Test tooling for `crates/whatsmeow_signal`; not built in CI.
+Test tooling for `crates/whatsapp/whatsmeow_signal`; not built in CI.
 
 `main.go` runs [go.mau.fi/libsignal](https://github.com/tulir/libsignal-protocol-go)
 v0.2.2, the version whatsmeow `b2b1e71d45e2ff171153b025b5a42f475bb30ef8`

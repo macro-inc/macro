@@ -5,7 +5,7 @@
 Part of Tasks: the time people log on a task, typed or with a running timer,
 and each task's Time logged total. Served over REST by
 `document_storage_service` at `/time`, and over GraphQL for the web app
-through `crates/graphql_time_tracking`.
+through `crates/graphql/graphql_time_tracking`.
 
 ## Start here
 
@@ -33,8 +33,8 @@ through `crates/graphql_time_tracking`.
   `time_logged` activity mapping (`domain/activity.rs`), the
   `time_tracking_changed` gateway hint, and the only writes of the Time logged
   system property (`0x16`).
-- Not here: the property's storage → `crates/system_properties`
-  (`time_logged`); the guard refusing other writes of it → `crates/properties`.
+- Not here: the property's storage → `crates/databases/system_properties`
+  (`time_logged`); the guard refusing other writes of it → `crates/databases/properties`.
 
 ## Boundaries
 
@@ -44,7 +44,7 @@ through `crates/graphql_time_tracking`.
   `ai_toolset` (feature `toolset`), `macro_event_broker`, `macro_event_topics`.
 - Used by: `services/document_storage_service` (the router, and the activity
   consumer's `TimeEntryMacroEvent` arm), `crates/soup_realtime` (the events,
-  mapped to a patch on the task), `crates/graphql_time_tracking`, `ai_tools`
+  mapped to a patch on the task), `crates/graphql/graphql_time_tracking`, `ai_tools`
   (the tools).
 
 ## Checks
