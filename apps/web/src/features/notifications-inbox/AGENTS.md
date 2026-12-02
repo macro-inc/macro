@@ -25,9 +25,13 @@ without it, or on touch, nothing changes.
 
 - The list is not mounted, but its controller is the feed's too: `listItems()`
   (stacks never unfold), `list.focus` and the list's hotkeys decide which card
-  the keys are on (`focusedId`), and the feed's scroller is the keyboard's home
-  (`keyboardHome()`), where the list's grid is otherwise. Don't give the feed a
-  second selection or its own keys.
+  the keys are on (`focusedId`, passed as a memoized id: the focused item is a
+  new object on every list change, and a new value would scroll the feed back
+  to it). Don't give the feed a second selection or its own keys.
+- The keyboard's home (`keyboardHome()`) is the frame around the feed, which
+  stays mounted while the cards are away, where the list's grid is otherwise;
+  `focusList` prefers the feed's scroller inside it. Both carry
+  `data-pane-focus`, so the header's Tab and 1/2 answer from them.
 - Loading, a failed load, no matches and an empty inbox are the list's own
   states (`listStates()`), shown in the feed's column.
 - The feed renders the list's `rows()`, keyed by row id, in a `virtua`
@@ -41,8 +45,9 @@ without it, or on touch, nothing changes.
   its channel block, so the preview guard claims nothing for it and
   `PreviewPanel` is not mounted. Any other shown row embeds `previewPane()` in
   its card, claimed as in the pane; only one card embeds it. A calendar event
-  has no block and no pane here: `preview()` skips the Calendar, and the card's
-  Open goes there.
+  has no block and no pane here: `preview()` skips the Calendar, the feed's
+  layout has no outlet for the view's calendar route, and the card's Open goes
+  to the Calendar.
 - The reply box is the host's `ReplyComposer` (`inbox-reply-composer.tsx`: the
   channel input over the channel's, or the thread's, own draft keys).
   `feedReplyTarget` (`primitives/feed-card.ts`) decides channel or thread; views
@@ -55,8 +60,10 @@ without it, or on touch, nothing changes.
 - The feed's scroller is focusable (`tabIndex={-1}`) so a press on a card
   keeps the keyboard inside the split, and choosing a card moves the list's
   focus to its row: the list's keys must act on the row the reader chose.
-- Nothing scrolls while the loaded cards end above the fold, so the feed asks
-  for the next page as each page lands (`onNearEnd`), not only on scroll.
+- Nothing scrolls while the loaded cards end above the fold, so the end is
+  checked without a scroll too: by the feed as cards land or it grows taller
+  (`onNearEnd`), and by the view's own check on every change of the inbox,
+  against the feed's scroller.
 
 ## Clear
 

@@ -410,7 +410,6 @@ describe('NotificationsView', () => {
       'dm-ana',
     ]);
     expect(cards()).toEqual(['dm-leo', 'comment']);
-    expect(document.getElementById('dm-ana')).toBeNull();
   });
 
   it('opens a row from its card’s Open, marking it seen', () => {

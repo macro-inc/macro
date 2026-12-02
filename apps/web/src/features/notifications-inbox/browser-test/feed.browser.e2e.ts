@@ -145,6 +145,10 @@ test.describe('desktop', () => {
     await page.keyboard.press('ArrowUp');
     await expect.poll(() => focusedCard(page)).toEqual(['dm-uma']);
     await expect(card(page, 'dm-uma')).toHaveAttribute('aria-current', 'true');
+
+    // The header's tabs take their number keys from the feed.
+    await page.keyboard.press('2');
+    await expect(page.getByRole('radio', { name: 'Unread' })).toBeChecked();
   });
 
   test('a card’s X marks its row done, and the card leaves with the row', async ({

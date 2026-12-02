@@ -170,9 +170,9 @@ export type NotificationsViewProps = {
     refocus: Accessor<number>;
   };
   /**
-   * With the feed's rollout on, what its cards take from the app: on desktop,
-   * while the list docks beside the content area, a feed of cards, one per
-   * row, takes the single preview's place. Absent, nothing changes.
+   * With the feed's rollout on, what its cards take from the app: desktop
+   * then shows one feed of cards, one per row, in place of the list and its
+   * preview pane. Absent, nothing changes.
    */
   feed?: NotificationsFeedHost;
 };
@@ -446,17 +446,22 @@ export function NotificationsView(props: NotificationsViewProps) {
   onCleanup(dropMove);
 
   // Esc from a previewed conversation returns to its row, which stays the
-  // list's focused row while the preview shows it. The feed has no list: its
-  // own scroller holds the keyboard for the list's keys.
+  // list's focused row while the preview shows it. The feed has no list: the
+  // frame around it holds the keyboard for the list's keys, and stays while
+  // the cards are away (loading, or an inbox a clear just emptied).
   let listRoot: HTMLDivElement | undefined;
+  let feedFrame: HTMLDivElement | undefined;
   const keyboardHome = () => {
-    const home = feedHost() ? feedHandle?.scroller() : listRoot;
+    const home = feedHost() ? feedFrame : listRoot;
     return home?.isConnected ? home : undefined;
   };
   const focusList = () => {
     const home = keyboardHome();
     if (!home) return false;
-    home.focus({ preventScroll: true });
+    // The feed's scroller, inside the frame, keeps the page keys scrolling it.
+    const scroller = feedHost() ? feedHandle?.scroller() : undefined;
+    const target = scroller?.isConnected ? scroller : home;
+    target.focus({ preventScroll: true });
     return true;
   };
 
@@ -816,7 +821,9 @@ export function NotificationsView(props: NotificationsViewProps) {
     if (current.t !== 'ready' || !current.hasMore || current.loadingMore) {
       return;
     }
-    const container = viewport();
+    // The feed scrolls its own cards; a page landing is checked against them.
+    const container =
+      viewport() ?? (feedHost() ? feedHandle?.scroller() : undefined);
     if (!container || container.clientHeight === 0) {
       if (current.rows.length === 0) loadMore();
       return;
@@ -1291,8 +1298,9 @@ export function NotificationsView(props: NotificationsViewProps) {
     </ViewShell.Root>
   );
 
-  /** The row the list's keys are on, which the feed marks on its card. */
-  const focusedRowId = () => rowOf(list.focus.item())?.id;
+  // The row the list's keys are on, which the feed marks on its card. Held as
+  // an id: the focused item is a new object on every change of the list.
+  const focusedRowId = createMemo(() => rowOf(list.focus.item())?.id);
 
   /**
    * The feed alone: one centered column of cards under the view's header,
@@ -1328,64 +1336,61 @@ export function NotificationsView(props: NotificationsViewProps) {
             <GearIcon class="size-4" />
           </Button>
         </ListHeader>
-        <NotificationsCalendarPaneProvider
-          value={{ refocus: props.calendarPreview.refocus }}
+        {/* Always mounted, so the keyboard has a home while the cards are
+          away. The feed opens events in the Calendar, so the view's calendar
+          route has no outlet here. */}
+        <div
+          ref={feedFrame}
+          tabIndex={-1}
+          data-pane-focus=""
+          class="flex min-h-0 flex-1 flex-col outline-none"
         >
-          {/* A link to the view's calendar route still shows its event here;
-            the feed itself opens events in the Calendar. */}
           <Suspense>
-            <SplitRouter.Outlet
-              fallback={() => (
-                <Switch
-                  fallback={
-                    <div
-                      data-notifications-feed-status=""
-                      class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"
-                    >
-                      <Switch>{listStates()}</Switch>
-                    </div>
+            <Switch
+              fallback={
+                <div class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+                  <Switch>{listStates()}</Switch>
+                </div>
+              }
+            >
+              <Match when={view().t === 'ready'}>
+                <NotificationsFeed
+                  ref={(handle) => {
+                    feedHandle = handle;
+                  }}
+                  rows={rows()}
+                  host={host()}
+                  selectedId={selection.selected()?.id}
+                  focusedId={focusedRowId()}
+                  previewId={
+                    blockTarget() ? selection.selected()?.id : undefined
                   }
-                >
-                  <Match when={view().t === 'ready'}>
-                    <NotificationsFeed
-                      ref={(handle) => {
-                        feedHandle = handle;
-                      }}
-                      rows={rows()}
-                      host={host()}
-                      selectedId={selection.selected()?.id}
-                      focusedId={focusedRowId()}
-                      previewId={
-                        blockTarget() ? selection.selected()?.id : undefined
-                      }
-                      preview={previewPane()}
-                      pendingDecision={rowActions.pending}
-                      onSelect={(row) => {
-                        dropMove();
-                        // The list's keys go on from the card's row.
-                        list.focus.set(row.id, { reason: 'pointer' });
-                        preview(row);
-                      }}
-                      onDone={(row) => markDone([row])}
-                      onOpen={(row, { newSplit }) => {
-                        markSeen(row);
-                        props.onOpen(row, { newSplit });
-                      }}
-                      onAction={(row, action) =>
-                        fireAndForget(
-                          rowActions.run(row, action),
-                          'notifications-inbox'
-                        )
-                      }
-                      onEscapeToList={focusList}
-                      onNearEnd={loadMoreFromFeed}
-                    />
-                  </Match>
-                </Switch>
-              )}
-            />
+                  preview={previewPane()}
+                  pendingDecision={rowActions.pending}
+                  onSelect={(row) => {
+                    dropMove();
+                    // The list's keys go on from the card's row.
+                    list.focus.set(row.id, { reason: 'pointer' });
+                    preview(row);
+                  }}
+                  onDone={(row) => markDone([row])}
+                  onOpen={(row, { newSplit }) => {
+                    markSeen(row);
+                    props.onOpen(row, { newSplit });
+                  }}
+                  onAction={(row, action) =>
+                    fireAndForget(
+                      rowActions.run(row, action),
+                      'notifications-inbox'
+                    )
+                  }
+                  onEscapeToList={focusList}
+                  onNearEnd={loadMoreFromFeed}
+                />
+              </Match>
+            </Switch>
           </Suspense>
-        </NotificationsCalendarPaneProvider>
+        </div>
       </ViewShell.Main>
     </ViewShell.Root>
   );

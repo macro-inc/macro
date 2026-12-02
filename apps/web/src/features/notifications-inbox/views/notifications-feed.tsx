@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { formatTimestamp } from '@entity/utils/timestamp';
+import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button } from '@ui';
 import {
   createEffect,
@@ -168,7 +169,10 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
   // Showing a row, from the keyboard or history, or moving the list's keys
   // to it, brings its card into view. The scroll waits a frame, so a card that
   // just grew an embedded preview is measured first.
-  const bringIntoView = (rowId: () => string | undefined) => {
+  const bringIntoView = (readRowId: () => string | undefined) => {
+    // The same id read again (its row replaced by a live change, a page
+    // landing) is not a move: only a new id scrolls.
+    const rowId = createMemo(readRowId);
     const isListed = createMemo(() => {
       const id = rowId();
       return id !== undefined && rowIds().includes(id);
@@ -195,10 +199,11 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
       container.scrollHeight - container.scrollTop - container.clientHeight;
     if (distance < LOAD_MORE_DISTANCE_PX) props.onNearEnd();
   };
-  // Nothing scrolls while the loaded cards end above the fold, so each page
-  // is checked as it lands, once its cards are laid out.
+  // Nothing scrolls while the loaded cards end above the fold, so the end is
+  // checked as cards land and as the feed grows taller, once laid out.
+  const scrollerSize = createElementSize(scroller);
   createEffect(
-    on([rowIds, scroller], () => {
+    on([rowIds, () => scrollerSize.height], () => {
       const frame = requestAnimationFrame(checkNearEnd);
       onCleanup(() => cancelAnimationFrame(frame));
     })
@@ -210,6 +215,8 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
       role="feed"
       aria-label={t('notificationsInbox.feedLabel')}
       data-notifications-feed=""
+      // The pane's own focus target: the header's tab keys answer from here.
+      data-pane-focus=""
       // A press on a card leaves the keyboard here, inside the split, so
       // the list's keys still answer.
       tabIndex={-1}

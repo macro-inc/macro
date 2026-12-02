@@ -47,6 +47,9 @@ vi.mock('virtua/solid', async () => {
     },
   };
 });
+vi.mock('@solid-primitives/resize-observer', () => ({
+  createElementSize: () => ({ width: 1200, height: 800 }),
+}));
 vi.mock(
   '@core/component/LexicalMarkdown/component/core/StaticMarkdown',
   () => ({ StaticMarkdown: (props: { markdown: string }) => props.markdown })
