@@ -18,6 +18,7 @@ import type {
   CodexEnvironment,
   CodexLoginPoll,
   CodexLoginStart,
+  ComputerOffer,
   ComputerRollout,
   ComputerStatus,
   ComputerUsage,
@@ -92,7 +93,7 @@ import type {
   PublicGtmInviteLink,
   PurchaseBody,
   Purchased,
-  PurchaseOffers,
+  PurchaseOffer,
   PutAgentApiKeyRequest,
   PutCursorApiKeyRequest,
   PutCursorDefaultModelRequest,
@@ -110,7 +111,6 @@ import type {
   SetGithubPullRequestDraftResponse,
   SetGithubPullRequestStateRequest,
   SetGithubPullRequestStateResponse,
-  SizeOffer,
   SsoLoginParams,
   SsoRequiredResponse,
   StatusUpdate,
@@ -4948,130 +4948,130 @@ export const purchaseTeamComputer = async (
 };
 
 /**
- * @summary Every size with its price and availability.
+ * @summary The computer on sale, with its price and availability.
  */
-export type listTeamComputerOffersResponse200 = {
-  data: SizeOffer[];
+export type getTeamComputerOfferResponse200 = {
+  data: ComputerOffer;
   status: 200;
 };
 
-export type listTeamComputerOffersResponse503 = {
+export type getTeamComputerOfferResponse503 = {
   data: ErrorResponse;
   status: 503;
 };
 
-export type listTeamComputerOffersResponseSuccess =
-  listTeamComputerOffersResponse200 & {
+export type getTeamComputerOfferResponseSuccess =
+  getTeamComputerOfferResponse200 & {
     headers: Headers;
   };
-export type listTeamComputerOffersResponseError =
-  listTeamComputerOffersResponse503 & {
+export type getTeamComputerOfferResponseError =
+  getTeamComputerOfferResponse503 & {
     headers: Headers;
   };
 
-export type listTeamComputerOffersResponse =
-  | listTeamComputerOffersResponseSuccess
-  | listTeamComputerOffersResponseError;
+export type getTeamComputerOfferResponse =
+  | getTeamComputerOfferResponseSuccess
+  | getTeamComputerOfferResponseError;
 
-export const getListTeamComputerOffersUrl = () => {
-  return `/team/computers/offers`;
+export const getGetTeamComputerOfferUrl = () => {
+  return `/team/computers/offer`;
 };
 
-export const listTeamComputerOffers = async (
+export const getTeamComputerOffer = async (
   options?: RequestInit
-): Promise<listTeamComputerOffersResponse> => {
-  const res = await fetch(getListTeamComputerOffersUrl(), {
+): Promise<getTeamComputerOfferResponse> => {
+  const res = await fetch(getGetTeamComputerOfferUrl(), {
     ...options,
     method: 'GET',
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: listTeamComputerOffersResponse['data'] = body
+  const data: getTeamComputerOfferResponse['data'] = body
     ? JSON.parse(body)
     : {};
   return {
     data,
     status: res.status,
     headers: res.headers,
-  } as listTeamComputerOffersResponse;
+  } as getTeamComputerOfferResponse;
 };
 
 /**
- * @summary Every size with its price and availability, what buying it charges
+ * @summary The computer with its price and availability, what buying it charges
 today, the renewal date and the card charged: what the buy dialog shows.
 For the team's owner and admins, who may buy: it names the team's card.
  */
-export type listTeamComputerPurchaseOffersResponse200 = {
-  data: PurchaseOffers;
+export type getTeamComputerPurchaseOfferResponse200 = {
+  data: PurchaseOffer;
   status: 200;
 };
 
-export type listTeamComputerPurchaseOffersResponse401 = {
+export type getTeamComputerPurchaseOfferResponse401 = {
   data: ErrorResponse;
   status: 401;
 };
 
-export type listTeamComputerPurchaseOffersResponse403 = {
+export type getTeamComputerPurchaseOfferResponse403 = {
   data: ErrorResponse;
   status: 403;
 };
 
-export type listTeamComputerPurchaseOffersResponse422 = {
+export type getTeamComputerPurchaseOfferResponse422 = {
   data: ErrorResponse;
   status: 422;
 };
 
-export type listTeamComputerPurchaseOffersResponse502 = {
+export type getTeamComputerPurchaseOfferResponse502 = {
   data: ErrorResponse;
   status: 502;
 };
 
-export type listTeamComputerPurchaseOffersResponse503 = {
+export type getTeamComputerPurchaseOfferResponse503 = {
   data: ErrorResponse;
   status: 503;
 };
 
-export type listTeamComputerPurchaseOffersResponseSuccess =
-  listTeamComputerPurchaseOffersResponse200 & {
+export type getTeamComputerPurchaseOfferResponseSuccess =
+  getTeamComputerPurchaseOfferResponse200 & {
     headers: Headers;
   };
-export type listTeamComputerPurchaseOffersResponseError = (
-  | listTeamComputerPurchaseOffersResponse401
-  | listTeamComputerPurchaseOffersResponse403
-  | listTeamComputerPurchaseOffersResponse422
-  | listTeamComputerPurchaseOffersResponse502
-  | listTeamComputerPurchaseOffersResponse503
+export type getTeamComputerPurchaseOfferResponseError = (
+  | getTeamComputerPurchaseOfferResponse401
+  | getTeamComputerPurchaseOfferResponse403
+  | getTeamComputerPurchaseOfferResponse422
+  | getTeamComputerPurchaseOfferResponse502
+  | getTeamComputerPurchaseOfferResponse503
 ) & {
   headers: Headers;
 };
 
-export type listTeamComputerPurchaseOffersResponse =
-  | listTeamComputerPurchaseOffersResponseSuccess
-  | listTeamComputerPurchaseOffersResponseError;
+export type getTeamComputerPurchaseOfferResponse =
+  | getTeamComputerPurchaseOfferResponseSuccess
+  | getTeamComputerPurchaseOfferResponseError;
 
-export const getListTeamComputerPurchaseOffersUrl = () => {
-  return `/team/computers/purchase-offers`;
+export const getGetTeamComputerPurchaseOfferUrl = () => {
+  return `/team/computers/purchase-offer`;
 };
 
-export const listTeamComputerPurchaseOffers = async (
+export const getTeamComputerPurchaseOffer = async (
   options?: RequestInit
-): Promise<listTeamComputerPurchaseOffersResponse> => {
-  const res = await fetch(getListTeamComputerPurchaseOffersUrl(), {
+): Promise<getTeamComputerPurchaseOfferResponse> => {
+  const res = await fetch(getGetTeamComputerPurchaseOfferUrl(), {
     ...options,
     method: 'GET',
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: listTeamComputerPurchaseOffersResponse['data'] = body
+  const data: getTeamComputerPurchaseOfferResponse['data'] = body
     ? JSON.parse(body)
     : {};
   return {
     data,
     status: res.status,
     headers: res.headers,
-  } as listTeamComputerPurchaseOffersResponse;
+  } as getTeamComputerPurchaseOfferResponse;
 };
 
 /**

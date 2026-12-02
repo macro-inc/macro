@@ -4,14 +4,12 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-
-import type { ComputerSize } from './computerSize';
 import type { Quote } from './quote';
 
 /**
- * A size with its resources, price and whether it can be bought now.
+ * The computer on sale: its resources, price and whether it can be bought now.
  */
-export interface SizeOffer {
+export interface ComputerOffer {
   /**
    * Whole disk quota in GiB: root and `/home` together.
    * @minimum 0
@@ -24,9 +22,7 @@ export interface SizeOffer {
   memoryGb: number;
   /** Price for one computer. */
   quote: Quote;
-  /** Purchased catalog size. */
-  size: ComputerSize;
-  /** Whether no host can currently sell this size. */
+  /** Whether no host can sell one now. */
   soldOut: boolean;
   /**
    * Virtual CPU count.
