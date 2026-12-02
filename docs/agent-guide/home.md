@@ -217,7 +217,7 @@ the input stays 32px above the vertical center. With agents enabled, the
 composer uses the same topbar offset and 24/64 padding as the Agents
 new-conversation page so the two inputs share a baseline. The space below
 the composer is empty, with or without `enable-suggestions`: Home shows no
-calendar strip or suggestions (they live on For you). Shift+Enter adds a line. Selecting a Home row replaces
+calendar strip and no suggestions; suggestions are on For you. Shift+Enter adds a line. Selecting a Home row replaces
 the composer with its preview. Desktop Home uses the shared 256px sidebar and collapses
 navigation below 720px. The hamburger or `Cmd+.` opens the full feed as a
 slide-over. Activating a row or **New chat** closes that overlay to show content;

@@ -93,9 +93,16 @@ describe('Home agent composer alignment', () => {
   });
 });
 
+/** Lets any lazily loaded section below the composer load and render. */
+async function settleLazySections() {
+  await vi.dynamicImportSettled();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 describe('Home below the composer', () => {
-  it('shows only the composer, with no Today strip or top priorities', () => {
+  it('shows only the composer, with no Today strip or top priorities', async () => {
     renderHome();
+    await settleLazySections();
 
     expect(screen.getByTestId('home-agent-composer')).toBeTruthy();
     expect(screen.queryByText('Today')).toBeNull();
@@ -106,7 +113,7 @@ describe('Home below the composer', () => {
   it('reads no suggestions or calendar for the space below the composer', async () => {
     const client = new QueryClient();
     renderHome(client);
-    await Promise.resolve();
+    await settleLazySections();
 
     expect(mocks.listSuggestions).not.toHaveBeenCalled();
     expect(client.getQueryCache().getAll()).toEqual([]);
