@@ -26,6 +26,10 @@ vi.mock('../CommandItem', () => ({
   CommandItem: () => <div role="option" aria-selected="false" />,
 }));
 
+/** How long a new fake animation waits for its first frame, held at its start
+ * until then, as on a busy thread. */
+let firstFrameAfter = 0;
+
 /** The Web Animations API on the fake clock, with Chromium's two quirks the
  * line works around: a finished animation does not resume on a new rate, and
  * `reverse()` on one that has not advanced yet jumps to its far end. */
@@ -36,16 +40,25 @@ class FakeAnimation {
   private position = 0;
   private since = Date.now();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private pending: ReturnType<typeof setTimeout> | undefined;
   constructor(private readonly duration: number) {
-    this.schedule();
+    if (firstFrameAfter === 0) {
+      this.schedule();
+      return;
+    }
+    // A new rate set before the first frame applies from it.
+    this.pending = setTimeout(
+      () => this.play(this.position, this.playbackRate),
+      firstFrameAfter
+    );
   }
   get currentTime() {
-    if (this.playState !== 'running') return this.position;
+    if (this.pending || this.playState !== 'running') return this.position;
     const at = this.position + this.playbackRate * (Date.now() - this.since);
     return Math.min(this.duration, Math.max(0, at));
   }
   updatePlaybackRate(rate: number) {
-    if (this.playState === 'finished') {
+    if (this.playState === 'finished' || this.pending) {
       this.playbackRate = rate;
       return;
     }
@@ -59,9 +72,13 @@ class FakeAnimation {
   }
   cancel() {
     clearTimeout(this.timer);
+    clearTimeout(this.pending);
+    this.pending = undefined;
     this.playState = 'idle';
   }
   private play(position: number, rate: number) {
+    clearTimeout(this.pending);
+    this.pending = undefined;
     this.position = position;
     this.since = Date.now();
     this.playbackRate = rate;
@@ -104,6 +121,7 @@ const lineShown = () => screen.queryByText(LINE) !== null;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  firstFrameAfter = 0;
   Element.prototype.animate = function (
     _keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
     options?: number | KeyframeAnimationOptions
@@ -206,6 +224,20 @@ it('fades the line back when the answer lands just after rows listed late brough
   await vi.advanceTimersByTimeAsync(10);
   expect(lineShown()).toBe(true);
   await vi.advanceTimersByTimeAsync(11);
+  expect(lineShown()).toBe(false);
+});
+
+it('fades the line back when the answer lands before its fade has started, however late its first frame', async () => {
+  firstFrameAfter = 200;
+  const results = renderResults();
+  await vi.advanceTimersByTimeAsync(301);
+  expect(lineShown()).toBe(true);
+
+  // A busy thread holds the fade's first frame past the fade's length; the
+  // answer lands before it. Held, the line would fade in only after that.
+  await vi.advanceTimersByTimeAsync(170);
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(31);
   expect(lineShown()).toBe(false);
 });
 

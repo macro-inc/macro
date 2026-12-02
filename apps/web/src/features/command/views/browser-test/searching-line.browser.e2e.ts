@@ -10,21 +10,26 @@ const listHeight = (page: Page) =>
 /** Starts a search that runs past the line's 300 ms delay and answers
  * `answerAfter` ms after the line appears. `busyTasks` 20 ms tasks queued just
  * before the answer keep the thread busy, with frames between them, so
- * whatever the answer schedules runs late. Resolves with when the line
- * appeared and when the answer's scheduled work had run. */
+ * whatever the answer schedules runs late. `busyFirst` ms of work right as the
+ * line appears hold off the frame its fade starts on. Resolves with when the
+ * line appeared and when the answer's scheduled work had run. */
 const searchAnsweringAfterTheLine = (
   page: Page,
   answerAfter: number,
-  busyTasks = 0
+  busyTasks = 0,
+  busyFirst = 0
 ) =>
   page.evaluate(
-    ([wait, tasks]) =>
+    ([wait, tasks, first]) =>
       new Promise<{ shownAt: number; settledAt: number }>((resolve) => {
         const observer = new MutationObserver(() => {
           if (!document.querySelector('[role="listbox"] p[role="status"]'))
             return;
           observer.disconnect();
           const shownAt = performance.now();
+          while (performance.now() < shownAt + first) {
+            // Busy before the line's first frame.
+          }
           setTimeout(() => {
             for (let task = 0; task < tasks; task++)
               setTimeout(() => {
@@ -43,7 +48,7 @@ const searchAnsweringAfterTheLine = (
         observer.observe(document.body, { childList: true, subtree: true });
         window.setSearching(true);
       }),
-    [answerAfter, busyTasks] as const
+    [answerAfter, busyTasks, busyFirst] as const
   );
 
 const collectErrors = (page: Page) => {
@@ -113,6 +118,22 @@ test('a busy thread after the answer never lets the line fade in fully', async (
 
   const frames = await page.evaluate(() => window.lineFrames);
   expect(Math.max(...frames.map((frame) => frame.opacity))).toBeLessThan(0.9);
+  expect(errors).toEqual([]);
+});
+
+test('a late first frame never lets the line fade in after the answer', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+
+  // The thread stays busy past the fade's length as the line appears, so the
+  // fade has barely started, if at all, when the answer lands right after.
+  const { shownAt } = await searchAnsweringAfterTheLine(page, 0, 0, 200);
+  await expect(page.getByText('Searching…')).toHaveCount(0);
+
+  const frames = await page.evaluate(() => window.lineFrames);
+  expect(frames.every((frame) => frame.opacity < 0.3)).toBe(true);
+  expect(frames.every((frame) => frame.at - shownAt < 350)).toBe(true);
   expect(errors).toEqual([]);
 });
 

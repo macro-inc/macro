@@ -315,7 +315,7 @@ Command K's **Searching…** line under listed rows (fading back out when the
 answer lands while it fades in, and staying half a second for a slow search)
 has a backend-free regression in real Chromium:
 `bunx playwright test --config src/features/command/views/browser-test/playwright.config.ts`
-(under `tests/view-parity/isolated-network.sh "3062"` where interfaces change).
+(under `tests/view-parity/isolated-network.sh ""` where interfaces change).
 
 Agent image attachments preserve external and inline image URLs; only configured
 static-file endpoints receive thumbnail sizing. The backend-free regression is

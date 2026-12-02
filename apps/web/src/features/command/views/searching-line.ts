@@ -47,7 +47,7 @@ export function createSearchingLine(
   const [present, setPresent] = createSignal(false);
   // The direction is kept here: `playbackRate` reads the old rate until the
   // frame after it changes.
-  let fade: { animation: Animation; out: boolean; at: number } | undefined;
+  let fade: { animation: Animation; out: boolean } | undefined;
   const remove = () => {
     fade?.animation.cancel();
     fade = undefined;
@@ -70,10 +70,11 @@ export function createSearchingLine(
     // A line starts only while the search runs, never under rows the answer
     // brought.
     if (!untrack(present) || fade?.out) return;
-    // Answered while the line was still fading in, by the line's own clock
-    // (its rows can be listed after the flag turned on): it fades back out
-    // now, whatever the flag does. Not yet started, it was never painted.
-    if (motion && (!fade || Date.now() - fade.at < SEARCHING_LINE_FADE_MS)) {
+    // Answered while the line was still fading in, by its fade's own progress
+    // (its rows can be listed after the flag turned on, and a busy thread can
+    // hold off the fade's first frame): it fades back out now, whatever the
+    // flag does. Not yet started, it was never painted.
+    if (motion && (!fade || fade.animation.playState !== 'finished')) {
       if (!fade) return remove();
       turn(fade.animation, -1);
       fade.out = true;
@@ -95,7 +96,7 @@ export function createSearchingLine(
         easing: 'ease-in',
         fill: 'both',
       });
-      const current = { animation, out: false, at: Date.now() };
+      const current = { animation, out: false };
       fade = current;
       animation.onfinish = () => {
         if (fade !== current || !current.out) return;
