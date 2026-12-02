@@ -140,6 +140,7 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
         'gh-identity',
         'git-identity',
         'no-email',
+        'no-agents',
         'reply-run',
         'desktop-setup',
         'browser-devtools',
