@@ -164,7 +164,7 @@ index 461d51933dc..91f2fc822d9 100644
  ## Gotchas
  
 diff --git a/crates/integrations/import_attio/core/src/lib.rs b/crates/integrations/import_attio/core/src/lib.rs
-index f5aa038f570..c0c82aa9c25 100644
+index 52d7d037c8a..2b4b907be7b 100644
 --- a/crates/integrations/import_attio/core/src/lib.rs
 +++ b/crates/integrations/import_attio/core/src/lib.rs
 @@ -298,7 +298,7 @@ pub enum AttioError {
@@ -176,6 +176,21 @@ index f5aa038f570..c0c82aa9c25 100644
      /// so the read cannot prove it has them all.
      #[error("Too many Attio {object} records were created at the same moment to read them all")]
      TooManyAtOneMoment {
+diff --git a/crates/integrations/import_attio/outbound/src/client/test.rs b/crates/integrations/import_attio/outbound/src/client/test.rs
+index 5f93919c308..d823c1a255a 100644
+--- a/crates/integrations/import_attio/outbound/src/client/test.rs
++++ b/crates/integrations/import_attio/outbound/src/client/test.rs
+@@ -5,8 +5,9 @@
+ 
+ use super::*;
+ use crate::standin::AttioStandin;
++use connectors::ApiResponse;
+ use connectors::fake::{FakeConnection, FakeConnectors};
+-use connectors::{ApiResponse, Connectors};
++use connectors::outbound::composition::Connectors;
+ use http::{HeaderMap, HeaderValue, StatusCode};
+ use import_attio_core::{AttioCode, DealOwner, MemberId, Money, StageId};
+ use std::sync::Mutex;
 diff --git a/crates/integrations/import_attio/src/lib.rs b/crates/integrations/import_attio/src/lib.rs
 index 61b2458b8eb..1a37cbc7833 100644
 --- a/crates/integrations/import_attio/src/lib.rs
