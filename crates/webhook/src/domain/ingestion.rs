@@ -436,6 +436,11 @@ pub(crate) fn normalized_password_event(
             metadata.recipient_user_id.clone(),
             metadata.item_id.to_string(),
         ),
+        PasswordTopicEvent::CredentialChanged(metadata) => (
+            "passwords.credential.changed",
+            metadata.recipient_user_id.clone(),
+            metadata.item_id.to_string(),
+        ),
     };
     let mut broker_envelope = serde_json::to_value(event)?;
     if let Some(metadata) = broker_envelope
@@ -708,7 +713,6 @@ pub(crate) fn lifecycle_audience(event: &AgentSessionLifecycleEvent) -> Lifecycl
         | AgentSessionLifecycleEvent::Settled(_)
         | AgentSessionLifecycleEvent::WaitingForInput(_)
         | AgentSessionLifecycleEvent::InputReceived(_)
-        | AgentSessionLifecycleEvent::Mentioned(_)
         | AgentSessionLifecycleEvent::Stopped(_)
         | AgentSessionLifecycleEvent::Renamed(_) => LifecycleAudience::Session,
     }

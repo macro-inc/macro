@@ -5,6 +5,7 @@ use crate::domain::model::{Author, FailureNotice, FoldedMessage, MessagePart, St
 use agent_client_protocol::RawJsonRpcParams;
 use agent_client_protocol::schema::v1::{Error, PromptRequest, RequestId};
 use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol::domain::turn::failure_message;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use non_empty::NonEmpty;
@@ -260,26 +261,7 @@ impl FoldState {
             return None;
         }
 
-        let new_message = self.turn.as_ref().is_some_and(|turn| turn.agent.is_none());
-        if let Some(turn) = self.turn.as_mut()
-            && turn.can_noop
-            && turn.noop_buffer != "<noop/>"
-        {
-            turn.can_noop = false;
-            let remaining = std::mem::take(&mut turn.noop_buffer);
-            let thought = std::mem::take(&mut turn.pending_thought);
-            if !thought.is_empty() {
-                self.append_thought(thought);
-            }
-            self.append_text(remaining);
-        }
-        self.close_turn(stop, logged_at).map(|changed| {
-            if new_message {
-                Changed::new(changed.message)
-            } else {
-                changed
-            }
-        })
+        self.close_turn(stop, logged_at)
     }
 
     /// End the open turn because its prompt was answered with an error.
@@ -314,7 +296,7 @@ impl FoldState {
             None => self.mint_agent_message(turn.id),
         };
         self.messages[agent].stop = Some(StopReason::Failed {
-            message: error.message.clone(),
+            message: failure_message(&error.message, error.data.as_ref()),
             notice: FailureNotice::from_error_data(error.data.as_ref()),
         });
         self.messages[agent].posted_at = self.finished_at(logged_at);
@@ -339,18 +321,22 @@ impl FoldState {
         stop: Option<StopReason>,
         logged_at: Option<DateTime<Utc>>,
     ) -> Option<Changed> {
+        // Settling held text can open the agent message, which is still news.
+        let had_message = self.turn.as_ref().is_some_and(|turn| turn.agent.is_some());
+        self.settle_held_noop();
         let Some(stop) = stop else {
             // Nothing to record, so nothing to mint a message for.
             self.turn = None;
             return None;
         };
         let turn = self.turn.take()?;
-        if turn.notification && turn.can_noop && turn.noop_buffer == "<noop/>" {
+        if turn.answered_with_noop() {
             self.metadata.noop_turn = Some(turn.id.0);
             return None;
         }
         let (message, changed) = match turn.agent {
-            Some(message) => (message, Changed::updated(message)),
+            Some(message) if had_message => (message, Changed::updated(message)),
+            Some(message) => (message, Changed::new(message)),
             None => self.mint_agent_message(turn.id),
         };
         self.messages[message].stop = Some(stop);

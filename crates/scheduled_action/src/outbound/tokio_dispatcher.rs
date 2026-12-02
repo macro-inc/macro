@@ -7,7 +7,9 @@ use futures::stream::FuturesUnordered;
 use macro_uuid::Uuid;
 use tokio::sync::mpsc::{Receiver, Sender};
 
-use crate::domain::models::{DispatchEvent, InProgressExecution, ScheduledAction};
+use crate::domain::models::{
+    DispatchEvent, InProgressExecution, RoutineAppsError, ScheduledAction,
+};
 use crate::domain::ports::{ScheduledActionDispatcher, ScheduledActionExecutor};
 
 #[cfg(test)]
@@ -74,9 +76,16 @@ where
                             Ok(execution) => {
                                 let _ = extx.send(execution).await;
                             }
-                            Err(e) => {
-                                tracing::error!(error=?e, action_id=?id, "failed to execute scheduled action");
-                            }
+                            Err(e) => match e.downcast_ref::<RoutineAppsError>() {
+                                // The run's history names the apps; they stay out of logs.
+                                Some(refusal) => tracing::warn!(
+                                    action_id=?id,
+                                    refusal = refusal.kind(),
+                                    apps = refusal.apps().len(),
+                                    "scheduled run refused over its routine's apps",
+                                ),
+                                None => tracing::error!(error=?e, action_id=?id, "failed to execute scheduled action"),
+                            },
                         }
 
                         if let Some(tracked) = actions.get(&id)

@@ -17,16 +17,19 @@ fn live_extractor() -> impl FieldExtractor {
 
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
-async fn query_only_search_keeps_unsupported_sender_wording() {
-    use crate::domain::search::{SearchExtractor, SearchType};
+async fn document_search_reads_its_author() {
+    use crate::domain::search::{SearchSuggestions, SearchType, WithSearchExtraction};
     let recorder: Arc<dyn UsageRecorder> = Arc::new(NoOpUsageRecorder);
+    // What users get, and each adapter as it answers when it is the one used.
+    let composed = live_extractor();
     let primary = ClairicFieldExtractor::from_config(
         &CloudflareAccountId::new().unwrap_or(CloudflareAccountId::Unset),
         &CloudflareApiToken::new().unwrap_or(CloudflareApiToken::Unset),
         recorder.clone(),
     )
-    .unwrap();
-    let fallback = AgentFieldExtractor::new(recorder);
+    .unwrap()
+    .map(WithSearchExtraction::new);
+    let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
     for text in [
         "search documents from julia",
         "search documents from Person A",
@@ -37,41 +40,35 @@ async fn query_only_search_keeps_unsupported_sender_wording() {
             revision: 1,
             reference_time: "2026-10-27T12:00:00Z".parse().unwrap(),
             time_zone: "UTC".into(),
-            search_type: None,
+            search_type: Some(SearchType::DocumentOrFile),
             property_definitions: vec![],
         };
+        let usage = || UsageContext::system(AiFeature::DynamicCompletionsApi);
+        let mut answers = vec![("composed", composed.extract(&input, usage()).await)];
         if let Some(primary) = &primary {
-            let fields = primary
-                .extract_search(
-                    &input,
-                    SearchType::DocumentOrFile,
-                    UsageContext::system(AiFeature::DynamicCompletionsApi),
-                )
-                .await
-                .unwrap();
-            let crate::domain::search::SearchSuggestions::DocumentOrFile(fields) = fields else {
-                panic!("expected document search");
+            match primary.extract(&input, usage()).await {
+                // Clairic declined or timed out: the fallback answers, checked below.
+                Err(InputError::Extraction) => {}
+                answer => answers.push(("primary", answer)),
+            }
+        }
+        answers.push(("fallback", fallback.extract(&input, usage()).await));
+        for (source, answer) in answers {
+            let InputSuggestions::Search(SearchSuggestions::DocumentOrFile(fields)) =
+                answer.unwrap()
+            else {
+                panic!("{source}: expected document search");
             };
+            assert_eq!(fields.query, None, "{source} {text}: {fields:?}");
             assert_eq!(
-                fields.query.as_deref(),
-                text.strip_prefix("search documents ")
+                fields.author,
+                text.strip_prefix("search documents from ")
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+                "{source} {text}"
             );
         }
-        let fields = fallback
-            .extract_search(
-                &input,
-                SearchType::DocumentOrFile,
-                UsageContext::system(AiFeature::DynamicCompletionsApi),
-            )
-            .await
-            .unwrap();
-        let crate::domain::search::SearchSuggestions::DocumentOrFile(fields) = fields else {
-            panic!("expected document search");
-        };
-        assert_eq!(
-            fields.query.as_deref(),
-            text.strip_prefix("search documents ")
-        );
     }
 }
 
@@ -137,7 +134,8 @@ async fn search_query_excludes_consumed_filters_without_losing_the_topic() {
             "search channels for messages from user@example.com in #team",
             None,
             "user@example.com",
-            Some("#team"),
+            // The channel's name: `#` only marks it, and clients strip it.
+            Some("team"),
         ),
         (
             "search channels for messages from user@example.com about budget",
@@ -196,7 +194,15 @@ async fn search_query_excludes_consumed_filters_without_losing_the_topic() {
         ),
         (
             "search documents from Person A",
-            json!({"type":"document-or-file", "query":"from Person A"}),
+            json!({"type":"document-or-file", "query":null, "author":["Person A"]}),
+        ),
+        (
+            "find the frogs doc that Person A shared with me last week",
+            json!({"type":"document-or-file", "query":"frogs", "author":["Person A"]}),
+        ),
+        (
+            "show me the tasks assigned to me that are in progress",
+            json!({"type":"task", "query":null, "status":["in progress"], "priority":[], "assignees":["me"], "created_by":[]}),
         ),
     ] {
         let input = ExtractInputRequest {

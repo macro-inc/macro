@@ -1,3 +1,7 @@
+import {
+  nameAsTyped,
+  namesSomething,
+} from '@app/components/view-shell/search-terms';
 import * as EmailValidator from 'email-validator';
 import { match } from 'ts-pattern';
 
@@ -70,6 +74,28 @@ const isLeftOutView = (
 /** The views `-in:` can leave out. */
 export const EMAIL_SEARCH_VIEWS_LEFT_OUT = SERVICE_VIEWS.filter(isLeftOutView);
 
+/**
+ * The folders the service's `in:` names that the search index never holds:
+ * a search in one finds nothing, and leaving one out changes nothing.
+ */
+export const EMAIL_UNSEARCHED_FOLDERS = ['trash', 'spam'] as const;
+
+export type EmailUnsearchedFolder = (typeof EMAIL_UNSEARCHED_FOLDERS)[number];
+
+export const isEmailUnsearchedFolder = (
+  value: string
+): value is EmailUnsearchedFolder =>
+  (EMAIL_UNSEARCHED_FOLDERS as readonly string[]).includes(value);
+
+/**
+ * Whether `in:` names one of Mail's views, or `focus`, the ranked list only
+ * the web app reads, by this lowercased value: anything else is a name.
+ */
+export const namesMailView = (value: string) =>
+  (SERVICE_VIEWS as readonly string[]).includes(value) ||
+  isEmailUnsearchedFolder(value) ||
+  value === 'focus';
+
 type OperatorToken = {
   exclude: boolean;
   /** The operator's name as typed, lowercased. */
@@ -92,7 +118,7 @@ const isValueKey = (key: string): key is EmailSearchValueKey =>
  * with another minus.
  */
 function readToken(token: string): OperatorToken | undefined {
-  const term = token.replaceAll('"', '').trim();
+  const term = nameAsTyped(token).trim();
   const body = term.slice(1);
   const exclude =
     term.startsWith('-') && !body.startsWith('-') && hasWord(body);
@@ -149,14 +175,17 @@ function isDateStart(value: string) {
 /** Whether the service reads `token` as an operator, not a search word. */
 export function readsAsEmailSearchOperator(token: string): boolean {
   const read = readToken(token);
-  if (!read || !hasWord(read.value)) return false;
+  if (!read || !namesSomething(read.value)) return false;
 
   const value = read.value.toLowerCase();
   if (!isKey(read.key)) return false;
 
+  // Text is matched by its words, so an emoji alone stays a word there.
   return match(read.key)
-    .with('subject', 'from', 'to', 'cc', 'bcc', 'label', () => true)
+    .with('subject', 'from', 'to', 'cc', 'bcc', () => hasWord(read.value))
+    .with('label', () => true)
     .with('in', () => {
+      if (isEmailUnsearchedFolder(value)) return true;
       if ((SERVICE_VIEWS as readonly string[]).includes(value)) {
         return !(
           read.exclude &&
@@ -166,8 +195,15 @@ export function readsAsEmailSearchOperator(token: string): boolean {
       // Focus is a ranked list only the web app reads.
       return value !== 'focus';
     })
-    .with('is', 'has', (key) =>
-      (EMAIL_SEARCH_OPERATOR_VALUES[key] as readonly string[]).includes(value)
+    .with(
+      'is',
+      'has',
+      (key) =>
+        (EMAIL_SEARCH_OPERATOR_VALUES[key] as readonly string[]).includes(
+          value
+        ) ||
+        // The plural reads as Gmail's singular.
+        (key === 'has' && value === 'attachments')
     )
     .with('after', 'before', () => isDate(read.value))
     .with('newer_than', 'older_than', () => isSpan(value))
@@ -271,7 +307,7 @@ export function typedEmailSearchValue(
   if (!parts) return undefined;
 
   const key = (parts[1] ?? '').toLowerCase();
-  const value = (parts[2] ?? '').replaceAll('"', '');
+  const value = nameAsTyped(parts[2] ?? '');
   if (isPersonKey(key)) return { kind: 'person', key, exclude, value };
   if (isLabelKey(key)) return { kind: 'label', key, exclude, value };
   return undefined;
@@ -291,13 +327,18 @@ export type EmailSearchOperatorCompletion =
       key: EmailSearchPersonKey;
       exclude: boolean;
       person: EmailSearchPerson;
+      /** Offered for a plain word that names them, not after an operator. */
+      byName?: boolean;
+      /** The name it writes over, as typed, when offered by name. */
+      replaces?: string;
     }
   | {
       kind: 'label';
       key: EmailSearchLabelKey;
       exclude: boolean;
       label: EmailSearchLabel;
-    };
+    }
+  | { kind: 'word'; filter: EmailSearchWordFilter; typed: string };
 
 /** Fewest letters typed before operator names are offered for a word. */
 const MIN_NAME_PREFIX = 2;
@@ -341,7 +382,7 @@ const searchValue = (value: string) =>
 export function emailSearchCompletionText(
   completion: EmailSearchOperatorCompletion
 ): string {
-  const minus = completion.exclude ? '-' : '';
+  const minus = 'exclude' in completion && completion.exclude ? '-' : '';
   return match(completion)
     .with({ kind: 'operator' }, ({ key }) => `${minus}${key}:`)
     .with({ kind: 'value' }, ({ key, value }) => `${minus}${key}:${value} `)
@@ -351,9 +392,57 @@ export function emailSearchCompletionText(
     )
     .with(
       { kind: 'label' },
-      ({ key, label }) => `${minus}${key}:${searchValue(label.name)} `
+      ({ key, label }) =>
+        `${minus}${key}:${searchValue(nameAsTyped(label.name))} `
     )
+    .with({ kind: 'word' }, ({ filter }) => `${filter} `)
     .exhaustive();
+}
+
+/** The filters a plain word can stand for. */
+export type EmailSearchWordFilter =
+  | 'is:unread'
+  | 'is:starred'
+  | 'has:attachment'
+  | 'in:sent'
+  | 'newer_than:1d'
+  | 'newer_than:7d';
+
+/** Plain words, typed whole, and the filter each offers in their place. */
+const WORD_FILTERS: readonly {
+  words: readonly string[];
+  filter: EmailSearchWordFilter;
+}[] = [
+  { words: ['unread'], filter: 'is:unread' },
+  { words: ['starred'], filter: 'is:starred' },
+  {
+    words: ['attachment', 'attachments', 'attached'],
+    filter: 'has:attachment',
+  },
+  { words: ['sent'], filter: 'in:sent' },
+  { words: ['today'], filter: 'newer_than:1d' },
+  { words: ['this week'], filter: 'newer_than:7d' },
+];
+
+/**
+ * The filter the plain words at the end of `text` stand for (`attachment`
+ * offers `has:attachment`, `this week` offers `newer_than:7d`), with those
+ * words as typed. A word inside quotes or after a minus offers none.
+ */
+export function wordFilterAtEnd(
+  text: string
+): { filter: EmailSearchWordFilter; typed: string } | undefined {
+  const lower = text.toLowerCase();
+  for (const { words, filter } of WORD_FILTERS) {
+    for (const word of words) {
+      if (!lower.endsWith(word)) continue;
+      const start = text.length - word.length;
+      if (start > 0 && !/\s/.test(text.charAt(start - 1))) continue;
+      if ((text.slice(0, start).match(/"/g)?.length ?? 0) % 2 === 1) continue;
+      return { filter, typed: text.slice(start) };
+    }
+  }
+  return undefined;
 }
 
 /** Fewest letters typed before a label that only contains them is offered. */
@@ -361,8 +450,9 @@ const MIN_INNER_MATCH = 2;
 
 /**
  * The labels and tags whose names hold what is typed, one row per name,
- * those that start with it first. A name with a quote mark is left out: the
- * search reads quotes as a phrase's ends, so it can't be named exactly.
+ * those that start with it first. Names match with their quote marks left
+ * out, as the search reads them, since a typed term drops its quotes; a name
+ * nothing typed can reach (ASCII punctuation alone) is left out.
  */
 export function matchEmailSearchLabels(
   labels: readonly EmailSearchLabel[],
@@ -373,8 +463,8 @@ export function matchEmailSearchLabels(
   const starts: EmailSearchLabel[] = [];
   const contains: EmailSearchLabel[] = [];
   for (const label of labels) {
-    const name = label.name.toLowerCase();
-    if (seen.has(name) || name.includes('"')) continue;
+    const name = nameAsTyped(label.name).toLowerCase();
+    if (seen.has(name) || !namesSomething(name)) continue;
     seen.add(name);
     if (name.startsWith(wanted)) starts.push(label);
     else if (wanted.length >= MIN_INNER_MATCH && name.includes(wanted))

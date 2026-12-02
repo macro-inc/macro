@@ -61,6 +61,28 @@ async function openGuestEditor(page: Page, editor: GuestEditor, query: string) {
   return { anchor, trigger, dialog };
 }
 
+/** A point on empty Saturday time that neither popover covers. */
+async function emptyTime(page: Page) {
+  const point = await page.evaluate(() => {
+    const column = document
+      .querySelector('.fc-timegrid-col[data-date="2026-10-31"]')
+      ?.getBoundingClientRect();
+    if (!column) return null;
+    const x = column.x + column.width / 2;
+    for (const lane of document.querySelectorAll('.fc-timegrid-slot-lane')) {
+      const rect = lane.getBoundingClientRect();
+      const y = rect.y + rect.height / 2;
+      if (y < innerHeight * 0.6 || y > innerHeight * 0.9) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (hit?.closest('.fc') && !hit.closest('[role="dialog"]'))
+        return { x, y };
+    }
+    return null;
+  });
+  if (!point) throw new Error('Expected empty grid time beside the popovers');
+  return point;
+}
+
 /** Picks two people, then checks the picker, both of them and the action are fully visible. */
 async function expectGuestEditorUsable(
   page: Page,
@@ -107,9 +129,13 @@ test.describe('desktop popover', () => {
       const startOffset = opened.y - (await box(pending.anchor)).y;
       expect(withRequests).toBeGreaterThan(withoutRequests + 40);
 
-      // Put the event where the popover fits below it until the requests
-      // arrive, with room above for the whole grown popover.
-      const top = Math.round(1000 - 8 - (withRequests + withoutRequests) / 2);
+      // Leave enough room above for the full card at its current natural height.
+      // The initial card fits below the event, but its expanded version does not.
+      const viewportHeight = Math.ceil(withRequests * 2 + 64);
+      await page.setViewportSize({ width: 1280, height: viewportHeight });
+      const top = Math.round(
+        viewportHeight - 8 - (withRequests + withoutRequests) / 2
+      );
       const { anchor, details } = await openDetails(page, `top=${top}`);
       const event = await box(anchor);
       expect(event.bottom).toBeGreaterThan(withRequests + 16);
@@ -129,7 +155,7 @@ test.describe('desktop popover', () => {
         after.height - before.height + 1
       );
       expect(after.bottom).toBeGreaterThan(event.bottom + 1);
-      expect(after.bottom).toBeLessThanOrEqual(1000);
+      expect(after.bottom).toBeLessThanOrEqual(viewportHeight);
       await expect(
         details.getByRole('button', { name: 'Add as guest', exact: true })
       ).toBeInViewport({ ratio: 1 });
@@ -216,6 +242,33 @@ test.describe('desktop guest editors', () => {
         }) => {
           const { dialog } = await openGuestEditor(page, editor, 'top=470');
           await expectGuestEditorUsable(page, editor, dialog);
+        });
+      });
+
+      test.describe('over the grid', () => {
+        test.use({ viewport: { width: 1280, height: 1000 } });
+
+        test('a click on empty time closes it without starting an event', async ({
+          page,
+        }) => {
+          const { dialog } = await openGuestEditor(page, editor, 'grid');
+          const details = page.getByRole('dialog', { name: 'Planning review' });
+          const created = page
+            .getByRole('list', { name: 'New events' })
+            .getByRole('listitem');
+          const slot = await emptyTime(page);
+
+          await page.mouse.click(slot.x, slot.y);
+          await expect(dialog).toBeHidden();
+          await expect(details).toBeVisible();
+          await expect(created).toHaveCount(0);
+
+          await page.mouse.click(slot.x, slot.y);
+          await expect(details).toBeHidden();
+          await expect(created).toHaveCount(0);
+
+          await page.mouse.click(slot.x, slot.y);
+          await expect(created).toHaveCount(1);
         });
       });
     });

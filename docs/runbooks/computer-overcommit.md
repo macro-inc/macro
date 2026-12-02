@@ -43,7 +43,10 @@ together, as the host agent reports it.
 | No report for 30 s | Nothing admitted (`stale_memory_report`): the host agent or the pass is down. |
 
 A hibernated computer stays on to its team and wakes when they power it on or
-a prompt arrives for its macrod; wakes are admitted like starts.
+a prompt arrives for its macrod. An agent teammate's computer also wakes for a
+message or mail for the teammate, and within 10 minutes of its next scheduled
+firing (`next_wake_at`), and isn't hibernated while one is that close. Wakes
+are admitted like starts.
 
 ## Change a live host
 
@@ -80,6 +83,9 @@ UPDATE hosted_runtime_host SET admitting = false WHERE name = 'fc-host-1';
   climbs with few busy computers is short of CPU for another reason: check
   the host's own work and steal time first, and lower the CPU ratio only if
   neither explains it.
+- Grafana, **Firecracker hosts: capacity**: fleet and per-host totals (cores,
+  RAM, storage, vCPUs and memory limits committed, headroom to the default
+  watermark), which hosts stopped reporting, and each host's running VMs.
 - `computer.host.memory.used_ratio` against `…high_watermark_ratio` by `host`:
   how close each host is to refusing. `report_age` above 30 s means the host
   admits nothing.
@@ -88,7 +94,13 @@ UPDATE hosted_runtime_host SET admitting = false WHERE name = 'fc-host-1';
   memory; the host keeps refusing until it can.
 - Spans: `computer.overcommit.host` per host per pass, with
   `computer.overcommit.hibernate` and `computer.overcommit.wake` inside;
-  `computer.wake_for_prompt` in agent_harness_service.
-- Which computers sleep: `SELECT id, hibernated_at, wake_requested_at FROM
-  hosted_runtime WHERE host_id = '<id>' AND hibernated_at IS NOT NULL;`. A
+  `computer.overcommit.agent_wake`, `computer.overcommit.request_due_wakes`
+  and `computer.overcommit.set_next_wake` in the operator;
+  `computer.wake_for_prompt`, `computer.wake_for_message` (per posted
+  message, with `computer.wake_audience`), `computer.wake_for_event` (per
+  teammate wake, with `cause`, `coalesced` and `outcome`) and
+  `computer.next_wake.record` in agent_harness_service.
+- Which computers sleep: `SELECT id, hibernated_at, wake_requested_at,
+  next_wake_at FROM hosted_runtime WHERE host_id = '<id>' AND hibernated_at
+  IS NOT NULL;`. A `next_wake_at` within 10 minutes keeps a computer awake. A
   `wake_requested_at` that stays set means the host has had no room since.

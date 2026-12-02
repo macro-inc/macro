@@ -69,8 +69,8 @@ use crate::domain::model::{
 use crate::domain::pending::PendingCommands;
 use crate::domain::ports::{
     AgentPromptComposer, AgentSessionNotifier, CodingAgentSource, CommandForwarder,
-    ContainerManager, MessagePromptContext, PermissionPolicySource, PromptMentions,
-    RuntimeConnections, SandboxEgressProvisioner, SessionAnnouncer,
+    ContainerManager, MessagePromptContext, PermissionPolicySource, RuntimeConnections,
+    SandboxEgressProvisioner, SessionAnnouncer,
 };
 use crate::domain::queue::{InFlightTurn, QueueError, QueuedEntry, SessionQueues};
 use crate::domain::sandbox::SandboxResizeEffect;
@@ -134,12 +134,11 @@ struct AgentHarnessInner<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > {
     sessions: Sessions,
-    admission: Arc<dyn ai_billing::AiAdmissionService>,
-    agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
+    /// The only admission for session work: agent key, else allowance.
+    funding: agent_api_keys::domain::SessionFunding,
     containers: Containers,
     announcer: Announcer,
     runtimes: Runtimes,
@@ -192,8 +191,6 @@ struct AgentHarnessInner<
     busy: PendingCommands,
     /// Where lifecycle facts go.
     lifecycle_publisher: Lifecycle,
-    /// Who a prompt names.
-    mentions: Mentions,
     /// Where the notifications a fact warrants go.
     notifier: Notifier,
     /// How a running turn's reply was last reported, keyed by session: the
@@ -230,7 +227,6 @@ type SharedInner<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > = Arc<
     AgentHarnessInner<
@@ -242,7 +238,6 @@ type SharedInner<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >,
 >;
@@ -257,7 +252,6 @@ pub struct AgentHarnessService<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > {
     inner: SharedInner<
@@ -269,7 +263,6 @@ pub struct AgentHarnessService<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >,
     workers: Arc<SessionWorkers>,
@@ -292,7 +285,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > Clone
     for AgentHarnessService<
@@ -304,7 +296,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 {
@@ -329,7 +320,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 >
     AgentHarnessService<
@@ -341,7 +331,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -353,7 +342,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     /// Build the orchestrator from its ports.
@@ -376,14 +364,12 @@ where
         defaults: impl Into<HarnessDefaults>,
         lifecycle_publisher: Lifecycle,
         pending: PendingCommands,
-        mentions: Mentions,
         notifier: Notifier,
     ) -> Self {
         Self {
             inner: Arc::new(AgentHarnessInner {
                 sessions,
-                admission: Arc::new(ai_billing::DisabledAiAdmissionService),
-                agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+                funding: agent_api_keys::domain::SessionFunding::unconfigured(),
                 containers,
                 announcer,
                 runtimes,
@@ -409,7 +395,6 @@ where
                 dials: DashMap::new(),
                 busy: pending,
                 lifecycle_publisher,
-                mentions,
                 notifier,
                 projections: DashMap::new(),
                 typing_phases: DashMap::new(),
@@ -681,24 +666,14 @@ where
         Ok(())
     }
 
-    /// Configure shared admission before cloning the harness or starting workers.
-    pub fn with_admission(mut self, admission: Arc<dyn ai_billing::AiAdmissionService>) -> Self {
+    /// Fund session work with `funding`: an agent's own usable key, else the
+    /// owner's allowance, whenever a session opens or accepts a turn. Until
+    /// it is set, Macro-funded work is unavailable. Configure before sharing
+    /// the harness.
+    pub fn with_session_funding(mut self, funding: agent_api_keys::domain::SessionFunding) -> Self {
         Arc::get_mut(&mut self.inner)
-            .expect("configure admission before sharing the harness")
-            .admission = admission;
-        self
-    }
-
-    /// Let in-memory sessions of agents with their own usable API key past
-    /// the allowance gate: their turns never run on Macro usage. Configure
-    /// before sharing the harness.
-    pub fn with_agent_keys(
-        mut self,
-        agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
-    ) -> Self {
-        Arc::get_mut(&mut self.inner)
-            .expect("configure agent keys before sharing the harness")
-            .agent_keys = agent_keys;
+            .expect("configure session funding before sharing the harness")
+            .funding = funding;
         self
     }
 
@@ -825,7 +800,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > ForwardedCommands
     for AgentHarnessService<
@@ -837,7 +811,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -849,7 +822,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     async fn execute_forwarded(

@@ -68,11 +68,12 @@ describe('createInboxFilters', () => {
         'email',
         'channel_mention',
         'discussion_mention',
+        'email_sharing_changed',
       ]);
       expect(filters.activeCount()).toBe(2);
 
       filters.setSelected('mentions', false);
-      expect(filters.rowTypes()).toEqual(['email']);
+      expect(filters.rowTypes()).toEqual(['email', 'email_sharing_changed']);
       filters.setSelected('email', false);
       expect(filters.rowTypes()).toEqual(ALL_INBOX_ROW_TYPES);
       expect(filters.isSelected('email')).toBe(false);

@@ -5,6 +5,8 @@
 
 use std::path::PathBuf;
 
+use crate::telemetry::operational::{Mode, OperationalLogs, Record};
+
 #[cfg(test)]
 mod test;
 
@@ -33,7 +35,7 @@ pub enum CheckOutcome {
 }
 
 /// How a new version was put into use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ApplyMethod {
     /// Unix: `execve` into the new binary, handing over the running agent.
@@ -43,10 +45,6 @@ pub enum ApplyMethod {
     FreshAgentFallback,
     /// Windows: installed beside the running version, used from the next
     /// launch.
-    #[cfg_attr(
-        not(windows),
-        expect(dead_code, reason = "only Windows installs for the next launch")
-    )]
     NextLaunch,
 }
 
@@ -138,4 +136,25 @@ pub fn record(event: UpdateEvent) {
 /// Where the user's update log is, for the panel to point at.
 pub fn user_log_path() -> Option<PathBuf> {
     UpdateLog::for_user().map(|log| log.path)
+}
+
+/// Record the process startup once a paired daemon can export it.
+pub(crate) fn startup(
+    logs: &OperationalLogs,
+    mode: Mode,
+    from_handoff: bool,
+    updates_enabled: bool,
+    receipt: Option<super::RestartReceipt>,
+) {
+    #[cfg(windows)]
+    let receipt = receipt.or_else(|| super::install::take_restart_marker(logs));
+    if let Some(receipt) = receipt {
+        receipt.confirm(logs, from_handoff, super::VERSION);
+    }
+    logs.record(Record::Startup {
+        mode,
+        release_tag_present: super::ReleaseTag::parse(super::VERSION).is_some(),
+        from_handoff,
+        updates_enabled,
+    });
 }

@@ -32,53 +32,25 @@ const ADMIN = 'macro|lee@example.com';
 const KAI = 'macro|kai@example.com';
 const ADA = 'macro|ada@agents.macro.invalid';
 
+/** The clone token the scripted agent_git mints. */
+const CLONE_TOKEN = `mct_${'0'.repeat(64)}`;
+const CLONE_COMMAND = `git clone https://x:${CLONE_TOKEN}@gateway.macro.com/agent-git/macro%7Cada%40agents.macro.invalid.git ada-brain`;
+
 /** Where to also copy every screenshot, for a PR; unset keeps them in test-results. */
 const screenshotDirectory = process.env.TEAM_AGENTS_SCREENSHOT_DIR;
 
-const OFFERS = [
-  {
-    size: 'standard',
-    vcpus: 4,
-    memoryGb: 8,
-    diskGb: 100,
-    soldOut: false,
-    quote: {
-      size: 'standard',
-      amount: 4000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_standard',
-    },
+const OFFER = {
+  vcpus: 4,
+  memoryGb: 8,
+  diskGb: 100,
+  soldOut: false,
+  quote: {
+    amount: 4000,
+    currency: 'usd',
+    interval: 'month',
+    priceId: 'price_computer',
   },
-  {
-    size: 'large',
-    vcpus: 8,
-    memoryGb: 16,
-    diskGb: 200,
-    soldOut: false,
-    quote: {
-      size: 'large',
-      amount: 8000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_large',
-    },
-  },
-  {
-    size: 'xl',
-    vcpus: 16,
-    memoryGb: 32,
-    diskGb: 400,
-    soldOut: true,
-    quote: {
-      size: 'xl',
-      amount: 16000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_xl',
-    },
-  },
-];
+};
 
 const VOICES = [
   {
@@ -148,6 +120,10 @@ async function scriptAuthService(
     enterprise?: boolean;
     /** Seat plans that change at renewal, by user id. */
     scheduledSeatPlans?: Record<string, 'premium' | 'max'>;
+    /** Clone tokens agent_git refuses before it mints one. */
+    failedCloneTokens?: number;
+    /** Accounts the names list reports deactivated (removed teammates). */
+    deactivated?: string[];
   } = {}
 ) {
   const backend = {
@@ -163,6 +139,10 @@ async function scriptAuthService(
     voiceSaves: [] as unknown[],
     failedVoiceSaves: options.failedVoiceSaves ?? 0,
     failedCreates: options.failedCreates ?? 0,
+    // After a no-room refusal the offer is read again; that read waits
+    // until the test releases it, so the refusal's sold-out state holds.
+    offerHeld: undefined as Promise<void> | undefined,
+    releaseOffer: () => {},
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
     // The agent computer's Claude: its mode, and the sign-in calls it saw.
@@ -180,6 +160,10 @@ async function scriptAuthService(
     removedMembers: [] as string[],
     /** While set, seat moves wait for it before the server answers. */
     planGate: undefined as Promise<void> | undefined,
+    /** Clone tokens asked for, by agent, and how many to refuse first. */
+    cloneTokens: [] as string[],
+    failedCloneTokens: options.failedCloneTokens ?? 0,
+    deactivated: [...(options.deactivated ?? [])],
   };
   const viewerOwnsRuntimes = options.viewerOwnsRuntimes ?? true;
   // Roles the owner changed take effect on the next read.
@@ -210,7 +194,6 @@ async function scriptAuthService(
   const computer = (agent: Agent) => ({
     id: agent.computerId,
     name: agent.name,
-    size: 'standard',
     vcpus: 4,
     memoryGib: 8,
     diskGib: 100,
@@ -256,6 +239,41 @@ async function scriptAuthService(
         body: JSON.stringify(body),
       });
 
+    // The names the DM reads: an agent account, and whether it was deactivated.
+    if (
+      path.endsWith('/user/get_names_with_email') &&
+      request.method() === 'POST'
+    ) {
+      const { user_ids } = request.postDataJSON() as { user_ids: string[] };
+      return json(200, {
+        names: user_ids.map((id) => ({
+          id,
+          first_name: id === ADA ? 'Ada' : null,
+          last_name: null,
+          is_agent: id.endsWith('@agents.macro.invalid'),
+          status: backend.deactivated.includes(id) ? 'deactivated' : 'active',
+        })),
+      });
+    }
+
+    // agent_git mints a clone token for a team admin (Clone brain).
+    if (
+      path.endsWith('/agent-git/clone-tokens') &&
+      request.method() === 'POST'
+    ) {
+      const { agentUserId } = request.postDataJSON() as { agentUserId: string };
+      backend.cloneTokens.push(agentUserId);
+      if (backend.failedCloneTokens > 0) {
+        backend.failedCloneTokens -= 1;
+        return json(500, { message: 'internal error' });
+      }
+      return json(200, {
+        cloneUrl: `https://x:${CLONE_TOKEN}@gateway.macro.com/agent-git/${encodeURIComponent(agentUserId)}.git`,
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        expiresInSeconds: 600,
+      });
+    }
+
     if (path.endsWith('/team_agents') && request.method() === 'GET') {
       backend.reads += 1;
       // The computer comes up, then the agent reports itself online two
@@ -282,9 +300,13 @@ async function scriptAuthService(
       backend.created.push(body);
       if (backend.failedCreates > 0) {
         backend.failedCreates -= 1;
-        return options.refusal === 'no_room'
-          ? json(409, { message: 'No room', code: 'no_room', size: body.size })
-          : json(402, { message: 'Declined', code: 'payment_declined' });
+        if (options.refusal === 'no_room') {
+          backend.offerHeld = new Promise<void>((resolve) => {
+            backend.releaseOffer = resolve;
+          });
+          return json(409, { message: 'No room', code: 'no_room' });
+        }
+        return json(402, { message: 'Declined', code: 'payment_declined' });
       }
       backend.reads = 0;
       const agent: Agent = {
@@ -343,7 +365,10 @@ async function scriptAuthService(
 
     if (path.endsWith('/team/computers/rollout'))
       return json(200, { enabled: true });
-    if (path.endsWith('/team/computers/offers')) return json(200, OFFERS);
+    if (path.endsWith('/team/computers/offer')) {
+      if (backend.offerHeld) await backend.offerHeld;
+      return json(200, OFFER);
+    }
 
     if (path.endsWith('/team/computers') && request.method() === 'GET')
       return json(
@@ -557,7 +582,7 @@ async function openInviteAgent(page: Page) {
 
 async function fillAda(page: Page) {
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await dialog.getByRole('textbox', { name: 'Name it' }).fill('Ada');
 }
 
 test('adding an agent waits in the dialog until it is online, then closes into its DM', async ({
@@ -567,27 +592,50 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   await page.goto('/');
   const dialog = await openInviteAgent(page);
 
-  // Disabled, with the reason beside it; a suggestion names it.
-  const add = dialog.getByRole('button', { name: /^Add/ });
-  await expect(add).toBeDisabled();
-  await expect(dialog).toContainText('Give your agent a name to continue.');
+  // Add is always pressable: with no name it marks the field and focuses it.
+  const add = dialog.getByRole('button', { name: /^Add agent/ });
+  const nameField = dialog.getByRole('textbox', {
+    name: 'Name it',
+  });
+  // A new invite starts named Macronaught, the avatar its M.
+  await expect(nameField).toHaveValue('Macronaught');
+  await expect(dialog.locator('[data-slot="avatar"]')).toHaveText('M');
+  await expect(add).toHaveText('Add agent · $40.00/month');
   await screenshot(page, testInfo, 'add-agent-empty');
-  await dialog.getByRole('button', { name: 'Ada', exact: true }).click();
-  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(
-    'Ada'
-  );
+  // Cleared, it still needs a name.
+  await nameField.fill('');
+  await add.click();
+  await expect(nameField).toHaveAttribute('aria-invalid', 'true');
+  await expect(nameField).toBeFocused();
+  await expect(dialog).toContainText('Give your agent a name to continue.');
+  await screenshot(page, testInfo, 'add-agent-asked');
+  expect(backend.created).toEqual([]);
+  // The picture is the name's initial, redrawn as it is renamed.
+  const picture = dialog.locator('[data-slot="avatar"]');
+  // Cleared, it matches the example name the field shows.
+  await expect(nameField).toHaveAttribute('placeholder', 'Macronaught');
+  await expect(picture).toHaveText('M');
+  await nameField.fill('Émile Zola');
+  await expect(picture).toHaveText('É');
+  await nameField.fill('小明');
+  await expect(picture).toHaveText('小');
+  await nameField.fill('Ada Lovelace');
+  await expect(picture).toHaveText('A');
+  await nameField.fill('Ada');
+  await expect(picture).toHaveText('A');
+  await expect(nameField).not.toHaveAttribute('aria-invalid', 'true');
 
-  // Standard is preselected; XL is sold out. The price is the computer's.
-  await expect(dialog.getByRole('radio', { name: 'Standard' })).toBeChecked();
-  await expect(dialog.getByRole('radio', { name: 'XL' })).toBeDisabled();
-  await dialog.getByText('Large', { exact: true }).click();
-  await expect(add).toHaveText('Add Ada · $80.00/month');
+  // The one computer, with its specs; the price is the computer's.
+  await expect(
+    dialog.getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+  ).toBeVisible();
+  await expect(add).toHaveText('Add agent · $40.00/month');
   await screenshot(page, testInfo, 'add-agent-named');
 
   await add.click();
   await expect(
-    dialog.getByRole('button', { name: /Adding Ada/ })
-  ).toBeVisible();
+    dialog.getByRole('button', { name: 'Add agent', exact: true })
+  ).toHaveAttribute('aria-busy', 'true');
   await screenshot(page, testInfo, 'add-agent-adding');
   // It closes once the agent reports itself online: no notice, no setup card.
   await expect(dialog).toBeHidden({ timeout: 10_000 });
@@ -600,7 +648,6 @@ test('adding an agent waits in the dialog until it is online, then closes into i
       name: 'Ada',
       jobDescription: '',
       personality: '',
-      size: 'large',
       avatarUrl: null,
       purchaseKey: expect.any(String),
     },
@@ -609,6 +656,10 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   const agentRow = page.locator('[data-member-kind="agent"]');
   await expect(agentRow).toHaveCount(1);
   await expect(agentRow.getByRole('status')).toHaveText('Running');
+  // Its picture is its initial, as in the form.
+  await expect(agentRow.locator('[data-slot="avatar"]').first()).toHaveText(
+    'A'
+  );
   await expect(agentRow.locator('[data-agent-setup-step]')).toHaveCount(0);
   await screenshot(page, testInfo, 'members-online');
 
@@ -622,7 +673,7 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Ada?' });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(
-    "Its computer and files are deleted. This can't be undone."
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone."
   );
   await screenshot(page, testInfo, 'remove-agent-confirm');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
@@ -640,6 +691,18 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   expect(backend.removed).toEqual([ADA]);
 });
 
+test("an agent's row draws one letter however many words its name has", async ({
+  page,
+}) => {
+  await scriptAuthService(page, 2, {
+    agents: [{ ...ada('running'), name: 'Ada Lovelace' }],
+  });
+  await page.goto('/');
+  const row = page.locator('[data-member-kind="agent"]');
+  await expect(row).toContainText('Ada Lovelace');
+  await expect(row.locator('[data-slot="avatar"]').first()).toHaveText('A');
+});
+
 test('an agent still starting after five seconds closes the dialog, and its row shows the setup step', async ({
   page,
 }, testInfo) => {
@@ -647,10 +710,10 @@ test('an agent still starting after five seconds closes the dialog, and its row 
   await page.goto('/');
   const dialog = await openInviteAgent(page);
   await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add Ada/ }).click();
+  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
   await expect(
-    dialog.getByRole('button', { name: /Adding Ada/ })
-  ).toBeVisible();
+    dialog.getByRole('button', { name: 'Add agent', exact: true })
+  ).toHaveAttribute('aria-busy', 'true');
   await expect(dialog).toBeVisible();
 
   await expect(dialog).toBeHidden({ timeout: 10_000 });
@@ -662,7 +725,7 @@ test('an agent still starting after five seconds closes the dialog, and its row 
   await screenshot(page, testInfo, 'members-slow-path');
 });
 
-test('a declined card keeps the dialog, nothing behind, and Try again buys anew', async ({
+test('a declined card keeps the dialog, nothing behind, and Add agent buys anew', async ({
   page,
 }, testInfo) => {
   const backend = await scriptAuthService(page, 0, {
@@ -672,7 +735,7 @@ test('a declined card keeps the dialog, nothing behind, and Try again buys anew'
   await page.goto('/');
   const dialog = await openInviteAgent(page);
   await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add Ada/ }).click();
+  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
 
   const notice = dialog.locator('[data-add-agent-state="declined"]');
   await expect(notice).toContainText('Nothing was charged');
@@ -683,27 +746,134 @@ test('a declined card keeps the dialog, nothing behind, and Try again buys anew'
   await expect(page.locator('[data-member-kind="agent"]')).toHaveCount(0);
   await screenshot(page, testInfo, 'add-agent-declined');
 
-  await dialog.getByRole('button', { name: /^Try again/ }).click();
+  await dialog
+    .getByRole('button', { name: 'Add agent · $40.00/month' })
+    .click();
   await expect(dialog).toBeHidden({ timeout: 10_000 });
   const [declined, again] = backend.created as { purchaseKey: string }[];
   expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
 });
 
-test('a size with no room is marked and another size can be added', async ({
+test('each new invite starts from Macronaught, whatever the last one was renamed to', async ({
+  page,
+}) => {
+  await scriptAuthService(page, 2);
+  await page.goto('/');
+  let dialog = await openInviteAgent(page);
+  const nameField = () => dialog.getByRole('textbox', { name: 'Name it' });
+  await expect(nameField()).toHaveValue('Macronaught');
+  await nameField().fill('Émile Zola');
+  await expect(dialog.locator('[data-slot="avatar"]')).toHaveText('É');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  dialog = await openInviteAgent(page);
+  await expect(nameField()).toHaveValue('Macronaught');
+  await expect(dialog.locator('[data-slot="avatar"]')).toHaveText('M');
+});
+
+test('Update card after a decline opens Billing, and the next invite keeps the name', async ({
+  page,
+}) => {
+  await scriptAuthService(page, 0, {
+    failedCreates: 1,
+    refusal: 'payment_declined',
+  });
+  await page.goto('/');
+  let dialog = await openInviteAgent(page);
+  await fillAda(page);
+  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
+  await dialog.getByRole('button', { name: 'Update card' }).click();
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(() => JSON.stringify(window.teamAgentsFixture.opened))
+  ).toContain('billing');
+
+  // Back from Billing, the invite starts where it was left.
+  dialog = await openInviteAgent(page);
+  await expect(dialog.getByRole('textbox', { name: 'Name it' })).toHaveValue(
+    'Ada'
+  );
+  await expect(
+    dialog.getByRole('button', { name: 'Add agent · $40.00/month' })
+  ).toBeVisible();
+
+  // Cancel forgets it: a fresh invite starts from Macronaught again.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  dialog = await openInviteAgent(page);
+  await expect(dialog.getByRole('textbox', { name: 'Name it' })).toHaveValue(
+    'Macronaught'
+  );
+});
+
+test('a long name keeps the Add agent label and live price on one row', async ({
   page,
 }, testInfo) => {
-  await scriptAuthService(page, 0, { failedCreates: 1, refusal: 'no_room' });
+  await scriptAuthService(page, 2);
+  await page.goto('/');
+  const dialog = await openInviteAgent(page);
+  const longName = 'Research and knowledge management assistant';
+  const name = dialog.getByRole('textbox', { name: 'Name it' });
+  await name.fill(longName);
+  await expect(name).toHaveValue(longName);
+  const add = dialog.getByRole('button', { name: /^Add agent ·/ });
+  await expect(add).toHaveAccessibleName('Add agent · $40.00/month');
+
+  const label = add.getByText('Add agent · $40.00/month', { exact: true });
+  const addBox = await add.boundingBox();
+  const labelBox = await label.boundingBox();
+  const dialogBox = await dialog.boundingBox();
+  if (!addBox || !labelBox || !dialogBox)
+    throw new Error('Add, its label, or the dialog has no box');
+  expect(labelBox.x).toBeGreaterThanOrEqual(addBox.x);
+  expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(
+    addBox.x + addBox.width + 0.5
+  );
+  expect(addBox.x + addBox.width).toBeLessThanOrEqual(
+    dialogBox.x + dialogBox.width + 0.5
+  );
+  expect(
+    await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
+  ).toBe(true);
+  // Cancel stays beside Add, on the same row (measured together, once the
+  // sheet has settled).
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await expect
+    .poll(async () => {
+      const [a, c] = [await add.boundingBox(), await cancel.boundingBox()];
+      if (!a || !c) return Number.POSITIVE_INFINITY;
+      if (c.x + c.width > a.x) return Number.POSITIVE_INFINITY;
+      return Math.abs(c.y + c.height / 2 - (a.y + a.height / 2));
+    })
+    .toBeLessThan(4);
+  await screenshot(page, testInfo, 'add-agent-long-name');
+});
+
+test('a computer with no room reads as sold out and buys nothing more', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, {
+    failedCreates: 1,
+    refusal: 'no_room',
+  });
   await page.goto('/');
   const dialog = await openInviteAgent(page);
   await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add Ada/ }).click();
+  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
 
-  await expect(dialog).toContainText('No room for a Standard computer');
-  await expect(dialog.getByRole('radio', { name: 'Standard' })).toBeDisabled();
-  await expect(dialog.getByRole('radio', { name: 'Large' })).toBeChecked();
+  await expect(dialog).toContainText('No room for a computer right now');
+  await expect(
+    dialog.getByText('4 vCPU · 8 GB · 100 GB · Sold out')
+  ).toBeVisible();
   await screenshot(page, testInfo, 'add-agent-no-room');
-  await dialog.getByRole('button', { name: /^Add Ada/ }).click();
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
+  await dialog.getByRole('button', { name: 'Add agent', exact: true }).click();
+  await expect(dialog).toBeVisible();
+
+  // The offer read again after the refusal has room: Add is priced again.
+  backend.releaseOffer();
+  await expect(
+    dialog.getByRole('button', { name: 'Add agent · $40.00/month' })
+  ).toBeVisible();
 });
 
 test('the inviter hears when the agent is ready: Message Ada, and Connect Claude plan, closable', async ({
@@ -1179,6 +1349,23 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(dm).toBeVisible();
   await expect(banner).toHaveCount(0);
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
+});
+
+test('a DM with a removed agent teammate says it was removed', async ({
+  page,
+}, testInfo) => {
+  // Removed: its seat is gone and its account deactivated, so the names
+  // list says so; nothing else about it is listed.
+  await scriptAuthService(page, 0, { agents: [], deactivated: [ADA] });
+  await page.goto('/');
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  await expect(dm.locator('[data-agent-dm-status]')).toHaveText(
+    "This agent was removed from the team. It won't answer messages here."
+  );
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Removed');
+  await screenshot(page, testInfo, 'dm-removed');
 });
 
 const CRM_ACCESS = { name: /^CRM access for/ };
@@ -1678,3 +1865,97 @@ for (const [who, query] of [
       `crm-settings-hidden-${who.split(' ')[0]}`
     );
   });
+
+/** What the page put on the clipboard. */
+async function clipboardText(page: Page) {
+  return await page.evaluate(() => navigator.clipboard.readText());
+}
+
+test("an owner copies a one-time clone of the agent's brain from its row", async ({
+  page,
+  context,
+}, testInfo) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+    failedCloneTokens: 1,
+  });
+  await page.goto('/');
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+
+  const menu = await openRowMenu(page, testInfo, 'Ada');
+  await expect(rowAction(menu, testInfo, 'Clone brain')).toBeVisible();
+  await screenshot(page, testInfo, 'clone-brain-menu');
+
+  // A refused mint says so in the item, which stays, and the next try copies.
+  await rowAction(menu, testInfo, 'Clone brain').click();
+  await expect(
+    rowAction(menu, testInfo, "Couldn't copy. Try again")
+  ).toBeVisible();
+  await rowAction(menu, testInfo, "Couldn't copy. Try again").click();
+  const copied = rowAction(menu, testInfo, 'Copied · expires in 10 min');
+  await expect(copied).toBeVisible();
+  await expect(menu).toBeVisible();
+  expect(await clipboardText(page)).toBe(CLONE_COMMAND);
+  expect(backend.cloneTokens).toEqual([ADA, ADA]);
+  await screenshot(page, testInfo, 'clone-brain-copied');
+});
+
+test('a member is offered no Clone brain', async ({ page }) => {
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+  });
+  await page.goto(`/?viewer=${encodeURIComponent(MEMBER)}`);
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+  await expect(
+    page.getByRole('button', { name: 'Settings for Ada' })
+  ).toHaveCount(0);
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Channel actions' })
+  ).toHaveCount(0);
+  expect(backend.cloneTokens).toEqual([]);
+});
+
+test("an owner copies the agent's brain from its DM's ⋯", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(
+    onTouch(testInfo),
+    'The DM ⋯ on touch is a sheet the fixture does not draw'
+  );
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+  });
+  await page.goto('/');
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  await dm.getByRole('button', { name: 'Channel actions' }).click();
+  const menu = page.getByRole('menu');
+  await menu.getByRole('menuitem', { name: 'Clone brain' }).click();
+  await expect(
+    menu.getByRole('menuitem', { name: 'Copied · expires in 10 min' })
+  ).toBeVisible();
+  expect(await clipboardText(page)).toBe(CLONE_COMMAND);
+  expect(backend.cloneTokens).toEqual([ADA]);
+  await screenshot(page, testInfo, 'dm-clone-brain-copied');
+});

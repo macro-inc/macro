@@ -12,7 +12,6 @@ import FileTextIcon from '@icon/system/regular/file-text.svg';
 import FolderSimpleIcon from '@icon/system/regular/folder-simple.svg';
 import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import HouseIcon from '@icon/system/regular/house.svg';
-import LaptopIcon from '@icon/system/regular/laptop.svg';
 import ListChecksIcon from '@icon/system/regular/list-checks.svg';
 import PhoneCallIcon from '@icon/system/regular/phone-call.svg';
 import ShapesIcon from '@icon/system/regular/shapes.svg';
@@ -63,7 +62,6 @@ const TILES: Record<TutorialId, Tile> = {
   },
   calls: { icon: PhoneCallIcon, from: '--color-lime', to: '--color-green' },
   agents: { icon: AgentIcon, from: '--color-purple', to: '--color-pink' },
-  macrod: { icon: LaptopIcon, from: '--color-cyan', to: '--color-violet' },
   github: {
     icon: GitPullRequestIcon,
     from: '--color-purple',

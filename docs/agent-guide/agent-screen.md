@@ -17,14 +17,29 @@ agent harness's screen socket.
 
 ## Entry points
 
-Each appears only when the harness list gives the viewer access other than
-`none` to an agent teammate's computer:
+The buttons below appear only when the harness list gives the viewer access
+other than `none` to an agent teammate's computer. The DM **Screen** button and
+the member card's **View screen** also need `enable-agent-teammates`, and stay
+hidden while the flag is loading:
 
 - **Agent DM header:** a **Screen** button, grouped with Call in the
   "Conversation actions" group on desktop, and its own header island on touch.
 - **Member card:** **View screen** on the agent teammate's user card.
 - **Settings → Computers:** the computer's row and its actions menu open the
   screen (in place when already in a split).
+
+A screen link in an agent's chat message is different: it doesn't depend on
+the harness list.
+
+- **A screen link in an agent's chat message** (`/app/screen/<harnessId>`)
+  reads as a chip, "Dee's screen", or "A computer's screen" when the harness
+  isn't in the viewer's list (the viewer then shows what the person may see).
+  It opens the screen to watch beside the current split; its query (such as
+  `mode=drive`) is dropped, so Take over stays the viewer's own action.
+- **Which links count:** those the app opens as its own
+  (`parseInternalAppLink`): this origin, and the native app's own Macro hosts
+  when running inside it. A link on any other site, or a malformed id, stays a
+  plain link (`screen-reference.ts`, `screen-chip.tsx`).
 
 ## Watching
 
@@ -39,6 +54,16 @@ Each appears only when the harness list gives the viewer access other than
   socket, or a 429 ticket with `too_many_screens`) ends the view with "Too
   many screens are open for this computer" and **Try again**; it is not
   retried on its own.
+- A deleted computer (one a restored pane or `screen/<harnessId>` URL still
+  names) ends the view with "This computer was deleted" and **Close**, which
+  closes the pane. The harness list holds only computers the viewer may run,
+  so a computer it never had still gets a ticket: a 404 means deleted, a 403
+  the access message. Only a computer the list had and then dropped while the
+  view is open ends as deleted without a ticket (closing its connection). At
+  open, a list cached from before that lacks the computer is fetched again
+  first, and the view shows Connecting meanwhile. It is not retried. Both
+  ways record `computer.screen.outcome` `deleted` on `view.agent_screen`; the
+  connection's own outcome is `deleted` or `ticket_notFound`.
 - The ticket rate limit (a 429 with `too_many_tickets`, or with no code)
   shows "Reconnecting is paused for a minute", retries once after the
   minute, and if still limited ends with **Try again**.
@@ -63,7 +88,13 @@ Each appears only when the harness list gives the viewer access other than
 
 ## Taking over
 
-1. Click **Take over** (owners and admins). The header pill turns amber:
+1. Click **Take over** (owners and admins), or click, tap or type on the
+   picture while nobody drives: a prompt over the picture asks "Take
+   control? This stops {name} from using the computer." with **Take
+   control** and **Cancel** (Esc). The click, tap or key that opened it never
+   reaches the computer; a tap waits out the double-tap zoom first, and a
+   drag (pan) or someone else driving asks nothing. Members, who can't take
+   over, get no prompt. The header pill turns amber:
    "You're driving". An amber frame goes round the picture, and a one-line
    pill over it says "{name} is paused · tools held" (only when the harness
    froze the agent) with the hand-back hints, which shorten and then drop as
@@ -72,8 +103,8 @@ Each appears only when the harness list gives the viewer access other than
 2. Keys go to the computer while the hidden keyboard field has focus
    (`data-owns-keyboard`: app hotkeys stand down). After a Take over on
    desktop the field is focused. Click the picture to focus it again.
-3. **Hold Esc** for a second, or click **Hand back**, to give control back,
-   with an optional note. **Ctrl+Alt+Shift** (Control+Option+Shift on a Mac)
+3. **Hold Esc** for a second, or select **Hand back** and confirm, to give
+   control back. **Ctrl+Alt+Shift** (Control+Option+Shift on a Mac)
    leaves the keyboard without handing back. The hand-back names its drive
    (`leaseId`), so a tab that missed a newer drive of the same person's can't
    end it: the harness answers `staleHandBack`, which the viewer takes as
@@ -106,8 +137,11 @@ noVNC against a scripted RFB server. The layouts have a backend-free browser
 regression over a stand-in transport (desktop split at 600 and 380 px, phone,
 light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
 stubbed channel and team queries, where the Offline chip drops to its dot
-before the agent's name truncates: `just test-agent-screen-browser` from
+before the agent's name truncates, and an agent's chat reply whose screen
+links read as chips (`chat.html`): `just test-agent-screen-browser` from
 `apps/web`; `AGENT_SCREEN_SHOTS_DIR=<dir>` keeps a PNG of each state. CI's
 Browser Tests job runs it when the viewer, that top bar, or a module the
-fixture stubs changes. A real run needs a local stack with an
-agent teammate's computer and the harness screen socket.
+fixture stubs changes. The telemetry fixture runs the sandboxed viewer
+against a scripted WebSocket to verify that canceling and retrying keeps
+the same journey, and that the first frame summary waits for pixels.
+For live trace lookup, see [VNC viewer attempts](observability.md#vnc-viewer-attempts).

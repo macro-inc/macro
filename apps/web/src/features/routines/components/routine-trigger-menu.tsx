@@ -1,3 +1,4 @@
+import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { isModality } from '@core/mobile/inputModality';
 import { isMobile } from '@core/mobile/isMobile';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
@@ -21,6 +22,7 @@ import {
   isGlobalEvent,
   newScheduleTrigger,
   type RoutineEventGroup,
+  type RoutineEventName,
   type RoutineTriggerDraft,
   routineEvents,
 } from '../core/routine-triggers';
@@ -31,9 +33,12 @@ import { TRIGGER_GROUP_ICONS } from './routine-trigger-icons';
 
 type TriggerChoice = {
   key: string;
+  /** The event it starts on; none for a schedule. */
+  event?: RoutineEventName;
   label: string;
   description: string;
-  make: () => RoutineTriggerDraft;
+  /** Build the trigger; a schedule starts in `timeZone`. */
+  make: (timeZone: string) => RoutineTriggerDraft;
 };
 
 type TriggerType = {
@@ -48,6 +53,7 @@ function eventChoices(group: RoutineEventGroup): TriggerChoice[] {
     .map((event) => ({
       // GitHub's choices share one event and differ by their preset.
       key: `${event.value}:${event.label}`,
+      event: event.value,
       label: event.label,
       description: event.description,
       make: () => ({
@@ -70,13 +76,13 @@ const TRIGGER_TYPES: TriggerType[] = [
         key: 'schedule',
         label: 'On a schedule',
         description: 'Hourly, daily, weekly, monthly or on a cron.',
-        make: () => newScheduleTrigger('day'),
+        make: (timeZone) => newScheduleTrigger('day', timeZone),
       },
       {
         key: 'once',
         label: 'Once',
         description: 'One time, at a date and time.',
-        make: () => newScheduleTrigger('once'),
+        make: (timeZone) => newScheduleTrigger('once', timeZone),
       },
     ],
   },
@@ -127,6 +133,8 @@ function keepTapInMenu(event: TouchEvent) {
 function ChoiceItem(props: {
   choice: TriggerChoice;
   current?: string;
+  /** The zone a new schedule starts in. */
+  timeZone: string;
   onSelect: (trigger: RoutineTriggerDraft) => void;
 }) {
   const current = () => props.choice.label === props.current;
@@ -134,7 +142,7 @@ function ChoiceItem(props: {
     <Dropdown.Item
       class="items-start touch:min-h-11"
       onTouchEnd={keepTapInMenu}
-      onSelect={() => props.onSelect(props.choice.make())}
+      onSelect={() => props.onSelect(props.choice.make(props.timeZone))}
     >
       <span class="flex min-w-0 flex-1 flex-col">
         <Dropdown.ItemLabel class="truncate">
@@ -169,6 +177,8 @@ export function TriggerMenu(props: {
   ) => JSX.Element;
   /** False offers only schedules; a saved event trigger still shows its own. */
   offerEvents?: boolean;
+  /** Events left out of the menu, such as one still rolling out. */
+  hiddenEvents?: readonly RoutineEventName[];
   /** For a saved trigger: offered at the bottom of the menu. */
   onRemove?: () => void;
   triggerLabel: string;
@@ -182,12 +192,24 @@ export function TriggerMenu(props: {
   let trigger: HTMLButtonElement | undefined;
   let input: HTMLInputElement | undefined;
   let content: HTMLElement | undefined;
+  const defaultTimeZone = useDefaultTimeZone();
   const [search, setSearch] = createSignal('');
-  const [drilled, setDrilled] = createSignal<TriggerType>();
-  const types = () =>
-    props.offerEvents === false
-      ? TRIGGER_TYPES.filter((type) => type.label === 'Schedule')
-      : TRIGGER_TYPES;
+  const [drilledLabel, setDrilled] = createSignal<string>();
+  // One list per change of the props, so its rows keep their identity.
+  const types = createMemo(() => {
+    if (props.offerEvents === false)
+      return TRIGGER_TYPES.filter((type) => type.label === 'Schedule');
+    const hidden = props.hiddenEvents ?? [];
+    if (!hidden.length) return TRIGGER_TYPES;
+    return TRIGGER_TYPES.map((type) => ({
+      ...type,
+      choices: type.choices.filter(
+        (choice) => !choice.event || !hidden.includes(choice.event)
+      ),
+    }));
+  });
+  /** The type opened on a phone, as the menu offers it now. */
+  const drilled = () => types().find((type) => type.label === drilledLabel());
   /** On a phone: every type, or only the opened one above its events. */
   const shownTypes = () => {
     const type = drilled();
@@ -220,7 +242,7 @@ export function TriggerMenu(props: {
   const recurring = createMemo(() => {
     const parts = parseRecurringSchedule(search());
     return parts
-      ? { ...newScheduleTrigger(parts.frequency), ...parts }
+      ? { ...newScheduleTrigger(parts.frequency, defaultTimeZone()), ...parts }
       : undefined;
   });
   const results = () =>
@@ -236,7 +258,8 @@ export function TriggerMenu(props: {
   const firstItem = () =>
     content?.querySelector<HTMLElement>('[role^="menuitem"]') ?? undefined;
   /** What Enter in the search picks: a typed schedule, else the first match. */
-  const topResult = () => recurring() ?? results()[0]?.choice.make();
+  const topResult = () =>
+    recurring() ?? results()[0]?.choice.make(defaultTimeZone());
   return (
     // Not modal: the settings panel opens as the menu closes, and a modal
     // menu would keep it hidden from assistive tech until its exit finishes.
@@ -340,6 +363,7 @@ export function TriggerMenu(props: {
                                   <ChoiceItem
                                     choice={choice}
                                     current={props.current}
+                                    timeZone={defaultTimeZone()}
                                     onSelect={choose}
                                   />
                                 )}
@@ -363,7 +387,7 @@ export function TriggerMenu(props: {
                         class="touch:min-h-11"
                         onTouchEnd={keepTapInMenu}
                         onSelect={() =>
-                          setDrilled(drilled() ? undefined : type)
+                          setDrilled(drilled() ? undefined : type.label)
                         }
                       >
                         {/* Taps land on the row, which outlives the drill. */}
@@ -392,6 +416,7 @@ export function TriggerMenu(props: {
                               <ChoiceItem
                                 choice={choice}
                                 current={props.current}
+                                timeZone={defaultTimeZone()}
                                 onSelect={choose}
                               />
                             )}
@@ -440,7 +465,9 @@ export function TriggerMenu(props: {
                       <Dropdown.Item
                         class="touch:min-h-11"
                         onTouchEnd={keepTapInMenu}
-                        onSelect={() => choose(result.choice.make())}
+                        onSelect={() =>
+                          choose(result.choice.make(defaultTimeZone()))
+                        }
                       >
                         <Show
                           when={result.choice.key === 'once'}

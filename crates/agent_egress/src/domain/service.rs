@@ -11,7 +11,7 @@ use crate::domain::approval::{
 };
 use crate::domain::error::EgressError;
 use crate::domain::model::{
-    EgressTarget, MAX_MCP_REQUEST_BYTES, McpDestination, McpResolution, ProxyRequest,
+    EgressTarget, MAX_MCP_REQUEST_BYTES, McpCaller, McpDestination, McpResolution, ProxyRequest,
     ProxyResponse, SessionToken, TOOLS_CALL_METHOD, UpstreamCall, answered_initialize,
     calls_connect_tool, connect_prompt_listing, connected_since_listing_text, disconnected_text,
     ensure_method_allowed, json_rpc_method_not_found, json_rpc_result, not_connected_text,
@@ -52,6 +52,24 @@ pub trait SessionMcpExchange: Send + Sync {
     fn exchange_as(
         &self,
         grant: &crate::domain::model::SessionGrant,
+        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+        destination: &McpDestination,
+        request: serde_json::Value,
+    ) -> impl Future<Output = Result<serde_json::Value, EgressError>> + Send;
+}
+
+/// MCP exchanges for an account acting for itself, outside any session: an
+/// agent teammate, whose scripts call with its own key. It reaches every app
+/// and custom server it has connected, and nothing else: no Macro server, no
+/// preview, nobody else's connections. Nothing is held for approval, since
+/// the account spends only its own access.
+pub trait AccountMcpExchange: Send + Sync {
+    /// One `tools/list` or `tools/call` on one of `user`'s own connected
+    /// apps or custom servers. Returns the MCP `result` payload; a call that
+    /// could not run is an `isError` result saying why, except a rate limit,
+    /// which is [`EgressError::RateLimited`] for the caller to pace.
+    fn exchange_own(
+        &self,
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
         destination: &McpDestination,
         request: serde_json::Value,
@@ -158,7 +176,6 @@ where
         destination = ?target,
         method = %request.method(),
         session = tracing::field::Empty,
-        owner = tracing::field::Empty,
         upstream_status = tracing::field::Empty,
     ))]
     async fn proxy(
@@ -196,7 +213,6 @@ where
         let grant = self.sessions.authorize(token).await?;
         let span = tracing::Span::current();
         span.record("session", tracing::field::display(&grant.session));
-        span.record("owner", tracing::field::display(&grant.owner));
 
         if self.actor_mcp.is_some()
             && matches!(&target, EgressTarget::McpServer(destination) if !matches!(destination, McpDestination::Preview))
@@ -271,8 +287,7 @@ where
                     .credentials
                     .resolve(
                         &grant.owner,
-                        grant.agent,
-                        grant.session.as_uuid(),
+                        McpCaller::of(&grant),
                         &grant.selection,
                         destination,
                     )
@@ -369,7 +384,6 @@ where
 
         tracing::info!(
             session = %grant.session,
-            owner = %grant.owner,
             upstream = %target.name(),
             method = %request.method(),
             "proxying",
@@ -693,4 +707,5 @@ fn cancelled_request_id(body: &[u8]) -> Option<serde_json::Value> {
         .cloned()
 }
 
+mod account;
 mod actor;

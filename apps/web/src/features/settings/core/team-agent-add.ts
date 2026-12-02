@@ -1,12 +1,8 @@
 import { ThrownResultError } from '@core/util/result';
-import type { ComputerSize } from '@service-auth/computers';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { match } from 'ts-pattern';
 import { purchaseRefusalOf } from '../computers/core/purchase-refusal';
 import { PURCHASE_WAIT_MS } from '../computers/core/purchase-wait';
-
-/** Names offered while the name field is empty. */
-export const AGENT_NAME_SUGGESTIONS = ['Ada', 'Bo', 'Kim', 'Nova'] as const;
 
 /**
  * How long Add waits in its dialog. Past it, the dialog closes to the DM and
@@ -63,21 +59,22 @@ export function addedAgentProgress(
 export type AddAgentEnding = Exclude<AddedAgentProgress, 'waiting'> | 'slow';
 
 /**
- * Where the Add dialog is. Every failure keeps the dialog open with the name
- * and size, and says what happened to the money:
+ * Where the Add dialog is. Every failure keeps the dialog open with the name,
+ * and says what happened to the money:
  * - `declined`: the card was refused; nothing was bought or kept.
- * - `no_room`: no host has room for `size`; nothing was charged.
- * - `not_started`: the computer or agent failed to start; Retry starts it
+ * - `no_room`: no host had room for the computer at `at`; nothing was
+ *   charged. The offer is read again, and a newer one ends it.
+ * - `not_started`: the computer or agent failed to start; Add agent starts it
  *   again on the same computer, without a new charge.
  * - `refunded`: it failed again; the charge was undone and the computer
- *   released, so Retry buys afresh.
+ *   released, so Add agent buys afresh.
  * - `refused`: any other refusal, in the server's words.
  */
 export type AddAgentState =
   | { kind: 'editing' }
   | { kind: 'adding' }
   | { kind: 'declined' }
-  | { kind: 'no_room'; size: ComputerSize }
+  | { kind: 'no_room'; at: number }
   | { kind: 'not_started'; agent: TeamAgent }
   | { kind: 'refunded' }
   | { kind: 'refused'; reason: AddRefusal };

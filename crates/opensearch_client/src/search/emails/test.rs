@@ -108,7 +108,7 @@ fn test_email_search_args_quoted_phrase_uses_phrase_query_in_sqs() -> anyhow::Re
     let builder: EmailQueryBuilder = EmailSearchArgs {
         terms: vec!["reply test".to_string()],
         user_id: "macro|alice@example.com".to_string(),
-        user_ids: vec![],
+        inbox_link_ids: vec![],
         thread_ids: vec![],
         required_thread_ids: vec![],
         link_ids: vec![],
@@ -127,10 +127,10 @@ fn test_email_search_args_quoted_phrase_uses_phrase_query_in_sqs() -> anyhow::Re
         collapse: true,
         ids_only: false,
         subject_only: false,
-        tag_option_ids: vec![],
-        match_all_tags: false,
+        tag_groups: vec![],
         text_conditions: vec![],
         label_conditions: vec![],
+        sender_condition: None,
         exclude_thread_ids: vec![],
         sent_after_millis: None,
         sent_before_millis: None,
@@ -155,7 +155,7 @@ fn test_email_search_args_build_injects_simple_query_string() -> anyhow::Result<
     let builder: EmailQueryBuilder = EmailSearchArgs {
         terms: vec!["hello".to_string(), "test".to_string()],
         user_id: "macro|alice@example.com".to_string(),
-        user_ids: vec![],
+        inbox_link_ids: vec![],
         thread_ids: vec![],
         required_thread_ids: vec![],
         link_ids: vec![],
@@ -174,10 +174,10 @@ fn test_email_search_args_build_injects_simple_query_string() -> anyhow::Result<
         collapse: true,
         ids_only: false,
         subject_only: false,
-        tag_option_ids: vec![],
-        match_all_tags: false,
+        tag_groups: vec![],
         text_conditions: vec![],
         label_conditions: vec![],
+        sender_condition: None,
         exclude_thread_ids: vec![],
         sent_after_millis: None,
         sent_before_millis: None,
@@ -242,7 +242,7 @@ fn test_email_search_args_build_injects_simple_query_string() -> anyhow::Result<
 #[test]
 fn an_excluded_link_s_mail_never_matches_whatever_grants_it() -> anyhow::Result<()> {
     let json = EmailQueryBuilder::new(vec!["invoice".to_string()])
-        .user_ids(vec!["macro|owner@example.com".to_string()])
+        .inbox_link_ids(vec!["own-link".to_string()])
         .ids(vec!["shared-thread".to_string()])
         .exclude_link_ids(vec!["deleting-link".to_string()])
         .build_bool_query()?
@@ -265,6 +265,11 @@ fn test_build_bool_query() -> anyhow::Result<()> {
         .page(1)
         .user_id("user123")
         .collapse(true)
+        .inbox_link_ids(vec![
+            "link1".to_string(),
+            "link2".to_string(),
+            "link3".to_string(),
+        ])
         .ids(vec!["thread1".to_string(), "thread2".to_string()])
         .link_ids(vec!["link1".to_string(), "link2".to_string()])
         .sender(vec!["sender@example.com".to_string()])
@@ -282,7 +287,7 @@ fn test_build_bool_query() -> anyhow::Result<()> {
                         "minimum_should_match": 1,
                         "should": [
                             {"terms": {"entity_id": ["thread1", "thread2"]}},
-                            {"term": {"user_id": "user123"}}
+                            {"terms": {"link_id": ["link1", "link2", "link3"]}}
                         ]
                     }
                 },
@@ -532,10 +537,10 @@ fn test_build_bool_query_tag_filter_emits_flat_terms() -> anyhow::Result<()> {
     let builder = EmailQueryBuilder::new(vec!["foo".to_string()])
         .match_type("partial")
         .user_id("user123")
-        .tag_option_ids(vec![
+        .tag_groups(vec![vec![
             "00000001-0000-0000-0003-000000000001".to_string(),
             "00000001-0000-0000-0003-000000000002".to_string(),
-        ]);
+        ]]);
 
     let json = builder.build_bool_query()?.build().to_json();
     let filter = json["bool"]["filter"].as_array().expect("filter array");
@@ -572,13 +577,13 @@ fn test_build_bool_query_tag_filter_empty_skipped() -> anyhow::Result<()> {
     let builder = EmailQueryBuilder::new(vec!["foo".to_string()])
         .match_type("partial")
         .user_id("user123")
-        .tag_option_ids(vec![]);
+        .tag_groups(vec![]);
 
     let json = builder.build_bool_query()?.build().to_json();
     let filter = json["bool"]["filter"].as_array().expect("filter array");
     assert!(
         !filter.iter().any(|f| f.get("nested").is_some()),
-        "empty tag_option_ids should emit no nested clause: {filter:?}"
+        "no tag groups should emit no nested clause: {filter:?}"
     );
     Ok(())
 }
@@ -588,11 +593,11 @@ fn access_filter(json: &serde_json::Value) -> &serde_json::Value {
 }
 
 #[test]
-fn test_shared_threads_widen_the_mailbox_access() -> anyhow::Result<()> {
+fn test_shared_threads_widen_the_inbox_access() -> anyhow::Result<()> {
     let builder = EmailQueryBuilder::new(vec!["test".to_string()])
         .match_type("partial")
         .user_id("macro|viewer@example.com")
-        .user_ids(vec!["macro|viewer@example.com".to_string()])
+        .inbox_link_ids(vec!["own-link".to_string(), "delegated-link".to_string()])
         .ids(vec!["shared-thread".to_string()]);
 
     let json = builder.build_bool_query()?.build().to_json();
@@ -604,7 +609,7 @@ fn test_shared_threads_widen_the_mailbox_access() -> anyhow::Result<()> {
                 "minimum_should_match": 1,
                 "should": [
                     { "terms": { "entity_id": ["shared-thread"] } },
-                    { "terms": { "user_id": ["macro|viewer@example.com"] } }
+                    { "terms": { "link_id": ["own-link", "delegated-link"] } }
                 ]
             }
         })
@@ -617,7 +622,7 @@ fn test_ids_only_searches_only_the_listed_threads() -> anyhow::Result<()> {
     let builder = EmailQueryBuilder::new(vec!["test".to_string()])
         .match_type("partial")
         .user_id("macro|viewer@example.com")
-        .user_ids(vec!["macro|viewer@example.com".to_string()])
+        .inbox_link_ids(vec!["own-link".to_string()])
         .ids(vec!["shared-thread".to_string()])
         .ids_only(true);
 
@@ -635,14 +640,14 @@ fn test_required_thread_ids_narrow_on_top_of_access() -> anyhow::Result<()> {
     let builder = EmailQueryBuilder::new(vec!["test".to_string()])
         .match_type("partial")
         .user_id("macro|viewer@example.com")
-        .user_ids(vec!["macro|viewer@example.com".to_string()])
+        .inbox_link_ids(vec!["own-link".to_string()])
         .required_thread_ids(vec!["thread-a".to_string(), "thread-b".to_string()]);
 
     let json = builder.build_bool_query()?.build().to_json();
 
     assert_eq!(
         access_filter(&json),
-        &json!({ "terms": { "user_id": ["macro|viewer@example.com"] } })
+        &json!({ "terms": { "link_id": ["own-link"] } })
     );
     let filters = json["bool"]["filter"].as_array().unwrap();
     assert!(
@@ -758,6 +763,7 @@ fn a_search_of_conditions_alone_keeps_the_access_filter() -> anyhow::Result<()> 
     let builder = EmailQueryBuilder::new(Vec::new())
         .match_type("partial")
         .user_id("user123")
+        .inbox_link_ids(vec!["own-link".to_string()])
         .sent_between(Some(1_000), Some(2_000));
 
     let json = builder.build_bool_query()?.build().to_json();
@@ -765,7 +771,7 @@ fn a_search_of_conditions_alone_keeps_the_access_filter() -> anyhow::Result<()> 
     assert!(json["bool"]["must"].is_null());
     assert_eq!(
         access_filter(&json),
-        &json!({ "term": { "user_id": "user123" } })
+        &json!({ "terms": { "link_id": ["own-link"] } })
     );
     let filters = json["bool"]["filter"].as_array().unwrap();
     assert!(filters.contains(&json!({
@@ -1395,5 +1401,48 @@ fn a_label_matches_only_in_inboxes_whose_labels_the_caller_reads() -> anyhow::Re
     assert!(filter.contains(&carrying(&["travel"], &links)));
     let must_not = json["bool"]["must_not"].as_array().unwrap();
     assert!(must_not.contains(&carrying(&["newsletters", "spam-ish"], &links)));
+    Ok(())
+}
+
+#[test]
+fn a_sender_condition_matches_mail_from_any_of_its_addresses() -> anyhow::Result<()> {
+    let addresses = vec!["Ana@example.com".to_string(), "ana@example.org".to_string()];
+    let json = EmailQueryBuilder::new(vec!["invoice".to_string()])
+        .inbox_link_ids(vec!["own-link".to_string()])
+        .sender_condition(Some(EmailSenderCondition {
+            addresses: addresses.clone(),
+            exclude: false,
+        }))
+        .build_bool_query()?
+        .build()
+        .to_json();
+
+    let filter = json["bool"]["filter"].as_array().unwrap();
+    let from_any = filter
+        .iter()
+        .find(|clause| clause.to_string().contains("ana@example.org"))
+        .expect("one clause any of the addresses meets");
+    assert_eq!(
+        from_any,
+        &serde_json::json!({ "terms": { "sender": ["ana@example.com", "ana@example.org"] } }),
+        "the whole sender address, never a run of its parts or a display name"
+    );
+
+    let json = EmailQueryBuilder::new(vec!["invoice".to_string()])
+        .inbox_link_ids(vec!["own-link".to_string()])
+        .sender_condition(Some(EmailSenderCondition {
+            addresses,
+            exclude: true,
+        }))
+        .build_bool_query()?
+        .build()
+        .to_json();
+    let must_not = json["bool"]["must_not"].as_array().unwrap();
+    assert!(
+        must_not
+            .iter()
+            .any(|clause| clause.to_string().contains("ana@example.org")),
+        "{json}"
+    );
     Ok(())
 }

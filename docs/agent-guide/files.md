@@ -33,10 +33,18 @@ copy, and updating team/link/channel access on desktop and touch. Call-record
 permanent deletion and team sharing also use these mutations. A denied or failed
 GraphQL write must not retry through REST or report success; mixed bulk actions
 retain successful siblings. Chats can't be duplicated: the copy action skips them,
-and a bulk copy that includes one fails before any write. Restore immediately after trash and confirm the row
+and a bulk copy that includes one fails before any write. For a GraphQL delete,
+check that maintained lists stay hidden through the handoff from the optimistic
+overlay to the returned tombstone without issuing another list request. With the
+cache disabled, the write's post-commit list reads drive the same handoff.
+When a list still shows the deleted row after a minute, its overlay must stay
+until the list catches up or unmounts.
+Restore immediately after trash and confirm the row
 returns without waiting for retained deletion markers to expire, even if the
-trash's background refresh failed. A delete started after the restore request
-must still hide its row. Deletion and restore overlays distinguish entity type as
+trash's background refresh failed. Check the same restore from a sibling tab.
+A delete sent after the restore request must still hide its row, including
+when the restore arrived during the delete's access lookup. Deletion and
+restore overlays distinguish entity type as
 well as ID, so an unrelated conversation with the same ID remains visible.
 Deleting a non-owned item still only removes it from history. Forking a markdown
 history version still uses REST because GraphQL duplication copies current content.
@@ -52,7 +60,8 @@ Database rows open their database block, including Enter and Open in new split.
 Right-click (or long-press) a database for the same entity actions as other
 Drive rows: Open in new split, Rename (edit or owner), Favorite, Copy Link,
 Copy ID, Share, Move to folder and Remove from folder (owner), and Delete
-(owner). Duplicate stays omitted because databases have no duplicate API.
+(owner). **Duplicate** copies a database using its existing database
+route. Copy waits for connectivity in the current tab.
 The owner can also drag a database or form row onto a folder (a sidebar folder
 or a folder row), or pick **Move to folder** from the database page's ⋯ menu or
 the form's title menu. A filed database or form appears in that folder's
@@ -95,7 +104,9 @@ explicit tab and folder links keep their destination. The drawer holds Sort (hid
 edit order applies, and hidden on the touch folder tree) and, on tab locations only, the same filter groups as the
 desktop **Filter** menu; active selections show a count badge on the trigger
 and a `Clear all` action in the drawer. The single-row desktop list header orders the title, Filter, Sort, New, and an
-expandable Search icon. `Cmd/Ctrl+F` opens the search field. These list-header
+expandable Search icon. A pane too narrow for those actions hides Sort, then
+Filter, before New or Search would leave the pane; each comes back once there
+is room (`f` opens Filter only while it shows). `Cmd/Ctrl+F` opens the search field. These list-header
 controls are desktop-only — search on
 touch uses the global search overlay and creation uses the dock's New button.
 On a touch device whose Drive
@@ -128,22 +139,89 @@ decided` as the decisions fill in, with **Import** disabled until the plan is
 ready. The card shows totals (Documents, Databases with rows, Task lists with
 tasks, Skipped, Already in Macro), a **Team** / **Only you** badge on every
 written row (the owner clicks it to flip it, and a folder flips what is below
-it; databases stay **Only you**, and the card says "Databases can't be shared
-with the team yet, so they stay with you."), a sharing summary line (without
+it; each database keeps its own reviewed sharing choice), a sharing summary line (without
 a team: `N only you — you're not on a team, so nothing is shared`), and a
 collapsed **Already in Macro** section linking to copies teammates already
 imported and shared, which are not imported again. A database or task-list
 row's caret (**Show rows of …**) shows its row count with a few sample row
 titles and, for a task list, which Notion columns become status, priority,
-due date and assignee. **Open full review** shows the whole plan in a dialog
-(a full-height sheet on phones). **Import …** approves straight from the
+due date and assignee. Linked sources outside the selected roots appear as
+**Linked from <page title>** dependencies when a selected standalone page refers
+to them. External dependencies start unticked with **Link**; tick one to copy
+it. An old or missing saved selection never implicitly imports a dependency.
+Sources already inside the selection show **Linked from <page title>** and
+default to a database copy; an approved task-list choice or exclusion
+keeps Notion links in its cards and reports why. Excluding one
+keeps a named Notion link in the page; unreadable dependencies show the reason
+and cannot be included. The same source is copied once across repeated inline
+and linked placements. Each placement becomes an editable database card at its
+original position, including in row bodies, with its translated saved view. The text
+title column stays first so related-record chips show row names; a row-body
+**Page** link appears immediately after it.
+Row bodies are checked while importing: a reference to a source absent from the
+review stays a named Notion link, with the reason and count in the report.
+A missing selected-tab hint uses the first Notion tab. The completed card shows
+this choice under **Tab choices**, with the containing page or row named,
+when Notion returned more than one tab.
+If a selected saved view is unavailable but its database is ready, the card stays
+editable on the default view and the report names that approximation. Saved view
+names are readable and unique, without source identifiers.
+Unsupported filter clauses broaden the view rather than hide source rows; its
+name ends in **≈** and the report explains every translation loss using view and property titles, without importer paths.
+While reviewing, row and task counts are estimates. The completed card shows
+confirmed writes and separates **Needs attention**, **Not imported**, and
+**View changes**. **Needs attention** opens with the run error, failed objects,
+and any rows written before a database stopped. Expand the other sections for
+reasons and affected databases and views. Large reports show totals and label
+the samples they display. Hidden Notion columns that stay visible are named in
+the view details.
+Formula and rollup columns are labelled snapshots. Database sharing is separate
+from page sharing; if a personal database's folder or an ancestor has explicit
+sharing grants, it uses the owner-only **Notion (personal)** folder and mirrored
+subfolder path, with a placement note in the report. Renamed properties and options
+warn on resume; values missing from the reserved option schema are omitted and
+counted, with the matching method. Structural property changes stop only that
+source and leave named Notion links in affected placements. An older interrupted
+database without planning facts asks for a re-import. A Personal source stops
+before writing rows if its reserved folder gains an explicit sharing grant, with
+a sharing-change warning. A resumed run reuses reserved
+databases and saved views. Invalid source schemas or missing or inaccessible
+destinations leave named links for that source. An incomplete saved-view listing
+is retried across attempts. After three consecutive source-specific failures,
+the report names the fallback; a successful reservation resets that budget.
+The link outcome persists across later plans of the same import generation.
+Unexpected errors name the database and follow the same bounded retry policy.
+Authentication, rate limits, storage and folder-access failures stop the attempt
+without permanently replacing cards with links. A repeatedly timing-out Notion
+source counts toward its budget only when another source answers a fresh read
+after the failure. Without a healthy peer, it stays retryable until at least
+three failed attempts on distinct reviews form a sustained chain spanning
+24 hours, with no gap over 12 hours and no successful reservation in between.
+A longer gap or a success restarts the chain; redelivering one review never
+counts twice. Then the report says the database was imported as a link.
+Rate limits never trigger this fallback. Unsupported properties, including buttons,
+are named as omitted in the review and report. People assignments that cannot
+be matched to Macro users are counted by database and property; matched people
+are kept and resume does not count an omission twice.
+Cancellation stays cancelled even if an in-flight reservation later returns an
+error. A teammate still
+creating a shared copy produces a named waiting error; a later import retry
+finishes it. Failed cards currently have no resume action, and degraded database
+links have no retry/reset action. Partial results point to the report rather
+than promising that another plan retries terminal links. **Open full review**
+shows the whole plan in a dialog
+(a full-height sheet on phones). On phones, plan titles wrap instead of clipping; counts and badges move below
+them, with per-row sharing controls still available. **Linked from** wraps below
+those controls; notices start collapsed behind their count before the tree. Tap
+the notice count to read every warning. Desktop starts the same notices disclosure expanded. **Import …** approves straight from the
 card, with no confirmation step. The agent ends that
 message with "Should I kick it off?"; when the owner answers yes in chat, it
 approves the review itself (a `DecideReview` submit, the card's own approve with the
 card's choices), and the card's run state adds **Started by the agent at your
 request** ("at the owner's request" for other viewers). A message from anyone
 but the owner never approves, and a plan still being made cannot be approved
-yet. On desktop the run also shows in the corner's
+yet: the agent doesn't offer to start it once it is ready, says to approve it on
+the card, and says the plan is ready (with its numbers) when it is. On desktop the run also shows in the corner's
 [import tray](setup-cards.md#import-tray) from planning to done. Filter
 by tag from the **Filter** menu's Tags submenu; navigating to another tab or folder
 clears tag filters. A folder with no files matching the active tag
@@ -189,6 +267,9 @@ beside it (or at the top level without edit access to its parent), copying its
 subfolders, documents, tasks, and chats; email threads filed in it stay with the
 original. Folders with more than 100 subfolders, documents, and chats can't be
 duplicated, and a failed copy leaves nothing behind.
+On a device with the local cache, folder moves and removals for documents,
+chats, folders, and email can update while offline and sync on reconnect.
+Copies appear after the server assigns their IDs.
 A folder's Share dialog, when the owner belongs to a team, has Team access
 (None, View, Comment, or Edit) without a Link sharing card or Link tab.
 Favorites use the same open actions and **Remove from favorites** menu as Tasks.
@@ -232,8 +313,11 @@ On touch devices, the folder composer uses the same bottom drawer as Task, with
 the name and tags fields; the upload area and file/folder picker buttons are hidden.
 Expanding into a split keeps the draft. Creation preserves the current location
 and offers an **Open** toast action when finished. On failure, the toast’s **Retry**
-action restores the draft, retaining any created folder and only unsuccessful uploads. Close an unused draft
-without submitting when verifying against hosted dev data. In a folder
+action restores the draft, retaining any created folder and only unsuccessful
+uploads. Keep a relevant tag-filtered list open to verify that it reads again
+after the tags commit and shows the folder. A tag save queued after the folder
+is created finishes when connectivity returns.
+Close an unused draft without submitting when verifying against hosted dev data. In a folder
 opened in its own split or an inline preview, drop files from the computer onto
 the empty state or file list, then reopen the folder to verify membership.
 Check both one file and multiple files; the nested list drop target must retain
@@ -306,7 +390,10 @@ header exposes **Download** on desktop, phone, and tablet. The file menu uses
 the same action. Video routes also expose it in their header; channel videos
 expose it over the player on hover or keyboard focus (always visible on touch)
 and in the expanded viewer. Linked video cards also offer Download in their
-preview header without opening the file.
+preview header without opening the file. An email attachment chip's download
+segment saves the attachment under its original name, without filing a Drive
+copy, in the browser and in the desktop, iOS and Android apps. It hands off
+like the action below but shows no progress, Cancel or Retry.
 
 - Click Download once. The control shows preparation progress when the server
   provides a length, disables repeat clicks, and offers Cancel. Browser users
@@ -324,7 +411,9 @@ preview header without opening the file.
   for another attempt and does not report success.
 - Installed iOS binaries without the optional file-export bridge use the system
   share sheet for saving too. After a slow preparation, tap **Save file** to open
-  it, then choose Save to Files or another available system action. The dedicated
+  it, then choose Save to Files or another available system action. An email
+  attachment chip has no button of its own to tap again, so its **File ready**
+  notice carries the **Save file** button. The dedicated
   save picker becomes available when the new native binary ships.
 - Change files or close the viewer during preparation: the old request must stop
   and must not save a late response. Close the expanded viewer with Escape and
@@ -336,6 +425,25 @@ extension with the original. Repeat at 390px with touch enabled and at tablet
 width. Exercise a failed request, retry, cancellation, and changing selection.
 Native save/share dialogs require physical iOS/Android verification in addition
 to browser emulation.
+
+## Previews that aren't ready
+
+A file whose content is still `pending` when the viewer's 15-second location
+wait ends (a `.docx` whose PDF preview has not been converted, an upload not yet
+finalized) shows **The preview isn’t ready yet** instead of a load error: in
+the Drive file detail on desktop, and in the document block on touch, where a
+`pdf` open stays a block. **Try again** loads the viewer again. A Word document
+also offers **Download**, which saves the file rebuilt from its stored parts
+(Drive's own DOCX download, so it works in the native apps). While the panel is
+open it keeps checking the location for two minutes and shows the preview once
+it is ready, without a reload.
+
+Verification: dev's conversions finish in seconds, so make a copy look pending
+with a `navigate_page` init script that wraps `fetch` and sets
+`content.state = 'pending'` on `/documents/<id>/location_v3` responses whose
+`metadata.fileType` is `docx`. @macro.com accounts open `.docx` in the Word
+editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
+(desktop) or `/app/pdf/<docId>` (390px with touch).
 
 ## Uploading folders
 

@@ -165,8 +165,8 @@ export const authBacklog = [
   'cancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
   'completeTeamComputerSetup', // The guided computer setup is an app flow.
   'listTeamComputerUsage', // Computer usage graphs belong to the app.
-  'listTeamComputerOffers', // Computer checkout offers belong to the app.
-  'listTeamComputerPurchaseOffers', // The buy dialog's offers belong to the app.
+  'getTeamComputerOffer', // The computer on sale belongs to the app's checkout.
+  'getTeamComputerPurchaseOffer', // The buy dialog's offer belongs to the app.
   'getTeamComputerRollout', // Whether the app shows computers is an app gate.
   'listTeamComputers', // Computer billing and lifecycle controls belong to the app.
   'restoreTeamComputer', // Computer billing and lifecycle controls belong to the app.
@@ -228,8 +228,14 @@ export const cognitionExcluded = [
   'updateToolResponse',
 ] as const satisfies readonly (keyof CognitionSdk)[];
 
-export const cognitionBacklog =
-  [] as const satisfies readonly (keyof CognitionSdk)[];
+export const cognitionBacklog = [
+  // Database syncs; the SDK wrappers come in the follow-up pull request.
+  'createDatabaseSync',
+  'deleteDatabaseSync',
+  'listDatabaseSyncSources',
+  'listDatabaseSyncs',
+  'runDatabaseSync',
+] as const satisfies readonly (keyof CognitionSdk)[];
 
 export const connectionExcluded = [
   'batchSendMessageHandler',
@@ -447,6 +453,7 @@ export const storageExcluded = [
   'passwordsAgentAccessRequests',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
+  'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
@@ -476,6 +483,9 @@ export const storageExcluded = [
   'patchViewHandler',
   'postItemsSoup',
   'postItemsSoupAstGrouped',
+  // Names for a pipeline board's chips, a web-app batch preview; SDK pipeline
+  // entries already carry each record's name and detail.
+  'previewCrmPipelineRecords',
   // Chip titles for a page of CRM records, a web-app batch preview; the SDK
   // reads companies and contacts by handle.
   'previewCrmRecords',

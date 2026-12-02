@@ -5,12 +5,14 @@ import TrashIcon from '@icon/system/regular/trash.svg';
 import WaveformIcon from '@icon/system/regular/waveform.svg';
 import { Dropdown } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
+import { CloneBrainDropdownItem } from '../components/clone-brain-item';
 import {
   ASSIGNABLE_ROLES,
   crmAccessFixed,
   removalLockReason,
   roleLockReason,
   roleName,
+  seatPlanName,
   seatPlanOptions,
   type TeamAgentMenuProps,
   type TeamMemberMenuProps,
@@ -76,7 +78,9 @@ function Choice(props: {
 /** A person's seat plan, role, CRM access and Remove, behind their ⋯. */
 export function TeamMemberMenu(props: TeamMemberMenuProps) {
   const choosePlan = (value: string) => {
-    const option = seatPlanOptions().find((plan) => plan.value === value);
+    const option = seatPlanOptions(props.annual).find(
+      (plan) => plan.value === value
+    );
     if (option && option.value !== props.plan) props.onPlanChange(option.value);
   };
   const chooseRole = (value: string) => {
@@ -96,7 +100,7 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
                   {t('teamMembers.plan')}
                 </Dropdown.GroupLabel>
                 <Dropdown.RadioGroup value={plan()} onChange={choosePlan}>
-                  <For each={seatPlanOptions()}>
+                  <For each={seatPlanOptions(props.annual)}>
                     {(option) => (
                       <Choice
                         value={option.value}
@@ -107,12 +111,14 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
                     )}
                   </For>
                 </Dropdown.RadioGroup>
-                <Show when={plan() === 'max' && props.pendingDowngrade}>
+                <Show when={props.pendingDowngrade}>
                   <Dropdown.Item
                     disabled={props.planPending}
-                    onSelect={() => props.onPlanChange('max')}
+                    onSelect={() => props.onPlanChange(plan())}
                   >
-                    {t('teamMembers.keepMax')}
+                    {t('teamMembers.keepPlan', {
+                      plan: seatPlanName(plan()),
+                    })}
                   </Dropdown.Item>
                 </Show>
               </Dropdown.Group>
@@ -185,27 +191,32 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
   );
 }
 
-/** An agent teammate's Change voice and Remove, behind its ⋯. */
+/** An agent teammate's Change voice, Clone brain and Remove, behind its ⋯. */
 export function TeamAgentMenu(props: TeamAgentMenuProps): JSX.Element {
   return (
-    <Show when={props.onChangeVoice || props.onRemove}>
+    <Show when={props.onChangeVoice || props.cloneBrain || props.onRemove}>
       <Dropdown placement="bottom-end">
         <MenuTrigger name={props.name} />
         <Dropdown.Content class="min-w-48 max-w-80">
-          <Show when={props.onChangeVoice}>
-            {(changeVoice) => (
-              <Dropdown.Group>
-                <Dropdown.Item onSelect={() => changeVoice()()}>
-                  <WaveformIcon class="size-4" />
-                  {t('teamAgents.changeVoice')}
-                </Dropdown.Item>
-              </Dropdown.Group>
-            )}
+          <Show when={props.onChangeVoice || props.cloneBrain}>
+            <Dropdown.Group>
+              <Show when={props.onChangeVoice}>
+                {(changeVoice) => (
+                  <Dropdown.Item onSelect={() => changeVoice()()}>
+                    <WaveformIcon class="size-4" />
+                    {t('teamAgents.changeVoice')}
+                  </Dropdown.Item>
+                )}
+              </Show>
+              <Show when={props.cloneBrain}>
+                {(agent) => <CloneBrainDropdownItem agent={agent()} />}
+              </Show>
+            </Dropdown.Group>
           </Show>
           <Show when={props.onRemove}>
             {(remove) => (
               <>
-                <Show when={props.onChangeVoice}>
+                <Show when={props.onChangeVoice || props.cloneBrain}>
                   <Divider />
                 </Show>
                 <Dropdown.Group>

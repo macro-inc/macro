@@ -19,12 +19,13 @@ GraphQL response shape for callers. A concrete `Storage` impl (e.g.
 
 - `src/engine.rs`: the `CacheEngine` — the crate's entry point, owns queued
   mutations, watched queries, and optimistic resolution. `with_response_records` composes application sidecars from already-normalized updates into the response transaction. `normalize_network` normalizes a response before its write (schema and parsed documents only, no storage) so a host derives its projections from the same records; `write_normalized_query` / `hydrate_normalized_query(_in_scope)` take that result instead of normalizing again, and hydration never installs its dependencies.
-- `src/engine/window_observation.rs`: bounded immutable predicate-window proofs
+- `src/engine/window_observation.rs`: bounded immutable predicate-window proofs, one per live view (a read replaces its view's last observation; release drops it),
   over the complete change journal, selected dependencies and catalog input fields;
   unknown evidence never suppresses invalidation.
 - `src/normalize.rs` / `src/denormalize.rs`: GraphQL response ↔ normalized record
   transforms.
 - `src/store.rs`: the `Storage` trait every backend (e.g. `cache-turso`) implements.
+- `src/schema_change.rs`: sorts opening a cache under another GraphQL schema into Compatible, Types or Reset, and builds the schema to store (the incoming one plus removed definitions kept records may hold). `schema_change/inputs.rs` holds `ProjectionInputs`, the fields projections read, and the derived list of fields storage's own rows read; a new store of derived rows adds its fields there. `schema_change/unrecorded.schema` is the schema caches stored before storage 13 were written under; it never changes after it ships ([schema changes](../README.md#schema-changes)).
 - `src/engine/pass_reads.rs`: reads for a write's projection passes, each stored key once, kept for the write; the write uses them only if `Storage::write_position` has not moved, and otherwise rereads everything it takes from storage in one batch.
 - `src/engine/authority.rs`: an opaque durable policy and one response generation, compared under the owner lock without read admission. Cache the authority alongside the identity in the single-owner engine and invalidate both on reset. Let the application decide whether a transition needs retirement; initial non-denials preserve offline snapshots. Carry an unfinished policy across account-witness binding and keep the closed marker until required application retirement completes; retire projection-only sources and persist rebuilt layers without changing commands or unrelated projection shadows. Generate Rust/TypeScript transport schemas with `bun run gen-cache-authority-schema --rust` from `apps/web`.
 - `src/engine/retirement.rs`: selective record/optimistic cleanup that preserves authored commands, fresh query revalidations, and canonical identity metadata; recompute affected projection shadows from every surviving layer in the same storage transaction.
@@ -41,6 +42,22 @@ GraphQL response shape for callers. A concrete `Storage` impl (e.g.
 - `src/engine/people/sync.rs`: capture the single-owner engine's contact write fence, optionally scan at most 500 raw contact records by key, and reconcile complete exact-ID evidence. Never delete from scan omissions; reject stale fences, foreign/duplicate evidence and omitted self. Removal clears durable/hot records and invalidates dependent reads; context-only stubs are not membership. Engine replacement, clear and contact invalidation/deletion invalidate admission.
 - `src/page_retention.rs`: shared Soup/database/contact snapshot budget; hydration drops viewer page/lookup wrappers, not normalized descendants. Public profiles do not prove contact membership; only `GraphqlContact` projects into `person`.
 - `src/queue.rs`: the optimistic mutation queue.
+- `src/sync.rs` + `src/sync/run.rs` + `src/engine/sync.rs`: streamed sync runs
+  (`Engine::sync_begin` builds the request from the pass, every lane's saved
+  state, the calendar coverage, the app's lane documents
+  (`SyncStartArgs::queries`) and `client`; the server plans the lanes and
+  declares each on a `lane` line (`LaneDeclaration`), and a lane's pages are
+  written with the document the request sent for its operation), the NDJSON
+  frame decoder, and `Engine::sync_apply_next` (host-neutral; hosts open the
+  stream and supply `SyncHooks`, in practice the adapter's `SoupSyncHooks`).
+  `SyncRun` keeps one `LaneRun` per lane and the run's `RunBasis`;
+  `engine/sync/page_write.rs` writes pages, `membership.rs` completes
+  listings, `fence.rs` holds edited records. `SyncFailureKind` is the one
+  mapping from a failure to what hosts report. A lane's `resume` checkpoint is the
+  server's, stored and sent back unread. `SYNC_PROTOCOL` is the version every
+  request carries; line types the engine does not know are skipped
+  (`SyncFrame::Unrecognized`), anything else new needs a new version (see
+  `docs/architecture/streamed-cache-sync.md`).
 - `tests/`: the primary spec for engine behavior — one file per concern
   (optimistic updates, calendar range, search, subscriptions, fuzz).
 
@@ -73,6 +90,11 @@ identifies one retained specification, not the caller's reusable view id.
 the engine owner serializes token lookup and the read. Replacement, release,
 eviction and reset make it miss. A miss requires full registration and never reuses another specification.
 
+A specification can name a row shape (`LiveQuerySpec.row`). The view then
+retains, diffs and sends the shaped row: shaping runs before the diff, so a
+patch names a row field. The shape is part of the specification, so a request
+with another shape (or none) is a new specification and the view resets.
+
 ## Checks
 
 - Person transport models derive their schemas in `src/people/schema.rs`; the Rust test detects source drift. From `apps/web`, run `bun run gen-cache-people-schema --rust` after changing a model (or `--check --rust` to verify). The `schema` feature is generation-only, not required at runtime.
@@ -88,6 +110,44 @@ eviction and reset make it miss. A miss requires full registration and never reu
 
 - Email send persistence and cancellation belong to the frontend email journal, not the normalized cache or its mutation queue.
 
+- Sync pages write through `Engine::sync_write_page`
+  (`src/engine/sync/page_write.rs`), not `hydrate_query`: records, projections
+  and lane state in one `SyncStorage::write_sync_page` transaction, without
+  field changes, viewer fields, dependency fan-out or new hot-tier entries. It
+  falls back to the general write for pending optimistic layers; keep its
+  merge semantics in step with `write_network` / `persist_updates`
+  (`soup_filter_cache_adapter`'s `a_synced_page_writes_what_hydrating_it_writes`
+  compares them).
+- A page the cache cannot write (GraphQL errors, no `data.user.id` or paging
+  fields, an item without an id, a document or data that does not normalize)
+  refuses its lane,
+  not the run; storage and projection failures still fail the run.
+- Sync pages leave alone the records a confirmed edit wrote (`SyncFence` in
+  `src/engine/sync/fence.rs`): settled optimistic mutations, mutation
+  responses, `invalidate_keys` and `fence_sync_records` (a REST edit), until a
+  run that began after the edit completes. Only the run in progress and one
+  begun within `CARRY_MS` (60 s, well under the server's 10-minute catch-up
+  overlap) are held. A new write path for server-confirmed edits fences its
+  keys too, or a page read before the edit writes the old state back. Nothing
+  is fenced before the first run.
+- A sync run applies frames only under its `RunBasis` (reset epoch and
+  authority generation); renew `Engine::reset_epoch` on every path that wipes
+  or rebinds the cache (`clear`, `external_reset`, which the account-reset
+  branch of hydration calls) or retires records (a retiring authority
+  transition, which a run begun before any authority would otherwise adopt). A sync page never switches the account: one for
+  another account than the bound one supersedes the run. A frame is a bounded
+  amount of work, not one write.
+- A retiring authority transition forgets every lane's state with its marker
+  (`SyncStorage::put_batch_forgetting_sync`), and deleting records drops their
+  members, so retired or deleted records come back whole.
+- A complete membership listing declared with `refetch` that names a key no
+  scope lane holds clears the scope lanes' `watermark`, `completedAt`,
+  `resume` and `passStartedAt` once every scope lane has completed, so the next run fetches them whole
+  (catch-up passes never return unchanged records newly shared with the
+  viewer). A key whose `metadata.createdAt` is at or after every scope lane's
+  watermark (the latest) does not count: it was created after each of those
+  passes started and arrives with each lane's next catch-up. Without `refetch` (every scope is
+  listed whole every run) it only deletes unlisted members.
 - Opaque JSON scalars must preserve floating-point values on reparse — `serde_json`
   is pulled in with the `float_roundtrip` feature; don't drop it.
 - `StoredMutation.created_at_ms` is the first-enqueue time hosts report as
@@ -96,6 +156,11 @@ eviction and reset make it miss. A miss requires full registration and never reu
   `created_at_ms` as the current time.
 - Patches structural query changes in place instead of resending full results
   (#7825); a new query shape change needs a patch path, not just a resend.
+- Nix builds compile this crate from filtered sources that keep only Rust and
+  Cargo files plus listed inputs. A new non-`.rs` file the library embeds
+  (`include_bytes!`, `include_str!`) goes in the desktop app's `extraFileset`
+  in `nix/tauri-desktop.nix` and must match `assetFilter` in
+  `nix/cloud-storage.nix`, or the release AppImage build fails.
 
 ## Related
 

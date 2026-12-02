@@ -1,6 +1,6 @@
 {
   "name": "@macro-inc/sdk",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/macro-inc/macro.git",
@@ -16,6 +16,14 @@
     ".": {
       "types": "./dist/src/macro.d.ts",
       "import": "./dist/src/macro.js"
+    },
+    "./generated/cognition": {
+      "types": "./dist/src/compat/cognition.d.ts",
+      "import": "./dist/generated/cognition/index.js"
+    },
+    "./generated/agent-reviews": {
+      "types": "./dist/src/compat/agent-reviews.d.ts",
+      "import": "./dist/generated/agent-reviews/index.js"
     },
     "./generated/*": {
       "types": "./dist/generated/*/index.d.ts",
@@ -58,6 +66,7 @@
     "@opentelemetry/api": "^1.9.1"
   },
   "devDependencies": {
+    "typescript6": "npm:typescript@6.0.3",
     "@biomejs/biome": "2.4.12",
     "@hey-api/openapi-ts": "0.99.0",
     "@types/bun": "^1.3.5",
@@ -65,7 +74,7 @@
     "esbuild": "^0.28.1",
     "hono": "^4.12.27",
     "semver": "^7.8.5",
-    "typescript": "^5.9.2",
+    "typescript": "7.1.0-beta",
     "@livekit/rtc-node": "^1.2.1",
     "livekit-client": "^2.18.0"
   },

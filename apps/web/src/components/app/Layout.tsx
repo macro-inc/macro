@@ -1,9 +1,9 @@
 import { ViewSwitcherContext } from '@app/components/view-shell';
-import { ROUTER_BASE_CONCAT } from '@app/constants/routerBase';
 import Banner from '@app/features/auth/banner/Banner';
 import { CalendarPermissionPrompt } from '@app/features/auth/CalendarPermissionPrompt';
 import { GithubReauthenticationPrompt } from '@app/features/auth/GithubReauthenticationPrompt';
 import { GmailReauthenticationPrompt } from '@app/features/auth/GmailReauthenticationPrompt';
+import { CalendarTimeZonePrompt } from '@app/features/calendar-time-zone/views/time-zone-prompt';
 import { CommandMenu } from '@app/features/command';
 import { FavoritesCommands } from '@app/features/command/FavoritesCommands';
 import {
@@ -16,6 +16,7 @@ import {
   companyCreation,
   contactCreation,
 } from '@app/features/crm/creation-adapter';
+import { recordMerge } from '@app/features/crm/crm-merge';
 import { DevStatusBar } from '@app/features/devtools/DevStatusBar';
 import { GlobalBulkEditEntityModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import {
@@ -23,9 +24,9 @@ import {
   isAddInboxDialogOpen,
 } from '@app/features/inbox/AddInboxDialog';
 import { MacroMcpSetupModal } from '@app/features/integrations/mcp-setup/MacroMcpSetupModal';
-import { onboardingRedirectPath } from '@app/features/onboarding/core/next-target';
 import { AiUsageLimitDialog } from '@app/features/paywall/AiUsageLimitDialog';
 import { observeAiUsageLimitMutations } from '@app/features/paywall/ai-usage-limit-handling';
+import { observeRoutineLimitMutations } from '@app/features/paywall/routine-limit-handling';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { NativeShareSheet } from '@app/features/sharing/native-share-sheet/NativeShareSheet';
 import { StatusBanner } from '@app/features/system-status/components/StatusBanner';
@@ -46,13 +47,13 @@ import { useIsAuthenticated } from '@core/auth';
 import { UserCardDrawer } from '@core/component/UserCardDrawer';
 import { useAiUsageLimitState } from '@core/constant/AiUsageLimitState';
 import {
+  enableCalendarTimeZoneSetting,
   enableTimeTracking,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import { usePaywallState } from '@core/constant/PaywallState';
 import { attachGlobalDOMScope } from '@core/hotkey/hotkeys';
 import { isMobile } from '@core/mobile/isMobile';
-import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { useNativeNavigationEdge } from '@core/mobile/nativeNavigationEdge';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
@@ -61,9 +62,8 @@ import { lazy } from '@core/util/lazy';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { isDesktopPlatform, isPlatform } from '@core/util/platform';
 import { useDesktopZoom } from '@macro/tauri/zoom';
-import { useUserInfoQuery } from '@queries/auth/user-info';
 import { queryClient } from '@queries/client';
-import { useLocation, useNavigate } from '@solidjs/router';
+import { useLocation } from '@solidjs/router';
 import { type as osType } from '@tauri-apps/plugin-os';
 import { cn } from '@ui';
 import {
@@ -77,12 +77,11 @@ import {
 } from 'solid-js';
 import { BundleUpdateProgressBar } from './BundleUpdateProgressBar';
 import { DesktopTitleBar } from './DesktopTitleBar';
-import { FirstRunEmailSync } from './FirstRunEmailSync';
+import { useFirstRunSetup } from './FirstRunSetup';
 import GlobalShortcuts from './GlobalHotkeys';
 import { ItemDndProvider } from './ItemDragAndDrop';
 import { FloatRegion } from './mobile/float-regions/FloatRegion';
 import { FloatRegionHost } from './mobile/float-regions/FloatRegionHost';
-import { installGlassPress } from './mobile/glassPress';
 import { MobileDockRow } from './mobile/MobileDockRow';
 import { installRowPress } from './mobile/rowPress';
 import { SwipeDownDismissKeyboard } from './mobile/SwipeDownDismissKeyboard';
@@ -108,9 +107,9 @@ const WhatsAppHistoryImportPrompt = lazyNamed(
     import('@app/features/whatsapp-linked/components/history-import-prompt'),
   'WhatsAppHistoryImportPrompt'
 );
-const LocalRuntimeHost = lazyNamed(
-  () => import('@app/features/local-runtime/local-runtime-host'),
-  'LocalRuntimeHost'
+const MacrodPairingApprover = lazyNamed(
+  () => import('@macro/tauri/MacrodPairingApprover'),
+  'MacrodPairingApprover'
 );
 const PropertyEditorModal = lazyNamed(
   () => import('@app/features/property/editor/PropertyEditorModal'),
@@ -128,6 +127,10 @@ const CreateCompanyModal = lazyNamed(
 const CreateContactModal = lazyNamed(
   () => import('@app/features/crm/crm-create'),
   'CreateContactModal'
+);
+const CrmMergeModal = lazyNamed(
+  () => import('@app/features/crm/crm-merge-dialog'),
+  'CrmMergeModal'
 );
 
 /** True from the first time `opened` is, so a dialog loads on first open and can animate closed. */
@@ -147,6 +150,7 @@ export function RootFrame(props: ParentProps) {
   const location = useLocation();
 
   onCleanup(observeAiUsageLimitMutations(queryClient));
+  onCleanup(observeRoutineLimitMutations(queryClient));
 
   useAppSquishHandlers();
   // Here rather than in GlobalShortcuts so zoom also works on the pages that
@@ -171,7 +175,6 @@ export function RootFrame(props: ParentProps) {
   });
 
   onMount(() => {
-    onCleanup(installGlassPress());
     onCleanup(installRowPress());
     if (sessionStorage.getItem('showUpgradeModal') === 'true') {
       showPaywall();
@@ -225,37 +228,6 @@ export function PageContent(props: ParentProps) {
 }
 
 /**
- * Sends first-time web users (desktop and phone browsers) into the onboarding
- * flow at /onboarding, and new agents on any platform to their setup page.
- * App chrome runs it, so it fires on any app destination (marketing SSO lands
- * on /app, not /login) and never on the onboarding pages themselves.
- */
-function useNewOnboardingRedirect() {
-  const userInfoQuery = useUserInfoQuery();
-  const navigate = useNavigate();
-  const location = useLocation();
-  createEffect(() => {
-    // A pending read would suspend the chrome; wait for the user instead.
-    const data = userInfoQuery.isSuccess ? userInfoQuery.data : undefined;
-    if (data?.authenticated !== true || data.tutorialComplete !== false) {
-      return;
-    }
-    // Agents skip onboarding: their setup page shows their SDK token.
-    if (data.isAgent) {
-      navigate('/agent-setup', { replace: true });
-      return;
-    }
-    if (isNativeMobilePlatform()) return;
-    // Preserve the deep link the user arrived on (a shared doc, an invite)
-    // as ?next, and a lifecycle-email ?step, so finish() and the flow can
-    // resume. Base-relative so navigate() can resolve it against the router.
-    const target =
-      location.pathname.slice(ROUTER_BASE_CONCAT.length - 1) + location.search;
-    navigate(onboardingRedirectPath(target), { replace: true });
-  });
-}
-
-/**
  * The app's chrome — rail, hotkeys, command menu, launcher, global modals,
  * and the mobile dock — around a page. Route shells supply the providers and
  * content; auth, booking, and meeting pages render without this chrome.
@@ -287,7 +259,7 @@ export function AppChrome(props: ParentProps) {
 
   // Route mailto: links (via openExternalUrl) to the in-app email composer.
   registerMailtoComposerHandler();
-  useNewOnboardingRedirect();
+  useFirstRunSetup();
   const { status: systemStatus, dismiss: dismissSystemStatus } =
     useBannerStatus();
 
@@ -295,6 +267,7 @@ export function AppChrome(props: ParentProps) {
   const contactDialogUsed = hasOpened(
     () => contactCreation.target() !== undefined
   );
+  const mergeDialogUsed = hasOpened(recordMerge.open);
 
   return (
     <SidebarVisibilityContext.Provider value={sidebarVisible}>
@@ -308,6 +281,9 @@ export function AppChrome(props: ParentProps) {
           <GithubReauthenticationPrompt />
           <GmailReauthenticationPrompt />
           <CalendarPermissionPrompt />
+          <ShowFeatureFlag flag={enableCalendarTimeZoneSetting}>
+            <CalendarTimeZonePrompt />
+          </ShowFeatureFlag>
           <ShowFeatureFlag flag={enableWhatsappLinked}>
             <Suspense>
               <WhatsAppHistoryImportPrompt />
@@ -326,7 +302,7 @@ export function AppChrome(props: ParentProps) {
           </Suspense>
           <GlobalBulkEditEntityModal />
           <Show when={isDesktopPlatform()}>
-            <LocalRuntimeHost />
+            <MacrodPairingApprover />
           </Show>
           <NativeShareSheet />
           <MacroMcpSetupModal />
@@ -339,6 +315,11 @@ export function AppChrome(props: ParentProps) {
           <Show when={contactDialogUsed()}>
             <Suspense>
               <CreateContactModal />
+            </Suspense>
+          </Show>
+          <Show when={mergeDialogUsed()}>
+            <Suspense>
+              <CrmMergeModal />
             </Suspense>
           </Show>
           <Show when={isAddInboxDialogOpen()}>
@@ -412,7 +393,6 @@ export function AppChrome(props: ParentProps) {
           <MobileDockRow vertical={dockEdge() !== 'bottom'} />
         </FloatRegion>
       </Show>
-      <FirstRunEmailSync />
       <Suspense>
         <Show when={isAuthenticated()}>
           <Launcher open={createMenuOpen()} onOpenChange={setCreateMenuOpen} />

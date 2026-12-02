@@ -176,6 +176,42 @@ export type AttachmentMetadata = {
 export type AttachmentType = 'document' | 'image' | 'channel' | 'email' | 'project' | 'skill';
 
 /**
+ * Up to 256 named yes/no questions about one JSON input, asked as parallel
+ * requests of at most 32 under one deadline.
+ */
+export type BatchDecisionRequest = {
+    /**
+     * Data to classify, sent with every request of the batch: the input and
+     * any 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB.
+     */
+    input: unknown;
+    /**
+     * One to 256 questions, each at most 500 characters. Keys must be nonblank
+     * and at most 80 UTF-8 bytes; they are preserved in the response.
+     */
+    questions: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * The probability of yes for every question that was answered in time, and
+ * the keys of those that were not.
+ */
+export type BatchDecisionResponse = {
+    /**
+     * Probabilities between zero and one, inclusive, under their original keys.
+     */
+    probabilities: {
+        [key: string]: number;
+    };
+    /**
+     * Keys whose request failed or missed the deadline.
+     */
+    unanswered: Array<string>;
+};
+
+/**
  * Request body for executing a pending tool call.
  */
 export type CallToolRequest = {
@@ -502,6 +538,40 @@ export type CompletionUsage = {
 };
 
 /**
+ * Objects confirmed in the current Notion write's ledger.
+ */
+export type ConfirmedNotionWrites = {
+    /**
+     * Rows inserted into databases, including writes from unfinished copies.
+     */
+    databaseRows: number;
+    /**
+     * Copied databases.
+     */
+    databases: number;
+    /**
+     * Copied pages.
+     */
+    documents: number;
+    /**
+     * The subset of database rows written before their source stopped.
+     */
+    partialDatabaseRows?: number;
+    /**
+     * The subset of tasks written before their source stopped.
+     */
+    partialTasks?: number;
+    /**
+     * Databases copied as task lists.
+     */
+    taskLists: number;
+    /**
+     * Tasks inserted into task lists, including writes from unfinished lists.
+     */
+    tasks: number;
+};
+
+/**
  * What the user must do next to connect. It never says whose flow it is.
  */
 export type ConnectStep = {
@@ -633,6 +703,93 @@ export type CreateChatRequest = {
 };
 
 /**
+ * A sync to create, under an id its client minted so a retry finds it.
+ */
+export type CreateDatabaseSyncRequest = {
+    /**
+     * Its id, minted by the client (UUIDv7).
+     */
+    id: string;
+    /**
+     * What it mirrors.
+     */
+    source: DatabaseSyncSource;
+};
+
+/**
+ * Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
+ * counted on the review card and in the final report. The serialized names
+ * are stored on ledger rows: never rename one.
+ */
+export type CrmLoss = 'owner_not_member' | 'deal_without_company' | 'deal_without_pipeline' | 'extra_company_links' | 'domain_rejected' | 'unsupported_currency' | 'additional_domains' | 'company_owner' | 'merged_company' | 'merged_contact' | 'contact_without_company' | 'deal_people' | 'archived_stage';
+
+/**
+ * How many records lost one thing.
+ */
+export type CrmLossCount = {
+    /**
+     * Records affected.
+     */
+    count: number;
+    /**
+     * What was lost.
+     */
+    loss: CrmLoss;
+};
+
+/**
+ * What a CRM plan (HubSpot or Attio) holds, for the review card.
+ */
+export type CrmReport = {
+    /**
+     * Records already in Macro from an earlier import, left as they are.
+     */
+    alreadyImported: number;
+    /**
+     * Companies.
+     */
+    companies: number;
+    /**
+     * Contacts (Attio's people).
+     */
+    contacts: number;
+    /**
+     * Records this import created in the CRM.
+     */
+    created?: number;
+    /**
+     * Properties (HubSpot) or attributes (Attio) the source workspace
+     * defined itself, as `object.name`; their values stay in the source.
+     */
+    customProperties: Array<string>;
+    /**
+     * Deals, each becoming an entry in its pipeline.
+     */
+    deals: number;
+    /**
+     * Records this import matched to ones already in the CRM (same domain,
+     * address or deal) or to a teammate's import, instead of creating them.
+     */
+    linked?: number;
+    /**
+     * What cannot be carried over, by kind.
+     */
+    losses: Array<CrmLossCount>;
+    /**
+     * Source owners named by the planned records.
+     */
+    owners: number;
+    /**
+     * Of those, owners matched to a team member by email.
+     */
+    ownersMatched: number;
+    /**
+     * Deal pipelines, each becoming a Macro pipeline.
+     */
+    pipelines: number;
+};
+
+/**
  * What a successful tool call committed to the user's databases.
  */
 export type DatabaseChange = {
@@ -685,6 +842,211 @@ export type DatabaseQueryRequest = {
     prompt: string;
     schema: unknown;
     sql: string;
+};
+
+/**
+ * A table of a database kept in sync with a source.
+ */
+export type DatabaseSync = {
+    /**
+     * The columns it writes.
+     */
+    columns: Array<DatabaseSyncColumn>;
+    /**
+     * Creation time.
+     */
+    createdAt: string;
+    /**
+     * Who created it; its writes act with their access and read the source
+     * through their connection.
+     */
+    createdBy: string;
+    /**
+     * The database.
+     */
+    databaseId: string;
+    /**
+     * The columns it stopped writing.
+     */
+    detachedColumns: Array<DatabaseSyncDetachedColumn>;
+    /**
+     * Identifier.
+     */
+    id: string;
+    /**
+     * When a run last succeeded.
+     */
+    lastSyncedAt: string | null;
+    /**
+     * What it mirrors.
+     */
+    source: DatabaseSyncSource;
+    /**
+     * How its last run went.
+     */
+    status: DatabaseSyncStatus;
+    /**
+     * The table the sync writes.
+     */
+    tableId: string;
+};
+
+/**
+ * A column the sync writes, and the field it holds.
+ */
+export type DatabaseSyncColumn = {
+    /**
+     * The column.
+     */
+    column: string;
+    /**
+     * The source field.
+     */
+    field: DatabaseSyncField;
+};
+
+/**
+ * Why a column stopped syncing.
+ */
+export type DatabaseSyncDetachReason = 'deleted' | 'type_changed';
+
+/**
+ * A column that no longer syncs. Its cells stay as they are, and the sync
+ * never adds its field back.
+ */
+export type DatabaseSyncDetachedColumn = {
+    /**
+     * The column.
+     */
+    column: string;
+    /**
+     * The source field it held.
+     */
+    field: DatabaseSyncField;
+    /**
+     * Why it stopped.
+     */
+    reason: DatabaseSyncDetachReason;
+};
+
+/**
+ * Why a sync's last run failed.
+ */
+export type DatabaseSyncFailure = 'source_disconnected' | 'source_not_found' | 'source_unavailable' | 'creator_lost_access' | 'database_unavailable' | 'internal';
+
+/**
+ * A source field a column of a synced table holds.
+ */
+export type DatabaseSyncField = {
+    /**
+     * Which one.
+     */
+    field: DatabaseSyncGranolaField;
+    source: 'granola';
+} | {
+    /**
+     * The property's id, which survives renames.
+     */
+    propertyId: string;
+    source: 'notion';
+};
+
+/**
+ * One field of a Granola meeting a synced table keeps.
+ */
+export type DatabaseSyncGranolaField = 'title' | 'date' | 'attendees' | 'summary' | 'link' | 'call';
+
+/**
+ * Whether the user has connected Granola.
+ */
+export type DatabaseSyncGranolaSource = {
+    /**
+     * Whether a Granola connection syncs meetings into Macro.
+     */
+    connected: boolean;
+};
+
+/**
+ * A Notion data source the creator's connection can read.
+ */
+export type DatabaseSyncNotionDataSource = {
+    /**
+     * The data source.
+     */
+    id: string;
+    /**
+     * Its title.
+     */
+    title: string;
+};
+
+/**
+ * Whether the user has connected Notion, and what it can read.
+ */
+export type DatabaseSyncNotionSource = {
+    /**
+     * Whether Notion is connected.
+     */
+    connected: boolean;
+    /**
+     * The data sources the connection can read, most recently edited
+     * first; empty when not connected.
+     */
+    dataSources: Array<DatabaseSyncNotionDataSource>;
+};
+
+/**
+ * What a synced table mirrors.
+ */
+export type DatabaseSyncSource = {
+    kind: 'granola_meetings';
+} | {
+    /**
+     * The data source.
+     */
+    dataSourceId: string;
+    kind: 'notion_data_source';
+};
+
+/**
+ * What a user can sync a table from.
+ */
+export type DatabaseSyncSources = {
+    /**
+     * Granola meetings.
+     */
+    granola: DatabaseSyncGranolaSource;
+    /**
+     * Notion data sources.
+     */
+    notion: DatabaseSyncNotionSource;
+};
+
+/**
+ * How a sync stands.
+ */
+export type DatabaseSyncStatus = {
+    state: 'pending';
+} | {
+    state: 'synced';
+} | {
+    /**
+     * Whether the run read the whole source. When it did not, rows
+     * past where it stopped wait for later runs, and no row was
+     * deleted.
+     */
+    readComplete: boolean;
+    /**
+     * The source rows the table does not hold as the source has them.
+     */
+    skippedRows: number;
+    state: 'partial';
+} | {
+    /**
+     * Why.
+     */
+    failure: DatabaseSyncFailure;
+    state: 'failed';
 };
 
 /**
@@ -858,7 +1220,7 @@ export type FileType = 'docx' | 'pdf' | 'md' | 'spreadsheet' | 'canvas' | 'coffe
 /**
  * A `provider/model` id every user may request without professional features.
  */
-export type FreeTierModel = 'google/gemini-3.8-flash';
+export type FreeTierModel = 'google/gemini-4-hydrogen';
 
 /**
  * Shape of the generated image.
@@ -1034,77 +1396,6 @@ export type HttpSendChatMessageRequest = {
 };
 
 /**
- * Something a HubSpot import cannot carry into Macro CRM, counted on the
- * review card and in the final report.
- */
-export type HubspotLoss = 'owner_not_member' | 'deal_without_company' | 'deal_without_pipeline' | 'extra_company_links' | 'domain_rejected' | 'unsupported_currency' | 'additional_domains' | 'company_owner' | 'merged_company' | 'merged_contact' | 'contact_without_company';
-
-/**
- * How many records lost one thing.
- */
-export type HubspotLossCount = {
-    /**
-     * Records affected.
-     */
-    count: number;
-    /**
-     * What was lost.
-     */
-    loss: HubspotLoss;
-};
-
-/**
- * What a HubSpot plan holds, for the review card.
- */
-export type HubspotReport = {
-    /**
-     * Records already in Macro from an earlier import, left as they are.
-     */
-    alreadyImported: number;
-    /**
-     * Companies.
-     */
-    companies: number;
-    /**
-     * Contacts.
-     */
-    contacts: number;
-    /**
-     * Records this import created in the CRM.
-     */
-    created?: number;
-    /**
-     * Portal-defined property names whose values stay in HubSpot.
-     */
-    customProperties: Array<string>;
-    /**
-     * Deals, each becoming an entry in its pipeline.
-     */
-    deals: number;
-    /**
-     * Records this import matched to ones already in the CRM (same domain,
-     * address or deal) or to a teammate's import, instead of creating them.
-     */
-    linked?: number;
-    /**
-     * What cannot be carried over, by kind.
-     */
-    losses: Array<HubspotLossCount>;
-    /**
-     * HubSpot owners named by the planned records.
-     */
-    owners: number;
-    /**
-     * Of those, owners matched to a team member by email.
-     */
-    ownersMatched: number;
-    /**
-     * Deal pipelines, each becoming a Macro pipeline.
-     */
-    pipelines: number;
-};
-
-/**
  * The caller's ledger rows.
  */
 export type ImportEntitiesResponse = {
@@ -1201,7 +1492,7 @@ export type ImportEntity = {
  * kinds; a Notion database and a Notion page, or a Linear project and a
  * Linear issue, are tracked and deduplicated separately.
  */
-export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal';
+export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'attio_pipeline' | 'attio_company' | 'attio_person' | 'attio_deal' | 'asana_task' | 'asana_project' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task';
 
 /**
  * Body for importing one Notion page.
@@ -1240,6 +1531,7 @@ export type ImportRun = {
      * Discovery failure detail, when the run failed.
      */
     error?: string | null;
+    error_kind?: null | RunErrorKind;
     /**
      * The review presenting the run's plan, once one does. A Notion plan is
      * presented while it is still `running`; rows staged after that take it.
@@ -1267,7 +1559,7 @@ export type ImportRun = {
 /**
  * External systems items can be imported from.
  */
-export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot';
+export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot' | 'attio' | 'asana' | 'clickup';
 
 /**
  * The full import aggregate for a user: discovery runs plus visible ledger
@@ -1345,6 +1637,16 @@ export type LinearIssueMeta = {
  * Defines who can access an item through its share link.
  */
 export type LinkShare = 'PUBLIC' | 'TEAM';
+
+/**
+ * A database's syncs.
+ */
+export type ListDatabaseSyncsResponse = {
+    /**
+     * Oldest first.
+     */
+    syncs: Array<DatabaseSync>;
+};
 
 export type MacroUserIdStr = string;
 
@@ -1442,9 +1744,45 @@ export type NotionAlreadyImported = {
      */
     entityId: string;
     /**
-     * That entity's type (`md`, `project`).
+     * That entity's type (`md`, `project`, `database`).
      */
     entityType: string;
+};
+
+/**
+ * Changes to one view of an imported database.
+ */
+export type NotionChangedView = {
+    /**
+     * Changes ordered by impact.
+     */
+    changes: Array<NotionViewChange>;
+    /**
+     * Display title.
+     */
+    title: string;
+    /**
+     * Stable Notion identity, separate from the title.
+     */
+    viewId: string;
+};
+
+/**
+ * Views that changed on one database.
+ */
+export type NotionDatabaseViewChanges = {
+    /**
+     * Stable Notion data source identity.
+     */
+    databaseId: string;
+    /**
+     * Display title.
+     */
+    title: string;
+    /**
+     * Views ordered by their highest impact.
+     */
+    views: Array<NotionChangedView>;
 };
 
 /**
@@ -1485,6 +1823,8 @@ export type NotionImportReport = {
      * they link to that copy and are not counted as copies.
      */
     alreadyInMacro?: number;
+    attio?: null | CrmReport;
+    confirmed?: null | ConfirmedNotionWrites;
     /**
      * Objects to copy as they are.
      */
@@ -1494,7 +1834,7 @@ export type NotionImportReport = {
      */
     dataSources: number;
     /**
-     * Rows those databases hold, every one counted while planning.
+     * Estimated database rows while planning, confirmed rows once completed.
      */
     databaseRows: number;
     /**
@@ -1506,14 +1846,24 @@ export type NotionImportReport = {
      * planning is still `running`.
      */
     deciding?: number;
+    details?: null | NotionReportDetails;
     /**
      * Pages written as documents.
      */
     documents: number;
     /**
-     * Why the run failed, when it did.
+     * Why the run failed or what it could not finish, in text Macro wrote
+     * (a canned reason, a reviewed object's title, or the sentence for its
+     * kind; never a provider's text): the report keeps it only when the run
+     * recorded a kind. The agent's tool answers drop it and read
+     * `error_kind`.
      */
     error?: string | null;
+    errorKind?: null | RunErrorKind;
+    /**
+     * Total objects that failed, including those outside the sample.
+     */
+    failureCount?: number;
     /**
      * Objects that failed to import, with the failure.
      */
@@ -1526,9 +1876,9 @@ export type NotionImportReport = {
      * Objects that need handling by hand, with reasons.
      */
     handItems?: Array<NotionReportItem>;
-    hubspot?: null | HubspotReport;
+    hubspot?: null | CrmReport;
     /**
-     * Plan objects already imported.
+     * Plan objects finished so far, or confirmed new copies once completed.
      */
     imported: number;
     /**
@@ -1610,6 +1960,14 @@ export type NotionPlanItem = {
     alreadyImported?: null | NotionAlreadyImported;
     decision?: null | NotionDecision;
     /**
+     * Notion objects whose bodies require this external data source.
+     */
+    dependencyOf?: Array<string>;
+    /**
+     * Planned objects whose bodies display this source inline.
+     */
+    inlineOn?: Array<string>;
+    /**
      * Titles of the pages above it, outermost first.
      */
     path?: Array<string>;
@@ -1642,6 +2000,48 @@ export type NotionPlanItem = {
 };
 
 /**
+ * Details alongside the outcome on a Notion import card.
+ */
+export type NotionReportDetails = {
+    /**
+     * A sample of items deliberately left out, with the reviewed reasons.
+     */
+    notImported: Array<NotionReviewOmission>;
+    /**
+     * Totals for each kind of notice.
+     */
+    noteCounts?: Array<NotionReportNoteCount>;
+    /**
+     * A sample of legacy notices and non-view fidelity changes.
+     */
+    notes: Array<NotionReportNote>;
+    /**
+     * Totals for each review choice.
+     */
+    omissionCounts?: Array<NotionReviewOmissionCount>;
+    /**
+     * Total number of placements that used a default tab.
+     */
+    tabChoiceCount?: number;
+    /**
+     * A sample of tab selections caused by an unspecified Notion tab.
+     */
+    tabChoices: Array<NotionTabChoice>;
+    /**
+     * Total number of displayed and undisplayed change lines.
+     */
+    viewChangeCount?: number;
+    /**
+     * Saved view differences, sampled by impact and grouped by source and view.
+     */
+    viewChanges: Array<NotionDatabaseViewChanges>;
+    /**
+     * Total number of changed views.
+     */
+    viewCount?: number;
+};
+
+/**
  * One object a workspace import report calls out.
  */
 export type NotionReportItem = {
@@ -1668,6 +2068,110 @@ export type NotionReportItem = {
 };
 
 /**
+ * A counted content or compatibility note.
+ */
+export type NotionReportNote = {
+    /**
+     * Number of incidents represented by this notice.
+     */
+    count: number;
+    /**
+     * Semantic category.
+     */
+    kind: NotionReportNoteKind;
+    /**
+     * Human-readable text, with affected source and property titles.
+     */
+    message: string;
+};
+
+/**
+ * Counts for one kind of content note, including notes outside the sample.
+ */
+export type NotionReportNoteCount = {
+    /**
+     * Number of incidents described by the notices.
+     */
+    count: number;
+    /**
+     * Semantic category.
+     */
+    kind: NotionReportNoteKind;
+    /**
+     * Number of notices.
+     */
+    lines: number;
+};
+
+/**
+ * Content-level notes that do not describe a saved view or a reviewed skip.
+ */
+export type NotionReportNoteKind = 'omitted' | 'snapshot' | 'reference' | 'other';
+
+/**
+ * A review choice and the item it left out.
+ */
+export type NotionReviewOmission = {
+    /**
+     * Source title, link and review reason.
+     */
+    item: NotionReportItem;
+    /**
+     * Which review choice led to the omission.
+     */
+    kind: NotionReviewOmissionKind;
+};
+
+/**
+ * Counts for one review choice, including items outside the sample.
+ */
+export type NotionReviewOmissionCount = {
+    /**
+     * Databases left out.
+     */
+    databases: number;
+    /**
+     * The reviewed choice responsible.
+     */
+    kind: NotionReviewOmissionKind;
+    /**
+     * Other objects left out.
+     */
+    other: number;
+    /**
+     * Pages left out.
+     */
+    pages: number;
+};
+
+/**
+ * Why an item was left for the user in the reviewed plan.
+ */
+export type NotionReviewOmissionKind = 'left_out' | 'excluded' | 'by_hand';
+
+/**
+ * A first-tab choice when Notion omitted the view from a reference.
+ */
+export type NotionTabChoice = {
+    /**
+     * Container identity. Different linked placements may choose different tabs.
+     */
+    containerId: string;
+    /**
+     * Title of the page or row containing the reference.
+     */
+    containerTitle?: string | null;
+    /**
+     * Database name shown in the reference.
+     */
+    database: string;
+    /**
+     * Name of the returned first tab.
+     */
+    tab: string;
+};
+
+/**
  * Which Notion columns hold a task list's task fields, by property name.
  */
 export type NotionTaskFields = {
@@ -1688,6 +2192,29 @@ export type NotionTaskFields = {
      */
     status?: string | null;
 };
+
+/**
+ * A counted, readable difference in an imported view.
+ */
+export type NotionViewChange = {
+    /**
+     * Number of changed settings represented in this line.
+     */
+    count: number;
+    /**
+     * Semantic category used for ordering and grouping.
+     */
+    kind: NotionViewChangeKind;
+    /**
+     * Human-readable description.
+     */
+    message: string;
+};
+
+/**
+ * The kind and severity of a user-visible change to a saved view.
+ */
+export type NotionViewChangeKind = 'filter' | 'layout' | 'sort' | 'visibility' | 'display';
 
 /**
  * One user's onboarding row.
@@ -1822,6 +2349,13 @@ export type RejectToolCallRequest = {
  * The role of a message participant.
  */
 export type Role = 'user' | 'assistant' | 'system';
+
+/**
+ * Why a run failed, as a closed set readers branch on instead of the error
+ * text. Stored in `import_run.error_kind`; `None` on runs that failed
+ * before it was recorded.
+ */
+export type RunErrorKind = 'not_found' | 'forbidden' | 'access_lost' | 'connection_unavailable' | 'not_connected' | 'rate_limited' | 'unreachable' | 'usage_refused' | 'interrupted' | 'internal';
 
 /**
  * Outcome of accepting/declining staged rows via `POST /import/run`.
@@ -3512,6 +4046,189 @@ export type GenerateDatabaseQueryResponses = {
 
 export type GenerateDatabaseQueryResponse = GenerateDatabaseQueryResponses[keyof GenerateDatabaseQueryResponses];
 
+export type ListDatabaseSyncSourcesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/databases/syncs/sources';
+};
+
+export type ListDatabaseSyncSourcesErrors = {
+    /**
+     * Missing or invalid credentials
+     */
+    401: ErrorResponse;
+    /**
+     * Notion is rate limiting the connection; retry after `Retry-After`
+     */
+    429: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Notion could not be read
+     */
+    502: ErrorResponse;
+};
+
+export type ListDatabaseSyncSourcesError = ListDatabaseSyncSourcesErrors[keyof ListDatabaseSyncSourcesErrors];
+
+export type ListDatabaseSyncSourcesResponses = {
+    200: DatabaseSyncSources;
+};
+
+export type ListDatabaseSyncSourcesResponse = ListDatabaseSyncSourcesResponses[keyof ListDatabaseSyncSourcesResponses];
+
+export type ListDatabaseSyncsData = {
+    body?: never;
+    path: {
+        /**
+         * Database id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/databases/{id}/syncs';
+};
+
+export type ListDatabaseSyncsErrors = {
+    /**
+     * Missing or invalid credentials
+     */
+    401: ErrorResponse;
+    /**
+     * No edit access to the database
+     */
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListDatabaseSyncsError = ListDatabaseSyncsErrors[keyof ListDatabaseSyncsErrors];
+
+export type ListDatabaseSyncsResponses = {
+    200: ListDatabaseSyncsResponse;
+};
+
+export type ListDatabaseSyncsResponse2 = ListDatabaseSyncsResponses[keyof ListDatabaseSyncsResponses];
+
+export type CreateDatabaseSyncData = {
+    body: CreateDatabaseSyncRequest;
+    path: {
+        /**
+         * Database id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/databases/{id}/syncs';
+};
+
+export type CreateDatabaseSyncErrors = {
+    /**
+     * Missing or invalid credentials
+     */
+    401: ErrorResponse;
+    /**
+     * No edit access to the database
+     */
+    403: ErrorResponse;
+    /**
+     * The source was not found, or the connection may not read it
+     */
+    404: ErrorResponse;
+    /**
+     * The source is not connected, the id names another sync, or the database changed while the table was made
+     */
+    409: ErrorResponse;
+    /**
+     * The source is rate limiting the connection; retry after `Retry-After`
+     */
+    429: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * The source could not be read
+     */
+    502: ErrorResponse;
+};
+
+export type CreateDatabaseSyncError = CreateDatabaseSyncErrors[keyof CreateDatabaseSyncErrors];
+
+export type CreateDatabaseSyncResponses = {
+    201: DatabaseSync;
+};
+
+export type CreateDatabaseSyncResponse = CreateDatabaseSyncResponses[keyof CreateDatabaseSyncResponses];
+
+export type DeleteDatabaseSyncData = {
+    body?: never;
+    path: {
+        /**
+         * Database id
+         */
+        id: string;
+        /**
+         * Sync id
+         */
+        sync_id: string;
+    };
+    query?: never;
+    url: '/databases/{id}/syncs/{sync_id}';
+};
+
+export type DeleteDatabaseSyncErrors = {
+    /**
+     * Missing or invalid credentials
+     */
+    401: ErrorResponse;
+    /**
+     * No edit access to the database
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type DeleteDatabaseSyncError = DeleteDatabaseSyncErrors[keyof DeleteDatabaseSyncErrors];
+
+export type DeleteDatabaseSyncResponses = {
+    204: void;
+};
+
+export type DeleteDatabaseSyncResponse = DeleteDatabaseSyncResponses[keyof DeleteDatabaseSyncResponses];
+
+export type RunDatabaseSyncData = {
+    body?: never;
+    path: {
+        /**
+         * Database id
+         */
+        id: string;
+        /**
+         * Sync id
+         */
+        sync_id: string;
+    };
+    query?: never;
+    url: '/databases/{id}/syncs/{sync_id}/run';
+};
+
+export type RunDatabaseSyncErrors = {
+    /**
+     * Missing or invalid credentials
+     */
+    401: ErrorResponse;
+    /**
+     * No edit access to the database
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RunDatabaseSyncError = RunDatabaseSyncErrors[keyof RunDatabaseSyncErrors];
+
+export type RunDatabaseSyncResponses = {
+    202: unknown;
+};
+
 export type DecisionsData = {
     body: DecisionRequest;
     path?: never;
@@ -3564,6 +4281,59 @@ export type DecisionsResponses = {
 };
 
 export type DecisionsResponse = DecisionsResponses[keyof DecisionsResponses];
+
+export type DecisionsBatchData = {
+    body: BatchDecisionRequest;
+    path?: never;
+    query?: never;
+    url: '/decisions/batch';
+};
+
+export type DecisionsBatchErrors = {
+    /**
+     * Invalid or oversized compact request
+     */
+    400: DecisionErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * AI allowance exhausted
+     */
+    402: DecisionErrorBody;
+    /**
+     * HTTP body exceeds 384 KiB
+     */
+    413: unknown;
+    /**
+     * Every decision of the batch failed in its task
+     */
+    500: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: the classifier could not produce a valid result
+     */
+    502: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: decision capacity, provider, or usage validation unavailable
+     */
+    503: DecisionErrorBody;
+    /**
+     * No decision of the batch answered by the deadline
+     */
+    504: DecisionErrorBody;
+};
+
+export type DecisionsBatchError = DecisionsBatchErrors[keyof DecisionsBatchErrors];
+
+export type DecisionsBatchResponses = {
+    /**
+     * Probability of yes for each question answered in time, and the keys of the rest
+     */
+    200: BatchDecisionResponse;
+};
+
+export type DecisionsBatchResponse = DecisionsBatchResponses[keyof DecisionsBatchResponses];
 
 export type SendConfirmedEmailData = {
     /**

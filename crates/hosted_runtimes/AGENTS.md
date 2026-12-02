@@ -19,11 +19,13 @@ read it before changing behaviour.
 ## Start here
 
 - `src/domain/lifecycle.rs` + `lifecycle/test.rs`: states, events, effects, invariants; `lifecycle/billing.rs` holds the billing and charging transitions.
-- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offers, purchase_offers, list, power, retry, cancel, release). `purchase_offers` is the buy dialog's listing: one `Billing::purchase_terms` call for every size (today's prorated charge, renewal date, card), never made on the purchase path.
+- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offer_for, purchase_offer, list, power, retry, cancel, release). `purchase_offer` is the buy dialog's offer: one `Billing::purchase_terms` call (today's prorated charge, renewal date, card), never made on the purchase path.
 - `src/domain/enrollment.rs`: the first-boot contract with `macrod enroll`.
 - `src/domain/image.rs`: versioned images and the root/data disk split.
-- `src/domain/size.rs`: `SIZE_SPECS`, every tier's vCPUs, memory, root and
-  `/home` disks and units written out; tests pin them to the fleet's derivations.
+- `src/domain/spec.rs`: `COMPUTER_SPEC`, the one computer every purchase
+  buys, its vCPUs, memory, root and `/home` disks and units written out; tests
+  pin them to the fleet's derivations. Rows bought at the former Large and XL
+  sizes keep their saved resources.
 - `src/domain/operator.rs`: the control plane (fleet effects, timers, reconcile,
   macrod presence); wired in `services/agent_harness_service/src/computers.rs`.
 - `src/inbound/axum_router.rs`: `/team/computers*`, mounted by
@@ -37,7 +39,8 @@ read it before changing behaviour.
   the operator drives: a `FirecrackerFleet` per host row with an endpoint,
   or the local Docker home host).
 - `src/domain/operator/`: `hosts.rs` (home registration, per-host fleets,
-  reconcile) and `effects.rs` (the effect pass: each host's effects in lease
+  reconcile, and the guest image from the same fleet lookup for tracing)
+  and `effects.rs` (the effect pass: each host's effects in lease
   order, `max_concurrent_starts` at a time).
 - `src/domain/overcommit.rs` (+ `overcommit/`): pure per-host capacity,
   admission (allocation + fresh memory report + pending starts), relief
@@ -56,6 +59,9 @@ read it before changing behaviour.
   of one run (absent on a run's first reading; memory is on every reading).
   Memory is what only the computer holds (`anon` + swap), not what it shares
   with its image; a host agent that reports no swap gives no reading.
+  The same pass keeps each awake guest's minute (running a process, not
+  hibernated, read or not) in `hosted_runtime_awake_hour` (`record_awake`: a
+  bit per minute, idempotent, never pruned), which teammate billing sums.
 - `src/domain/moves.rs` + `src/domain/operator/moves.rs`: moving a computer to
   another host (seed rounds while it runs, cutover, flip, verify, rollback),
   advanced by the move pass. The agents copy the ZFS dataset between
@@ -63,17 +69,66 @@ read it before changing behaviour.
   and applies `Event::Moved` in one transaction. While a cutover or rollback
   holds a computer, reconcile skips it and its fleet effects wait; an open
   move counts the computer on both hosts in the held-capacity CTEs.
+- `src/domain/image_upgrade.rs` + `src/domain/operator/image_upgrade.rs`: an
+  operator's image upgrade of named computers (stage on their hosts, then a
+  fresh system disk per idle computer, a batch at a time; rollback and pause
+  when macrod does not come back), advanced by the upgrade pass (dev only,
+  `agent_harness_service`). One unfinished upgrade at a time, leased by one
+  replica; computers under way are held like a move's. Recorded by the
+  `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature
+  `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
+
+- `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
+  the dev-only single-teammate runtime update, queued by the
+  `agent-runtime-update` CLI. The Postgres lease holds the computer against
+  moves and image upgrades while the host's fixed guest updater runs.
+  Repeated failed settlement probes past the deadline leave a recovery
+  hold that a successful image upgrade clears.
+  The controller (`outbound/configured_fleet/runtime_update.rs`) reads the
+  updater's stdout as it streams: each `macro-agent-runtime-phase=` line
+  opens or closes a `computer.runtime_update.<phase>` span under
+  `computer.runtime_update.guest`, and the drain and restart starts reach
+  the operator as `RuntimeUpdateProgress`, which stamps `fenced_at` and
+  `restarted_at` under the lease. `ComputerService::agent_online` stamps
+  `back_online_at` and emits `computer.runtime_update.back_online`
+  (`unavailable_ms`, `offline_ms`); see the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+- `src/domain/runtime_release.rs`, port `ports/runtime_releases.rs`
+  (`RuntimeReleaseCatalog`: `list_versions`, `get`, `newest_in_major` by SemVer,
+  prereleases excluded) and
+  `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
+  runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
+  which the Teammate runtime release workflow writes. Malformed records are
+  skipped with a warning. Not wired into a service yet; bucket and region
+  are constructor arguments.
+- `src/domain/release_channel.rs`, port `ports/release_channels.rs`
+  (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
+  (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
+  runtime release channels, rows in each environment's `release_channel`
+  (none seeded; with none, nothing rolls), each computer's
+  `hosted_runtime.runtime_channel` (NULL: the default channel) and
+  `runtime_version` (NULL: the image's runtime). A channel's major is
+  fixed; its candidate becomes its target only through `promote_candidate`;
+  storage never checks a version against the release catalog, so callers
+  of `set_candidate` and `promote_candidate` do;
+  `mark_pause_notified` names the pause it paged about (`paused_at`);
+  `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
+  by the `release-channel` binary (`src/bin/release_channel.rs`, feature
+  `release-channel-cli`; writes need `--yes`); no operator acts on
+  channels yet. See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope
 
-- Owns: computer rows, hosts, outbox, timers, lifecycle, size catalog.
+- Owns: computer rows, hosts, outbox, timers, lifecycle, the computer spec.
 - Not here: harness rows and pairing → `crates/harnesses`; the subscription's
   seat logic → `crates/teams`; macrod enrollment → `crates/coding_agent_worker`.
-- Sizes are this crate's own; do not reuse `agent_harness`'s `SandboxSize`.
+- The computer spec is this crate's own; do not reuse `agent_harness`'s `SandboxSize`.
 
 ## Boundaries
 
 - Depends on: `firecracker_host_api`, `pinned_tls` (fleets),
+  `aws-sdk-s3` via `macro_aws_config` (the release catalog),
   `feature_flags` (rollout),
   `entity_access`, `macro_authorization`; with `outbound`, `harnesses` (its
   repository for Claude logins, never its tables).

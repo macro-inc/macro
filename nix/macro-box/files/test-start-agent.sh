@@ -28,6 +28,8 @@ echo "\${MACRO_SETUP_TRACEPARENT-unset}" >"$root/bun.trace"
 echo "\${OTEL_EXPORTER_OTLP_ENDPOINT-unset}" >"$root/bun.otlp"
 echo "\${MACRO_LAUNCH_TIMINGS-unset}" >"$root/bun.launch"
 echo "\${OTEL_EXPORTER_OTLP_HEADERS-unset}" >"$root/bun.headers"
+echo "\${OTEL_DEPLOYMENT_ENVIRONMENT-unset}" >"$root/bun.deployment"
+echo "\${BUN_RUNTIME_TRANSPILER_CACHE_PATH-unset}" >"$root/bun.cache"
 EOF
 chmod +x "$root/bin/bun"
 export PATH=$root/bin:$PATH
@@ -41,7 +43,7 @@ check() { # check <name> <command...>
 # A fresh case: the agent's repo on the remote (template commit), the image's runtime, state files.
 fresh() {
   rm -rf "$root/case" "$root/remote.git" "$root/bun.ran"
-  mkdir -p "$root/case/state" "$root/case/runtime/node_modules"
+  mkdir -p "$root/case/state" "$root/case/runtime/node_modules" "$root/case/runtime/transpiler-cache"
   git init -q --bare "$root/remote.git"
   local seed=$root/case/seed
   git init -q "$seed"
@@ -313,6 +315,19 @@ check 'B12 without a computer id it sends no header' bash -c "[[ \$(cat '$root/b
 echo 'MACRO_COMPUTER_ID=01900000-0000-7000-8000-000000000001' >>"$root/case/agent.env"
 start
 check 'B12 and names its computer to the intake' bash -c "[[ \$(cat '$root/bun.headers') == x-macro-computer-id=01900000-0000-7000-8000-000000000001 ]]"
+check 'B12 without a deployment its spans are untagged' bash -c "[[ \$(cat '$root/bun.deployment') == unset ]]"
+echo 'OTEL_DEPLOYMENT_ENVIRONMENT="dev"' >>"$root/case/agent.env"
+start
+check 'B12 and tags them with the deployment agent.env names' bash -c "[[ \$(cat '$root/bun.deployment') == dev ]]"
+fresh
+echo 'OTEL_DEPLOYMENT_ENVIRONMENT="dev"' >>"$root/case/agent.env"
+start
+check 'B12 without an intake the deployment is not passed' bash -c "[[ \$(cat '$root/bun.deployment') == unset ]]"
+fresh
+echo 'OTEL_EXPORTER_OTLP_ENDPOINT="https://intake.test/i/otlp"' >>"$root/case/agent.env"
+echo 'OTEL_DEPLOYMENT_ENVIRONMENT="dev; rm -rf /"' >>"$root/case/agent.env"
+start
+check 'B12 a malformed deployment is ignored' bash -c "[[ \$(cat '$root/bun.deployment') == unset ]]"
 
 # --- B13: the runtime gets the times of start-agent's steps -------------------
 step='[0-9]{16}:[0-9]{16}'
@@ -323,5 +338,14 @@ start
 check 'B13 a first start times each step, the clone included' bash -c "[[ \$(cat '$root/bun.launch') =~ $first ]]"
 start
 check 'B13 a restart has no clone step' bash -c "[[ \$(cat '$root/bun.launch') =~ $again ]]"
+
+# --- B14: the runtime reads the image's transpiler cache ----------------------
+fresh
+start
+check 'B14 the cache the runtime ships is passed to Bun' bash -c "[[ \$(cat '$root/bun.cache') == '$root/case/runtime/transpiler-cache' ]]"
+rmdir "$root/case/runtime/transpiler-cache"
+code=0
+start || code=$?
+check 'B14 a runtime without a transpiler cache exits 78 and says so' bash -c "[[ $code == 78 ]] && grep -q 'has no transpiler-cache' '$root/case/stderr'"
 
 exit "$failed"

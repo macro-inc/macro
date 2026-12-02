@@ -2,6 +2,7 @@
 
 mod content_events;
 mod lifecycle;
+mod upload_ready;
 
 #[cfg(test)]
 mod tests;
@@ -1087,6 +1088,18 @@ impl<
     async fn cleanup_created_document(&self, document_id: &str) {
         self.cleanup_document(document_id).await;
     }
+
+    #[tracing::instrument(skip_all, fields(document_id), err)]
+    async fn ready_imported_document(
+        &self,
+        document_id: &str,
+        edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), DocumentError> {
+        self.repo
+            .ready_imported_document(document_id, edited_at)
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))
+    }
 }
 
 impl<
@@ -1709,7 +1722,8 @@ impl<
         .await
     }
 
-    #[tracing::instrument(err, skip(self, document))]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(err, skip(self, principal, document))]
     async fn create_document(
         &self,
         principal: &CreationPrincipal,

@@ -1813,6 +1813,20 @@ export type DiscoveryResult = {
 export type DocumentId = string;
 
 /**
+ * Document search reads who wrote, owns or shared a document; it has no date filter.
+ */
+export type DocumentSearchSuggestions = {
+    /**
+     * Names or supplied addresses of the people who wrote, own or shared the documents.
+     */
+    author: Array<string>;
+    /**
+     * Remaining keyword phrase.
+     */
+    query?: string | null;
+};
+
+/**
  * Request body for editing a queued prompt.
  */
 export type EditQueuedActionRequest = {
@@ -2357,6 +2371,26 @@ export type MonthlyWeekday = {
      * Weekday selected by the ordinal.
      */
     weekday: WeekdayCode;
+};
+
+/**
+ * Whether it was recorded.
+ */
+export type NextWakeRecorded = {
+    /**
+     * False when no Macro computer runs the caller as its agent.
+     */
+    recorded: boolean;
+};
+
+/**
+ * When the agent next has something scheduled.
+ */
+export type NextWakeRequest = {
+    /**
+     * The earliest scheduled firing, or null when nothing is scheduled.
+     */
+    at?: string | null;
 };
 
 /**
@@ -2910,7 +2944,7 @@ export type SearchSuggestions = (QuerySearchSuggestions & {
     type: 'all';
 }) | (ChannelSearchSuggestions & {
     type: 'channels';
-}) | (QuerySearchSuggestions & {
+}) | (DocumentSearchSuggestions & {
     type: 'document-or-file';
 }) | (TaskSearchSuggestions & {
     type: 'task';
@@ -5068,6 +5102,30 @@ export type ListCodingAgentsResponses = {
 };
 
 export type ListCodingAgentsResponse = ListCodingAgentsResponses[keyof ListCodingAgentsResponses];
+
+export type SetAgentNextWakeData = {
+    body: NextWakeRequest;
+    path?: never;
+    query?: never;
+    url: '/computers/agents/me/next-wake';
+};
+
+export type SetAgentNextWakeErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * Storage unavailable
+     */
+    503: unknown;
+};
+
+export type SetAgentNextWakeResponses = {
+    200: NextWakeRecorded;
+};
+
+export type SetAgentNextWakeResponse = SetAgentNextWakeResponses[keyof SetAgentNextWakeResponses];
 
 export type CreateComputerScreenTicketData = {
     body: ScreenTicketRequest;

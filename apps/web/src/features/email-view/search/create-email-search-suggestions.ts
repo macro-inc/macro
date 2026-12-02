@@ -1,6 +1,18 @@
 import type { ListSearchSuggestions } from '@app/components/view-shell/list-search-keys';
 import { searchTextRuns } from '@app/components/view-shell/search-operator-text';
-import { type Accessor, createMemo, createSignal } from 'solid-js';
+import { nameAsTyped } from '@app/components/view-shell/search-terms';
+import {
+  nameTextAtEnd,
+  nameWordsAtEnd,
+  peopleNamedBy,
+} from '@app/components/view-shell/trailing-name';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   completeEmailSearchOperator,
@@ -9,9 +21,11 @@ import {
   type EmailSearchOperatorCompletion,
   type EmailSearchPerson,
   emailSearchCompletionText,
+  isEmailUnsearchedFolder,
   matchEmailSearchLabels,
   type TypedEmailSearchValue,
   typedEmailSearchValue,
+  wordFilterAtEnd,
 } from './email-search-operators';
 import {
   completeEmailSearch,
@@ -61,6 +75,15 @@ export function emailSearchValueBeingTyped(
   return token ? typedEmailSearchValue(token) : undefined;
 }
 
+/**
+ * The word to look people up by while a name is typed at the end of the
+ * field (`ana`, `pine martin`), so the rows can offer mail from or to them:
+ * its last word, as the Search field looks them up.
+ */
+export function emailSearchNameBeingTyped(text: string): string | undefined {
+  return nameWordsAtEnd(text)?.at(-1);
+}
+
 /** What a row names, which stays the same as rows load around it. */
 function suggestionKey(row: EmailSearchSuggestion | undefined) {
   if (!row) return undefined;
@@ -75,6 +98,7 @@ function suggestionKey(row: EmailSearchSuggestion | undefined) {
       { kind: 'value' },
       { kind: 'person' },
       { kind: 'label' },
+      { kind: 'word' },
       (completion) =>
         `${completion.kind}:${emailSearchCompletionText(completion)}`
     )
@@ -90,6 +114,8 @@ export type EmailSearchSuggestions = ListSearchSuggestions & {
   listed: Accessor<EmailSearchSuggestion[]>;
   focused: Accessor<boolean>;
   setFocused: (focused: boolean) => void;
+  /** Enter in the field runs the typed search, so it is remembered. */
+  commit: () => void;
   /**
    * A picked search has no results yet when the keyboard moves to the list,
    * so the list takes its first row once they arrive. Typing again cancels.
@@ -99,14 +125,28 @@ export type EmailSearchSuggestions = ListSearchSuggestions & {
 };
 
 /**
- * The rows offered under Email's search field. A search is remembered once
- * the field is left with words in it, not on every keystroke, and with its
- * `in:` filter.
+ * The rows offered under Email's search field. A search is remembered, with
+ * its `in:` filter, once the person settles on it: Enter, a picked recent
+ * search, opening a thread while it is on screen, or leaving the field with
+ * its own results on screen. Not on every keystroke, nor when another window
+ * or app takes the focus.
  */
 export function createEmailSearchSuggestions(options: {
   userId: Accessor<string | undefined>;
   search: Accessor<string>;
   setSearch: (search: string) => void;
+  /**
+   * The list shows the typed search's own results, at least one, not rows
+   * kept on screen from the search before.
+   */
+  hasResults: Accessor<boolean>;
+  /** The thread the list last opened, a new value each time. */
+  openedThread: Accessor<{ id: string } | undefined>;
+  /**
+   * Whether a thread is one of the typed search's own results, not a row
+   * kept on screen from the search before.
+   */
+  isResult: (threadId: string) => boolean;
   /** Whether the person has the view, such as Focus behind its flag. */
   scopeAvailable: (scope: EmailSearchScopeId) => boolean;
   /**
@@ -154,13 +194,17 @@ export function createEmailSearchSuggestions(options: {
   };
 
   // After `in:`, a label named like the start of a view (Archive, Draft)
-  // would stay a view still being typed, so it searches nothing; those are
-  // reached with `label:`.
+  // would stay a view still being typed, and one named Trash or Spam would
+  // name that folder, so neither searches the label; those are reached with
+  // `label:`.
   const labelRows = (key: 'label' | 'in', exclude: boolean, typed: string) =>
     matchEmailSearchLabels(options.labels?.() ?? [], typed)
       .filter(
         (label) =>
-          key !== 'in' || emailSearchScopesStartingWith(label.name).length === 0
+          key !== 'in' ||
+          (emailSearchScopesStartingWith(nameAsTyped(label.name)).length ===
+            0 &&
+            !isEmailUnsearchedFolder(nameAsTyped(label.name).toLowerCase()))
       )
       .slice(0, MAX_LISTED)
       .map((label) => ({ kind: 'label' as const, key, exclude, label }));
@@ -181,6 +225,72 @@ export function createEmailSearchSuggestions(options: {
       return labelRows(naming.key, naming.exclude, naming.value);
     }
     return completeEmailSearchOperator(token);
+  };
+
+  // Remembered as it searched, without an operator still being typed.
+  const remember = (search = options.search()) => {
+    if (parseEmailSearch(search).query) recent.add(completeEmailSearch(search));
+  };
+
+  // A last word the rows offer to finish as an operator's name (`bef` for
+  // `before:`) is most likely on its way to one, not the word searched for.
+  const typesOperatorName = (search: string) => {
+    const token = typedToken(search)?.token;
+    return (
+      token !== undefined &&
+      completeEmailSearchOperator(token).some((row) => row.kind === 'operator')
+    );
+  };
+
+  // Another window or app taking the focus blurs the field too, but the
+  // page then has no focus: the person comes back to the field as it was.
+  // The field also says it was left as it unmounts, while the view whose
+  // list holds the results is being torn down. Reading the list then runs
+  // its computations again as they are disposed, which fails the navigation
+  // that is leaving the view, so the list is read once the teardown is over.
+  const leave = () => {
+    if (!document.hasFocus()) return;
+
+    const search = options.search();
+    queueMicrotask(() => {
+      if (options.hasResults() && !typesOperatorName(search)) remember(search);
+    });
+  };
+
+  // A thread opened from the search's results settles it, whether or not the
+  // field saw a blur first (iOS keeps focus in it for a tap on a row).
+  createEffect(
+    on(
+      options.openedThread,
+      (thread) => {
+        if (thread !== undefined && options.isResult(thread.id)) remember();
+      },
+      { defer: true }
+    )
+  );
+
+  // A name typed at the end offers the mail from and to the people it
+  // names, whole names first, not someone whose name starts like its last
+  // word, as the Search field offers them.
+  const namedPersonRows = (): EmailSearchSuggestion[] => {
+    const search = options.search();
+    const words = nameWordsAtEnd(search);
+    if (!words) return [];
+    const named = peopleNamedBy(options.people?.() ?? [], words);
+    if (named.count === 0) return [];
+    const replaces = nameTextAtEnd(search, named.count);
+    return named.people.flatMap((person) =>
+      (['from', 'to'] as const).map(
+        (key): EmailSearchSuggestion => ({
+          kind: 'person',
+          key,
+          exclude: false,
+          person,
+          byName: true,
+          replaces,
+        })
+      )
+    );
   };
 
   const listed = createMemo((): EmailSearchSuggestion[] => {
@@ -206,9 +316,22 @@ export function createEmailSearchSuggestions(options: {
       return [...views, ...labels];
     }
 
-    // Operators whose names or values finish what is typed come first.
+    // The filter a plain word stands for comes first, then the operators
+    // whose names or values finish what is typed, then people it names.
     const token = typedToken(options.search())?.token;
-    const completions = token ? completeTypedToken(token) : [];
+    const word = wordFilterAtEnd(options.search());
+    // A view alone (`sent` gives `in:sent`) runs no search of its own, so it
+    // is offered only beside other words.
+    const searchesWithWord =
+      word !== undefined &&
+      parseEmailSearch(
+        `${options.search().slice(0, -word.typed.length)}${word.filter}`
+      ).query !== '';
+    const wordRows: EmailSearchSuggestion[] =
+      word && searchesWithWord ? [{ kind: 'word', ...word }] : [];
+    const completions = token
+      ? [...wordRows, ...completeTypedToken(token), ...namedPersonRows()]
+      : [];
     const recentRows = matchRecentSearches(
       recent.recent(),
       options.search()
@@ -220,14 +343,19 @@ export function createEmailSearchSuggestions(options: {
     listed,
     focused,
     setFocused: (next) => {
-      if (next) setAwaitsPickedResults(false);
-      // Remembered as it searched, without an `in:` still being typed.
-      else if (parseEmailSearch(options.search()).query)
-        recent.add(completeEmailSearch(options.search()));
+      // A field without the focus has nothing to leave: one unmounted
+      // unused, or one already left.
+      if (!next && !focused()) return;
 
-      setActive(-1);
+      if (next) setAwaitsPickedResults(false);
+      else leave();
+
+      // No row stays active. Set without reading the rows, which this also
+      // does while the view is torn down.
+      setActiveRow({ key: undefined, edit: searchEdit() });
       setFocusedState(next);
     },
+    commit: () => remember(),
     listId: SEARCH_SUGGESTIONS_LIST_ID,
     activeId: () => {
       const index = active();
@@ -247,6 +375,7 @@ export function createEmailSearchSuggestions(options: {
       match(suggestion)
         .with({ kind: 'recent' }, ({ search }) => {
           options.setSearch(search);
+          recent.add(search);
           setAwaitsPickedResults(true);
         })
         // The view replaces the `in:` being typed, where it was typed.
@@ -256,14 +385,27 @@ export function createEmailSearchSuggestions(options: {
           options.setSearch(`${before}${minus}in:${scope} `);
           setActive(-1);
         })
-        // An operator, a person or a label replaces the token it finishes.
+        // A filter replaces the plain words it stands for.
+        .with({ kind: 'word' }, (row) => {
+          const text = options.search();
+          options.setSearch(
+            `${text.slice(0, text.length - row.typed.length)}${emailSearchCompletionText(row)}`
+          );
+          setActive(-1);
+        })
+        // An operator, a person or a label replaces the token it finishes;
+        // a person offered by name, the whole name typed.
         .with(
           { kind: 'operator' },
           { kind: 'value' },
           { kind: 'person' },
           { kind: 'label' },
           (completion) => {
-            const before = typedToken(options.search())?.before ?? '';
+            const text = options.search();
+            const before =
+              completion.kind === 'person' && completion.replaces
+                ? text.slice(0, text.length - completion.replaces.length)
+                : (typedToken(text)?.before ?? '');
             options.setSearch(
               `${before}${emailSearchCompletionText(completion)}`
             );

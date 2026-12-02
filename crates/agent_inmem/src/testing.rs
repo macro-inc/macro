@@ -24,6 +24,26 @@ impl TestAdmission {
     }
 }
 
+/// Funding that admits every turn and knows no keys.
+pub(crate) fn admitting_funding() -> agent_api_keys::domain::SessionFunding {
+    agent_api_keys::domain::SessionFunding::new(
+        std::sync::Arc::new(agent_api_keys::domain::NoAgentKeys),
+        std::sync::Arc::new(ai_billing::domain::DisabledAiAdmissionService),
+    )
+}
+
+/// What tests' turns run on: Macro usage, admitted by disabled admission.
+pub(crate) fn macro_funding() -> agent_api_keys::domain::TurnFunding {
+    let owner = MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id");
+    futures::executor::block_on(admitting_funding().fund_turn(
+        None,
+        &owner,
+        AiFeature::AgentSession,
+        "test-model",
+    ))
+    .expect("disabled admission admits every turn")
+}
+
 impl AiAdmissionService for TestAdmission {
     fn admit<'a>(
         &'a self,
@@ -178,6 +198,8 @@ pub(crate) struct RecordedTurn {
     pub(crate) agent_key: Option<macro_uuid::Uuid>,
     /// What the turn's usage is metered as.
     pub(crate) feature: AiFeature,
+    /// Whether the turn came with Gemini replay history.
+    pub(crate) gemini: bool,
 }
 
 impl ScriptedEngine {
@@ -229,7 +251,8 @@ impl TurnEngine for ScriptedEngine {
                     .collect(),
                 instructions: request.instructions.clone(),
                 identity: request.identity.clone(),
-                agent_key: request.agent_key.as_ref().map(|key| key.bot_id),
+                agent_key: request.funding.agent_key().map(|key| key.bot_id),
+                gemini: request.gemini.is_some(),
             });
         let (parts, receiver) = mpsc::channel(64);
         let script = self.script.clone();

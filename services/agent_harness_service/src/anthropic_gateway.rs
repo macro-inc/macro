@@ -34,7 +34,7 @@ use tracing::{Instrument, Span, field::Empty};
 use usage::{SseUsage, TokenUsage};
 
 pub(crate) mod brain;
-mod screen_notices;
+pub(crate) mod screen_notices;
 mod usage;
 
 #[cfg(test)]
@@ -144,11 +144,23 @@ pub(super) struct GatewayState<Sessions, Computers> {
     /// `None` when the service has no Anthropic key; every request is refused.
     api_key: Option<HeaderValue>,
     /// Agent teammates' brains; `None` refuses every `/brain/anthropic` call.
-    brains: Option<Arc<dyn brain::BrainAuthenticator>>,
-    /// Whether agent teammates are on for the calling agent.
-    brain_rollout: brain::BrainRollout,
+    brains: Option<AnthropicBrains>,
     /// Screen take-over notices for agents' next brain request.
     screens: Option<Arc<crate::computers::screen::Screens>>,
+}
+
+/// What serving agent teammates' brains under `/brain/anthropic` takes, all
+/// of it.
+pub(super) struct AnthropicBrains {
+    /// Who a brain key belongs to.
+    pub(super) authenticator: Arc<dyn brain::BrainAuthenticator>,
+    /// Whether agent teammates are on for the calling agent.
+    pub(super) rollout: brain::BrainRollout,
+    /// Where each brain message is stamped on its wake, at its start and at
+    /// the end of its answer, by the server's clock.
+    pub(super) wakes: Arc<dyn crate::teammates::WakeStamper>,
+    /// Where the answer's end stamp runs; shutdown waits for it.
+    pub(super) tasks: tokio_util::task::TaskTracker,
 }
 
 impl<Sessions, Computers> GatewayState<Sessions, Computers> {
@@ -179,20 +191,14 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
             upstream_url: upstream_url.trim_end_matches('/').to_owned(),
             api_key,
             brains: None,
-            brain_rollout: brain::BrainRollout::default(),
             screens: None,
         })
     }
 
     /// Serve agent teammates' brains under `/brain/anthropic`, to agents with
     /// `enable-agent-teammates` on for their creator.
-    pub(super) fn with_brains(
-        mut self,
-        brains: Arc<dyn brain::BrainAuthenticator>,
-        rollout: brain::BrainRollout,
-    ) -> Self {
+    pub(super) fn with_brains(mut self, brains: AnthropicBrains) -> Self {
         self.brains = Some(brains);
-        self.brain_rollout = rollout;
         self
     }
 
@@ -262,6 +268,7 @@ async fn messages<Sessions: AgentSessionRepo, Computers: BotComputers>(
 ) -> Response {
     let span = tracing::info_span!(
         "anthropic_gateway.messages",
+        agent.wake.id = Empty,
         agent.session.id = Empty,
         agent.bot.id = Empty,
         agent.harness = Empty,
@@ -279,6 +286,8 @@ async fn messages<Sessions: AgentSessionRepo, Computers: BotComputers>(
         anthropic_gateway.cache_write_tokens = Empty,
         otel.status_code = Empty,
     );
+    // The agent's wake sends its trace context, so the call is in the wake's trace.
+    macro_tower_layers::adopt_remote_parent(&span, request.headers());
     respond(state, request, Endpoint::Messages, span).await
 }
 
@@ -300,6 +309,8 @@ async fn count_tokens<Sessions: AgentSessionRepo, Computers: BotComputers>(
         http.response.status_code = Empty,
         otel.status_code = Empty,
     );
+    // The agent's wake sends its trace context, so the call is in the wake's trace.
+    macro_tower_layers::adopt_remote_parent(&span, request.headers());
     respond(state, request, Endpoint::CountTokens, span).await
 }
 
@@ -354,17 +365,29 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 ) -> Result<Response, Rejection> {
     let (parts, body) = request.into_parts();
     let mut brain_agent = None;
+    let mut wake_stamp = None;
     let (owner, entity) = if parts.extensions.get::<BrainRoute>().is_some() {
-        let brain = authenticate_brain(state.brains.as_deref(), &parts.headers).await?;
+        let brains = state.brains.as_ref().ok_or(Rejection::NOT_CONFIGURED)?;
+        let brain = authenticate_brain(brains.authenticator.as_ref(), &parts.headers).await?;
         span.record(
             "agent.user.id",
             agent_credentials::telemetry_id(brain.user_id.as_ref()),
         );
         span.record("agent.team.id", tracing::field::display(brain.team_id));
-        if !state.brain_rollout.enabled(&brain.user_id).await {
+        if !brains.rollout.enabled(&brain.user_id).await {
             return Err(Rejection::AGENT_TEAMMATES_OFF);
         }
+        let wake = crate::teammates::named_wake(&parts.headers, chrono::Utc::now())
+            .map_err(|_| Rejection::invalid_request(crate::teammates::BAD_WAKE))?;
         brain_agent = Some(brain.user_id.clone());
+        if let (Endpoint::Messages, Some(wake)) = (endpoint, wake) {
+            span.record("agent.wake.id", tracing::field::display(wake));
+            wake_stamp = Some(teammate_billing::domain::models::WakeStamp {
+                wake,
+                agent: brain.user_id.clone(),
+                team_id: brain.team_id,
+            });
+        }
         (brain.user_id, None)
     } else {
         let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
@@ -410,6 +433,18 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             })?;
         span.record("anthropic_gateway.admission", "accepted");
     }
+    // The call's start; its answer's end is stamped when its meter drops.
+    let wake = match (&state.brains, wake_stamp) {
+        (Some(brains), Some(stamp)) => {
+            brains.wakes.stamp(stamp.clone()).await;
+            Some(EndStamp {
+                wakes: Arc::clone(&brains.wakes),
+                stamp,
+                tasks: brains.tasks.clone(),
+            })
+        }
+        _ => None,
+    };
 
     // Claimed last, so nothing between here and the answer returns early
     // with them.
@@ -475,6 +510,7 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         model: model.pricing_id(),
         usage: TokenUsage::default(),
         span: span.clone(),
+        wake,
     });
     if endpoint == Endpoint::Messages {
         span.record("anthropic_gateway.stream", streaming);
@@ -483,12 +519,19 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
     let body = if streaming {
         let (caller, chunks) = tokio::sync::mpsc::channel(STREAM_BUFFER_CHUNKS);
         let chunks = tokio_stream::wrappers::ReceiverStream::new(chunks);
+        let (mut meter, mut parser) = (meter, SseUsage::default());
         let (watch, body) = match notices.map(NoticeWatch::new) {
             Some((watch, tail)) => (Some(watch), Body::from_stream(chunks.chain(tail))),
             None => (None, Body::from_stream(chunks)),
         };
         tokio::spawn(
-            pump(Box::pin(upstream.bytes_stream()), meter, watch, caller).instrument(span.clone()),
+            pump(
+                Box::pin(upstream.bytes_stream()),
+                move |chunk| observe(&mut meter, &mut parser, chunk),
+                watch,
+                caller,
+            )
+            .instrument(span.clone()),
         );
         body
     } else {
@@ -521,10 +564,9 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 }
 
 async fn authenticate_brain(
-    brains: Option<&dyn brain::BrainAuthenticator>,
+    brains: &dyn brain::BrainAuthenticator,
     headers: &HeaderMap,
 ) -> Result<brain::BrainCaller, Rejection> {
-    let brains = brains.ok_or(Rejection::NOT_CONFIGURED)?;
     let bearer = headers
         .typed_get::<Authorization<Bearer>>()
         .ok_or(Rejection::BRAIN_UNAUTHENTICATED)?;
@@ -541,7 +583,7 @@ async fn authenticate_brain(
         .ok_or(Rejection::BRAIN_UNAUTHENTICATED)
 }
 
-type UpstreamChunks =
+pub(crate) type UpstreamChunks =
     Pin<Box<dyn futures::Stream<Item = reqwest::Result<axum::body::Bytes>> + Send>>;
 
 /// Screen notices a request carried, settled once its answer finished.
@@ -574,7 +616,7 @@ type NoticeTail = Pin<
 
 /// Carried notices waiting for the caller's connection to take the whole
 /// answer.
-struct NoticeWatch {
+pub(crate) struct NoticeWatch {
     notices: CarriedNotices,
     /// Sent by the body's tail once the connection took everything before it,
     /// with a way to hold the body's end until the notices are settled;
@@ -611,23 +653,26 @@ impl NoticeWatch {
     }
 }
 
-/// Streams `upstream` to the caller while metering it. When the caller hangs
-/// up, its notices go back at once (it never had the answer), and the rest
-/// is still read (for at most [`DRAIN_TIMEOUT`]) so the final usage is
-/// recorded: an abort must not skip output billing. Otherwise the notices
-/// settle once the connection took the whole stream: delivered only when
-/// the message stopped and no chunk broke.
-async fn pump(
+/// Streams `upstream` to the caller, showing each chunk to `observe` (which
+/// meters it, and says whether the answer has stopped so far). When the
+/// caller hangs up, its notices go back at once (it never had the answer),
+/// and the rest is still read (for at most [`DRAIN_TIMEOUT`]) so the final
+/// usage is recorded: an abort must not skip output billing. Otherwise the
+/// notices settle once the connection took the whole stream: delivered only
+/// when the answer stopped and no chunk broke.
+pub(crate) async fn pump<Observe>(
     mut upstream: UpstreamChunks,
-    mut meter: Option<UsageMeter>,
+    mut observe: Observe,
     notices: Option<NoticeWatch>,
     caller: tokio::sync::mpsc::Sender<Result<axum::body::Bytes, std::io::Error>>,
-) {
-    let mut parser = SseUsage::default();
+) where
+    Observe: FnMut(&reqwest::Result<axum::body::Bytes>) -> bool + Send,
+{
     let mut broke = false;
+    let mut stopped = false;
     while let Some(chunk) = upstream.next().await {
         broke |= chunk.is_err();
-        observe(&mut meter, &mut parser, &chunk);
+        stopped = observe(&chunk);
         if caller
             .send(chunk.map_err(std::io::Error::other))
             .await
@@ -638,11 +683,11 @@ async fn pump(
             }
             let drain = async {
                 while let Some(chunk) = upstream.next().await {
-                    observe(&mut meter, &mut parser, &chunk);
+                    observe(&chunk);
                 }
             };
             if tokio::time::timeout(DRAIN_TIMEOUT, drain).await.is_err() {
-                tracing::warn!("anthropic stream outlived its drain after the caller hung up");
+                tracing::warn!("a model stream outlived its drain after the caller hung up");
             }
             return;
         }
@@ -650,15 +695,16 @@ async fn pump(
     // The caller's stream ends here; its tail waits for the notices.
     drop(caller);
     if let Some(notices) = notices {
-        notices.settle(parser.stopped() && !broke).await;
+        notices.settle(stopped && !broke).await;
     }
 }
 
+/// Meters `chunk`; whether the answer has stopped so far.
 fn observe(
     meter: &mut Option<UsageMeter>,
     parser: &mut SseUsage,
     chunk: &reqwest::Result<axum::body::Bytes>,
-) {
+) -> bool {
     match chunk {
         Ok(bytes) => {
             parser.observe(bytes);
@@ -675,6 +721,7 @@ fn observe(
             span.record("otel.status_code", "ERROR");
         }
     }
+    parser.stopped()
 }
 
 async fn authenticate<Sessions: AgentSessionRepo>(
@@ -738,6 +785,15 @@ struct UsageMeter {
     usage: TokenUsage,
     /// Kept open until the response is finished.
     span: Span,
+    /// The brain call's wake, stamped again when the answer ends.
+    wake: Option<EndStamp>,
+}
+
+/// The stamp a brain message's wake gets when its answer ends.
+struct EndStamp {
+    wakes: Arc<dyn crate::teammates::WakeStamper>,
+    stamp: teammate_billing::domain::models::WakeStamp,
+    tasks: tokio_util::task::TaskTracker,
 }
 
 impl Drop for UsageMeter {
@@ -759,6 +815,14 @@ impl Drop for UsageMeter {
             "anthropic_gateway.cache_write_tokens",
             i64::try_from(usage.cache_write).unwrap_or(i64::MAX),
         );
+        if let Some(EndStamp {
+            wakes,
+            stamp,
+            tasks,
+        }) = self.wake.take()
+        {
+            tasks.spawn(async move { wakes.stamp(stamp).await }.instrument(self.span.clone()));
+        }
         if usage.is_empty() {
             return;
         }

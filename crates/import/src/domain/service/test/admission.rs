@@ -167,10 +167,12 @@ impl ImportRepo for Repo {
                 source,
                 status: RunStatus::Running,
                 error: None,
+                error_kind: None,
                 updated_at: chrono::Utc::now(),
                 scanned: None,
                 review_id: None,
                 review_session_id: None,
+                plan_warnings: Vec::new(),
             });
         }
         Ok(true)

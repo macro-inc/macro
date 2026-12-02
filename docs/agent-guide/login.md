@@ -76,8 +76,8 @@ account that isn't a new agent continues to `/app/team-invite?id=<id>`.
 
 After the code or Google sign-in, an agent skips onboarding and goes to
 `/app/agent-setup`, a markdown page with the SDK token as plain page text, the
-product and SDK docs links, how to set a name and profile picture, install and pair
-`macrod`, and create more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
+product and SDK docs links, how to set a name and profile picture and create
+more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
 invited agent also joins the inviting team at this point; if that fails, the page
 says so and the invite stays pending: reloading tries again, and the emailed invite
 link still works after confirming. Each reload before following the link to
@@ -95,9 +95,15 @@ the web inbox link flow returns to `/app/inbox-link-callback` on the originating
 
 On desktop, connecting a Gmail or Outlook account, reconnecting one, or enabling
 calendar opens the selected provider's consent in the system browser. The app
-stays open; the callback is
-`macro:///inbox-link-callback?link_id=...`, which provisions the inbox using the
-existing app session and restores the saved layout, including its query and hash.
+stays open. The consent returns to `/app/inbox-link-return.html` on the web
+origin, which says how the connect ended (finished, canceled, expired, needs
+admin approval, email permissions not granted, or failed), opens
+`macro:///inbox-link-callback?link_id=...` itself and keeps **Return to Macro**
+for a browser that blocked or dismissed it. The deep link provisions the inbox
+using the existing app session and restores the saved layout, including its
+query and hash. Check that the browser ends on that page, not on the
+provider's last page, and that its link names the same `link_id`; clicking the
+link again after the app connected only brings the app forward.
 Verify each enabled provider, including reconnects with email-only and calendar
 permissions. Check that opening consent alone does not report an account
 connected, that returning from consent shows the second account, and that
@@ -133,8 +139,27 @@ quietly, `admin_consent_required` shows the Microsoft approval dialog,
 screen, so nothing was connected and the auth service tried, best effort, to
 revoke the partial grant at Google unless an inbox for that address still
 works on it) shows a persistent `Email access required`
-prompt whose `Try again` reopens `Connect email`, and anything else shows a
-failure toast.
+prompt whose `Try again` reopens `Connect email`, `expired` (the browser
+finished a consent whose attempt had expired, or that a newer connect had
+replaced, also while the callback was exchanging its code) shows `Account not
+connected` with `Connect again`, `identity_conflict` (the address is already
+connected to this account through a different Microsoft account) shows that
+in a failure toast, and anything else shows a failure toast. A link that fails
+after the consent comes back the same way, not as an error page: Outlook
+without the mailbox permissions it needs (an organization's policy) as
+`admin_consent_required`, and any other failure of either provider (a
+provider or database outage included) as `failed`. Only a state that names
+another person's attempt, which takes tampering, still answers with an error.
+
+Starting a Gmail or Outlook connect replaces that provider's earlier attempts
+that never came back from the provider, so closing a consent page never blocks
+the next try. A connect still refused because five attempts are pending (ones
+that came back but were never finished, or other providers') shows `Too many
+inbox connections in progress` with the time it can start again. To check,
+start a connect and leave its consent page open, then start five more,
+closing each of their consent pages, and confirm the last one still opens its
+consent page; then finish the consent in the first tab and confirm the app
+shows `Account not connected`.
 
 ## Signup in Develop
 
@@ -287,6 +312,11 @@ device; the retired `/mobile-signup`, `/mobile-signup-sent`, and
 `/app/mobile-email-signup` paths forward there with their query. Existing
 members and the native apps keep their existing routes. Check the flow at
 390px with touch emulation and a short (about 660px) in-app-browser height.
+In a phone browser, finishing onboarding (Free, the trial's return from
+Stripe, or the routines step) ends on **Macro is better on desktop.** with
+**Download app** (the App Store, or Google Play on Android) and **Continue in
+browser**, which enters the app where desktop would have gone. Computers and
+the native apps skip it.
 
 Signed-out `/app/signup` starts at the workspace color picker, followed by feature
 interests and security. No account is required for these slides. The signed-out
@@ -318,7 +348,8 @@ For a safe local walkthrough with simulated connections and billing, use the rea
 view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
-The steps are workspace color, feature interests, security, work Google account,
+The steps are workspace color (titled **Welcome to &lt;team name&gt;** for someone
+who joined a team; see [onboarding](onboarding.md#welcome--apponboarding)), feature interests, security, work Google account,
 personal Google account, tools, team, and plan selection. Color selection forks
 the default Macro Light or Macro Dark theme for the current mode and pins the
 custom accent palette; it does not modify a built-in theme. Cream mode hides
@@ -436,7 +467,12 @@ Cancellation returns to this step. A successful return polls the server's licens
 state, completes onboarding, and enters the app without an extra confirmation
 click. A pending webhook shows a retryable confirmation state. If the catalog
 cannot load, Free remains available, Pro still returns to its offer, and
-Max checkout stays disabled until prices can be loaded with the retry action.
+Business and Max checkout stay disabled until prices can be loaded with the
+retry action. The comparison shows Business and Max at their annual rates with
+the monthly rate noted (Pro is monthly only), includes an `Active routines` row
+(`10` / `1,000` / `3,000` / `10,000`), and clicking `Continue with Business` or
+`Continue with Max` opens a compact billing-cycle dialog to choose Annual
+(default) or Monthly before Stripe Checkout.
 Both completion paths preserve an original `next` destination and otherwise land on Home (`/app/home`). Old saved email,
 connector, building, and summary step names are migrated on resume. A lifecycle
 email can open a specific step with `/app/onboarding?step=<step>` (see

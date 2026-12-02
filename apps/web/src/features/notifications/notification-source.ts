@@ -13,6 +13,7 @@ import {
   ActiveNotificationIdsTimeoutError,
   fetchActiveNotificationIds,
 } from '@queries/notification/graphql/active-notification-ids';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import { updateSoupForNotification } from '@queries/notification/notification-soup';
 import {
   useMuteItemMutation,
@@ -25,10 +26,7 @@ import {
   useUserNotificationsQuery,
 } from '@queries/notification/user-notifications';
 import type { UserUnsubscribe } from '@service-notification/generated/schemas';
-import {
-  mapGraphqlNotification,
-  subscribeGraphqlSoupReconnected,
-} from '@service-storage/graphql-soup';
+import { subscribeGraphqlSoupReconnected } from '@service-storage/graphql-soup';
 import { subscribeToGraphqlNotificationPatches } from '@service-storage/graphql-soup-websocket';
 import { createLazyMemo } from '@solid-primitives/memo';
 import type { UseQueryResult } from '@tanstack/solid-query';
@@ -99,6 +97,13 @@ export type NotificationSource = {
   withLocalOverrides?: (
     notification: UnifiedNotification
   ) => UnifiedNotification;
+
+  /**
+   * When this page marked a notification seen, by this device's clock, or
+   * undefined. Compare it with other local times; the server's `viewed_at` is
+   * on the server's clock.
+   */
+  localSeenAt?: (id: string) => string | undefined;
 
   /** Apply local intent to an unread witness without fetching full metadata. */
   withLocalState?: (
@@ -531,5 +536,6 @@ export function createNotificationSource(
     subscribe,
     withLocalOverrides: withNotificationOverrides,
     withLocalState: notificationStateWithLocalOverrides,
+    localSeenAt: (id) => seenOverrides[id]?.viewedAt,
   };
 }

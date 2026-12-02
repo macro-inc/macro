@@ -791,8 +791,9 @@ service_url! {
 service_url! {
     /// TypeSafe API base, which serves the Jev decision models. TypeSafe's
     /// host in every environment; override it to run against the model
-    /// stand-in of `crates/email_e2e`. Only `email_focus_worker` reads it
-    /// so far: the other services still use `jev`'s own constant.
+    /// stand-in of `crates/email_e2e`, or a local stack's. Read by
+    /// `email_focus_worker`, `agent_harness_service` and `ai_tools`'s memory
+    /// privacy judge; the other services still use `jev`'s own constant.
     pub struct TypesafeApiUrl {
         local: "https://api.typesafe.ai",
         dev: "https://api.typesafe.ai",
@@ -826,6 +827,17 @@ service_url! {
 }
 
 service_url! {
+    /// deadsimple.email's REST API, the temporary host of agent mailboxes.
+    /// The provider's host in every environment; override it to run against
+    /// the `agent_mailbox` crate's fake vendor.
+    pub struct DeadSimpleApiUrl {
+        local: "https://api.deadsimple.email",
+        dev: "https://api.deadsimple.email",
+        prod: "https://api.deadsimple.email",
+    }
+}
+
+service_url! {
     /// Gemini API host, where the agent's model router sends GenerateContent
     /// requests. Google's host in every environment; override it to run
     /// against `crates/model_emulator`.
@@ -833,6 +845,17 @@ service_url! {
         local: "https://generativelanguage.googleapis.com",
         dev: "https://generativelanguage.googleapis.com",
         prod: "https://generativelanguage.googleapis.com",
+    }
+}
+
+service_url! {
+    /// CapSolver's task API, which the agent harness's CAPTCHA gateway
+    /// calls. CapSolver's host in every environment; override it to run
+    /// against `crates/capsolver_emulator`.
+    pub struct CapsolverApiUrl {
+        local: "https://api.capsolver.com",
+        dev: "https://api.capsolver.com",
+        prod: "https://api.capsolver.com",
     }
 }
 
