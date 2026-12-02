@@ -119,7 +119,12 @@ export async function handlePullRequestUpdated(
   }
   if (!published) return;
   await Promise.all([
-    invalidateActivePrDetail(queryClient, entity.id, entity.foreignEntityId),
+    invalidateActivePrDetail(
+      queryClient,
+      entity.id,
+      () => isCurrentQueryAccount(account),
+      entity.foreignEntityId
+    ),
     ...mergeabilityQueries.map((query) =>
       invalidateActivePrQuery(queryClient, query.queryKey)
     ),

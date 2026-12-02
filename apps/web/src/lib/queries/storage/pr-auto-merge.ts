@@ -1,5 +1,4 @@
 import { prMergeOptionsQueryKey } from '@app/features/block-pr/data/keys';
-import { prMergeOptionsQueryOptions } from '@app/features/block-pr/data/merge-options';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import type { Telemetry } from '@macro-inc/observability';
@@ -41,49 +40,35 @@ function prAutoMergeMutationOptions(client: QueryClient) {
         )
       );
     },
-    onSuccess: async (
+    onSuccess: (
       response: GithubPullRequestMergeOptions,
       input: SetGithubPullRequestAutoMergeInput
     ) => {
-      const owner = input.queryAccount;
-      if (!isCurrentQueryAccount(owner)) return;
-      // Retain accepted work before any optional refresh can fail.
+      if (!isCurrentQueryAccount(input.queryAccount)) return;
+      // This is the accepted operation handle, not an optimistic PR record.
       if (response.mergeRequest) {
         rememberMergeOperation(
           { ...input.request, foreignEntityId: input.id },
           response.mergeRequest,
           'queue',
-          owner,
+          input.queryAccount,
           input.traceContext
         );
-        fireAndForget(
-          invalidateActivePrDetail(client, input.id),
-          'pr-stack-queue-refresh'
-        );
-        return;
       }
-      // A push can start a read during the write. Cancel that read before publishing
-      // the confirmed mutation result, and retain the captured PR after navigation.
-      await client.cancelQueries({
-        queryKey: prMergeOptionsQueryKey(input.id),
-      });
-      if (!isCurrentQueryAccount(owner)) return;
-      client.setQueryData(
-        prMergeOptionsQueryOptions(input.id, input.request).queryKey,
-        response
-      );
-      fireAndForget(
-        invalidateActivePrDetail(client, input.id),
-        'pr-auto-merge-refresh'
-      );
     },
-    onError: (_error: unknown, input: SetGithubPullRequestAutoMergeInput) => {
+    onSettled: (
+      _response: unknown,
+      _error: unknown,
+      input: SetGithubPullRequestAutoMergeInput
+    ) => {
       if (!isCurrentQueryAccount(input.queryAccount)) return;
+      // A response can arrive before the webhook or after a write succeeded but
+      // its confirmation failed. Re-read GitHub without authoring PR state.
       fireAndForget(
-        client.invalidateQueries({
-          queryKey: prMergeOptionsQueryKey(input.id),
-        }),
-        'pr-merge-options-refresh'
+        invalidateActivePrDetail(client, input.id, () =>
+          isCurrentQueryAccount(input.queryAccount)
+        ),
+        'pr-auto-merge-refresh'
       );
     },
   };

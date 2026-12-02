@@ -1107,7 +1107,56 @@ describe('MergePullRequestButton', () => {
     }
   });
 
-  it('keeps a late pre-write read from replacing confirmed auto-merge state', async () => {
+  it('does not revalidate live reads when their action account retires during cancellation', async () => {
+    const account = { ...mocks.account };
+    const key = prMergeOptionsQueryOptions('retired-refresh', target).queryKey;
+    const read = vi.fn().mockResolvedValue('fresh');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'current',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let announce!: () => void;
+    const started = new Promise<void>((resolve) => {
+      announce = resolve;
+    });
+    const originalCancel = queryClient.cancelQueries.bind(queryClient);
+    const cancel = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(async (filters) => {
+        await originalCancel(filters);
+        announce();
+        await blocked;
+      });
+    try {
+      const refresh = invalidateActivePrDetail(
+        queryClient,
+        'retired-refresh',
+        () =>
+          account.userId === mocks.account.userId &&
+          account.session === mocks.account.session
+      );
+      await started;
+      mocks.account = { userId: 'replacement', session: 2 };
+      release();
+      await refresh;
+      expect(read).not.toHaveBeenCalled();
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      release();
+      cancel.mockRestore();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('revalidates auto-merge without publishing the mutation response', async () => {
     const disabled: GithubPullRequestMergeOptions = {
       allowedMergeMethods: ['squash'],
       defaultMergeMethod: 'squash',
@@ -1178,16 +1227,20 @@ describe('MergePullRequestButton', () => {
         traceContext: Telemetry.captureContext(),
       });
       await freshStarted;
-      expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(disabled);
+      expect(observed).not.toContain(true);
       release?.();
       await originalWork;
       await earlier;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(disabled);
+      releaseFresh?.();
+      await freshWork;
+      await waitFor(() => {
+        expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
+      });
       const confirmed = observed.indexOf(true);
       expect(confirmed).toBeGreaterThanOrEqual(0);
       expect(observed.slice(confirmed)).not.toContain(false);
-      expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
-      releaseFresh?.();
-      await freshWork;
       expect(
         authServiceClient.setGithubPullRequestAutoMerge
       ).toHaveBeenCalledWith(

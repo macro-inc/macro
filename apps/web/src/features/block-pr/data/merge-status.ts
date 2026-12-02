@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { Telemetry } from '@macro-inc/observability';
 import {
   currentQueryAccount,
+  isCurrentQueryAccount,
   queryAccountSession,
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
@@ -47,6 +48,7 @@ export function prMergeStatusQueryOptions(
                 invalidateActivePrDetail(
                   queryClient,
                   operation.target.foreignEntityId,
+                  () => isCurrentQueryAccount(account),
                   `${operation.target.owner}/${operation.target.repo}/pull/${operation.target.number}`
                 ),
                 'pr-merge-progress-refresh'

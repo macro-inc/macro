@@ -8,10 +8,13 @@ import type { QueryClient, QueryKey } from '@tanstack/solid-query';
 
 export async function invalidateActivePrQuery(
   client: QueryClient,
-  queryKey: QueryKey
+  queryKey: QueryKey,
+  isCurrent: () => boolean = () => true
 ): Promise<void> {
   // Include first loads and inactive reads, which invalidation alone cannot fence.
+  if (!isCurrent()) return;
   await client.cancelQueries({ queryKey });
+  if (!isCurrent()) return;
   await client.invalidateQueries({ queryKey, refetchType: 'active' });
 }
 
@@ -19,6 +22,7 @@ export async function invalidateActivePrQuery(
 export async function invalidateActivePrDetail(
   client: QueryClient,
   id: string,
+  isCurrent: () => boolean = () => true,
   githubKey?: string
 ): Promise<void> {
   const cached = client.getQueriesData<PrForeignEntityData>({
@@ -43,9 +47,21 @@ export async function invalidateActivePrDetail(
   }
   await Promise.all(
     [...ids].flatMap((memberId) => [
-      invalidateActivePrQuery(client, prForeignEntityQueryKey(memberId)),
-      invalidateActivePrQuery(client, prMergeabilityQueryKey(memberId)),
-      invalidateActivePrQuery(client, prMergeOptionsQueryKey(memberId)),
+      invalidateActivePrQuery(
+        client,
+        prForeignEntityQueryKey(memberId),
+        isCurrent
+      ),
+      invalidateActivePrQuery(
+        client,
+        prMergeabilityQueryKey(memberId),
+        isCurrent
+      ),
+      invalidateActivePrQuery(
+        client,
+        prMergeOptionsQueryKey(memberId),
+        isCurrent
+      ),
     ])
   );
 }
