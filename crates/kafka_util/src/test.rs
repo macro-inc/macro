@@ -206,6 +206,7 @@ async fn position_and_cached_watermarks_show_records_not_yet_received() {
                 observer: None,
                 offset_resets: statistics::offset_resets_counter(),
                 revoked: Revoked::default(),
+                unmarked: Unmarked::default(),
             })
             .expect("consumer");
     let mut assignment = TopicPartitionList::new();
@@ -305,6 +306,7 @@ async fn a_position_past_the_log_is_reset_and_counted() {
                     .u64_counter("kafka.consumer.offset_resets")
                     .build(),
                 revoked: Revoked::default(),
+                unmarked: Unmarked::default(),
             })
             .expect("consumer");
     let mut assignment = TopicPartitionList::new();
@@ -477,6 +479,7 @@ async fn assigning_since_a_time_or_at_positions_reads_on_from_there() {
                     observer: None,
                     offset_resets: statistics::offset_resets_counter(),
                     revoked: Revoked::default(),
+                    unmarked: Unmarked::default(),
                 })
                 .expect("consumer"),
         )),
@@ -567,6 +570,7 @@ fn group_member(
             observer: None,
             offset_resets: statistics::offset_resets_counter(),
             revoked: Revoked::default(),
+            unmarked: Unmarked::default(),
         })
         .expect("consumer");
     KafkaEventConsumer {
@@ -593,6 +597,28 @@ fn committed(brokers: &str, group: &str, topic: &str, partitions: i32) -> Vec<Of
         .iter()
         .map(|partition| partition.offset())
         .collect()
+}
+
+/// The group's committed offset on each of `topic`'s `partitions`, read by
+/// `member` itself, so after the commits it sent before.
+fn committed_by(
+    member: &KafkaEventConsumer<TestConsumerGroup>,
+    topic: &str,
+    partitions: i32,
+) -> Vec<Offset> {
+    let mut wanted = TopicPartitionList::new();
+    for partition in 0..partitions {
+        wanted.add_partition(topic, partition);
+    }
+    either::for_both!(
+        &member.consumer.0,
+        consumer => consumer.committed_offsets(wanted, Duration::from_secs(10))
+    )
+    .expect("committed offsets")
+    .elements()
+    .iter()
+    .map(|partition| partition.offset())
+    .collect()
 }
 
 /// Receives the next record, or panics after [`MARK_TIMEOUT`].
@@ -719,18 +745,22 @@ async fn dropping_the_consumer_commits_its_marks_and_nothing_unmarked() {
     cluster.create_topic("close", 1, 1).expect("topic");
     publish(&cluster, "close", 1, 5).await;
     let brokers = cluster.bootstrap_servers();
-    // The timer never fires during the test, so only closing can commit.
+    // The timer never fires during the test, so past the first mark only
+    // closing can commit.
     let consumer = group_member(&brokers, "close-group", "3600000");
     consumer.subscribe(&["close"]).expect("subscribe");
-    for _ in 0..2 {
-        let message = next(&consumer).await;
-        consumer.mark_handled(&message);
-    }
+    consumer.mark_handled(&next(&consumer).await);
+    assert_eq!(
+        committed_by(&consumer, "close", 1),
+        [Offset::Offset(1)],
+        "the partition's first mark is committed at once"
+    );
+    consumer.mark_handled(&next(&consumer).await);
     drop(next(&consumer).await);
     assert_eq!(
-        committed(&brokers, "close-group", "close", 1),
-        [Offset::Invalid],
-        "nothing is committed before the consumer closes"
+        committed_by(&consumer, "close", 1),
+        [Offset::Offset(1)],
+        "a later mark is committed only when the consumer closes"
     );
 
     drop(consumer);
@@ -745,6 +775,47 @@ async fn dropping_the_consumer_commits_its_marks_and_nothing_unmarked() {
         next(&next_member).await.offset(),
         2,
         "the record received but not marked is read again"
+    );
+}
+
+#[tokio::test]
+async fn a_partition_s_first_mark_is_committed_at_once() {
+    let cluster = MockCluster::new(1).expect("mock cluster");
+    cluster.create_topic("first", 2, 1).expect("topic");
+    publish(&cluster, "first", 2, 2).await;
+    let brokers = cluster.bootstrap_servers();
+    // The timer never fires during the test, and the consumer is not closed
+    // before the reads, as for a member killed without closing.
+    let consumer = group_member(&brokers, "first-group", "3600000");
+    consumer.subscribe(&["first"]).expect("subscribe");
+    let mut received = Vec::new();
+    for _ in 0..4 {
+        received.push(next(&consumer).await);
+    }
+    let record = |partition, offset| {
+        received
+            .iter()
+            .find(|message| message.partition() == partition && message.offset() == offset)
+            .expect("record received")
+    };
+
+    consumer.mark_handled(record(0, 0));
+    assert_eq!(
+        committed_by(&consumer, "first", 2),
+        [Offset::Offset(1), Offset::Invalid],
+        "a partition's first mark is committed"
+    );
+    consumer.mark_handled(record(0, 1));
+    assert_eq!(
+        committed_by(&consumer, "first", 2),
+        [Offset::Offset(1), Offset::Invalid],
+        "a later mark waits for the timer"
+    );
+    consumer.mark_position("first", 1, 0);
+    assert_eq!(
+        committed_by(&consumer, "first", 2),
+        [Offset::Offset(2), Offset::Offset(0)],
+        "another partition's first mark commits every mark, as the timer does"
     );
 }
 
