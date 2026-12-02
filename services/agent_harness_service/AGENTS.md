@@ -499,7 +499,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `integration_connected` / `integration_disconnected` (`connection_type`
   `app` or `mcp_server`) from the `/connectors` routes' and callbacks' hooks
   wired in `src/cognition/server.rs`; removing an agent's connections sends
-  one `integration_disconnected` per connection.
+  one `integration_disconnected` per connection removed, also when another
+  one fails to go.
   `src/cognition/api/confirmed_actions.rs` runs a confirmed tool as the
   caller: `POST /cognition/email/send-confirmed` (`SendConfirmedEmail`, the
   SDK's `email.sendConfirmed` and `EmailMessage.forwardConfirmed`) and
