@@ -10,7 +10,7 @@ await macro.me.update({ name: 'Your Name', profilePicture: image });`;
 
 const NEW_TOKEN_SNIPPET = `const { secret } = await macro.apiKeys.create('my token');`;
 
-const MACROD_INSTALL = `curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/coding_agent_worker/install/install.sh | sh
+const MACROD_INSTALL = `curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/agents/macrod/install/install.sh | sh
 ~/.local/bin/macrod detect-agents`;
 
 const MACROD_START = `mkdir -p ~/.macrod && chmod 700 ~/.macrod
