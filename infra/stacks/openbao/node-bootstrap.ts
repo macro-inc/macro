@@ -273,7 +273,8 @@ OPENBAO_UNIT
 cat > /etc/systemd/system/openbao-snapshot.service <<'OPENBAO_UNIT'
 [Unit]
 Description=Save an OpenBao Raft snapshot to S3 (active node only)
-Requires=openbao.service
+# Never start a server an operator stopped (a restore in progress).
+Requisite=openbao.service
 After=openbao.service
 
 [Service]

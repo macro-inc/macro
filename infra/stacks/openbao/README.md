@@ -279,7 +279,10 @@ whose contents stay encrypted by the vault's barrier.
 **Restore** (explicit permission; the seal key, or its replica, must exist):
 as break-glass, download the newest good snapshot. Bring up a vault: this
 stack's nodes after wiping their volumes, or a scratch stack in
-`replicaRegion` whose seal is the replica key. Initialize it, then run
+`replicaRegion` whose seal is the replica key. The replica keys' policies
+name only this stack's node roles, so for a scratch stack break-glass first
+adds its node roles to the seal key replica's `AllowOpenBaoSeal` statement.
+Initialize it, then run
 `bao operator raft snapshot restore -force <file>` with that vault's root
 token. The restored vault unseals with the original seal key and has the
 original data, root token state and recovery keys.
@@ -316,8 +319,9 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
    seal key, EFS volume and backup vault are `protect` + `retainOnDelete`:
    unprotect them in state first, and delete them by hand only when asked.
    Without the setting the account vault creates `hostname`'s record itself.
-   Route 53 refuses it while another record of that name exists, so step 4
-   (or this change) must remove the legacy record first.
+   Pulumi creates it before deleting the legacy record of the same name, which
+   Route 53 refuses: give the new record an `aliases` entry for the legacy
+   one so Pulumi updates it in place, or remove the legacy record first.
 
 ## First deploy and init (once)
 

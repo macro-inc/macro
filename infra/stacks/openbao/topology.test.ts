@@ -167,6 +167,7 @@ describe('node user data', () => {
 
   test('saves an hourly Raft snapshot on the active node only, with a certificate login', () => {
     expect(userData).toContain('OnCalendar=hourly');
+    expect(userData).toContain('Requisite=openbao.service');
     expect(userData).toContain('systemctl enable --now openbao-snapshot.timer');
     expect(userData).toContain(
       `case "$leader" in *'"is_self":true'*) ;; *) exit 0 ;; esac`
