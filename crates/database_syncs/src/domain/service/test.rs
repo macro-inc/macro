@@ -904,25 +904,27 @@ async fn a_table_name_another_table_takes_meanwhile_is_picked_again_and_never_sh
 }
 
 #[tokio::test]
-async fn a_deleted_sync_is_not_stored_again_by_a_create_still_in_flight() {
-    let (service, repository, _, _, _, _) = service();
-    service
-        .create_sync(alice_edits(DATABASE), granola_sync())
-        .await
-        .unwrap();
-    assert!(repository.delete_sync(DATABASE, SYNC).await.unwrap());
+async fn a_create_stopped_by_its_id_while_it_makes_its_table_writes_nothing() {
+    let (service, repository, tables, _, _, _) = service();
+    let held = fakes::HeldApply::default();
+    // The create has its claim and is about to write its table.
+    *tables.hold_next_apply.lock().unwrap() = Some(held.clone());
 
-    // A parallel request with the same id, admitted before the delete,
-    // stores its sync now.
-    let created = service
-        .create_sync(alice_edits(DATABASE), granola_sync())
-        .await;
-
-    assert!(
-        matches!(created, Err(DatabaseSyncError::IdTaken)),
-        "{created:?}"
+    let (created, stopped) = tokio::join!(
+        service.create_sync(alice_edits(DATABASE), granola_sync()),
+        async {
+            held.reached.notified().await;
+            let stopped = service.delete_sync(alice_edits(DATABASE), SYNC).await;
+            held.release.notify_one();
+            stopped
+        },
     );
+
+    assert!(stopped.is_ok(), "{stopped:?}");
+    assert!(created.is_err(), "{created:?}");
+    assert!(tables.batches.lock().unwrap().is_empty());
     assert!(repository.syncs.lock().unwrap().is_empty());
+    assert!(repository.claims.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -1231,6 +1233,87 @@ async fn a_notion_table_follows_new_properties_and_never_deletes_on_a_cut_off_re
             .collect::<Vec<_>>(),
         vec![task_one_row]
     );
+}
+
+#[tokio::test]
+async fn a_property_added_while_a_create_was_cut_off_syncs_on_the_first_run() {
+    let (service, repository, tables, _, _, notion) = service();
+    let title = NotionPropertySchema {
+        id: "title".to_string(),
+        name: "Name".to_string(),
+        kind: NotionPropertyKind::Title,
+    };
+    let status = NotionPropertySchema {
+        id: "st".to_string(),
+        name: "Status".to_string(),
+        kind: NotionPropertyKind::Status {
+            options: vec![import_notion::domain::model::NotionOption {
+                id: "o1".to_string(),
+                name: "Doing".to_string(),
+                color: "blue".to_string(),
+            }],
+        },
+    };
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![title.clone()]));
+    notion.rows.lock().unwrap().push(notion_page(
+        TASK_ONE,
+        "Write the plan",
+        "Doing",
+        "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    ));
+    let source = SyncSource::NotionDataSource {
+        data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+    };
+    // The table commits with the title column, then the create stops.
+    *repository.fail_next_finish.lock().unwrap() = true;
+    let stopped = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: SYNC,
+                source: source.clone(),
+            },
+        )
+        .await;
+    assert!(stopped.is_err(), "{stopped:?}");
+
+    // Notion gains a status property before the next create finishes it.
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![title, status]));
+    let sync = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(35),
+                source,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(sync.id, SYNC);
+    assert!(service.run_due().await.unwrap());
+
+    let table = tables.databases.lock().unwrap()[&DATABASE][1].clone();
+    assert_eq!(
+        table
+            .columns
+            .iter()
+            .map(|column| column.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Name", "Status"]
+    );
+    let status_column = table.columns[1].id;
+    let rows = tables.table_rows(sync.table_id);
+    assert_eq!(rows.len(), 1);
+    assert!(
+        rows.values()
+            .next()
+            .unwrap()
+            .iter()
+            .any(|cell| cell.column == status_column),
+        "{rows:?}"
+    );
+    let stored = repository.syncs.lock().unwrap()[0].clone();
+    assert!(stored.detached_columns.is_empty(), "{stored:?}");
 }
 
 #[tokio::test]

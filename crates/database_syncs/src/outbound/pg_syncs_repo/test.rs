@@ -742,6 +742,164 @@ async fn a_sync_with_no_claim_is_not_stored(pool: PgPool) {
     assert_eq!(repository.sync(new.id).await.unwrap(), None);
 }
 
+async fn claim_rows(pool: &PgPool, sync_id: SyncId) -> i64 {
+    sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM database_sync_claims WHERE sync_id = $1"#,
+        sync_id,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_refuses_an_id_already_live_in_another_database(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (first_database, first_table) = insert_database(&pool, ALICE).await;
+    let (second_database, _) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let first = new_sync(
+        first_database,
+        first_table,
+        ALICE,
+        SyncSource::GranolaMeetings,
+    );
+    let claim = |database: DatabaseId, sync_id: SyncId| {
+        let repository = repository.clone();
+        let alice = alice.clone();
+        async move {
+            repository
+                .claim_source(database, &SyncSource::GranolaMeetings, &alice, sync_id)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        claim(first_database, first.id).await,
+        SourceClaim::Pending(first.id)
+    );
+    repository.finish_claim(first.clone()).await.unwrap();
+
+    // A create of another database under the same id, admitted before the
+    // first finished, claims only now.
+    assert_eq!(claim(second_database, first.id).await, SourceClaim::IdTaken);
+
+    assert_eq!(claim_rows(&pool, first.id).await, 0);
+    let fresh = Uuid::now_v7();
+    assert_eq!(
+        claim(second_database, fresh).await,
+        SourceClaim::Pending(fresh)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_of_a_busy_slot_is_answered_instead_of_waiting(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, _) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let (kind, config) = stored_source(&SyncSource::GranolaMeetings).unwrap();
+    let slot = format!(
+        "database_sync_source:{database}:{}:{config}:{ALICE}",
+        kind.as_ref()
+    );
+    // Another create holds the slot and does not let go.
+    let mut holder = pool.begin().await.unwrap();
+    sqlx::query_scalar!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text",
+        slot,
+    )
+    .fetch_one(&mut *holder)
+    .await
+    .unwrap();
+
+    let claimed = tokio::time::timeout(
+        Duration::from_secs(15),
+        repository.claim_source(
+            database,
+            &SyncSource::GranolaMeetings,
+            &alice,
+            Uuid::now_v7(),
+        ),
+    )
+    .await
+    .expect("a busy slot is answered, not waited on");
+
+    assert!(
+        !matches!(claimed, Ok(SourceClaim::Pending(_))),
+        "{claimed:?}"
+    );
+    holder.rollback().await.unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stopping_a_create_by_its_id_before_it_finishes_ends_its_claim(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, _) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let claim = |sync_id: SyncId| {
+        let repository = repository.clone();
+        let alice = alice.clone();
+        async move {
+            repository
+                .claim_source(database, &SyncSource::GranolaMeetings, &alice, sync_id)
+                .await
+                .unwrap()
+        }
+    };
+    let proposed = Uuid::now_v7();
+    assert_eq!(claim(proposed).await, SourceClaim::Pending(proposed));
+
+    assert!(repository.delete_sync(database, proposed).await.unwrap());
+
+    assert_eq!(claim_rows(&pool, proposed).await, 0);
+    let fresh = Uuid::now_v7();
+    assert_eq!(claim(fresh).await, SourceClaim::Pending(fresh));
+    assert_eq!(claim(proposed).await, SourceClaim::Pending(fresh));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_whose_slot_another_writer_filled_is_dropped_for_that_sync(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let pending = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    assert_eq!(
+        repository
+            .claim_source(database, &SyncSource::GranolaMeetings, &alice, pending.id)
+            .await
+            .unwrap(),
+        SourceClaim::Pending(pending.id)
+    );
+    // A writer that ignores claims, as an older build during a rollout,
+    // stores the source's sync under its own id meanwhile.
+    let older = NewSyncRecord {
+        table_id: {
+            let other = Uuid::now_v7();
+            sqlx::query!(
+                r#"INSERT INTO database_tables (id, database_id, name, position) VALUES ($1, $2, 'Older', 'a1')"#,
+                other,
+                database.as_uuid(),
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            TableId::from_uuid(other)
+        },
+        ..new_sync(database, table, ALICE, SyncSource::GranolaMeetings)
+    };
+    repository.insert_sync(older.clone()).await.unwrap();
+
+    let _ = repository.finish_claim(pending.clone()).await;
+
+    assert_eq!(repository.sync(pending.id).await.unwrap(), None);
+    assert_eq!(claim_rows(&pool, pending.id).await, 0);
+    assert_eq!(repository.database_syncs(database).await.unwrap().len(), 1);
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_rows_recorded_revision_only_moves_forward(pool: PgPool) {
     insert_user(&pool, ALICE).await;
