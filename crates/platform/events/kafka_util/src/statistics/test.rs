@@ -260,3 +260,35 @@ async fn statistics_keep_arriving_while_idle_and_stop_without_polling() {
     let without_polling = samples.load(Ordering::SeqCst) - while_polling;
     assert_eq!(without_polling, 0, "samples need a polling loop");
 }
+
+#[test]
+fn a_refused_commit_is_a_failure_and_an_empty_one_is_not() {
+    let mut offsets = TopicPartitionList::new();
+    offsets
+        .add_partition_offset("macro.email", 0, rdkafka::Offset::Offset(4))
+        .expect("partition");
+
+    assert_eq!(commit_failure(&Ok(()), &offsets), None);
+    assert_eq!(
+        commit_failure(
+            &Err(KafkaError::ConsumerCommit(RDKafkaErrorCode::NoOffset)),
+            &TopicPartitionList::new()
+        ),
+        None
+    );
+    assert_eq!(
+        commit_failure(
+            &Err(KafkaError::ConsumerCommit(
+                RDKafkaErrorCode::RebalanceInProgress
+            )),
+            &offsets
+        ),
+        Some(CommitFailure {
+            error: Some(KafkaError::ConsumerCommit(
+                RDKafkaErrorCode::RebalanceInProgress
+            )),
+            partitions: 1,
+            refused: 0,
+        })
+    );
+}
