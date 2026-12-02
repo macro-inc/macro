@@ -99,8 +99,12 @@ it('keeps the sorts a search follows, and shows Updated in place of a date sort 
   fireEvent.click(within(header).getByText('Due date'));
   expect(view.setPrimarySort).not.toHaveBeenCalled();
 
+  // Updated already shows newest first, so the click turns it to oldest first.
   fireEvent.click(within(header).getByRole('button', { name: 'Updated' }));
-  expect(view.setPrimarySort).toHaveBeenCalledExactlyOnceWith('updated_at');
+  expect(view.setPrimarySort).toHaveBeenCalledExactlyOnceWith(
+    'updated_at',
+    true
+  );
 });
 
 it('shows the sort a search follows as the active column', () => {

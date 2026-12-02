@@ -51,6 +51,12 @@ function SortableHeader(props: SortableHeaderProps) {
     (shownSort()?.id === props.reverseSortId || shownSort()?.reversed === true);
   const sort = () => {
     if (!props.sortId) return;
+    // Shown in place of a sort the search doesn't keep, it turns from what it shows.
+    const shown = shownSort();
+    if (shown?.id === props.sortId && state.sort[0]?.id !== props.sortId) {
+      setPrimarySort(props.sortId, !shown.reversed);
+      return;
+    }
     if (props.reverseSortId && state.sort[0]?.id === props.sortId) {
       setPrimarySort(props.reverseSortId);
       return;
