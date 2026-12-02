@@ -11,6 +11,9 @@ function cachedPullRequest(id: string): ForeignEntity | null | undefined {
   // Snapshot callers do not need a subscription. A keyed row computation owns
   // its bridge, which Solid releases before reprojecting or removing the row.
   if (!getListener()) return read();
+  // Keep this passive: even a disabled QueryObserver pins the shared query,
+  // changes inactive refetch eligibility, and misses removal/recreation. Only
+  // the matching hash reads data; unrelated cache events stop at the comparison.
   const queryHash = hashKey(queryKey);
   const [cached, setCached] = createSignal(read());
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
