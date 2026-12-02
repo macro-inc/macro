@@ -5,6 +5,7 @@ import {
 } from '@app/constants/list-views';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
 import { advanceEmptyPages } from '@app/features/email-view/queries/advance-empty-pages';
+import type { SearchIndexId } from '@app/features/next-soup/core/search-filters';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -21,6 +22,7 @@ import {
   type SearchOperatorBinding,
   searchBindingsIn,
   searchQueryParts,
+  searchTypeToken,
 } from '@app/features/next-soup/core/search-operators';
 import { SEARCH_INDEX_SEEDS } from '@app/features/next-soup/core/search-query';
 import {
@@ -920,11 +922,25 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const lookup = operatorLookup();
     return lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES;
   };
+  // A type picked from Search's filter row goes to the service as typed
+  // search sends it, so the service narrows the kinds itself: the filters'
+  // query can't leave tasks out of the documents.
+  const pickedTypeToken = () => {
+    if (activeListView() !== 'search') return undefined;
+    const type = soup.predicates
+      .orIds()
+      .find((id): id is SearchIndexId => id in SEARCH_INDEX_SEEDS);
+    return type ? searchTypeToken(type) : undefined;
+  };
   // Words a minus leaves out need a word beside them, so until one is typed
   // nothing goes to the service.
   const serviceText = () => {
     const parts = searchParts();
-    if (!parts) return searchText();
+    if (!parts) {
+      const text = searchText();
+      const token = pickedTypeToken();
+      return token && text.trim() ? `${token} ${text}` : text;
+    }
     return parts.waitsForWord ? '' : searchServiceText(parts, operatorNames());
   };
   const provideOperatorLookup = (

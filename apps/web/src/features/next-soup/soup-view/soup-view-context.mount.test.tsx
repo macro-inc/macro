@@ -4,8 +4,9 @@ import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { searchFiltersSchema } from '../core/search-filters';
 import { NO_SEARCH_OPERATOR_NAMES } from '../core/search-operator-filters';
-import { SEARCH_INDEX_SEEDS } from '../core/search-query';
+import { compileSearchQuery, SEARCH_INDEX_SEEDS } from '../core/search-query';
 import { SoupViewContextProvider, useSoupView } from './soup-view-context';
 
 // The provider builds its query options during setup. solid-query evaluates an
@@ -28,6 +29,8 @@ const mocks = vi.hoisted(() => {
     groupedOptionsEvaluated: vi.fn(),
     searchOptionsEvaluated: vi.fn(),
     itemsInput: undefined as (() => unknown) | undefined,
+    // The request the view builds for the search service.
+    searchInput: undefined as (() => unknown) | undefined,
     view: 'home',
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
@@ -117,6 +120,7 @@ vi.mock('@queries/soup/search', async () => {
       mocks.serviceRows !== undefined || mocks.servicePages !== undefined,
     useSearchSoupQuery: (input: () => unknown, options?: () => unknown) => {
       input();
+      mocks.searchInput = input;
       mocks.searchOptionsEvaluated(options?.());
       const pages = mocks.servicePages;
       if (pages) {
@@ -462,6 +466,42 @@ describe('Search without typed search', () => {
     expect(view.searchAwaitingInput()).toBe(false);
     view.setSearchText('-draft');
     expect(view.searchAwaitingInput()).toBe(false);
+  });
+
+  it('sends a type picked from the filter row as typed search sends type:', () => {
+    vi.useFakeTimers();
+    const serviceQuery = (
+      typed: boolean,
+      search: (view: ReturnType<typeof useSoupView>) => void
+    ) => {
+      mocks.typedSearch = typed;
+      const view = mountSearchView();
+      view.initialize();
+      view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+      search(view);
+      vi.advanceTimersByTime(2000);
+      const request = mocks.searchInput?.() as { body: { query: string } };
+      cleanup();
+      return request.body.query;
+    };
+    const picked = serviceQuery(false, (view) => {
+      view.queryFilters.replace(
+        compileSearchQuery(
+          searchFiltersSchema.parse({ type: 'document-or-file' })
+        )
+      );
+      view.soup.predicates.set(({ andIds }) => ({
+        and: andIds,
+        or: ['document-or-file'],
+      }));
+      view.setSearchText('pr');
+    });
+    // The filters can't leave tasks out of the documents; `type:doc` can.
+    expect(picked).toBe('type:doc pr');
+    expect(picked).toBe(
+      serviceQuery(true, (view) => view.setSearchText('type:doc pr'))
+    );
+    expect(serviceQuery(false, (view) => view.setSearchText('pr'))).toBe('pr');
   });
 
   it('opens on the filters it was given, as its filter row picks them', () => {
