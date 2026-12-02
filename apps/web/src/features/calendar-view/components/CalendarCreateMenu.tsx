@@ -8,6 +8,7 @@ export function CalendarCreateMenu(props: {
   children: JSX.Element;
   presentation: 'sidebar' | 'toolbar';
   restoreFocus?: boolean;
+  iconOnly?: boolean;
 }) {
   return (
     <Dropdown
@@ -19,6 +20,7 @@ export function CalendarCreateMenu(props: {
       <Dropdown.Trigger
         as={ViewCreateButton}
         presentation={props.presentation}
+        iconOnly={props.iconOnly}
         menu
         aria-label="New event, call, or booking link"
       />

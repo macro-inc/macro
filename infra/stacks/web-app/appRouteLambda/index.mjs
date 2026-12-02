@@ -11,12 +11,24 @@ const HTML_HEADERS = {
   'Content-Type': 'text/html',
   'Cache-Control': 'no-store',
 };
+const DEFAULT_TITLE = 'AI Workspace';
+// The function times out after 3 s and its URL answers that with a 502, which
+// CloudFront shows as an error page. Cold starts take up to ~2.3 s with the
+// fetch, so stop waiting for a title at 2.5 s and serve the app without one.
+const PREVIEW_TIMEOUT_MS = 2500;
 
 function escapeHtmlText(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function withTitle(title) {
+  return template.replace(
+    /<head[^>]*>/i,
+    () => `<head><title data-sm="">Macro - ${escapeHtmlText(title)}</title>`
+  );
 }
 
 export const handler = async (event) => {
@@ -42,6 +54,14 @@ export const handler = async (event) => {
         body: template,
       };
     }
+    // Booking ids are not documents, so the preview has no name for them.
+    if (blockName === 'book' || blockName === 'booking') {
+      return {
+        statusCode: '200',
+        headers: HTML_HEADERS,
+        body: withTitle(DEFAULT_TITLE),
+      };
+    }
     const documentUuid = path.split('/')[3];
     const preview = await fetch(PREVIEW_URL, {
       method: 'POST',
@@ -51,15 +71,12 @@ export const handler = async (event) => {
       body: JSON.stringify({
         document_ids: [documentUuid],
       }),
+      signal: AbortSignal.timeout(PREVIEW_TIMEOUT_MS),
     });
     const previewResult = await preview.json();
     const documentName = previewResult.previews[0].document_name;
-    const documentTitle = documentName ?? 'AI Workspace';
     // Update the html page title with the document name
-    const body = template.replace(
-      /<head[^>]*>/i,
-      `<head><title data-sm="">Macro - ${escapeHtmlText(documentTitle)}</title>`
-    );
+    const body = withTitle(documentName ?? DEFAULT_TITLE);
 
     // Return the response
     return {

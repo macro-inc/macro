@@ -20,6 +20,9 @@ import mailboxGuidance from '../capabilities/mailbox/guidance.md' with {
 import secretsGuidance from '../capabilities/secrets/guidance.md' with {
   type: 'text',
 };
+import workLogGuidance from '../capabilities/work-log/guidance.md' with {
+  type: 'text',
+};
 import baseWins from './charter/base-wins.md' with { type: 'text' };
 import intro from './charter/intro.md' with { type: 'text' };
 import macro from './charter/macro.md' with { type: 'text' };
@@ -48,6 +51,7 @@ const before = [
   captchaGuidance,
   secretsGuidance,
   mailboxGuidance,
+  workLogGuidance,
   self,
   source,
   owner,

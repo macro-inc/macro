@@ -5,30 +5,61 @@
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Base } from '../../context/index.ts';
+import type { SideRun } from '../../context/side.ts';
 import type { BrowserPorts } from '../browser/context.ts';
+import { type WorkLogPorts, workLogPorts } from '../work-log/context.ts';
 import { captchaConfig } from './config.ts';
-import { type Page, withCurrentPage } from './page.ts';
+import type { FallbackPorts } from './fallback.ts';
+import { type Page, withTargetPage } from './page.ts';
 
 export type CaptchaPorts = {
   readonly config: ReturnType<typeof captchaConfig>;
-  /** The browser's DevTools, where the solver finds the challenge's tab again. */
-  readonly browserEndpoint: string;
-  readonly withPage: <Value>(
+  /**
+   * The DevTools target id of the tab the agent is working in: the browser
+   * session's current tab (the one `switchTab` and a page's own new tab
+   * make current), never whichever tab a fresh connection lists first.
+   */
+  readonly currentTab: () => Promise<string>;
+  /** Runs `use` on the tab with this target id; undefined when that tab is gone. */
+  readonly withTab: <Value>(
+    targetId: string,
     use: (page: Page) => Promise<Value>
-  ) => Promise<Value>;
+  ) => Promise<Value | undefined>;
   readonly driving: BrowserPorts['driving'];
   readonly fetch: (request: Request) => Promise<Response>;
+  /** The model-driven fallback (`fallback.ts`); none leaves every check the plain solve can't clear to a person. */
+  readonly fallback?: FallbackPorts;
+  /** Where the checks it meets are logged for people. */
+  readonly workLog: WorkLogPorts;
 };
 
-const captchaPorts = (base: Base, browser: BrowserPorts): CaptchaPorts => ({
+const captchaPorts = (
+  base: Base,
+  browser: BrowserPorts,
+  sideRun: SideRun | undefined
+): CaptchaPorts => ({
   config: captchaConfig(base),
-  browserEndpoint: browser.config.endpoint,
-  withPage: (use) => withCurrentPage(browser.config.endpoint, use),
+  currentTab: async () => {
+    const { attach } = await browser.step({ kind: 'page' });
+    if (attach === undefined) throw new Error('the browser has no current tab');
+    return attach.targetId;
+  },
+  withTab: (targetId, use) =>
+    withTargetPage(browser.config.endpoint, targetId, use),
   driving: browser.driving,
   fetch: (request) => fetch(request),
+  ...(sideRun === undefined ? {} : { fallback: { run: sideRun } }),
+  workLog: workLogPorts(base),
 });
 
-export const captchaContext = (base: Base, browser: BrowserPorts) =>
-  behavior<Base>().decorate({ captcha: captchaPorts(base, browser) });
+export const captchaContext = (
+  base: Base,
+  browser: BrowserPorts,
+  /** Short model runs (`context/side.ts`), for the fallback. */
+  sideRun?: SideRun
+) =>
+  behavior<Base>().decorate({
+    captcha: captchaPorts(base, browser, sideRun),
+  });
 
 export type CaptchaContext = ContextOf<ReturnType<typeof captchaContext>>;

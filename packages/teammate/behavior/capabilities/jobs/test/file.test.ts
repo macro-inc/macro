@@ -82,6 +82,15 @@ describe('a job as a file', () => {
     if (read.kind === 'ok') expect(toFile(read.digest)).toBe(edited);
   });
 
+  test('a file written before the pool runs at normal priority, with the computer', async () => {
+    const before = await Bun.file(join(fixtures, 'j1-before-pool.md')).text();
+    const { digest } = await fixture();
+    expect(fromFile(before, 'j1')).toEqual({
+      kind: 'ok',
+      digest: { ...digest, priority: 'normal', computer: true },
+    });
+  });
+
   test('a file that holds no job says why', async () => {
     const { file } = await fixture();
     const why = (text: string, id = 'j1') => {

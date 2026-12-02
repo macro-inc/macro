@@ -19,6 +19,7 @@ import type {
   EmailLine,
   Line,
 } from '../../behavior/capabilities/chat/macro.ts';
+import type { Priority } from '../../behavior/capabilities/jobs/digest.ts';
 
 /** A message in the fixture's Macro, with where it is. */
 export type Message = Line & {
@@ -36,6 +37,10 @@ export type Handed = {
   readonly label: string;
   readonly channelId?: string;
   readonly root?: string;
+  /** How soon it should run, as the agent asked. */
+  readonly priority?: Priority;
+  /** Whether the agent said it needs the computer. */
+  readonly computer?: boolean;
 };
 
 /** The Macro a fixture starts from. */

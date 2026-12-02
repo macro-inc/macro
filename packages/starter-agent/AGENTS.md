@@ -1,8 +1,8 @@
 # starter-agent
 
-A template for a new agent on the muppet library: Claude, woken by events,
-running from this repository. Each copy is one particular agent, with an
-owner (`agent.json`).
+A template for a new agent on the muppet library: a model in a Pi session,
+woken by events, running from this repository. Each copy is one particular
+agent, with an owner (`agent.json`).
 
 Everything the agent does is the teammate package (`@macro-inc/teammate`,
 `../teammate`, in `node_modules` on a computer): its capabilities, prompts,
