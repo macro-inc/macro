@@ -364,13 +364,31 @@ async fn serve_line(
     connection: &mut PgConnection,
     now: DateTime<Utc>,
 ) -> Result<Vec<(MacroUserIdStr<'static>, Uuid)>, PgBrowserProxiesError> {
-    // Each waiter's newest event decides `moved` over `leased`: a lease
-    // ended for its proxy's sake with nothing since.
+    // Only as many waiters as free proxies can be served, so the line is
+    // read no further: an exhausted pool reads none under the lock. Each
+    // waiter's newest event decides `moved` over `leased`: a lease ended
+    // for its proxy's sake with nothing since.
     let waiters = sqlx::query!(
         r#"
         SELECT w.user_id, w.browser_proxy_country, w.browser_last_proxy_id,
                newest.kind AS "newest_kind?", newest.reason AS "newest_reason?"
-        FROM team_agents w
+        FROM (
+            SELECT user_id, browser_proxy_country, browser_last_proxy_id, browser_proxy_waiting_since
+            FROM team_agents t
+            WHERE t.browser_proxy_waiting_since IS NOT NULL
+              AND t.browser_network_asked_at > $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM agent_browser_proxies p WHERE p.lease_agent_id = t.user_id
+              )
+            ORDER BY t.browser_proxy_waiting_since, t.user_id
+            LIMIT (
+                SELECT count(*)
+                FROM agent_browser_proxies
+                WHERE status = 'healthy'
+                  AND lease_agent_id IS NULL
+                  AND (expires_at IS NULL OR expires_at > $2)
+            )
+        ) w
         LEFT JOIN LATERAL (
             SELECT e.kind, e.reason
             FROM agent_browser_network_events e
@@ -378,14 +396,10 @@ async fn serve_line(
             ORDER BY e.at DESC, e.id DESC
             LIMIT 1
         ) newest ON true
-        WHERE w.browser_proxy_waiting_since IS NOT NULL
-          AND w.browser_network_asked_at > $1
-          AND NOT EXISTS (
-              SELECT 1 FROM agent_browser_proxies p WHERE p.lease_agent_id = w.user_id
-          )
         ORDER BY w.browser_proxy_waiting_since, w.user_id
         "#,
         now - LEASE_STALE_AFTER,
+        now,
     )
     .fetch_all(&mut *connection)
     .await?;
