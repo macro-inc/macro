@@ -9,8 +9,8 @@ its own inside Macro's frame document; the runtime's server side (a page's
 credential, viewer consent and rail pins); its own database (row changes at
 "Can use"); shared reads; and public links (the visitor's view, the team
 switch, reports); and refreshes (a page asking a routine its owner approved
-to run now); remix (a new artifact from another's current version) and the
-team gallery. Hosted by `services/document_storage_service`; the web
+to run now); remix (a new artifact from another's current version), the
+team gallery, and previews (a picture of each artifact's page for its card). Hosted by `services/document_storage_service`; the web
 block is
 `apps/web/src/features/block-artifact`. Architecture:
 [docs/architecture/artifacts.md](../../docs/architecture/artifacts.md).
@@ -21,6 +21,12 @@ block is
   `service/database.rs` chooses and writes an artifact's own database,
   `service/public.rs` serves public links, reports and the team switch,
   `service/remix.rs` remixes.
+- `src/domain/preview/`: previews, rendered by the AI editing worker's
+  headless browser as the owner and held by the web app's render host to
+  the page's own database and shared reads; `outbound/pg_records/previews.rs`
+  (the queue in `artifacts`), `outbound/s3_objects.rs` (images),
+  `inbound/preview_router.rs`, `inbound/preview_renderer.rs` (the loop).
+  DSS implements `PreviewRenderer` (`outbound/artifact_previews.rs`).
 - `src/domain/gallery/`: the team gallery (listing, which shares with the
   owner's team, and the team's list); `src/outbound/pg_records/gallery.rs`,
   `src/inbound/gallery_router.rs`. DSS implements `GalleryShares` over the
@@ -53,8 +59,8 @@ block is
 
 - Owns: `artifact_versions`, `artifacts`, `team_artifact_settings`,
   `artifact_reports`, `artifact_grants`, `artifact_shared_results`,
-  `artifact_viewer_consents`, `artifact_rail_pins`, files under
-  `artifacts/<document_id>/` in the document bucket, `/artifacts` routes, the
+  `artifact_viewer_consents`, `artifact_rail_pins`, files and preview
+  images under `artifacts/<document_id>/` in the document bucket, `/artifacts` routes, the
   content domain, the `artifact-shared-reads` consumer group.
 - Not here: performing a page's requests → the web app's
   `features/block-artifact/bridge`; signing credentials → the authentication
@@ -126,6 +132,10 @@ block is
   another database; `attach_database` only fills an empty slot.
 - A visitor never gets an old version or a person's token: `visitor_view`
   always issues `Viewer::Visitor` for the current version.
+- A preview shows the page's own database and shared reads, so it goes only
+  to someone with the artifact's own view (`preview_router` refuses a
+  visitor). Never let the render host relay a request that needs consent,
+  and never log a `RenderRequest`'s frame URL or credential.
 - Who gets their own view and who is a visitor is one rule,
   `runtime_service::page_level`: the credential route and `audience` (which
   `POST /view` and the public page use) both call it.

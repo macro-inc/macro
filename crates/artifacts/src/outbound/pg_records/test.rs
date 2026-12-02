@@ -3,6 +3,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use super::*;
 
 mod gallery;
+mod previews;
 
 const DOCUMENT: &str = "0190f5a0-0000-7000-8000-000000000001";
 const OTHER_DOCUMENT: &str = "0190f5a0-0000-7000-8000-000000000002";

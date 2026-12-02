@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifacts\n            SET preview_due_at = LEAST(preview_due_at, $2), preview_attempts = 0\n            WHERE document_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f616bd562c0b682083654e1abe1d8f69833b6187deab291d1775f3e70d682a22"
+}
