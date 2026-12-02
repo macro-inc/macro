@@ -584,6 +584,7 @@ where
             document_id = tracing::field::Empty,
             origin_session = ?request.origin_session,
             shared_channel = tracing::field::Empty,
+            shared_reads_copied = tracing::field::Empty,
         ),
         err
     )]

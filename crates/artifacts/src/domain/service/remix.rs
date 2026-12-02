@@ -1,7 +1,9 @@
 //! Remix: a new artifact, owned by whoever remixes it, with the current
 //! version's files and declarations. Approvals, data, consents and sharing
 //! stay with the original; its own database comes over as an empty copy of
-//! its structure.
+//! its structure, and the shared reads of that database read the copy.
+
+use std::collections::HashMap;
 
 use super::*;
 use crate::domain::models::{Declares, RemixArtifact, RemixOrigin};
@@ -153,7 +155,8 @@ where
         publisher: &Publisher,
         declares: &mut Declares,
     ) -> Result<uuid::Uuid, ArtifactError> {
-        let database_id = match self.records.database(&source.document_id).await? {
+        let kept = self.records.database(&source.document_id).await?;
+        let database_id = match kept {
             // Anyone who can open the artifact reads its database through
             // it, structure included, so copying the structure shows the
             // remixer nothing new.
@@ -169,25 +172,72 @@ where
             }
         };
 
-        match self
+        let attached = match self
             .records
             .attach_database(&remix.document_id, database_id)
             .await
         {
-            Ok(Attached::Now) => {
+            Ok(Attached::Now) => Ok(()),
+            Ok(Attached::Already(_) | Attached::ToAnother) => Err(ArtifactError::Internal(
+                anyhow::anyhow!("a new remix's database was already attached"),
+            )),
+            Err(error) => Err(error),
+        };
+        let repointed = match (attached, kept) {
+            (Ok(()), Some(kept)) => {
+                self.remix_shared_reads(kept, database_id, publisher, declares)
+                    .await
+            }
+            (attached, _) => attached,
+        };
+        match repointed {
+            Ok(()) => {
                 declares.database = Some(DatabaseDeclaration::Id(database_id));
                 Ok(database_id)
-            }
-            Ok(Attached::Already(_) | Attached::ToAnother) => {
-                self.databases.discard(database_id).await;
-                Err(ArtifactError::Internal(anyhow::anyhow!(
-                    "a new remix's database was already attached"
-                )))
             }
             Err(error) => {
                 self.databases.discard(database_id).await;
                 Err(error)
             }
         }
+    }
+
+    /// Point the remix's shared reads of the original's database at its own
+    /// copy: each query saved against `kept` is copied against `copy`, which
+    /// the remixer owns, so they can approve it and it shares their rows,
+    /// never the original's. A read of any other database stays as it is and
+    /// waits, as before, for an owner of that database to approve it.
+    /// Anyone who can open the original views its database, its saved
+    /// queries included, so the copies show the remixer nothing new.
+    async fn remix_shared_reads(
+        &self,
+        kept: uuid::Uuid,
+        copy: uuid::Uuid,
+        publisher: &Publisher,
+        declares: &mut Declares,
+    ) -> Result<(), ArtifactError> {
+        if declares.shared.is_empty() {
+            return Ok(());
+        }
+        let mut queries: Vec<uuid::Uuid> = declares
+            .shared
+            .values()
+            .map(|read| read.saved_query)
+            .collect();
+        queries.sort_unstable();
+        queries.dedup();
+        let copied: HashMap<uuid::Uuid, uuid::Uuid> = self
+            .databases
+            .duplicate_queries(kept, copy, &publisher.user_id, queries)
+            .await?
+            .into_iter()
+            .collect();
+        tracing::Span::current().record("shared_reads_copied", copied.len());
+        for read in declares.shared.values_mut() {
+            if let Some(duplicate) = copied.get(&read.saved_query) {
+                read.saved_query = *duplicate;
+            }
+        }
+        Ok(())
     }
 }
