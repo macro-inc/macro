@@ -4897,6 +4897,11 @@ export type purchaseTeamComputerResponse409 = {
   status: 409;
 };
 
+export type purchaseTeamComputerResponse422 = {
+  data: void;
+  status: 422;
+};
+
 export type purchaseTeamComputerResponse503 = {
   data: ErrorResponse;
   status: 503;
@@ -4911,6 +4916,7 @@ export type purchaseTeamComputerResponseSuccess = (
 export type purchaseTeamComputerResponseError = (
   | purchaseTeamComputerResponse402
   | purchaseTeamComputerResponse409
+  | purchaseTeamComputerResponse422
   | purchaseTeamComputerResponse503
 ) & {
   headers: Headers;
@@ -6774,6 +6780,11 @@ export type createTeamAgentResponse409 = {
   status: 409;
 };
 
+export type createTeamAgentResponse422 = {
+  data: void;
+  status: 422;
+};
+
 export type createTeamAgentResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -6793,6 +6804,7 @@ export type createTeamAgentResponseError = (
   | createTeamAgentResponse402
   | createTeamAgentResponse403
   | createTeamAgentResponse409
+  | createTeamAgentResponse422
   | createTeamAgentResponse500
   | createTeamAgentResponse502
 ) & {

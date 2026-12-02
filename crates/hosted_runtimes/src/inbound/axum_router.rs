@@ -396,6 +396,7 @@ impl From<Purchase> for Purchased {
         (status = 200, body = Purchased),
         (status = 202, body = Purchased),
         (status = 402, body = ErrorResponse),
+        (status = 422, description = "The team's subscription can't bill a computer, or the body is malformed or names a field the route doesn't take, such as a size"),
         (status = 409, body = ErrorResponse),
         (status = 503, body = ErrorResponse),
     ),

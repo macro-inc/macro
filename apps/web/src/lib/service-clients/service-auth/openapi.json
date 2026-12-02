@@ -4244,6 +4244,9 @@
               }
             }
           },
+          "422": {
+            "description": "The team's subscription can't bill a computer, or the body is malformed or names a field the route doesn't take, such as a size"
+          },
           "503": {
             "description": "",
             "content": {
@@ -5845,6 +5848,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The body is malformed or names a field the route doesn't take, such as a size"
           },
           "500": {
             "description": "",
