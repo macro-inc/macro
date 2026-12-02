@@ -114,8 +114,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   the large files the runtime's start (and its script checker's TypeScript)
   loads, built with the agent's Bun (`_agent-bun.nix`) by loading the start,
   which must stop at exit 78 without a workspace. `start-agent` points
-  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, when it has
-  one, so a first start doesn't transpile them.
+  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, so a first
+  start doesn't transpile them, and exits 78 if the runtime has none.
 - `nix build .#macro-box-computer-use-linux` → the computer-use MCP server.
 - `nix build .#nixosConfigurations.macro-box.config.system.build.toplevel` →
   the system closure, without packing the image.
@@ -363,7 +363,8 @@ and restores every computer from that snapshot. Contract with the host:
   `home.mount`, and macro does not linger. `macro-prewarm` reads their
   programs into the page cache so the snapshot holds them, and loads the
   agent runtime's start once (as nobody, no environment, exit 78) so Bun
-  and the files it reads are cached too.
+  and the files it reads are cached too; any other exit fails the unit, and
+  so the golden boot.
 - `firecracker-guest-agent.service` (root, from boot, also in the golden
   boot) runs the host's programs over vsock port 1024
   (`services/firecracker_guest_agent`). The host snapshots the golden boot once
