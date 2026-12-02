@@ -285,7 +285,8 @@ still being typed holds it,
 typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
 a result whose matches come back on two pages keeping one row with all of
-them; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves that case's screenshot) has a
+them, and a short Command K keeping each highlighted **Search for** suggestion
+in view; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves those cases' screenshots) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
 Phone Search's starter pills (the Type and From pills naming every value
