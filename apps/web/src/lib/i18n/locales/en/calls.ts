@@ -176,6 +176,8 @@ export default {
   detailTranscript: 'Transcript',
   detailNotRecorded:
     'This call wasn’t recorded, so it has no transcript or summary.',
+  detailRecordingStopped:
+    'Recording stopped at {{time}}. The rest of the call wasn’t recorded or transcribed.',
   detailChat: 'Chat',
   detailCallChat: 'Call chat',
   detailDetails: 'Details',
@@ -262,4 +264,10 @@ export default {
   stayMuted: 'Stay muted',
   recording: 'Recording',
   recordingDescription: 'This call is being recorded and transcribed',
+  recordingStopped: 'Recording stopped',
+  stopRecording: 'Stop recording',
+  stopRecordingTitle: 'Stop recording?',
+  stopRecordingBody:
+    'The rest of this call won’t be recorded or transcribed. What’s been recorded so far is kept.',
+  stopRecordingFailed: 'The recording couldn’t be stopped. Try again.',
 };
