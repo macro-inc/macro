@@ -137,7 +137,8 @@ struct ReplayResponse {
     /// The response cut after each of its calls but the last part. Rig rolls a
     /// response back to a call the turn can't run (an unknown or unloaded
     /// tool) and sends only that much of it when it asks again. Only this
-    /// turn's own requests carry a cut, so it is never persisted.
+    /// turn's own requests carry a cut, so [`GeminiReplaySession::complete`]
+    /// drops them.
     #[serde(skip)]
     cuts: Vec<Cut>,
 }
@@ -400,6 +401,11 @@ impl GeminiReplaySession {
         let model = state.model.clone()?;
         let mut responses = state.current.clone();
         responses.extend(state.pending.as_ref().map(|(response, _)| response.clone()));
+        // Later turns hold this state in memory too, and only this turn's
+        // own requests may carry a cut.
+        for response in &mut responses {
+            response.cuts.clear();
+        }
         if responses.is_empty() {
             return None;
         }

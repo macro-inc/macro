@@ -459,19 +459,18 @@ fn a_saved_turn_never_restores_a_rolled_back_response() {
         "finishReason":"STOP",
         "content":{"role":"model","parts":signed_parts()}
     }]}));
-    let saved = serde_json::to_string(&session.complete().unwrap()).unwrap();
-    assert_eq!(
-        saved,
-        serde_json::to_string(&GeminiReplay {
-            model: HYDROGEN.into(),
-            responses: vec![ReplayResponse {
-                cuts: Vec::new(),
-                ..capture_parts(signed_parts().as_array().unwrap()).unwrap().0
-            }],
-        })
-        .unwrap()
+    // Later turns get the state as saved, whether held in memory or loaded.
+    let saved = session.complete().unwrap();
+    assert!(
+        saved
+            .responses
+            .iter()
+            .all(|response| response.cuts.is_empty())
     );
-    let (cold, _) = started(HYDROGEN, vec![Some(serde_json::from_str(&saved).unwrap())]);
+    let loaded: GeminiReplay =
+        serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+    assert!(loaded == saved);
+    let (cold, _) = started(HYDROGEN, vec![Some(saved)]);
     let mut body = rolled_back_request();
     body["contents"]
         .as_array_mut()
