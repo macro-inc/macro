@@ -1,4 +1,3 @@
-import { AgentCreatorView } from '@app/features/agent-creator/agent-creator-view';
 import {
   agentDraft,
   isAgentDraftId,
@@ -116,6 +115,7 @@ import { createMethodRegistration } from '@core/orchestrator';
 import { blockHotkeyScopeSignal } from '@core/signal/blockElement';
 import { blockHandleSignal } from '@core/signal/load';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazy } from '@core/util/lazy';
 import { buildEntityData, canEditChannelIdentity } from '@entity';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import PictureIcon from '@icon/system/regular/image.svg';
@@ -419,6 +419,12 @@ function PendingDirectMessageBlock(props: { pendingId: string }) {
     </>
   );
 }
+
+// Loaded once an agent is invited, not with every channel.
+const AgentCreatorView = lazy(async () => ({
+  default: (await import('@app/features/agent-creator/agent-creator-view'))
+    .AgentCreatorView,
+}));
 
 /** An agent being invited, opened as a block: the agent creator as its DM. */
 function AgentDraftBlock(props: { draftId: string }) {

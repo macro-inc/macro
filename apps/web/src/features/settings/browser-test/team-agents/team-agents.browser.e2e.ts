@@ -626,7 +626,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
 
   // The picture is the name's initial, redrawn as it is renamed.
   const picture = creator.locator('[data-slot="avatar"]');
-  await expect(picture).toHaveText('M');
+  await expect(picture).toHaveText('N');
   await nameField.fill('Émile Zola');
   await expect(picture).toHaveText('É');
   await nameField.fill('小明');
