@@ -25,8 +25,6 @@ export type ScreenConfig = {
   readonly acked: string;
   /** The drive a desktop or browser step was refused in, if any. */
   readonly interrupted: string;
-  /** The drive a running job was told of, and carries on from by itself. */
-  readonly resumed: string;
 };
 
 const harnessDirectory = 'state';
@@ -34,7 +32,6 @@ const advisoryFile = 'screen-driver';
 const driveFile = 'screen-drive.json';
 const ackedFile = 'control.json';
 const interruptedFile = 'interrupted.json';
-const resumedFile = 'resumed.json';
 
 export const screenConfig = ({
   config,
@@ -49,5 +46,4 @@ export const screenConfig = ({
   drive: join(config.home, harnessDirectory, driveFile),
   acked: join(state.run(owner), ackedFile),
   interrupted: join(state.run(owner), interruptedFile),
-  resumed: join(state.run(owner), resumedFile),
 });

@@ -21,13 +21,6 @@ export type ScreenPorts = {
   readonly interrupt: (driveId: string) => Promise<void>;
   /** Whether a step was refused in `driveId`. */
   readonly interrupted: (driveId: string) => Promise<boolean>;
-  /**
-   * A running job was told of `driveId` (a note it reads after its next
-   * tool call) and carries on by itself: the hand-back wakes nothing for it.
-   */
-  readonly resumedBy: (driveId: string) => Promise<void>;
-  /** Whether a running job carries on from `driveId` by itself. */
-  readonly resumesItself: (driveId: string) => Promise<boolean>;
 };
 
 /** A file's JSON as `schema`, or undefined when it's missing or isn't that. */
@@ -66,13 +59,6 @@ const makePorts = (base: Base): ScreenPorts => {
     interrupted: async (driveId) =>
       parsed(Interrupted, await disk.read(config.interrupted))?.driveId ===
       driveId,
-    resumedBy: async (driveId) => {
-      const known = parsed(Interrupted, await disk.read(config.resumed));
-      if (known?.driveId !== driveId)
-        await disk.write(config.resumed, jsonLine({ driveId }));
-    },
-    resumesItself: async (driveId) =>
-      parsed(Interrupted, await disk.read(config.resumed))?.driveId === driveId,
   };
 };
 
