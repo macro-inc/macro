@@ -41,6 +41,7 @@ import { useFavoriteConversationIdentities } from '../../primitives/favorite-con
 import type { AgentRosterSource } from '../../queries/agent-roster-source';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
+import { focusConversationRow } from '../shared/conversation-row/focus-conversation-row';
 import {
   PersonifiedAgents,
   type PersonifiedAgentsProps,
@@ -137,7 +138,12 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
     getKey: (row) => row.id,
     isSelectable: () => false,
   });
-  const list = toEntityActionListState({ controller, getEntity: (row) => row });
+  let rowsRoot: HTMLDivElement | undefined;
+  const list = toEntityActionListState({
+    controller,
+    getEntity: (row) => row,
+    restoreFocus: (id) => focusConversationRow(rowsRoot, id),
+  });
   const changeSearchOpen = (open: boolean) => {
     setSearchOpen(open);
     if (!open) props.onSearchChange('');
@@ -210,8 +216,12 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
         {/* With the agents section the content scrolls as a whole, so the
             section can show every agent and the lists below stay in reach. */}
         <ViewSidebar.Content
+          ref={(element) => {
+            rowsRoot = element;
+          }}
+          tabIndex={-1}
           class={cn(
-            'gap-2 pt-2',
+            'gap-2 pt-2 outline-none',
             personifiedAgents().enabled ? 'overflow-y-auto' : 'overflow-hidden'
           )}
           style={{ '--pinned-section-cap': pinnedSectionCap() }}

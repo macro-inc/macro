@@ -9,8 +9,10 @@ import {
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { invalidateAiBillingSummary } from '../auth';
+import { userNameCache } from '../auth/user-name-cache-runtime';
 import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
+import { invalidateHarnesses } from '../harnesses/harnesses';
 import { invalidateTeam } from '../team/teams';
 import { teamAgentKeys } from './keys';
 import { recordAgentTelemetryId } from './telemetry-id';
@@ -85,7 +87,8 @@ export function useTeamAgentsQuery(
 }
 
 async function invalidateAfterAgentChange(teamId: string) {
-  // The agent is a team member with its own computer on the subscription.
+  // The agent is a team member with its own computer on the subscription,
+  // and that computer is one of the team's harnesses.
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: teamAgentKeys.list(teamId).queryKey,
@@ -93,6 +96,7 @@ async function invalidateAfterAgentChange(teamId: string) {
     invalidateTeam(teamId),
     queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
     queryClient.invalidateQueries({ queryKey: computerKeys.offers.queryKey }),
+    invalidateHarnesses(),
     invalidateAiBillingSummary(),
   ]);
 }
@@ -179,8 +183,12 @@ export function useRemoveTeamAgentMutation() {
     gcTime: 0,
     retry: false,
     mutationFn: removeTeamAgent,
-    onSuccess: (_data: void, vars: RemoveTeamAgentArgs) =>
-      forgetAgent(vars.teamId, vars.userId),
+    onSuccess: (_data: void, vars: RemoveTeamAgentArgs) => {
+      forgetAgent(vars.teamId, vars.userId);
+      // Its account is now deactivated: read its name again, so its DM says
+      // Removed at once rather than when the cached name goes stale.
+      userNameCache().control(vars.userId).refetch();
+    },
     onSettled: (
       _data: void | undefined,
       _error: Error | null,

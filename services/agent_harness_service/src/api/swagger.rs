@@ -140,6 +140,7 @@ impl Modify for SecurityAddon {
         crate::computers::claude::claude_sign_in_complete_handler,
         crate::computers::claude::claude_sign_out_handler,
         crate::computers::claude::claude_mode_handler,
+        crate::computers::next_wake::set_next_wake_handler,
         crate::computers::screen::ticket_handler,
     ),
     components(schemas(
@@ -222,6 +223,8 @@ impl Modify for SecurityAddon {
         ToolApprovalAnswerDto,
         ToolApprovalStatusDto,
         crate::computers::claude::ClaudeSignInStarted,
+        crate::computers::next_wake::NextWakeRequest,
+        crate::computers::next_wake::NextWakeRecorded,
         crate::computers::claude::ClaudeSignInError,
         crate::computers::claude::SignInRecoveryCode,
         crate::computers::claude::ClaudeSignInComplete,

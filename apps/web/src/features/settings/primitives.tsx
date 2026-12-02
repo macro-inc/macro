@@ -35,8 +35,6 @@ export function SettingsPage(props: {
   showTitleInSheet?: boolean;
   /** Optional one-line subtitle; accepts text or inline markup (e.g. a link). */
   description?: JSX.Element;
-  /** Quiet line under the description (e.g. a cross-tab signpost). */
-  signpost?: JSX.Element;
   /** Brand mark left of the title, for provider detail pages. */
   icon?: JSX.Element;
   /** Controls beside the title; wrap below the text when the pane narrows. */
@@ -94,7 +92,6 @@ export function SettingsPage(props: {
                 {props.description}
               </p>
             </Show>
-            <Show when={props.signpost}>{props.signpost}</Show>
           </div>
           <Show when={props.actions}>
             <div class="max-w-full shrink-0 pt-1">{props.actions}</div>

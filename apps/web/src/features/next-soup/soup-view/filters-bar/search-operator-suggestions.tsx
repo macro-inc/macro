@@ -7,7 +7,7 @@ import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import FunnelIcon from '@icon/system/regular/funnel-simple.svg';
 import { cn } from '@ui';
-import { For, type JSX, Match, Show, Switch } from 'solid-js';
+import { createEffect, For, type JSX, Match, on, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 
 /** What the filter a plain word stands for finds. */
@@ -81,9 +81,28 @@ export function SearchOperatorSuggestions(props: {
   onPick: (index: number) => void;
   /** In the page's flow, as the phone lists them, not as a menu. */
   inline?: boolean;
+  /** The most the menu may take, in pixels; it scrolls past that. */
+  maxHeight?: number;
 }) {
+  let list: HTMLDivElement | undefined;
+  // A menu that scrolls keeps its highlighted row in view as arrows move it
+  // and as its room changes. The new max-height is already on the list when
+  // this runs: Solid applies bindings before effects.
+  createEffect(
+    on(
+      [() => props.active, () => props.maxHeight],
+      ([active]) => {
+        if (!list || list.scrollHeight <= list.clientHeight) return;
+        list.ownerDocument
+          .getElementById(`${props.listId}-${active}`)
+          ?.scrollIntoView({ block: 'nearest' });
+      },
+      { defer: true }
+    )
+  );
   return (
     <div
+      ref={list}
       id={props.listId}
       role="listbox"
       aria-label={t('searchOperators.suggestions')}
@@ -91,8 +110,14 @@ export function SearchOperatorSuggestions(props: {
         'flex flex-col',
         props.inline
           ? 'w-full'
-          : 'menu-surface w-full min-w-64 max-w-md rounded-xl p-1'
+          : 'menu-surface w-full min-w-64 max-w-md rounded-xl p-1',
+        props.maxHeight !== undefined && 'overflow-y-auto overscroll-contain'
       )}
+      style={
+        props.maxHeight === undefined
+          ? undefined
+          : { 'max-height': `${props.maxHeight}px` }
+      }
     >
       <For each={props.rows}>
         {(row, index) => (
@@ -101,7 +126,7 @@ export function SearchOperatorSuggestions(props: {
             role="option"
             aria-selected={props.active === index()}
             class={cn(
-              'flex h-8 min-w-0 items-center gap-2 rounded-lg px-2 text-sm text-ink not-touch:hover:bg-hover touch:h-11',
+              'flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 text-sm text-ink not-touch:hover:bg-hover touch:h-11',
               props.active === index() && 'bg-hover'
             )}
             // The field keeps focus, so a press picks rather than blurs.
