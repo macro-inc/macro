@@ -90,15 +90,15 @@ enum Command {
     },
     /// Make a released image the channel's image target at once, for an
     /// environment's first image or as a break-glass: it waits for no host to
-    /// stage it. Checked against the image catalog, and logged as an audit
-    /// event naming `--actor`.
+    /// stage it. Checked against the image catalog; `--actor` and the time
+    /// are stored on the channel (`show` prints them).
     SetImage {
         /// The channel.
         channel: ChannelName,
         /// An image release, major.minor.patch.
         #[arg(value_parser = parse_release)]
         version: Version,
-        /// Who sets it, for the audit event.
+        /// Who sets it, stored on the channel.
         #[arg(long)]
         actor: String,
         /// The bucket holding the image catalog (`TEAMMATE_RUNTIME_BUCKET`).
@@ -210,8 +210,12 @@ fn describe(channel: &ReleaseChannel) -> String {
             format!("since {} ({}), {paged}", pause.at, pause.reason)
         }
     };
+    let image_set = channel.image_target_set.as_ref().map_or_else(
+        || "by promotion".to_owned(),
+        |set| format!("by hand by {} at {}", set.by, set.at),
+    );
     format!(
-        "{name}\n  major {major}\n  target {target} (set {set_at})\n  candidate {candidate}\n  image {image}\n  image candidate {image_candidate}\n{settings}\n  paused {pause}",
+        "{name}\n  major {major}\n  target {target} (set {set_at})\n  candidate {candidate}\n  image {image} (set {image_set})\n  image candidate {image_candidate}\n{settings}\n  paused {pause}",
         name = channel.name,
         major = channel.major,
         target = version_text(channel.target.as_ref()),
@@ -236,11 +240,7 @@ fn confirm(target: &str, yes: bool, plan: &str) -> Result<(), String> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Report> {
-    // Audit events (`set-image`) go to stderr as JSON, for the shell's log.
-    tracing_subscriber::fmt()
-        .json()
-        .with_writer(std::io::stderr)
-        .init();
+    macro_entrypoint::MacroEntrypoint::default().init();
     // Print refusals (an unknown channel, a second default) as sentences.
     run(Args::parse())
         .await

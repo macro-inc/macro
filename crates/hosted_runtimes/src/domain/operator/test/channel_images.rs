@@ -624,7 +624,15 @@ async fn an_operator_sets_a_released_image_as_the_target_at_once_and_it_is_audit
 
     let audit = events.matching("release_channel.image_set=true");
     assert_eq!(audit.len(), 1, "{audit:?}");
-    assert!(audit[0].contains("actor=\"ops-a\""), "{}", audit[0]);
+    // Who set it is stored, not logged.
+    assert!(!audit[0].contains("ops-a"), "{}", audit[0]);
+    assert_eq!(
+        set.image_target_set,
+        Some(crate::domain::release_channel::ImageTargetSet {
+            by: "ops-a".to_owned(),
+            at: now(),
+        })
+    );
     assert!(audit[0].contains("channel=stable"), "{}", audit[0]);
     assert!(audit[0].contains("from=none"), "{}", audit[0]);
     assert!(audit[0].contains("to=1.0.2"), "{}", audit[0]);
@@ -679,6 +687,7 @@ async fn each_pass_reports_a_missing_default_image_until_one_is_set() {
         .set_image_target(
             &ChannelName::try_new("stable").unwrap(),
             &Version::new(1, 0, 2),
+            "ops-a",
             now(),
         )
         .await

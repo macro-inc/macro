@@ -242,11 +242,12 @@ release-channel --database-url-file <file> set-image <channel> <x.y.z> \
   a pass or two. Until a host holds it, that host refuses new computers
   (`imageMissing`, the team is told setup failed); for an environment's
   first image, no host is admitting yet, so nothing is refused.
-- Each write is audited as one warning event, `release channel image
-  target set by hand`, with `release_channel.image_set = true`, `actor`,
-  `channel`, `from`, `to` and `at`, printed as JSON on the command's
-  stderr. There is no audit table: keep that output (paste it into the
-  deploy log or incident). The row's `updated_at` records when.
+- Each write is audited on the channel row: `image_target_set_by` (the
+  `--actor`) and `image_target_set_at`, which `release-channel ... show
+  <channel>` prints as `image <x.y.z> (set by hand by <actor> at <time>)`.
+  The write also logs one warning event, `release channel image target set
+  by hand` (`release_channel.image_set = true`, `channel`, `from`, `to`,
+  `at`), without the actor.
 - Bootstrap: `release-channel ... create <channel> --major <n> --default
   --yes`, then `set-image` it to the newest released image of that major.
 - Break-glass: `set-image` the last good image; if the channel follows the

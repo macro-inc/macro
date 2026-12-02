@@ -41,6 +41,7 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
             candidate: None,
             image_target: None,
             image_candidate: None,
+            image_target_set: None,
             settings: ChannelSettings {
                 follow_newest: false,
                 batches: BatchPlan::try_new(vec![1, 10, 50, 100]).unwrap(),
@@ -629,33 +630,46 @@ async fn an_image_target_is_set_directly_and_names_the_one_it_replaced(pool: PgP
 
     assert_eq!(
         channels
-            .set_image_target(&stable, &Version::new(3, 0, 4), now())
+            .set_image_target(&stable, &Version::new(3, 0, 4), "ops-a", now())
             .await
             .unwrap(),
         None
     );
     assert_eq!(
         channels
-            .set_image_target(&stable, &Version::new(3, 0, 5), now())
+            .set_image_target(&stable, &Version::new(3, 0, 5), "ops-b", now())
             .await
             .unwrap(),
         Some(Version::new(3, 0, 4))
     );
     let channel = channels.get(&stable).await.unwrap().unwrap();
     assert_eq!(channel.image_target, Some(Version::new(3, 0, 5)));
+    // Who set it last, and when, is kept on the row.
+    assert_eq!(
+        channel.image_target_set,
+        Some(crate::domain::release_channel::ImageTargetSet {
+            by: "ops-b".to_owned(),
+            at: now(),
+        })
+    );
     // The candidate stays.
     assert_eq!(channel.image_candidate, Some(candidate));
 
     assert!(matches!(
         channels
-            .set_image_target(&stable, &Version::parse("3.0.6-rc.1").unwrap(), now())
+            .set_image_target(
+                &stable,
+                &Version::parse("3.0.6-rc.1").unwrap(),
+                "ops-a",
+                now()
+            )
             .await,
         Err(ReleaseChannelError::ImageVersion(_))
     ));
     let missing = ChannelName::try_new("missing").unwrap();
     assert!(matches!(
         channels
-            .set_image_target(&missing, &Version::new(3, 0, 5), now())
+            .set_image_target(&missing, &Version::new(3, 0, 5), "ops-a", now())
             .await,
         Err(ReleaseChannelError::NotFound(_))
     ));

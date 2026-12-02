@@ -115,8 +115,9 @@ pub enum SetImageError<Err: std::error::Error + Send + Sync + 'static> {
 /// waits for no host to stage it (the channel image pass stages it after,
 /// and a host that lacks it refuses creations until then). Refused unless
 /// the catalog has the release and it bakes the channel's runtime major.
-/// Logged as one audit event (`release_channel.image_set = true`) naming
-/// `actor`, the channel, the target replaced and the new one.
+/// `actor` and the time are stored on the channel (its `image_target_set`);
+/// one event (`release_channel.image_set = true`) logs the channel, the
+/// target replaced and the new one.
 pub async fn set_image_target<Channels, Catalog>(
     channels: &Channels,
     catalog: &Catalog,
@@ -146,10 +147,9 @@ where
             runtime: runtime.clone(),
         });
     }
-    let previous = channels.set_image_target(name, version, now).await?;
+    let previous = channels.set_image_target(name, version, actor, now).await?;
     tracing::warn!(
         release_channel.image_set = true,
-        actor,
         channel = %name,
         from = %previous
             .as_ref()
