@@ -5,7 +5,7 @@ import transcriber
 
 
 class TranscriberConfigurationTest(unittest.TestCase):
-    def test_configures_multilingual_deepgram_transcription(self):
+    def test_transcribes_with_assemblyai_detecting_the_language(self):
         with (
             patch.object(
                 transcriber.inference,
@@ -22,10 +22,12 @@ class TranscriberConfigurationTest(unittest.TestCase):
 
         create_stt.assert_called_once()
         args, kwargs = create_stt.call_args
-        self.assertEqual(args, ("deepgram/nova-3",))
-        self.assertEqual(kwargs["language"], "multi")
-        self.assertTrue(kwargs["extra_kwargs"]["diarize"])
-        self.assertNotIn("detect_language", kwargs["extra_kwargs"])
+        self.assertEqual(args, ("assemblyai/assemblyai-stt-3-7-realtime-agent",))
+        # A language (or a language list) would turn off detection and
+        # code-switching.
+        self.assertNotIn("language", kwargs)
+        self.assertNotIn("language_codes", kwargs["extra_kwargs"])
+        self.assertEqual(kwargs["extra_kwargs"]["max_turn_silence"], 1000)
         init_agent.assert_called_once_with(
             instructions="Transcribe user speech.",
             stt=sentinel.stt,
