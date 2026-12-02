@@ -85,7 +85,7 @@ export default {
   remove: 'Remove agent',
   removeTitle: 'Remove {{name}}?',
   removeBody:
-    "Its computer, mailbox and workspace are deleted. What it shared stays. This can't be undone.",
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone.",
   removeConfirm: 'Remove',
   removeFailed: "Couldn't remove {{name}}. Try again.",
   connectClaudeTitle: 'Connect {{name}} to your Claude plan',

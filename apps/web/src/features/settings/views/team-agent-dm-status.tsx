@@ -99,10 +99,7 @@ export function TeamAgentDmBanner(props: { channelId: string }) {
   return <TeamAgentStatusBanner userId={agentUserId()} />;
 }
 
-/**
- * The banner for the agent account `userId` names (a person's id would read
- * as a removed agent); nothing without an id.
- */
+/** The banner for the agent teammate `userId` names; nothing for anyone else. */
 export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
   const status = useTeamAgentStatus(() => props.userId);
   const isAdmin = useIsTeamAdmin();
@@ -168,10 +165,7 @@ export function TeamAgentDmStatusChip(props: {
   );
 }
 
-/**
- * The chip for the agent account `userId` names (a person's id would read as
- * a removed agent); nothing without an id.
- */
+/** The chip for the agent teammate `userId` names; nothing for anyone else. */
 export function TeamAgentStatusChip(props: {
   userId: string | undefined;
   collapser?: PriorityCollapser;
