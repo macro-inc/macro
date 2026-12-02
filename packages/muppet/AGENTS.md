@@ -83,7 +83,7 @@ in `packages/sdk`:
   (names only, for a script's own process). `sopsCredentials` is deprecated
   and unused, kept only because the API never loses a name; it goes at
   muppet's next major.
-- The Claude Code tools are `RunCapabilityScript` and `DescribeCapabilities`
+- The code-mode tools are `RunCapabilityScript` and `DescribeCapabilities`
   (`agents/code-tools.ts`): never Macro's own MCP tool names (`ExecuteCode`,
   `DescribeCodeTools`, `ReadCodeDocs`), which an agent may also be given. An
   agent passes both sets to the greeting's `unsayable` as its own words.

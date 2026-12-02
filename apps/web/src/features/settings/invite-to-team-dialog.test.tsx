@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   createAgent: vi.fn(),
+  refetchOffer: vi.fn(),
   flag: () => ({ enabled: false, loading: false }),
   computersFlag: () => ({ enabled: false, loading: false }),
   harnesses: (): unknown[] => [],
@@ -31,44 +32,25 @@ vi.mock('@queries/harnesses/harnesses', () => ({
   }),
 }));
 vi.mock('@queries/computers/computers', () => ({
+  refetchComputerOffer: mocks.refetchOffer,
   useMacroComputersRollout: () => () => mocks.computersFlag(),
-  useComputerOffersQuery: () => ({
+  useComputerOfferQuery: () => ({
     isSuccess: true,
     isError: false,
-    data: [
-      {
-        size: 'standard',
-        vcpus: 4,
-        memoryGb: 8,
-        diskGb: 100,
-        soldOut: false,
-        notifyRequested: false,
-        quote: {
-          size: 'standard',
-          amount: 4000,
-          currency: 'usd',
-          interval: 'month',
-          priceId: 'price_standard',
-        },
+    dataUpdatedAt: 1,
+    data: {
+      vcpus: 4,
+      memoryGb: 8,
+      diskGb: 100,
+      soldOut: false,
+      quote: {
+        amount: 4000,
+        currency: 'usd',
+        interval: 'month',
+        priceId: 'price_computer',
       },
-      {
-        size: 'large',
-        vcpus: 8,
-        memoryGb: 16,
-        diskGb: 200,
-        soldOut: false,
-        notifyRequested: false,
-        quote: {
-          size: 'large',
-          amount: 8000,
-          currency: 'usd',
-          interval: 'month',
-          priceId: 'price_large',
-        },
-      },
-    ],
+    },
   }),
-  useNotifyComputerSizeMutation: () => ({ isPending: false }),
 }));
 vi.mock('@queries/team-agents/team-agents', () => ({
   useCreateTeamAgentMutation: () => ({
@@ -292,7 +274,7 @@ describe('InviteToTeamDialog agent teammates', () => {
       name: /^Add agent(?: ·|$)/,
     }) as HTMLButtonElement;
 
-  it('adds an agent by name and size, waits until it is online, and lands in its DM', async () => {
+  it('adds an agent by name, waits until it is online, and lands in its DM', async () => {
     setFlag({ enabled: true, loading: false });
     setComputersFlag({ enabled: true, loading: false });
     const onClose = vi.fn();
@@ -315,8 +297,10 @@ describe('InviteToTeamDialog agent teammates', () => {
     expect(mocks.createAgent).not.toHaveBeenCalled();
     fireEvent.input(field, { target: { value: 'Ada' } });
     expect(field.getAttribute('aria-invalid')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Large' }));
-    expect(addButton().textContent).toBe('Add agent · $80.00/month');
+    expect(
+      screen.getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+    ).toBeTruthy();
+    expect(addButton().textContent).toBe('Add agent · $40.00/month');
 
     fireEvent.click(addButton());
     expect(addButton().textContent).toBe('Add agent');
@@ -330,7 +314,6 @@ describe('InviteToTeamDialog agent teammates', () => {
         name: 'Ada',
         jobDescription: '',
         personality: '',
-        size: 'large',
         avatarUrl: null,
         purchaseKey: expect.any(String),
       },
@@ -392,7 +375,7 @@ describe('InviteToTeamDialog agent teammates', () => {
     expect(again).not.toBe(declined);
   });
 
-  it('marks a size with no room and lets another size be picked', async () => {
+  it('reads a computer with no room as sold out, and sends nothing more', async () => {
     setFlag({ enabled: true, loading: false });
     setComputersFlag({ enabled: true, loading: false });
     mocks.createAgent.mockRejectedValueOnce(refusal('NO_ROOM'));
@@ -402,15 +385,15 @@ describe('InviteToTeamDialog agent teammates', () => {
 
     await vi.waitFor(() =>
       expect(screen.getByRole('alert').textContent).toContain(
-        'No room for a Standard computer'
+        'No room for a computer right now'
       )
     );
-    expect(
-      (screen.getByRole('radio', { name: /Standard/ }) as HTMLInputElement)
-        .disabled
-    ).toBe(true);
-    // The next size on sale is picked.
-    expect(addButton().textContent).toContain('$80');
+    expect(screen.getByText('4 vCPU · 8 GB · 100 GB · Sold out')).toBeTruthy();
+    expect(addButton().textContent).toBe('Add agent');
+    fireEvent.click(addButton());
+    expect(mocks.createAgent).toHaveBeenCalledTimes(1);
+    // The refusal reads the offer again.
+    expect(mocks.refetchOffer).toHaveBeenCalledOnce();
   });
 
   it('retries a computer that did not start on the same computer, then shows the refund', async () => {

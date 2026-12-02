@@ -1,7 +1,7 @@
 /**
  * What every brain's wake shares, whichever program runs the model: the user
  * message, the capability tools, the guard check on each tool call, and the
- * wake's span and log lines. A brain (`claude.ts`, `pi.ts`) only adapts these
+ * wake's span and log lines. The brain (`pi/index.ts`) only adapts these
  * to its own wire.
  */
 import type {
@@ -21,13 +21,6 @@ import {
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 
-/**
- * The name of the agent's own tools' MCP server under Claude Code, which no
- * server it is given may take; guards see the agent's own tools as
- * `mcp__<it>__<tool>` under every brain.
- */
-export const capabilityServer = 'agent';
-
 /** How one wake is run: what it may spend, how long it may take, and where it works. */
 export type Profile = {
   readonly budgetUsd: number;
@@ -35,7 +28,7 @@ export type Profile = {
   readonly cwd: string;
   /** Other directories the run may work in. */
   readonly directories: readonly string[];
-  /** At most this many turns, when the wake is held to a few. */
+  /** The most model turns it may take; unlimited when absent. */
   readonly maxTurns?: number;
 };
 
@@ -156,6 +149,7 @@ export const toolGate = ({
   event,
   trace,
   driver,
+  ownerRefused,
   stopped,
   parent,
 }: {
@@ -165,12 +159,20 @@ export const toolGate = ({
   readonly event: EventContext;
   readonly trace: Trace;
   readonly driver: () => Promise<ScreenDriver>;
+  /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
+  readonly ownerRefused?: () => Promise<void>;
   /** How many times this process was stopped so far (`processStops`). */
   readonly stopped?: () => number;
   /** The wake span's `traceparent`. */
   readonly parent: string | undefined;
 }) => {
-  const desktop = desktopActions({ trace, driver, stopped, parent });
+  const desktop = desktopActions({
+    trace,
+    driver,
+    ownerRefused,
+    stopped,
+    parent,
+  });
   return {
     /** Why a call is refused (a guard, or someone else driving the screen), or undefined to let it run. */
     check: (call: {
