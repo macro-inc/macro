@@ -1,6 +1,8 @@
 /** An agent account's setup page and the tag that marks agent accounts. */
 export default {
   tag: 'Agent',
+  /** An agent teammate's tag: whose agent it is, by the owner's first name. */
+  ownedTag: '{{owner}}’s Agent',
   title: 'Your agent account is ready',
   loadFailed: 'Couldn’t create your SDK token.',
   tryAgain: 'Try again',
