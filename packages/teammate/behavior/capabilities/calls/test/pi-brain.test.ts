@@ -1,6 +1,6 @@
 import 'temporal-polyfill/global';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -14,10 +14,13 @@ import { roles } from '../../../agent/roles.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
+import { transcripts } from '../../../context/transcripts.ts';
 import { piBrain, type ToolStart } from '../brain.ts';
 
 const callId = '0190e3b0-0000-7000-8000-0000000000a1';
 const owner = 'macro|owner@example.com';
+/** A secret the teammate holds, which no committed transcript may keep. */
+const secret = 'mak_held_secret_0123456789';
 
 let root = '';
 beforeEach(() => {
@@ -55,6 +58,13 @@ const rig = async ({
     agentDirectory: join(root, 'pi'),
     skills: [],
   });
+  const copies = transcripts({
+    live: sessions.file,
+    committedDirectory: join(root, 'state', 'private', 'sessions'),
+    blobDirectory: join(root, 'state', 'log', 'blobs'),
+    secrets: async () => [{ name: 'MACRO_API_KEY', value: secret }],
+    join,
+  });
   const events: { type: string; data?: Readonly<Record<string, unknown>> }[] =
     [];
   const posted: { callId: string; text: string }[] = [];
@@ -84,6 +94,7 @@ const rig = async ({
         }),
       sessions,
       toolHost: (environment) => startToolHost({ sandbox: [], environment }),
+      transcripts: copies,
       config: {
         root,
         owner,
@@ -120,7 +131,7 @@ const rig = async ({
       ...(budgetUsd === undefined ? {} : { budgetUsd }),
     }
   );
-  return { brain, faux, events, posted, hungUp, sessions };
+  return { brain, faux, events, posted, hungUp, sessions, copies };
 };
 
 const collect = async (turn: AsyncIterable<string | ToolStart>) => {
@@ -248,4 +259,64 @@ test('past its budget the brain stops: later lines get no answer and no model ca
     cost: 1,
     budget: 0.5,
   });
+});
+
+test('an interruption cuts the turn being said: it ends with nothing more, and the next line is answered', async () => {
+  const { brain, faux, events } = await rig();
+  const reached = Promise.withResolvers<void>();
+  faux.setResponses([
+    fauxAssistantMessage('ready'),
+    async (_context, options) => {
+      const signal = options?.signal;
+      if (signal === undefined)
+        throw new Error('a turn without an abort signal');
+      reached.resolve();
+      // The model is still thinking when the caller talks over it.
+      await new Promise((resolve) =>
+        signal.addEventListener('abort', resolve, { once: true })
+      );
+      return fauxAssistantMessage('never said');
+    },
+    fauxAssistantMessage('Sure, go ahead.'),
+  ]);
+
+  await brain.start();
+  const cut = collect(
+    brain.ask(1, 'Sam [u1] says to you: tell me a long story')
+  );
+  await reached.promise;
+  brain.interrupt();
+  const first = await cut;
+  const second = await collect(
+    brain.ask(2, 'Sam [u1] says to you: wait, one thing')
+  );
+  await brain.close();
+
+  expect(first.join('')).not.toContain('never said');
+  expect(second.join('')).toBe('Sure, go ahead.');
+  expect(events.map(({ type }) => type)).toContain('brain.interrupt');
+  expect(faux.state.callCount).toBe(3);
+});
+
+test("a call's session is kept as a wake's is: closing copies it, scrubbed, to where git keeps it", async () => {
+  const { brain, faux, events, copies } = await rig();
+  faux.setResponses([
+    fauxAssistantMessage('ready'),
+    fauxAssistantMessage('Got it.'),
+  ]);
+
+  await brain.start();
+  await collect(brain.ask(1, `Sam [u1] says to you: the key is ${secret}`));
+  await brain.close();
+
+  const committed = copies.committed('call', callId);
+  expect(committed).toStartWith(
+    join(root, 'state', 'private', 'sessions', 'call')
+  );
+  const text = readFileSync(committed ?? '', 'utf8');
+  expect(text).toContain('Got it.');
+  expect(text).not.toContain(secret);
+  const copied = events.find(({ type }) => type === 'brain.transcript')?.data;
+  expect(copied?.redactions).toBeGreaterThan(0);
+  expect(copied?.entries).toBeGreaterThan(0);
 });

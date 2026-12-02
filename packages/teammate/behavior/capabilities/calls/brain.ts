@@ -31,6 +31,7 @@ import type { Config } from '../../context/config.ts';
 import type { Disk } from '../../context/disk.ts';
 import type { Shell } from '../../context/shell.ts';
 import type { State } from '../../context/state.ts';
+import type { Transcripts } from '../../context/transcripts.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import { givenName, known, unknown } from '../identity/prompt.ts';
@@ -438,6 +439,8 @@ export type CallSessions = {
   readonly toolHost: (
     environment: Readonly<Record<string, string>>
   ) => ToolHost;
+  /** Copies the call's session, scrubbed, to where git keeps it, as a wake's is. */
+  readonly transcripts: Pick<Transcripts, 'copy'>;
 };
 
 export type BrainPorts = CallSessions & {
@@ -600,6 +603,7 @@ export const piBrain = (
     openSession,
     sessions,
     toolHost,
+    transcripts,
     config,
     charter,
     identity,
@@ -756,13 +760,26 @@ export const piBrain = (
     close: async () => {
       const running = session;
       session = undefined;
+      // Closing never stops short: each step's failure is logged and the
+      // rest still run, so the transcript is copied however the call ended.
+      const quietly = async (step: string, work: () => unknown) => {
+        try {
+          await work();
+        } catch (error) {
+          emit('brain.error', { error: `close ${step}: ${error}` });
+        }
+      };
       if (running !== undefined) {
-        await running.abort().catch(() => undefined);
-        running.dispose();
+        await quietly('abort', () => running.abort());
+        await quietly('dispose', () => running.dispose());
         emit('brain.exit');
       }
       sessions.release('call', callId);
-      await host?.close().catch(() => undefined);
+      await quietly('tool_host', () => host?.close());
+      await quietly('transcript', async () => {
+        const copied = await transcripts.copy('call', callId);
+        emit('brain.transcript', copied);
+      });
     },
   };
 };

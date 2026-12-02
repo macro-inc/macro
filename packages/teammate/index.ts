@@ -32,7 +32,7 @@ import {
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
-import { agentPi } from './behavior/agent/pi/index.ts';
+import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
 import { packagedSkills } from './behavior/agent/skills.ts';
@@ -482,6 +482,17 @@ const sessionCopies = transcripts({
   join: base.join,
 });
 
+/** Copies a session's new entries, scrubbed, to its committed copy, in its own span. */
+const copyTranscript = (kind: SessionKind, id: string) =>
+  trace('agent.transcript.copy', async (span) => {
+    span.set('agent.session.kind', kind);
+    span.set('gen_ai.conversation.id', id);
+    const copied = await sessionCopies.copy(kind, id);
+    span.set('agent.transcript.entries', copied.entries);
+    span.set('agent.transcript.redactions', copied.redactions);
+    return copied;
+  });
+
 // One model runtime for wakes and side questions, made when first needed.
 let modelRuntime: Promise<ModelRuntime> | undefined;
 const models = (): Promise<ModelRuntime> => {
@@ -513,13 +524,7 @@ const piAgent = agentPi({
   effects: wiring.effects,
   ended: async (run) => {
     const { kind, id } = run.session;
-    await trace('agent.transcript.copy', async (span) => {
-      span.set('agent.session.kind', kind);
-      span.set('gen_ai.conversation.id', id);
-      const copied = await sessionCopies.copy(kind, id);
-      span.set('agent.transcript.entries', copied.entries);
-      span.set('agent.transcript.redactions', copied.redactions);
-    });
+    await copyTranscript(kind, id);
     const committed = sessionCopies.committed(kind, id);
     // A run that never opened its session has no transcript and no wake line.
     if (committed === undefined) return;
@@ -590,8 +595,13 @@ export const assistant = (): Promise<Assistant> => {
       agent,
       side,
       // A call's brain is a Pi session in its own session file, on the same
-      // runtime and tool host as a wake.
-      { openSession, sessions: sessionStore, toolHost },
+      // runtime and tool host as a wake, and its transcript is kept as one's is.
+      {
+        openSession,
+        sessions: sessionStore,
+        toolHost,
+        transcripts: { copy: copyTranscript },
+      },
       await ownCapabilities({
         root: base.config.root,
         join: base.join,
