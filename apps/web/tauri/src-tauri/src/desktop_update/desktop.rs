@@ -344,13 +344,19 @@ async fn wait_for_check(
         let tick_started = tokio::time::Instant::now();
         // A request waiting from before the wait (one that came during the
         // check) names the next check even when it is already due, so it
-        // never starts a second check after it.
-        tokio::select! {
+        // never starts a second check after it. A wake with no request left
+        // (a request that came while the last one was being taken leaves a
+        // spare wake behind) keeps waiting.
+        let woken = tokio::select! {
             biased;
-            () = coordinator.check.notified() => {
-                return coordinator.take_request().unwrap_or(on_due);
+            () = coordinator.check.notified() => true,
+            () = tokio::time::sleep(remaining.min(WALL_CLOCK_TICK)) => false,
+        };
+        if woken {
+            if let Some(trigger) = coordinator.take_request() {
+                return trigger;
             }
-            () = tokio::time::sleep(remaining.min(WALL_CLOCK_TICK)) => {}
+            continue;
         }
         let now = wall_clock();
         if now < due {

@@ -671,3 +671,17 @@ async fn a_request_during_the_check_names_a_check_already_due() {
     .await;
     assert_eq!(next, CheckTrigger::Retry);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_wake_with_no_request_left_keeps_waiting() {
+    let coordinator = Coordinator::new(true, "1.0.0".into());
+    let wall = wall_clock(NEVER, Duration::ZERO);
+    let due = wall() + Duration::from_secs(5 * 60);
+    // A request taken by the last wait, whose wake is still stored.
+    coordinator.request(CheckTrigger::Focus);
+    coordinator.take_request();
+    let started = tokio::time::Instant::now();
+    let trigger = wait_for_check(&coordinator, due, CheckTrigger::Timer, &wall).await;
+    assert_eq!(trigger, CheckTrigger::Timer);
+    assert_eq!(started.elapsed(), Duration::from_secs(5 * 60));
+}
