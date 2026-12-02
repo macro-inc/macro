@@ -18151,7 +18151,9 @@ export type PeopleMergeOutcome = {
 };
 
 /**
- * One group of people sharing an address, merged with the companies.
+ * One group of the review's `peopleMerges`, whole, merged with the
+ * companies. Its people are linked by addresses they share; two of them need
+ * not share one.
  */
 export type PeopleMergeRequest = {
     /**

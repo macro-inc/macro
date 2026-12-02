@@ -41,8 +41,9 @@ export type CrmCompanyMerge = CrmCompanies & {
 };
 
 /**
- * One group of people sharing an address across the companies, merged into
- * one person in the same merge.
+ * One group of the review's `peopleMerges`, whole, merged into one person in
+ * the same merge. Its people are linked by addresses they share; two of them
+ * need not share one.
  */
 export type CrmPeopleMerge = {
   /** The person kept: the group's `keep` in the review. */

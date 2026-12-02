@@ -11030,7 +11030,7 @@ export const commitCrmMergeBody = zod
               .describe("The person kept: the group's `keep` in the review."),
           })
           .describe(
-            'One group of people sharing an address, merged with the companies.'
+            "One group of the review's `peopleMerges`, whole, merged with the\ncompanies. Its people are linked by addresses they share; two of them need\nnot share one."
           )
       )
       .max(commitCrmMergeBodyPeopleMax)

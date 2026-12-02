@@ -50,11 +50,13 @@ pub(super) struct CommitCrmMergeInput {
     /// What happens to teammates' email sharing rules on the source records.
     sharing_rules: CrmMergeSharing,
     /// For a company merge whose review listed people merges: one per
-    /// group of people sharing an address, merged in the same commit.
+    /// group, whole, merged in the same commit.
     people: Option<Vec<CommitCrmPeopleMergeInput>>,
 }
 
-/// One group of people sharing an address, merged with the companies.
+/// One group of the review's people merges, whole, merged with the companies.
+/// Its people are linked by addresses they share; two of them need not share
+/// one.
 #[derive(InputObject)]
 pub(super) struct CommitCrmPeopleMergeInput {
     /// The person kept.

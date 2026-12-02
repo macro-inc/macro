@@ -167,13 +167,14 @@ pub struct MergeRecords {
     pub sharing_rules: ToolSharingRules,
     /// One people merge per group the review listed in peopleMerges.
     #[schemars(
-        description = "For a company merge whose review listed peopleMerges with no blocked group and no tooManyGroups: one entry per group, as reviewed. This is how its same_address_people block is resolved."
+        description = "For a company merge whose review listed peopleMerges with no blocked group and no tooManyGroups: one entry per group, holding everyone the review lists in it, though two of them need not share an address. This is how its same_address_people block is resolved."
     )]
     #[serde(default)]
     pub people: Vec<ToolPeopleMerge>,
 }
 
-/// The people merge of one group of people sharing an address.
+/// The people merge of one group of the review's peopleMerges, whole: its
+/// people are linked by addresses they share; two of them need not share one.
 #[derive(Debug, Deserialize, Serialize, JsonSchema, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolPeopleMerge {

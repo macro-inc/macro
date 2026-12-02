@@ -61290,7 +61290,7 @@
       },
       "PeopleMergeRequest": {
         "type": "object",
-        "description": "One group of people sharing an address, merged with the companies.",
+        "description": "One group of the review's `peopleMerges`, whole, merged with the\ncompanies. Its people are linked by addresses they share; two of them need\nnot share one.",
         "required": ["survivorId", "sourceIds"],
         "properties": {
           "sharingRules": {

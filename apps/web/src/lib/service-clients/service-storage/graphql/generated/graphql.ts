@@ -224,7 +224,7 @@ export type ClearNotificationInboxInput = {
 export type CommitCrmMergeInput = {
   /**
    * For a company merge whose review listed people merges: one per
-   * group of people sharing an address, merged in the same commit.
+   * group, whole, merged in the same commit.
    */
   people?: Array<CommitCrmPeopleMergeInput> | null | undefined;
   /** What type of CRM record to combine. */
@@ -241,7 +241,11 @@ export type CommitCrmMergeInput = {
   survivorId: string | number;
 };
 
-/** One group of people sharing an address, merged with the companies. */
+/**
+ * One group of the review's people merges, whole, merged with the companies.
+ * Its people are linked by addresses they share; two of them need not share
+ * one.
+ */
 export type CommitCrmPeopleMergeInput = {
   /**
    * What happens to teammates' email sharing rules on the people merged

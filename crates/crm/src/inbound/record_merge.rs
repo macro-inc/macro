@@ -99,7 +99,9 @@ pub struct MergePreviewRequest {
     pub keep_people: Vec<Uuid>,
 }
 
-/// One group of people sharing an address, merged with the companies.
+/// One group of the review's `peopleMerges`, whole, merged with the
+/// companies. Its people are linked by addresses they share; two of them need
+/// not share one.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PeopleMergeRequest {
