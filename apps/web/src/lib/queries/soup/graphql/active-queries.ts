@@ -305,8 +305,9 @@ export function registerActiveGraphqlSoupQuery(
 export async function refreshActiveGraphqlSoupQueries(
   options: {
     throwOnError?: boolean;
-    /** Only refresh list readers whose GraphQL input (`{ initial }`) matches. */
-    where?: (input: unknown) => boolean;
+    /** Only refresh list readers whose GraphQL input (`{ initial }`) matches;
+     * the reader is passed too, for what it shows. */
+    where?: (input: unknown, query: ActiveGraphqlSoupQuery) => boolean;
     /** Skip lists the cache keeps current: the write already updated them. */
     unmaintainedOnly?: boolean;
     /** Successful readers from earlier attempts of the same recovery. */
@@ -319,7 +320,7 @@ export async function refreshActiveGraphqlSoupQueries(
   const applicable = (query: ActiveGraphqlSoupQuery) => {
     if (!query.isEnabled()) return false;
     if (options.unmaintainedOnly && query.cacheMaintained?.()) return false;
-    return !options.where || options.where(query.input?.());
+    return !options.where || options.where(query.input?.(), query);
   };
   const refreshed =
     options.refreshed ?? new WeakMap<ActiveGraphqlSoupQuery, string>();

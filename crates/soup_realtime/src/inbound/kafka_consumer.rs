@@ -145,6 +145,14 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
             {
                 push_unique_update(&mut updates, EntityType::Project, previous_project_id);
             }
+            // Viewers a sharing change left out are no longer current
+            // accessors, so they are named: the document leaves their lists.
+            if !metadata.lost_access.is_empty() {
+                updates.push(SoupRealtimePatch::only_for_former_accessors(
+                    Patch::Deleted(entity(EntityType::Document, &metadata.document_id)),
+                    metadata.lost_access.clone(),
+                ));
+            }
         }
         DocumentTopicEvent::Deleted(metadata) => {
             push_unique_delete(&mut updates, EntityType::Document, &metadata.document_id);
@@ -177,8 +185,22 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
 
 fn patches_from_initiative_event(event: &InitiativeTopicEvent) -> Vec<SoupRealtimePatch> {
     match event {
-        InitiativeTopicEvent::Created(change) | InitiativeTopicEvent::Updated(change) => {
+        InitiativeTopicEvent::Created(change) => {
             vec![update(EntityType::Initiative, change.initiative_id)]
+        }
+        // Removed members and unshared viewers are no longer current
+        // accessors, so they are named: the initiative leaves their lists.
+        // One given access back before the event is consumed hears only the
+        // update.
+        InitiativeTopicEvent::Updated(change) => {
+            let mut patches = vec![update(EntityType::Initiative, change.initiative_id)];
+            if !change.lost_access.is_empty() {
+                patches.push(SoupRealtimePatch::only_for_former_accessors(
+                    Patch::Deleted(entity(EntityType::Initiative, change.initiative_id)),
+                    change.lost_access.clone(),
+                ));
+            }
+            patches
         }
         InitiativeTopicEvent::AppearanceChanged { change, .. } => {
             vec![update(EntityType::Initiative, change.initiative_id)]
@@ -423,7 +445,7 @@ fn patches_from_channel_event(event: &ChannelTopicEvent) -> Vec<SoupRealtimePatc
             };
             vec![
                 update(EntityType::Channel, metadata.channel_id),
-                SoupRealtimePatch::only_for_former_members(
+                SoupRealtimePatch::only_for_former_accessors(
                     for_removed,
                     metadata.removed_user_ids.clone(),
                 ),

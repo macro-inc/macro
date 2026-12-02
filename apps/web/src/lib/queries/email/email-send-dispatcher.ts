@@ -119,6 +119,12 @@ export function createEmailSendDispatcher(options: {
           )
         ) ||
         (error instanceof CombinedError && error.response?.status === 401);
+      // No HTTP response and no timeout of ours: the request found no server.
+      const unreachable =
+        error instanceof CombinedError &&
+        !!error.networkError &&
+        !error.response &&
+        error.networkError.name !== 'AbortError';
       const backoff = Math.min(
         30_000,
         1_000 * 2 ** Math.min(claimed.dispatch.failures, 5)
@@ -159,7 +165,9 @@ export function createEmailSendDispatcher(options: {
             ? 'Reconnect your email account, then check status to resume.'
             : rejected
               ? 'Review this message before sending again.'
-              : 'Waiting to confirm server acceptance.',
+              : unreachable
+                ? 'Waiting for a connection.'
+                : 'Waiting to confirm server acceptance.',
           nextAttemptAt:
             Date.now() +
             Math.max(retryAfter || 0, backoff * (0.8 + Math.random() * 0.4)),

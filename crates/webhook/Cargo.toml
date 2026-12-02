@@ -34,6 +34,7 @@ inbound = [
   "rate_limit/axum",
   "user_events/schema",
   "password_events/schema",
+  "agent_mail_events/schema",
 ]
 ingestion = [
   "dep:agent_session",
@@ -45,6 +46,7 @@ ingestion = [
   "dep:futures",
   "dep:user_events",
   "dep:password_events",
+  "dep:agent_mail_events",
   "dep:uuid",
   "ports",
 ]
@@ -116,6 +118,7 @@ tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true, optional = true }
 user_events = { path = "../user_events", optional = true }
 password_events = { path = "../password_events", optional = true }
+agent_mail_events = { path = "../agent_mail_events", optional = true }
 url = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
