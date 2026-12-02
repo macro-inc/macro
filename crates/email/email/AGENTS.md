@@ -8,43 +8,43 @@ tools — hexagonal, heavily feature-gated.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/ports.rs`: the domain service and the
+- `core/src/service.rs` + `core/src/ports.rs`: the domain service and the
   traits its adapters implement.
-- `src/domain/message_reads.rs` (feature `mailbox`): synced message/thread
+- `core/src/message_reads.rs` (feature `mailbox`): synced message/thread
   reads, access filtering, pagination, and summary-inbox selection.
-- `src/domain/message_labels/state.rs` (feature `ports`): pending-write folding,
+- `core/src/message_labels/state.rs` (feature `ports`): pending-write folding,
   restoration and batch validation; catalog operations also require `mailbox`.
   Its PostgreSQL adapters borrow the caller's transaction or pool.
-- `src/domain/scheduled_delivery.rs` (feature `ports`): the composed
+- `core/src/scheduled_delivery.rs` (feature `ports`): the composed
   `ScheduledDeliveryService` delegates each delivery to the fenced workflow.
   Its `state`, `identity` and `deletion` modules (feature `mailbox`) own claim,
   reconciliation and retained-deletion decisions; `outbound/scheduled_delivery_pg.rs`
   implements the transaction capabilities.
-- `src/domain/mailbox/calendar_disconnect.rs`, `mailbox/contacts/list.rs`, and
+- `core/src/mailbox/calendar_disconnect.rs`, `mailbox/contacts/list.rs`, and
   `scheduled/drafts.rs` (feature `mailbox`): separate use cases for calendar
   removal, contact listing, and scheduled-draft pages; ownership/delegation
   checks are shared through `mailbox/catalog.rs`.
-- `src/domain/signature_settings.rs` (feature `mailbox`): signature preparation
+- `core/src/signature_settings.rs` (feature `mailbox`): signature preparation
   and settings patches. `signature_settings/gmail_images.rs` selects public or
   mailbox image reads, caches message parts for one import, and preserves retryable
   image failures behind an image-reader port.
-- `src/domain/invitations.rs` (feature `calendar_invitations`): composes saved
+- `core/src/invitations.rs` (feature `calendar_invitations`): composes saved
   invitation resolution and import with their snapshot and calendar ports;
   HTTP handlers pass only the authorized thread receipt and request values.
-- `src/domain/attachment_cleanup/sfs_deletion.rs` (feature `ports`): stored-file
+- `core/src/attachment_cleanup/sfs_deletion.rs` (feature `ports`): stored-file
   deletion order, the already-missing-file rule, and delivery disposition.
-- `src/domain/mailbox/contacts/sfs_upload.rs` (feature `mailbox`): URL-backed
+- `core/src/mailbox/contacts/sfs_upload.rs` (feature `mailbox`): URL-backed
   contact-photo uploads, best-effort persistence, self-contact refresh, and
   delivery disposition.
-- `src/domain/crm_cleanup.rs` (feature `mailbox`): nightly cleanup job lifecycle,
+- `core/src/crm_cleanup.rs` (feature `mailbox`): nightly cleanup job lifecycle,
   candidate pruning and dispatch, teardown guards, and delivery disposition.
-- `src/domain/mailbox/gmail_push.rs` (feature `mailbox`): key-cache fallback,
+- `core/src/mailbox/gmail_push.rs` (feature `mailbox`): key-cache fallback,
   push-token rotation retry and notification intake; lifecycle also owns ordered
   deletion requests for a deleted user's inboxes.
-- `src/domain/mailbox/connection.rs` (feature `mailbox`): inbox connection,
+- `core/src/mailbox/connection.rs` (feature `mailbox`): inbox connection,
   completed/discovered Google grants, shared promotion, and failed-attempt cleanup.
   Reuses mailbox initialization and backfill-job services.
-- `src/domain/backfill_jobs.rs` (feature `mailbox`): backfill-job access,
+- `core/src/backfill_jobs.rs` (feature `mailbox`): backfill-job access,
   cancellation, active-job reuse, and initialization publication. Its `worker`
   module owns queue admission, retry/deferral policy, listing, thread/message
   import, initialization, completion accounting and leases, metadata, attachments,
@@ -58,27 +58,27 @@ tools — hexagonal, heavily feature-gated.
   Backfill and inbox sync share catalog reconciliation, contact parsing,
   CRM normalization and pending-label snapshot rules. Inbox sync and link manager
   share notification-recipient selection.
-- `src/domain/mailbox/link_manager.rs` (feature `mailbox`): link-maintenance
+- `core/src/mailbox/link_manager.rs` (feature `mailbox`): link-maintenance
   delivery disposition, probe timeout, and reconnect notification recipients. It
   reuses the mailbox health and lifecycle services. Its `deletion` service owns
   provider teardown and retries, CRM cleanup, physical deletion, completion
   events and promoted-mailbox cleanup through capability ports. Its `purge`
   service owns incremental deletion order, cursors, batching, pacing and counters;
   `outbound/mailbox_pg/purge.rs` holds its transaction adapter.
-- `src/domain/mailbox/inbox_sync.rs` (feature `mailbox`): Gmail delivery admission,
+- `core/src/mailbox/inbox_sync.rs` (feature `mailbox`): Gmail delivery admission,
   disposition, provider-error routing, message deletion, and label reconciliation.
   It also owns history/catalog reconciliation, recovery backfills, provider-message
   imports, attachment claim release, contact fan-out and notification selection.
   Reuse the existing Gmail history journal and backfill repository through its ports.
-- `src/inbound/axum.rs`: HTTP routes (feature `axum`); `src/inbound/toolset.rs`:
+- `inbound/src/axum.rs`: HTTP routes (feature `axum`); `inbound/src/toolset.rs`:
   the AI email tools (feature `ai_tools`).
-- `src/outbound/email_pg_repo/dynamic/filters/address_queries.rs`: shared
+- `outbound/src/email_pg_repo/dynamic/filters/address_queries.rs`: shared
   address-index streams for owned and Team reads; Team selection queries live
   beside `dynamic/query/team_scope.rs`.
-- `src/outbound/email_pg_repo.rs`, `src/outbound/invitation_pg.rs`: Postgres
-  adapters (feature `outbound`); `src/outbound/email_service_http.rs`: calls
-  into `email_service`; `src/outbound/s3_draft_attachment_storage.rs`: staged
-  draft attachments (feature `s3`); `src/outbound/sqs_enqueuer.rs`: the
+- `outbound/src/email_pg_repo.rs`, `outbound/src/invitation_pg.rs`: Postgres
+  adapters (feature `outbound`); `outbound/src/email_service_http.rs`: calls
+  into `email_service`; `outbound/src/s3_draft_attachment_storage.rs`: staged
+  draft attachments (feature `s3`); `outbound/src/sqs_enqueuer.rs`: the
   `EmailMessageEnqueuer` adapter for `sqs_client::SQS` (feature `sqs`).
 
 ## Scope
@@ -118,11 +118,11 @@ tools — hexagonal, heavily feature-gated.
 
 ## Recipes
 
-- Add a route: `src/inbound/axum.rs` → `src/domain/service.rs` →
-  the relevant `src/outbound/*.rs` adapter.
-- Add an AI tool: `src/inbound/toolset.rs` → `src/domain/service.rs`.
+- Add a route: `inbound/src/axum.rs` → `core/src/service.rs` →
+  the relevant `outbound/src/*.rs` adapter.
+- Add an AI tool: `inbound/src/toolset.rs` → `core/src/service.rs`.
 - Add a feature-gated adapter: add the optional dependency and a feature in
-  `Cargo.toml` → `src/outbound/<name>.rs` → declare it in `src/outbound.rs`.
+  `Cargo.toml` → `outbound/src/<name>.rs` → declare it in `outbound/src/lib.rs`.
 
 ## Checks
 

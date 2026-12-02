@@ -483,11 +483,11 @@ The evidence is in the [GraphQL message fields](../../crates/graphql/graphql_ema
 The mapper is strong evidence that Outlook should use the existing message viewer.
 
 The less obvious coupling is below the response types:
-[thread actions](../../crates/email/email/src/domain/service/thread_labels.rs) resolve
+[thread actions](../../crates/email/email/core/src/service/thread_labels.rs) resolve
 system labels and call `enqueue_gmail_ops_modify_labels_batch`;
 [message classification](../../crates/types/email_types/src/email/service/message.rs)
 uses INBOX, TRASH, and SPAM; and
-[thread queries](../../crates/email/email/src/outbound/email_pg_repo/thread.rs) use Gmail
+[thread queries](../../crates/email/email/outbound/src/email_pg_repo/thread.rs) use Gmail
 category names for signal/noise decisions. Returning the same JSON shape is not
 enough if Outlook messages land in the wrong view or trigger the wrong action.
 
@@ -529,7 +529,7 @@ Current constraints are visible in the
 [Google token source](../../services/email_service/src/outbound/email_api/token_source.rs),
 [mailbox initialization](../../services/email_service/src/api/email/init.rs),
 [sync cursor model](../../crates/email/email_api_client_core/src/models/changes.rs), and
-[thread-based backfill](../../crates/email/email/src/domain/backfill_jobs/worker/listing.rs).
+[thread-based backfill](../../crates/email/email/core/src/backfill_jobs/worker/listing.rs).
 
 ## Domain ownership and provider selection
 
@@ -777,7 +777,7 @@ misreporting completion.
 **Decision: make sending a durable state machine with an explicit ambiguous
 outcome.**
 
-The current [scheduled delivery contract](../../crates/email/email/src/domain/scheduled_delivery.rs)
+The current [scheduled delivery contract](../../crates/email/email/core/src/scheduled_delivery.rs)
 claims work, sends it, and releases the claim on failure. Outlook needs to retain
 provider preparation/submission state across failures. A Graph send returns
 `202 Accepted` with no response body, while a sent copy may become visible later.

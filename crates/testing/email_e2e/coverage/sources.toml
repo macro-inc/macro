@@ -119,7 +119,7 @@ envelope = "crates/email/reminders/src/domain/models.rs::ReminderDispatchMessage
 # kind `kafka`: the events published to a topic, one row per enum variant.
 [[kafka]]
 topic = "macro.email"
-type = "crates/email/email/src/domain/events.rs::EmailTopicEvent"
+type = "crates/email/email/core/src/events.rs::EmailTopicEvent"
 
 # kind `gateway`: pushes to the connection gateway under message type `name`,
 # one row per enum variant. The `match` column is relative to the event JSON,
@@ -130,7 +130,7 @@ type = "crates/types/email_types/src/email/api/refresh.rs::RefreshEmailEvent"
 
 # kind `tool`: the agent tools registered with `add_tool` / `add_user_tool`.
 [[tool]]
-file = "crates/email/email/src/inbound/toolset.rs"
+file = "crates/email/email/inbound/src/toolset.rs"
 
 # kind `lambda`: one row per service directory, keyed by its package name.
 [[lambda]]
