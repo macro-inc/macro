@@ -311,8 +311,9 @@ was moved onto `crates/docx_engine` the next day; start with a crate.
   `<name>NewSplit`.
 - `apps/web/src/features/block-project/component/ProjectCreateMenu.tsx`: a
   spec, plus the flag check in both filters.
-- `apps/web/src/features/command/Launcher.test.ts` and `Launcher.test.tsx`: mock
-  your create module and flag. The test fails on duplicate hotkeys.
+- `apps/web/src/features/command/Launcher.test.ts`: keep pure menu/hotkey
+  invariants (such as duplicate-hotkey checks) in `.test.ts`; do not add
+  module-mocked `.test.tsx` tests (see FE-55 in `.agents/rules/web/testing.md`).
 
 ## 8. Tests
 

@@ -8,9 +8,19 @@ valid:
     const deferred = new Promise<void>((resolve) => {
       trigger = resolve;
     });
+  - |
+    const ready = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('timeout')), 500);
+      emitter.addEventListener('ready', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
 invalid:
   - |
     await new Promise((resolve) => setTimeout(resolve, 50));
+  - |
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 50));
   - |
     await new Promise((r) => {
       setTimeout(r, 100);

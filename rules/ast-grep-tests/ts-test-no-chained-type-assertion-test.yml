@@ -9,3 +9,5 @@ invalid:
     const fake = { id: '1' } as unknown as EntityData;
   - |
     const client = {} as any as QueryClient;
+  - |
+    const wrapped = ({ id: '1' } as unknown) as EntityData;

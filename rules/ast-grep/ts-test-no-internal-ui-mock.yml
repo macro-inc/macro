@@ -13,13 +13,19 @@ files:
 rule:
   kind: call_expression
   any:
+    - pattern: vi.mock($MOD)
     - pattern: vi.mock($MOD, $$$)
+    - pattern: vi.doMock($MOD)
     - pattern: vi.doMock($MOD, $$$)
+    - pattern: jest.mock($MOD)
     - pattern: jest.mock($MOD, $$$)
+    - pattern: jest.doMock($MOD)
     - pattern: jest.doMock($MOD, $$$)
 constraints:
   MOD:
     kind: string
-    regex: ^['"](@components/|@ui(/|['"])|@solidjs/router|.*(/components/|/views/|/ui/|/component/|/context/|/hooks/|/primitives/|split-layout|tab-layout|GlobalAppState))
+    all:
+      - regex: ^['"](\.|@app/|@components/|@ui(/|['"])|@solidjs/router|@core/|@channel/|@notifications/|@property/|@entity/)
+      - regex: ^['"](@components/|@ui(/|['"])|@solidjs/router|@app/signal/(splitLayout|tabLayout)|.*(/components/|/views/|/ui/|/component/|/context/|/hooks/|/primitives/|split-layout|tab-layout|GlobalAppState))
     not:
       regex: ^['"](node:|@tauri-apps/|@service-|@app/lib/service-clients|@app/lib/analytics|@core/telemetry|@observability)

@@ -6,6 +6,8 @@ valid:
   - |
     const tab = screen.getByRole('tab', { name: 'Inbox' });
     expect(tab.getAttribute('aria-selected')).toBe('true');
+  - |
+    expect(parseOptions(input).style).toBe('compact');
 invalid:
   - |
     expect(button).toHaveClass('bg-surface-2');
@@ -13,6 +15,8 @@ invalid:
     expect(button).not.toHaveClass('hidden');
   - |
     expect(panel).toHaveStyle({ display: 'none' });
+  - |
+    expect(button).toHaveAttribute('class', 'active');
   - |
     expect(button.className).toContain('text-primary');
   - |
@@ -22,4 +26,8 @@ invalid:
   - |
     expect(getComputedStyle(panel).display).toBe('flex');
   - |
+    expect(getComputedStyle(panel)['display']).toBe('flex');
+  - |
     expect(button.getAttribute('class')).toContain('active');
+  - |
+    expect(panel.getAttribute('style')).toContain('width');

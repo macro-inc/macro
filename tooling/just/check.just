@@ -3,8 +3,9 @@
 # the output is exactly what is wrong with YOUR changes — legacy findings in
 # untouched files never appear. Findings print as file:line with the rule id;
 # ast-grep rule ids map to docs/development/style-guide.md (its `severity: error` rules fail
-# the run, warnings/hints only print). oxlint's only error rule is
-# typescript/no-floating-promises, so apps/web files are linted --type-aware.
+# the run, warnings/hints only print). oxlint enforces FE-12, FE-13
+# (typescript/no-floating-promises, --type-aware on apps/web), and FE-78
+# (vitest/* test rules on *.test.ts(x)).
 #
 #   just check        fast: rustfmt + cargo shear + biome + oxlint + ast-grep + PII   (~seconds)
 #   just check full   also runs tsc + clippy                      (~minutes)
@@ -88,10 +89,10 @@ check *ARGS:
         fi
       done <<<"$js"
       # A generated-client-only web diff can be entirely ignored by oxlint.
-      echo "── oxlint (docs/development/style-guide.md FE-12, FE-13)"
+      echo "── oxlint (docs/development/style-guide.md FE-12, FE-13, FE-78)"
       if [ "${#ox_web_paths[@]}" -gt 0 ]; then
         (\cd apps/web && ../../node_modules/.bin/oxlint --type-aware --no-error-on-unmatched-pattern "${ox_web_paths[@]}") \
-          || { echo "   fix: await, return, or .catch the promise; void only if it cannot reject (FE-13)"; fail=1; }
+          || { echo "   fix: resolve reported oxlint errors (FE-13 floating promises or FE-78 vitest rules)"; fail=1; }
       fi
       if [ "${#ox_other_paths[@]}" -gt 0 ]; then
         (\cd apps/web && ../../node_modules/.bin/oxlint --no-error-on-unmatched-pattern "${ox_other_paths[@]}") || fail=1

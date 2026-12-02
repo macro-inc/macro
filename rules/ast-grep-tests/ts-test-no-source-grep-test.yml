@@ -6,6 +6,8 @@ valid:
     const bytes = new Uint8Array(readFileSync(resolve(dir, 'drawings.xlsx')));
   - |
     const html = readFileSync(join(dir, 'sample.html'), 'utf8');
+  - |
+    const out = readFileSync(join('fixtures', 'example.ts', 'output.json'), 'utf8');
 invalid:
   - |
     const src = readFileSync(resolve(dir, 'Component.tsx'), 'utf8');
@@ -15,3 +17,5 @@ invalid:
     const src = fs.readFileSync('./routes.ts', 'utf8');
   - |
     const src = await readFile(join(root, 'view.tsx'), 'utf8');
+  - |
+    const src = await fs.promises.readFile(`${root}/view.ts`, 'utf8');

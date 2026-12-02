@@ -33,12 +33,15 @@ flake, and churn on refactors without catching real regressions. Read the
   type assertions (`as unknown as T` / `as any as T`) in unit tests. Structural
   checks belong in `rules/ast-grep/` (see `.agents/rules/checks.md`), async
   coordination uses deterministic signals/clocks, and fixtures use narrow typed
-  inputs. Enforced by ast-grep `ts-`/`tsx-test-no-source-grep`,
-  `ts-`/`tsx-test-no-sleep`, and `ts-`/`tsx-test-no-chained-type-assertion`.
+  inputs. Enforced syntactically by ast-grep `ts-`/`tsx-test-no-source-grep` and
+  `ts-`/`tsx-test-no-sleep` on `src/` unit tests, and
+  `ts-`/`tsx-test-no-chained-type-assertion` across `apps/web` and `packages`.
 - **FE-78** Every unit test must unconditionally assert observable behavior
   (contract over mock-call wiring), skip static lookup-table/constant mirrors,
   and avoid creating fragmented micro-files for one-line helpers. Enforced in
-  part by `oxlint` `vitest/*` rules (`apps/web/.oxlintrc.json`).
+  part by `oxlint` `vitest/*` rules (`apps/web/.oxlintrc.json`, run on
+  `apps/web` in CI and on touched `apps/web`, `apps/marketing`, and `packages`
+  files in `just check`).
 
 Check: `just check` passes (`ast-grep` and `oxlint` report zero new violations
 on changed test files), and every added or kept test satisfies the 3-part gate

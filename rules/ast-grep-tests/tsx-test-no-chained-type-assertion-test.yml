@@ -7,3 +7,5 @@ invalid:
     render(() => <Panel data={{} as unknown as PanelData} />);
   - |
     const ctx = {} as any as SplitPanelContextType;
+  - |
+    render(() => <Panel data={({} as unknown) as PanelData} />);
