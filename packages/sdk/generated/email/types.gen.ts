@@ -1413,6 +1413,12 @@ export type InitResponse = {
 };
 
 /**
+ * The mail provider's prompt-injection verdict on a message. Advisory: it
+ * is pattern-based, and a message rated `none` is still untrusted.
+ */
+export type InjectionRisk = 'none' | 'low' | 'medium' | 'high';
+
+/**
  * Preserve date-only and unresolved times without manufacturing UTC instants.
  */
 export type InvitationDateTime = {
@@ -1649,6 +1655,11 @@ export type MailMessage = {
      * The provider's id.
      */
     id: ProviderMessageId;
+    /**
+     * The provider's prompt-injection verdict. Advisory: a message rated
+     * `none` is still untrusted.
+     */
+    injectionRisk: InjectionRisk;
     /**
      * Subject line.
      */
@@ -2284,6 +2295,39 @@ export type ViewerCapabilities = {
     setGuestPolicy: boolean;
 };
 
+/**
+ * Mail that woke, or will wake, the agent, as the agent reads them back to
+ * catch up after its event stream was down.
+ */
+export type WakeArrival = {
+    /**
+     * The `mail.received` event's id; also the cursor for the next page.
+     */
+    eventId: string;
+    /**
+     * The provider's verdict.
+     */
+    injectionRisk: InjectionRisk;
+    /**
+     * The message.
+     */
+    messageId: ProviderMessageId;
+    /**
+     * When the mailbox received it.
+     */
+    receivedAt: string;
+};
+
+/**
+ * A page of [`WakeArrival`]s, oldest first.
+ */
+export type WakeArrivals = {
+    /**
+     * Oldest first.
+     */
+    arrivals: Array<WakeArrival>;
+};
+
 export type GetAgentMailboxData = {
     body?: never;
     path?: never;
@@ -2313,6 +2357,35 @@ export type GetAgentMailboxResponses = {
 };
 
 export type GetAgentMailboxResponse = GetAgentMailboxResponses[keyof GetAgentMailboxResponses];
+
+export type ListAgentMailboxArrivalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `eventId` of the last arrival already handled; from the start
+         * of what is kept when absent.
+         */
+        after?: string | null;
+    };
+    url: '/email/agent-mailbox/arrivals';
+};
+
+export type ListAgentMailboxArrivalsErrors = {
+    403: AgentMailboxErrorBody;
+    /**
+     * The provider is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
+};
+
+export type ListAgentMailboxArrivalsError = ListAgentMailboxArrivalsErrors[keyof ListAgentMailboxArrivalsErrors];
+
+export type ListAgentMailboxArrivalsResponses = {
+    200: WakeArrivals;
+};
+
+export type ListAgentMailboxArrivalsResponse = ListAgentMailboxArrivalsResponses[keyof ListAgentMailboxArrivalsResponses];
 
 export type ListAgentMailboxMessagesData = {
     body?: never;

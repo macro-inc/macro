@@ -52,7 +52,10 @@ export type MyActivityState = {
  * flags so a background refetch never blanks rows the user is reading.
  */
 export function createMyActivityState(
-  context: Pick<ActivityContext, 'graphql' | 'entityTypeShown'>,
+  context: Pick<
+    ActivityContext,
+    'graphql' | 'currentUserId' | 'entityTypeShown'
+  >,
   scope: Accessor<ActivityScope>
 ): MyActivityState {
   const overviewQuery = createMyActivityOverviewQuery(context, {

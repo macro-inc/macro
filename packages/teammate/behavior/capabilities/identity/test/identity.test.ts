@@ -77,7 +77,7 @@ test.each([
       },
     };
     const wakes = async function* () {
-      yield introduce;
+      yield introduce(false);
       yield 'Reply to the owner';
     };
 
@@ -155,7 +155,7 @@ test('an empty identity is refused, and what was there stays', async () => {
   expect(await readIdentity(context)).toBe('I am Pip.');
 });
 
-test('a new agent is woken once to introduce itself, and never again', async () => {
+test('a new agent with nothing described is woken on its first start to say hello and ask what it is for', async () => {
   const context = fake();
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
   await ensureIntroduction(context, schedules);
@@ -165,30 +165,75 @@ test('a new agent is woken once to introduce itself, and never again', async () 
     [
       introduction,
       {
-        wake: introduce,
+        wake: introduce(false),
         owesOwnerDm: {
           fallback:
             "Hi, I'm Sam, your new agent. I don't know yet what I'm here to do: what would you like me to take on first?",
           tries: 3,
           attempt: 1,
+          deliveredFile: '/state/memory/identity/introduced',
         },
       },
     ],
   ]);
+});
+
+test('a restart before the hello keeps the introduction it has; once the owner has it, nothing is set again', async () => {
+  const context = fake();
+  const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
+  await ensureIntroduction(context, schedules);
+  // A retry the handler armed: a restart leaves it as it is.
+  const [first] = await schedules.list();
+  await schedules.set(introduction, {
+    at: '2026-11-09T15:01:00Z',
+    data: first?.schedule.data,
+  });
+  await ensureIntroduction(context, schedules);
+  expect(
+    (await schedules.list()).map(({ schedule }) =>
+      'at' in schedule ? schedule.at : undefined
+    )
+  ).toEqual(['2026-11-09T15:01:00Z']);
+
+  // The hello reached the owner: the handler wrote the marker and removed the schedule.
+  context.files.set(
+    '/state/memory/identity/introduced',
+    '2026-11-09T15:01:30Z\n'
+  );
   await schedules.remove(introduction);
   await ensureIntroduction(context, schedules);
   expect(await schedules.list()).toEqual([]);
 });
 
-test("an agent that already knows who it is isn't asked to introduce itself", async () => {
+test('an agent its owner described when they invited it still says hello on its first start, by that description', async () => {
   const context = fake();
-  await writeIdentity(context, { markdown: 'I am Pip.' });
+  context.files.set(
+    '/repo/config/persona.json',
+    JSON.stringify({ jobDescription: 'Books venues.', personality: 'Concise.' })
+  );
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
   await ensureIntroduction(context, schedules);
-  expect(await schedules.list()).toEqual([]);
+  expect(
+    (await schedules.list()).map(({ name, schedule }) => [name, schedule.data])
+  ).toEqual([
+    [
+      introduction,
+      {
+        wake: introduce(true),
+        owesOwnerDm: {
+          fallback:
+            "Hi, I'm Sam, your new agent. What would you like me to take on first?",
+          tries: 3,
+          attempt: 1,
+          deliveredFile: '/state/memory/identity/introduced',
+        },
+      },
+    ],
+  ]);
+  expect(introduce(true)).toContain('in your own words from that description');
 });
 
-test("until it writes its own, the invite's description is who it is, and it isn't asked again", async () => {
+test("until it writes its own, the invite's description is who it is", async () => {
   const context = fake();
   context.files.set(
     '/repo/config/persona.json',
@@ -208,10 +253,6 @@ test("until it writes its own, the invite's description is who it is, and it isn
   expect(await readIdentity(context)).toBe(
     '# Sam\n\nMy owner described me when they invited me.\n\n## How I work and talk\n\nWarm and direct.'
   );
-  const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
-  await ensureIntroduction(context, schedules);
-  expect(await schedules.list()).toEqual([]);
-
   await writeIdentity(context, { markdown: 'I am Sam, and I am blunt.' });
   expect(await readIdentity(context)).toBe('I am Sam, and I am blunt.');
 });

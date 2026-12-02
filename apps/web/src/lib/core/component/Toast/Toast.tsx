@@ -10,6 +10,7 @@ import { Button, cn, Spinner } from '@ui';
 import type { Component, JSX } from 'solid-js';
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { keepKeyboardOnNoticePress } from './notice-press-focus';
 
 export enum ToastType {
   SUCCESS = 'success',
@@ -390,6 +391,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
   return (
     <Toast
       toastId={props.toastId}
+      onMouseDown={keepKeyboardOnNoticePress}
       data-macro-toast
       data-toast-id={props.toastId}
       data-replaced={props.replaced ? '' : undefined}
