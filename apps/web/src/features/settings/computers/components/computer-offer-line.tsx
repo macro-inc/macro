@@ -3,7 +3,7 @@ import { t } from '@app/lib/i18n';
 import type { ComputerOffer } from '@service-auth/computers';
 import { offerLine } from '../core/computer-display';
 
-/** The computer on sale in one line: "4 vCPU · 8 GB · 100 GB · $40/month". */
+/** The computer on sale in one line: "4 vCPU · 8 GB · 100 GB · Included with your plan". */
 export function ComputerOfferLine(props: { offer: ComputerOffer }) {
   return <p class="text-sm tabular-nums text-ink">{offerLine(props.offer)}</p>;
 }

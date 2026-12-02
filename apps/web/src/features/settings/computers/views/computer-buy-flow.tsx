@@ -317,7 +317,6 @@ export function ComputerBuyFlow(props: {
                   defaultName={defaultComputerName(firstName())}
                   pending={buying()}
                   error={failureMessage()}
-                  declined={buyState().kind === 'declined'}
                   noRoom={noRoomStands(noRoomAt(), offer.dataUpdatedAt)}
                   onEdit={buyer.edit}
                   onClose={close}

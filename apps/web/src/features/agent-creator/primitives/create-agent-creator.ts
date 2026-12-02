@@ -1,6 +1,6 @@
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { CreateTeamAgent, TeamAgent } from '@service-auth/team-agents';
-import { createSignal, onCleanup } from 'solid-js';
+import { onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { addRefusal } from '../../settings/core/team-agent-add';
 import type { AddState } from '../core/add-state';
@@ -38,7 +38,7 @@ type CreatorState = {
  * The agent creator's state and actions: the steps, the name, and Add,
  * which asks the server to add the agent and then hands over to its DM.
  * Refusals the server gives stay here, with the name kept. One purchase key
- * per creator, replaced after a decline.
+ * per creator, so a retry never adds a second computer.
  */
 export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
   const [state, setState] = createStore<CreatorState>({
@@ -50,7 +50,7 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     personality: '',
     add: { kind: 'editing' },
   });
-  const [purchaseKey, setPurchaseKey] = createSignal(crypto.randomUUID());
+  const purchaseKey = crypto.randomUUID();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -65,7 +65,7 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     role: state.role,
     personality: state.personality,
     computerOnSale: capabilities.computerOnSale(),
-    purchaseKey: purchaseKey(),
+    purchaseKey,
   });
   const nameProblem = () => {
     const blocker = addBlocker(draft());
@@ -114,7 +114,6 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     }
     span.setAttr('add.observed', !disposed);
     if (disposed) return;
-    if (refusal.kind === 'declined') setPurchaseKey(crypto.randomUUID());
     setState('add', refusal);
   };
 

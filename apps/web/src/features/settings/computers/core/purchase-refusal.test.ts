@@ -7,7 +7,6 @@ const refused = (code: string) =>
 
 describe('purchaseRefusalOf', () => {
   it('passes through the refusals the buy and add-agent dialogs share', () => {
-    expect(refused('PAYMENT_DECLINED')).toBe('PAYMENT_DECLINED');
     expect(refused('NO_ROOM')).toBe('NO_ROOM');
     expect(refused('TEAM_ON_TRIAL')).toBe('TEAM_ON_TRIAL');
     expect(refused('INVITE_IN_PROGRESS')).toBe('INVITE_IN_PROGRESS');

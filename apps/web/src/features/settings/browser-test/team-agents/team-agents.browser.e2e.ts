@@ -25,7 +25,7 @@ type Agent = {
   createdAt: string;
 };
 
-type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting';
+type SetupStep = 'creating' | 'booting' | 'connecting';
 
 const OWNER = 'macro|maya@example.com';
 const MEMBER = 'macro|sam@example.com';
@@ -45,12 +45,6 @@ const OFFER = {
   memoryGb: 8,
   diskGb: 100,
   soldOut: false,
-  quote: {
-    amount: 4000,
-    currency: 'usd',
-    interval: 'month',
-    priceId: 'price_computer',
-  },
 };
 
 const VOICES = [
@@ -106,7 +100,7 @@ async function scriptAuthService(
     failedVoiceSaves?: number;
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
-    refusal?: 'payment_declined' | 'no_room';
+    refusal?: 'no_room';
     /** A new agent's computer fails to set up instead of coming up. */
     failSetup?: boolean;
     /** Whether macrod on an agent's computer has connected. */
@@ -204,7 +198,6 @@ async function scriptAuthService(
       failed: 'failed',
       released: 'released',
     }[agent.status],
-    billing: 'active',
     setup:
       agent.status === 'provisioning'
         ? { step: backend.step, position: 1, total: 4 }
@@ -215,8 +208,6 @@ async function scriptAuthService(
         : undefined,
     poweredOn: agent.status === 'running' || agent.status === 'starting',
     agentCount: 0,
-    canUndoCancel: false,
-    canRestore: false,
     purchasedBy: OWNER,
     createdAt: agent.createdAt,
     harnessId: null,
@@ -289,9 +280,7 @@ async function scriptAuthService(
       backend.created.push(body);
       if (backend.failedCreates > 0) {
         backend.failedCreates -= 1;
-        return options.refusal === 'no_room'
-          ? json(409, { message: 'No room', code: 'no_room' })
-          : json(402, { message: 'Declined', code: 'payment_declined' });
+        return json(409, { message: 'No room', code: 'no_room' });
       }
       backend.reads = 0;
       const agent: Agent = {
@@ -655,7 +644,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await screenshot(page, testInfo, 'creator-personality');
   await creator.getByRole('button', { name: 'Next' }).click();
 
-  // Confirm: one computer, no sizes, nothing charged; model usage from the
+  // Confirm: one computer, no sizes, no computer price; model usage from the
   // AI allowance.
   await expectStep(page, testInfo, 'Confirm', 5);
   await expect(creator).toContainText('Answer support email');
@@ -673,7 +662,6 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
   await expect(creator).toContainText('API prices, from your AI allowance');
   await expect(creator).not.toContainText('Computer time');
-  await expect(creator).not.toContainText('Update card');
   await expect(creator.getByRole('radio')).toHaveCount(0);
   await screenshot(page, testInfo, 'creator-confirm');
 
@@ -754,33 +742,6 @@ test('a setup that fails shows in the DM, and Retry sets the same computer up ag
   expect(backend.created).toHaveLength(1);
 });
 
-test('a card declined at Add keeps Confirm with the name, and Add agent buys anew', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    failedCreates: 1,
-    refusal: 'payment_declined',
-  });
-  await page.goto('/');
-  const creator = await openCreator(page);
-  await nameAda(creator);
-  await creator.getByRole('button', { name: 'Add agent' }).click();
-
-  const notice = creator.locator('[data-add-agent-state="declined"]');
-  await expect(notice).toContainText('Nothing was charged');
-  await expect(
-    page.getByRole('region', { name: 'Direct message' })
-  ).toHaveCount(0);
-  await screenshot(page, testInfo, 'creator-declined');
-
-  await creator.getByRole('button', { name: 'Add agent' }).click();
-  await expect(
-    page.getByRole('region', { name: 'Direct message' })
-  ).toBeVisible({ timeout: 10_000 });
-  const [declined, again] = backend.created as { purchaseKey: string }[];
-  expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
-});
-
 test('no room for a computer says so, and Add agent tries again', async ({
   page,
 }, testInfo) => {
@@ -791,7 +752,7 @@ test('no room for a computer says so, and Add agent tries again', async ({
   await creator.getByRole('button', { name: 'Add agent' }).click();
   await expect(
     creator.locator('[data-add-agent-state="no_room"]')
-  ).toContainText('Nothing was charged');
+  ).toContainText('Nothing was set up');
   await screenshot(page, testInfo, 'creator-no-room');
   await creator.getByRole('button', { name: 'Add agent' }).click();
   await expect(

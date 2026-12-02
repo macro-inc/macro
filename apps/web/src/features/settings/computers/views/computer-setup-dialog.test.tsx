@@ -80,11 +80,8 @@ const ready: ComputerStatus = {
   diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'ready',
-  billing: 'active',
   poweredOn: true,
   agentCount: 1,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'viewer',
   createdAt: '2026-11-01T00:00:00Z',
   harnessId: 'computer-harness',
@@ -389,7 +386,6 @@ it('shows setup as one line under the steps, expanding to every stage', () => {
     .getByRole('list', { name: 'Setup progress' })
     .querySelectorAll('li');
   expect([...stages].map((stage) => stage.textContent)).toEqual([
-    'Billing updated',
     'Computer created',
     expect.stringMatching(/^Starting up\d+:\d\d$/),
     'Connecting to Macro',
@@ -432,14 +428,14 @@ it('replaces the progress line with one banner when setup fails', () => {
     screen.queryByRole('button', { name: /Creating the computer/ })
   ).toBeNull();
   expect(screen.queryByRole('list', { name: 'Setup progress' })).toBeNull();
-  expect(screen.queryByText(/no extra charge/)).toBeNull();
+  expect(screen.queryByText(/Retry sets it up again/)).toBeNull();
 
   const details = screen.getByRole('button', { name: 'Details' });
   fireEvent.click(details);
   expect(details.getAttribute('aria-expanded')).toBe('true');
   expect(
     screen.getByText(
-      'Retry sets it up again at no extra charge. Contact support if it fails again.'
+      'Retry sets it up again. Contact support if it fails again.'
     )
   ).toBeTruthy();
 

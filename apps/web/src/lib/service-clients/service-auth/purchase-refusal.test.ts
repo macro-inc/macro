@@ -11,11 +11,6 @@ describe('readPurchaseRefusal', () => {
   it('reads each shared refusal code as the client code, keeping the message', async () => {
     expect(
       await readPurchaseRefusal(
-        respond(402, { message: 'Declined', code: 'payment_declined' })
-      )
-    ).toEqual({ code: 'PAYMENT_DECLINED', message: 'Declined' });
-    expect(
-      await readPurchaseRefusal(
         respond(409, { message: 'No room', code: 'no_room' })
       )
     ).toEqual({ code: 'NO_ROOM', message: 'No room' });

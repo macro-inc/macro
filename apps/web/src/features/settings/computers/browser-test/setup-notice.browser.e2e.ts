@@ -9,12 +9,6 @@ const offer: ComputerOffer = {
   vcpus: 4,
   memoryGb: 8,
   diskGb: 100,
-  quote: {
-    priceId: 'price_computer',
-    amount: 4000,
-    currency: 'usd',
-    interval: 'month',
-  },
   soldOut: false,
 };
 
@@ -26,12 +20,9 @@ const computer: ComputerStatus = {
   diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'setting_up',
-  billing: 'active',
   setup: { step: 'creating', position: 1, total: 4 },
   poweredOn: false,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'maya@example.com',
   createdAt: new Date().toISOString(),
   harnessId: null,
@@ -124,9 +115,7 @@ test('closes during setup, is told the computer is ready, and finishes from the 
   await pace(page);
   await page.getByRole('button', { name: 'Get a computer' }).click();
   await pace(page);
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
   // Buy waits up to five seconds for the computer before setup goes on.
   await expect(
     dialog(page).getByRole('heading', { name: "Let's set up an agent on it" })
