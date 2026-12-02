@@ -220,8 +220,9 @@ Kinds of values: `Data`, `Handle(T)`, `Handles(T)` (a list of handles),
 - **T5. Handles are not data.** A `Handle`, `Handles`, or `Mixed` value
   appears only: as the receiver of a method call or prop read (`Handle`), as
   the receiver of `.map` or `.length` (`Handles`), inside an argument of an
-  SDK method call, as an argument of a named-function call, or as an inline
-  arrow's result. It is never bound by `const`/`let`/`for`/`catch`, never an
+  SDK method call, as an argument of a named-function call, as an inline
+  arrow's result, or as the discarded value of an expression statement
+  (`await macro.tasks.create(...);`). It is never bound by `const`/`let`/`for`/`catch`, never an
   operand of an operator, a template, or a builtin, never the receiver of a
   data method, never returned from a named function or the program, and never
   inside a literal outside an SDK argument. *Why: a handle hidden inside data
@@ -338,9 +339,9 @@ Rejected (with the rule):
 
 | Program | Rule |
 | --- | --- |
-| `const t = macro.tasks; await t.create({ name: "x" });` | S6/T1: a namespace is not a value |
+| `const t = macro.tasks; await t.create({ name: "x" });` | S6: a namespace is not a value |
 | `const t = macro.tasks.byId("1"); await t.delete();` | T5: a handle bound by `const` |
-| `const f = macro.tasks.create; await f({ name: "x" });` | T1: a method read without a call |
+| `const f = macro.tasks.create; await f({ name: "x" });` | S6: a method read without a call |
 | `await macro.tasks["create"]({ name: "x" });` | S6: computed access on the root chain |
 | `await macro.tasks.byId("1").then((t) => t.delete());` | D1: `then` is banned |
 | `const k = "delete"; await macro.tasks.byId("1")[k]();` | D4: computed callee |
@@ -349,11 +350,11 @@ Rejected (with the rule):
 | `globalThis.macro.tasks.create({});` | S1: `globalThis` is not bound |
 | `eval("macro.tasks.create({})");` | S1: `eval` is not bound |
 | `macro.tasks.create({ name: "x" });` | T4: a promise not awaited |
-| `const run = (f) => f(); run(() => macro.tasks.create({}));` | F3: an arrow passed to a user function; also a parameter called |
+| `const run = (f) => f(); run(() => macro.tasks.create({}));` | S8: a parameter is called (and F3: an arrow passed to a named function) |
 | `const o = { t: macro.tasks.byId("1") }; await o.t.delete();` | T5: a handle in a literal outside an SDK argument |
 | `class A {}` | grammar: `class` |
 | `import x from "y";` | grammar: `import` |
 | `function f() {}` | grammar: `function` |
-| `const f = async (t) => t.delete(); await f("1");` | T2/T5: `delete` is not a data method; `t` is `Data` here |
+| `const f = async (t) => t.delete(); await f("1");` | B2: `t` is data here, and `delete` is not a data method |
 | `const f = () => f();` | F2/S3: no recursion; `f` used in its own initializer |
 | `let x = 1; x.y = 2;` | S5: member assignment |

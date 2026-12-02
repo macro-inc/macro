@@ -1,0 +1,19 @@
+{
+  "name": "@macro-inc/agent-language",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Spike: a small JavaScript subset for agent programs, its acceptor, and a configurable static analyzer of the SDK methods a program can call.",
+  "bin": { "agent-language": "./src/cli.ts" },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "acorn": "8.15.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.13",
+    "typescript": "5.9.3"
+  }
+}
