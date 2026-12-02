@@ -7401,17 +7401,70 @@ dependencies = [
 name = "cursor_cloud_agents"
 version = "0.1.0"
 dependencies = [
+ "cursor_cloud_agents_core",
+ "cursor_cloud_agents_inbound",
+ "cursor_cloud_agents_outbound",
+ "macro_env_var",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "workspace-hack",
+]
+
+[[package]]
+name = "cursor_cloud_agents_core"
+version = "0.1.0"
+dependencies = [
+ "agent-client-protocol",
+ "agent_fold",
+ "agent_runtime_protocol",
+ "agent_session_core",
+ "bytes",
+ "futures",
+ "insta",
+ "nom 8.0.0",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sse-core",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "cursor_cloud_agents_inbound"
+version = "0.1.0"
+dependencies = [
  "agent-client-protocol",
  "agent_fold",
  "agent_runtime_protocol",
  "agent_session",
- "base64 0.22.1",
- "bytes",
+ "cursor_cloud_agents_core",
  "futures",
  "insta",
+ "rootcause",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "cursor_cloud_agents_outbound"
+version = "0.1.0"
+dependencies = [
+ "agent-client-protocol",
+ "agent_session",
+ "base64 0.22.1",
+ "bytes",
+ "cursor_cloud_agents_core",
+ "futures",
  "macro_env_var",
  "macro_tower_layers",
- "nom 8.0.0",
  "reqwest 0.13.4",
  "rootcause",
  "serde",
@@ -7421,9 +7474,7 @@ dependencies = [
  "static_file_service_client",
  "thiserror 2.0.18",
  "tokio",
- "tokio-util",
  "tracing",
- "tracing-subscriber",
  "url",
  "urlencoding",
  "uuid",
@@ -12985,29 +13036,54 @@ dependencies = [
 name = "harnesses"
 version = "0.1.0"
 dependencies = [
+ "harnesses",
+ "harnesses_core",
+ "harnesses_inbound",
+ "harnesses_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "harnesses_core"
+version = "0.1.0"
+dependencies = [
  "anyhow",
- "axum",
  "bearer_token",
  "bot_id",
  "chrono",
  "computer_id",
  "constant_time_eq 0.3.1",
- "entity_access_db_utils",
  "harness_id",
  "harnessd_protocol",
- "harnesses",
  "hex",
- "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
  "mockall",
+ "pairing_id",
+ "rand 0.9.4",
+ "serde",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "harnesses_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bot_id",
+ "chrono",
+ "harness_id",
+ "harnesses_core",
+ "macro_authorization",
  "model_error_response",
  "pairing_id",
- "permissions_types",
- "rand 0.9.4",
  "rootcause",
  "serde",
- "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -13015,7 +13091,31 @@ dependencies = [
  "utoipa",
  "uuid",
  "workspace-hack",
- "zeroize",
+]
+
+[[package]]
+name = "harnesses_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bearer_token",
+ "bot_id",
+ "chrono",
+ "computer_id",
+ "entity_access_db_utils",
+ "harness_id",
+ "harnessd_protocol",
+ "harnesses_core",
+ "macro_db_migrator",
+ "macro_user_id",
+ "pairing_id",
+ "permissions_types",
+ "rootcause",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -13301,25 +13401,37 @@ dependencies = [
 name = "hosted_runtimes"
 version = "0.1.0"
 dependencies = [
- "async-stripe",
- "axum",
- "bot_id",
  "chrono",
  "clap",
+ "firecracker_host_api",
+ "hosted_runtimes_core",
+ "hosted_runtimes_inbound",
+ "hosted_runtimes_outbound",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "hosted_runtimes_core"
+version = "0.1.0"
+dependencies = [
+ "async-stripe",
+ "bot_id",
+ "chrono",
  "computer_id",
  "computer_types",
- "entity_access",
  "feature_flags",
- "firecracker_host_api",
  "futures",
  "harness_id",
- "harnesses",
- "macro_authorization",
- "macro_db_migrator",
  "macro_env",
  "macro_user_id",
- "model_error_response",
- "model_user",
  "nom 8.0.0",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -13328,20 +13440,75 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
- "sqlx",
  "strum 0.27.2",
- "tempfile",
  "thiserror 2.0.18",
  "tokio",
  "tokio-retry",
- "tokio-tungstenite 0.28.0",
- "tokio-util",
- "tower 0.5.3",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
  "url",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "hosted_runtimes_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "entity_access",
+ "hosted_runtimes_core",
+ "macro_authorization",
+ "macro_user_id",
+ "model_error_response",
+ "model_user",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "hosted_runtimes_outbound"
+version = "0.1.0"
+dependencies = [
+ "async-stripe",
+ "bot_id",
+ "chrono",
+ "computer_id",
+ "firecracker_host_api",
+ "futures",
+ "harness_id",
+ "harnesses",
+ "hosted_runtimes_core",
+ "macro_db_migrator",
+ "macro_env",
+ "macro_user_id",
+ "nom 8.0.0",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "rootcause",
+ "serde_json",
+ "sqlx",
+ "strum 0.27.2",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-tungstenite 0.28.0",
+ "tokio-util",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "url",
  "uuid",
  "wiremock",
  "workspace-hack",
@@ -21154,18 +21321,60 @@ dependencies = [
 name = "routines"
 version = "0.1.0"
 dependencies = [
- "ai_toolset",
+ "routines_core",
+ "routines_inbound",
+ "routines_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "routines_core"
+version = "0.1.0"
+dependencies = [
  "anyhow",
  "async-trait",
  "chrono",
  "chrono-tz",
  "cron",
+ "macro_user_id",
+ "routine_program",
+ "schemars 1.2.1",
+ "serde",
+ "serde_json",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "routines_inbound"
+version = "0.1.0"
+dependencies = [
+ "ai_toolset",
+ "anyhow",
+ "async-trait",
+ "routines_core",
+ "schemars 1.2.1",
+ "serde",
+ "serde_json",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "routines_outbound"
+version = "0.1.0"
+dependencies = [
+ "ai_toolset",
+ "anyhow",
+ "async-trait",
+ "chrono",
  "macro_authorization",
  "macro_tower_layers",
  "macro_user_id",
  "reqwest 0.13.4",
  "routine_program",
- "schemars 1.2.1",
+ "routines_core",
+ "routines_inbound",
  "serde",
  "serde_json",
  "tokio",
@@ -21600,15 +21809,154 @@ dependencies = [
 name = "scheduled_action"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "anyhow",
+ "axum",
+ "bots",
+ "chrono",
+ "email",
+ "entity_access",
+ "entity_access_outbound",
+ "entity_registry",
+ "entity_registry_db_utils",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_user_id",
+ "macro_uuid",
+ "messages",
+ "model_owner",
+ "rootcause",
+ "scheduled_action_core",
+ "scheduled_action_inbound",
+ "scheduled_action_outbound",
+ "serde_json",
+ "shared_types",
+ "sqlx",
+ "task_date_firings",
+ "tokio",
+ "tokio-util",
+ "tower 0.5.3",
+ "workspace-hack",
+]
+
+[[package]]
+name = "scheduled_action_core"
+version = "0.1.0"
+dependencies = [
+ "activity_core",
+ "agent_runtime_protocol",
+ "agent_session_core",
+ "ai_billing_core",
+ "ai_usage_core",
+ "anyhow",
+ "async-trait",
+ "bot_id",
+ "bots",
+ "call_core",
+ "channels_core",
+ "chrono",
+ "chrono-tz",
+ "cron",
+ "document_sub_type",
+ "documents_core",
+ "email",
+ "entity_access_core",
+ "entity_kind",
+ "feature_flags",
+ "futures",
+ "genai_telemetry",
+ "github_core",
+ "glob",
+ "http 1.4.0",
+ "jev_classifier",
+ "macro_db_migrator",
+ "macro_tower_layers",
+ "macro_user_id",
+ "macro_uuid",
+ "messages",
+ "messages_core",
+ "model_owner",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "properties_core",
+ "properties_types",
+ "rootcause",
+ "routine_program",
+ "serde",
+ "serde_json",
+ "shared_entity_registry",
+ "shown_text",
+ "sqlx",
+ "strum 0.27.2",
+ "suggestions_core",
+ "system_properties_core",
+ "task_date_firings",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "trigger_context",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "scheduled_action_inbound"
+version = "0.1.0"
+dependencies = [
  "agent_correlation",
+ "agent_session",
+ "ai_billing",
+ "anyhow",
+ "axum",
+ "bot_id",
+ "bots",
+ "call",
+ "channels",
+ "chrono",
+ "chrono-tz",
+ "documents",
+ "email",
+ "entity_access",
+ "entity_kind",
+ "entity_registry",
+ "github",
+ "kafka_util",
+ "macro_authorization",
+ "macro_event_broker",
+ "macro_user_id",
+ "macro_uuid",
+ "messages",
+ "model_owner",
+ "properties",
+ "rdkafka",
+ "rootcause",
+ "routine_program",
+ "scheduled_action_core",
+ "serde",
+ "serde_json",
+ "shared_types",
+ "suggestions",
+ "task_date_firings",
+ "tokio",
+ "tokio-util",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "scheduled_action_outbound"
+version = "0.1.0"
+dependencies = [
+ "activity",
  "agent_runtime_protocol",
  "agent_session",
  "ai_billing",
- "ai_usage",
  "anyhow",
  "async-trait",
- "axum",
  "bot_id",
  "bots",
  "call",
@@ -21618,7 +21966,6 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "connection_gateway_client",
- "cron",
  "document_sub_type",
  "documents",
  "email",
@@ -21628,50 +21975,36 @@ dependencies = [
  "entity_kind",
  "entity_registry",
  "entity_registry_db_utils",
- "feature_flags",
  "futures",
- "genai_telemetry",
  "github",
- "glob",
- "jev_classifier",
- "kafka_util",
  "lexical_client",
  "macro_authorization",
  "macro_db_migrator",
- "macro_event_broker",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
  "mention_utils",
  "messages",
  "model_owner",
- "opentelemetry",
- "opentelemetry_sdk",
  "properties",
  "properties_types",
- "rdkafka",
  "reqwest 0.13.4",
  "rootcause",
  "routine_program",
+ "scheduled_action_core",
  "serde",
  "serde_json",
  "shared_types",
- "shown_text",
  "sqlx",
  "strum 0.27.2",
  "suggestions",
  "suggestions_db_utils",
  "system_properties",
- "task_date_firings",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
- "tower 0.5.3",
  "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
  "trigger_context",
- "utoipa",
  "workspace-hack",
 ]
 
@@ -22974,40 +23307,83 @@ checksum = "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649"
 name = "skills"
 version = "0.1.0"
 dependencies = [
+ "skills_core",
+ "skills_inbound",
+ "skills_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "skills_core"
+version = "0.1.0"
+dependencies = [
+ "ai_toolset",
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "cognition",
+ "document_sub_type",
+ "entity_access_core",
+ "futures",
+ "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "system_skills",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "skills_inbound"
+version = "0.1.0"
+dependencies = [
  "ai_toolset",
  "anyhow",
  "async-trait",
  "axum",
  "chrono",
- "cognition",
+ "entity_access",
+ "macro_authorization",
+ "macro_user_id",
+ "model_user",
+ "rootcause",
+ "schemars 1.2.1",
+ "serde",
+ "serde_json",
+ "skills_core",
+ "system_skills",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "skills_outbound"
+version = "0.1.0"
+dependencies = [
  "cowlike",
  "document_sub_type",
  "documents",
  "email",
  "entity_access",
  "filter_ast",
- "futures",
  "item_filters",
  "lexical_client",
- "macro_authorization",
  "macro_user_id",
- "model_user",
  "pagination_types",
- "rootcause",
- "schemars 1.2.1",
  "search_service_client",
  "search_types",
- "serde",
- "serde_json",
+ "skills_core",
  "soup",
  "soup_types",
- "system_skills",
- "thiserror 2.0.18",
- "tokio",
- "tokio-util",
- "tower 0.5.3",
  "tracing",
- "utoipa",
  "uuid",
  "workspace-hack",
 ]
@@ -24262,44 +24638,166 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 name = "suggestion_generation"
 version = "0.1.0"
 dependencies = [
+ "suggestion_generation_core",
+ "suggestion_generation_inbound",
+ "suggestion_generation_outbound",
+ "suggestions",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "suggestion_generation_core"
+version = "0.1.0"
+dependencies = [
  "agent_runtime_protocol",
- "agent_session",
+ "agent_session_core",
  "anyhow",
  "async-trait",
- "axum",
  "bot_id",
  "chrono",
  "chrono-tz",
  "feature_flags",
  "futures",
- "http-body-util",
- "macro_authorization",
- "macro_db_migrator",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
  "model_owner",
  "rootcause",
  "routine_program",
- "scheduled_action",
+ "scheduled_action_core",
  "serde",
  "serde_json",
- "sqlx",
  "strum 0.27.2",
- "suggestions",
+ "suggestions_core",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
- "tower 0.5.3",
  "tracing",
  "trigger_context",
  "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "suggestion_generation_inbound"
+version = "0.1.0"
+dependencies = [
+ "agent_session",
+ "axum",
+ "chrono",
+ "chrono-tz",
+ "feature_flags",
+ "http-body-util",
+ "macro_authorization",
+ "macro_user_id",
+ "rootcause",
+ "scheduled_action",
+ "serde",
+ "serde_json",
+ "suggestion_generation_core",
+ "suggestions",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "suggestion_generation_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bot_id",
+ "chrono",
+ "chrono-tz",
+ "macro_db_migrator",
+ "macro_user_id",
+ "macro_uuid",
+ "rootcause",
+ "scheduled_action",
+ "sqlx",
+ "strum 0.27.2",
+ "suggestion_generation_core",
+ "suggestions",
+ "thiserror 2.0.18",
  "uuid",
  "workspace-hack",
 ]
 
 [[package]]
 name = "suggestions"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "chrono-tz",
+ "entity_kind",
+ "feature_flags",
+ "futures",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_user_id",
+ "macro_uuid",
+ "model_owner",
+ "model_user",
+ "rootcause",
+ "serde_json",
+ "sqlx",
+ "suggestions_core",
+ "suggestions_db_utils",
+ "suggestions_inbound",
+ "suggestions_outbound",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "suggestions_core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "chrono-tz",
+ "entity_kind",
+ "feature_flags",
+ "futures",
+ "macro_user_id",
+ "macro_uuid",
+ "model_owner",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "shown_text",
+ "strum 0.27.2",
+ "suggestions_db_utils",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "suggestions_db_utils"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_db_migrator",
+ "macro_uuid",
+ "serde_json",
+ "sqlx",
+ "workspace-hack",
+]
+
+[[package]]
+name = "suggestions_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_correlation",
@@ -24312,9 +24810,6 @@ dependencies = [
  "chrono-tz",
  "documents",
  "email",
- "email_utils",
- "entity_access",
- "entity_access_outbound",
  "entity_kind",
  "entity_registry",
  "feature_flags",
@@ -24333,10 +24828,10 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
- "shown_text",
  "sqlx",
- "strum 0.27.2",
+ "suggestions_core",
  "suggestions_db_utils",
+ "suggestions_outbound",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -24347,14 +24842,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "suggestions_db_utils"
+name = "suggestions_outbound"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
+ "email",
+ "email_utils",
+ "entity_access",
+ "entity_access_outbound",
+ "entity_kind",
+ "futures",
  "macro_db_migrator",
+ "macro_user_id",
  "macro_uuid",
+ "rootcause",
  "serde_json",
  "sqlx",
+ "strum 0.27.2",
+ "suggestions_core",
+ "suggestions_db_utils",
+ "thiserror 2.0.18",
+ "tracing",
  "workspace-hack",
 ]
 
@@ -24814,37 +25323,86 @@ dependencies = [
 name = "team_agents"
 version = "0.1.0"
 dependencies = [
+ "team_agents",
+ "team_agents_core",
+ "team_agents_inbound",
+ "team_agents_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "team_agents_core"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_git",
+ "chrono",
+ "entity_access_core",
+ "feature_flags",
+ "harness_id",
+ "hosted_runtimes_core",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "team_agents_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bot_id",
+ "entity_access",
+ "hosted_runtimes",
+ "macro_authorization",
+ "macro_user_id",
+ "model_error_response",
+ "model_user",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "team_agents_core",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "team_agents_outbound"
+version = "0.1.0"
+dependencies = [
  "agent_credentials",
  "agent_git",
  "agent_git_service_url",
- "axum",
- "bot_id",
  "chrono",
  "entity_access",
  "entity_kind",
- "feature_flags",
  "harness_id",
  "hosted_runtimes",
- "macro_authorization",
  "macro_db_migrator",
  "macro_user_id",
- "model_error_response",
  "model_notifications",
- "model_user",
  "notification",
  "rootcause",
  "serde",
  "serde_json",
  "sqlx",
- "strum 0.27.2",
- "team_agents",
+ "team_agents_core",
  "teams",
  "thiserror 2.0.18",
  "tokio",
- "tower 0.5.3",
  "tracing",
  "user_api_key",
- "utoipa",
  "uuid",
  "workspace-hack",
 ]
