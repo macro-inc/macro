@@ -620,6 +620,8 @@ async fn the_read_only_views_never_make_a_mailbox() {
             subject: "Hi".to_owned(),
             text_body: Some("Hi".to_owned()),
             created_at: None,
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
         },
         MailMessage {
             id: ProviderMessageId("msg-2".to_owned()),
@@ -632,6 +634,8 @@ async fn the_read_only_views_never_make_a_mailbox() {
             subject: "Not Ada's".to_owned(),
             text_body: None,
             created_at: None,
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
         },
     ]);
 
