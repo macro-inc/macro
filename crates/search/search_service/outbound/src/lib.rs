@@ -4,4 +4,5 @@ pub mod agent_session;
 pub mod content_index;
 pub mod email_search;
 pub mod operator_names;
+pub mod people_names;
 pub mod term_matching;

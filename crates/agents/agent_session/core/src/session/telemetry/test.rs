@@ -335,13 +335,21 @@ fn a_refused_prompt_ends_the_turn_in_error() {
     projector.on_inbound(&ToServerMessage::Acp(AcpMessage(
         RawJsonRpcMessage::response(
             RequestId::Str("p1".to_owned()),
-            Err(agent_client_protocol::Error::internal_error()),
+            Err(agent_client_protocol::Error::internal_error().data("stream disconnected")),
         ),
     )));
     let spans = finished(&exporter, &provider);
 
     let agent = spans_named(&spans, "invoke_agent");
     assert_eq!(agent.len(), 1);
+    assert!(
+        matches!(
+            &agent[0].status,
+            Status::Error { description } if description == "Internal error: stream disconnected"
+        ),
+        "the runtime's reason in the error's data is part of the span's error: {:?}",
+        agent[0].status
+    );
     assert_eq!(
         string_attribute(agent[0], attr::ERROR_TYPE).as_deref(),
         Some("prompt_refused")

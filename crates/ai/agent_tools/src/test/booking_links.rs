@@ -92,7 +92,14 @@ impl BookingAccounts for FakeCalendar {
         &self,
         _: &str,
     ) -> Result<Vec<calendar_scheduling::domain::booking_links::BookingAccount>, Error> {
-        Ok(vec![])
+        // The host's connected calendar: a personal page starts only with one.
+        Ok(vec![
+            calendar_scheduling::domain::booking_links::BookingAccount {
+                email_link_id: Uuid::from_u128(1),
+                email_address: "host@example.test".into(),
+                video_meetings: false,
+            },
+        ])
     }
 }
 type Context = BookingLinkToolContext<Service<PostgresRepository, FakeCalendar, Members>>;

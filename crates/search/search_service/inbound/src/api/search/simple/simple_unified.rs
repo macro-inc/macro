@@ -282,6 +282,7 @@ pub(in crate::api::search) async fn perform_unified_search(
                     | SearchError::SpeakersDontCombine
                     | SearchError::TypesDontCombine
                     | SearchError::TooManyChannelNames(_)
+                    | SearchError::TooManyPersonNames(_)
             ) {
                 tracing::error!(error = %error);
             }
@@ -330,7 +331,7 @@ impl TurnInputs for RequestSources<'_> {
             crm_company_filters,
             from_me,
         } = self;
-        let typed_names = typed.names();
+        let typed_names = typed.names_reaching(&filters);
         let named = if typed_names.is_empty() {
             NamedIds::default()
         } else {
@@ -339,10 +340,16 @@ impl TurnInputs for RequestSources<'_> {
                 .await
                 .map_err(|error| SearchError::InternalError(anyhow::anyhow!("{error}")))?
         };
-        let TagFilter { groups: tag_groups } =
-            apply_names(&typed, &named, &mut filters, requested_tags);
+        let (TagFilter { groups: tag_groups }, property_filters) = apply_names(
+            &typed,
+            &named,
+            &mut filters,
+            requested_tags,
+            user_id.as_ref(),
+        );
         Ok(ResolvedSources {
             tag_groups,
+            property_filters,
             sources: RequestedSources {
                 documents: filters.should_include_documents,
                 document_filters: filters.document_filters,

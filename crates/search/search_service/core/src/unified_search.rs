@@ -120,6 +120,9 @@ pub struct ResolvedSources {
     /// Tag groups every hit must meet, each by any one of its option ids;
     /// empty for no tag filter.
     pub tag_groups: Vec<Vec<String>>,
+    /// Property filters for the people the typed names named, added to the
+    /// request's own.
+    pub property_filters: Vec<PropertyFilterArg>,
 }
 
 /// A checked unified search request.
@@ -256,14 +259,18 @@ where
         .await
         .map_err(UnifiedSearchError::Refused)?;
 
-        // Tag, inbox and channel names resolve for the caller in their turn.
+        // Tag, inbox, channel and people's names resolve for the caller in
+        // their turn.
         let ResolvedSources {
             sources,
             tag_groups,
+            property_filters: named_property_filters,
         } = sources
             .resolve()
             .await
             .map_err(UnifiedSearchError::Source)?;
+        let mut property_filters = property_filters;
+        property_filters.extend(named_property_filters);
         // A tag filter keeps only the tag-indexed sources; channels and CRM
         // drop out below, so response pages contain only rows the filter was
         // actually applied to.

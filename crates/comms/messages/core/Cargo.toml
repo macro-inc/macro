@@ -16,6 +16,7 @@ ports = [
   "dep:async-trait",
   "dep:entity_access_core",
   "dep:futures",
+  "dep:model_file_type",
   "dep:rootcause",
   "entity_access_core/ports",
 ]
@@ -43,6 +44,7 @@ mention_utils = { workspace = true }
 message_id = { workspace = true }
 message_parent = { workspace = true }
 mockall = { workspace = true, optional = true }
+model_file_type = { workspace = true, optional = true }
 pagination_types = { workspace = true }
 rootcause = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }

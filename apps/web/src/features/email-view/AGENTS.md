@@ -53,7 +53,8 @@ the Soup-backed thread list, and saved email views.
   the rows the search field lists: views (then labels) while `in:` is typed,
   people after `from:`/`to:`/`cc:`/`bcc:`, labels and tags after `label:`,
   otherwise the filter a plain word stands for (`attachment` gives
-  `has:attachment`), the operators that finish the typed token and mail from
+  `has:attachment`; `has:attachments` reads as it), the operators that finish
+  the typed token and mail from
   or to the people a name typed at the end names (up to three words, matched
   whole, digits allowed, by `components/view-shell/trailing-name.ts`, which the
   Search field shares), then recent searches
@@ -136,6 +137,10 @@ the Soup-backed thread list, and saved email views.
   must come back on its own state, not the user-level copy that every tab of
   the browser profile writes. Only a reload or a new tab starts from that
   copy.
+- `in:trash` and `in:spam` name folders the search index never holds:
+  `parseEmailSearch` reports them as `unsearched` and keeps them in the query,
+  which the service reads as matching nothing, and `EmailEmptyState` says
+  search doesn't reach the folder, with an action that opens its tab.
 - A search reaches all mail from every tab but Spam and Trash; only an `in:`
   filter in its text narrows it, through `EmailDataSourceInput.searchScope`,
   never `tab`. The tab's own slice is dropped; the Filters menu, inbox picker,

@@ -31,6 +31,13 @@ export type SchedulingCapabilities = {
   members: Accessor<SchedulingMember[]>;
   /** Connected accounts the user's personal links can book on, primary first. */
   bookingAccounts: Accessor<BookingAccount[]>;
+  /**
+   * Whether the user has connected a calendar their personal links can book
+   * on; undefined while that loads. Their booking page starts only then.
+   */
+  canTakeBookings: Accessor<boolean | undefined>;
+  /** Start connecting a calendar account. */
+  connectCalendar: () => void;
   userId: Accessor<string>;
   createSource: (
     scope: Accessor<SchedulingScope>,

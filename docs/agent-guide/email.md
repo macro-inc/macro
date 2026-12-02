@@ -130,7 +130,9 @@ use provider consent. Most functionality needs a connected account. Search is `C
 
 Email search covers all mail from every tab ("Search all mail"), as the All
 tab lists it, except Spam and Trash, which the search index leaves out (they
-have no search field). The tab you search from does not narrow it: a search
+have no search field). `in:trash` and `in:spam` in the field find nothing: the
+empty state reads "Search doesn't reach Trash" (or Spam) with an Open Trash
+(or Open Spam) action that switches to that tab. The tab you search from does not narrow it: a search
 from the Inbox finds archived and Noise mail too, and Focus, Scheduled and
 Reminders list the search's results while it runs. The Filters menu, the inbox
 picker, an alias and an open saved view's conditions still apply. To narrow a

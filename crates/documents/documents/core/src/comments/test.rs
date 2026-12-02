@@ -659,3 +659,55 @@ async fn design_pins_are_inline_and_name_their_layer_and_point() {
         "type": "fig", "pageId": "0:1", "x": 100.0, "y": 200.0
     })));
 }
+
+#[tokio::test]
+async fn video_moments_are_inline_and_name_their_time_and_region() {
+    let mut messages = MockMessageReader::new();
+    messages.expect_timeline().returning(|_, _| {
+        Ok(page(
+            vec![
+                item(
+                    message(1, None, "Region comment"),
+                    Some(ThreadAnchor::Video {
+                        time_ms: 42_500,
+                        region: Some(VideoRegion {
+                            x: 0.1,
+                            y: 0.2,
+                            width: 0.3,
+                            height: 0.4,
+                        }),
+                    }),
+                    vec![],
+                ),
+                item(
+                    message(2, None, "Frame comment"),
+                    Some(ThreadAnchor::Video {
+                        time_ms: 9000,
+                        region: None,
+                    }),
+                    vec![],
+                ),
+            ],
+            None,
+        ))
+    });
+    let discussions = reader(messages, no_marks())
+        .discussions(receipt())
+        .await
+        .unwrap();
+    assert!(
+        discussions
+            .iter()
+            .all(|d| d.kind == CommentThreadKind::Inline)
+    );
+    let anchors: Vec<_> = discussions
+        .iter()
+        .map(|d| serde_json::to_value(&d.anchor).unwrap())
+        .collect();
+    assert!(anchors.contains(&serde_json::json!({
+        "type": "video",
+        "timeMs": 42_500,
+        "region": { "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4 }
+    })));
+    assert!(anchors.contains(&serde_json::json!({ "type": "video", "timeMs": 9000 })));
+}

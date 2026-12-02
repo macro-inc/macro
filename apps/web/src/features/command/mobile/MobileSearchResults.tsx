@@ -495,7 +495,10 @@ function MobileFullTextResults(props: {
  */
 export function MobileSearchResults() {
   const session = createMobileSearchEntry();
-  const operatorLookup = createSearchOperatorLookup(createTagOptions());
+  const operatorLookup = createSearchOperatorLookup(
+    createTagOptions(),
+    session.query
+  );
   // A tag or channel name typed across words reads whole once it's known.
   const parts = createMemo(() =>
     searchQueryParts(

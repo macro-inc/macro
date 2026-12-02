@@ -135,11 +135,12 @@ describe('searchDraftText', () => {
       'type:channel in:#launch from:Pat OR from:"Pat Lee" budget'
     );
     expect(draft.bindings).toEqual([]);
-    expect(draft.unresolved).toEqual(['launch', 'Pat', 'Pat Lee']);
-    expect(unresolvedSearchPeople(draft.text)).toEqual(['Pat', 'Pat Lee']);
+    // The search resolves a person's name; a channel's name still holds it.
+    expect(draft.unresolved).toEqual(['launch']);
+    expect(unresolvedSearchPeople(draft.text)).toEqual([]);
   });
 
-  it('holds a name the extracted words type where an address is needed', () => {
+  it('searches a name the extracted words type, as the search resolves it', () => {
     const draft = searchDraftText(
       {
         query: 'from:Pat budget',
@@ -149,7 +150,7 @@ describe('searchDraftText', () => {
       lookups
     );
     expect(draft.text).toBe('type:channel from:Pat budget');
-    expect(draft.unresolved).toEqual(['Pat']);
+    expect(draft.unresolved).toEqual([]);
   });
 
   it('reads an edited field as the whole search, with the bindings it kept', () => {
@@ -172,14 +173,10 @@ describe('searchDraftText', () => {
 });
 
 describe('unresolvedSearchPeople', () => {
-  it('finds names where an address is needed', () => {
-    expect(unresolvedSearchPeople('type:channel from:pat budget')).toEqual([
-      'pat',
-    ]);
-    expect(unresolvedSearchPeople('assignee:pat author:"Pat Lee"')).toEqual([
-      'pat',
-      'Pat Lee',
-    ]);
+  it('finds addresses still being typed, and lets names through', () => {
+    // A name names the people it names, as the search resolves it.
+    expect(unresolvedSearchPeople('type:channel from:pat budget')).toEqual([]);
+    expect(unresolvedSearchPeople('assignee:pat author:"Pat Lee"')).toEqual([]);
     // Mail's from: takes a name; me and addresses name someone.
     expect(unresolvedSearchPeople('from:pat budget')).toEqual([]);
     expect(unresolvedSearchPeople('in:#sales from:pat')).toEqual([]);
@@ -193,13 +190,13 @@ describe('unresolvedSearchPeople', () => {
   });
 
   it('reads type: by every name it takes', () => {
-    expect(unresolvedSearchPeople('type:channels from:pat budget')).toEqual([
-      'pat',
+    expect(unresolvedSearchPeople('type:channels from:pat@ budget')).toEqual([
+      'pat@',
     ]);
-    expect(unresolvedSearchPeople('type:Calls from:pat')).toEqual(['pat']);
+    expect(unresolvedSearchPeople('type:Calls from:pat@')).toEqual(['pat@']);
     expect(
-      unresolvedSearchPeople('type:channels type:mail from:pat'),
-      'mail reads a name after from:'
+      unresolvedSearchPeople('type:channels type:mail from:pat@'),
+      "mail reads it as Mail's from:"
     ).toEqual([]);
   });
 });

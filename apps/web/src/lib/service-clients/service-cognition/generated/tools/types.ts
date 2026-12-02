@@ -4576,6 +4576,19 @@ export type CommentAnchor =
        */
       y: number;
       type: 'fig';
+    }
+  | {
+      /**
+       * Playback position, in milliseconds from the start.
+       */
+      timeMs: number;
+      /**
+       * The part of the frame the comment is about, as fractions of its
+       * width and height from the top-left corner; absent for the whole
+       * frame.
+       */
+      region?: VideoRegion | null;
+      type: 'video';
     };
 /**
  * Read actual editor content or the respondent-safe projection.
@@ -14985,6 +14998,28 @@ export interface DocumentDiscussion {
    * The comments in order, first comment first.
    */
   comments: DocumentComment[];
+}
+/**
+ * A rectangle on a video frame, in fractions of the frame's width and height
+ * measured from its top-left corner, so it holds at any playback size.
+ */
+export interface VideoRegion {
+  /**
+   * Left edge, as a fraction of the frame width.
+   */
+  x: number;
+  /**
+   * Top edge, as a fraction of the frame height.
+   */
+  y: number;
+  /**
+   * Width, as a fraction of the frame width.
+   */
+  width: number;
+  /**
+   * Height, as a fraction of the frame height.
+   */
+  height: number;
 }
 /**
  * A single comment in a discussion.

@@ -355,6 +355,8 @@ dependencies = [
 name = "agent_api_keys_core"
 version = "0.1.0"
 dependencies = [
+ "ai_billing_core",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "chrono",
@@ -363,6 +365,7 @@ dependencies = [
  "macro_uuid",
  "thiserror 2.0.18",
  "tokio",
+ "tracing",
  "workspace-hack",
  "zeroize",
 ]
@@ -16615,6 +16618,7 @@ dependencies = [
  "message_id",
  "message_parent",
  "mockall",
+ "model_file_type",
  "pagination_types",
  "rootcause",
  "schemars 1.2.1",
@@ -21934,6 +21938,7 @@ dependencies = [
  "agent_session_core",
  "async-trait",
  "chrono",
+ "futures",
  "item_filters",
  "macro_user_id",
  "messages_core",
@@ -22012,6 +22017,7 @@ dependencies = [
  "agent_session",
  "async-trait",
  "channels",
+ "contacts_core",
  "email_db_client",
  "entity_access_outbound",
  "entity_kind",

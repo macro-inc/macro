@@ -106,6 +106,12 @@ Server-added invocation context is marked by the protocol’s block metadata.
 Omit those blocks from user messages, including replay; preserve unmarked text
 even when it contains agent-context tags.
 
+A failed prompt's message is `agent_runtime_protocol`'s `failure_message`:
+the error's message plus the readable detail in its `data` (a string, or a
+`details`/`message` field), because ACP SDK runtimes answer every failure
+with a bare `-32603 "Internal error"`. A `data` that is a `FailureNotice`
+becomes the notice instead.
+
 Terminal failures remain `TurnState::Failed` until a new turn starts; the existing
 session projection carries that state to list rows without loading transcripts.
 

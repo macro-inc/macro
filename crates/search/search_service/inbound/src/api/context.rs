@@ -53,6 +53,9 @@ pub struct SearchHandlerState {
     /// The search allowance each account's user API keys share, counted in
     /// buckets every process reads.
     pub api_key_search_buckets: Arc<dyn search_service_core::search_allowance::SearchTokenBuckets>,
+    /// The people a name after `from:`, `assignee:` or `author:` names in the
+    /// caller's directory.
+    pub people_names: Arc<dyn search_service_core::operator_names::SearchPeopleNames>,
 }
 
 impl SearchHandlerState {
@@ -78,7 +81,10 @@ impl SearchHandlerState {
     ) -> search_service_core::operator_names::OperatorNamesService<
         impl search_service_core::operator_names::OperatorNameSource,
     > {
-        search_service_outbound::operator_names::operator_names_service(self.db.clone())
+        search_service_outbound::operator_names::operator_names_service(
+            self.db.clone(),
+            self.people_names.clone(),
+        )
     }
 
     /// Assemble the agent-session search use case from read-only adapters.

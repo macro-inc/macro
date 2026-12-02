@@ -222,6 +222,69 @@ async fn a_paced_import_round_does_not_take_another_mailboxs_turn(db: PgPool) {
     assert_eq!(read, 100);
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_import_first_turn_whose_rounds_all_wait_for_room_reads_a_poll(db: PgPool) {
+    let (repo, importing) = fixture(&db).await;
+    for folder in 0..11 {
+        sqlx::query!(
+            "INSERT INTO email_sync_streams (id,link_id,generation,kind,scope_id) VALUES ($1,$2,1,'mail_folder','folder-' || $3)",
+            macro_uuid::generate_uuid_v7(),
+            importing,
+            folder.to_string()
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    sqlx::query!(
+        r#"
+        INSERT INTO email_message_reconciliation (link_id,generation,provider_id,is_import)
+        SELECT $1,1,'queued-' || n,true FROM generate_series(1,200) n
+    "#,
+        importing
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE email_sync_streams SET next_run_at = now() - interval '1 minute' WHERE link_id = $1",
+        importing
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let polled = macro_uuid::generate_uuid_v7();
+    sqlx::query!(r#"
+        INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider,grant_generation)
+        VALUES ($1,'macro|polled@example.com','outlook-owner','polled@example.com','OUTLOOK',1)
+    "#,polled).execute(&db).await.unwrap();
+    sqlx::query!(
+        "INSERT INTO email_sync_streams (id,link_id,generation,kind,scope_id,initial_complete,position,next_run_at) VALUES ($1,$2,1,'mail_folder','folder',true,'checkpoint',now() - interval '30 minutes')",
+        macro_uuid::generate_uuid_v7(),
+        polled
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let folder = LargeFolder::default();
+    let service = MailboxSyncService::new(repo.clone(), folder.clone(), folder.clone(), repo);
+
+    // The sync loop's first turn takes import rounds first. Its mailbox has
+    // its import queued, so all twelve rounds wait for room: more than the
+    // turn claims before it gives up on rounds and reads the poll.
+    assert!(service.enumerate_once().await.unwrap());
+    assert_eq!(folder.pages_read(), 1);
+    assert_eq!(queued_imports(&db, importing).await, 200);
+    let read = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_message_reconciliation WHERE link_id = $1 AND NOT is_import"#,
+        polled
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(read, 100);
+}
+
 /// The request gate while `busy`'s import slots are in use: every page of
 /// its folders is refused. Other mailboxes' folders list one message.
 #[derive(Clone)]

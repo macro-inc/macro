@@ -47,7 +47,9 @@ export function readChannelFindQuery(
     const named = group.values.flatMap((value) => {
       if (value.kind !== 'person') return [];
       if (value.person.me) return viewerId ? [viewerId] : [];
-      return [value.person.userId];
+      // A name names no one here yet: find in a channel reads people by
+      // address or `me`.
+      return 'userId' in value.person ? [value.person.userId] : [];
     });
     senders = senders ? senders.filter((id) => named.includes(id)) : named;
     if (senders.length === 0) return NOTHING;

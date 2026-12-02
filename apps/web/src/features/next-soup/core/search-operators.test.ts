@@ -13,6 +13,7 @@ import {
   type SearchOperatorType,
   searchBindingsIn,
   searchOperatorIndexes,
+  searchOperatorPersonNames,
   searchOperatorSpans,
   searchQueryParts,
   splitSearchTerms,
@@ -118,7 +119,10 @@ describe('readSearchOperators', () => {
       searchOperatorIndexes(read('from:me OR from:bo@example.com launch')),
       'mail meets one sender, not either of two'
     ).toEqual(['channels', 'calls']);
-    expect(read('from:ana launch').terms).toContain('from:ana');
+    expect(
+      read('from:ana launch').terms,
+      'a name names the people it names'
+    ).not.toContain('from:ana');
     expect(read('-from:me launch').terms).toContain('-from:me');
     expect(read('type:email from:me launch').terms).toContain('from:me');
     expect(read('from:me launch', false).terms).toContain('from:me');
@@ -444,7 +448,7 @@ describe('isUnfinishedSearchOperator', () => {
     ['type:ta', true],
     ['in:#', true],
     ['assignee:ana@', true],
-    ['author:an', true],
+    ['author:an', false],
     ['inbox:ana@', true],
     ['assignee:me', false],
     ['assignee:ana@example', true],
@@ -559,9 +563,11 @@ describe('a field that searches channel messages only', () => {
       'from:ana@example.com',
     ]);
     expect(drawn('"from:me" launch', CHANNELS)).toEqual(['"from:me"']);
-    // A bare name names nobody a channel can match: a word, left plain.
-    expect(drawn('from:ana launch', CHANNELS)).toEqual([]);
-    expect(drawn('type:channel from:ana launch')).toEqual(['type:channel']);
+    expect(drawn('from:ana launch', CHANNELS)).toEqual(['from:ana']);
+    expect(drawn('type:channel from:ana launch')).toEqual([
+      'type:channel',
+      'from:ana',
+    ]);
     expect(drawn('from:ana launch')).toEqual(['from:ana']);
   });
 });
@@ -636,5 +642,35 @@ describe('a tag or channel named across words', () => {
     expect(
       searchQueryParts('in:gab test3', [], undefined, KNOWN).read.terms
     ).toEqual(['test3']);
+  });
+});
+
+describe('searchOperatorPersonNames', () => {
+  it('lists the people operators alone name by name, each once, as many as the service resolves', () => {
+    expect(
+      searchOperatorPersonNames(
+        'assignee:Ana assignee:me author:"Bo Chen" assignee:ana@example.com assignee:ANA'
+      )
+    ).toEqual(['ana', 'bo chen']);
+    expect(
+      searchOperatorPersonNames(
+        'from:a OR from:b OR from:c OR from:d OR from:e OR from:f'
+      )
+    ).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('asks about none beside a word, which the service resolves itself', () => {
+    expect(searchOperatorPersonNames('assignee:ana budget')).toEqual([]);
+  });
+
+  it('reads a tag named across words whole, as the filters do', () => {
+    const known = (operator: 'tag' | 'in', name: string) =>
+      operator === 'tag' && name.toLowerCase() === 'team offsite';
+    expect(
+      searchOperatorPersonNames('assignee:ana tag:team offsite', known)
+    ).toEqual(['ana']);
+    expect(searchOperatorPersonNames('assignee:ana tag:team offsite')).toEqual(
+      []
+    );
   });
 });

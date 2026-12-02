@@ -397,9 +397,14 @@
     ],
     "agent_api_keys_core": [
       "crates/agents/agent_api_keys/core",
+      "crates/billing/ai_admission",
+      "crates/billing/ai_billing/core",
+      "crates/billing/ai_usage/core",
+      "crates/entities/roles_and_permissions/core",
       "crates/types/cowlike",
       "crates/types/macro_user_id",
       "crates/types/macro_uuid",
+      "crates/types/non_empty",
       "crates/workspace-hack"
     ],
     "agent_api_keys_outbound": [

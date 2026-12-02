@@ -246,6 +246,7 @@ fn search(crm: bool) -> UnifiedSearch<Resolved> {
         query_time_millis: None,
         sources: Resolved(ResolvedSources {
             tag_groups: Vec::new(),
+            property_filters: Vec::new(),
             sources: RequestedSources {
                 documents: false,
                 document_filters: DocumentFilters::default(),

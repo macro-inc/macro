@@ -75,11 +75,26 @@ const isLeftOutView = (
 export const EMAIL_SEARCH_VIEWS_LEFT_OUT = SERVICE_VIEWS.filter(isLeftOutView);
 
 /**
+ * The folders the service's `in:` names that the search index never holds:
+ * a search in one finds nothing, and leaving one out changes nothing.
+ */
+export const EMAIL_UNSEARCHED_FOLDERS = ['trash', 'spam'] as const;
+
+export type EmailUnsearchedFolder = (typeof EMAIL_UNSEARCHED_FOLDERS)[number];
+
+export const isEmailUnsearchedFolder = (
+  value: string
+): value is EmailUnsearchedFolder =>
+  (EMAIL_UNSEARCHED_FOLDERS as readonly string[]).includes(value);
+
+/**
  * Whether `in:` names one of Mail's views, or `focus`, the ranked list only
  * the web app reads, by this lowercased value: anything else is a name.
  */
 export const namesMailView = (value: string) =>
-  (SERVICE_VIEWS as readonly string[]).includes(value) || value === 'focus';
+  (SERVICE_VIEWS as readonly string[]).includes(value) ||
+  isEmailUnsearchedFolder(value) ||
+  value === 'focus';
 
 type OperatorToken = {
   exclude: boolean;
@@ -170,6 +185,7 @@ export function readsAsEmailSearchOperator(token: string): boolean {
     .with('subject', 'from', 'to', 'cc', 'bcc', () => hasWord(read.value))
     .with('label', () => true)
     .with('in', () => {
+      if (isEmailUnsearchedFolder(value)) return true;
       if ((SERVICE_VIEWS as readonly string[]).includes(value)) {
         return !(
           read.exclude &&
@@ -179,8 +195,15 @@ export function readsAsEmailSearchOperator(token: string): boolean {
       // Focus is a ranked list only the web app reads.
       return value !== 'focus';
     })
-    .with('is', 'has', (key) =>
-      (EMAIL_SEARCH_OPERATOR_VALUES[key] as readonly string[]).includes(value)
+    .with(
+      'is',
+      'has',
+      (key) =>
+        (EMAIL_SEARCH_OPERATOR_VALUES[key] as readonly string[]).includes(
+          value
+        ) ||
+        // The plural reads as Gmail's singular.
+        (key === 'has' && value === 'attachments')
     )
     .with('after', 'before', () => isDate(read.value))
     .with('newer_than', 'older_than', () => isSpan(value))

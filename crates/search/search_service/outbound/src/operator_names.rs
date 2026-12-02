@@ -1,5 +1,8 @@
 //! Postgres reads behind the names typed into search operators, through the
-//! queries the tag, inbox and channel name searches already run.
+//! queries the tag, inbox and channel name searches already run, and people's
+//! names through the directory the app composes ([`SearchPeopleNames`]).
+
+use std::sync::Arc;
 
 use channels::domain::channel_names::ChannelNameSearch;
 use channels::domain::models::ChannelType;
@@ -14,7 +17,7 @@ use uuid::Uuid;
 use crate::email_search::caller_tag_options;
 use search_service_core::email_search::TagOption;
 use search_service_core::operator_names::{
-    InboxAddress, OperatorNameSource, OperatorNamesService, as_typed,
+    InboxAddress, OperatorNameSource, OperatorNamesService, SearchPeopleNames, as_typed,
 };
 
 /// The channel types `in:#` names: a DM by the name the caller sees for it,
@@ -53,13 +56,18 @@ const LONGEST_CHANNEL_NAME: usize = 1024;
 /// Most pages of candidates one channel name reads.
 const MAX_CANDIDATE_PAGES: usize = 5;
 
-/// The lookup of the names typed into search operators, reading `db`.
-pub fn operator_names_service(db: ReadOnlyPool) -> OperatorNamesService<impl OperatorNameSource> {
-    OperatorNamesService(OperatorNamesPgSource { db })
+/// The lookup of the names typed into search operators, reading `db`, and
+/// people's names through `people`.
+pub fn operator_names_service(
+    db: ReadOnlyPool,
+    people: Arc<dyn SearchPeopleNames>,
+) -> OperatorNamesService<impl OperatorNameSource> {
+    OperatorNamesService(OperatorNamesPgSource { db, people })
 }
 
 pub(crate) struct OperatorNamesPgSource {
     pub db: ReadOnlyPool,
+    pub people: Arc<dyn SearchPeopleNames>,
 }
 
 impl OperatorNameSource for OperatorNamesPgSource {
@@ -136,5 +144,16 @@ impl OperatorNameSource for OperatorNamesPgSource {
         }
         named.truncate(limit);
         Ok(named)
+    }
+
+    async fn people_named(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        name: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, Report> {
+        self.people
+            .people_named(MacroUserIdStr(user.clone()), name, limit)
+            .await
     }
 }

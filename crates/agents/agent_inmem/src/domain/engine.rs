@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use agent_api_keys::domain::UsableAgentKey;
+use agent_api_keys::domain::TurnFunding;
 use agent_loop::ReasoningEffort;
 use agent_loop::types::ChatMessage;
 use agent_loop::{AgentError, StreamPart};
@@ -87,10 +87,11 @@ pub struct TurnRequest {
     /// rejected - before the model reads its result. Absent for the same
     /// reason as `user_input`; a pending call then stays pending.
     pub reviewer: Option<Arc<dyn UserToolReviewer>>,
-    /// The agent's own key the turn's model calls run on instead of Macro's,
-    /// with their usage recorded against it rather than the owner's
-    /// allowance. `None` runs on Macro.
-    pub agent_key: Option<UsableAgentKey>,
+    /// What the turn's model calls run on: the agent's own key, with their
+    /// usage recorded against it rather than the owner's allowance, or Macro
+    /// usage already admitted. Only `SessionFunding` makes one, so no turn
+    /// runs unadmitted or charges the allowance of an agent on its key.
+    pub funding: TurnFunding,
 }
 
 /// Whether a model call answers the user or condenses their conversation.
