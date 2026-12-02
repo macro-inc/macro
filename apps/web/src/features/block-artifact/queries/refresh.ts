@@ -24,12 +24,45 @@ export function refreshesQueryOptions(documentId: string) {
   });
 }
 
-/** Every refresh the artifact declares or serves, with who approves them. */
-export function useRefreshes(documentId: Accessor<string>) {
+/**
+ * Every refresh the artifact declares or serves, with who approves them.
+ * `enabled` off skips it, for a card that does not yet know it shows an
+ * artifact.
+ */
+export function useRefreshes(
+  documentId: Accessor<string>,
+  enabled: Accessor<boolean> = () => true
+) {
   return useQuery(
-    () => refreshesQueryOptions(documentId()),
+    () => ({ ...refreshesQueryOptions(documentId()), enabled: enabled() }),
     () => queryClient
   );
+}
+
+/** When the artifact's data was last refreshed: its routines' latest run. */
+export function lastRefreshedAt(
+  overview: RefreshesResponse | undefined
+): string | undefined {
+  const runs = (overview?.refreshes ?? []).flatMap((refresh) =>
+    refresh.lastRunAt ? [refresh.lastRunAt] : []
+  );
+  return runs.reduce<string | undefined>(
+    (latest, run) =>
+      !latest || new Date(run) > new Date(latest) ? run : latest,
+    undefined
+  );
+}
+
+/** The routines an artifact's pages may run, declared or approved. */
+export function refreshRoutineIds(
+  overview: RefreshesResponse | undefined
+): string[] {
+  const ids = (overview?.refreshes ?? []).flatMap((refresh) =>
+    [refresh.approved?.routineId, refresh.declared?.routineId].filter(
+      (id): id is string => !!id
+    )
+  );
+  return [...new Set(ids)];
 }
 
 /**

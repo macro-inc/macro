@@ -1,4 +1,5 @@
 import { ItemCard } from '@app/features/agent-cards/components/item-card';
+import { createVisibleCards } from '@app/features/agent-cards/primitives/visible-cards';
 import { cn } from '@ui';
 import { For, Show } from 'solid-js';
 import type { WidgetOf } from '../view';
@@ -14,10 +15,13 @@ const STACKED_CARDS = 3;
 /**
  * The few specific items an answer is about, one card each. One to three
  * stack; four to six sit in a grid, two across once the message is wide
- * enough. Each is its own card, never boxed together.
+ * enough. Each is its own card, never boxed together. An artifact's card
+ * stands for its own database and the routines that feed it, whose cards are
+ * left out.
  */
 export function Cards(props: CardsProps) {
-  const items = () => props.items.slice(0, MAX_CARDS);
+  const visible = createVisibleCards(() => props.items);
+  const items = () => visible().slice(0, MAX_CARDS);
   return (
     <section
       data-view-card

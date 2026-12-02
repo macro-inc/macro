@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   runNow: vi.fn(),
   runOptions: undefined as { onError?: (error: unknown) => void } | undefined,
   alert: vi.fn(),
+  /** When the artifact's routines last ran, as the Access tab reads it. */
+  lastRunAt: undefined as string | undefined,
 }));
 const [preview, setPreview] = createSignal<Record<string, unknown>>({
   loading: true,
@@ -58,6 +60,17 @@ vi.mock('@app/features/routines/queries/schedules', () => ({
     return { mutate: mocks.runNow, isPending: false };
   },
 }));
+vi.mock('@app/features/block-artifact/queries/refresh', () => ({
+  useRefreshes: (_id: () => string, enabled: () => boolean) => ({
+    get isSuccess() {
+      return enabled();
+    },
+    get data() {
+      return {};
+    },
+  }),
+  lastRefreshedAt: () => mocks.lastRunAt,
+}));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { alert: mocks.alert, success: vi.fn() },
 }));
@@ -82,6 +95,7 @@ afterEach(() => {
   mocks.routine.data = undefined;
   mocks.routine.isError = false;
   mocks.routine.isSuccess = true;
+  mocks.lastRunAt = undefined;
 });
 
 const at = (day: number, hour: number, minute = 0) =>
@@ -149,6 +163,42 @@ describe('an item card', () => {
       undefined,
       false
     );
+  });
+
+  it('says when an artifact\'s routines last refreshed its data', () => {
+    mocks.lastRunAt = new Date(2026, 9, 1, 9, 30).toISOString();
+    setPreview({
+      loading: false,
+      access: 'access',
+      id: 'artifact-1',
+      type: 'document',
+      name: 'Linear Issues',
+      rawName: 'Linear Issues',
+      fileType: 'artifact',
+      updatedAt: new Date(2026, 8, 1).toISOString(),
+    });
+    const view = render(() => (
+      <ReferenceCard type="document" id="artifact-1" />
+    ));
+    expect(view.getByText(/^Artifact · Refreshed /)).toBeTruthy();
+    expect(view.queryByText(/Updated/)).toBeNull();
+  });
+
+  it('says when an artifact was updated while nothing refreshes it', () => {
+    setPreview({
+      loading: false,
+      access: 'access',
+      id: 'artifact-1',
+      type: 'document',
+      name: 'Linear Issues',
+      rawName: 'Linear Issues',
+      fileType: 'artifact',
+      updatedAt: new Date(2026, 8, 1).toISOString(),
+    });
+    const view = render(() => (
+      <ReferenceCard type="document" id="artifact-1" />
+    ));
+    expect(view.getByText(/^Artifact · Updated /)).toBeTruthy();
   });
 
   it('says so when the viewer cannot open it, without what is inside', () => {

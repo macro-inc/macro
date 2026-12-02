@@ -1,4 +1,8 @@
 import {
+  lastRefreshedAt,
+  useRefreshes,
+} from '@app/features/block-artifact/queries/refresh';
+import {
   EntityIcon,
   type EntityIconSelector,
 } from '@core/component/EntityIcon';
@@ -104,7 +108,11 @@ export function ReferenceCardView(props: {
  * never what is inside.
  */
 export function useReferenceItem(
-  props: () => { type: LoadableType; id: string; fileType?: string | null }
+  props: () => { type: LoadableType; id: string; fileType?: string | null },
+  options: {
+    /** Say when an artifact's data was last refreshed: one more read. */
+    refreshSummary?: boolean;
+  } = {}
 ) {
   const data = useItemPreviewData(() => ({
     id: props().id,
@@ -123,9 +131,23 @@ export function useReferenceItem(
     accessible()?.fileType ?? props().fileType ?? undefined;
   const kind = () => itemKind(props().type, fileType());
   const title = () => (accessible() ? data.name() : undefined) || kind();
+  // An artifact stands for the data its routines keep current, so its card
+  // says when they last did, in place of when its page last changed.
+  const isArtifact = () =>
+    !!options.refreshSummary &&
+    !!accessible() &&
+    props().type === 'document' &&
+    fileType()?.toLowerCase() === 'artifact';
+  const refreshes = useRefreshes(() => props().id, isArtifact);
+  const refreshedAt = () =>
+    isArtifact() && refreshes.isSuccess
+      ? lastRefreshedAt(refreshes.data)
+      : undefined;
   const meta = () => {
     if (missing() === 'no_access') return `${kind()} · You don't have access`;
     if (missing() === 'does_not_exist') return `${kind()} · Deleted`;
+    const refreshed = refreshedAt();
+    if (refreshed) return `${kind()} · Refreshed ${formatDate(refreshed)}`;
     const isEmail = props().type === 'email_thread';
     const owner = isEmail ? accessible()?.owner : undefined;
     const updatedAt = accessible()?.updatedAt;
@@ -170,7 +192,7 @@ export function ReferenceCard(props: {
   id: string;
   fileType?: string | null;
 }) {
-  const item = useReferenceItem(() => props);
+  const item = useReferenceItem(() => props, { refreshSummary: true });
   return (
     <ReferenceCardView
       media={
