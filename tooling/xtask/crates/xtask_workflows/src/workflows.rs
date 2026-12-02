@@ -112,6 +112,7 @@ mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
 mod web_artifact_paths;
+mod web_preview;
 
 #[cfg(test)]
 mod test;
@@ -539,6 +540,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "web_app_check_main",
         file_name: "web-app-check-main.yml",
         render_yaml: || render_gh_workflow(web_app_check_main::web_app_check_main)(),
+    },
+    WorkflowFile {
+        slug: "web_preview",
+        file_name: "web_preview.yml",
+        render_yaml: || render_gh_workflow(web_preview::web_preview)(),
     },
     WorkflowFile {
         slug: "sdk_check",

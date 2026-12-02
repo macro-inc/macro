@@ -163,7 +163,7 @@ where
             report.confirmed = Some(writes);
         }
         report.on_team = self.repo.user_team_id(user).await?.is_some();
-        if let Some(crm) = report.hubspot.as_mut() {
+        if let Some(crm) = report.hubspot.as_mut().or(report.attio.as_mut()) {
             // A record this import created carries its CRM marker; one it
             // matched by natural key or linked from a teammate does not.
             let imported: Vec<Uuid> = rows
@@ -236,6 +236,7 @@ fn workspace(source: ImportSource) -> Option<ImportWorkspace> {
         ImportSource::Jira => Some(ImportWorkspace::Jira),
         ImportSource::Asana => Some(ImportWorkspace::Asana),
         ImportSource::Hubspot => Some(ImportWorkspace::Hubspot),
+        ImportSource::Attio => Some(ImportWorkspace::Attio),
         ImportSource::Clickup => Some(ImportWorkspace::Clickup),
         ImportSource::Slack => None,
     }

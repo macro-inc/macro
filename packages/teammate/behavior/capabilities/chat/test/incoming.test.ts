@@ -337,6 +337,29 @@ test('the agent is listening only once the stream is open and a round trip worke
   expect(backend.meCalls()).toBeGreaterThan(before);
 });
 
+test('a stream that dropped while the computer was hibernated catches up what was posted once it is woken', async () => {
+  const backend = fakeMacro();
+  const { next } = listening(backend, { at: '2026-11-19T11:00:00Z' });
+
+  const first = next();
+  await Bun.sleep(10);
+  backend.options()?.onOpen?.(now);
+  await backend.live({ id: 'before', at: '2026-11-19T11:59:00Z', text: 'hi' });
+  expect((await first).entry.id).toBe('before');
+  backend.options()?.onEventId?.('e1');
+
+  // Hibernated: the stream drops, and a DM is posted while nothing hears it.
+  backend.options()?.onDrop?.(now);
+  backend.post({ id: 'asleep', at: '2026-11-19T12:00:30Z', text: 'wake up' });
+  // That message woke the computer: the stream opens again.
+  backend.options()?.onOpen?.(new Date('2026-11-19T12:01:00Z'));
+  expect(
+    (await within(next(), 'what was posted while hibernated never arrived'))
+      .entry
+  ).toMatchObject({ id: 'asleep', dm: true, text: 'wake up' });
+  expect(await nothingWithin(next())).toBe('nothing');
+});
+
 test('a channel that cannot be read is skipped, and a later catch-up still runs', async () => {
   const backend = fakeMacro();
   const { next } = listening(backend, { at: '2026-11-19T11:59:00Z' });

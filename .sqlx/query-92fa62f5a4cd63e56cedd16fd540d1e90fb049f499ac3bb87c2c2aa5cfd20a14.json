@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id FROM hosted_runtime\n            WHERE host_id = $1 AND next_wake_at BETWEEN $2 AND $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "92fa62f5a4cd63e56cedd16fd540d1e90fb049f499ac3bb87c2c2aa5cfd20a14"
+}
