@@ -170,6 +170,19 @@ and loads, the Search view keeps the last search's service results under a
 `Searching…` row at the top of the list (`keepRowsWhileSearching` on the
 shared search state); other views drop them as before.
 
+A page can come back without a row but with a cursor (the service checked a
+page of candidates and kept none, as `has:attachment` alone does when recent
+mail has no attachment). The Search view reads on through such pages as Mail
+does (`advanceEmptyPages` from `email-view/queries`, wired in
+`soup-view-context.tsx` for the service search and for operators the feed lists
+alone): up to five pages a load, after the first page and after each Load More,
+while the view shows loading. A load that ends without a row while more pages
+remain, or whose page fails on the way, shows `No matches in the next pages.
+Search further`, in place of the empty state or at the list's end; pressing it
+reads up to five more. A list too short to scroll reads on by itself while its
+rows fit, since it never reaches the scroll end that loads the next page. `No
+results for "…"` shows only once the last page is read.
+
 A result with content hits folds them behind `Show N matches` under its name
 (`Show N more matches` where a host shows the first). A row click or Enter
 opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
