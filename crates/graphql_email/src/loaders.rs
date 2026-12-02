@@ -6,10 +6,16 @@ use std::{
 use async_graphql::dataloader::{DataLoader, HashMapCache, Loader};
 use email::domain::{
     models::{EmailThreadMailProjection, EmailThreadMetadata, Message, ParsedMessage},
-    ports::{EmailContentService, EmailThreadMailProjectionService, EmailThreadMetadataService},
+    ports::{
+        EmailContentService, EmailThreadMailProjectionService, EmailThreadMetadataService,
+        MessagePageRequest, ThreadPageLoad,
+    },
 };
-use entity_access::domain::ports::EntityAccessService;
-use futures::future::{BoxFuture, join_all};
+use entity_access::domain::{
+    models::{EntityAccessReceipt, ViewAccessLevel},
+    ports::EntityAccessService,
+};
+use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
@@ -616,61 +622,111 @@ where
             }
         }
 
-        let page_results = join_all(page_requests.into_iter().map(|(key, receipt)| {
-            let email_service = Arc::clone(&self.email_service);
-            async move {
-                let (offset, limit) = key
-                    .page_params()
-                    .expect("page requests always have pagination parameters");
-                let result = match key.hydration {
-                    EmailContentHydration::Parsed => email_service
-                        .get_messages_parsed(receipt, offset, limit)
-                        .await
-                        .map(|messages| {
-                            messages.map(|messages| {
-                                messages
-                                    .into_iter()
-                                    .map(EmailContentMessage::from)
-                                    .collect()
-                            })
-                        }),
-                    EmailContentHydration::Full => email_service
-                        .get_messages_full(receipt, offset, limit)
-                        .await
-                        .map(|messages| {
-                            messages.map(|messages| {
-                                messages
-                                    .into_iter()
-                                    .map(EmailContentMessage::from)
-                                    .collect()
-                            })
-                        }),
-                };
-                (key, offset, limit, result)
-            }
-        }))
-        .await;
+        // One batch per hydration: the email service reads each thread's own
+        // rows a few threads at a time and everything looked up by message id
+        // once for the batch, so a backfill page holds a few pool connections.
+        let (parsed_requests, full_requests): (Vec<_>, Vec<_>) = page_requests
+            .into_iter()
+            .partition(|(key, _)| key.hydration == EmailContentHydration::Parsed);
 
-        for (key, offset, limit, result) in page_results {
-            let load = match result {
-                Ok(Some(messages)) => EmailContentLoad::Found(messages),
-                Ok(None) => EmailContentLoad::Missing,
-                Err(error) => {
-                    tracing::error!(
-                        thread_id = %key.thread_id,
-                        offset,
-                        limit,
-                        error = ?error,
-                        "paginated email content load failed"
-                    );
-                    EmailContentLoad::Failed
-                }
-            };
-            loads.insert(key, load);
+        if !parsed_requests.is_empty() {
+            let (keys, requests) = message_page_requests(parsed_requests);
+            let pages = self.email_service.get_message_pages_parsed(requests).await;
+            loads.extend(page_loads(keys, pages));
+        }
+
+        if !full_requests.is_empty() {
+            let (keys, requests) = message_page_requests(full_requests);
+            let pages = self.email_service.get_message_pages_full(requests).await;
+            loads.extend(page_loads(keys, pages));
         }
 
         loads
     }
+}
+
+/// The email service's page requests for `requests`, with their keys in the
+/// same order.
+fn message_page_requests(
+    requests: Vec<(EmailContentKey, EntityAccessReceipt<ViewAccessLevel>)>,
+) -> (Vec<EmailContentKey>, Vec<MessagePageRequest>) {
+    requests
+        .into_iter()
+        .map(|(key, receipt)| {
+            let (offset, limit) = key
+                .page_params()
+                .expect("page requests always have pagination parameters");
+            (
+                key,
+                MessagePageRequest {
+                    receipt,
+                    offset,
+                    limit,
+                },
+            )
+        })
+        .unzip()
+}
+
+/// Each key's load from the page the email service returned for it.
+fn page_loads<M>(
+    keys: Vec<EmailContentKey>,
+    pages: Vec<ThreadPageLoad<Vec<M>>>,
+) -> Vec<(EmailContentKey, EmailContentLoad)>
+where
+    EmailContentMessage: From<M>,
+{
+    if keys.len() != pages.len() {
+        tracing::error!(
+            requests = keys.len(),
+            pages = pages.len(),
+            "the email service returned another number of pages than requested"
+        );
+        return keys
+            .into_iter()
+            .map(|key| (key, EmailContentLoad::Failed))
+            .collect();
+    }
+
+    // A lookup the batch shares fails its pages with one error: log each
+    // error once, with how many threads it failed.
+    let mut failures: Vec<(Arc<email::domain::models::EmailErr>, Vec<Uuid>)> = Vec::new();
+    let loads = keys
+        .into_iter()
+        .zip(pages)
+        .map(|(key, page)| {
+            let load = match page {
+                ThreadPageLoad::Found(messages) => EmailContentLoad::Found(
+                    messages
+                        .into_iter()
+                        .map(EmailContentMessage::from)
+                        .collect(),
+                ),
+                ThreadPageLoad::Missing => EmailContentLoad::Missing,
+                ThreadPageLoad::Failed(error) => {
+                    match failures
+                        .iter_mut()
+                        .find(|(logged, _)| Arc::ptr_eq(logged, &error))
+                    {
+                        Some((_, threads)) => threads.push(key.thread_id),
+                        None => failures.push((error, vec![key.thread_id])),
+                    }
+                    EmailContentLoad::Failed
+                }
+            };
+            (key, load)
+        })
+        .collect();
+
+    for (error, threads) in failures {
+        tracing::error!(
+            thread_count = threads.len(),
+            first_thread_id = ?threads.first(),
+            error = ?error,
+            "paginated email content load failed"
+        );
+    }
+    loads
 }
 
 /// Spawns a DataLoader batch in the span of the field that started it, so the
