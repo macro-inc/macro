@@ -254,6 +254,8 @@ projects.
   It both adds and removes matches (terms scattered over several chunks no
   longer match), so callers opt in per request.
 
+- Apply task-category conditions through the documents builder's nested `properties.status_category` keyword, constrain their results to task subtypes, and preserve unknown categories for exclusion-only filters; exact included option IDs override matching exclusions.
+
 ## Related
 
 - Docs: `README.md`, `examples/`

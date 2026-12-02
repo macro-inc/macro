@@ -20,7 +20,7 @@ use crate::{
         chats::{ChatIndex, ChatQueryBuilder, ChatSearchArgs, ChatSearchConfig},
         documents::{
             DocumentIndex, DocumentQueryBuilder, DocumentSearchArgs, DocumentSearchConfig,
-            DocumentSearchMode, DocumentTermMatching, PropertyFilterArg,
+            DocumentSearchMode, DocumentTermMatching, PropertyFilterArg, TaskStatusFilterArg,
         },
         emails::{
             EmailIndex, EmailLabelCondition, EmailQueryBuilder, EmailSearchArgs, EmailSearchConfig,
@@ -101,6 +101,7 @@ impl From<UnifiedSearchArgs> for DocumentSearchArgs {
             excluded_sub_types: args.document_search_args.excluded_sub_types,
             mode: args.document_search_args.mode,
             property_filters: args.document_search_args.property_filters,
+            task_status_filters: args.document_search_args.task_status_filters,
             tag_groups: args.document_search_args.tag_groups,
             term_matching: args.document_search_args.term_matching,
         }
@@ -264,6 +265,8 @@ pub struct UnifiedDocumentSearchArgs {
     pub excluded_sub_types: Vec<String>,
     pub mode: DocumentSearchMode,
     pub property_filters: Vec<PropertyFilterArg>,
+    /// Task-only category and exact-status conditions.
+    pub task_status_filters: Vec<TaskStatusFilterArg>,
     pub tag_groups: Vec<Vec<String>>,
     pub term_matching: DocumentTermMatching,
 }

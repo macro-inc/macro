@@ -926,3 +926,75 @@ fn a_left_out_term_drops_documents_it_matches_by_the_modes_fields() -> anyhow::R
     );
     Ok(())
 }
+
+#[test]
+fn task_category_filters_use_nested_metadata_and_task_scope() -> anyhow::Result<()> {
+    let json = DocumentQueryBuilder::new(vec!["task".into()])
+        .user_id("viewer")
+        .task_status_filters(vec![TaskStatusFilterArg {
+            include_categories: vec!["completed".into()],
+            include_options: vec!["retained-id".into()],
+            ..Default::default()
+        }])
+        .build_bool_query()?
+        .build()
+        .to_json();
+    let filters = json["bool"]["filter"].as_array().unwrap();
+    assert!(filters.contains(&serde_json::json!({"term":{"sub_type":"task"}})));
+    let status = filters
+        .iter()
+        .find(|filter| filter.get("nested").is_some())
+        .unwrap();
+    assert_eq!(status["nested"]["path"], "properties");
+    assert_eq!(status["nested"]["query"]["bool"]["minimum_should_match"], 1);
+    assert_eq!(
+        status["nested"]["query"]["bool"]["should"],
+        serde_json::json!([
+            {"terms":{"properties.status_category":["completed"]}},
+            {"terms":{"properties.values":["retained-id"]}},
+        ])
+    );
+    Ok(())
+}
+
+#[test]
+fn task_exclusions_keep_missing_categories_and_honor_explicit_inclusions() -> anyhow::Result<()> {
+    let json = DocumentQueryBuilder::new(vec!["task".into()])
+        .user_id("viewer")
+        .property_filters(vec![PropertyFilterArg {
+            definition_id: "00000001-0000-0000-0000-000000000002".into(),
+            values: vec!["retained-id".into()],
+            date_range: None,
+            has_date: None,
+        }])
+        .task_status_filters(vec![TaskStatusFilterArg {
+            include_categories: vec!["started".into()],
+            exclude_categories: vec!["completed".into(), "started".into()],
+            exclude_options: vec!["retained-id".into(), "excluded-id".into()],
+            ..Default::default()
+        }])
+        .build_bool_query()?
+        .build()
+        .to_json();
+    let excluded = json["bool"]["must_not"].as_array().unwrap();
+    assert_eq!(excluded.len(), 2);
+    let categories = &excluded[0]["nested"]["query"]["bool"];
+    assert!(
+        categories["filter"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!({"terms":{"properties.status_category":["completed"]}}))
+    );
+    assert_eq!(
+        categories["must_not"],
+        serde_json::json!([{ "terms":{"properties.values":["retained-id"]} }])
+    );
+    let options = &excluded[1]["nested"]["query"]["bool"]["filter"];
+    assert!(
+        options
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!({"terms":{"properties.values":["excluded-id"]}}))
+    );
+    Ok(())
+}
