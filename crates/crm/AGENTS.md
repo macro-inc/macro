@@ -18,6 +18,7 @@ tools/HTTP/GraphQL surfaces over them.
 - `src/domain/pipelines/requirements.rs`: stage-entry rules keyed by column and
   option IDs. `apply_ops` validates every pipeline write under the pipeline write
   guard; agent/CSV workflows use the same service. Deletions cascade rules.
+- `src/outbound/pipelines/activity_events.rs` commits pipeline storage and history through `DatabaseStorageTransactions` under one write guard. Lifecycle events retain receipt attribution; row changes emit one content-free `edited` per referenced CRM record, without copying private pipeline details. Snapshot changed rows before deletion and suppress unchanged writes.
 - `src/domain/pipeline_workflows/`: pipeline entry/field/record ops built on
   the shared `databases` engine (Sales pipelines are a `databases` consumer).
 - `src/domain/crm_csv.rs`, `src/domain/crm_transfer.rs`: CSV import/export for
