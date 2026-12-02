@@ -74,7 +74,8 @@ export function operationsOf(request: CacheRequest): readonly string[] {
             'contact-reconcile',
             'sync-start',
             'sync-stop',
-            'sync-fence'
+            'sync-fence',
+            'sync-lanes'
           ),
         },
         () => []

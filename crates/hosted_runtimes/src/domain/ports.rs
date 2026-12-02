@@ -32,6 +32,9 @@ pub use overcommit::{
     HostMemory, OvercommitRepo,
 };
 
+mod release_channels;
+pub use release_channels::{ChannelResult, ReleaseChannels};
+
 mod runtime_releases;
 pub use runtime_releases::RuntimeReleaseCatalog;
 

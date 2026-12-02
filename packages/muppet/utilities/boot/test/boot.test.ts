@@ -177,6 +177,19 @@ describe('boot', () => {
     expect(second.reason).toBe('crash');
   });
 
+  test('started is replayable, so handling it keeps live updates possible', () => {
+    const built = boot({
+      files: memoryFiles(),
+      record,
+      cleanStop,
+      clock: fakeClock('2026-12-01T12:00:00Z'),
+      versions: v1,
+      id: () => 'boot-a',
+      signal: AbortSignal.abort(),
+    });
+    expect(built.sources.started.delivery).toBe('replayable');
+  });
+
   test('a torn record reads as a first boot, never a failure', async () => {
     const files = memoryFiles();
     await files.write(record, '{"bootId": ');

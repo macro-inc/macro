@@ -166,6 +166,8 @@ async fn chat(
         brain_fireworks.cache_read_tokens = Empty,
         otel.status_code = Empty,
     );
+    // The agent's wake sends its trace context, so the call is in the wake's trace.
+    macro_tower_layers::adopt_remote_parent(&span, &headers);
     match forward(&gateway, &headers, body, &span)
         .instrument(span.clone())
         .await
