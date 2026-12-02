@@ -157,15 +157,24 @@ const ModeSegment = (props: { mode: FacetModeVM }) => (
 /**
  * A multi facet's picker trigger. Kobalte's combobox trigger opens only from
  * the pointer and leaves the tab order, so this one also opens from Enter and
- * Space, as the Type chip's menu does, with the picker's search field focused.
+ * Space, as the Type chip's menu does, and from a click with no pointer press
+ * first (assistive tech, a script), with the picker's search field focused.
  */
 const MultiValueTrigger = (props: {
   label: string;
   ref: (trigger: HTMLButtonElement) => void;
-  onKeyboardOpen: () => void;
+  onOpenWithoutPointer: () => void;
   children: JSX.Element;
 }) => {
   const combobox = useComboboxContext();
+  // Kobalte opens on a mouse press, or on the click that follows a touch
+  // press; those clicks are left to it.
+  let pressed = false;
+  const openWithoutPointer = () => {
+    props.onOpenWithoutPointer();
+    combobox.open(false, 'manual');
+    queueMicrotask(() => combobox.inputRef()?.focus());
+  };
   return (
     <Combobox.Trigger
       ref={props.ref}
@@ -179,9 +188,21 @@ const MultiValueTrigger = (props: {
       onKeyDown={(event: KeyboardEvent) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
-        props.onKeyboardOpen();
-        combobox.open(false, 'manual');
-        queueMicrotask(() => combobox.inputRef()?.focus());
+        openWithoutPointer();
+      }}
+      onPointerDown={(event: PointerEvent) => {
+        pressed = event.button === 0;
+      }}
+      onClick={(event: MouseEvent) => {
+        // Assistive tech and scripts click with no pointer detail; a press
+        // that never became a click (a right press, a drag off) doesn't count.
+        const afterPress = pressed && event.detail > 0;
+        pressed = false;
+        if (afterPress) return;
+        // A touch press before would make Kobalte toggle the picker on this
+        // click.
+        delete (event.currentTarget as HTMLElement).dataset.pointerType;
+        if (!combobox.isOpen()) openWithoutPointer();
       }}
     >
       {props.children}
@@ -197,9 +218,9 @@ const MultiValueSegment = (props: {
   onCleanup(() => props.facet.onPickerOpenChange?.(false));
   const source = props.facet.createSource?.(props.facet.activeIds, open);
   let trigger: HTMLButtonElement | undefined;
-  // A picker opened from the keyboard gives focus back to its chip, as the
+  // A picker opened without a pointer gives focus back to its chip, as the
   // Type chip's menu does.
-  let openedFromKeyboard = false;
+  let openedWithoutPointer = false;
 
   return (
     <SearchableMultiSelect
@@ -219,8 +240,8 @@ const MultiValueSegment = (props: {
         props.facet.onPickerOpenChange?.(v);
         setOpen(v);
         if (!v) {
-          const toChip = openedFromKeyboard;
-          openedFromKeyboard = false;
+          const toChip = openedWithoutPointer;
+          openedWithoutPointer = false;
           queueMicrotask(() =>
             toChip
               ? trigger?.focus({ preventScroll: true })
@@ -234,8 +255,8 @@ const MultiValueSegment = (props: {
         ref={(element) => {
           trigger = element;
         }}
-        onKeyboardOpen={() => {
-          openedFromKeyboard = true;
+        onOpenWithoutPointer={() => {
+          openedWithoutPointer = true;
         }}
       >
         <ValueDisplay values={props.facet.values()} />

@@ -33,6 +33,18 @@ beforeEach(() => {
     }
   );
   vi.stubGlobal('scrollTo', vi.fn());
+  // jsdom has no PointerEvent; Kobalte reads a press's pointerType and button.
+  if (typeof window.PointerEvent === 'undefined')
+    vi.stubGlobal(
+      'PointerEvent',
+      class extends MouseEvent {
+        pointerType: string;
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init);
+          this.pointerType = init.pointerType ?? '';
+        }
+      }
+    );
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
@@ -200,4 +212,99 @@ it('after picking a type from the keyboard, which rebuilds the row, focus is on 
   expect(
     screen.getByRole('group', { name: 'Type' }).contains(document.activeElement)
   ).toBe(true);
+});
+
+it('opens a multi chip from a click with no pointer press first, as assistive tech sends', async () => {
+  render(() => <SearchFacetChip facet={tags()} />);
+  const trigger = screen.getByRole('button', { name: 'Change Tags filter' });
+  trigger.focus();
+
+  fireEvent.click(trigger, { detail: 0 });
+
+  const search = await screen.findByPlaceholderText('Search tags');
+  await waitFor(() => expect(document.activeElement).toBe(search));
+  expect(screen.getByRole('listbox')).toBeTruthy();
+
+  fireEvent.keyDown(search, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
+it.each(['mouse', 'touch'])(
+  'opens a multi chip once from a %s press and its click, not toggling it shut',
+  async (pointerType) => {
+    render(() => <SearchFacetChip facet={tags()} />);
+    const trigger = screen.getByRole('button', { name: 'Change Tags filter' });
+
+    fireEvent.pointerDown(trigger, { pointerType, button: 0 });
+    fireEvent.pointerUp(trigger, { pointerType, button: 0 });
+    fireEvent.click(trigger, { detail: 1 });
+
+    expect(await screen.findByRole('listbox')).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('listbox')).not.toBeNull();
+
+    // A pointer open keeps the pointer's focus on close, not the chip's.
+    fireEvent.keyDown(screen.getByPlaceholderText('Search tags'), {
+      key: 'Escape',
+    });
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    await Promise.resolve();
+    expect(document.activeElement).not.toBe(trigger);
+  }
+);
+
+it('opens from a bare click after an earlier touch tap, which Kobalte remembers', async () => {
+  render(() => <SearchFacetChip facet={tags()} />);
+  const trigger = screen.getByRole('button', { name: 'Change Tags filter' });
+  fireEvent.pointerDown(trigger, { pointerType: 'touch', button: 0 });
+  fireEvent.click(trigger, { detail: 1 });
+  fireEvent.keyDown(await screen.findByPlaceholderText('Search tags'), {
+    key: 'Escape',
+  });
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+
+  fireEvent.click(trigger, { detail: 0 });
+
+  expect(await screen.findByRole('listbox')).toBeTruthy();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole('listbox')).not.toBeNull();
+});
+
+it('opens from a bare click after a press that never became a click', async () => {
+  render(() => <SearchFacetChip facet={tags()} />);
+  const trigger = screen.getByRole('button', { name: 'Change Tags filter' });
+  fireEvent.pointerDown(trigger, { pointerType: 'mouse', button: 2 });
+
+  fireEvent.click(trigger, { detail: 0 });
+
+  expect(await screen.findByRole('listbox')).toBeTruthy();
+});
+
+it('keeps an open picker open on a bare click after an earlier touch tap', async () => {
+  render(() => <SearchFacetChip facet={tags()} />);
+  const trigger = screen.getByRole('button', { name: 'Change Tags filter' });
+  fireEvent.pointerDown(trigger, { pointerType: 'touch', button: 0 });
+  fireEvent.click(trigger, { detail: 1 });
+  expect(await screen.findByRole('listbox')).toBeTruthy();
+
+  fireEvent.click(trigger, { detail: 0 });
+
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole('listbox')).not.toBeNull();
+});
+
+it('leaves a picker the mouse opened to the mouse on a bare click, closing to the pane', async () => {
+  render(() => <SearchFacetChip facet={tags()} />);
+  const trigger = screen.getByRole('button', { name: 'Change Tags filter' });
+  fireEvent.pointerDown(trigger, { pointerType: 'mouse', button: 0 });
+  fireEvent.click(trigger, { detail: 1 });
+  const search = await screen.findByPlaceholderText('Search tags');
+
+  fireEvent.click(trigger, { detail: 0 });
+  fireEvent.keyDown(search, { key: 'Escape' });
+
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  await Promise.resolve();
+  expect(document.activeElement).not.toBe(trigger);
 });

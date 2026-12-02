@@ -12,8 +12,9 @@ Typed search is behind the `enable-search-operators` flag: on in dev and local
 builds, the Experimental Features cohort in production. With it off, the Search
 view shows its facet filter row under the header instead (`Type`, then the
 picked type's facets, and `Tags`; `F` opens `Type`). Every chip is in the Tab
-order and opens from `Enter` or `Space`: Type's menu at its first item, the
-others' pickers with their search field focused. Focus comes back to the chip
+order and opens from `Enter` or `Space`, and from a click with no pointer press
+before it (as assistive tech sends): Type's menu at its first item, the others'
+pickers with their search field focused. Focus comes back to the chip
 when it closes, and after a keyboard clear empties it. Its buttons carry
 `data-owns-enter`, so `Enter` there never opens the highlighted result. `ArrowDown` on a chip
 moves the list, as from anywhere in the pane. On touch the header holds
