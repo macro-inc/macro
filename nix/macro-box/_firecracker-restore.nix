@@ -328,6 +328,7 @@ in
         if [[ $status != 78 ]]; then
           echo "macro-prewarm: loading the agent runtime exited $status, not 78" >&2
           ${lib.getExe' pkgs.coreutils "tail"} -n 5 <<<"$errors" >&2
+          exit 1
         fi
       '';
     };

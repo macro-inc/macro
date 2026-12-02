@@ -916,6 +916,7 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
         failure: None,
         awaiting_agent: false,
         first_start_failures: 0,
+        agent_handed_over: false,
         refund: None,
     }
 }

@@ -39,7 +39,6 @@ agent.json                     who it is in Macro, who owns it, the name it comm
 AGENT.md                       the owner's standing instructions, part of the charter
 config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite)
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
-secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots
