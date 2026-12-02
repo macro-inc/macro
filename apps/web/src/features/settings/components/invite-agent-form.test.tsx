@@ -350,12 +350,13 @@ it('reads a computer with no room as sold out until the offer is read again', ()
   ).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Add agent' })).toBeTruthy();
 
-  // The offer read before the refusal answered still says nothing new.
-  setOfferUpdatedAt(1_000);
+  // An offer read that answered before the refusal says nothing new.
+  setOfferUpdatedAt(999);
   expect(screen.getByText('4 vCPU · 8 GB · 100 GB · Sold out')).toBeTruthy();
 
-  // The refetch after the refusal says there is room again.
-  setOfferUpdatedAt(1_001);
+  // A read answered from the refusal's own millisecond on started after the
+  // server refused, and it says there is room again.
+  setOfferUpdatedAt(1_000);
   expect(
     screen.getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
   ).toBeTruthy();
