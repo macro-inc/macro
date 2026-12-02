@@ -43,6 +43,7 @@ import { ChannelOption } from '../ChannelOption';
 import {
   type ChannelRailRow,
   domIdForRow,
+  type InactiveConversationsStatus,
   rowKeyForSection,
   useChannelsRail,
 } from '../ChannelsRailContext';
@@ -208,7 +209,26 @@ function SectionHeading(props: { group: 'favorites' | ChannelsGroup }) {
   );
 }
 
-function SectionStatus(props: { group: ChannelsGroup }) {
+function ShowInactiveButton(props: { group: ChannelsGroup }) {
+  const rail = useChannelsRail();
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={() =>
+        rail.setSectionPreferences(props.group, { hideInactive: false })
+      }
+    >
+      {t('channelSections.showInactive')}
+    </Button>
+  );
+}
+
+function SectionStatus(props: {
+  group: ChannelsGroup;
+  inactive?: InactiveConversationsStatus;
+}) {
   const rail = useChannelsRail();
   const source = () => rail.sources[props.group];
   const hasConversations = () =>
@@ -220,6 +240,22 @@ function SectionStatus(props: { group: ChannelsGroup }) {
           row.group === props.group &&
           !row.labelId
       );
+  // A section that stopped at inactive conversations offers them instead of
+  // further pages, which would only hold more of them.
+  const canLoadMore = () =>
+    source().hasMore() && props.inactive?.more !== 'none';
+  const hidesInactive = () =>
+    (props.inactive?.hidden ?? 0) > 0 ||
+    (props.inactive?.more === 'none' && source().hasMore());
+  const emptyText = () => {
+    if (rail.sectionPreferences(props.group).unreadOnly) {
+      return t('channelSections.noUnreadConversations');
+    }
+
+    return hidesInactive()
+      ? t('channelSections.noRecentConversations')
+      : t('channelSections.empty');
+  };
 
   return (
     <div>
@@ -230,21 +266,32 @@ function SectionStatus(props: { group: ChannelsGroup }) {
         <Match when={source().error()}>
           <RailListError retry={source().refresh} compact />
         </Match>
-        <Match when={source().hasMore()}>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => fireAndForget(source().loadMore(), 'channels-view')}
-          >
-            {t('channelSections.loadMore')}
-          </Button>
+        <Match when={canLoadMore()}>
+          <div class="flex flex-wrap items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                fireAndForget(source().loadMore(), 'channels-view')
+              }
+            >
+              {t('channelSections.loadMore')}
+            </Button>
+            <Show when={hidesInactive()}>
+              <ShowInactiveButton group={props.group} />
+            </Show>
+          </div>
         </Match>
         <Match when={!hasConversations()}>
           <ChannelSectionEmptyState>
-            {rail.sectionPreferences(props.group).unreadOnly
-              ? t('channelSections.noUnreadConversations')
-              : t('channelSections.empty')}
+            {emptyText()}
+            <Show when={hidesInactive()}>
+              <ShowInactiveButton group={props.group} />
+            </Show>
           </ChannelSectionEmptyState>
+        </Match>
+        <Match when={hidesInactive()}>
+          <ShowInactiveButton group={props.group} />
         </Match>
       </Switch>
     </div>
@@ -272,7 +319,9 @@ function BrowseRow(props: {
           {(row) => <SectionHeading group={row().group} />}
         </Match>
         <Match when={props.row.kind === 'status' ? props.row : undefined}>
-          {(row) => <SectionStatus group={row().group} />}
+          {(row) => (
+            <SectionStatus group={row().group} inactive={row().inactive} />
+          )}
         </Match>
         <Match
           when={props.row.kind === 'reference-status' ? props.row : undefined}
@@ -515,6 +564,12 @@ function BrowseSection(props: {
     const last = range.endIndex + 5;
     for (const row of props.section.rows.slice(first, last + 1)) {
       if (row.kind !== 'status') {
+        continue;
+      }
+
+      // A section hiding inactive conversations reads on by itself only
+      // while its pages may still hold recent ones.
+      if (row.inactive && row.inactive.more !== 'auto') {
         continue;
       }
 

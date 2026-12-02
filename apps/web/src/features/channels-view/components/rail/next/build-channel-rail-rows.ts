@@ -3,10 +3,17 @@ import type { ChannelLabel } from '@service-storage/generated/schemas/channelLab
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { canLabelChannel } from '../../../core/channel-label-eligibility';
 import { sortChannels } from '../../../core/channel-sort';
+import {
+  type ConversationActivity,
+  isRecentConversation,
+  showsInFocusedSection,
+} from '../../../core/conversation-activity';
 import type { ChannelsSourceScope } from '../../../queries';
 import type {
+  ChannelListSort,
   ChannelSectionKey,
   ChannelSectionPreferences,
+  ChannelsGroup,
   ChannelsQueryScope,
   ChannelsRailSection,
   ChannelsTab,
@@ -16,6 +23,7 @@ import {
   type ChannelRailRow,
   type ChannelReferenceStatus,
   type ChannelSectionRow,
+  type InactiveConversationsStatus,
   rowKeyForChannel,
   rowKeyForFavorite,
   rowKeyForLabel,
@@ -90,7 +98,101 @@ type SectionOptions = {
   referenceStatuses?: Partial<
     Record<ChannelSectionKey, ChannelReferenceStatus>
   >;
+  /**
+   * Hide inactive and muted conversations in the built-in conversation
+   * sections, unless a section's `hideInactive` preference is off. Absent,
+   * every row shows.
+   */
+  activity?: ConversationActivity;
+  /** The order each built-in section's source reads its pages in. */
+  sourceSort?: Partial<Record<ChannelsGroup, ChannelListSort>>;
+  /**
+   * The last conversation each built-in section's source has loaded. A
+   * section's rows can end with unread conversations from beyond its pages.
+   */
+  sourceTails?: Partial<Record<ChannelsGroup, ChannelEntity | undefined>>;
 };
+
+/** Whether a section reads further pages while it hides inactive rows. */
+function inactivePaging(
+  group: ChannelsGroup,
+  activity: ConversationActivity,
+  options: SectionOptions
+): InactiveConversationsStatus['more'] {
+  const sort = options.sourceSort?.[group] ?? 'updated_at';
+  if (sort !== 'updated_at') return 'manual';
+
+  // Pages come newest activity first, so once the last loaded conversation is
+  // inactive, every later one is too.
+  const last = options.sourceTails?.[group];
+  if (!last) return 'auto';
+
+  return isRecentConversation(last, activity.now) ? 'auto' : 'none';
+}
+
+/**
+ * A section whose every loaded conversation is muted was muted as a whole
+ * (older builds mute a section channel by channel), so muting hides none of
+ * its rows.
+ */
+function mutedAsWhole(
+  rows: readonly ChannelRailRow[],
+  activity: ConversationActivity
+): boolean {
+  const conversations = rows.filter((row) => row.kind === 'conversation');
+  return (
+    conversations.length > 1 &&
+    conversations.every((row) => activity.isMuted(row.channel.id))
+  );
+}
+
+/**
+ * Drop inactive and muted conversations from a built-in conversation section
+ * and tell its status row how many it hid and whether to read on. A custom
+ * section is the viewer's own pick, and hiding its members would walk its
+ * whole membership by ID looking for rows to show, so it lists them all.
+ */
+function hideInactiveConversations(
+  section: ChannelSectionKey | undefined,
+  entries: readonly ChannelRailRow[],
+  rows: ChannelRailRow[],
+  options: SectionOptions
+): ChannelRailRow[] {
+  const sectionActivity = options.activity;
+  if (
+    !sectionActivity ||
+    (section !== 'direct_messages' &&
+      section !== 'team_channels' &&
+      section !== 'channels') ||
+    options.preferences[section]?.hideInactive === false
+  ) {
+    return rows;
+  }
+
+  // Judge the section by every loaded member, not the rows a display filter
+  // such as Unread only left.
+  const activity = mutedAsWhole(entries, sectionActivity)
+    ? { ...sectionActivity, isMuted: () => false }
+    : sectionActivity;
+  const kept = rows.filter(
+    (row) =>
+      row.kind !== 'conversation' ||
+      showsInFocusedSection(row.channel, activity)
+  );
+  const hidden = rows.length - kept.length;
+
+  return kept.map((row) =>
+    row.kind === 'status'
+      ? {
+          ...row,
+          inactive: {
+            hidden,
+            more: inactivePaging(row.group, activity, options),
+          },
+        }
+      : row
+  );
+}
 
 /** Filter after assigning membership so hidden channels never leak into another section. */
 function applySectionPreferences(
@@ -129,7 +231,7 @@ function applySectionPreferences(
     }
     const defaultSort = section === 'favorites' ? 'manual' : undefined;
     const sort = preference?.sort ?? defaultSort;
-    const visible = entries.filter((row) => {
+    const filtered = entries.filter((row) => {
       if (row.kind !== 'conversation' && row.kind !== 'favorite') {
         return open;
       }
@@ -143,6 +245,12 @@ function applySectionPreferences(
         options.unreadChannelIds.has(channel(row)?.id ?? '')
       );
     });
+    const visible = hideInactiveConversations(
+      section,
+      entries,
+      filtered,
+      options
+    );
 
     if (sort && sort !== 'manual') {
       const channels = visible.flatMap((row) => channel(row) ?? []);
@@ -412,8 +520,27 @@ export function orderChannelRailSections(
   });
 }
 
-/** Page at the rendered section boundary, not a source tail hidden by a label. */
+/**
+ * Page at the rendered section boundary, not a source tail hidden by a label,
+ * and never past a section that stopped at inactive conversations.
+ */
 export function getChannelRailPaginationScope(
+  row: ChannelRailRow,
+  rows: readonly ChannelRailRow[],
+  expanded: Readonly<Record<ChannelsRailSection, boolean>>
+): ChannelsSourceScope | undefined {
+  const scope = sectionBoundaryScope(row, rows, expanded);
+  const status = rows.find(
+    (item) => item.kind === 'status' && item.group === scope
+  );
+  if (status?.kind === 'status' && status.inactive?.more !== undefined) {
+    return status.inactive.more === 'auto' ? scope : undefined;
+  }
+
+  return scope;
+}
+
+function sectionBoundaryScope(
   row: ChannelRailRow,
   rows: readonly ChannelRailRow[],
   expanded: Readonly<Record<ChannelsRailSection, boolean>>

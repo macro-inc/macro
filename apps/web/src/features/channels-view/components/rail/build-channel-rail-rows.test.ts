@@ -8,6 +8,7 @@ import {
 import {
   buildChannelSectionRows as buildSectionedChannelRows,
   buildChannelRailRows as buildSectionedRailRows,
+  getChannelRailPaginationScope,
   groupChannelRailSections,
   orderChannelRailSections,
 } from './next/build-channel-rail-rows';
@@ -694,4 +695,216 @@ it('keeps section membership and navigation together after reordering with stale
     'direct_messages',
     'channels',
   ]);
+});
+
+describe('hiding inactive conversations', () => {
+  const now = Date.parse('2026-12-02T12:00:00Z');
+  const recentDm = {
+    ...channel('recent-dm', 'Bob', 'direct_message'),
+    updatedAt: '2026-12-01T12:00:00Z',
+  };
+  const staleDm = {
+    ...channel('stale-dm', 'Eric', 'direct_message'),
+    updatedAt: '2026-10-01T12:00:00Z',
+  };
+  const engineering = {
+    ...channel('engineering', 'engineering'),
+    updatedAt: '2026-12-02T10:00:00Z',
+  };
+  const alerts = {
+    ...channel('alerts', 'Alerts'),
+    updatedAt: '2026-12-02T11:00:00Z',
+  };
+  const expanded = {
+    favorites: true,
+    direct_messages: true,
+    team_channels: true,
+    channels: true,
+  };
+  const rows = (
+    preferences: Parameters<typeof buildSectionedRailRows>[4] extends infer O
+      ? O extends { preferences: infer P }
+        ? P
+        : never
+      : never,
+    directMessages = [recentDm, staleDm]
+  ) =>
+    groupChannelRailSections(
+      buildSectionedRailRows(
+        'browse',
+        expanded,
+        {
+          favorites: [],
+          direct_messages: directMessages,
+          team_channels: [alerts, engineering],
+          channels: [],
+          recents: [],
+          threads: [],
+        },
+        [],
+        {
+          preferences,
+          channelById: () => undefined,
+          unreadChannelIds: new Set(),
+          activity: {
+            now,
+            unreadChannelIds: new Set(),
+            isMentioned: () => false,
+            isMuted: (id) => id === 'alerts',
+          },
+          sourceTails: {
+            direct_messages: directMessages.at(-1),
+            team_channels: engineering,
+          },
+        }
+      )
+    );
+
+  it('drops stale and muted conversations and stops paging past them', () => {
+    const grouped = rows({});
+
+    expect(grouped.get('direct_messages')?.rows).toEqual([
+      expect.objectContaining({ id: 'channel:recent-dm' }),
+      expect.objectContaining({
+        id: 'status:direct_messages',
+        inactive: { hidden: 1, more: 'none' },
+      }),
+    ]);
+    expect(grouped.get('team_channels')?.rows).toEqual([
+      expect.objectContaining({ id: 'channel:engineering' }),
+      expect.objectContaining({
+        id: 'status:team_channels',
+        inactive: { hidden: 1, more: 'auto' },
+      }),
+    ]);
+  });
+
+  it('keeps reading pages while the loaded ones are all recent', () => {
+    const status = rows({}, [recentDm])
+      .get('direct_messages')
+      ?.rows.find((row) => row.kind === 'status');
+
+    expect(status).toMatchObject({ inactive: { hidden: 0, more: 'auto' } });
+  });
+
+  it('keeps a section muted as a whole, channel by channel', () => {
+    const grouped = groupChannelRailSections(
+      buildSectionedRailRows(
+        'browse',
+        expanded,
+        {
+          favorites: [],
+          direct_messages: [],
+          team_channels: [alerts, engineering],
+          channels: [],
+          recents: [],
+          threads: [],
+        },
+        [],
+        {
+          preferences: {},
+          channelById: () => undefined,
+          unreadChannelIds: new Set(),
+          activity: {
+            now,
+            unreadChannelIds: new Set(),
+            isMentioned: () => false,
+            isMuted: () => true,
+          },
+        }
+      )
+    );
+
+    expect(
+      grouped
+        .get('team_channels')
+        ?.rows.filter((row) => row.kind === 'conversation')
+        .map((row) => row.id)
+    ).toEqual(['channel:alerts', 'channel:engineering']);
+  });
+
+  it('judges whole-section muting by every member, not the Unread only rows', () => {
+    const quiet = { ...channel('quiet', 'quiet'), updatedAt: alerts.updatedAt };
+    const ids = (unreadOnly: boolean) =>
+      groupChannelRailSections(
+        buildSectionedRailRows(
+          'browse',
+          expanded,
+          {
+            favorites: [],
+            direct_messages: [],
+            team_channels: [alerts, quiet, engineering],
+            channels: [],
+            recents: [],
+            threads: [],
+          },
+          [],
+          {
+            preferences: { team_channels: { unreadOnly } },
+            channelById: () => undefined,
+            unreadChannelIds: new Set(['alerts', 'quiet']),
+            activity: {
+              now,
+              unreadChannelIds: new Set(['alerts', 'quiet']),
+              isMentioned: () => false,
+              isMuted: (id) => id !== 'engineering',
+            },
+          }
+        )
+      )
+        .get('team_channels')
+        ?.rows.filter((row) => row.kind === 'conversation')
+        .map((row) => row.id);
+
+    expect(ids(true)).toEqual([]);
+    expect(ids(false)).toEqual(['channel:engineering']);
+  });
+
+  it('stops keyboard paging where the section stopped at inactive conversations', () => {
+    const built = buildSectionedRailRows(
+      'browse',
+      expanded,
+      {
+        favorites: [],
+        direct_messages: [recentDm, staleDm],
+        team_channels: [],
+        channels: [],
+        recents: [],
+        threads: [],
+      },
+      [],
+      {
+        preferences: {},
+        channelById: () => undefined,
+        unreadChannelIds: new Set(),
+        activity: {
+          now,
+          unreadChannelIds: new Set(),
+          isMentioned: () => false,
+          isMuted: () => false,
+        },
+        sourceTails: { direct_messages: staleDm },
+      }
+    );
+    const last = built.find((row) => row.id === 'channel:recent-dm');
+
+    expect(last && getChannelRailPaginationScope(last, built, expanded)).toBe(
+      undefined
+    );
+  });
+
+  it('shows every conversation in a section that turned it off', () => {
+    const grouped = rows({ direct_messages: { hideInactive: false } });
+
+    expect(grouped.get('direct_messages')?.rows.map((row) => row.id)).toEqual([
+      'channel:recent-dm',
+      'channel:stale-dm',
+      'status:direct_messages',
+    ]);
+    expect(
+      grouped
+        .get('direct_messages')
+        ?.rows.some((row) => row.kind === 'status' && row.inactive)
+    ).toBe(false);
+  });
 });

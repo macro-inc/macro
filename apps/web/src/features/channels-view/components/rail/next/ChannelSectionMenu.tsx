@@ -14,7 +14,7 @@ import SlidersIcon from '@icon/system/regular/sliders-horizontal.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { DropdownMenu } from '@kobalte/core/dropdown-menu';
 import { Dropdown, SingleSelectCheck, ToggleSwitch } from '@ui';
-import { For, type JSX, Suspense } from 'solid-js';
+import { For, type JSX, Show, Suspense } from 'solid-js';
 import type {
   ChannelSectionKey,
   ChannelSectionPreferences,
@@ -212,6 +212,34 @@ export function ChannelSectionMenuItems(props: { section: ChannelSectionKey }) {
                 />
               </span>
             </ContextMenu.CheckboxItem>
+            <Show
+              when={
+                props.section === 'direct_messages' ||
+                props.section === 'team_channels' ||
+                props.section === 'channels'
+              }
+            >
+              <ContextMenu.CheckboxItem
+                class={MENU_ITEM_CLASS}
+                closeOnSelect={false}
+                checked={preferences().hideInactive ?? true}
+                onChange={(hideInactive) =>
+                  rail.setSectionPreferences(props.section, { hideInactive })
+                }
+              >
+                <span class="flex-1">{t('channelSections.hideInactive')}</span>
+                <span
+                  inert
+                  aria-hidden="true"
+                  class="pointer-events-none flex shrink-0 items-center"
+                >
+                  <ToggleSwitch
+                    checked={preferences().hideInactive ?? true}
+                    readOnly
+                  />
+                </span>
+              </ContextMenu.CheckboxItem>
+            </Show>
           </ContextMenuContent>
         </ContextMenu.Sub>
       </MenuGroup>

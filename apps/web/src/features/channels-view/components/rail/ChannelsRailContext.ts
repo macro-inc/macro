@@ -23,6 +23,17 @@ import type { useChannelRailActivity } from './hooks/useChannelRailActivity';
 
 type ChannelRailActivity = ReturnType<typeof useChannelRailActivity>;
 
+/**
+ * A section hiding inactive conversations: how many loaded rows it hid, and
+ * whether to read further pages. `auto` reads on while the source, newest
+ * activity first, may still hold recent ones; `none` stops once it reached
+ * inactive ones; `manual` leaves another sort to Load more.
+ */
+export type InactiveConversationsStatus = {
+  hidden: number;
+  more: 'auto' | 'manual' | 'none';
+};
+
 export const ALL_THREADS_ROW_ID = 'all-threads';
 
 export type ChannelRailRow =
@@ -41,6 +52,8 @@ export type ChannelRailRow =
       kind: 'status';
       id: `status:${ChannelsGroup}`;
       group: ChannelsGroup;
+      /** Present while the section hides inactive and muted conversations. */
+      inactive?: InactiveConversationsStatus;
     }
   | {
       /** Loading, retry or Load more after an open section's available channels. */
