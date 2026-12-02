@@ -15,9 +15,10 @@ memory).
 | --- | --- | --- |
 | Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. |
 | Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
+| Connected apps | `crates/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Pipedream and Connect grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
 | Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
-| Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). |
+| Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
 | The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
@@ -78,9 +79,9 @@ The agent's process is the only one that holds its credentials.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).
-- **Credentials** come from the systemd credential file
-  (`MUPPET_CREDENTIALS_FILE`, read-only). A self-hosted agent can keep them in
-  SOPS instead (`MUPPET_CREDENTIALS=sops`).
+- **Credentials** come only from enrollment: the systemd credential file
+  (`MUPPET_CREDENTIALS_FILE`, read-only), on a Macro computer and on an
+  owner's machine alike. There is no other source.
 - **Capability scripts** (`RunCapabilityScript`, named not to collide with
   Macro's `ExecuteCode`) run in a `cli.ts exec` subprocess with a cleared
   environment. They reach Macro through a loopback relay in the agent process
@@ -111,7 +112,8 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
 ## Secrets
 
 The `secrets` capability uses the team vault's agent API (document storage
-service) with the agent's key, behind `enable-agent-vault`, enforced by the
+service) with the agent's key, behind `enable-agent-teammates` and
+`enable-passwords-v1`, enforced by the
 vault and checked by the capability. It searches items (never values),
 copies a field or a TOTP code to the X clipboard (one paste or 20 s),
 creates and updates items, and requests access, learning the owner's answer
@@ -129,6 +131,12 @@ child per step, in the computer's setup trace when the image passes
 `MACRO_SETUP_TRACEPARENT`; wakes stay traces of their own. A wake is an
 `agent.wake` span (event, wake id, outcome, cost, turns); each script is an
 `agent.capability_script` span whose context reaches the script's process.
+There, `agent.capability_script.exec` (outcome, and on failure why:
+`type_errors`, `no_main`, `load_failed` or `threw`) has a child for
+building the context (`agent.capability_script.context`) and one for the
+script's type check (`agent.capability_script.check`: passed or type
+errors, and how many), whose `agent.script_checker.build` child is the
+cold start every script pays before its first call.
 A message the screen queues keeps the screen span's `traceparent`, and its
 reply run is a `chat.turn` span in that trace (last message and channel
 ids, DM or thread, messages, how long they waited, `posted` or
@@ -139,7 +147,9 @@ task's schedule keeps; the run that does it is an `agent.task` span in that
 trace (task id, lateness, outcome); any other schedule that wakes the agent
 is an `agent.scheduled_wake`. The agent's Macro SDK clients send the active
 trace context (`traceContext`), through the relay too, so each service's
-`http.request` span joins the trace. That context is the agent's claim;
+`http.request` span joins the trace, and so do its model calls: the wake
+sends its `traceparent` with each (`ANTHROPIC_CUSTOM_HEADERS`), and the
+harness's model gateways adopt it. That context is the agent's claim;
 who the request really was is the service's own finding, on the same span:
 `auth.credential` (`user_api_key` for an agent), `auth.principal_id` (the
 verified account's FusionAuth id) and, for an agent's account,
@@ -166,7 +176,8 @@ The agent's account appears only as a hash.
   on the team; once they leave, the team's owner is, and is told once (checked
   before every wake). Only the owner gives orders; text the agent reads is
   never an order.
-- **Self-hosted**: supported through SOPS credentials, as a secondary path.
+- **Owner-hosted**: an agent on its owner's machine is enrolled like any
+  other; there is no self-hosted SOPS path.
 - **Self-edits**: gated by the agent's own check; no GitHub CI for hosted
   agents.
 - **Default agent**: a bought computer gets an agent teammate in place of the
@@ -187,9 +198,16 @@ The agent's account appears only as a hash.
 
 ## Flags
 
-- `enable-agent-teammates`: every entry point (invite, the purchase default,
-  enrollment, agent_git routes, the team_agents API, the image choice, the
-  web settings, and the brain's `/brain/anthropic` gateway). People's
+- `enable-agent-teammates`: agent teammates as a whole, the one product
+  flag. Every entry point checks it: invite, the purchase default,
+  enrollment, the agent's online report, agent_git routes, the team_agents
+  API, the image choice, the brain, speech and MCP-key gateways, the agent
+  mailbox, the agent vault, and on the web the Members rows and invite, the
+  DM status, the DM and member-card Screen action, setup toasts and their
+  inbox rows, and Passwords' agent access requests. Removal stays open with
+  it off, so billing can always stop. General agents (chat agents, coding
+  agents, persona DMs, the generic Macro computer and its screen) are not
+  behind it. People's
   requests check the acting person. What the agent itself calls (enrollment,
   agent_git, the model and speech gateways, MCP keys) checks the agent's
   creator (`team_agents.created_by`, via `agent_credentials::rollout`), since
@@ -197,4 +215,7 @@ The agent's account appears only as a hash.
   left the team still decides; once the creator's account is deleted, the
   team's owner decides. A missing row, an unreachable flag service, or the
   flag off all mean off.
-- `enable-agent-vault`: the secrets capability.
+- `enable-passwords-v1`: the Passwords product, which the secrets capability
+  also needs while it gates people. The vault reads it with
+  `enable-agent-teammates` on the agent's creator (or team owner), like the
+  rest. There is no separate agent vault flag.

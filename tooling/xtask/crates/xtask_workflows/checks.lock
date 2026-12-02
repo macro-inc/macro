@@ -67,7 +67,6 @@ check	code_check_cloud_storage.yml	path-check	path-check
 check	code_check_cloud_storage.yml	check	check
 check	code_check_cloud_storage.yml	doppler-config	doppler-config
 check	code_check_cloud_storage.yml	test	test
-check	code_check_cloud_storage.yml	build-service-bins	build-service-bins
 check	code_check_cloud_storage.yml	graphql-schema-compat	graphql-schema-compat
 check	code_check_conventions.yml	ast-grep	ast-grep Conventions
 check	code_check_infra.yml	biome-check	Biome Check
@@ -162,7 +161,6 @@ check	pr-ci.yml	cloud-storage/path-check	Cloud Storage / path-check
 check	pr-ci.yml	cloud-storage/check	Cloud Storage / check
 check	pr-ci.yml	cloud-storage/doppler-config	Cloud Storage / doppler-config
 check	pr-ci.yml	cloud-storage/test	Cloud Storage / test
-check	pr-ci.yml	cloud-storage/build-service-bins	Cloud Storage / build-service-bins
 check	pr-ci.yml	cloud-storage/graphql-schema-compat	Cloud Storage / graphql-schema-compat
 check	pr-ci.yml	web-app/path-check	Web App / path-check
 check	pr-ci.yml	web-app/android-native-check	Web App / Android Native Check
@@ -172,8 +170,6 @@ check	pr-ci.yml	web-app/biome-check	Web App / Biome Check
 check	pr-ci.yml	web-app/test	Web App / Test (${{ matrix.shard }}/6)
 check	pr-ci.yml	web-app/functional	Web App / Functional Tests
 check	pr-ci.yml	web-app/browser	Web App / Browser Tests
-check	pr-ci.yml	web-app/cycles	Web App / Cycles Import Check
-check	pr-ci.yml	web-app/build	Web App / Build
 check	pr-ci.yml	web-app/ios-native-check	Web App / iOS Native Check
 check	pr-ci.yml	analytics-proxy/test	Analytics Proxy / Test
 check	pr-ci.yml	infra/biome-check	Infra / Biome Check
@@ -248,6 +244,5 @@ check	web-app-check-main.yml	biome-check	Biome Check
 check	web-app-check-main.yml	test	Test (${{ matrix.shard }}/6)
 check	web-app-check-main.yml	functional	Functional Tests
 check	web-app-check-main.yml	browser	Browser Tests
-check	web-app-check-main.yml	cycles	Cycles Import Check
-check	web-app-check-main.yml	build	Build
 check	web-app-check-main.yml	ios-native-check	iOS Native Check
+check	web_preview.yml	build	Web Preview

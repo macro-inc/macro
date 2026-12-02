@@ -254,13 +254,26 @@ impl AgentDirectory for FakeDirectory {
     }
 }
 
-type Service = AgentMailboxService<FakeRepository, FakeProvider, FakeDirectory>;
+/// Agent teammates on or off for every agent.
+struct FakeRollout(bool);
+
+impl TeammatesRollout for FakeRollout {
+    async fn enabled(&self, _agent: &MacroUserIdStr<'_>) -> bool {
+        self.0
+    }
+}
+
+type Service = AgentMailboxService<FakeRepository, FakeProvider, FakeDirectory, FakeRollout>;
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
 }
 
 fn service() -> Service {
+    service_with(FakeRollout(true))
+}
+
+fn service_with(rollout: FakeRollout) -> Service {
     AgentMailboxService::new(
         FakeRepository::default(),
         FakeProvider::default(),
@@ -278,6 +291,7 @@ fn service() -> Service {
                 "Root".to_owned(),
             ),
         ])),
+        rollout,
         VendorMode::Fake,
     )
 }
@@ -346,6 +360,22 @@ async fn only_an_agent_account_gets_a_mailbox() {
     let human = service.address(&user("macro|person@example.com")).await;
 
     assert!(matches!(human, Err(AgentMailboxError::NotAnAgent)));
+    assert!(service.provider.lock().created.is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_whose_teammates_rollout_is_off_gets_no_mailbox() {
+    let service = service_with(FakeRollout(false));
+    let ada = user("macro|ada@agents.macro.invalid");
+
+    assert!(matches!(
+        service.address(&ada).await,
+        Err(AgentMailboxError::NotAnAgent)
+    ));
+    assert!(matches!(
+        service.send(&ada, Uuid::from_u128(1), message()).await,
+        Err(AgentMailboxError::NotAnAgent)
+    ));
     assert!(service.provider.lock().created.is_empty());
 }
 

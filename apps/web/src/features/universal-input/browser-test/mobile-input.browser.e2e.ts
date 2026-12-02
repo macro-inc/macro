@@ -285,3 +285,45 @@ test('keeps ordinary mobile search when the rollout flag is off and closes clean
   await expect(input).not.toBeVisible();
   await expect(page.getByTestId('mobile-query')).toHaveText('');
 });
+
+test('names both ORed types on the Type starter and keeps them when it is tapped', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  const starters = page.locator('header[aria-label="Search with"]');
+  await input.fill('budget type:task OR type:meeting');
+  const type = starters.getByRole('button', {
+    name: 'Tasks or Calendar',
+    exact: true,
+  });
+  await expect(type).toBeVisible();
+  await type.tap();
+  // Both types stay; the next one is picked from the suggestions.
+  await expect(input).toHaveValue('budget type:task OR type:meeting type:');
+  const suggestions = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await suggestions.getByRole('option', { name: /^type:channel\b/ }).tap();
+  await expect(input).toHaveValue(
+    'budget type:task OR type:meeting type:channel '
+  );
+  await expect(
+    starters.getByRole('button', {
+      name: 'Tasks, Calendar, or Channels',
+      exact: true,
+    })
+  ).toBeVisible();
+  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/type-starter-${test.info().project.name}.png`,
+    });
+});
