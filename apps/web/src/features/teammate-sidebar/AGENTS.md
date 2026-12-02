@@ -39,8 +39,8 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 - Activity's kinds are a closed list (`core/activity.ts`); a kind this build
   doesn't know is left out and recorded on the `teammate.activity` span as
-  `teammate.activity.skipped_kind`, never dropped silently. A harness without
-  the work log answers 404, which reads as an empty journal.
+  `teammate.activity.skipped_kind`, never dropped silently. A failed read, a 404
+  included, shows the error with Retry, never an empty journal.
 
 ## Checks
 

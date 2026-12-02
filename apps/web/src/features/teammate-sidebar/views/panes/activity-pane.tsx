@@ -12,7 +12,7 @@ import {
   useTeammateWorkLogQuery,
 } from '@queries/team-agents/work-log';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { Button, cn } from '@ui';
+import { Button, cn, Item } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -77,7 +77,7 @@ function ToneDot(props: { tone: ActivityTone }) {
       aria-hidden="true"
       data-activity-tone={props.tone}
       class={cn(
-        'mt-1.5 size-2 shrink-0 rounded-full',
+        'size-2 shrink-0 rounded-full',
         match(props.tone)
           .with('done', () => 'bg-success')
           .with('failed', () => 'bg-failure')
@@ -205,7 +205,7 @@ function ActivityCard(props: {
           .with({ kind: 'day' }, (group) => formatDay(group.day))
           .exhaustive()}
       </div>
-      <ul class="flex flex-col gap-2">
+      <ul class="flex flex-col">
         <For each={props.group.lines}>
           {(line) => (
             <ActivityRow
@@ -233,71 +233,72 @@ function ActivityRow(props: {
     });
 
   return (
-    <li
-      data-activity-line={props.line.kind}
-      class="flex min-w-0 items-start gap-2 text-sm"
-    >
-      <ToneDot tone={props.line.tone} />
-      <div class="flex min-w-0 flex-1 flex-col gap-1">
-        <div class="flex min-w-0 items-baseline gap-2">
-          <span class="min-w-0 flex-1 wrap-anywhere text-ink">
-            {props.line.summary}
-          </span>
-          <span class="shrink-0 text-xs text-ink-muted tabular-nums">
-            {formatTime(props.line.at)}
-          </span>
-        </div>
-        <Show when={props.line.files.length > 0}>
-          <p class="truncate text-xs text-ink-muted">
-            {props.line.files.join(', ')}
-          </p>
-        </Show>
-        <Show when={props.line.notes.length > 0}>
-          <ul class="flex flex-col text-xs text-ink-muted">
-            <For each={props.line.notes.slice(0, 5)}>
-              {(note) => <li class="truncate">{note}</li>}
-            </For>
-          </ul>
-        </Show>
-        <Show when={links().length > 0}>
-          <div class="flex min-w-0 flex-wrap gap-1">
-            <For each={links()}>
-              {(link) => <Mention id={link.id} block={link.block} />}
-            </For>
-          </div>
-        </Show>
-        <Show when={props.line.kind === 'selfChange'}>
-          <Switch>
-            <Match when={props.line.revertAsked || revert.isSuccess}>
-              <span class="text-xs text-ink-muted">
-                {t('teammateSidebar.revertAsked')}
-              </span>
-            </Match>
-            <Match when={props.canRevert}>
-              <div>
-                <Button
-                  size="xs"
-                  variant="secondary"
-                  loading={revert.isPending}
-                  onClick={() =>
-                    revert.mutate({
-                      agentUserId: props.agent.userId,
-                      selfChangeId: props.line.id,
-                    })
-                  }
-                >
-                  {t('teammateSidebar.revert')}
-                </Button>
-              </div>
-            </Match>
-          </Switch>
-          <Show when={revert.isError}>
-            <span role="alert" class="text-xs text-failure-ink">
-              {t('teammateSidebar.revertFailed')}
+    <li data-activity-line={props.line.kind}>
+      <Item size="sm" class="items-start px-0">
+        <Item.Icon>
+          <ToneDot tone={props.line.tone} />
+        </Item.Icon>
+        <Item.Content class="gap-1">
+          <div class="flex min-w-0 items-baseline gap-2">
+            <Item.Title class="min-w-0 flex-1 font-normal wrap-anywhere">
+              {props.line.summary}
+            </Item.Title>
+            <span class="shrink-0 text-xs text-ink-muted tabular-nums">
+              {formatTime(props.line.at)}
             </span>
+          </div>
+          <Show when={props.line.files.length > 0}>
+            <Item.Description class="truncate text-xs">
+              {props.line.files.join(', ')}
+            </Item.Description>
           </Show>
-        </Show>
-      </div>
+          <Show when={props.line.notes.length > 0}>
+            <ul class="flex flex-col text-xs text-ink-muted">
+              <For each={props.line.notes.slice(0, 5)}>
+                {(note) => <li class="truncate">{note}</li>}
+              </For>
+            </ul>
+          </Show>
+          <Show when={links().length > 0}>
+            <div class="flex min-w-0 flex-wrap gap-1">
+              <For each={links()}>
+                {(link) => <Mention id={link.id} block={link.block} />}
+              </For>
+            </div>
+          </Show>
+          <Show when={props.line.kind === 'selfChange'}>
+            <Switch>
+              <Match when={props.line.revertAsked || revert.isSuccess}>
+                <Item.Description class="text-xs">
+                  {t('teammateSidebar.revertAsked')}
+                </Item.Description>
+              </Match>
+              <Match when={props.canRevert}>
+                <div>
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    loading={revert.isPending}
+                    onClick={() =>
+                      revert.mutate({
+                        agentUserId: props.agent.userId,
+                        selfChangeId: props.line.id,
+                      })
+                    }
+                  >
+                    {t('teammateSidebar.revert')}
+                  </Button>
+                </div>
+              </Match>
+            </Switch>
+            <Show when={revert.isError}>
+              <span role="alert" class="text-xs text-failure-ink">
+                {t('teammateSidebar.revertFailed')}
+              </span>
+            </Show>
+          </Show>
+        </Item.Content>
+      </Item>
     </li>
   );
 }

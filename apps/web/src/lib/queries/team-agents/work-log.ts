@@ -16,16 +16,8 @@ const WORK_LOG_POLL_MS = 60_000;
 function workLogQueryOptions(agentUserId: string) {
   return infiniteQueryOptions({
     queryKey: teamAgentKeys.workLog(agentUserId).queryKey,
-    queryFn: async ({ pageParam }) => {
-      const page = await teammateWorkLogClient.page(agentUserId, pageParam);
-      // A harness without the work log yet answers 404: nothing to show.
-      if (
-        page.isErr() &&
-        page.error.some((error) => error.code === 'NOT_FOUND')
-      )
-        return { entries: [], nextCursor: null };
-      return throwOnErr(() => Promise.resolve(page));
-    },
+    queryFn: ({ pageParam }) =>
+      throwOnErr(() => teammateWorkLogClient.page(agentUserId, pageParam)),
     initialPageParam: undefined as
       | { occurredAt: string; id: string }
       | undefined,
