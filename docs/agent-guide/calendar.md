@@ -605,7 +605,9 @@ of an automatic resend also stops there with the request held, since the first s
 reserving; only the visitor's `Try again` settles a refusal. Never create a replacement booking. Receipt pages poll while the calendar update is
 pending: every 2 seconds while `processing`, every 5 while a failed write is being retried. A receipt
 read that fails on a dropped connection or a server fault (not a 404 or 403) is retried three times,
-and a receipt that still can't be read offers `Try again`. A cancel or reschedule from the receipt
+and a receipt that still can't be read offers `Try again`. A link the server refuses outright (404,
+403, 401, 410, or 400 for an id that is not one) says the booking link isn't valid, without
+`Try again`. A cancel or reschedule from the receipt
 that gets no answer is not a refusal: the server finishes it anyway, so the receipt reads the booking
 back and shows `Cancelling your booking` or `Moving your booking`, reading every 2 seconds until the
 booking shows the change made, and says the change failed only when a read at least 10 seconds after

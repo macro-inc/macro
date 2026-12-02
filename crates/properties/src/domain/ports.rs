@@ -60,7 +60,6 @@ pub trait PropertiesRepo: Send + Sync + 'static {
 
     /// Read at most 256 shared, non-database definition IDs under the same
     /// system/personal/team ownership rule as `get_property_definition`.
-    #[allow(clippy::needless_lifetimes)]
     fn get_readable_property_definitions_batch<'a>(
         &self,
         ids: &[Uuid],

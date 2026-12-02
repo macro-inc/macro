@@ -373,11 +373,40 @@ async fn connect_gives_up_on_a_stream_that_never_starts() {
             .is_some()
     );
     assert!(format!("{error}").contains("in time"), "{error}");
-    assert_eq!(started.elapsed(), ANSWER_TIMEOUT);
+    assert_eq!(started.elapsed(), STREAM_START_TIMEOUT);
     assert!(
         requests.lock().unwrap()[0].starts_with("GET /harnesses/me "),
         "the owner lookup was answered first"
     );
+}
+
+/// A gateway that forwards a quiet stream's headers only with its first body
+/// bytes, here the first keep-alive comment 20 s after it opens: connect
+/// still opens the stream.
+#[tokio::test(start_paused = true)]
+async fn connect_waits_for_headers_held_until_the_first_keep_alive() {
+    let (url, _requests) = serve_delayed(
+        vec![
+            (TEAM_HARNESS, Duration::ZERO),
+            (
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\
+                 x-macro-stream-heartbeat: 20\r\n\r\n: keep-alive\n\n",
+                Duration::from_secs(20),
+            ),
+        ],
+        false,
+    )
+    .await;
+    let client = test_client(&url);
+
+    let started = tokio::time::Instant::now();
+    let stream = client
+        .connect::<Envelope>(&[], None)
+        .await
+        .expect("the stream opens once its headers arrive");
+
+    assert_eq!(started.elapsed(), Duration::from_secs(20));
+    assert_eq!(stream.heartbeat_interval(), Some(Duration::from_secs(20)));
 }
 
 /// Answer one connection per response, in order, recording each request line.
@@ -393,6 +422,22 @@ async fn serve_then_stall(responses: Vec<&'static str>) -> (String, Requests) {
 type Requests = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
 async fn serve_with(responses: Vec<&'static str>, then_stall: bool) -> (String, Requests) {
+    serve_delayed(
+        responses
+            .into_iter()
+            .map(|response| (response, Duration::ZERO))
+            .collect(),
+        then_stall,
+    )
+    .await
+}
+
+/// Like [`serve_with`], holding each response back for its delay after
+/// reading the request.
+async fn serve_delayed(
+    responses: Vec<(&'static str, Duration)>,
+    then_stall: bool,
+) -> (String, Requests) {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -402,7 +447,7 @@ async fn serve_with(responses: Vec<&'static str>, then_stall: bool) -> (String, 
     let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let recorded = requests.clone();
     tokio::spawn(async move {
-        for response in responses {
+        for (response, delay) in responses {
             let (mut socket, _) = listener.accept().await.expect("accept");
             let mut buf = vec![0u8; 4096];
             let read = socket.read(&mut buf).await.unwrap_or(0);
@@ -411,6 +456,7 @@ async fn serve_with(responses: Vec<&'static str>, then_stall: bool) -> (String, 
                 .lock()
                 .unwrap()
                 .push(request.lines().next().unwrap_or_default().to_owned());
+            tokio::time::sleep(delay).await;
             let _ = socket.write_all(response.as_bytes()).await;
             let _ = socket.shutdown().await;
         }
