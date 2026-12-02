@@ -1,14 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 
-const PATH =
-  '/src/features/channel/Call/discussion/browser-test/call-overlay.html?consent=ask&chat=off&work=off';
+const FIXTURE =
+  '/src/features/channel/Call/discussion/browser-test/call-overlay.html?chat=off&work=off';
+/** A call whose owner asks participants to agree before they're recorded. */
+const PATH = `${FIXTURE}&consent=ask`;
 const NOTICE = { name: 'This call is recorded and transcribed' };
 
-test.beforeEach(async ({ page }, testInfo) => {
-  test.skip(
-    testInfo.project.name !== 'desktop',
-    'Hold-to-talk is a desktop keyboard shortcut.'
-  );
+test.beforeEach(async ({ page }) => {
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -43,9 +41,16 @@ async function holdSpace(page: Page) {
   await page.keyboard.up('Space');
 }
 
+const recordingPill = (page: Page) =>
+  page.locator('[data-call-recording-indicator]');
+
 test('recording consent: Space never answers the notice for the participant', async ({
   page,
 }, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'desktop',
+    'Hold-to-talk is a desktop keyboard shortcut.'
+  );
   await page.goto(PATH);
   const notice = page.getByRole('dialog', NOTICE);
   await expect(notice).toBeVisible();
@@ -84,4 +89,48 @@ test('recording consent: Space never answers the notice for the participant', as
   await expect(
     page.getByRole('button', { name: 'Mute microphone' }).first()
   ).toBeVisible();
+});
+
+test('recording consent: a call that asks shows the notice and the Recording pill', async ({
+  page,
+}, testInfo) => {
+  await page.goto(PATH);
+  const notice = page.getByRole('dialog', NOTICE);
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Agree' })).toBeInViewport({
+    ratio: 1,
+  });
+  await page.screenshot({
+    path: testInfo.outputPath(`consent-notice-${testInfo.project.name}.png`),
+  });
+
+  await notice.getByRole('button', { name: 'Agree' }).click();
+  await expect(notice).toBeHidden();
+  await expect(recordingPill(page)).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath(`recording-pill-${testInfo.project.name}.png`),
+  });
+});
+
+test('recording consent: a recorded call that does not ask shows only the pill', async ({
+  page,
+}) => {
+  await page.goto(FIXTURE);
+  await expect(recordingPill(page)).toBeVisible();
+  await expect(page.getByRole('dialog', NOTICE)).toHaveCount(0);
+  // The microphone turns on without asking.
+  await page.getByRole('button', { name: 'Unmute microphone' }).first().click();
+  await expect(
+    page.getByRole('button', { name: 'Mute microphone' }).first()
+  ).toBeVisible();
+  await expect(page.getByRole('dialog', NOTICE)).toHaveCount(0);
+});
+
+test('recording consent: a call that is not recorded shows no pill and asks nothing', async ({
+  page,
+}) => {
+  await page.goto(`${FIXTURE}&recording=off&consent=ask`);
+  await expect(page.locator('[data-call-layout]')).toBeVisible();
+  await expect(recordingPill(page)).toHaveCount(0);
+  await expect(page.getByRole('dialog', NOTICE)).toHaveCount(0);
 });

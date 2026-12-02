@@ -7,19 +7,20 @@ const screenshotDirectory = process.env.CALL_SETTINGS_SCREENSHOT_DIR;
 
 const CALL_ID = '0198a1b2-c3d4-7e5f-8061-728394a5b6c7';
 
-type Settings = { recordingEnabled: boolean; participantNotice: boolean };
+type Settings = { recordingEnabled: boolean; requireConsent: boolean };
 type Backend = { settings: Settings; saved: Settings[]; failSaves: boolean };
 
 /**
  * Scripts the call service: the person's recording settings, and a join whose
- * answer says whether the call's owner asked to tell participants.
+ * answer says whether the call is recorded and whether its owner asks this
+ * participant to agree first.
  */
 async function scriptCallService(
   page: Page,
-  options: { recordingNotice?: boolean } = {}
+  join: { recordingEnabled?: boolean; consentRequired?: boolean } = {}
 ): Promise<Backend> {
   const backend: Backend = {
-    settings: { recordingEnabled: true, participantNotice: false },
+    settings: { recordingEnabled: true, requireConsent: false },
     saved: [],
     failSaves: false,
   };
@@ -53,7 +54,8 @@ async function scriptCallService(
         token: 'rtc-token',
         roomName: CALL_ID,
         serverUrl: 'wss://rtc.example.com',
-        recordingNotice: options.recordingNotice ?? false,
+        recordingEnabled: join.recordingEnabled ?? true,
+        consentRequired: join.consentRequired ?? false,
       });
     return route.fulfill({ status: 404, body: '' });
   });
@@ -79,52 +81,54 @@ async function open(page: Page, url: string) {
 
 const recordCalls = (page: Page) =>
   page.getByRole('switch', { name: 'Record calls' });
-const tellPeople = (page: Page) =>
-  page.getByRole('switch', { name: 'Tell people they’re being recorded' });
+const askConsent = (page: Page) =>
+  page.getByRole('switch', {
+    name: 'Ask people to agree before they’re recorded',
+  });
 
-test('recording is on by default and can be turned off, which turns the notice off', async ({
+test('recording is on by default and can be turned off, which turns asking for consent off', async ({
   page,
 }, testInfo) => {
   const backend = await scriptCallService(page);
   await open(page, '/');
 
   await expect(recordCalls(page)).toBeChecked(PAGE_READY);
-  await expect(tellPeople(page)).not.toBeChecked();
-  await expect(tellPeople(page)).toBeEnabled();
+  await expect(askConsent(page)).not.toBeChecked();
+  await expect(askConsent(page)).toBeEnabled();
   await screenshot(page, testInfo, 'settings-default');
 
-  await tellPeople(page).click({ force: true });
-  await expect(tellPeople(page)).toBeChecked();
-  await screenshot(page, testInfo, 'settings-notice-on');
+  await askConsent(page).click({ force: true });
+  await expect(askConsent(page)).toBeChecked();
+  await screenshot(page, testInfo, 'settings-consent-on');
 
   await recordCalls(page).click({ force: true });
   await expect(recordCalls(page)).not.toBeChecked();
-  await expect(tellPeople(page)).toBeDisabled();
-  await expect(tellPeople(page)).not.toBeChecked();
+  await expect(askConsent(page)).toBeDisabled();
+  await expect(askConsent(page)).not.toBeChecked();
   await expect(
     page.getByText(
-      'Turn on Record calls to tell people they’re being recorded.'
+      'Turn on Record calls to ask people to agree before they’re recorded.'
     )
   ).toBeVisible();
   await screenshot(page, testInfo, 'settings-recording-off');
   expect(backend.saved).toEqual([
-    { recordingEnabled: true, participantNotice: true },
-    { recordingEnabled: false, participantNotice: true },
+    { recordingEnabled: true, requireConsent: true },
+    { recordingEnabled: false, requireConsent: true },
   ]);
 
   // What the server stored is what a fresh visit reads.
   await page.reload();
   await expect(recordCalls(page)).not.toBeChecked(PAGE_READY);
-  await expect(tellPeople(page)).toBeDisabled();
+  await expect(askConsent(page)).toBeDisabled();
 
-  // The notice choice was kept for when recording comes back on.
+  // The consent choice was kept for when recording comes back on.
   await recordCalls(page).click({ force: true });
   await expect(recordCalls(page)).toBeChecked();
-  await expect(tellPeople(page)).toBeEnabled();
-  await expect(tellPeople(page)).toBeChecked();
+  await expect(askConsent(page)).toBeEnabled();
+  await expect(askConsent(page)).toBeChecked();
   expect(backend.saved.at(-1)).toEqual({
     recordingEnabled: true,
-    participantNotice: true,
+    requireConsent: true,
   });
 });
 
@@ -149,52 +153,77 @@ test('the settings follow the dark theme', async ({ page }, testInfo) => {
   await screenshot(page, testInfo, 'settings-dark');
 });
 
-test('a participant joining a call whose owner asked is told it is recorded, and can stay', async ({
+const NOTICE = { name: 'This call is recorded and transcribed' };
+const recordingPill = (page: Page) =>
+  page.locator('[data-call-recording-indicator]');
+
+test('a participant whose call owner asks joins muted and publishes once they agree', async ({
   page,
 }, testInfo) => {
-  await scriptCallService(page, { recordingNotice: true });
+  await scriptCallService(page, { consentRequired: true });
   await open(page, '/?view=join');
 
   await page.getByRole('button', { name: 'Join call' }).click();
 
-  const notice = page.getByRole('dialog', {
-    name: 'This call is being recorded',
-  });
+  const notice = page.getByRole('dialog', NOTICE);
   await expect(notice).toBeVisible();
+  await expect(page.getByText('Microphone off')).toBeVisible();
   // A phone's sheet slides up; shoot it once it has settled on screen.
-  await expect(
-    notice.getByRole('button', { name: 'Leave call' })
-  ).toBeInViewport({
+  await expect(notice.getByRole('button', { name: 'Agree' })).toBeInViewport({
     ratio: 1,
   });
-  await screenshot(page, testInfo, 'notice');
-  await notice.getByRole('button', { name: 'Continue' }).click();
+  await screenshot(page, testInfo, 'consent-notice');
+  await notice.getByRole('button', { name: 'Agree' }).click();
   await expect(notice).toHaveCount(0);
-  await expect(page.getByText('In the call')).toBeVisible();
+  await expect(page.getByText('Microphone on')).toBeVisible();
+  await expect(recordingPill(page)).toBeVisible();
 });
 
-test('a participant who does not want to be recorded leaves from the notice', async ({
+test('a participant who stays muted is asked again when they unmute', async ({
   page,
 }) => {
-  await scriptCallService(page, { recordingNotice: true });
+  await scriptCallService(page, { consentRequired: true });
   await open(page, '/?view=join&dark');
 
   await page.getByRole('button', { name: 'Join call' }).click();
-  await page
-    .getByRole('dialog', { name: 'This call is being recorded' })
-    .getByRole('button', { name: 'Leave call' })
-    .click();
+  const notice = page.getByRole('dialog', NOTICE);
+  await notice.getByRole('button', { name: 'Stay muted' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByText('Microphone off')).toBeVisible();
 
-  await expect(page.getByText('You left the call')).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Unmute' }).click();
+  await expect(notice).toBeVisible();
+  await expect(page.getByText('Microphone off')).toBeAttached();
+  await notice.getByRole('button', { name: 'Agree' }).click();
+  await expect(page.getByText('Microphone on')).toBeVisible();
 });
 
-test('nobody is told when the owner did not ask', async ({ page }) => {
-  await scriptCallService(page, { recordingNotice: false });
+test('without the setting nobody is asked, and a recorded call still says so', async ({
+  page,
+}, testInfo) => {
+  await scriptCallService(page, { consentRequired: false });
   await open(page, '/?view=join');
 
   await page.getByRole('button', { name: 'Join call' }).click();
 
-  await expect(page.getByText('In the call')).toBeVisible();
+  await expect(page.getByText('Microphone on')).toBeVisible();
+  await expect(recordingPill(page)).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await screenshot(page, testInfo, 'recorded-no-consent');
+});
+
+test('a call that is not recorded shows no Recording pill and asks nothing', async ({
+  page,
+}) => {
+  await scriptCallService(page, {
+    recordingEnabled: false,
+    consentRequired: false,
+  });
+  await open(page, '/?view=join');
+
+  await page.getByRole('button', { name: 'Join call' }).click();
+
+  await expect(page.getByText('Microphone on')).toBeVisible();
+  await expect(recordingPill(page)).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });

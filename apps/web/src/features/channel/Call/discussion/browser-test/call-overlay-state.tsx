@@ -205,12 +205,19 @@ async function captureMedia(
     }
   );
 }
-// `consent=ask` joins like a participant who hasn't agreed to the recording
-// yet: the real consent primitive gates every publish, as CallContext does.
+// The join answer: the call is recorded unless `recording=off`, and
+// `consent=ask` is a participant whose call owner asks them to agree before
+// publishing. The real consent primitive gates every publish, as CallContext
+// does.
 const recordingConsent = createRecordingConsent();
-if (params.get('consent') === 'ask')
+const recorded = params.get('recording') !== 'off';
+recordingConsent.connecting({
+  callId,
+  recordingEnabled: recorded,
+  consentRequired: recorded && params.get('consent') === 'ask',
+});
+if (!recordingConsent.hasConsent(callId))
   recordingConsent.joined(callId, { microphone: true, camera: false });
-else recordingConsent.consent(callId);
 function blockedByRecordingConsent(device?: 'microphone' | 'camera') {
   if (recordingConsent.hasConsent(callId)) return false;
   recordingConsent.attempted(callId, device);
@@ -229,6 +236,7 @@ async function toggleVideo(enabled?: boolean) {
 const call = {
   activeCallId: () => callId,
   hasRecordingConsent: () => recordingConsent.hasConsent(callId),
+  isRecorded: () => recordingConsent.recorded(callId),
   recordingNoticeOpen: () => recordingConsent.noticeOpen(callId),
   consentToRecording: async () => {
     const media = recordingConsent.consent(callId);
@@ -306,8 +314,6 @@ const call = {
     setBackgroundEffect(effect);
   },
   isSharedWithTeam: () => false,
-  recordingNotice: () => false,
-  dismissRecordingNotice: () => {},
 };
 export const CallProvider = (props: ParentProps) => props.children;
 export const useCallContext = () => {
