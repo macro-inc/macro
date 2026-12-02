@@ -31,6 +31,14 @@ use crate::domain::models::{
 /// public URL is `EmailServiceUrl` followed by this path.
 pub const WEBHOOK_PATH: &str = "/email/agent-mailbox/webhooks/deadsimple";
 
+/// The webhook's public URL under `email_service_url`, the environment's
+/// `EmailServiceUrl`: where the provider delivers, and how email_service and
+/// the register tool find its webhook.
+#[must_use]
+pub fn webhook_url(email_service_url: &str) -> String {
+    format!("{}{WEBHOOK_PATH}", email_service_url.trim_end_matches('/'))
+}
+
 /// Header carrying the delivery's Unix timestamp, in seconds.
 pub const TIMESTAMP_HEADER: &str = "x-dse-webhook-timestamp";
 /// Header carrying `sha256=<hex>`: HMAC-SHA256 over `"<timestamp>.<body>"`.
@@ -49,7 +57,7 @@ pub const DELIVERIES: &str = "agent_mailbox.webhook.deliveries";
 
 /// How one delivery ended, as [`DELIVERIES`] counts it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Delivery {
+enum Delivery {
     /// Refused: unsigned, badly signed or stale (`401`).
     Refused,
     /// Signed, but not JSON (`400`).
@@ -68,10 +76,7 @@ impl Delivery {
     /// The counted outcome: an arrival by its own name.
     fn outcome(self) -> &'static str {
         match self {
-            Self::Arrived(Arrival::Recorded(_)) => "recorded",
-            Self::Arrived(Arrival::Duplicate) => "duplicate",
-            Self::Arrived(Arrival::UnknownMailbox) => "unknown_mailbox",
-            Self::Arrived(Arrival::Ignored) => "ignored",
+            Self::Arrived(arrival) => arrival.into(),
             Self::Refused => "refused",
             Self::Malformed => "malformed",
             Self::OtherEvent => "other_event",

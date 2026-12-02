@@ -25,8 +25,10 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/inbound/webhook.rs`: the provider's signed webhook
   (`/email/agent-mailbox/webhooks/deadsimple`).
 - `src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
-  (`tooling/scripts/register-deadsimple-webhook.sh`), which always delivers;
-  rerunning it turns deliveries back on if the provider turned them off.
+  (`tooling/scripts/register-deadsimple-webhook.sh`), which always delivers.
+  email_service checks it at every startup in dev and prod
+  (`DeadSimple::ensure_mail_received_webhook`), turning it back on if the
+  provider turned it off.
 
 ## Scope
 
@@ -48,6 +50,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 ## Gotchas
 
+- Every environment shares the provider account, so each one's webhook hears
+  every environment's mail. A mailbox not in this environment's database is
+  answered `204` (never a failure the provider counts) and never read.
 - The webhook body is a hint: read only the ids from it and read the message
   back. Never let anything from mail into the `mail.received` event or a wake
   text; the screen in `arrivals::screen` runs before any model.

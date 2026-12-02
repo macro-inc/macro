@@ -163,22 +163,40 @@ provider webhook (message.received, signed)
 
 ## Webhook
 
-The webhook always delivers; there is no switch. Registering it is part of
-setting up an environment, per environment (`dev`, `prod`):
+The webhook always delivers; there is no switch. One provider account (and
+its one key) serves every environment, so each environment has its own
+account-wide webhook to its own email_service, and each is told of every
+environment's mail. A delivery for a mailbox an environment does not have is
+acknowledged (`204`, so it never counts toward the provider turning the
+webhook off) and dropped before anything reads it, with a debug log; every
+delivery is counted on `agent_mailbox.webhook.deliveries` by `outcome`
+(`unknown_mailbox` for these). An environment only reads mailboxes in its
+own database.
 
-1. `tooling/scripts/register-deadsimple-webhook.sh <env>` creates the
-   webhook and prints its signing secret once.
+At every startup in dev and prod, email_service makes sure its webhook
+delivers (`ensure_webhook`, span `agent_mailbox.ensure_webhook`): it turns
+the webhook back on if the provider turned it off, and fails to start when
+the webhook is missing or not account-wide. A provider it can't reach never
+stops it starting: the check fails with an error and is tried again every
+minute until it succeeds. So once an environment's webhook is registered, a deploy is
+all it needs. A local stack skips it: the provider can't reach a local URL,
+and the fake vendor registers its own webhook to the stack.
+
+Registering is done once per environment, since only the answer that creates
+a webhook shows its signing secret:
+
+1. `tooling/scripts/register-deadsimple-webhook.sh <dev|prod>` creates the
+   webhook, delivering, and prints the secret once (run again, it reports the
+   webhook and turns it back on if it was off).
 2. Put the secret in Doppler `email-service` (`dev` or `prd`) as
    `DEADSIMPLE_WEBHOOK_SECRET`, never anywhere else. email_service fails to
    start without it.
 
-The provider turns a webhook off after a run of failed deliveries (a `404`
-counts, so register no earlier than the deploy that serves the route).
-Running the script again reports the webhook and turns its deliveries back
-on if they were turned off. Mail delivered while the webhook failed or was
-off stays in the inboxes; the walk indexes what predates it, and it wakes no
-one. A lost secret means deleting the webhook in the provider and
-registering again.
+The provider turns a webhook off after a run of failed deliveries (any
+non-`2xx`, a `404` included); the next startup turns it back on. Mail it
+failed to deliver stays in the inboxes; the walk indexes what predates a
+mailbox's walk, and it wakes no one. A lost secret means deleting the
+webhook in the provider and registering again.
 
 ## Configuration
 

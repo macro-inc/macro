@@ -432,3 +432,54 @@ async fn a_webhook_turned_off_delivers_again_once_reactivated() {
         "mail sent while off was delivered"
     );
 }
+
+#[tokio::test]
+async fn ensuring_the_webhook_finds_it_turns_it_back_on_and_refuses_a_missing_or_narrow_one() {
+    use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
+
+    const HOOK: &str = "https://email.example.com/email/agent-mailbox/webhooks/deadsimple";
+    const NARROW: &str = "https://narrow.example.com/email/agent-mailbox/webhooks/deadsimple";
+    let vendor = FakeVendor::new(ADMIN_KEY);
+    vendor.register_webhook(HOOK, "secret");
+    let (adapter, base_url) = adapter_against(vendor).await;
+    let http = reqwest::Client::new();
+    let narrow: Value = http
+        .post(format!("{base_url}/v1/webhooks"))
+        .bearer_auth(ADMIN_KEY)
+        .json(&json!({"url": NARROW, "events": ["message.received"], "inbox_ids": ["inbox-1"]}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    let delivering = adapter.ensure_mail_received_webhook(HOOK).await.unwrap();
+    // As the provider does after failures in a row.
+    http.patch(format!(
+        "{base_url}/v1/webhooks/{}",
+        delivering.0.webhook_id
+    ))
+    .bearer_auth(ADMIN_KEY)
+    .json(&json!({"is_active": false}))
+    .send()
+    .await
+    .unwrap()
+    .error_for_status()
+    .unwrap();
+    let turned_back_on = adapter.ensure_mail_received_webhook(HOOK).await.unwrap();
+    let after = adapter.ensure_mail_received_webhook(HOOK).await.unwrap();
+    let missing = adapter
+        .ensure_mail_received_webhook("https://elsewhere.example.com/hook")
+        .await;
+    let narrowed = adapter.ensure_mail_received_webhook(NARROW).await;
+
+    assert_eq!(delivering.1, EnsuredWebhook::Delivering);
+    assert_eq!(turned_back_on.1, EnsuredWebhook::TurnedBackOn);
+    assert_eq!(after.1, EnsuredWebhook::Delivering);
+    assert!(matches!(missing, Err(EnsureWebhookError::Missing { .. })));
+    let Err(EnsureWebhookError::NotAccountWide { webhook_id, .. }) = narrowed else {
+        panic!("a webhook limited to some inboxes passed: {narrowed:?}");
+    };
+    assert_eq!(json!(webhook_id), narrow["data"]["webhook_id"]);
+}

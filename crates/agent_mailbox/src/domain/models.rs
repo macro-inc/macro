@@ -524,7 +524,7 @@ pub struct WakeArrivals {
 }
 
 /// How one provider delivery ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum Arrival {
     /// Recorded with this disposition; a `Wake` is published and woken by

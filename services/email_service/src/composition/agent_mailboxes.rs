@@ -7,15 +7,18 @@ use agent_credentials::rollout::PgAgentCreators;
 use agent_mailbox::domain::arrivals::MailArrivals;
 use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
 use agent_mailbox::domain::service::AgentMailboxService;
+use agent_mailbox::inbound::webhook::webhook_url;
 use agent_mailbox::outbound::broker::BrokerMailEvents;
 use agent_mailbox::outbound::computer_wake::ComputerWakes;
+use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
 use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple};
 use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
 use agent_mailbox::outbound::rollout::CreatorRollout;
 use anyhow::Context;
 use computer_wake_client::ComputerWakeClient;
 use feature_flags::outbound::posthog::PostHogFeatureFlags;
-use macro_service_urls::{AgentHarnessServiceUrl, DeadSimpleApiUrl};
+use macro_env::Environment;
+use macro_service_urls::{AgentHarnessServiceUrl, DeadSimpleApiUrl, EmailServiceUrl};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -35,6 +38,9 @@ pub(crate) type MailArrivalsSvc = MailArrivals<
     BrokerMailEvents<EmailEventBroker>,
     ComputerWakes,
 >;
+
+/// How often a webhook check startup could not finish is tried again.
+const WEBHOOK_RETRY_EVERY: Duration = Duration::from_secs(60);
 
 /// How often the relay looks for received mail to publish and wake for.
 const RELAY_EVERY: Duration = Duration::from_secs(2);
@@ -69,6 +75,110 @@ pub(crate) fn agent_mailboxes(
         CreatorRollout::new(PgAgentCreators::new(db), flags),
         vendor_mode,
     ))
+}
+
+/// What a webhook check found, as its span records it.
+#[derive(Clone, Copy, Debug, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+enum WebhookCheckOutcome {
+    Delivering,
+    TurnedBackOn,
+    Missing,
+    NotAccountWide,
+    ProviderUnreachable,
+}
+
+/// The provider's account-wide webhook to this environment's email_service,
+/// to check.
+pub(crate) struct WebhookCheck {
+    provider: DeadSimple,
+    url: String,
+}
+
+impl WebhookCheck {
+    /// Make sure the webhook delivers, turning it back on if the provider
+    /// turned it off.
+    #[tracing::instrument(
+        name = "agent_mailbox.ensure_webhook",
+        skip_all,
+        fields(provider.webhook_id = tracing::field::Empty, outcome = tracing::field::Empty),
+        err
+    )]
+    async fn run(&self) -> Result<(), EnsureWebhookError> {
+        let span = tracing::Span::current();
+        let ensured = self.provider.ensure_mail_received_webhook(&self.url).await;
+        let outcome = match &ensured {
+            Ok((_, EnsuredWebhook::Delivering)) => WebhookCheckOutcome::Delivering,
+            Ok((_, EnsuredWebhook::TurnedBackOn)) => WebhookCheckOutcome::TurnedBackOn,
+            Err(EnsureWebhookError::Missing { .. }) => WebhookCheckOutcome::Missing,
+            Err(EnsureWebhookError::NotAccountWide { .. }) => WebhookCheckOutcome::NotAccountWide,
+            Err(EnsureWebhookError::Provider(_)) => WebhookCheckOutcome::ProviderUnreachable,
+        };
+        span.record("outcome", outcome.as_ref());
+        let (webhook, ensured) = ensured?;
+        span.record("provider.webhook_id", webhook.webhook_id.as_str());
+        if ensured == EnsuredWebhook::TurnedBackOn {
+            tracing::warn!("the provider had turned the agent mail webhook off; turned it back on");
+        }
+        Ok(())
+    }
+}
+
+/// Make sure the provider's account-wide webhook to this environment's
+/// email_service delivers, turning it back on if the provider turned it off,
+/// so a deploy is all an environment needs once it is registered. Fails
+/// startup when the webhook is missing or not account-wide (register it with
+/// `tooling/scripts/register-deadsimple-webhook.sh`). When the provider
+/// can't be reached, startup goes on without the mail provider and the
+/// returned check is retried by [`spawn_webhook_retry`], failing with an
+/// error each time, so a provider outage never stops email_service starting.
+///
+/// Not on a local stack: the provider can't reach a local URL, and the
+/// fake vendor registers its own webhook to the stack.
+pub(crate) async fn ensure_webhook(config: &Config) -> anyhow::Result<Option<WebhookCheck>> {
+    if matches!(config.environment, Environment::Local) {
+        tracing::info!("local stack: the agent mail webhook is the fake vendor's");
+        return Ok(None);
+    }
+    let check = WebhookCheck {
+        provider: DeadSimple::new(
+            DeadSimpleApiUrl::new()?.as_str(),
+            ApiKey::new(config.deadsimple_api_key.as_ref().to_owned()),
+        )
+        .context("could not build the deadsimple.email client")?,
+        url: webhook_url(EmailServiceUrl::new()?.as_str()),
+    };
+    match check.run().await {
+        Ok(()) => Ok(None),
+        Err(EnsureWebhookError::Provider(_)) => Ok(Some(check)),
+        Err(error) => Err(error).context("the agent mail webhook does not deliver"),
+    }
+}
+
+/// Retry a webhook check startup could not finish every
+/// [`WEBHOOK_RETRY_EVERY`] until it succeeds or `cancel`; each try is its
+/// own `agent_mailbox.ensure_webhook` span, and a failed one an error.
+pub(crate) fn spawn_webhook_retry(
+    check: WebhookCheck,
+    tracker: &TaskTracker,
+    cancel: CancellationToken,
+) {
+    tracker.spawn(async move {
+        let mut retry = tokio::time::interval(WEBHOOK_RETRY_EVERY);
+        retry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // The first tick is now; startup has just tried.
+        retry.tick().await;
+        loop {
+            tokio::select! {
+                () = cancel.cancelled() => break,
+                _ = retry.tick() => {
+                    if check.run().await.is_ok() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
 }
 
 /// Mail arrivals: the provider's webhook records mail, the relay publishes

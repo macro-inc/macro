@@ -135,6 +135,8 @@ async fn run_server() -> anyhow::Result<()> {
             db.clone(),
             crate::outlook_flags::posthog(&config)?,
         )?);
+    let pending_webhook_check =
+        crate::composition::agent_mailboxes::ensure_webhook(&config).await?;
     let agent_mail_arrivals =
         std::sync::Arc::new(crate::composition::agent_mailboxes::mail_arrivals(
             &config,
@@ -168,6 +170,13 @@ async fn run_server() -> anyhow::Result<()> {
         &background_tracker,
         background_cancellation.clone(),
     );
+    if let Some(check) = pending_webhook_check {
+        crate::composition::agent_mailboxes::spawn_webhook_retry(
+            check,
+            &background_tracker,
+            background_cancellation.clone(),
+        );
+    }
     crate::composition::agent_mailboxes::spawn_walker(
         agent_mailboxes.clone(),
         &background_tracker,
