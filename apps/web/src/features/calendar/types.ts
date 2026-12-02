@@ -247,6 +247,12 @@ export function isCalendarEventVisible(
   isSourceVisible?: (sourceId: string) => boolean
 ): boolean {
   if (!isSourceVisible) return true;
+  // Team overlays require both the master switch and their member calendar.
+  if (event.sourceCalendarIds.includes(TEAM_OOO_SOURCE_ID)) {
+    return (
+      isSourceVisible(TEAM_OOO_SOURCE_ID) && isSourceVisible(event.calendar.id)
+    );
+  }
   const sourceIds =
     event.sourceCalendarIds.length > 0
       ? event.sourceCalendarIds

@@ -132,5 +132,5 @@ rate_limit = { path = "../rate_limit", default-features = false, features = [
   "axum",
   "testing",
 ] }
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["test-util", "net", "io-util"] }
 tower = { workspace = true }
