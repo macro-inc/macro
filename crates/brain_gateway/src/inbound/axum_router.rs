@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use agent_wake::{WAKE_HEADER, WakeId};
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -31,6 +32,7 @@ pub const MAIN_LOOP_HEADER: &str = "x-macro-agent-loop";
 /// The header carrying the brain's id for the wake or turn, kept as the
 /// usage journal's run.
 pub const INVOCATION_HEADER: &str = "x-macro-invocation";
+
 const MAIN_LOOP: &str = "main";
 /// The largest request body taken.
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
@@ -188,6 +190,15 @@ where
                 .map(|bearer| bearer.token().to_owned()),
             main_loop: main_loop(&parts.headers),
             invocation,
+            wake: WakeId::from_header(
+                parts.headers.get(WAKE_HEADER).map(|value| value.as_bytes()),
+                chrono::Utc::now(),
+            )
+            .map_err(|_| {
+                Rejection::invalid(
+                    "x-macro-agent-session-id names no wake: send a UUIDv7 from the last day, or no header",
+                )
+            })?,
             body,
         };
         gateway.call(request, &span).await
@@ -278,6 +289,7 @@ fn openai_error_type(kind: RejectionKind) -> &'static str {
         RejectionKind::Forbidden => "permission_error",
         RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "invalid_request_error",
         RejectionKind::UnsupportedEndpoint => "not_found_error",
+        RejectionKind::BudgetReached => "rate_limit_error",
         RejectionKind::AgentHeld
         | RejectionKind::Unavailable
         | RejectionKind::UpstreamUnreachable => "service_unavailable",
@@ -292,6 +304,7 @@ fn google_status(kind: RejectionKind) -> &'static str {
         RejectionKind::Forbidden => "PERMISSION_DENIED",
         RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "INVALID_ARGUMENT",
         RejectionKind::UnsupportedEndpoint => "NOT_FOUND",
+        RejectionKind::BudgetReached => "RESOURCE_EXHAUSTED",
         RejectionKind::AgentHeld
         | RejectionKind::Unavailable
         | RejectionKind::UpstreamUnreachable => "UNAVAILABLE",

@@ -2853,6 +2853,7 @@
     ],
     "brain_gateway": [
       "crates/agent",
+      "crates/agent_wake",
       "crates/ai_toolset",
       "crates/ai_usage",
       "crates/attachment",
@@ -2877,6 +2878,7 @@
       "crates/non_empty",
       "crates/prompt",
       "crates/remote_env_var",
+      "crates/teammate_billing",
       "crates/workspace-hack"
     ],
     "broadcast": [

@@ -21,6 +21,10 @@ memory).
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
 | The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email), telemetry (its own recent spans). |
+| Wakes and spending limits | `crates/teammate_billing`, in agent_harness_service | Each run of the agent's brain (its wake, by the server's clock), and its monthly spending limits: its own and its team's, at API prices as `ai_billing` counts them. One cap (`TeammateCap`) on every brain route. |
+| Wake id | `crates/agent_wake` | The one wake id (`x-macro-agent-session-id`, a UUIDv7 from the last day) the vault and the brain routes read. |
+| Work log | `crates/teammate_work_log`, in agent_harness_service | What the agent did, for the Activity tab of its DM: its notes, CAPTCHAs, sign-ins, take-overs and hand-backs, and a reached limit. |
+| Brain gateway | `crates/brain_gateway`, in agent_harness_service | The agent's OpenAI and Gemini brain routes: authenticates its key, checks the spending cap, forwards, and meters the answer. |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -99,6 +103,14 @@ The agent's process is the only one that holds its credentials.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;
   the first refusal of a day DMs the owner.
+- **Monthly spending cap**: the harness caps each brain call against the
+  agent's own monthly limit and its team's (`crates/teammate_billing`). At a
+  limit a call gets a 429 (`teammate_budget_reached`), except a call of a wake
+  that was already running when the limit was reached, which may go on for up
+  to 30 minutes so the work in hand finishes. The month's first refusal writes
+  a `budgetReached` row on the agent's work log; the runtime (#12660, #12866)
+  tells its owner
+  in their DM at 80% and at the limit.
 
 The runtime's contract with the image (variables, exit codes, files) is in
 `packages/starter-agent/README.md`.

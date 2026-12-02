@@ -15,6 +15,8 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+use crate::teammates::test_caps::FixedCap;
+
 use super::recognitions::{ReadAnswer, RecognitionAnswer};
 use super::solves::{Created, Polled, SolverError, TaskId};
 use super::*;
@@ -221,7 +223,13 @@ fn gateway_with<Solver: CaptchaSolver>(
     limits: SolveLimits,
 ) -> (Router, Arc<RecordingUsage>) {
     let usage = Arc::new(RecordingUsage::default());
-    let gateway = CaptchaGateway::new(access(true), solver, usage.clone(), ledgers(pool, limits));
+    let gateway = CaptchaGateway::new(
+        access(true),
+        Arc::new(FixedCap::default()),
+        solver,
+        usage.clone(),
+        ledgers(pool, limits),
+    );
     (router(gateway), usage)
 }
 
@@ -796,6 +804,7 @@ async fn a_run_allows_two_solves(pool: PgPool) {
     let runs = Arc::new(PgSolverRuns::new(pool.clone(), RunLimits::default()));
     let app = router(CaptchaGateway::new(
         access(true),
+        Arc::new(FixedCap::default()),
         Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
         usage,
         Ledgers {
@@ -871,6 +880,7 @@ async fn refused_callers_and_bad_challenges_never_reach_the_vendor(pool: PgPool)
     let emulator = CapsolverEmulator::start().await.unwrap();
     let off = router(CaptchaGateway::new(
         access(false),
+        Arc::new(FixedCap::default()),
         Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
         Arc::new(RecordingUsage::default()),
         ledgers(&pool, FAST),
@@ -1710,6 +1720,7 @@ async fn a_run_allows_six_recognitions_beside_its_solves(pool: PgPool) {
     let runs = Arc::new(PgSolverRuns::new(pool.clone(), RunLimits::default()));
     let app = router(CaptchaGateway::new(
         access(true),
+        Arc::new(FixedCap::default()),
         Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
         Arc::new(RecordingUsage::default()),
         Ledgers {
@@ -2002,3 +2013,5 @@ async fn telemetry_records_a_recognitions_kind_and_size_but_never_its_image_or_q
         assert!(!recorded.contains(secret), "{secret} in {recorded}");
     }
 }
+
+mod spending;

@@ -956,4 +956,5 @@ picked when it was invited, or set later from **Team → Members** (see
 the agent's next call. Its speech runs through Macro's speech gateway on the
 agent harness service (`/brain/inference/stt` and `/brain/inference/tts`, the
 agent's own key), so call audio and synthesized text are billed as the agent's
-AI usage.
+AI usage. A teammate at its monthly spending limit is refused a speech session
+(429) before any socket opens.

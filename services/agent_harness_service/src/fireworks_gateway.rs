@@ -4,7 +4,8 @@
 //! The agent's OpenCode run points its OpenAI-compatible provider here with
 //! the agent's own Macro API key and its solver run's id
 //! (`x-macro-solver-run`). The gateway authenticates and admits the agent,
-//! takes one model call from the run ([`crate::solver_runs`]), pins the
+//! checks the teammates' monthly spending cap (the one every brain route
+//! asks), takes one model call from the run ([`crate::solver_runs`]), pins the
 //! model and the output cap, forwards the request with `FIREWORK_API_KEY`,
 //! and streams the response back while its `usage` is read and recorded
 //! against the agent.
@@ -87,6 +88,8 @@ pub(crate) struct FireworksGateway {
     client: reqwest::Client,
     upstream_url: String,
     api_key: HeaderValue,
+    /// The monthly spending cap every brain route asks.
+    cap: Arc<dyn teammate_billing::domain::ports::SpendingCap>,
     /// Where stream pumps and slot releases run; shutdown waits for it.
     tasks: tokio_util::task::TaskTracker,
 }
@@ -99,6 +102,7 @@ impl FireworksGateway {
         runs: Arc<dyn SolverRuns>,
         upstream_url: &str,
         api_key: &str,
+        cap: Arc<dyn teammate_billing::domain::ports::SpendingCap>,
         tasks: tokio_util::task::TaskTracker,
     ) -> anyhow::Result<Self> {
         let api_key = api_key.trim();
@@ -115,6 +119,7 @@ impl FireworksGateway {
                 .build()?,
             upstream_url: upstream_url.trim_end_matches('/').to_owned(),
             api_key,
+            cap,
             tasks,
         })
     }
@@ -203,6 +208,17 @@ async fn forward(
         agent_credentials::telemetry_id(brain.user_id.as_ref()),
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
+    let wake = crate::teammates::named_wake(headers, Utc::now())
+        .map_err(|_| Rejection::invalid_request(crate::teammates::BAD_WAKE))?;
+    gateway
+        .cap
+        .check(teammate_billing::domain::ports::CapCall {
+            agent: &brain.user_id,
+            team_id: brain.team_id,
+            wake,
+        })
+        .await
+        .map_err(Rejection::from_cap)?;
     let api_key = gateway.api_key.clone();
     let run = solver_runs::run_header(headers).ok_or(Rejection::run(RunRefusal::Required))?;
     span.record("brain_fireworks.run_id", tracing::field::display(run.0));
@@ -632,6 +648,30 @@ impl Rejection {
             outcome,
             message: message.into(),
             retry_after,
+        }
+    }
+
+    /// The spending cap's refusal: 429 at a reached limit; 503 when the
+    /// limits could not be read (fail closed).
+    fn from_cap(refusal: teammate_billing::domain::ports::CapRefusal) -> Self {
+        match refusal {
+            teammate_billing::domain::ports::CapRefusal::Reached => Self {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                kind: "rate_limit_error",
+                code: Some("budget_reached"),
+                outcome: "teammate_budget_reached",
+                message: "this teammate reached this month's spending limit; its team can raise it"
+                    .into(),
+                retry_after: None,
+            },
+            teammate_billing::domain::ports::CapRefusal::Unavailable => Self {
+                status: StatusCode::SERVICE_UNAVAILABLE,
+                kind: "api_error",
+                code: None,
+                outcome: "teammate_budget_unavailable",
+                message: "the teammate's spending limit could not be checked; try again".into(),
+                retry_after: Some(Duration::from_secs(10)),
+            },
         }
     }
 

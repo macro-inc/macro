@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM teammate_budget WHERE agent_user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "981a1cfb419d09e1d99de308f6ba1f63e80d9bf13d86cdb051b1e721085a4c39"
+}

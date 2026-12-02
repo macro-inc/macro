@@ -15,6 +15,8 @@ use super::ports::{BrainCallers, CallerRefusal, ProviderCall, ProviderWire, Scre
 use super::rejection::Rejection;
 use super::request::{self, Target};
 use super::stream::{self, CallerBody, Carried};
+use agent_wake::WakeId;
+use teammate_billing::domain::ports::{CapCall, SpendingCap};
 
 /// A brain request as it came in.
 pub struct BrainRequest {
@@ -27,6 +29,10 @@ pub struct BrainRequest {
     /// The brain's own id for the wake or turn (`x-macro-invocation`), which
     /// the usage journal keeps as the call's run.
     pub invocation: Option<uuid::Uuid>,
+    /// The wake the call names (`x-macro-agent-session-id`), which the
+    /// spending cap stamps and lets finish at a limit; none when it names
+    /// none.
+    pub wake: Option<WakeId>,
     /// The JSON body.
     pub body: Bytes,
 }
@@ -51,6 +57,8 @@ pub struct BrainGateway<Wire, Callers, Notices: ScreenNotices> {
     callers: Callers,
     notices: Arc<Notices>,
     recorder: Arc<dyn UsageRecorder>,
+    /// The monthly spending cap every call is checked against.
+    cap: Arc<dyn SpendingCap>,
     /// Where stream pumps and journal writes run; shutdown waits for it.
     tasks: tokio_util::task::TaskTracker,
 }
@@ -67,6 +75,7 @@ where
         callers: Callers,
         notices: Arc<Notices>,
         recorder: Arc<dyn UsageRecorder>,
+        cap: Arc<dyn SpendingCap>,
         tasks: tokio_util::task::TaskTracker,
     ) -> Self {
         Self {
@@ -74,6 +83,7 @@ where
             callers,
             notices,
             recorder,
+            cap,
             tasks,
         }
     }
@@ -91,12 +101,20 @@ where
             key,
             main_loop,
             invocation,
+            wake,
             body,
         } = request;
         let key = key.ok_or(Rejection::from(CallerRefusal::Unauthenticated))?;
         let caller = self.callers.authorize(&key).await?;
         span.record("agent.user.id", caller.telemetry_id.as_str());
         span.record("agent.team.id", tracing::field::display(caller.team_id));
+        self.cap
+            .check(CapCall {
+                agent: &caller.agent,
+                team_id: caller.team_id,
+                wake,
+            })
+            .await?;
 
         let mut checked =
             request::check(&target, &body, |model: BrainModel| self.wire.serves(model))?;

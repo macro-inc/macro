@@ -5,7 +5,8 @@
 //!   its task and the entities it touched; each link must be one it can see.
 //! - Code writes system rows: a person taking over or handing back its
 //!   computer (the harness), a CAPTCHA it met and a site it signed in to (its
-//!   runtime, never the model's tool).
+//!   runtime, never the model's tool), and a monthly spending limit reached
+//!   (the spending cap, `budget_reached`).
 //! - Readers on the teammate's team see its rows newest first; links they
 //!   cannot see are left out.
 //!

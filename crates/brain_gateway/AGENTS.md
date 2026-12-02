@@ -20,6 +20,16 @@ agent's screen notices in a main-loop request (`domain/notices.rs`,
 streams the answer back unchanged while `domain/metering.rs` reads its usage
 with `agent::PassthroughUsage` and prices it with `agent::price_call`.
 
+Before forwarding, every call is checked against the teammates' monthly
+spending cap (`crates/teammate_billing`'s `SpendingCap`, a required
+`BrainGateway::new` argument; the harness passes the same `TeammateCap`
+every brain route asks): 429 at a limit (`rate_limit_error` /
+`RESOURCE_EXHAUSTED`), except a call of a wake that was running when the
+limit was reached. The wake is `x-macro-agent-session-id`, read by
+`WakeId::from_header`: no header is no wake, and a header that names no wake
+(not a recent UUIDv7) is a 400. `x-macro-invocation` is only the journal's
+run, never a wake.
+
 ## Scope
 
 - Owns: the closed model list (`BrainModel`), what a request may ask a

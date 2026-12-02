@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+agent_wake = { path = "../agent_wake" }
 agent = { path = "../agent" }
 ai_usage = { path = "../ai_usage" }
 axum = { workspace = true }
@@ -19,6 +20,7 @@ reqwest = { workspace = true, features = ["stream"] }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }
+teammate_billing = { path = "../teammate_billing" }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-stream = { workspace = true }

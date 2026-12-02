@@ -3,6 +3,8 @@
 use std::borrow::Cow;
 use std::time::Duration;
 
+use teammate_billing::domain::ports::CapRefusal;
+
 use super::ports::CallerRefusal;
 
 /// The kind of refusal, which fixes its status and span outcome.
@@ -23,6 +25,8 @@ pub enum RejectionKind {
     AgentHeld,
     /// A lookup failed: 503.
     Unavailable,
+    /// The agent's month reached its spending limit: 429.
+    BudgetReached,
     /// The provider could not be reached, or its answer broke before it
     /// could be passed on: 503.
     UpstreamUnreachable,
@@ -39,6 +43,7 @@ impl RejectionKind {
             Self::Forbidden => 403,
             Self::InvalidRequest | Self::ModelNotAllowed => 400,
             Self::UnsupportedEndpoint => 404,
+            Self::BudgetReached => 429,
             Self::AgentHeld | Self::Unavailable | Self::UpstreamUnreachable => 503,
             Self::ProviderRefused(status) => status,
         }
@@ -101,6 +106,24 @@ impl Rejection {
             )
             .into(),
             retry_after: None,
+        }
+    }
+}
+
+impl From<CapRefusal> for Rejection {
+    fn from(refusal: CapRefusal) -> Self {
+        match refusal {
+            CapRefusal::Reached => Self::new(
+                RejectionKind::BudgetReached,
+                "teammate_budget_reached: this teammate reached this month's spending limit; its team can raise it",
+            ),
+            CapRefusal::Unavailable => Self {
+                kind: RejectionKind::Unavailable,
+                message: Cow::Borrowed(
+                    "the teammate's spending limit could not be checked; try again",
+                ),
+                retry_after: Some(Duration::from_secs(10)),
+            },
         }
     }
 }
