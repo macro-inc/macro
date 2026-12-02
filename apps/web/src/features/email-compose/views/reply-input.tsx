@@ -554,6 +554,7 @@ function LoadedReplyInputView(
       ref={(el) =>
         fileSelector(el, () => ({
           multiple: true,
+          nativeUpload: true,
           onSelect: handleAddAttachments,
         }))
       }
@@ -643,6 +644,7 @@ function LoadedReplyInputView(
             attachRef={(element) =>
               fileSelector(element, () => ({
                 multiple: true,
+                nativeUpload: true,
                 onSelect: handleAddAttachments,
               }))
             }

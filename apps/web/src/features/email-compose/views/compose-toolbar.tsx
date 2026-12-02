@@ -96,6 +96,7 @@ export function EmailComposeToolbar(props: {
               ref={(el) =>
                 fileSelector(el, () => ({
                   multiple: true,
+                  nativeUpload: true,
                   onSelect: ctx.onAddAttachments,
                 }))
               }
@@ -206,6 +207,7 @@ function MobileToolbar() {
               : (el) =>
                   fileSelector(el, () => ({
                     multiple: true,
+                    nativeUpload: true,
                     onSelect: ctx.onAddAttachments,
                   }))
           }
