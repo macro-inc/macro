@@ -6987,8 +6987,9 @@ export const deleteTeamAgent = async (
 };
 
 /**
- * @summary What the agent cost in a UTC month, per day: model usage at provider
-cost, in cents. Requires a team admin or owner.
+ * @summary What the agent cost in a UTC month, per day: all its model usage at
+provider cost, in cents, and the part counted against the AI allowance.
+Requires a team admin or owner.
  */
 export type getTeamAgentCostsResponse200 = {
   data: TeamAgentCosts;

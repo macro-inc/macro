@@ -59,6 +59,7 @@ impl TeamAgentRepository for OneAgent {
             },
             created_at: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
             first_online_at: None,
+            activity: None,
         }))
     }
     async fn list_for_team(&self, _: Uuid) -> Result<Vec<TeamAgentRecord>, Self::Err> {

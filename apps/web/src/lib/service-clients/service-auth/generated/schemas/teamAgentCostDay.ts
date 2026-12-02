@@ -11,6 +11,6 @@
 export interface TeamAgentCostDay {
   /** The UTC day. */
   date: string;
-  /** Model usage, in cents at provider cost. */
+  /** Model usage, in cents at provider cost: what the agent actually spent. */
   modelCostCents: number;
 }

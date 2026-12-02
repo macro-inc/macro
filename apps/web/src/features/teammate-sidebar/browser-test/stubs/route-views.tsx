@@ -5,6 +5,7 @@ import { createSignal, type JSX } from 'solid-js';
 import type { ScreenCapabilities } from '../../../agent-screen/context/screen-context';
 import { createScreenInput } from '../../../agent-screen/primitives/screen-input';
 import { createScreenSession } from '../../../agent-screen/primitives/screen-session';
+import { createTakeOverPrompt } from '../../../agent-screen/primitives/take-over-prompt';
 import type { AgentScreenModel } from '../../../agent-screen/views/shared/agent-screen-model';
 import { AGENT_NAME } from './data';
 
@@ -91,6 +92,10 @@ export function AgentScreenScope(props: {
     transport: () => 'vnc',
     capabilities,
   });
+  const takeOverPrompt = createTakeOverPrompt({
+    offers: session.offersTakeOver,
+    takeOver: () => session.takeOver(),
+  });
   const [size, setSize] = createSignal({ width: 0, height: 0 });
   const input = createScreenInput({
     frame: () => session.store.frame,
@@ -100,6 +105,8 @@ export function AgentScreenScope(props: {
     send: (event) => session.sendInput(event),
     onHandBackHold: () => session.handBack(null),
     isMac: false,
+    offersTakeOver: session.offersTakeOver,
+    onWatcherInput: () => takeOverPrompt.request(),
   });
   return props.children({
     harnessId: props.harnessId,
@@ -107,6 +114,7 @@ export function AgentScreenScope(props: {
     canDrive: () => true,
     session,
     input,
+    takeOverPrompt,
     setContainerSize: setSize,
     driverName: () => session.store.server?.driver?.name ?? undefined,
     retry: () => session.retry(),
