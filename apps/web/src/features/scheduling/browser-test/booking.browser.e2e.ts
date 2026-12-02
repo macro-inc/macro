@@ -184,6 +184,22 @@ test('a cancellation whose answer was lost follows the booking', async ({
   await capture(page, 'cancelled');
 });
 
+test('a receipt link that names no booking says it is not valid', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Receipt link not valid' }).click();
+  await confirm(page);
+  await expect(
+    page.getByText('This booking link isn’t valid.', { exact: false })
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await capture(page, 'receipt-link-invalid');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, 'receipt-link-invalid-phone');
+});
+
 for (const viewport of [
   { name: 'desktop', width: 1280, height: 820 },
   { name: 'phone', width: 390, height: 844 },

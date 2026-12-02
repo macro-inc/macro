@@ -17,9 +17,11 @@ import {
   chromium as playwright,
 } from 'playwright-core';
 import { z } from 'zod';
+import { maskSecrets } from '../../redaction/index.ts';
 import {
   type AriaRole,
   type FastAct,
+  maskSeen,
   mostSnapshot,
   mostText,
   type Places,
@@ -346,15 +348,18 @@ export const browserSession = ({
     if (!snapshot) return { ...base, ...events() };
     // A dialog that opens while the snapshot is taken would hang it.
     const opens = dialogOpens(live);
-    const full = await Promise.race([
+    const taken = await Promise.race([
       page.ariaSnapshot({ mode: 'ai', timeout: snapshotWithinMs }),
       opens.shown,
     ]).finally(opens.done);
-    if (full === 'dialog')
+    if (taken === 'dialog')
       return seen(live, more, { snapshot: false, from: page });
+    // Masked before it is cut or written: a cut can't split a token, and the
+    // file the agent reads has none either. `step` counts them on its span.
+    const { value: full, count: snapshotMasked } = maskSecrets(taken);
     live.snapshots++;
     if (full.length <= mostSnapshot)
-      return { ...base, ...events(), snapshot: full };
+      return { ...base, ...events(), snapshot: full, snapshotMasked };
     await mkdir(snapshots, { recursive: true });
     const path = join(snapshots, `${Date.now()}-${live.snapshots}.yaml`);
     await writeFile(path, full);
@@ -363,6 +368,7 @@ export const browserSession = ({
       ...events(),
       snapshot: `${full.slice(0, mostSnapshot)}\n… (cut at ${mostSnapshot} of ${full.length} characters: the whole snapshot is in fullSnapshot)`,
       fullSnapshot: path,
+      snapshotMasked,
     };
   };
 
@@ -399,15 +405,19 @@ export const browserSession = ({
     return seen(live);
   };
 
-  /** A failed step's error, carrying the page as it is now so the next step can use fresh refs. */
+  /**
+   * A failed step's error, carrying the page as it is now so the next step
+   * can use fresh refs, with the secrets in both masked like a result's.
+   */
   const failed = async (live: Live, error: unknown): Promise<Error> => {
     const now = await seen(live).catch(() => undefined);
-    const why =
+    const why = maskSecrets(
       error instanceof Error
         ? (error.message.split('\n')[0] ?? '')
-        : String(error);
+        : String(error)
+    ).value;
     return new Error(
-      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(now))}`}`
+      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(maskSeen(now).value))}`}`
     );
   };
 
@@ -510,7 +520,9 @@ export const browserSession = ({
       throw new Error(
         'a dialog is open: answer it (answerDialog) before anything else'
       );
-    const [snapshot, viewport] = got;
+    const [taken, viewport] = got;
+    // Masked before any model reads it: refs and roles stay, so steps still act on the real element.
+    const snapshot = maskSecrets(taken).value;
     live.snapshots++;
     const kinds = await Promise.all(
       fieldRefs(snapshot, viewport).map(
@@ -525,7 +537,7 @@ export const browserSession = ({
       kinds.flatMap(([ref, each]) => (each === kind ? [ref] : []));
     return observe({
       url: page.url(),
-      title: await page.title().catch(() => ''),
+      title: maskSecrets(await page.title().catch(() => '')).value,
       snapshot,
       viewport,
       secrets: of('password'),
