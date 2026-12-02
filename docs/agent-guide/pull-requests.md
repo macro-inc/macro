@@ -139,6 +139,8 @@ membership and pending-page reconciliation. The existing
 `github_pull_request_updated` gateway message keeps matching cached REST PR
 records current and refreshes matching PR details and mergeability batches;
 unrelated lists and details stay untouched.
+Freshness is compared per stored record, so a newer personal copy does not suppress
+an update to a team copy of the same GitHub pull request.
 
 Detail and mergeability reads coalesce independently, so slow mergeability never
 holds up live checks. Each running read has at most one pending refresh; pushes

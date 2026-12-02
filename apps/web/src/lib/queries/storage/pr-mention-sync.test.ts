@@ -195,6 +195,57 @@ describe('PR gateway updates', () => {
     expect(queryClient.getQueryData(byId)).toEqual(merged);
   });
 
+  it('updates a team copy behind a newer personal copy of the same PR', async () => {
+    const personal = {
+      ...entity,
+      metadata: { status: 'closed' },
+      updatedAt: '2026-09-14T00:02:00Z',
+    };
+    const team = {
+      ...entity,
+      id: '019f0000-0000-7000-8000-000000000002',
+      storedForId: '019f0000-0000-7000-8000-000000000003',
+      storedForAuthEntity: 'team',
+      metadata: { status: 'merged' },
+      updatedAt: '2026-09-14T00:01:00Z',
+    } satisfies ForeignEntity;
+    const teamKey = pullRequestMentionKeys.foreignEntity(team.id).queryKey;
+    queryClient.setQueryData(teamKey, {
+      ...team,
+      metadata: { status: 'open' },
+      updatedAt: entity.updatedAt,
+    });
+
+    await handlePullRequestUpdated(personal);
+    await handlePullRequestUpdated(team);
+
+    expect(queryClient.getQueryData(teamKey)).toEqual(team);
+    expect(queryClient.getQueryData(byId)).toEqual(personal);
+    expect(queryClient.getQueryData(byKey)).toEqual(personal);
+    expect(
+      applyCachedPullRequestUpdate({
+        ...record,
+        id: team.id,
+        storedForId: team.storedForId,
+        storedForAuthEntity: team.storedForAuthEntity,
+      })
+    ).toMatchObject({ sourceMetadata: { status: 'merged' } });
+  });
+
+  it('retains a newer same-record snapshot held only by the shared key', async () => {
+    const newer = {
+      ...entity,
+      metadata: { status: 'merged' },
+      updatedAt: '2026-09-14T00:02:00Z',
+    };
+    queryClient.setQueryData(byKey, newer);
+
+    await handlePullRequestUpdated(entity);
+
+    expect(queryClient.getQueryData(byKey)).toEqual(newer);
+    expect(queryClient.getQueryData(byId)).toBeUndefined();
+  });
+
   it('ignores malformed events and other foreign entity sources', async () => {
     await handlePullRequestUpdated({ id: entity.id });
     await handlePullRequestUpdated({ ...entity, foreignEntitySource: 'other' });
