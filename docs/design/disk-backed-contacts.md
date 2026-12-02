@@ -230,8 +230,8 @@ Migrating Quick Access alone leaves other callers retaining the entire corpus.
   open a fresh file for it and native caches upgrade in place; do not add another
   rollout mechanism for contacts unnecessarily.
 
-See [client cache architecture](../../crates/client/README.md#streaming-text-search)
-and [search measurements](../../crates/client/search-performance.md). These are
+See [client cache architecture](../../docs/architecture/graphql-cache.md#streaming-text-search)
+and [search measurements](../../docs/architecture/graphql-cache-search-performance.md). These are
 branch changes, not a claim that the feature is deployed.
 
 ## Current sources of retention

@@ -28,10 +28,10 @@ wasm-bindgen shell exposing `cache-core` + `cache-turso` + `turso-opfs` as a
 - Owns: the wasm boundary — operation-id interning (`"{clientId}:{urqlKey}"` →
   internal `u64`), Promise-based method signatures, and composing `soup-filter-cache-adapter`
   at the browser composition edge.
-- Not here: cache engine logic → `crates/client/cache-core`; Soup-specific
+- Not here: cache engine logic → `crates/clients/cache-core`; Soup-specific
   projection policy → `soup_filter_cache_adapter`, `soup_filter_projection`
-  (composed here, not reimplemented); OPFS storage → `crates/client/cache-turso`,
-  `crates/client/turso-opfs`.
+  (composed here, not reimplemented); OPFS storage → `crates/clients/cache-turso`,
+  `crates/clients/turso-opfs`.
 
 ## Boundaries
 
@@ -50,9 +50,9 @@ wasm-bindgen shell exposing `cache-core` + `cache-turso` + `turso-opfs` as a
 
 - Off-wasm: `cargo test -p cache-wasm` compiles the empty non-wasm shell only.
 - Real coverage is wasm32: `cargo test --target wasm32-unknown-unknown -p cache-wasm`
-  (see `crates/client/turso-opfs/README.md` for the `wasm-bindgen-test` pattern
+  (see `crates/clients/turso-opfs/README.md` for the `wasm-bindgen-test` pattern
   this crate also follows).
-- `shell/test/schema_cost.rs` (ignored) times each schema change tier on a storage-13 database served at `/bench-data/stored.turso` (copy it to `crates/client/cache-wasm/bench-data/`, which git ignores; the native `schema_cost` test writes one with `CACHE_SCHEMA_OUT`): run the wasm tests in release with `--include-ignored schema_cost`; `CACHE_SCHEMA_RUNS` at build time sets the run count.
+- `shell/test/schema_cost.rs` (ignored) times each schema change tier on a storage-13 database served at `/bench-data/stored.turso` (copy it to `crates/clients/cache-wasm/bench-data/`, which git ignores; the native `schema_cost` test writes one with `CACHE_SCHEMA_OUT`): run the wasm tests in release with `--include-ignored schema_cost`; `CACHE_SCHEMA_RUNS` at build time sets the run count.
 
 ## Gotchas
 

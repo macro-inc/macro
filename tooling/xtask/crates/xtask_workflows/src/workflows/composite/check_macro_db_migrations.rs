@@ -29,7 +29,7 @@ pub fn check_macro_db_migrations() -> CompositeAction {
     )
     .add_step(
         ActionsCheckout::new("")
-            .sparse_checkout(".github/\ncrates/macro_db_client\n")
+            .sparse_checkout(".github/\ncrates/macro_db/macro_db_client\n")
             .step()
             .without_name()
             .zizmor_ignore(
@@ -50,7 +50,7 @@ pub fn check_macro_db_migrations() -> CompositeAction {
         Step::new("Check that every migration is applied")
             .run("\"$GITHUB_ACTION_PATH/check-migrations-applied.sh\"\n")
             .shell("bash")
-            .working_directory("crates/macro_db_client")
+            .working_directory("crates/macro_db/macro_db_client")
             .add_env(("DATABASE_URL", DATABASE_URL.outputs.database_url.read()))
             .add_env(("ENVIRONMENT", input::<Str>("environment"))),
     )

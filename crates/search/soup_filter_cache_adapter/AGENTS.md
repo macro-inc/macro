@@ -69,7 +69,7 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   Tests also use `soup_sync_stream` (native only) to check its lane queries
   against `backfill_requirements`.
 - Used by: `apps/web/tauri/graphql_cache_plugin` (native) and
-  `crates/client/cache-wasm` (wasm, web).
+  `crates/clients/cache-wasm` (wasm, web).
 
 ## Recipes
 

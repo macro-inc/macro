@@ -86,7 +86,7 @@ a channel returns its computers to the default channel.
 
 ## Recipes
 
-- Add a column or table: `sqlx migrate add --source crates/macro_db_client/migrations <name>`
+- Add a column or table: `sqlx migrate add --source crates/macro_db/macro_db_client/migrations <name>`
   → edit the generated SQL file(s) → the module in `src/<area>.rs`
   (or `src/<area>/`) → `nix develop --command just prepare_db`.
 - Add a query to an existing table: the module in `src/<area>.rs` → its tests

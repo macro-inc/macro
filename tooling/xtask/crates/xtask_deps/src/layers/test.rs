@@ -238,7 +238,7 @@ fn may_depend_on_packages_allows_one_crate_of_another_layer() {
         r#"
         [[layer]]
         name = "client"
-        paths = ["crates/client/*"]
+        paths = ["crates/clients/*"]
         may_depend_on = ["client"]
         may_depend_on_packages = ["agent_fold"]
 
@@ -252,7 +252,7 @@ fn may_depend_on_packages_allows_one_crate_of_another_layer() {
     let crates = vec![
         Crate {
             name: "cache-core".to_owned(),
-            path: "crates/client/cache-core".to_owned(),
+            path: "crates/clients/cache-core".to_owned(),
         },
         Crate {
             name: "agent_fold".to_owned(),

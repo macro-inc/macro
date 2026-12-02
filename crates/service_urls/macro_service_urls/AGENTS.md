@@ -3,7 +3,7 @@
 ## What it is
 
 Shared infrastructure: re-exports every typed Macro service URL from its own
-crate in `crates/platform/service_urls/` and keeps the `ServiceUrls`
+crate in `crates/service_urls/` and keeps the `ServiceUrls`
 collection. New code depends on the one URL crate it needs instead, so a URL
 change rebuilds only that URL's users.
 
@@ -15,7 +15,7 @@ change rebuilds only that URL's users.
 
 ## Recipes
 
-- Add a service URL: see `crates/platform/service_urls/AGENTS.md`; then
+- Add a service URL: see [`../AGENTS.md`](../AGENTS.md); then
   re-export it here, add its `ServiceUrls` field and a parse test.
 
 ## Checks

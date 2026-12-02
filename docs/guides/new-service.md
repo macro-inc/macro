@@ -107,7 +107,7 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
 
 ## 5. Service discovery
 
-- Add a crate for the URL in `crates/platform/service_urls/` with `local`,
+- Add a crate for the URL in `crates/service_urls/` with `local`,
   `dev`, and `prod` values; that directory's `AGENTS.md` has the steps. Callers
   depend on that crate.
 - Add the in-network override in `local_env.rs`:

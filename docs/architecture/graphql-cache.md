@@ -248,7 +248,7 @@ does not depend on observing a notification.
 ## Streamed sync
 
 `cache_core::sync` fills the cache from one streamed NDJSON response
-(contract: [streamed cache sync](../../docs/architecture/streamed-cache-sync.md)
+(contract: [streamed cache sync](streamed-cache-sync.md)
 and `apps/web/src/lib/graphql-cache/sync-protocol.ts`). The server plans each
 pass's lanes. Hosts own the network: they start a run with
 `Engine::sync_begin`, whose request (`SyncRun::request_body`) carries the pass,
@@ -507,7 +507,7 @@ statement reuse, covering-index scans, and borrowed-row decoding against the sam
 100k rows (release build, alternating order, seven warm samples). Its disposable
 fixture adds a legacy non-covering index for comparison with the production
 covering index. Statement reuse has not shown a material benefit and is not
-enabled in production. See [search performance](search-performance.md) for
+enabled in production. See [search performance](graphql-cache-search-performance.md) for
 measured costs and memory boundaries.
 
 ### Contact projection and page retention
@@ -534,7 +534,7 @@ the existing exact lookup. Only successful requested-ID omissions permit deletio
 scan omissions do not. Checkpoint v2 (v3 while `enable-contact-lists` selects contact lists) tracks hydration/verification and completes
 only after an exhaustive, non-malformed verification pass. Context-only stubs,
 explicit selections and shared name labels do not establish membership. See the
-[contacts plan](../../docs/design/disk-backed-contacts.md) for remaining acceptance.
+[contacts plan](../design/disk-backed-contacts.md) for remaining acceptance.
 
 ### Context-aware person ranking
 
@@ -701,8 +701,8 @@ Run from the repository root:
 ```sh
 cargo test -p cache-core -p cache-turso -p turso-opfs
 cargo check --target wasm32-unknown-unknown -p cache-turso -p turso-opfs -p cache-wasm --all-targets
-wasm-pack test --headless --chrome crates/client/cache-turso
-wasm-pack test --headless --chrome crates/client/turso-opfs
+wasm-pack test --headless --chrome crates/clients/cache-turso
+wasm-pack test --headless --chrome crates/clients/turso-opfs
 ```
 
 NixOS note: wasm-pack downloads a dynamically-linked chromedriver that won't
@@ -772,7 +772,7 @@ Search Datadog logs for `service:web-app "graphql_cache.slow_query"`:
   run-time text can be in one; a statement that must embed outside text runs as
   `UnreportedSql` and reports its fingerprint only. The page drops a template
   whose own FNV-1a hash is not the fingerprint beside it, unless it has the
-  engine's excerpt shape (`crates/client/cache-turso/src/query_telemetry/excerpt.json`
+  engine's excerpt shape (`crates/clients/cache-turso/src/query_telemetry/excerpt.json`
   holds one both sides test). The check catches a sender bug, not a hostile
   script: any same-origin script can already send the page's telemetry itself.
 - `cache.outcome`: `success` or `error`; slow failures are reported too.

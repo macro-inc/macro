@@ -14,8 +14,9 @@ use crate::domain::ports::FiringRepo;
 use crate::domain::sweep::FiringSweep;
 use crate::domain::test_support::{MemoryTasks, OwnersZone, RecordingHandler};
 
-const MIGRATION: &str =
-    include_str!("../../../../../macro_db/macro_db_client/migrations/20261201034809_task_date_firings.sql");
+const MIGRATION: &str = include_str!(
+    "../../../../../macro_db/macro_db_client/migrations/20261201034809_task_date_firings.sql"
+);
 
 const TASK: Uuid = Uuid::from_u128(0x7a5c);
 

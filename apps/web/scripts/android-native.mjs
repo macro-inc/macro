@@ -13,7 +13,7 @@
 // editor config, Markdown docs) — plus one thing outside that tree: the
 // version of the client cache wasm package. The app compiles the cache crates natively, and
 // the team bumps that version when a cache change must ship, so the bump
-// counts as a native change while other edits under crates/client do not.
+// counts as a native change while other edits to the cache crates do not.
 // The iOS gate (tooling/xtask/.../scripts/ios_native_tree.sh) is the mirror
 // image, excluding Android-only and desktop-only paths instead.
 

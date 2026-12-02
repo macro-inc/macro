@@ -23,7 +23,7 @@ struct XtaskConfig {
 #[serde(rename_all = "kebab-case")]
 struct XtaskSection {
     /// Workspace-relative member-path globs, a literal prefix ending in a
-    /// single `*` (e.g. `crates/client/*`). Every matched member becomes a
+    /// single `*` (e.g. `crates/clients/*`). Every matched member becomes a
     /// traversal exclude: not unified into workspace-hack and never given
     /// the workspace-hack dependency by manage-deps.
     #[serde(default)]

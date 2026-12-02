@@ -4,13 +4,13 @@
 
 Shared infrastructure: the `service_url!` macro, the `ServiceUrl` string value
 and the `OVERRIDE_<NAME>` reader behind every typed Macro service URL. The URLs
-themselves are the sibling crates in `crates/platform/service_urls/`.
+themselves are the sibling crates in `crates/service_urls/`.
 
 ## Scope
 
 - Owns: the macro, override-env resolution, `ServiceUrlVarErr`.
 - Not here: URL values → one sibling crate per URL; the all-in-one re-export
-  and `ServiceUrls` collection → `crates/platform/macro_service_urls`.
+  and `ServiceUrls` collection → `crates/service_urls/macro_service_urls`.
 
 ## Checks
 

@@ -1,7 +1,7 @@
 #![deny(missing_docs)]
 
 //! Every typed Macro service URL, re-exported from its own crate in
-//! `crates/platform/service_urls/`. New code depends on the one URL crate it
+//! `crates/service_urls/`. New code depends on the one URL crate it
 //! needs, so a URL change rebuilds only that URL's users; see that directory's
 //! `AGENTS.md`.
 

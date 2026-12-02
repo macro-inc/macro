@@ -29,7 +29,7 @@ for plain in "$name" "${TARGET:-x}"; do
 done
 repo=$(git rev-parse --show-toplevel)
 # FUZZER_SRC builds from a snapshot of the fuzzer, so the working copy can change meanwhile.
-crate=${FUZZER_SRC:-$repo/crates/client/cache-diff-fuzz}
+crate=${FUZZER_SRC:-$repo/crates/clients/cache-diff-fuzz}
 home=${CACHE_DIFF_FUZZ_HOME:-$HOME/.cache/cache-diff-fuzz}
 tree=$home/sides/$name
 target=$home/target-${TARGET:-$name}
@@ -84,7 +84,7 @@ fi
 # (`fault_after`), one by the next `get_batch` of at least one key. Either fails as a database
 # error does, the write rolled back. The same patch on every side.
 if [ "${STORAGE_FAULTS:-0}" = 1 ]; then
-  storage=$tree/crates/client/cache-turso/src/storage.rs
+  storage=$tree/crates/clients/cache-turso/src/storage.rs
   for patch in \
     's/(    fn fault_after\(&self, site: TestFaultSite, index: usize\) -> Result<\(\), TursoStorageError> \{\n)/$1        if matches!(site, TestFaultSite::Put)\n            && crate::FUZZ_FAIL_NEXT_PUT.swap(false, std::sync::atomic::Ordering::SeqCst)\n        {\n            return Err(TursoStorageError::Database);\n        }\n/' \
     's/(    async fn get_batch\(&self, keys: &\[EntityKey<._>\]\) -> Result<Vec<Option<Record>>, Self::Error> \{\n        self\.require_healthy\(\)\?;\n)/$1        if !keys.is_empty()\n            && crate::FUZZ_FAIL_NEXT_READ.swap(false, std::sync::atomic::Ordering::SeqCst)\n        {\n            return Err(TursoStorageError::Database);\n        }\n/'; do
@@ -95,13 +95,13 @@ if [ "${STORAGE_FAULTS:-0}" = 1 ]; then
       exit 1
     fi
   done
-  printf '\n/// Set by the differential fuzzer: the next record write fails.\n#[doc(hidden)]\npub static FUZZ_FAIL_NEXT_PUT: std::sync::atomic::AtomicBool =\n    std::sync::atomic::AtomicBool::new(false);\n/// Set by the differential fuzzer: the next batch of record reads fails.\n#[doc(hidden)]\npub static FUZZ_FAIL_NEXT_READ: std::sync::atomic::AtomicBool =\n    std::sync::atomic::AtomicBool::new(false);\n' >> "$tree/crates/client/cache-turso/src/lib.rs"
+  printf '\n/// Set by the differential fuzzer: the next record write fails.\n#[doc(hidden)]\npub static FUZZ_FAIL_NEXT_PUT: std::sync::atomic::AtomicBool =\n    std::sync::atomic::AtomicBool::new(false);\n/// Set by the differential fuzzer: the next batch of record reads fails.\n#[doc(hidden)]\npub static FUZZ_FAIL_NEXT_READ: std::sync::atomic::AtomicBool =\n    std::sync::atomic::AtomicBool::new(false);\n' >> "$tree/crates/clients/cache-turso/src/lib.rs"
 fi
 
 # The fuzzer itself is the same on every side: this checkout's copy, hashed as copied.
-rm -rf "${tree:?}/crates/client/cache-diff-fuzz"
-cp -r "$crate" "$tree/crates/client/cache-diff-fuzz"
-fuzzer_hash=$(cd "$tree/crates/client/cache-diff-fuzz" \
+rm -rf "${tree:?}/crates/clients/cache-diff-fuzz"
+cp -r "$crate" "$tree/crates/clients/cache-diff-fuzz"
+fuzzer_hash=$(cd "$tree/crates/clients/cache-diff-fuzz" \
   && find . -type f -not -path './target/*' | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16)
 if ! grep -q '"crates/clients/cache-diff-fuzz"' "$tree/Cargo.toml"; then
   sed -i 's|^  "crates/clients/cache-core",$|  "crates/clients/cache-core",\n  "crates/clients/cache-diff-fuzz",|' "$tree/Cargo.toml"

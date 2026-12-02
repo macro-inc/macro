@@ -13,7 +13,7 @@ off and on (`docs/runbooks/source-items.md`).
 
 ## Start here
 
-- `crates/macro_db_client/migrations/*_source_items.sql`: the table, its read
+- `crates/macro_db/macro_db_client/migrations/*_source_items.sql`: the table, its read
   index and the trigger functions, which record changes per statement and
   rewrite rows at commit under per-bucket mutex rows (header comment).
 - `fixtures/triggers.sql`: installs the triggers; every test that writes inputs

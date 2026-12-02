@@ -213,7 +213,7 @@ new fields needs the regenerated SDL in the same change.
   that domain publishes an event that `crates/search/soup_realtime_inbound/src/kafka_consumer.rs`
   maps to a patch. GitHub PR metadata missed this and needed a follow-up.
 - **Local filtering or search** on a new field also needs a projection in
-  `crates/soup_filter_cache_adapter`. That is native code and ships only with a
+  `crates/search/soup_filter_cache_adapter`. That is native code and ships only with a
   native release.
 
 ## 8. Compatibility and rollout
@@ -244,7 +244,7 @@ new fields needs the regenerated SDL in the same change.
 - Deploy the schema before a frontend that selects it. A DSS without the field
   rejects the whole document.
 - Client caches keep their records across a schema change they can read
-  ([schema changes](../../crates/client/README.md#schema-changes)). Additions,
+  ([schema changes](../../docs/architecture/graphql-cache.md#schema-changes)). Additions,
   and removals of fields no local projection reads, keep every record: the
   next open only rewrites the stored schema, in tens of milliseconds. A narrowed
   or retyped field, a changed identity, or a removed field a projection reads
@@ -261,7 +261,7 @@ new fields needs the regenerated SDL in the same change.
   adopts the older build's schema the same way, unless it goes past a storage
   step: a native build older than its cache file's storage version replaces the
   file, queued writes included. Bump `CACHE_SCHEMA_COMPATIBILITY_EPOCH` in
-  `crates/client/cache-schema/src/lib.rs`, which also drops every refetchable
+  `crates/clients/cache-schema/src/lib.rs`, which also drops every refetchable
   record, only for a change the schema cannot show, such as a removed enum
   value cached records may hold; browsers then start a new cache file, losing
   writes still queued. Prefer a new field.

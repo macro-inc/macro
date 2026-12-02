@@ -133,7 +133,7 @@ ordering, and late winners; engine tests cover optimistic replacement and settle
 Storage schema 12 adds no compatibility reader or rollout gate. Native upgrades
 run the registered 11 to 12 step, which builds both indexes in the fixed cache
 file and keeps its records, queued cache mutations and optimistic layers
-([storage upgrades](README.md#storage-upgrades)). Browser upgrades open a fresh
+([storage upgrades](graphql-cache.md#storage-upgrades)). Browser upgrades open a fresh
 versioned file; cleanup still preserves older files with queued mutations, but
 those queues are not replayed by the new engine. Rollback across the native
 schema boundary uses the existing incompatible-cache reset behavior.

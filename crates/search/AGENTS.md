@@ -2,10 +2,12 @@
 
 ## What it is
 
-Soup and search: Soup (the unified entity listing behind Home and search) with its realtime fan-out and wire models, item filters, name and full-text search, the work feed, activity and the attention feed.
+Soup and search: Soup (the unified entity listing behind Home and search) with its realtime fan-out and wire models, item filters and their local-cache compilers, name and full-text search, the work feed, activity and the attention feed.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
-lists what this group may depend on. `cargo x deps` reports edges that break it.
+lists what this group may depend on; `item_filter_index`, `soup_filter_projection`
+and `soup_filter_cache_adapter` are in the `client` layer, because the on-device
+cache runs them in the browser and Tauri. `cargo x deps` reports edges that break it.
 
 ## Crates
 
@@ -19,6 +21,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`attention_feed/core`](attention_feed/core/AGENTS.md) (package `attention_feed_core`) | Part of `attention_feed`: the domain: models, ports and services. No I/O. |
 | [`attention_feed/inbound`](attention_feed/inbound/AGENTS.md) (package `attention_feed_inbound`) | Part of `attention_feed`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`attention_feed/outbound`](attention_feed/outbound/AGENTS.md) (package `attention_feed_outbound`) | Part of `attention_feed`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`item_filter_index`](item_filter_index/AGENTS.md) | Compiles `EntityFilterAst` filter trees into the `predicate_index` IR that decides flat Soup eligibility (package `item-filter-index`). Wasm-safe. |
 | [`item_filters`](item_filters/AGENTS.md) | Belongs to Search (Soup): typed filter DTOs for every entity type searchable in soup/search, plus the AST layer that expands them into a strict, logically-combinable … |
 | [`name_search`](name_search/AGENTS.md) | Part of the Search feature. |
 | [`search_service`](search_service/AGENTS.md) | Part of the Search feature. |
@@ -30,6 +33,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`soup/core`](soup/core/AGENTS.md) (package `soup_core`) | Part of `soup`: the domain: models, ports and services. No I/O. |
 | [`soup/inbound`](soup/inbound/AGENTS.md) (package `soup_inbound`) | Part of `soup`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`soup/outbound`](soup/outbound/AGENTS.md) (package `soup_outbound`) | Part of `soup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`soup_filter_cache_adapter`](soup_filter_cache_adapter/AGENTS.md) | The Soup host adapter for the on-device cache: compiles GraphQL Soup-filter queries to the cache's query and projection IR (package `soup-filter-cache-adapter`). |
+| [`soup_filter_projection`](soup_filter_projection/AGENTS.md) | Soup projection helpers and the versioned wire format for an entity's filterable facts, shared by server and client cache (package `soup-filter-projection`). |
 | [`soup_realtime_core`](soup_realtime_core/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal). |
 | [`soup_realtime_inbound`](soup_realtime_inbound/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): the Kafka consumer that maps document/project/chat/email/channel/property/call/pull-request events to … |
 | [`soup_realtime_outbound`](soup_realtime_outbound/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): the adapters behind `soup_realtime_core`'s ports. |

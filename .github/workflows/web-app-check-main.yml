@@ -1756,7 +1756,7 @@ jobs:
           # version of the client cache wasm package
           # (crates/clients/cache-wasm/Cargo.toml). The app compiles the cache crates
           # natively, and the team bumps that version when a cache change must ship, so
-          # the bump — not every edit under crates/client — is the native signal. The
+          # the bump — not every edit under crates/clients/cache-* — is the native signal. The
           # release stamps uploaded builds with the hash, the merge gate compares the
           # approved build's stamp against the merge result's, and the drift / head guards
           # compare commits with it. Must match nativeTreeHash() in

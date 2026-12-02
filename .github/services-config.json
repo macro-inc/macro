@@ -116,7 +116,7 @@
         "crates/comms/messages/**",
         "crates/integrations/import/**",
         "crates/platform/macro_queues/**",
-        "crates/platform/service_urls/**",
+        "crates/service_urls/**",
         "crates/accounts/teams/**",
         "crates/email/invite_email/**",
         "crates/notifications/notification/**",

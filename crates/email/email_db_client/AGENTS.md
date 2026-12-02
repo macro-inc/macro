@@ -17,7 +17,7 @@ backfill — plus legacy storage/workflow helpers that remain to be separated.
 ## Scope
 
 - Owns: email-table statements, relational predicates and transaction-scoped
-  storage operations. The schema lives in `crates/macro_db_client/migrations/`.
+  storage operations. The schema lives in `crates/macro_db/macro_db_client/migrations/`.
 - Put new workflow policy in `crates/email/email` and provider protocol implementations
   in `email_api_client_outbound`. Preserve SQL guards and lock order when extracting
   existing Rust decisions into domain services.
@@ -40,7 +40,7 @@ backfill — plus legacy storage/workflow helpers that remain to be separated.
 - Add a query to an existing table: the module in `src/<area>/` (e.g.
   `src/messages/get.rs`) → its `mod.rs` → a fixture under `fixtures/*.sql` if
   the test needs seed data.
-- Add a column or table: see `crates/macro_db_client/AGENTS.md` (this crate
+- Add a column or table: see `crates/macro_db/macro_db_client/AGENTS.md` (this crate
   only owns queries, not migrations).
 
 ## Checks
@@ -131,7 +131,7 @@ Parsed message responses expose the draft generation captured in the same SQL sn
   `text`, `varchar` or `jsonb` value can hold. Route a new provider string
   column of theirs through both.
 - Quote and alias camelCase columns to Rust field names; check
-  `crates/macro_db_client/migrations/` for real column spelling, don't guess.
+  `crates/macro_db/macro_db_client/migrations/` for real column spelling, don't guess.
 - A Macro draft (no provider id, or a live `email_mailbox_drafts` row) puts its
   thread in the inbox only when `email_threads.has_received_mail` is true.
   Provider mail puts it there only while in the inbox and in neither Trash

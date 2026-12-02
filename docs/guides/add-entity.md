@@ -163,7 +163,7 @@ Postgres repo.
 
 ## 5. Lifecycle: rename, trash, delete, favorites
 
-- **`crates/macro_db_client/src/item_access/delete.rs`:** put the kind in the arm
+- **`crates/macro_db/macro_db_client/src/item_access/delete.rs`:** put the kind in the arm
   for kinds with `entity_access` rows.
 - **Entity mutation:** implement the `crates/entities/entity_mutation` capability traits
   (`RenameEntity`, `TrashEntity`, `RestoreEntity`, `DeleteEntityPermanently`, ...)
@@ -270,8 +270,8 @@ an own write reads every mounted GraphQL list again.
 - **Prefer a listing port** owned by your crate (`crates/search/soup/core/src/models/contact_listing.rs`
   is the pattern) over SQL inside `crates/search/soup` when the kind's data lives in its
   own crate.
-- **Projection:** `crates/soup_filter_projection/src/lib.rs` returns `Ok(None)` and
-  `crates/item_filter_index/src/lib.rs` returns `Unsupported(..)` unless you build
+- **Projection:** `crates/search/soup_filter_projection/src/lib.rs` returns `Ok(None)` and
+  `crates/search/item_filter_index/src/lib.rs` returns `Unsupported(..)` unless you build
   local-first filtering.
 - **Realtime:** `crates/search/soup_realtime_inbound/src/kafka_consumer.rs`: add the topic
   to `declare_topics!`, write `patches_from_<kind>_event`, map property events in
@@ -293,7 +293,7 @@ appear in Home or Recent; say so in the PR.
   `impl_common_interface_edges!`; re-export in `lib.rs`. Add the filter input to
   `crates/graphql/graphql_soup_filter_input`, edges to `crates/graphql/complete_graph/src/edges.rs`,
   and the possible-types assertion (and count) in
-  `crates/client/cache-schema/src/test.rs`.
+  `crates/clients/cache-schema/src/test.rs`.
 - **Kind crate (optional):** `crates/graphql/graphql_<kind>` with `context`, `inputs`,
   `loaders`, `mutation`, `objects`, `query`, copied from `crates/graphql/graphql_initiative`.
   Compose it in `crates/graphql/complete_graph/src/schema.rs`; viewer-scoped reads go under
