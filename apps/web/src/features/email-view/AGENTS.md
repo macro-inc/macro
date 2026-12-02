@@ -38,6 +38,11 @@ the Soup-backed thread list, and saved email views.
   tags (`ListEntity.labels`), named from the viewer's label list once per list
   through `@queries/email/label-names`, which the open thread's pill and side
   panel share.
+- `primitives/create-email-open-thread.ts`: the reading pane following the
+  keyboard cursor, and the thread it shows as the list's open entity, so Mark
+  Done or Remind me on another row keeps that thread, its row and any
+  selection they leave out (Home's `home-open-row.ts` is the same for its
+  preview). While a follow is due, actions move on from focus.
 - `primitives/create-search-scroll-reset.ts`: a new search starts at the top
   once its own results replace the rows kept on screen.
 - `search/`: the `in:<view>` filter (`email-search-scope.ts`: parsing, the
@@ -53,13 +58,16 @@ the Soup-backed thread list, and saved email views.
   the rows the search field lists: views (then labels) while `in:` is typed,
   people after `from:`/`to:`/`cc:`/`bcc:`, labels and tags after `label:`,
   otherwise the filter a plain word stands for (`attachment` gives
-  `has:attachment`), the operators that finish the typed token and mail from
-  or to someone a word names, then recent searches
+  `has:attachment`; `has:attachments` reads as it), the operators that finish
+  the typed token and mail from
+  or to the people a name typed at the end names (up to three words, matched
+  whole, digits allowed, by `components/view-shell/trailing-name.ts`, which the
+  Search field shares), then recent searches
   (`create-email-search-suggestions.ts`, drawn by
   `components/EmailSearchSuggestionList.tsx`, fed people and labels by
   `queries/use-email-search-values.ts`, which reads them only while the
-  field has focus and such an operator, or a plain word of three letters or
-  more, is typed), behind
+  field has focus and such an operator, or a name whose last word has three
+  characters or more and a letter, is typed), behind
   `enable-email-wide-search`. `components/EmailSearchTips.tsx` is the
   operator list the header's info button shows on hover and the touch field's
   Search tips sheet shows, linking to the docs' `#search-mail` section; the
@@ -99,6 +107,9 @@ the Soup-backed thread list, and saved email views.
 
 - Append each new or duplicated view as a selected draft after saved email views; retain builder name, sharing, and filters until Save or Discard, and confirm leaving dirty new drafts without prompting for saved-view edits.
 - Keep saved-view appearance live in sidebar rows and breadcrumbs even with unsaved filters; expose owner-only Change icon in the shared menus behind `enableEntityAppearance`.
+- Give every inbox avatar the link's `photo_url` (`components/InboxAvatar.tsx`
+  here): an inbox's address often has no Macro profile picture, so the address
+  alone shows initials where the account picker shows a photo.
 - Keep tags in the desktop Filters menu and mobile filter drawer, not in the
   sidebar; filter changes stay on the current tab. Labels sit after Tags in
   both, except on Reminders, whose read has no label filter.
@@ -131,6 +142,10 @@ the Soup-backed thread list, and saved email views.
   must come back on its own state, not the user-level copy that every tab of
   the browser profile writes. Only a reload or a new tab starts from that
   copy.
+- `in:trash` and `in:spam` name folders the search index never holds:
+  `parseEmailSearch` reports them as `unsearched` and keeps them in the query,
+  which the service reads as matching nothing, and `EmailEmptyState` says
+  search doesn't reach the folder, with an action that opens its tab.
 - A search reaches all mail from every tab but Spam and Trash; only an `in:`
   filter in its text narrows it, through `EmailDataSourceInput.searchScope`,
   never `tab`. The tab's own slice is dropped; the Filters menu, inbox picker,
@@ -155,14 +170,37 @@ the Soup-backed thread list, and saved email views.
   the typed text (narrowing a search, suggestions) parses that instead.
 - Search inside a view intersects search hits with the view's own GraphQL
   predicate, as aliases do; local working copies are left out.
-- `buildEmailQuery` sends the Attachments kinds to the server for the Inbox and
+- `buildEmailSoupInput` sends the Attachments kinds to the server for the Inbox and
   All mail tabs (Archived, Calendar, Favorites and Shared included) and saved
   views, so pages come back full. Sent, Drafts, Spam and Trash, whose pages the
   attachment flags are not indexed for, and the Focus, Reminders and CRM email
   lists only refine the rows they loaded with the facet's own predicate, which
   applies the same MIME prefixes as the flags. A list with that clause is server
-  membership, so it refetches when a pushed thread carries attachments and
-  after the Soup socket reconnects (`mail-list-revalidation.ts`).
+  membership, so it refetches when a pushed thread carries attachments
+  (`mail-list-revalidation.ts`).
+- Mail pushed while Soup updates were off never reaches the cache. When they
+  resume (the socket reconnects, or its subscriptions reattach on a socket
+  that stayed open), every mounted list that shows mail (`emailView` in its
+  GraphQL input: Mail's tabs, saved views, read-admission and draft batches, Home's
+  Noise and touch Signal, a record's email, Drive folders and project blocks
+  that list mail, the legacy Mail unread dot) reads its first page again once
+  the server listens (`SUBSCRIBE_REGISTRATION_MS` plus a random spread of up
+  to `MAIL_CATCH_UP_SPREAD_MS`, as a server restart ends every client's break
+  at once; a hidden tab waits until it shows). Breaks that end together get
+  one pass, a pass that did not read every list is tried once more, and the
+  span is `email.lists.catch_up` (`revalidateMailListsAfterMissedUpdates`).
+  A scrolled list reads again only the later pages that no longer start
+  where the page before them now ends; with keyset cursors new mail moves
+  them all, so it reads every loaded page then. A read the pass gave up on
+  is taken over by the next pass's, which a request that never answers
+  would otherwise hold up. A list mounted later reads the server as it mounts.
+  Desktop Home's Signal is the work feed, which follows the reconnect on its
+  own.
+- Sender filter edits refresh mounted importance lists that read membership
+  from the server. A locally maintained list can rely on the push when the
+  reply confirms the publish fit under the cap and the same Soup subscription
+  stayed connected during the edit. Legacy Mail profiles, capped replies and
+  interrupted subscriptions still use the scoped refresh.
 - Build participant and subject ORs as balanced trees; a flat OR exceeds the
   ingress depth limit.
 - The data source keeps the previous rows while a search loads only when

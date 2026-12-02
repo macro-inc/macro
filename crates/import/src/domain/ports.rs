@@ -63,9 +63,26 @@ pub enum ImportError {
     /// The connected HubSpot portal could not be read.
     #[error(transparent)]
     Hubspot(#[from] import_hubspot::domain::HubspotError),
+    /// The source's import is still being rolled out and is not turned on
+    /// for this user (see [`ImportRollout`]).
+    #[error("the {} import is not turned on for this account yet", .0.label())]
+    NotRolledOut(crate::domain::models::ImportSource),
+    /// The connected Attio workspace could not be read.
+    #[error(transparent)]
+    Attio(#[from] import_attio::domain::AttioError),
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
+    /// The user's team is no longer the one captured when this CRM write
+    /// started (the request's team).
+    #[error("your team changed since this import was planned; plan it again")]
+    CrmTeamChanged,
+    /// The CRM record an earlier write of this object made was deleted in
+    /// Macro since, or the user can no longer see it; it is not made again.
+    #[error(
+        "an earlier import made this record, and it was deleted in Macro since or you can no longer see it, so it is not made again"
+    )]
+    CrmRecordUnavailable,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing::AiAdmissionError),
@@ -942,7 +959,12 @@ pub trait WorkspaceWriter: ImportedTargetReader {
     /// Idempotently create a task from ordinary markdown, applying normalized
     /// task properties and approved visibility. Explicit team grants are deferred
     /// until relationship enrichment succeeds. Persist any returned omission notice.
-    /// Never uses Notion conversion.
+    /// Created and updated with the source's `dates` where it has them, so an
+    /// import of old work stays out of Home. Never uses Notion conversion.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a task carries its id, content, properties, dates and visibility"
+    )]
     fn create_tracker_task(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -950,6 +972,7 @@ pub trait WorkspaceWriter: ImportedTargetReader {
         name: &str,
         markdown: &str,
         properties: &ImportedTaskProperties,
+        dates: Option<SourceDates>,
         visibility: ImportVisibility,
     ) -> impl Future<Output = anyhow::Result<CreatedImportTask>> + Send;
 
@@ -1154,6 +1177,19 @@ pub struct PlanRow {
     pub metadata: serde_json::Value,
 }
 
+/// What an owner's approval of a reviewed plan decides, row by row.
+#[derive(Debug, Default)]
+pub struct ReviewedApproval {
+    /// Rows the owner chose to share with the team.
+    pub shared: Vec<Uuid>,
+    /// Rows the owner chose to keep personal.
+    pub personal: Vec<Uuid>,
+    /// Rows left out: excluded by the owner or planned as skip.
+    pub discard: Vec<Uuid>,
+    /// Rows to write.
+    pub claim: Vec<Uuid>,
+}
+
 /// Ledger operations a workspace import needs beyond single-row staging.
 pub trait NotionPlanRepo: Send + Sync + 'static {
     /// Stop a writing object whose reviewed link no longer determines its
@@ -1319,6 +1355,22 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         review_id: Uuid,
     ) -> impl Future<Output = Result<RunStatus>> + Send;
 
+    /// Approve the plan `review_id` presents in one transaction: the same
+    /// fence as [`Self::start_reviewed_write`], the owner's sharing choices,
+    /// the rows it leaves out (`discard`) and the rows it writes (`claim`,
+    /// moved to `importing`), all scoped to that review's staged rows. A
+    /// process that stops at any point leaves either the plan untouched or
+    /// the whole approval recorded, so an adopted write resumes from exactly
+    /// the claimed rows. Refuses like `start_reviewed_write`; returns the
+    /// status the write started from.
+    fn approve_reviewed_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        approval: &ReviewedApproval,
+    ) -> impl Future<Output = Result<RunStatus>> + Send;
+
     /// Move `user`'s run for `source` to `to` when it is in one of `from`,
     /// dropping any lease on it. Returns whether the run moved.
     fn transition_run(
@@ -1337,6 +1389,16 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Keep what the source's inventory warned about on `user`'s `running`
+    /// run for `source`, replacing what an earlier plan kept. Returns whether
+    /// the run was still running.
+    fn set_plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        warnings: &[String],
     ) -> impl Future<Output = Result<bool>> + Send;
 }
 
@@ -1585,16 +1647,134 @@ pub trait WrittenObjects: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<WrittenObject>>> + Send;
 }
 
-/// A team's CRM as a HubSpot import writes it.
+/// Whether a source's import is rolled out to a user. Object-safe
+/// (`#[async_trait]`) so the import service holds it without a type
+/// parameter.
+#[async_trait::async_trait]
+pub trait ImportRollout: Send + Sync + 'static {
+    /// Whether `user` may plan an import from `source`.
+    async fn enabled_for(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+    ) -> bool;
+}
+
+/// The rollout of a host with no feature flag client: imports waiting on a
+/// flag ([`ImportSource::rollout_flag`]) are off for everyone, every other
+/// import is on.
+///
+/// [`ImportSource::rollout_flag`]: crate::domain::models::ImportSource::rollout_flag
+pub struct ImportsOff;
+
+#[async_trait::async_trait]
+impl ImportRollout for ImportsOff {
+    async fn enabled_for(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+    ) -> bool {
+        source.rollout_flag().is_none()
+    }
+}
+
+/// What makes one CRM create safe to repeat: the same source object, created
+/// for the same team, carries the same request, so a retry after a create whose
+/// answer was lost, or a teammate taking over a stopped write, gets back the
+/// record the first create made instead of a second one. CRM keeps a receipt
+/// per request (`crm_import_requests`) and refuses a request whose team is not
+/// the caller's current team.
+///
+/// Its id is `UUIDv5(namespace: team id, name: "<source>:<ledger key>")`,
+/// for example `hubspot:248109388:pipeline:default`. Changing the source's
+/// serialized name, its ledger key format or this derivation strands every
+/// receipt made before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CrmCreateRequest {
+    team: Uuid,
+    id: Uuid,
+}
+
+impl CrmCreateRequest {
+    /// The request for the source object `key` (its ledger key) of `source`,
+    /// written into `team`'s CRM.
+    pub fn for_object(team: Uuid, source: crate::domain::models::ImportSource, key: &str) -> Self {
+        Self {
+            team,
+            id: Uuid::new_v5(&team, format!("{}:{key}", source.as_ref()).as_bytes()),
+        }
+    }
+
+    /// The team whose CRM the request writes.
+    pub fn team(self) -> Uuid {
+        self.team
+    }
+
+    /// The request id CRM keys the create by.
+    pub fn as_uuid(self) -> Uuid {
+        self.id
+    }
+}
+
+/// What kind of CRM record a request is looked up for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmRecordKind {
+    /// A company.
+    Company,
+    /// A contact.
+    Contact,
+    /// A deal's pipeline entry.
+    DealEntry,
+}
+
+/// What a CRM create request made before, read ahead of any natural key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmRequested {
+    /// Nothing yet: look for an existing record, then create.
+    Fresh,
+    /// A contact whose further addresses were not all added: create again to
+    /// finish it.
+    Unfinished(Uuid),
+    /// The record it made, as it is now (its merge survivor).
+    Made(Uuid),
+    /// The record it made was deleted since, or the user can no longer see
+    /// it; it is not made again.
+    Unavailable,
+    /// The user's team is not the one the request was planned for: their
+    /// membership changed since. Nothing was read or written.
+    TeamChanged,
+}
+
+/// What a CRM create got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmCreated {
+    /// The record this call made.
+    Created(Uuid),
+    /// The record the request made before, as it is now (its merge
+    /// survivor).
+    Replayed(Uuid),
+    /// The contact the request made before but did not finish, finished now.
+    Resumed(Uuid),
+    /// A company: the one already holding its domain.
+    Matched(Uuid),
+    /// The record the request made before was deleted since, or the user can
+    /// no longer see it; it is not made again.
+    Unavailable,
+    /// The user's team is not the one the request was planned for: their
+    /// membership changed since. Nothing was written.
+    TeamChanged,
+}
+
+/// A team's CRM as a CRM import writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmTeam {
     /// The team whose CRM receives the records.
     pub team_id: Uuid,
-    /// Its members, for matching HubSpot owners.
+    /// Its members, for matching source owners.
     pub members: Vec<CrmMember>,
 }
 
-/// A team member HubSpot owners are matched against.
+/// A team member source owners are matched against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmMember {
     /// Login email, lowercased; matched against the owner's email.
@@ -1610,7 +1790,7 @@ pub struct NewCrmContact {
     pub name: String,
     /// Email addresses, primary first; may be empty.
     pub emails: Vec<String>,
-    /// The CRM company to file it under, when its HubSpot company was imported.
+    /// The CRM company to file it under, when its source company was imported.
     pub company: Option<Uuid>,
 }
 
@@ -1645,12 +1825,12 @@ pub struct NewDealEntry {
     pub close_date: Option<String>,
     /// The owning team member's Macro user id.
     pub owner: Option<String>,
-    /// The deal's HubSpot URL; unique per deal, so it is the entry's
+    /// The deal's URL in its source; unique per deal, so it is the entry's
     /// identity on resume.
     pub link: String,
 }
 
-/// Writes a HubSpot import into the team's CRM through the CRM services,
+/// Writes a CRM import (HubSpot, Attio) into the team's CRM through the CRM services,
 /// with the importing user's permissions. Object-safe so the import service
 /// holds it without a type parameter.
 #[async_trait::async_trait]
@@ -1669,32 +1849,38 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         domain: &str,
     ) -> anyhow::Result<Option<Uuid>>;
     /// Create a company; `domain` was accepted by [`Self::company_domain`].
+    /// A repeated `request` returns the company the first one made.
     async fn create_company(
         &self,
         user: &MacroUserIdStr<'static>,
         name: &str,
         domain: Option<&str>,
-    ) -> anyhow::Result<Uuid>;
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
     /// The team's contact holding `email` as any of its addresses.
     async fn contact_by_email(
         &self,
         user: &MacroUserIdStr<'static>,
         email: &str,
     ) -> anyhow::Result<Option<Uuid>>;
-    /// Create a contact with every address it can take.
+    /// Create a contact with every address it can take. A repeated `request`
+    /// returns the contact the first one made.
     async fn create_contact(
         &self,
         user: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
-    ) -> anyhow::Result<Uuid>;
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
     /// Create a company-tracking pipeline with these stages, in order, and
-    /// the fields deal entries fill.
+    /// the fields deal entries fill. A repeated `request` returns the pipeline
+    /// the first one made, with what it did not get to set.
     async fn create_deal_pipeline(
         &self,
         user: &MacroUserIdStr<'static>,
         name: &str,
         stages: &[String],
-    ) -> anyhow::Result<Uuid>;
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
     /// The entries of `pipeline` tracking `company`, by the deal link each
     /// carries: deals a stopped write already added. Read once per company
     /// and pipeline per write.
@@ -1704,11 +1890,25 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         pipeline: Uuid,
         company: Uuid,
     ) -> anyhow::Result<HashMap<String, Uuid>>;
-    /// Add a deal as a pipeline entry.
+    /// Add a deal as a pipeline entry. A repeated `request` returns the entry
+    /// the first one added.
     async fn add_deal_entry(
         &self,
         user: &MacroUserIdStr<'static>,
         pipeline: Uuid,
         deal: &NewDealEntry,
-    ) -> anyhow::Result<Uuid>;
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
+    /// What `request` made before, if anything (a deal entry's in
+    /// `pipeline`); looked up before any natural key.
+    async fn requested(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        kind: CrmRecordKind,
+        request: CrmCreateRequest,
+        pipeline: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested>;
 }
+
+#[cfg(test)]
+mod test;

@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_runtime_update item SET back_online_at = $2\n            FROM (\n                SELECT id FROM agent_runtime_update\n                WHERE computer_id = $1 ORDER BY id DESC LIMIT 1\n            ) newest\n            WHERE item.id = newest.id AND item.restarted_at <= $2\n              AND item.restarted_at > $3\n              AND item.back_online_at IS NULL\n            RETURNING item.id, item.version, item.from_version, item.outcome,\n                      item.fenced_at, item.restarted_at AS \"restarted_at!\",\n                      item.back_online_at AS \"back_online_at!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "from_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "outcome",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "fenced_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "restarted_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "back_online_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "72624226e432c67fb9fc86cbff658498431be65c9ea05ffc0fa89f99f97e3159"
+}

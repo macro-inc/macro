@@ -30,6 +30,9 @@ const openWithSplit = vi.fn();
 const openExternalUrl = vi.hoisted(() => vi.fn());
 const unreadFilter = vi.hoisted(() => vi.fn(() => false));
 const sidebarState = vi.hoisted(() => ({ agentUpdates: false, touch: false }));
+const actionLists = vi.hoisted(
+  () => [] as { restoreFocus?: (entityId?: string) => unknown }[]
+);
 vi.mock('@app/lib/analytics/posthog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/analytics/posthog')>()),
   useFeatureFlag: () => () => ({ enabled: sidebarState.agentUpdates }),
@@ -114,16 +117,22 @@ vi.mock('@app/features/next-soup/actions', () => ({
     controller: {
       items: { all: () => unknown[]; keyOf: (item: unknown) => string };
     };
-  }) => ({
-    focus: {
-      set: (key: string) => {
-        const { items } = options.controller;
-        if (!items.all().some((item) => items.keyOf(item) === key)) {
-          throw new Error(`Missing action row: ${key}`);
-        }
+    restoreFocus?: (entityId?: string) => unknown;
+  }) => {
+    const list = {
+      focus: {
+        set: (key: string) => {
+          const { items } = options.controller;
+          if (!items.all().some((item) => items.keyOf(item) === key)) {
+            throw new Error(`Missing action row: ${key}`);
+          }
+        },
       },
-    },
-  }),
+      restoreFocus: options.restoreFocus,
+    };
+    actionLists.push(list);
+    return list;
+  },
 }));
 vi.mock('@app/features/soup', () => ({
   MaybeSoupEntityActionDrawerManager: (props: { children: JSX.Element }) =>
@@ -1204,6 +1213,22 @@ describe('Agents sidebar keyboard list', () => {
     press(document.activeElement ?? list(), 'k');
     expect(document.activeElement).toBe(list());
     expect(focusedRow()).toContain('Plan launch');
+  });
+
+  it('takes the keyboard back after a dialog its row menu opened has closed', async () => {
+    const { list, focusedRow, enterList } = setup();
+    await enterList();
+    press(list(), 'j');
+    expect(focusedRow()).toContain('Plan launch');
+
+    // A closed dialog leaves the page focused and the split's keys muted.
+    (document.activeElement as HTMLElement).blur();
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('launch');
+
+    expect(document.activeElement).toBe(list());
+    press(list(), 'j');
+    expect(focusedRow()).toBe('Summarize notes');
   });
 
   it('leaves keys pressed in the conversation beside it alone', async () => {

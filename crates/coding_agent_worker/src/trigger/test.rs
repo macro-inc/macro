@@ -240,13 +240,18 @@ struct RecordingExecutor {
 }
 
 impl WorkExecutor for std::sync::Arc<RecordingExecutor> {
-    async fn execute(&self, work: TriggerWork) -> Result<(), crate::dispatch::DispatchError> {
+    async fn execute(
+        &self,
+        work: TriggerWork,
+        _details: &mut TriggerDetails,
+    ) -> Result<(), crate::dispatch::DispatchError> {
         self.executed.lock().unwrap().push(work);
         if self.fail {
             return Err(crate::dispatch::DispatchError::Api(
                 crate::outbound::agent_session::ApiError::Refused {
-                    status: reqwest::StatusCode::INTERNAL_SERVER_ERROR,
-                    message: "boom".to_owned(),
+                    status: reqwest::StatusCode::CONFLICT,
+                    message: "response body {token: synthetic-secret} at /private/test/file"
+                        .to_owned(),
                 },
             ));
         }
@@ -258,9 +263,13 @@ impl WorkExecutor for std::sync::Arc<RecordingExecutor> {
 async fn a_mention_event_executes() {
     let executor = std::sync::Arc::new(RecordingExecutor::default());
 
-    handle_event(Event::new(mention("fix it")), &executor)
-        .await
-        .expect("a mention is work");
+    handle_event(
+        Event::new(mention("fix it")),
+        &executor,
+        &OperationalLogs::default(),
+    )
+    .await
+    .expect("a mention is work");
 
     assert_eq!(executor.executed.lock().unwrap().len(), 1);
 }
@@ -275,7 +284,7 @@ async fn a_skipped_event_is_not_an_error() {
         mentioned.message.sender = ChannelSender::new_from_bot(bot_id::BotId::TEST_B);
     }
 
-    handle_event(Event::new(event), &executor)
+    handle_event(Event::new(event), &executor, &OperationalLogs::default())
         .await
         .expect("skipped events are not errors");
 
@@ -289,11 +298,27 @@ async fn failed_work_is_returned() {
         ..Default::default()
     });
 
-    assert!(
-        handle_event(Event::new(mention("fix it")), &executor)
-            .await
-            .is_err()
-    );
+    let (logs, mut next) = OperationalLogs::capture();
+    let event = Event::new(mention("fix it"));
+    let event_id = event.event_id;
+
+    assert!(handle_event(event, &executor, &logs).await.is_err());
+
+    let record = next().expect("one terminal record");
+    assert_eq!(record["event_id"], event_id.to_string());
+    assert_eq!(record["kind"], "trigger");
+    assert_eq!(record["outcome"], "api_refused");
+    assert_eq!(record["api_status"], 409);
+    let exported = record.to_string();
+    for personal in [
+        "response body",
+        "synthetic-secret",
+        "/private/test",
+        "fix it",
+    ] {
+        assert!(!exported.contains(personal));
+    }
+    assert!(next().is_none());
 }
 
 #[test]
@@ -449,4 +474,161 @@ fn dispatch_errors_name_their_kind_and_status_never_their_message() {
     assert_eq!(workspace.outcome(), EventOutcome::Workspace);
     assert_eq!(workspace.api_status(), None);
     assert_eq!(<&str>::from(EventOutcome::ApiRefused), "api_refused");
+}
+
+#[tokio::test]
+async fn every_terminal_path_records_one_outcome_without_dispatch_data() {
+    use crate::dispatch::DispatchError;
+    use crate::outbound::agent_session::ApiError;
+
+    struct Once(Mutex<Option<DispatchError>>);
+    impl WorkExecutor for Once {
+        async fn execute(
+            &self,
+            _work: TriggerWork,
+            _details: &mut TriggerDetails,
+        ) -> Result<(), DispatchError> {
+            self.0.lock().unwrap().take().map_or(Ok(()), Err)
+        }
+    }
+
+    let unreachable = reqwest::Client::new()
+        .get("invalid")
+        .send()
+        .await
+        .unwrap_err();
+    let failures = [
+        (
+            Some(DispatchError::Workspace(
+                "/private/synthetic-repo".to_owned(),
+            )),
+            "workspace",
+        ),
+        (
+            Some(DispatchError::Api(ApiError::Http(unreachable))),
+            "api_unreachable",
+        ),
+        (
+            Some(DispatchError::Api(ApiError::ThreadSessionExists {
+                session: None,
+            })),
+            "api_conflict",
+        ),
+        (
+            Some(DispatchError::Dial(
+                tokio_tungstenite::tungstenite::Error::ConnectionClosed,
+            )),
+            "dial",
+        ),
+        (None, "ok"),
+    ];
+    for (error, expected) in failures {
+        let event = Event::with_event_id(Uuid::from_u128(1), mention("synthetic-private-prompt"));
+        let (logs, mut next) = OperationalLogs::capture();
+        let result = handle_event(event, &Once(Mutex::new(error)), &logs).await;
+
+        assert_eq!(result.is_ok(), expected == "ok");
+        let record = next().unwrap();
+        assert_eq!(record["outcome"], expected);
+        assert_eq!(record["sample_rate"], if expected == "ok" { 16 } else { 1 });
+        assert!(next().is_none());
+        let serialized = record.to_string();
+        for denied in ["/private", "synthetic-private", "@example.com", "invalid"] {
+            assert!(!serialized.contains(denied), "{serialized}");
+        }
+    }
+
+    let mut event = mention("synthetic-private-prompt");
+    if let AgentTriggerTopicEvent::New(NewAgentSessionEvent::TopLevelMentioned(mentioned)) =
+        &mut event
+    {
+        mentioned.message.sender = ChannelSender::new_from_bot(bot_id::BotId::TEST_B);
+    }
+    let (logs, mut next) = OperationalLogs::capture();
+    handle_event(
+        Event::with_event_id(Uuid::from_u128(1), event),
+        &Once(Mutex::new(None)),
+        &logs,
+    )
+    .await
+    .unwrap();
+    let record = next().unwrap();
+    assert_eq!(record["outcome"], "skipped");
+    assert_eq!(record["sample_rate"], 16);
+    assert!(next().is_none());
+}
+
+#[tokio::test]
+async fn the_exported_handle_span_keeps_only_safe_dispatch_error_fields() {
+    use opentelemetry::trace::TracerProvider as _;
+    use opentelemetry_sdk::{
+        error::OTelSdkResult,
+        trace::{SdkTracerProvider, SpanData, SpanExporter},
+    };
+    use std::sync::Arc;
+    use tracing::instrument::WithSubscriber as _;
+    use tracing_subscriber::layer::{Layer as _, SubscriberExt as _};
+
+    #[derive(Debug)]
+    struct Collector(Arc<Mutex<Vec<SpanData>>>);
+    impl SpanExporter for Collector {
+        async fn export(&self, spans: Vec<SpanData>) -> OTelSdkResult {
+            self.0.lock().unwrap().extend(spans);
+            Ok(())
+        }
+    }
+    let emitted = Arc::new(Mutex::new(Vec::new()));
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(Collector(emitted.clone()))
+        .build();
+    let local = crate::telemetry::CapturedLogs::default();
+    let writer = local.clone();
+    let subscriber = tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::fmt::layer()
+                .without_time()
+                .with_ansi(false)
+                .with_writer(move || writer.clone()),
+        )
+        .with(
+            tracing_opentelemetry::layer()
+                .with_tracer(provider.tracer("test"))
+                .with_filter(tracing_subscriber::filter::filter_fn(
+                    crate::telemetry::exported_span,
+                )),
+        );
+    let executor = Arc::new(RecordingExecutor {
+        fail: true,
+        ..Default::default()
+    });
+    let logs = OperationalLogs::default();
+
+    assert!(
+        handle_event(
+            Event::new(mention("synthetic-private-prompt")),
+            &executor,
+            &logs
+        )
+        .with_subscriber(subscriber)
+        .await
+        .is_err()
+    );
+    let spans = emitted.lock().unwrap();
+    let span = spans
+        .iter()
+        .find(|span| span.name == "macrod.trigger.handle")
+        .unwrap();
+    let captured = format!("{span:?}");
+    for denied in [
+        "response body",
+        "synthetic-secret",
+        "/private/test",
+        "synthetic-private-prompt",
+    ] {
+        assert!(!captured.contains(denied));
+    }
+    assert!(captured.contains("api_refused"));
+    assert!(span.events.is_empty());
+    assert!(local.text().contains("synthetic-secret"));
+    assert!(local.text().contains("/private/test"));
 }

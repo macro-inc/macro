@@ -41,6 +41,13 @@ const HARNESS_TOKEN_HEADER: &str = "x-macro-harness-token";
 /// on the client would also end the long-lived event stream.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long the service has to start answering the event stream. Longer than
+/// [`ANSWER_TIMEOUT`]: the gateway may forward the stream's headers only with
+/// its first body bytes, and a quiet stream's first bytes can be its first
+/// keep-alive comment, sent 20 s after it opens. This deadline must stay above
+/// that interval, or every quiet connect fails.
+const STREAM_START_TIMEOUT: Duration = Duration::from_secs(45);
+
 /// The service refused this harness's credentials: unlike a failed request,
 /// retrying does not help, and nothing may keep reading as this harness.
 #[derive(Debug, thiserror::Error)]
@@ -52,6 +59,14 @@ pub struct CredentialsRefused {
     status: reqwest::StatusCode,
     what: &'static str,
 }
+
+#[derive(Debug, thiserror::Error)]
+#[error("the service did not start answering the event stream in time")]
+pub(crate) struct StreamStartTimeout;
+
+#[derive(Debug, thiserror::Error)]
+#[error("the event stream stalled: {STALL_AFTER_MISSED_HEARTBEATS} heartbeats in a row missed")]
+pub(crate) struct StreamStalled;
 
 /// Map the harness's current team grants onto its webhook workspace scope.
 pub fn stream_scope(harness: &Harness) -> WebhookScope {
@@ -210,11 +225,22 @@ impl EventStreamClient {
                 .query(&[("resume", "true")]);
         }
         // Bounds the wait for the response head only; the body streams on.
-        let response = tokio::time::timeout(ANSWER_TIMEOUT, self.credentialed(request).send())
-            .await
-            .context("the service did not start answering the event stream in time")?
-            .context("could not reach the service to open the event stream")?;
+        let response =
+            tokio::time::timeout(STREAM_START_TIMEOUT, self.credentialed(request).send())
+                .await
+                .context_custom::<rootcause::handlers::Display, _>(StreamStartTimeout)?
+                .context("could not reach the service to open the event stream")?;
         let status = response.status();
+        if matches!(
+            status,
+            reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
+        ) {
+            return Err(rootcause::report!(CredentialsRefused {
+                status,
+                what: "open the event stream"
+            })
+            .into_dynamic());
+        }
         if !status.is_success() {
             let message = response.text().await.unwrap_or_default();
             rootcause::bail!("the service answered {status} to open the event stream: {message}");
@@ -339,10 +365,7 @@ impl<E: DeserializeOwned> EventStream<E> {
                     biased;
                     next = self.events.next() => next,
                     () = stall.at.as_mut() => {
-                        rootcause::bail!(
-                            "the event stream stalled: {} heartbeats in a row missed",
-                            STALL_AFTER_MISSED_HEARTBEATS
-                        );
+                        return Err(rootcause::report!(StreamStalled).into());
                     }
                 },
             };

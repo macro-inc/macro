@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_session_gemini_4_replay (agent_session_id, request_id, replay)\n            SELECT id, $2, $3 FROM agent_session WHERE id = $1 AND owner_id = $4\n            ON CONFLICT (agent_session_id, request_id)\n            DO UPDATE SET replay = EXCLUDED.replay, created_at = now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a31b81573e9e00706c227640b356bc37d5e2ae2bcefb02843cb531dbbc9ac64"
+}

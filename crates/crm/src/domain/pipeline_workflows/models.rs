@@ -8,9 +8,12 @@ use uuid::Uuid;
 
 use super::super::{
     model::CrmError,
-    pipelines::{AccessiblePipeline, PipelineError, PipelineRecordType, PipelineSharing},
+    pipelines::{
+        AccessiblePipeline, PipelineError, PipelineRecordType, PipelineSharing,
+        records::PipelineRecord,
+    },
 };
-use super::{FieldInput, FieldValue, NewFieldKind, PipelineField, PipelineRecord};
+use super::{FieldInput, FieldValue, NewFieldKind, PipelineField};
 
 /// Most rows a read scans; a larger pipeline is reported as incomplete.
 pub const MAX_SCANNED_ROWS: usize = 5_000;
@@ -282,6 +285,34 @@ pub struct NewPipeline {
     pub fields: Vec<NewField>,
 }
 
+/// What another CRM's import request made of a pipeline.
+#[derive(Debug, Clone)]
+pub enum ImportedPipelineOverview {
+    /// The pipeline, as it is now.
+    Live {
+        /// The pipeline with its fields.
+        overview: Box<PipelineOverview>,
+        /// False when this call made it, true when an earlier call did.
+        replayed: bool,
+    },
+    /// The pipeline the request made was deleted or trashed since.
+    Unavailable,
+}
+
+/// What another CRM's import request made of a pipeline entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportedEntry {
+    /// The entry's row.
+    Live {
+        /// Its row id.
+        row: Uuid,
+        /// False when this call added it, true when an earlier call did.
+        replayed: bool,
+    },
+    /// The entry the request added was deleted since.
+    Unavailable,
+}
+
 /// Changes to a pipeline's name, sharing and fields.
 #[derive(Debug, Clone, Default)]
 pub struct PipelineEdit {
@@ -326,4 +357,41 @@ pub enum WorkflowError {
     /// Access could not be established.
     #[error(transparent)]
     Access(#[from] AccessError),
+}
+
+impl WorkflowError {
+    /// Whether a membership check refused an import: the caller's team
+    /// changed, or they lost CRM access in it.
+    pub fn membership_refusal(&self) -> bool {
+        matches!(
+            self,
+            WorkflowError::Crm(CrmError::ImportTeamChanged | CrmError::AccessDenied)
+                | WorkflowError::Pipeline(PipelineError::Crm(
+                    CrmError::ImportTeamChanged | CrmError::AccessDenied
+                ))
+        )
+    }
+
+    /// Whether an import request was refused because the caller's team is
+    /// not the one it was planned for.
+    pub fn team_changed(&self) -> bool {
+        matches!(
+            self,
+            WorkflowError::Crm(CrmError::ImportTeamChanged)
+                | WorkflowError::Pipeline(PipelineError::Crm(CrmError::ImportTeamChanged))
+        )
+    }
+
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a pipeline's name, field or stage.
+    pub fn import_error_kind(&self) -> &'static str {
+        match self {
+            WorkflowError::Invalid(_) => "invalid",
+            WorkflowError::Forbidden(_) => "forbidden",
+            WorkflowError::NoTeam => "no_team",
+            WorkflowError::Pipeline(error) => error.import_error_kind(),
+            WorkflowError::Crm(error) => error.import_error_kind(),
+            WorkflowError::Access(_) => "access",
+        }
+    }
 }

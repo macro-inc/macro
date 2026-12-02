@@ -3811,6 +3811,41 @@
         ]
       }
     },
+    "/computers/agents/me/next-wake": {
+      "put": {
+        "tags": ["computers"],
+        "summary": "Tell Macro when this agent teammate next has something scheduled, so its\ncomputer is awake for it.",
+        "operationId": "set_agent_next_wake",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NextWakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextWakeRecorded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      }
+    },
     "/computers/{harness_id}/screen/tickets": {
       "post": {
         "tags": ["computers"],
@@ -6747,6 +6782,25 @@
         "type": "string",
         "description": "A validated document identifier. Historical document ids need not be UUIDs."
       },
+      "DocumentSearchSuggestions": {
+        "type": "object",
+        "description": "Document search reads who wrote, owns or shared a document; it has no date filter.",
+        "required": ["author"],
+        "properties": {
+          "author": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names or supplied addresses of the people who wrote, own or shared the documents."
+          },
+          "query": {
+            "type": ["string", "null"],
+            "description": "Remaining keyword phrase."
+          }
+        },
+        "additionalProperties": false
+      },
       "EditQueuedActionRequest": {
         "type": "object",
         "description": "Request body for editing a queued prompt.",
@@ -7602,6 +7656,29 @@
         },
         "additionalProperties": false
       },
+      "NextWakeRecorded": {
+        "type": "object",
+        "description": "Whether it was recorded.",
+        "required": ["recorded"],
+        "properties": {
+          "recorded": {
+            "type": "boolean",
+            "description": "False when no Macro computer runs the caller as its agent."
+          }
+        }
+      },
+      "NextWakeRequest": {
+        "type": "object",
+        "description": "When the agent next has something scheduled.",
+        "properties": {
+          "at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "The earliest scheduled firing, or null when nothing is scheduled."
+          }
+        },
+        "additionalProperties": false
+      },
       "NoteSuggestions": {
         "type": "object",
         "description": "Editable fields for note inference, before submission and identity resolution.",
@@ -8423,8 +8500,8 @@
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/QuerySearchSuggestions",
-                "description": "Document or file topic."
+                "$ref": "#/components/schemas/DocumentSearchSuggestions",
+                "description": "Document or file topic and authors."
               },
               {
                 "type": "object",
@@ -8437,7 +8514,7 @@
                 }
               }
             ],
-            "description": "Document or file topic."
+            "description": "Document or file topic and authors."
           },
           {
             "allOf": [

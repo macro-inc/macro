@@ -489,9 +489,10 @@ async fn anchor(
                 anchor_id: anchor_id.to_string(),
             });
         }
-        // The lexical prompt composer has no design anchor kind yet, so a
-        // design pin reaches the agent as an unanchored thread on the design.
-        ThreadAnchor::Fig { .. } => return None,
+        // The lexical prompt composer has no design or video anchor kind yet,
+        // so a design pin or a video moment reaches the agent as an unanchored
+        // thread on its document.
+        ThreadAnchor::Fig { .. } | ThreadAnchor::Video { .. } => return None,
         ThreadAnchor::Markdown {
             mark_id,
             marked_text,

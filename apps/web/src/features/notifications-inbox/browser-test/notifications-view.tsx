@@ -5,7 +5,8 @@ import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
-import type { SplitRouter } from '@app/lib/split-router';
+import { t } from '@app/lib/i18n';
+import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import {
@@ -14,16 +15,20 @@ import {
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
+  registerHotkey,
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { EntityProvider } from '@entity';
 import type { NotificationSource } from '@notifications';
 import type { UnifiedNotification } from '@notifications/types';
@@ -34,7 +39,7 @@ import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import type {
@@ -56,11 +61,17 @@ declare global {
     __inboxOpened: string[];
     /** Each row and notification the view previewed, in order. */
     __inboxShown: InboxShownRow[];
+    /** Each row the feed marked seen, in order. */
+    __inboxSeen: string[];
+    /** Each claim another pane was brought up for, in order. */
+    __inboxActivated: string[];
   }
 }
 window.__inboxDone = [];
 window.__inboxOpened = [];
 window.__inboxShown = [];
+window.__inboxSeen = [];
+window.__inboxActivated = [];
 
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.test',
@@ -134,10 +145,67 @@ const dmRow = (
 
 // `?links`: the list ends with a stack whose messages hold links.
 const LINKS = new URLSearchParams(location.search).has('links');
+// `?project`: the list ends with a comment on a project's discussion.
+const PROJECT = new URLSearchParams(location.search).has('project');
+// `?three`: the first stack holds three notifications instead of two.
+const THREE = new URLSearchParams(location.search).has('three');
+// `?notices`: notices show, a clear hides the rows it takes, and Ctrl+Z
+// undoes through the undo stack, as the app's global hotkey does.
+const NOTICES = new URLSearchParams(location.search).has('notices');
 
-// A two-notification stack first, then one row per person.
+const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
+
+const projectCommentRow = (at: number): NotificationInboxRow => ({
+  id: 'project-comment',
+  type: 'discussion_messages',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: at,
+  actor: { kind: 'user', id: idOf('Ana') },
+  actions: [],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'initiative',
+      id: PROJECT_ID,
+      name: 'Roadmap',
+      ownerId: idOf('Leo'),
+    },
+    notifications: [
+      {
+        id: 'project-comment-1',
+        entity_type: 'initiative',
+        entity_id: PROJECT_ID,
+        sender_id: idOf('Ana'),
+        created_at: new Date(at).toISOString(),
+        notification_event_type: 'initiative_discussion',
+        notification_metadata: {
+          tag: 'initiative_discussion',
+          content: {
+            projectName: 'Roadmap',
+            owner: idOf('Leo'),
+            reason: 'owner',
+            messageId: '01a1899a-b629-7e50-8e65-079fca623857',
+            threadId: '01a1899a-b629-7e50-8e65-079fca623857',
+            text: 'Ready for review',
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
+// A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
-  dmRow('dm-stack', 'Ana', NOW, ['First of two', 'Second of two']),
+  dmRow(
+    'dm-stack',
+    'Ana',
+    NOW,
+    THREE
+      ? ['First of three', 'Second of three', 'Third of three']
+      : ['First of two', 'Second of two']
+  ),
   ...PEOPLE.map((sender, index) =>
     dmRow(`dm-${sender.toLowerCase()}`, sender, NOW - (index + 1) * 1_000, [
       `Hello from ${sender}`,
@@ -151,6 +219,7 @@ const ROWS: NotificationInboxRow[] = [
         ]),
       ]
     : []),
+  ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
 ];
 
 /** A feed over `ROWS` that hides done rows at once, as the real one does. */
@@ -187,8 +256,16 @@ function createFixtureFeed(): InboxFeedSource {
       window.__inboxDone.push({ id: notification.id, at: performance.now() });
       return hide([notification.id]);
     },
-    clear: async () => ({ count: 0, complete: true, undo: async () => {} }),
-    markSeen: async () => {},
+    clear: async (request) => {
+      if (!NOTICES) return { count: 0, complete: true, undo: async () => {} };
+      const ids = ROWS.filter((row) =>
+        request.rowTypes.some((type) => type === row.type)
+      ).map((row) => row.id);
+      return { count: ids.length, complete: true, ...hide(ids) };
+    },
+    markSeen: async (rows) => {
+      for (const row of rows) window.__inboxSeen.push(row.id);
+    },
   };
 }
 
@@ -205,7 +282,35 @@ const inboxContext: NotificationsInboxContext = {
   displayStorage: { read: () => null, write: () => {} },
 };
 
-const ROUTER = { href: () => '', panes: () => [] } as unknown as SplitRouter;
+const NOTIFICATIONS_PANE = 'notifications-pane' as PaneId;
+
+// `?project-held`: another pane shows the fixture's project.
+const PROJECT_HELD = new URLSearchParams(location.search).has('project-held');
+// Bringing that pane forward makes it the active split, as the split manager
+// does, which leaves this one without its keys.
+const [panelActive, setPanelActive] = createSignal(true);
+
+const ROUTER = {
+  href: () => '',
+  panes: () => [],
+  entry: () => undefined,
+  activatePane: () => {},
+  claims: {
+    register: () => () => {},
+    holderOf: (claim: string) =>
+      PROJECT_HELD && claim.endsWith(PROJECT_ID)
+        ? {
+            owner: 'tasks-pane',
+            pane: 'tasks-pane',
+            claim,
+            activate: () => {
+              window.__inboxActivated.push(claim);
+              setPanelActive(false);
+            },
+          }
+        : undefined,
+  },
+} as unknown as SplitRouter;
 
 function UndoButton() {
   const { undo } = useMutationUndoContext();
@@ -218,6 +323,22 @@ function UndoButton() {
       Undo last done
     </button>
   );
+}
+
+function UndoHotkey() {
+  const { undo } = useMutationUndoContext();
+  registerHotkey({
+    hotkeyToken: TOKENS.global.undo,
+    hotkey: 'cmd+z',
+    scopeId: 'global',
+    description: () => t('commands.undo'),
+    keyDownHandler: (event) => {
+      event?.preventDefault();
+      fireAndForget(undo(), 'notifications-inbox');
+      return true;
+    },
+  });
+  return null;
 }
 
 function Fixture() {
@@ -234,7 +355,7 @@ function Fixture() {
       isPopover: () => false,
     },
     splitHotkeyScope: scopeId,
-    isPanelActive: () => true,
+    isPanelActive: panelActive,
     contentOffsetTop: () => 0,
     setContentOffsetTop: () => {},
     panelSize: { width: window.innerWidth, height: window.innerHeight },
@@ -258,27 +379,33 @@ function Fixture() {
         <SplitLayoutContext.Provider value={layout}>
           <SplitPanelContext.Provider value={panel}>
             <NotificationsInboxProvider value={inboxContext}>
-              <NotificationsView
-                onOpen={(row) => window.__inboxOpened.push(row.id)}
-                onOpenSettings={() => {}}
-                shownRow={{
-                  shown,
-                  show: (next) => {
-                    window.__inboxShown.push(next);
-                    setShown(next);
-                  },
-                }}
-                calendarPreview={{
-                  open: () => false,
-                  isOpen: () => false,
-                  refocus: () => 0,
-                }}
-              />
+              <SplitRouter.Scope pane={NOTIFICATIONS_PANE}>
+                <NotificationsView
+                  onOpen={(row) => window.__inboxOpened.push(row.id)}
+                  onOpenSettings={() => {}}
+                  shownRow={{
+                    shown,
+                    show: (next) => {
+                      window.__inboxShown.push(next);
+                      setShown(next);
+                    },
+                  }}
+                  calendarPreview={{
+                    open: () => false,
+                    isOpen: () => false,
+                    refocus: () => 0,
+                  }}
+                />
+              </SplitRouter.Scope>
             </NotificationsInboxProvider>
           </SplitPanelContext.Provider>
         </SplitLayoutContext.Provider>
       </div>
       <UndoButton />
+      <Show when={NOTICES}>
+        <ToastRegion />
+        <UndoHotkey />
+      </Show>
     </div>
   );
 }

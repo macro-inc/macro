@@ -1,12 +1,14 @@
 //! Solver runs: the budget an agent teammate's CAPTCHA run spends. Every
-//! `/brain/fireworks` model call and every `/brain/captcha/solve` takes one
-//! unit from a live run named by the `x-macro-solver-run` header, and every
+//! `/brain/fireworks` model call, `/brain/captcha/solve` and
+//! `/brain/captcha/recognize` takes one unit from a live run named by the
+//! `x-macro-solver-run` header, and every
 //! count lives in Postgres ([`pg::PgSolverRuns`]), so the caps hold across
 //! replicas and deploys.
 //!
 //! A run lives [`RunLimits::lifetime`] and allows
 //! [`RunLimits::model_calls`] model calls, [`RunLimits::model_calls_in_flight`]
-//! of them at once, and [`RunLimits::solves`] solves. An agent has at most
+//! of them at once, [`RunLimits::solves`] solves and
+//! [`RunLimits::recognitions`] recognitions. An agent has at most
 //! [`RunLimits::concurrent`] unexpired runs and starts at most
 //! [`RunLimits::hourly`] an hour and [`RunLimits::daily`] a day, so the
 //! per-run call cap is also the calls-per-hour bound (runs an hour × calls a
@@ -26,7 +28,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::captcha_gateway::SolveOutcome;
+use crate::captcha_gateway::{RecognitionKind, RecognizeOutcome, SolveOutcome};
 
 pub(crate) mod pg;
 
@@ -58,6 +60,9 @@ pub(crate) struct RunLimits {
     pub(crate) model_calls: u16,
     pub(crate) model_calls_in_flight: u16,
     pub(crate) solves: u16,
+    /// Image recognitions: the fallback solver reads a tile grid, a puzzle
+    /// or a text image, and acts on the page itself.
+    pub(crate) recognitions: u16,
     pub(crate) concurrent: u16,
     pub(crate) hourly: u16,
     pub(crate) daily: u16,
@@ -70,11 +75,139 @@ impl Default for RunLimits {
             model_calls: 16,
             model_calls_in_flight: 2,
             solves: 2,
+            recognitions: 6,
             concurrent: 1,
             hourly: 20,
             daily: 100,
         }
     }
+}
+
+/// What the agent saw the page do after its run: the outcome of its best
+/// attempt, as the agent's `captcha` capability names it. Sent when the agent
+/// ends the run, stored on the run, so a solve CapSolver called solved but the
+/// page never took shows up. A kind this harness doesn't know is an
+/// [`Observed::Unknown`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, strum::IntoStaticStr)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+pub(crate) enum ObservedOutcome {
+    /// The page took the token.
+    Solved {
+        evidence: ObservedEvidence,
+    },
+    /// The token is in the page, but the challenge is still shown.
+    Injected,
+    /// The owner took over the screen during the run.
+    OwnerDriving,
+    /// The token couldn't be placed, or the page showed the challenge again.
+    StillChallenged,
+    NoChallenge,
+    /// A challenge the solver doesn't take.
+    Unsupported,
+    /// The tab went elsewhere while the harness was solving.
+    PageChanged,
+    Unsolvable,
+    Timeout,
+    BudgetExceeded,
+    VendorError,
+    /// The relay or the harness refused the solve.
+    Refused,
+    /// The solver ran but recorded no attempt.
+    SolverFailed,
+}
+
+impl ObservedOutcome {
+    /// How the page showed a `solved` outcome took.
+    pub(crate) fn evidence(self) -> Option<ObservedEvidence> {
+        match self {
+            Self::Solved { evidence } => Some(evidence),
+            _ => None,
+        }
+    }
+}
+
+/// What the agent said it saw: a kind this harness knows, or one it doesn't
+/// (from a newer agent, or malformed). An unknown one still ends the run, so
+/// the agent's next run isn't blocked until this one expires.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Observed {
+    Known(ObservedOutcome),
+    Unknown(UnknownKind),
+}
+
+impl Observed {
+    /// The agent's `observed` value as sent: a known outcome, or the kind it
+    /// named (`{"outcome": kind}`, or a bare string), or `unparsed`.
+    pub(crate) fn from_value(value: serde_json::Value) -> Self {
+        if let Ok(known) = serde_json::from_value::<ObservedOutcome>(value.clone()) {
+            return Self::Known(known);
+        }
+        let named = value
+            .get("outcome")
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| value.as_str());
+        Self::Unknown(UnknownKind::new(named.unwrap_or_default()))
+    }
+
+    /// The stored and traced outcome name.
+    pub(crate) fn outcome(&self) -> &'static str {
+        match self {
+            Self::Known(known) => known.into(),
+            Self::Unknown(_) => "unknown",
+        }
+    }
+
+    /// The stored and traced evidence: how a `solved` page showed it, or the
+    /// unknown kind's name.
+    pub(crate) fn evidence(&self) -> Option<&str> {
+        match self {
+            Self::Known(known) => known.evidence().map(<&'static str>::from),
+            Self::Unknown(kind) => Some(kind.as_str()),
+        }
+    }
+}
+
+/// The name of an outcome kind this harness doesn't know, kept to ASCII
+/// letters, digits and `_`, and at most [`UnknownKind::MAX_LEN`] of them;
+/// `unparsed` when nothing is left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UnknownKind(String);
+
+impl UnknownKind {
+    const MAX_LEN: usize = 64;
+    const UNPARSED: &'static str = "unparsed";
+
+    pub(crate) fn new(sent: &str) -> Self {
+        let kept: String = sent
+            .chars()
+            .filter(|letter| letter.is_ascii_alphanumeric() || *letter == '_')
+            .take(Self::MAX_LEN)
+            .collect();
+        if kept.is_empty() {
+            Self(Self::UNPARSED.to_owned())
+        } else {
+            Self(kept)
+        }
+    }
+
+    pub(crate) fn unparsed() -> Self {
+        Self(Self::UNPARSED.to_owned())
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// How the page showed the token took: it moved to another page, or the
+/// challenge is gone from this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, strum::IntoStaticStr)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+pub(crate) enum ObservedEvidence {
+    Navigated,
+    ChallengeGone,
 }
 
 /// The per-agent cap a refused run or solve hit.
@@ -105,7 +238,7 @@ pub(crate) enum RunRefusal {
     Expired,
     /// Ended early: by its tool, or when its last solve finished.
     Ended,
-    /// Its model calls or solves are used up.
+    /// Its model calls, solves or recognitions are used up.
     Exhausted,
     /// [`RunLimits::model_calls_in_flight`] calls are already running.
     Busy,
@@ -162,12 +295,15 @@ pub(crate) trait SolverRuns: Send + Sync {
         agent: &MacroUserIdStr<'static>,
     ) -> Result<Result<(), RunRefusal>, LedgerError>;
 
-    /// End `agent`'s `run`: it is spent, and no longer counts as live. Ending
-    /// one that is over already, or isn't the agent's, changes nothing.
+    /// End `agent`'s `run`: it is spent, and no longer counts as live, and
+    /// keeps what the agent `observed`, if it says. Ending one that is over
+    /// already keeps the first outcome the agent sent; ending another
+    /// agent's run, or an unknown one, changes nothing.
     async fn end(
         &self,
         run: SolverRunId,
         agent: &MacroUserIdStr<'static>,
+        observed: Option<&Observed>,
     ) -> Result<(), LedgerError>;
 
     /// Give back the in-flight slot of a finished model call.
@@ -227,6 +363,61 @@ pub(crate) trait SolveLedger: Send + Sync {
         &self,
         solve_id: Uuid,
         outcome: &SolveOutcome,
+        task_id: Option<&str>,
+    ) -> Result<(), LedgerError>;
+}
+
+/// A recognition to claim under its `recognizeId`.
+#[derive(Debug, Clone)]
+pub(crate) struct RecognitionClaim {
+    pub(crate) recognize_id: Uuid,
+    pub(crate) run: SolverRunId,
+    pub(crate) agent: MacroUserIdStr<'static>,
+    pub(crate) kind: RecognitionKind,
+    /// At most this many of the agent's recognitions run at once.
+    pub(crate) concurrent: u8,
+    /// An unfinished recognition older than this died with its process: it
+    /// no longer counts as running, and its `recognizeId` replays
+    /// `vendorError`.
+    pub(crate) abandoned_after: Duration,
+    /// The vendor blocked our key: a new recognition is refused, a known one
+    /// still replays.
+    pub(crate) key_blocked: bool,
+}
+
+/// What claiming a recognition answered.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum RecognitionClaimed {
+    /// Recorded as running and taken from the run: send it to the vendor.
+    New,
+    /// This agent's `recognizeId` finished before: replay its answer.
+    Finished(RecognizeOutcome),
+    /// This agent's `recognizeId` is still running.
+    InProgress,
+    /// Another agent, or another run, used this `recognizeId`.
+    OtherAgent,
+    BudgetExceeded(BudgetLimit),
+    KeyBlocked,
+    Refused(RunRefusal),
+}
+
+/// The recognitions ledger: idempotency, the per-run cap and the per-agent
+/// concurrency cap. A recognition never ends its run: the agent still acts
+/// on the page with its answer.
+#[async_trait]
+pub(crate) trait RecognitionLedger: Send + Sync {
+    /// Look up `claim.recognize_id`, or record it as a new recognition taken
+    /// from its run, all under one per-agent lock.
+    async fn claim_recognition(
+        &self,
+        claim: &RecognitionClaim,
+    ) -> Result<RecognitionClaimed, LedgerError>;
+
+    /// Record a recognition's answer and CapSolver task.
+    async fn finish_recognition(
+        &self,
+        recognize_id: Uuid,
+        outcome: &RecognizeOutcome,
         task_id: Option<&str>,
     ) -> Result<(), LedgerError>;
 }

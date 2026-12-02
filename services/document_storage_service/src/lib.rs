@@ -6,6 +6,7 @@ mod api;
 mod config;
 mod db_pools;
 mod external_chat;
+mod imported_channel_updates;
 mod mcp_live_subscribers;
 mod mcp_subscription_sweep;
 pub mod model;

@@ -1,0 +1,608 @@
+//! The agent mailbox use cases: an agent teammate reads, sends and replies
+//! from its own mailbox, made the first time it asks; deleting the agent
+//! (or removing it from its team) deletes the mailbox.
+//!
+//! The mailbox is always the one the caller's own account owns; no operation
+//! takes a mailbox id from the caller. Message ids the agent passes reach the
+//! provider only under its own mailbox's path, and the service checks the
+//! mailbox the provider reports for every message it returns.
+
+#[cfg(test)]
+mod test;
+
+use chrono::Utc;
+use macro_user_id::user_id::MacroUserIdStr;
+use uuid::Uuid;
+
+use crate::domain::models::{
+    AgentMailbox, AgentMailboxError, CreateMailbox, LocalPart, MailMessage, MessageList,
+    MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
+    ReplyMessage, SendReservation, SentMessage, VendorMode,
+};
+use crate::domain::ports::{
+    AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
+};
+
+/// Most sends a mailbox makes in an hour, enforced by the provider.
+pub const SENDS_PER_HOUR: u32 = 10;
+/// Most sends a mailbox makes in 24 hours, counted by Macro.
+pub const SENDS_PER_DAY: u32 = 40;
+/// Most recipients, `to` and `cc` together, on one message.
+pub const MAX_RECIPIENTS: usize = 20;
+/// Largest body, in bytes.
+pub const MAX_BODY_BYTES: usize = 256 * 1024;
+/// Longest subject, in characters.
+pub const MAX_SUBJECT_CHARS: usize = 998;
+/// Largest page of messages.
+pub const MAX_PAGE_SIZE: u8 = 50;
+/// Longest display name, in characters.
+pub const MAX_DISPLAY_NAME_CHARS: usize = 64;
+
+/// How many times a release rereads a row a create changed under it.
+const RELEASE_ROUNDS: u8 = 3;
+
+/// Words a From display name may not contain, so an agent can't pass for
+/// Macro or a domain's administrator.
+const RESERVED_DISPLAY_WORDS: &[&str] = &[
+    "abuse",
+    "admin",
+    "administrator",
+    "hostmaster",
+    "macro",
+    "noreply",
+    "no-reply",
+    "postmaster",
+    "security",
+    "webmaster",
+];
+
+/// Punctuation a display name may use besides letters, digits and spaces.
+/// Everything else is left off, so the From phrase can never show an address
+/// (`@`, `<`, `>` and their lookalikes), quote itself out, carry an RFC 2047
+/// encoded word (`=?`) or a format character. No comma: it needs a quoted
+/// phrase, and the provider's quoting is unverified.
+const DISPLAY_NAME_PUNCTUATION: [char; 6] = ['.', '-', '\'', '(', ')', '&'];
+
+/// The agent mailbox service.
+pub struct AgentMailboxService<Repository, Provider, Directory, Rollout> {
+    repository: Repository,
+    provider: Provider,
+    directory: Directory,
+    rollout: Rollout,
+    vendor_mode: VendorMode,
+}
+
+/// The caller's mailbox as it sees it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailboxAddress {
+    /// The address.
+    pub address: String,
+    /// Whether the provider behind it is real.
+    pub vendor_mode: VendorMode,
+}
+
+fn internal<Error: std::error::Error + Send + Sync + 'static>(error: Error) -> AgentMailboxError {
+    AgentMailboxError::Internal(rootcause::Report::new(error).into_dynamic())
+}
+
+fn provider_error(error: ProviderError) -> AgentMailboxError {
+    match error {
+        ProviderError::NotFound => AgentMailboxError::NotFound,
+        ProviderError::KeyRefused => {
+            AgentMailboxError::Internal(rootcause::report!("the mail provider refused Macro's key"))
+        }
+        ProviderError::Rejected | ProviderError::AddressTaken => AgentMailboxError::Rejected,
+        ProviderError::SendLimit => AgentMailboxError::SendLimit {
+            retry_at: Utc::now() + chrono::Duration::hours(1),
+        },
+        ProviderError::Unavailable => AgentMailboxError::Unavailable,
+    }
+}
+
+/// The provider idempotency key of one operation on one mailbox, so no two
+/// mailboxes or operations ever share one.
+fn provider_key(mailbox: &AgentMailbox, operation: &[u8]) -> Uuid {
+    Uuid::new_v5(&mailbox.create_key, operation)
+}
+
+impl<Repository, Provider, Directory, Rollout>
+    AgentMailboxService<Repository, Provider, Directory, Rollout>
+where
+    Repository: AgentMailboxRepository,
+    Provider: MailProvider,
+    Directory: AgentDirectory,
+    Rollout: TeammatesRollout,
+{
+    /// Compose the service.
+    pub fn new(
+        repository: Repository,
+        provider: Provider,
+        directory: Directory,
+        rollout: Rollout,
+        vendor_mode: VendorMode,
+    ) -> Self {
+        Self {
+            repository,
+            provider,
+            directory,
+            rollout,
+            vendor_mode,
+        }
+    }
+
+    /// The agent's mailbox, created the first time it is asked for.
+    ///
+    /// Safe to repeat and to race. The row is reserved first with one create
+    /// key and every attempt creates under that key, so the provider makes
+    /// one mailbox however many requests arrive at once. The provider's
+    /// mailbox is recorded as soon as it exists, so a release from then on
+    /// deletes it; the row is ready once the hourly cap is set. A step that
+    /// fails is retried by the next call.
+    #[tracing::instrument(name = "agent_mailbox.ensure", skip_all, fields(agent_mailbox.created, agent_mailbox.teammates_off), err)]
+    async fn ensure(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<(AgentMailbox, ProvisionedMailbox), AgentMailboxError> {
+        // Only a seated agent teammate uses a mailbox: a removed one keeps its
+        // account, and must neither reach a mailbox a failed release left
+        // behind nor make a new one nothing would delete.
+        let name = self
+            .directory
+            .agent_name(agent)
+            .await
+            .map_err(internal)?
+            .ok_or(AgentMailboxError::NotAnAgent)?;
+        // With agent teammates off for its creator, the agent has no mailbox,
+        // as it has no brain or repository: answered like any non-agent.
+        // Its rollout span (a child of this one) names the agent and why.
+        if !self.rollout.enabled(agent).await {
+            tracing::Span::current().record("agent_mailbox.teammates_off", true);
+            tracing::warn!("agent teammates are off for this agent (its creator's rollout)");
+            return Err(AgentMailboxError::NotAnAgent);
+        }
+
+        if let Some(mailbox) = self.repository.mailbox(agent).await.map_err(internal)?
+            && mailbox.ready
+            && let Some(provisioned) = mailbox.provider.clone()
+        {
+            tracing::Span::current().record("agent_mailbox.created", false);
+            return Ok((mailbox, provisioned));
+        }
+
+        let mailbox = self
+            .repository
+            .reserve(agent, Uuid::now_v7())
+            .await
+            .map_err(internal)?;
+
+        let provisioned = match mailbox.provider.clone() {
+            Some(provisioned) => provisioned,
+            None => {
+                let provisioned = self.create(&mailbox, &name).await?;
+                let recorded = self
+                    .repository
+                    .record_created(agent, mailbox.create_key, &provisioned)
+                    .await
+                    .map_err(internal)?;
+                if !recorded {
+                    // Released while the create ran: delete what it made, so
+                    // the release leaves nothing behind.
+                    self.provider
+                        .delete_mailbox(&provisioned.id)
+                        .await
+                        .map_err(provider_error)?;
+                    return Err(AgentMailboxError::NotAnAgent);
+                }
+                provisioned
+            }
+        };
+
+        self.provider
+            .limit_sends_per_hour(&provisioned.id, SENDS_PER_HOUR)
+            .await
+            .map_err(provider_error)?;
+        // A release that ran meanwhile saw the recorded mailbox and deleted it.
+        let ready = self
+            .repository
+            .mark_ready(agent, mailbox.create_key)
+            .await
+            .map_err(internal)?;
+        if !ready {
+            return Err(AgentMailboxError::NotAnAgent);
+        }
+
+        tracing::Span::current().record("agent_mailbox.created", true);
+        Ok((mailbox, provisioned))
+    }
+
+    /// Create the provider mailbox for a reserved row, named after the agent.
+    async fn create(
+        &self,
+        mailbox: &AgentMailbox,
+        name: &str,
+    ) -> Result<ProvisionedMailbox, AgentMailboxError> {
+        let display_name = display_name(name);
+        let local_part = LocalPart::from_name(name);
+        let suffixed = local_part
+            .as_ref()
+            .map(|local_part| local_part.with_suffix(provider_key(mailbox, b"suffix")));
+
+        // A role name never goes to the provider as is.
+        let first = match (&local_part, &suffixed) {
+            (Some(local_part), Some(suffixed)) if local_part.is_reserved() => Some(suffixed),
+            _ => local_part.as_ref(),
+        };
+        let created = self
+            .provider
+            .create_mailbox(&CreateMailbox {
+                idempotency_key: mailbox.create_key,
+                local_part: first.cloned(),
+                display_name: display_name.clone(),
+            })
+            .await;
+
+        match (created, suffixed) {
+            (Err(ProviderError::AddressTaken), Some(suffixed)) => self
+                .provider
+                .create_mailbox(&CreateMailbox {
+                    idempotency_key: provider_key(mailbox, b"create-suffixed"),
+                    local_part: Some(suffixed),
+                    display_name,
+                })
+                .await
+                .map_err(provider_error),
+            (created, _) => created.map_err(provider_error),
+        }
+    }
+
+    /// The caller's mailbox address, created on first use.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<MailboxAddress, AgentMailboxError> {
+        let (_, provisioned) = self.ensure(agent).await?;
+        Ok(MailboxAddress {
+            address: provisioned.address,
+            vendor_mode: self.vendor_mode,
+        })
+    }
+
+    /// A page of the agent's messages, newest first.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.message_count), err)]
+    pub async fn list_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> Result<MessageList, AgentMailboxError> {
+        if page
+            .limit
+            .is_some_and(|limit| limit == 0 || limit > MAX_PAGE_SIZE)
+        {
+            return Err(AgentMailboxError::Invalid(format!(
+                "limit must be 1 to {MAX_PAGE_SIZE}"
+            )));
+        }
+        let (_, provisioned) = self.ensure(agent).await?;
+
+        let mut list = self
+            .provider
+            .list_messages(&provisioned.id, &page)
+            .await
+            .map_err(provider_error)?;
+
+        // A message from another mailbox here would be a provider fault, and
+        // is never shown.
+        let before = list.messages.len();
+        list.messages
+            .retain(|message| message.mailbox == provisioned.id);
+        if list.messages.len() != before {
+            tracing::error!(
+                dropped = before - list.messages.len(),
+                "provider listed messages from another mailbox"
+            );
+        }
+        tracing::Span::current().record("agent_mailbox.message_count", list.messages.len());
+        Ok(list)
+    }
+
+    /// One of the agent's messages.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn read_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<MailMessage, AgentMailboxError> {
+        let (_, provisioned) = self.ensure(agent).await?;
+        self.confined_message(&provisioned.id, message).await
+    }
+
+    /// Read a message and check the provider says it is in this mailbox.
+    async fn confined_message(
+        &self,
+        mailbox: &ProviderMailboxId,
+        message: &ProviderMessageId,
+    ) -> Result<MailMessage, AgentMailboxError> {
+        let found = self
+            .provider
+            .read_message(mailbox, message)
+            .await
+            .map_err(provider_error)?;
+        if &found.mailbox != mailbox {
+            tracing::error!("provider returned a message from another mailbox");
+            return Err(AgentMailboxError::NotFound);
+        }
+        Ok(found)
+    }
+
+    /// Send a new message from the agent's mailbox. Safe to repeat with the
+    /// same idempotency key: the provider sends a key once.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.recipient_count = message.to.len() + message.cc.len()), err)]
+    pub async fn send(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        idempotency_key: Uuid,
+        message: OutgoingMessage,
+    ) -> Result<SentMessage, AgentMailboxError> {
+        validate_outgoing(&message)?;
+        let (mailbox, provisioned) = self.ensure(agent).await?;
+        let send_key = provider_key(&mailbox, format!("send {idempotency_key}").as_bytes());
+        self.count_send(agent, send_key).await?;
+
+        self.provider
+            .send(&provisioned.id, &message, send_key)
+            .await
+            .map_err(provider_error)
+    }
+
+    /// Reply to a message in the agent's mailbox. Safe to repeat with the
+    /// same idempotency key.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn reply(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+        idempotency_key: Uuid,
+        reply: ReplyMessage,
+    ) -> Result<SentMessage, AgentMailboxError> {
+        validate_body(&reply.text_body)?;
+        let (mailbox, provisioned) = self.ensure(agent).await?;
+
+        // Confined before replying: an id from another mailbox is a
+        // NotFound here, never a reply.
+        self.confined_message(&provisioned.id, message).await?;
+        let send_key = provider_key(&mailbox, format!("reply {idempotency_key}").as_bytes());
+        self.count_send(agent, send_key).await?;
+
+        self.provider
+            .reply(&provisioned.id, message, &reply, send_key)
+            .await
+            .map_err(provider_error)
+    }
+
+    /// Count a send under its provider key, which names the operation too,
+    /// so a send and a reply never share one count.
+    async fn count_send(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        send_key: Uuid,
+    ) -> Result<(), AgentMailboxError> {
+        let reservation = self
+            .repository
+            .reserve_send(agent, send_key, SENDS_PER_DAY, Utc::now())
+            .await
+            .map_err(internal)?;
+        match reservation {
+            SendReservation::Proceed => Ok(()),
+            SendReservation::LimitReached { retry_at } => {
+                Err(AgentMailboxError::SendLimit { retry_at })
+            }
+            SendReservation::KeyExpired => Err(AgentMailboxError::Invalid(
+                "this idempotency key was first used over a day ago and may already have sent; check the sent mail before sending again with a new key"
+                    .to_owned(),
+            )),
+        }
+    }
+
+    /// Delete the agent's mailbox and its mail. Safe to repeat; an agent
+    /// without a mailbox is done.
+    ///
+    /// The row is deleted only as it was read, so a create that records its
+    /// provider mailbox in between makes this go round again and delete that
+    /// too; a create that finds the row gone deletes what it made. The
+    /// provider mailbox goes first, so a failure leaves the row for a retry.
+    #[tracing::instrument(name = "agent_mailbox.release", skip_all, fields(agent_mailbox.had_mailbox), err)]
+    pub async fn release(&self, agent: &MacroUserIdStr<'_>) -> Result<(), AgentMailboxError> {
+        // A row's provider mailbox is recorded at most once, so this settles
+        // by the second round.
+        for _ in 0..RELEASE_ROUNDS {
+            let mailbox = self.repository.mailbox(agent).await.map_err(internal)?;
+            tracing::Span::current().record("agent_mailbox.had_mailbox", mailbox.is_some());
+            let Some(mailbox) = mailbox else {
+                return Ok(());
+            };
+
+            let provider_mailbox = mailbox.provider.as_ref().map(|provisioned| &provisioned.id);
+            if let Some(provider_mailbox) = provider_mailbox {
+                self.provider
+                    .delete_mailbox(provider_mailbox)
+                    .await
+                    .map_err(provider_error)?;
+            }
+            let deleted = self
+                .repository
+                .delete_unchanged(agent, mailbox.create_key, provider_mailbox)
+                .await
+                .map_err(internal)?;
+            if deleted {
+                return Ok(());
+            }
+        }
+        Err(AgentMailboxError::Unavailable)
+    }
+}
+
+/// The agent's name as its From display name, when it is safe to show.
+fn display_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    let allowed = |character: char| {
+        character.is_alphabetic()
+            || character.is_numeric()
+            || character == ' '
+            || DISPLAY_NAME_PUNCTUATION.contains(&character)
+    };
+    let usable = !name.is_empty()
+        && name.chars().count() <= MAX_DISPLAY_NAME_CHARS
+        && name.chars().all(allowed)
+        && !names_a_reserved_role(name);
+    usable.then(|| name.to_owned())
+}
+
+fn names_a_reserved_role(name: &str) -> bool {
+    use unicode_normalization::UnicodeNormalization;
+    // Compatibility forms first, so fullwidth and other variants of a
+    // reserved word read as the word.
+    let name: String = name.nfkc().collect();
+    // Whole hyphenated words (`no-reply`) and each of their parts
+    // (`Macro-Admin`).
+    name.split(|character: char| !character.is_alphanumeric() && character != '-')
+        .flat_map(|word| std::iter::once(word).chain(word.split('-')))
+        .any(|word| RESERVED_DISPLAY_WORDS.contains(&word.to_lowercase().as_str()))
+}
+
+fn validate_body(body: &str) -> Result<(), AgentMailboxError> {
+    if body.trim().is_empty() {
+        return Err(AgentMailboxError::Invalid("the body is empty".to_owned()));
+    }
+    if body.len() > MAX_BODY_BYTES {
+        return Err(AgentMailboxError::Invalid(format!(
+            "the body is over {MAX_BODY_BYTES} bytes"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_outgoing(message: &OutgoingMessage) -> Result<(), AgentMailboxError> {
+    let recipients = message.to.len() + message.cc.len();
+    if message.to.is_empty() || recipients > MAX_RECIPIENTS {
+        return Err(AgentMailboxError::Invalid(format!(
+            "a message needs 1 to {MAX_RECIPIENTS} recipients"
+        )));
+    }
+    let every_address_valid = message
+        .to
+        .iter()
+        .chain(&message.cc)
+        .all(|address| email_validator::is_valid_email(address));
+    if !every_address_valid {
+        return Err(AgentMailboxError::Invalid(
+            "a recipient is not an email address".to_owned(),
+        ));
+    }
+    if message.subject.chars().count() > MAX_SUBJECT_CHARS || message.subject.contains(['\r', '\n'])
+    {
+        return Err(AgentMailboxError::Invalid(
+            "the subject is too long or spans lines".to_owned(),
+        ));
+    }
+    validate_body(&message.text_body)
+}
+
+/// The agent mailbox use cases, as the inbound adapters call them.
+pub trait AgentMailboxUseCases: Send + Sync + 'static {
+    /// See [`AgentMailboxService::address`].
+    fn address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MailboxAddress, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::list_messages`].
+    fn list_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> impl Future<Output = Result<MessageList, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::read_message`].
+    fn read_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::send`].
+    fn send(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        idempotency_key: Uuid,
+        message: OutgoingMessage,
+    ) -> impl Future<Output = Result<SentMessage, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::reply`].
+    fn reply(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+        idempotency_key: Uuid,
+        reply: ReplyMessage,
+    ) -> impl Future<Output = Result<SentMessage, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::release`].
+    fn release(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
+}
+
+impl<Repository, Provider, Directory, Rollout> AgentMailboxUseCases
+    for AgentMailboxService<Repository, Provider, Directory, Rollout>
+where
+    Repository: AgentMailboxRepository,
+    Provider: MailProvider,
+    Directory: AgentDirectory,
+    Rollout: TeammatesRollout,
+{
+    fn address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MailboxAddress, AgentMailboxError>> + Send {
+        AgentMailboxService::address(self, agent)
+    }
+
+    fn list_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> impl Future<Output = Result<MessageList, AgentMailboxError>> + Send {
+        AgentMailboxService::list_messages(self, agent, page)
+    }
+
+    fn read_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send {
+        AgentMailboxService::read_message(self, agent, message)
+    }
+
+    fn send(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        idempotency_key: Uuid,
+        message: OutgoingMessage,
+    ) -> impl Future<Output = Result<SentMessage, AgentMailboxError>> + Send {
+        AgentMailboxService::send(self, agent, idempotency_key, message)
+    }
+
+    fn reply(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+        idempotency_key: Uuid,
+        reply: ReplyMessage,
+    ) -> impl Future<Output = Result<SentMessage, AgentMailboxError>> + Send {
+        AgentMailboxService::reply(self, agent, message, idempotency_key, reply)
+    }
+
+    fn release(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
+        AgentMailboxService::release(self, agent)
+    }
+}

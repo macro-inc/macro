@@ -94,7 +94,8 @@ pub fn brief(
         .replace("{docs}", &docs(reference))
         .replace("{open_limit}", &OPEN_LIMIT.to_string())
         .replace("{new_per_generation}", &NEW_PER_GENERATION.to_string())
-        .replace("{checker_model}", checker);
+        .replace("{checker_model}", checker)
+        .replace("{icons}", &model_entity::macro_icon_names().join(", "));
     let task = format!("{task}\n{}", clock(timezone, now));
     if reference.is_empty() {
         task

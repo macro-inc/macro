@@ -1,4 +1,4 @@
-use super::{attach_error, refused, start_error};
+use super::{attach_error, plan_approvable, refused, start_error};
 use agent_code_mode::domain::CodeModeError;
 use import::domain::models::{ImportSource, RunErrorKind};
 use import::domain::ports::{ImportError, UnreviewableRun};
@@ -89,4 +89,54 @@ fn only_a_start_that_changed_nothing_is_approvable_again() {
     };
     assert!(!message.contains("pool timed out"), "{message}");
     assert!(!message.contains("Approve it again"), "{message}");
+}
+
+/// An approval refused because the import is not rolled out to the user
+/// changed nothing, so its item goes back to pending.
+#[test]
+fn an_approval_refused_by_the_rollout_is_approvable_again() {
+    let refused = start_error(
+        ImportSource::Clickup,
+        ImportError::NotRolledOut(ImportSource::Clickup),
+    );
+    let CodeModeError::NotApprovable(message) = refused else {
+        panic!("expected the item back to pending, got {refused:?}");
+    };
+    assert_eq!(
+        message,
+        "The import was not started: the ClickUp import is in early access and not turned on for this account yet. Nothing was imported; tell the user plainly and do not retry."
+    );
+}
+
+#[test]
+fn only_a_ready_plan_the_review_holds_can_be_approved() {
+    use import::domain::models::{NotionImportReport, RunStatus};
+
+    let review = uuid::Uuid::now_v7();
+    let report = |status, review_id| NotionImportReport {
+        status: Some(status),
+        review_id,
+        ..NotionImportReport::default()
+    };
+
+    assert!(plan_approvable(
+        &report(RunStatus::Ready, Some(review)),
+        review
+    ));
+    // Still being planned: a yes now approves nothing.
+    assert!(!plan_approvable(
+        &report(RunStatus::Running, Some(review)),
+        review
+    ));
+    // Planned again under another review, or no longer held by one.
+    assert!(!plan_approvable(
+        &report(RunStatus::Ready, Some(uuid::Uuid::now_v7())),
+        review
+    ));
+    assert!(!plan_approvable(&report(RunStatus::Ready, None), review));
+    assert!(!plan_approvable(
+        &report(RunStatus::Failed, Some(review)),
+        review
+    ));
+    assert!(!plan_approvable(&NotionImportReport::default(), review));
 }

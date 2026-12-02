@@ -229,3 +229,24 @@ it.each(['query', 'category'] as const)(
     expect(view.restoration.paginationAllowed()).toBe(true);
   }
 );
+
+it('lets a list restored with no rows read on, and keeps a restored list with rows still', async () => {
+  const saved = {
+    accountId: 'alice',
+    query: 'notes',
+    category: 'all',
+    offset: 0,
+    within: 0,
+  };
+  history.state = { scroll: saved };
+  const empty = setup();
+  empty.setItems([]);
+  await vi.waitFor(() => expect(empty.restoration.pending()).toBe(false));
+  expect(empty.restoration.paginationAllowed()).toBe(true);
+  dispose?.();
+
+  history.state = { scroll: saved };
+  const listed = setup();
+  await vi.waitFor(() => expect(listed.restoration.pending()).toBe(false));
+  expect(listed.restoration.paginationAllowed()).toBe(false);
+});

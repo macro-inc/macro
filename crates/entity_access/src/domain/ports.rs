@@ -5,8 +5,8 @@
 use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-    ChannelRoleResult, CrmEntityAccess, EntityAccessReceipt, EntityAudience, EntityPermission,
-    RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+    ChannelRoleResult, CrmEntityAccess, EmailThreadsAccess, EntityAccessReceipt, EntityAudience,
+    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
 use crate::domain::models::{AccessExplanation, AccessGrant};
@@ -58,6 +58,17 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         thread_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
+
+    /// The highest access level a signed-in user has on each requested email
+    /// thread; threads without access are left out. Each answer is the one
+    /// [`Self::get_thread_access`] gives. A part of the check that fails
+    /// lists its threads as failed and leaves the others' answers; `Err`
+    /// means no thread was answered.
+    fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<EmailThreadsAccess, AccessError>> + Send;
 
     /// Get owner or explicitly delegated-inbox access to a calendar event.
     fn get_calendar_event_access(
@@ -712,6 +723,35 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         user_org_id: Option<i64>,
     ) -> impl Future<Output = Result<EntityPermission, AccessError>> + Send;
 
+    /// Get the user's permission for each of `entities`, in their order.
+    ///
+    /// Every result is what [`Self::get_entity_permission`] returns for that
+    /// entity. Implementations may override this to share lookups across the
+    /// batch. The default preserves correctness for test and alternate
+    /// adapters by delegating to the single-entity API.
+    fn get_entity_permissions<'a>(
+        &'a self,
+        user_id: &'a MacroUserId<Lowercase<'_>>,
+        user_org_id: Option<i64>,
+        entities: &'a [model_entity::Entity<'_>],
+    ) -> impl Future<Output = Vec<Result<EntityPermission, AccessError>>> + Send + 'a {
+        async move {
+            let mut permissions = Vec::with_capacity(entities.len());
+            for entity in entities {
+                permissions.push(
+                    self.get_entity_permission(
+                        Some(user_id),
+                        &entity.entity_id,
+                        entity.entity_type,
+                        user_org_id,
+                    )
+                    .await,
+                );
+            }
+            permissions
+        }
+    }
+
     /// Resolve a user's permission for a CRM company or contact **together
     /// with the entity's owning `team_id` and the user's role on that team**
     /// — all resolved from the same ownership lookup that grants access.
@@ -793,6 +833,20 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entity_id: &str,
         entity_type: EntityType,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+
+    /// Users eligible to see a call in Soup lists before a write changes access.
+    /// Standalone calls require a direct grant. Channel calls also admit their
+    /// team and channel grants. Alternate services may use their entity audience.
+    fn get_call_list_viewers(
+        &self,
+        call_id: &Uuid,
+        _channel_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send {
+        async move {
+            self.get_users_by_entity(&call_id.to_string(), EntityType::Call)
+                .await
+        }
+    }
 
     /// Resolve a call ID to its channel ID and share permission ID.
     ///

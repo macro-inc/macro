@@ -2,10 +2,11 @@
 //! commit in one transaction; values never cross this adapter.
 use super::*;
 use crate::domain::agent::{
-    AgentAccessRow, AgentAction, StoredRequest, StoredRequestStatus,
+    AgentAccessRow, AgentAction, Attribution, StoredRequest, StoredRequestStatus,
     ports::{
-        AccessEvent, AccessTransition, AgentAudit, AgentRepository, EnrollmentState, Expected,
-        IntentAgent, NewRequest, PendingRequest, RequestOutcome,
+        AccessEvent, AccessTransition, AgentAudit, AgentRepository, CredentialEvent,
+        EnrollmentState, Expected, FetchAdmission, FetchLimits, IntentAgent, NewRequest,
+        PendingRequest, RequestOutcome,
     },
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -107,22 +108,33 @@ async fn insert_audit(connection: &mut PgConnection, entries: &[AgentAudit]) -> 
         .collect();
     let wakes: Vec<Option<Uuid>> = entries
         .iter()
-        .map(|entry| entry.wake.map(|wake| wake.0))
+        .map(|entry| match entry.attribution {
+            Some(Attribution::Wake(wake)) => Some(wake.0),
+            Some(Attribution::Run(_)) | None => None,
+        })
         .collect();
     let revisions: Vec<Option<i64>> = entries
         .iter()
         .map(|entry| entry.permission_revision)
         .collect();
+    let runs: Vec<Option<Uuid>> = entries
+        .iter()
+        .map(|entry| match entry.attribution {
+            Some(Attribution::Run(run)) => Some(run.0),
+            Some(Attribution::Wake(_)) | None => None,
+        })
+        .collect();
+    let versions: Vec<Option<i32>> = entries.iter().map(|entry| entry.item_version).collect();
     let actions = entries
         .iter()
         .map(|entry| action_text(entry.action))
         .collect::<Result<Vec<_>, _>>()?;
     let trace = trace_id();
     sqlx::query!(
-        r#"INSERT INTO password_activity(team_id,item_id,id,user_id,action,trace_id,agent_user_id,wake_id,permission_revision)
-        SELECT entry.team_id,entry.item_id,entry.id,entry.user_id,entry.action,$9,entry.agent_user_id,entry.wake_id,entry.permission_revision
-        FROM UNNEST($1::uuid[],$2::uuid[],$3::uuid[],$4::text[],$5::text[],$6::text[],$7::uuid[],$8::int8[])
-            AS entry(team_id,item_id,id,user_id,agent_user_id,action,wake_id,permission_revision)
+        r#"INSERT INTO password_activity(team_id,item_id,id,user_id,action,trace_id,agent_user_id,wake_id,permission_revision,run_id,item_version)
+        SELECT entry.team_id,entry.item_id,entry.id,entry.user_id,entry.action,$9,entry.agent_user_id,entry.wake_id,entry.permission_revision,entry.run_id,entry.item_version
+        FROM UNNEST($1::uuid[],$2::uuid[],$3::uuid[],$4::text[],$5::text[],$6::text[],$7::uuid[],$8::int8[],$10::uuid[],$11::int4[])
+            AS entry(team_id,item_id,id,user_id,agent_user_id,action,wake_id,permission_revision,run_id,item_version)
         ON CONFLICT(team_id,item_id,id) DO NOTHING"#,
         &teams,
         &items,
@@ -132,7 +144,9 @@ async fn insert_audit(connection: &mut PgConnection, entries: &[AgentAudit]) -> 
         &actions,
         &wakes as &[Option<Uuid>],
         &revisions as &[Option<i64>],
-        trace
+        trace,
+        &runs as &[Option<Uuid>],
+        &versions as &[Option<i32>]
     )
     .execute(connection)
     .await
@@ -268,7 +282,7 @@ impl AgentRepository for PgRepository {
                 .replace('%', "\\%")
                 .replace('_', "\\_")
         );
-        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND (grants @> $3 OR grants @> $4 OR user_id=$5) AND ($6::uuid IS NULL OR id < $6) AND (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' ORDER BY id DESC LIMIT $7"#,team.0,pattern,team_grant,agent_grant,agent.as_ref(),after.map(|item| item.0),i64::from(limit)).fetch_all(&mut *transaction).await.map_err(database_error)?;
+        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND (grants @> $3 OR grants @> $4 OR user_id=$5) AND ($6::uuid IS NULL OR id < $6) AND (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' ORDER BY id DESC LIMIT $7"#,team.0,pattern,team_grant,agent_grant,agent.as_ref(),after.map(|item| item.0),i64::from(limit)).fetch_all(&mut *transaction).await.map_err(database_error)?;
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
             .map(|row| {
@@ -279,6 +293,7 @@ impl AgentRepository for PgRepository {
                     row.deleting,
                     row.revision,
                     row.totp_key_id,
+                    row.credential_use,
                 )
             })
             .collect()
@@ -326,6 +341,87 @@ impl AgentRepository for PgRepository {
         }
         let mut connection = self.pool.acquire().await.map_err(database_error)?;
         insert_audit(&mut connection, entries).await
+    }
+
+    /// Fetches of one item already serialize under the team vault lease, so the
+    /// count and the insert need no lock of their own. The window is bounded on
+    /// the primary key: fetch entry ids are UUIDv7, so ids at or after the
+    /// window's first millisecond cover it without an index of their own.
+    #[tracing::instrument(skip_all, err, name = "passwords.agent.credential.record", fields(team_id = %entry.team.0, item_id = %entry.item.0, outcome = tracing::field::Empty))]
+    async fn record_credential_fetch(
+        &self,
+        entry: &AgentAudit,
+        limits: FetchLimits,
+    ) -> Result<FetchAdmission, Error> {
+        let window_start = chrono::Utc::now() - limits.window;
+        let first_id = u64::try_from(window_start.timestamp_millis())
+            .map(|millis| uuid::Builder::from_unix_timestamp_millis(millis, &[0; 10]).into_uuid())
+            .map_err(|_| Error::Invalid)?;
+        let mut transaction = self.bounded_transaction().await?;
+        let recent = sqlx::query!(
+            r#"SELECT count(*) AS "count!",min(occurred_at) AS oldest FROM password_activity
+            WHERE team_id=$1 AND item_id=$2 AND id>=$3 AND action='agent_credential_fetch' AND agent_user_id=$4 AND occurred_at>$5"#,
+            entry.team.0,
+            entry.item.0,
+            first_id,
+            entry.agent.as_ref(),
+            window_start
+        )
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(database_error)?;
+        if recent.count >= i64::from(limits.max_fetches) {
+            tracing::Span::current().record("outcome", "rate_limited");
+            let oldest = recent.oldest.ok_or(Error::Unavailable)?;
+            return Ok(FetchAdmission::RetryAt(oldest + limits.window));
+        }
+        insert_audit(&mut transaction, std::slice::from_ref(entry)).await?;
+        transaction.commit().await.map_err(database_error)?;
+        tracing::Span::current().record("outcome", "recorded");
+        Ok(FetchAdmission::Recorded)
+    }
+
+    async fn undelivered_credential_events(&self) -> Result<Vec<CredentialEvent>, Error> {
+        let rows = sqlx::query!(
+            "SELECT id,team_id,item_id,agent_user_id FROM password_agent_credential_events WHERE delivered_at IS NULL AND retry_after<=now() ORDER BY retry_after,id LIMIT $1",
+            UNDELIVERED_BATCH
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(database_error)?;
+        rows.into_iter()
+            .map(|stored| {
+                Ok(CredentialEvent {
+                    id: stored.id,
+                    team: TeamId(stored.team_id),
+                    item: ItemId(stored.item_id),
+                    agent: user(stored.agent_user_id)?,
+                })
+            })
+            .collect()
+    }
+
+    async fn credential_event_delivered(&self, id: Uuid) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE password_agent_credential_events SET delivered_at=COALESCE(delivered_at,now()) WHERE id=$1",
+            id
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(database_error)?;
+        Ok(())
+    }
+
+    async fn defer_credential_event(&self, id: Uuid) -> Result<(), Error> {
+        // 2^attempts seconds, capped at one hour, as for request events.
+        sqlx::query!(
+            "UPDATE password_agent_credential_events SET attempts=attempts+1,retry_after=now()+LEAST(interval '1 hour',interval '1 second'*power(2,LEAST(attempts,12))) WHERE id=$1 AND delivered_at IS NULL",
+            id
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(database_error)?;
+        Ok(())
     }
 
     #[tracing::instrument(skip_all, err, name = "passwords.agent.request.commit", fields(team_id = %request.team.0, item_id = %request.item.0, outcome = tracing::field::Empty))]
@@ -405,9 +501,10 @@ impl AgentRepository for PgRepository {
                 item: request.item,
                 actor: request.agent.clone(),
                 agent: request.agent.clone(),
-                wake: Some(request.wake),
+                attribution: Some(Attribution::Wake(request.wake)),
                 action: AgentAction::AgentAccessRequest,
                 permission_revision: Some(created.permission_revision),
+                item_version: None,
                 event_id: request.request_id,
             }],
         )
@@ -529,13 +626,27 @@ impl AgentRepository for PgRepository {
                 item,
                 actor: transition.reviewer.clone(),
                 agent: transition.agent.clone(),
-                wake: None,
+                attribution: None,
                 action: transition.action,
                 permission_revision: Some(updated.permission_revision),
+                item_version: None,
                 event_id: Uuid::now_v7(),
             }],
         )
         .await?;
+        // A revoked agent drops any value of the item its runtime cached.
+        if transition.action == AgentAction::AgentAccessRevoke {
+            sqlx::query!(
+                "INSERT INTO password_agent_credential_events(id,team_id,item_id,agent_user_id) VALUES($1,$2,$3,$4)",
+                Uuid::now_v7(),
+                team.0,
+                item.0,
+                agent
+            )
+            .execute(&mut *transaction)
+            .await
+            .map_err(database_error)?;
+        }
         if let (Some(new_status), Some(request)) = (transition.request_status, &updated.request) {
             sqlx::query!(
                 "INSERT INTO password_agent_access_events(id,team_id,item_id,agent_user_id,request_id,status,item_name) VALUES($1,$2,$3,$4,$5,$6,$7)",
@@ -565,10 +676,10 @@ impl AgentRepository for PgRepository {
         let mut transaction = self.bounded_transaction().await?;
         let rows = sqlx::query!(
             r#"SELECT access.agent_user_id,access.approved_by IS NOT NULL AS "approved!",access.permission_revision,access.request_id,access.request_permission,access.request_status,access.request_revision,access.request_updated_at,
-                item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id
+                item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use
             FROM password_agent_access access
             CROSS JOIN LATERAL (
-                SELECT keyed_item.metadata,keyed_item.user_id,keyed_item.grants,keyed_item.deleting,keyed_item.revision,keyed_item.totp_key_id,keyed_item.deleted_at
+                SELECT keyed_item.metadata,keyed_item.user_id,keyed_item.grants,keyed_item.deleting,keyed_item.revision,keyed_item.totp_key_id,keyed_item.credential_use,keyed_item.deleted_at
                 FROM password_item_entities keyed_item
                 WHERE keyed_item.team_id=access.team_id AND keyed_item.id=access.item_id
                 OFFSET 0
@@ -605,6 +716,7 @@ impl AgentRepository for PgRepository {
                         stored.deleting,
                         stored.revision,
                         stored.totp_key_id,
+                        stored.credential_use,
                     )?,
                 })
             })
