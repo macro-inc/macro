@@ -181,8 +181,7 @@ function ProductionAgentCreator(props: {
     },
     initialOf: agentInitial,
   };
-  const name = () =>
-    creator.state.name.trim() || t('agentCreator.namePlaceholder');
+  const name = () => creator.state.name.trim() || t('agentCreator.newAgent');
   const initial = () => agentInitial(name());
   const face = (size: 'sm' | 'fill') => (
     <AgentFaceAvatar
@@ -211,7 +210,7 @@ function ProductionAgentCreator(props: {
       {props.host({
         title: (
           <div class="ph-no-capture flex min-w-0 shrink items-center gap-2">
-            {face('sm')}
+            <span class="inline-flex size-5 shrink-0">{face('fill')}</span>
             <span class="truncate text-sm font-semibold" data-agent-draft-name>
               {name()}
             </span>
