@@ -203,6 +203,24 @@ describe('createTask', () => {
     expect(mock.dispose).toHaveBeenCalledOnce();
   });
 
+  it('resolves a queued create without its task while a later edit waits to send', async () => {
+    answer({}, { kind: 'queued', transactionId: 'tx' });
+    mock.waitForCommit.mockResolvedValue(undefined);
+    mock.readRecords.mockResolvedValue({
+      records: [
+        {
+          recordKey: `GraphqlSoupDocument:${ID}`,
+          record: { __typename: 'GraphqlSoupDocument', id: ID },
+          identity: { mutationUuid: 'later', pending: true },
+        },
+      ],
+    });
+    expect((await createTask(task()))._unsafeUnwrap()).toEqual({
+      kind: 'committed-from-queue',
+      task: undefined,
+    });
+  });
+
   it('resolves a queued create without its task when the cache read fails', async () => {
     answer({}, { kind: 'queued', transactionId: 'tx' });
     mock.waitForCommit.mockResolvedValue(undefined);

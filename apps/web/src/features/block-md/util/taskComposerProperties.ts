@@ -107,7 +107,7 @@ export type CreatedTask = {
   documentId: string;
   /**
    * The task as the server made it, with the properties that took; missing
-   * when the create queued and reading it back from the cache failed.
+   * when the create queued and the cache could not give it back as made.
    */
   task: SoupItemFieldsFragment | undefined;
 };

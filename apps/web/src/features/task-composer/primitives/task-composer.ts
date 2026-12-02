@@ -556,20 +556,22 @@ export function createTaskComposer(
       setErrorMessage('Please give this task a title');
       return;
     }
-    // Until the teams load, a recovered draft keeps the sharing it was sent
-    // with, rather than reading as made private.
-    const sharing =
-      recovered && !queryReadyGate(userTeams)
-        ? recovered.shareWithTeam
-        : sharesWithTeam();
     // The create sends this id, so a recovered draft sent again unchanged
     // returns the task its first send made. One the person edited, or one
     // saved before ids were UUIDv7, goes out under a new id: the server would
-    // return the earlier task for the old one and drop the edits.
+    // return the earlier task for the old one and drop the edits. Until the
+    // teams load, the sharing it was sent with counts as unchanged, rather
+    // than reading as made private.
     const replaysSend =
       recovered !== undefined &&
-      resendsSubmission(recovered, draftSnapshot(), sharing);
+      resendsSubmission(
+        recovered,
+        draftSnapshot(),
+        queryReadyGate(userTeams) ? sharesWithTeam() : recovered.shareWithTeam
+      );
     const id = replaysSend ? recovered.id : taskCreateId();
+    // A new id shares only with a team the composer knows of.
+    const sharing = replaysSend ? recovered.shareWithTeam : sharesWithTeam();
     if (
       queryClient.isMutating({ mutationKey: taskSubmissionKey(draftOwner, id) })
     )

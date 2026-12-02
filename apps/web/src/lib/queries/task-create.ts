@@ -99,7 +99,8 @@ export type TaskCreateOutcome =
   /**
    * The cache queued the create (offline, or behind older writes) and its
    * queue sent it later: the server's task went to the cache, and is read
-   * back from it (missing when that read failed).
+   * back from it (missing when that read failed, or a later edit of the
+   * task still waits to send and shows over it).
    */
   | { kind: 'committed-from-queue'; task: SoupItemFieldsFragment | undefined };
 
@@ -301,7 +302,10 @@ async function committedTask(
     console.warn('Reading the created task from the cache failed', read.error);
     return undefined;
   }
-  return read.value.records[0]?.record;
+  const [found] = read.value.records;
+  // A later edit still waiting to send shows over what the create made.
+  if (found?.identity?.pending) return undefined;
+  return found?.record;
 }
 
 function createError(error: CombinedError): TaskCreateError {
