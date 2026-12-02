@@ -185,7 +185,13 @@ export type TasksViewContext = {
   /** Returns false when inline detail is unavailable so the caller opens a split instead. */
   openTask: (
     task: TaskDetailTarget,
-    options?: EntityDetailNavigationOptions
+    options?: EntityDetailNavigationOptions & {
+      /**
+       * A step that follows the keyboard: when another split already shows
+       * the task, this split stays active so its keys keep working.
+       */
+      keepActive?: boolean;
+    }
   ) => boolean;
   closeTask: () => void;
   setTab: (tab: TasksTab) => void;
@@ -639,7 +645,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
   };
   const openTask = (
     task: TaskDetailTarget,
-    options?: EntityDetailNavigationOptions
+    options?: EntityDetailNavigationOptions & { keepActive?: boolean }
   ) => {
     if (props.onOpenTask) {
       const opened = props.onOpenTask(task, options);
@@ -647,7 +653,12 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       return opened;
     }
     if (!opensInline(options)) return false;
-    if (!selectPreview.canSelect(taskSelection(task.id))) return true;
+    if (
+      !selectPreview.canSelect(taskSelection(task.id), undefined, {
+        keepActive: options?.keepActive,
+      })
+    )
+      return true;
     markTaskSeen(task.id);
     fireAndForget(
       navigate(
@@ -666,7 +677,12 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
   createEffect(
     on(selectedTask, (task, previous) => {
       if (props.scopeKey || routeParams.projectId || timeView()) return;
-      if (!selectPreview(task ? taskSelection(task.id) : undefined)) {
+      // Back and Forward leave focus in the view, as a keyboard step does.
+      if (
+        !selectPreview(task ? taskSelection(task.id) : undefined, undefined, {
+          keepActive: true,
+        })
+      ) {
         if (previous) {
           fireAndForget(
             navigate(
