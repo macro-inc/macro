@@ -88,7 +88,9 @@ test('Auto sends to Macro when the choice gets no answer', async ({ page }) => {
   ).toHaveText('Auto');
   await page.getByRole('textbox').first().click();
   await page.keyboard.type('fix the flaky build', { delay: 30 });
+  const asked = page.waitForRequest('**/agent-mode-choice');
   await page.getByRole('button', { name: 'Send' }).click();
+  await asked;
   await expect(
     page
       .getByRole('region', { name: 'Started' })
