@@ -466,6 +466,21 @@ fn an_archived_stage_a_foreign_owner_and_an_unsupported_currency_are_losses() {
 }
 
 #[test]
+fn a_deal_in_an_archived_won_or_lost_stage_keeps_its_outcome() {
+    let mut inventory = inventory();
+    inventory.stages[3].title = "Won".into();
+    let rows = rows(&inventory);
+    let deal = meta(&rows[6]);
+    let CrmObject::Deal(plan) = &deal.object else {
+        panic!("not a deal");
+    };
+
+    assert_eq!(plan.stage, None);
+    assert_eq!(plan.outcome, DealOutcome::Won);
+    assert!(deal.losses.contains(&CrmLoss::ArchivedStage));
+}
+
+#[test]
 fn a_deal_with_no_company_is_skipped() {
     let rows = rows(&inventory());
     let orphan = meta(&rows[7]);

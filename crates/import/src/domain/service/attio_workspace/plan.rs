@@ -224,6 +224,11 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
                         .stage
                         .filter(|stage| listed.contains(stage))
                         .map(|stage| stage.0.to_string()),
+                    unstaged_outcome: deal
+                        .stage
+                        .as_ref()
+                        .and_then(|id| inventory.stages.iter().find(|stage| &stage.id == id))
+                        .map_or(DealOutcome::Open, stage_outcome),
                     amount: deal.value.as_ref().map(|value| value.amount),
                     currency: deal.value.as_ref().and_then(|value| value.currency.clone()),
                     close_date: None,
