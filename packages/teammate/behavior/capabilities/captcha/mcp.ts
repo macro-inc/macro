@@ -48,8 +48,12 @@ const required = (name: string): string => {
   return value;
 };
 
-/** One recorded attempt. */
-export type Recorded = { readonly attempt: number; readonly outcome: Outcome };
+/** One recorded attempt, and when the tool answered (epoch ms). */
+export type Recorded = {
+  readonly attempt: number;
+  readonly outcome: Outcome;
+  readonly answeredAt?: number;
+};
 
 const text = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
@@ -140,7 +144,11 @@ export const startServer = async (): Promise<void> => {
           },
           { solveId: crypto.randomUUID(), runId }
         );
-        const line: Recorded = { attempt: attempts, outcome };
+        const line: Recorded = {
+          attempt: attempts,
+          outcome,
+          answeredAt: Date.now(),
+        };
         await appendFile(record, `${JSON.stringify(line)}\n`);
         return text(outcome);
       })

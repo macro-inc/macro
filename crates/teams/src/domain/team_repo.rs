@@ -682,7 +682,9 @@ pub trait TeamService: Clone + Send + Sync + 'static {
 
     /// [`Self::remove_team_agent`] without an admin's receipt, for the agent
     /// teammates domain taking back an agent whose computer was released
-    /// after failing its first start. `removed_by` is who invited it.
+    /// after failing its first start, or finishing a removal for an
+    /// operator. `removed_by` is who invited it, or the agent itself when
+    /// nobody is left to name.
     fn take_back_team_agent(
         &self,
         team_id: uuid::Uuid,
