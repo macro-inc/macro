@@ -71,7 +71,11 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> Result<(), TeamAgentError> {
         // Only an agent account: a person is never removed this way.
-        if !agent.as_ref().ends_with(&format!("@{AGENT_EMAIL_DOMAIN}")) {
+        let is_agent = agent
+            .as_ref()
+            .rsplit_once('@')
+            .is_some_and(|(_, domain)| domain.eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN));
+        if !is_agent {
             return Err(TeamAgentError::NotFound);
         }
         let record = self
