@@ -159,10 +159,45 @@ test('desktop: closing the sidebar keeps the conversation', async ({
   test.skip(test.info().project.name === 'phone', 'desktop frame');
   const { sidebar } = await open(page, 'pane=tasks');
   await sidebar.getByRole('button', { name: 'Hide teammate details' }).click();
-  await expect(page.locator('[data-teammate-sidebar]')).toHaveCount(0);
+  // Collapsed like the left sidebar: still mounted, out of the layout.
+  await expect(page.locator('[data-teammate-sidebar]')).toBeHidden();
   await expect(page.getByText('Can you dig into why')).toBeVisible();
   await page.getByRole('button', { name: 'Show teammate details' }).click();
   await expect(page.locator('[data-teammate-sidebar]')).toBeVisible();
+});
+
+test('desktop: dragging the divider resizes the sidebar and the width stays', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name === 'phone', 'desktop frame');
+  const { sidebar } = await open(page, 'pane=tasks');
+  const before = (await sidebar.boundingBox())!.width;
+  expect(before).toBe(360);
+  const handle = page
+    .locator('[data-teammate-sidebar-frame]')
+    .getByRole('separator');
+  const bounds = (await handle.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, 300);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x - 120, 300, { steps: 20 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await sidebar.boundingBox())!.width)
+    .toBeGreaterThan(460);
+  const dragged = (await sidebar.boundingBox())!.width;
+  await shot(page, 'resized');
+
+  // Hidden and shown again, and after a reload, it opens at that width.
+  await sidebar.getByRole('button', { name: 'Hide teammate details' }).click();
+  await page.getByRole('button', { name: 'Show teammate details' }).click();
+  await expect
+    .poll(async () => (await sidebar.boundingBox())!.width)
+    .toBe(dragged);
+  await page.reload();
+  await expect(sidebar.getByRole('heading', { name: 'Atlas' })).toBeVisible();
+  await expect
+    .poll(async () => (await sidebar.boundingBox())!.width)
+    .toBe(dragged);
 });
 
 test('desktop: a narrow pane covers the conversation', async ({ page }) => {
@@ -172,4 +207,8 @@ test('desktop: a narrow pane covers the conversation', async ({ page }) => {
     'data-docked'
   );
   await shot(page, 'narrow');
+  // As over the left sidebar's overlay, a click beside it closes it.
+  await page.mouse.click(40, 300);
+  await expect(page.locator('[data-teammate-sidebar]')).toHaveCount(0);
+  await expect(page.getByText('Can you dig into why')).toBeVisible();
 });

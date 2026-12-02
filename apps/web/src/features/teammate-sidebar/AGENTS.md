@@ -12,8 +12,14 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   pane, persisted on desktop), the header toggle, and the frame around the
   conversation that measures whether the sidebar docks.
 - `teammate-sidebar-panel.tsx`: the device switch: the desktop column
-  (`views/teammate-sidebar-panel.tsx`, beside the conversation or over it in a
-  narrow pane) or the bottom sheet (`views/mobile/teammate-sidebar.tsx`).
+  (`views/teammate-sidebar-panel.tsx`) or the bottom sheet
+  (`views/mobile/teammate-sidebar.tsx`).
+- The desktop column is built from the left sidebar's parts: a
+  `Resize.Panel` in the frame's `Resize.Zone` (1px dragging divider,
+  `collapsed` when hidden, width saved in `macro:pref:teammate-sidebar:width`,
+  bounds in `core/layout.ts`), `ViewSidebar.Root`/`Header`/`Control`, and in
+  a narrow pane `ViewShell`'s overlay (backdrop, `CollapseTransition`).
+  Don't give it a one-off container or handle.
 - `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
 - `views/panes/`: one file per pane.
 

@@ -1,50 +1,121 @@
+import { ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
-import XIcon from '@icon/system/regular/x.svg';
+import { usePreference } from '@app/lib/preferences/use-preference';
+import { Resize } from '@core/component/Resize';
+import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { Button, cn } from '@ui';
+import { CollapseTransition } from '@ui/components/CollapseTransition';
 import { Show, Suspense } from 'solid-js';
 import { useTeammateSidebarOrThrow } from '../context/teammate-sidebar';
+import { TEAMMATE_SIDEBAR_LAYOUT, teammateSidebarWidth } from '../core/layout';
 import { PaneLoading } from './panes/pane-states';
 import { TeammateSidebarBody } from './shared/teammate-sidebar-body';
 
 /**
- * The sidebar on desktop: a column at the right of a wide pane, over the
- * conversation in a narrow one, with its own close button.
+ * The sidebar on desktop, built like the left sidebar: docked as a
+ * resizable panel at the right of a wide pane, at the width last dragged
+ * to, or over the conversation in a narrow one, as the left sidebar's
+ * overlay is.
  */
 export function DesktopTeammateSidebar(props: {
   agent: TeamAgent;
+  /** The frame's `Resize.Zone` id, which the docked panel's id extends. */
+  zoneId: string;
   docked: boolean;
+  /** The frame's width, which caps the sidebar over a narrow pane. */
+  paneWidth: number;
 }) {
+  const sidebar = useTeammateSidebarOrThrow();
+  const [chosenWidth, setChosenWidth] = usePreference<number | undefined>(
+    'macro:pref:teammate-sidebar:width',
+    { default: undefined }
+  );
+  const width = () => teammateSidebarWidth(chosenWidth());
+  const overlayWidth = () => Math.min(width(), props.paneWidth);
+  let overlay: HTMLDivElement | undefined;
+
+  return (
+    <Show
+      when={props.docked}
+      fallback={
+        <CollapseTransition
+          open={sidebar.isOpen()}
+          axis="width"
+          container={() => overlay}
+        >
+          <div
+            class="absolute inset-0 z-split-panel-chrome flex justify-end"
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || event.defaultPrevented) return;
+              event.stopPropagation();
+              sidebar.setOpen(false);
+            }}
+          >
+            <button
+              type="button"
+              aria-label={t('teammateSidebar.hide')}
+              class="absolute inset-0 bg-modal-overlay"
+              onClick={() => sidebar.setOpen(false)}
+            />
+            <div
+              ref={overlay}
+              class="relative h-full max-w-full bg-panel shadow-menu"
+              style={{ width: `${overlayWidth()}px` }}
+            >
+              {/* Keep text at its resting width while the frame reveals it. */}
+              <div class="h-full" style={{ width: `${overlayWidth()}px` }}>
+                <TeammateSidebarAside agent={props.agent} docked={false} />
+              </div>
+            </div>
+          </div>
+        </CollapseTransition>
+      }
+    >
+      <Resize.Panel
+        id={`${props.zoneId}-teammate`}
+        index={1}
+        minSize={TEAMMATE_SIDEBAR_LAYOUT.min}
+        maxSize={TEAMMATE_SIDEBAR_LAYOUT.max}
+        target={{ kind: 'px', px: width() }}
+        collapsed={() => !sidebar.isOpen()}
+        onSizeChangeEnd={setChosenWidth}
+      >
+        <TeammateSidebarAside agent={props.agent} docked />
+      </Resize.Panel>
+    </Show>
+  );
+}
+
+function TeammateSidebarAside(props: { agent: TeamAgent; docked: boolean }) {
   const sidebar = useTeammateSidebarOrThrow();
 
   return (
-    <Show when={sidebar.isOpen()}>
-      <aside
-        aria-label={t('teammateSidebar.label', { name: props.agent.name })}
-        data-teammate-sidebar
-        data-docked={props.docked ? '' : undefined}
-        class={cn(
-          'relative flex min-h-0 w-[min(360px,100%)] shrink-0 flex-col border-l border-edge-muted bg-surface',
-          !props.docked &&
-            'absolute inset-y-0 right-0 z-split-panel-chrome shadow-xl'
-        )}
+    <ViewSidebar.Root
+      aria-label={t('teammateSidebar.label', { name: props.agent.name })}
+      data-teammate-sidebar
+      data-docked={props.docked ? '' : undefined}
+      inert={!sidebar.isOpen()}
+    >
+      <ViewSidebar.Header
+        collapseControl={
+          <ViewSidebar.Control
+            aria-label={t('teammateSidebar.hide')}
+            tooltip={t('teammateSidebar.hide')}
+            onClick={() => sidebar.setOpen(false)}
+          >
+            <SidebarIcon class="size-4 rotate-180" />
+          </ViewSidebar.Control>
+        }
       >
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={t('teammateSidebar.hide')}
-          tooltip={t('teammateSidebar.hide')}
-          class="absolute top-2 right-2 z-10"
-          onClick={() => sidebar.setOpen(false)}
-        >
-          <XIcon class="size-4" />
-        </Button>
-        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <Suspense fallback={<PaneLoading />}>
-            <TeammateSidebarBody agent={props.agent} />
-          </Suspense>
-        </div>
-      </aside>
-    </Show>
+        <ViewSidebar.Title caret={false}>
+          {t('teammateSidebar.panes')}
+        </ViewSidebar.Title>
+      </ViewSidebar.Header>
+      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <Suspense fallback={<PaneLoading />}>
+          <TeammateSidebarBody agent={props.agent} />
+        </Suspense>
+      </div>
+    </ViewSidebar.Root>
   );
 }

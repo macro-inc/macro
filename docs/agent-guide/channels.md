@@ -165,9 +165,10 @@ A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on
 touch): its face, role and status, then one pane at a time picked from
 **Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
-pane it docks at the right; in a narrow pane it covers the conversation; on
-touch it is a bottom sheet. Desktop remembers whether it is open and which pane
-was last picked. Tasks lists the tasks assigned to the teammate and opens one
+pane it docks at the right like the left sidebar, resized by dragging the
+divider; in a narrow pane it covers the conversation, and a click beside it
+closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
+its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
 in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 lists its mailbox read-only; Access lists the passwords it holds or asks for,

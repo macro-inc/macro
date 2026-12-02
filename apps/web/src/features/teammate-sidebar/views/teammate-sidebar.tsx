@@ -6,6 +6,7 @@ import {
 import { t } from '@app/lib/i18n';
 import { usePreference } from '@app/lib/preferences/use-preference';
 import { HeaderActionButton } from '@components/app/HeaderActionButton';
+import { Resize } from '@core/component/Resize';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { lazy } from '@core/util/lazy';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
@@ -17,6 +18,7 @@ import { cn } from '@ui';
 import {
   createEffect,
   createSignal,
+  createUniqueId,
   type JSX,
   on,
   type ParentProps,
@@ -28,6 +30,7 @@ import {
   useTeammateSidebar,
 } from '../context/teammate-sidebar';
 import { currentCostMonth } from '../core/costs';
+import { CONVERSATION_MIN_PX, DOCK_MIN_PANE_PX } from '../core/layout';
 import { parseTeammatePane, type TeammatePane } from '../core/panes';
 
 const TeammateSidebarPanel = lazy(async () => ({
@@ -43,8 +46,8 @@ export function useDmTeammate(channelId: () => string) {
   return useTeamAgentStatus(agentUserId).agent;
 }
 
-/** Below this pane width the sidebar covers the conversation instead. */
-const DOCK_MIN_PANE_PX = 760;
+/** The left sidebar's gutter: a 1px divider that drags. */
+const RESIZE_GUTTER_PX = 1;
 
 /**
  * Owns the sidebar's state for a conversation, around its header and body.
@@ -133,12 +136,14 @@ export function TeammateSidebarToggle(props: { grouped?: boolean }) {
 }
 
 /**
- * The conversation with the sidebar beside it on desktop: a column at the
- * right of a wide pane, over the conversation in a narrow one. On touch the
- * sidebar is a sheet. The conversation never remounts when it opens.
+ * The conversation with the sidebar beside it on desktop: a resizable panel
+ * at the right of a wide pane, as the left sidebar is, or over the
+ * conversation in a narrow one. On touch the sidebar is a sheet. The
+ * conversation never remounts when it opens.
  */
 export function TeammateSidebarFrame(props: { children: JSX.Element }) {
   const sidebar = useTeammateSidebar();
+  const zoneId = createUniqueId();
   const [frame, setFrame] = createSignal<HTMLElement>();
   const size = createElementSize(frame);
   const docked = () => (size.width ?? 0) >= DOCK_MIN_PANE_PX;
@@ -147,18 +152,31 @@ export function TeammateSidebarFrame(props: { children: JSX.Element }) {
     <div
       ref={setFrame}
       data-teammate-sidebar-frame
-      class="relative flex size-full min-h-0 min-w-0"
+      class="relative size-full min-h-0 min-w-0"
     >
-      <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        {props.children}
-      </div>
-      <Show when={sidebar?.teammate()}>
-        {(agent) => (
-          <Suspense>
-            <TeammateSidebarPanel agent={agent()} docked={docked()} />
-          </Suspense>
-        )}
-      </Show>
+      <Resize.Zone direction="horizontal" gutter={RESIZE_GUTTER_PX}>
+        <Resize.Panel
+          id={`${zoneId}-conversation`}
+          index={0}
+          minSize={CONVERSATION_MIN_PX}
+        >
+          <div class="relative flex size-full min-h-0 min-w-0 flex-col">
+            {props.children}
+          </div>
+        </Resize.Panel>
+        <Show when={sidebar?.teammate()}>
+          {(agent) => (
+            <Suspense>
+              <TeammateSidebarPanel
+                agent={agent()}
+                zoneId={zoneId}
+                docked={docked()}
+                paneWidth={size.width ?? 0}
+              />
+            </Suspense>
+          )}
+        </Show>
+      </Resize.Zone>
     </div>
   );
 }
