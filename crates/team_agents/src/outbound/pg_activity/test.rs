@@ -55,15 +55,12 @@ async fn insert_agent(pool: &PgPool) {
     .unwrap();
 }
 
-fn bot() -> MacroUserIdStr<'static> {
-    MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
-        .unwrap()
-        .into_owned()
-}
-
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
     insert_agent(&pool).await;
+    let bot = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
     let tasks = TaskTracker::new();
     let shutdown = CancellationToken::new();
     let changes = PgActivityChanges::listen(pool.clone(), &tasks, shutdown.clone()).await;
@@ -72,16 +69,16 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
     let reading = ActivityLine::try_new("Reading the inbox").unwrap();
 
     let first = store
-        .write(&bot(), &reading, ActivityKind::Working)
+        .write(&bot, &reading, ActivityKind::Working)
         .await
         .unwrap()
         .unwrap();
     let same = store
-        .write(&bot(), &reading, ActivityKind::Working)
+        .write(&bot, &reading, ActivityKind::Working)
         .await
         .unwrap();
     let idle = store
-        .write(&bot(), &reading, ActivityKind::Idle)
+        .write(&bot, &reading, ActivityKind::Idle)
         .await
         .unwrap()
         .unwrap();
@@ -90,12 +87,12 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
     assert_eq!(first.kind, ActivityKind::Working);
     assert_eq!(same, None);
     assert_eq!(idle.kind, ActivityKind::Idle);
-    assert_eq!(store.read(&bot()).await.unwrap(), Some(idle.clone()));
+    assert_eq!(store.read(&bot).await.unwrap(), Some(idle.clone()));
     // Notifications arrive in commit order: the unchanged write sent none.
     assert_eq!(
         heard.recv().await.unwrap(),
         ActivityEvent::Changed(ActivityChange {
-            user_id: bot(),
+            user_id: bot.clone(),
             activity: first,
             traceparent: None,
         })
@@ -103,7 +100,7 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
     assert_eq!(
         heard.recv().await.unwrap(),
         ActivityEvent::Changed(ActivityChange {
-            user_id: bot(),
+            user_id: bot.clone(),
             activity: idle,
             traceparent: None,
         })
@@ -117,31 +114,37 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_team_agent_carries_its_last_line_until_its_seat_is_removed(pool: PgPool) {
     insert_agent(&pool).await;
+    let bot = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
     let store = PgActivityStore::new(pool.clone());
     let agents = PgTeamAgentsRepo::new(pool.clone());
-    assert_eq!(agents.get(&bot()).await.unwrap().unwrap().activity, None);
+    assert_eq!(agents.get(&bot).await.unwrap().unwrap().activity, None);
 
     let written = store
         .write(
-            &bot(),
+            &bot,
             &ActivityLine::try_new("Solving a CAPTCHA").unwrap(),
             ActivityKind::Working,
         )
         .await
         .unwrap();
 
-    assert_eq!(agents.get(&bot()).await.unwrap().unwrap().activity, written);
+    assert_eq!(agents.get(&bot).await.unwrap().unwrap().activity, written);
     assert_eq!(
         agents.list_for_team(TEAM).await.unwrap()[0].activity,
         written
     );
-    agents.remove_seat(&bot()).await.unwrap();
-    assert_eq!(store.read(&bot()).await.unwrap(), None);
+    agents.remove_seat(&bot).await.unwrap();
+    assert_eq!(store.read(&bot).await.unwrap(), None);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_listener_that_loses_its_connection_says_to_resync_and_hears_changes_again(pool: PgPool) {
     insert_agent(&pool).await;
+    let bot = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
     let tasks = TaskTracker::new();
     let shutdown = CancellationToken::new();
     let changes = PgActivityChanges::listen(pool.clone(), &tasks, shutdown.clone()).await;
@@ -165,7 +168,7 @@ async fn a_listener_that_loses_its_connection_says_to_resync_and_hears_changes_a
     // The reconnected listener hears what is written next.
     let written = PgActivityStore::new(pool.clone())
         .write(
-            &bot(),
+            &bot,
             &ActivityLine::try_new("Back at it").unwrap(),
             ActivityKind::Working,
         )
@@ -175,7 +178,7 @@ async fn a_listener_that_loses_its_connection_says_to_resync_and_hears_changes_a
     assert_eq!(
         heard.recv().await.unwrap(),
         ActivityEvent::Changed(ActivityChange {
-            user_id: bot(),
+            user_id: bot.clone(),
             activity: written,
             traceparent: None,
         })

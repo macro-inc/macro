@@ -100,67 +100,51 @@ impl ActivityAudience for AdaViewsTheDm {
 
 const CREATOR: &str = "macro|admin@example.com";
 
-/// Agent teammates on or off for [`CREATOR`], who invited [`AGENT`].
-fn rollout(on: bool) -> BrainRollout {
-    let creator = MacroUserIdStr::parse_from_str(CREATOR)
-        .unwrap()
-        .into_owned();
+#[tokio::test]
+async fn an_agent_reports_its_line_and_learns_who_watches() {
     let mut creators = agent_credentials::FakeAgentCreators::default();
     creators.set(
         MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
-        creator.clone(),
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
     );
     let mut flags = FakeFeatureFlags::default();
     flags.set(
-        creator,
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
         Ok(FlagSnapshot::new([(
             agent_credentials::AGENT_TEAMMATES_FLAG.into(),
-            FlagValue::Boolean(on),
+            FlagValue::Boolean(true),
         )])),
     );
-    BrainRollout::new(creators, flags)
-}
-
-fn app_with(on: bool) -> (Router, RecordingStore) {
     let store = RecordingStore::default();
     let router = router(BrainStatus::with_authenticator(
         Arc::new(OneAgent),
-        rollout(on),
+        BrainRollout::new(creators, flags),
         ActivityReports::new(store.clone(), AdaViewsTheDm),
     ));
-    (router, store)
-}
 
-fn app() -> (Router, RecordingStore) {
-    app_with(true)
-}
-
-async fn post(router: Router, key: Option<&str>, body: &str) -> (StatusCode, Value) {
-    let mut request = Request::post("/brain/status").header("content-type", "application/json");
-    if let Some(key) = key {
-        request = request.header("authorization", format!("Bearer {key}"));
-    }
     let response = router
-        .oneshot(request.body(Body::from(body.to_owned())).unwrap())
+        .oneshot(
+            Request::post("/brain/status")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer mak_agent")
+                .body(Body::from(
+                    r#"{"line": "  Reading the inbox ", "kind": "working"}"#,
+                ))
+                .unwrap(),
+        )
         .await
         .unwrap();
     let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap())
-}
-
-#[tokio::test]
-async fn an_agent_reports_its_line_and_learns_who_watches() {
-    let (router, store) = app();
-
-    let (status, body) = post(
-        router,
-        Some("mak_agent"),
-        r#"{"line": "  Reading the inbox ", "kind": "working"}"#,
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
     )
-    .await;
+    .unwrap();
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, json!({"watched": true, "screen": false, "dm": true}));
@@ -172,14 +156,47 @@ async fn an_agent_reports_its_line_and_learns_who_watches() {
 
 #[tokio::test]
 async fn a_null_line_only_asks_who_watches() {
-    let (router, store) = app();
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    creators.set(
+        MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+        Ok(FlagSnapshot::new([(
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    );
+    let store = RecordingStore::default();
+    let router = router(BrainStatus::with_authenticator(
+        Arc::new(OneAgent),
+        BrainRollout::new(creators, flags),
+        ActivityReports::new(store.clone(), AdaViewsTheDm),
+    ));
 
-    let (status, body) = post(
-        router,
-        Some("mak_agent"),
-        r#"{"line": null, "kind": "idle"}"#,
+    let response = router
+        .oneshot(
+            Request::post("/brain/status")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer mak_agent")
+                .body(Body::from(r#"{"line": null, "kind": "idle"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
     )
-    .await;
+    .unwrap();
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, json!({"watched": true, "screen": false, "dm": true}));
@@ -188,7 +205,29 @@ async fn a_null_line_only_asks_who_watches() {
 
 #[tokio::test]
 async fn a_bad_line_or_kind_is_refused_and_writes_nothing() {
-    let (router, store) = app();
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    creators.set(
+        MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+        Ok(FlagSnapshot::new([(
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    );
+    let store = RecordingStore::default();
+    let router = router(BrainStatus::with_authenticator(
+        Arc::new(OneAgent),
+        BrainRollout::new(creators, flags),
+        ActivityReports::new(store.clone(), AdaViewsTheDm),
+    ));
     let too_long = format!(r#"{{"line": "{}", "kind": "working"}}"#, "a".repeat(81));
 
     for body in [
@@ -198,7 +237,24 @@ async fn a_bad_line_or_kind_is_refused_and_writes_nothing() {
         r#"{"line": "Reading", "kind": "sleeping"}"#,
         r#"{"line": "Reading"}"#,
     ] {
-        let (status, refused) = post(router.clone(), Some("mak_agent"), body).await;
+        let response = router
+            .clone()
+            .oneshot(
+                Request::post("/brain/status")
+                    .header("content-type", "application/json")
+                    .header("authorization", "Bearer mak_agent")
+                    .body(Body::from(body.to_owned()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let refused: Value = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(refused["error"].is_string());
     }
@@ -207,11 +263,52 @@ async fn a_bad_line_or_kind_is_refused_and_writes_nothing() {
 
 #[tokio::test]
 async fn only_an_agents_key_may_report() {
-    let (router, store) = app();
-    let body = r#"{"line": "Reading", "kind": "working"}"#;
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    creators.set(
+        MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+        Ok(FlagSnapshot::new([(
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    );
+    let store = RecordingStore::default();
+    let router = router(BrainStatus::with_authenticator(
+        Arc::new(OneAgent),
+        BrainRollout::new(creators, flags),
+        ActivityReports::new(store.clone(), AdaViewsTheDm),
+    ));
 
-    let (missing, _) = post(router.clone(), None, body).await;
-    let (unknown, _) = post(router, Some("mak_someone"), body).await;
+    let response = router
+        .clone()
+        .oneshot(
+            Request::post("/brain/status")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"line": "Reading", "kind": "working"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let missing = response.status();
+    let response = router
+        .oneshot(
+            Request::post("/brain/status")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer mak_someone")
+                .body(Body::from(r#"{"line": "Reading", "kind": "working"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let unknown = response.status();
 
     assert_eq!(missing, StatusCode::UNAUTHORIZED);
     assert_eq!(unknown, StatusCode::UNAUTHORIZED);
@@ -220,14 +317,41 @@ async fn only_an_agents_key_may_report() {
 
 #[tokio::test]
 async fn an_agent_whose_creator_has_teammates_off_is_refused() {
-    let (router, store) = app_with(false);
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    creators.set(
+        MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+        Ok(FlagSnapshot::new([(
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
+            FlagValue::Boolean(false),
+        )])),
+    );
+    let store = RecordingStore::default();
+    let router = router(BrainStatus::with_authenticator(
+        Arc::new(OneAgent),
+        BrainRollout::new(creators, flags),
+        ActivityReports::new(store.clone(), AdaViewsTheDm),
+    ));
 
-    let (status, _) = post(
-        router,
-        Some("mak_agent"),
-        r#"{"line": "Reading", "kind": "working"}"#,
-    )
-    .await;
+    let response = router
+        .oneshot(
+            Request::post("/brain/status")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer mak_agent")
+                .body(Body::from(r#"{"line": "Reading", "kind": "working"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
 
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(store.written.lock().unwrap().is_empty());
@@ -318,22 +442,49 @@ async fn a_report_is_not_held_while_a_person_drives(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    creators.set(
+        MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+        Ok(FlagSnapshot::new([(
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    );
     let router = router(BrainStatus::new(
         pool,
-        rollout(true),
+        BrainRollout::new(creators, flags),
         ActivityReports::new(RecordingStore::default(), AdaViewsTheDm),
     ));
 
-    let (status, body) = tokio::time::timeout(
+    let response = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        post(
-            router,
-            Some("mak_bot"),
-            r#"{"line": null, "kind": "working"}"#,
+        router.oneshot(
+            Request::post("/brain/status")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer mak_bot")
+                .body(Body::from(r#"{"line": null, "kind": "working"}"#))
+                .unwrap(),
         ),
     )
     .await
-    .expect("the report was held");
+    .expect("the report was held")
+    .unwrap();
+    let status = response.status();
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["watched"], true);
