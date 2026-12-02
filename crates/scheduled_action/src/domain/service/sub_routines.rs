@@ -262,14 +262,18 @@ where
             && spawned_before
             && let Some(id) = updated.id
         {
-            if self.repo.record_spawning_run(&id, &run.run_id).await? {
+            if self.repo.record_spawning_run(&updated, &run.run_id).await? {
                 if let Some(link) = &mut updated.sub_routine {
                     link.created_by_run_id = run.run_id;
                 }
-            } else if let Some(stored) = self.repo.get_action(&id).await? {
-                // Detached (or spawned by this run) since the replace: answer
-                // with the row as it is, not with a link it no longer has.
-                updated = stored;
+            } else {
+                // Changed since the replace (spawned again by another run,
+                // detached or deleted): answer with the row as it is now.
+                updated = self
+                    .repo
+                    .get_action(&id)
+                    .await?
+                    .ok_or(ActionPolicyError::NotFound)?;
             }
         }
         Ok(SavedAction::Updated(updated))

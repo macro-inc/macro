@@ -328,31 +328,29 @@ async fn recording_a_spawning_run_moves_only_a_sub_routines_run(pool: PgPool) {
         .await
         .unwrap();
     let later: Uuid = "0199a000-0000-7000-8000-000000000002".parse().unwrap();
+    let delayed: Uuid = "0199a000-0000-7000-8000-000000000003".parse().unwrap();
 
-    assert!(
-        repo.record_spawning_run(&child.id.unwrap(), &later)
-            .await
-            .unwrap()
-    );
-    // The same run again records nothing new.
-    assert!(
-        !repo
-            .record_spawning_run(&child.id.unwrap(), &later)
-            .await
-            .unwrap()
-    );
-    // A routine without a parent (one detached since it was read) has no run
-    // to move.
-    assert!(
-        !repo
-            .record_spawning_run(&parent.id.unwrap(), &later)
-            .await
-            .unwrap()
-    );
+    assert!(repo.record_spawning_run(&child, &later).await.unwrap());
+    // A write from a run that read the child before `later` spawned it again
+    // finds it changed, and leaves it to `later`.
+    assert!(!repo.record_spawning_run(&child, &delayed).await.unwrap());
+    // So does one that read an older revision.
+    let mut spawned = repo.get_action(&child.id.unwrap()).await.unwrap().unwrap();
+    spawned.configuration_revision = spawned.configuration_revision.next().unwrap();
+    assert!(!repo.record_spawning_run(&spawned, &delayed).await.unwrap());
+    // A routine without a parent has no run to move.
+    assert!(!repo.record_spawning_run(&parent, &later).await.unwrap());
 
     let stored = repo.get_action(&child.id.unwrap()).await.unwrap().unwrap();
-    assert_eq!(stored.sub_routine.unwrap().created_by_run_id, later);
+    assert_eq!(
+        stored.sub_routine.as_ref().unwrap().created_by_run_id,
+        later
+    );
     assert_eq!(stored.configuration_revision, child.configuration_revision);
     let top = repo.get_action(&parent.id.unwrap()).await.unwrap().unwrap();
     assert_eq!(top.sub_routine, None);
+
+    // Detached since it was read: nothing to record.
+    repo.detach(&child.id.unwrap()).await.unwrap();
+    assert!(!repo.record_spawning_run(&stored, &delayed).await.unwrap());
 }

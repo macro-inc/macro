@@ -55,7 +55,12 @@ pub(crate) struct FakeRepo {
     records: Mutex<Vec<ActionExecutionRecord>>,
     /// Runs in progress, as claims would show them.
     running: Mutex<Vec<RunningRun>>,
+    /// A change another request commits between a spawn's replace and the
+    /// write that records its run.
+    before_spawning_run: Mutex<Option<SpawnRace>>,
 }
+
+type SpawnRace = Box<dyn FnOnce(&mut Vec<ScheduledAction>) + Send>;
 
 impl SubRoutines for FakeRepo {
     async fn running_run(&self, routine: &Uuid) -> Result<Option<RunningRun>> {
@@ -119,13 +124,25 @@ impl SubRoutines for FakeRepo {
             .cloned())
     }
 
-    async fn record_spawning_run(&self, id: &Uuid, run: &Uuid) -> Result<bool> {
+    async fn record_spawning_run(&self, child: &ScheduledAction, run: &Uuid) -> Result<bool> {
+        let Some(written) = &child.sub_routine else {
+            return Ok(false);
+        };
         let mut actions = self.actions.lock().unwrap();
+        if let Some(race) = self.before_spawning_run.lock().unwrap().take() {
+            race(&mut actions);
+        }
         let link = actions
             .iter_mut()
-            .find(|action| action.id == Some(*id))
+            .find(|action| {
+                action.id == child.id
+                    && action.configuration_revision == child.configuration_revision
+            })
             .and_then(|action| action.sub_routine.as_mut())
-            .filter(|link| link.created_by_run_id != *run);
+            .filter(|link| {
+                link.created_by_run_id == written.created_by_run_id
+                    && link.created_by_run_id != *run
+            });
         Ok(link.map(|link| link.created_by_run_id = *run).is_some())
     }
 

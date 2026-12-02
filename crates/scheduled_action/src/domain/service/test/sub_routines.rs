@@ -838,6 +838,79 @@ async fn a_later_run_respawning_an_unchanged_sub_routine_is_recorded_as_its_spaw
 }
 
 #[tokio::test]
+async fn a_respawn_answers_with_the_child_as_another_request_left_it() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, repo) = checking_service(checker);
+    let mut daily = check_replies();
+    daily["trigger"] = json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" });
+    let parent = service
+        .create_action(&user_principal(), defining(json!([daily])))
+        .await
+        .unwrap();
+    let spawn = || {
+        spawn_request(
+            json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1" }),
+        )
+    };
+    start_run_in(&repo, &parent, PARENT_RUN);
+    let SavedAction::Created(child) = service
+        .spawn_sub_routine(&user_principal(), spawn(), from_code(&parent))
+        .await
+        .unwrap()
+    else {
+        panic!("the first spawn creates");
+    };
+    let child_id = child.id.unwrap();
+    let later_run = |run: &str| {
+        repo.running.lock().unwrap().clear();
+        start_run_in(&repo, &parent, run);
+    };
+
+    // Detached after the replace: the answer has no parent, as stored.
+    later_run(LATER_RUN);
+    *repo.before_spawning_run.lock().unwrap() = Some(Box::new(move |actions| {
+        let child = actions.iter_mut().find(|a| a.id == Some(child_id)).unwrap();
+        child.sub_routine = None;
+    }));
+    let SavedAction::Updated(answer) = service
+        .spawn_sub_routine(&user_principal(), spawn(), from_code(&parent))
+        .await
+        .unwrap()
+    else {
+        panic!("a repeated key updates");
+    };
+    assert_eq!(answer.id, Some(child_id));
+    assert_eq!(answer.sub_routine, None);
+    assert_eq!(stored_in(&repo, child_id).sub_routine, None);
+
+    // A fresh child, deleted after the replace: not found.
+    later_run(PARENT_RUN);
+    let SavedAction::Created(fresh) = service
+        .spawn_sub_routine(&user_principal(), spawn(), from_code(&parent))
+        .await
+        .unwrap()
+    else {
+        panic!("the detached child no longer holds the key");
+    };
+    let fresh_id = fresh.id.unwrap();
+    later_run(LATER_RUN);
+    *repo.before_spawning_run.lock().unwrap() = Some(Box::new(move |actions| {
+        actions.retain(|a| a.id != Some(fresh_id));
+    }));
+    let error = service
+        .spawn_sub_routine(&user_principal(), spawn(), from_code(&parent))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error.downcast_ref::<ActionPolicyError>(),
+            Some(ActionPolicyError::NotFound)
+        ),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
 async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
     let checker = Arc::new(crate::domain::code_check::test::Checker::default());
     let (service, repo) = checking_service(checker);

@@ -243,12 +243,14 @@ pub trait SubRoutines: Send + Sync + 'static {
         key: &SubRoutineKey,
     ) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
 
-    /// Record `run` as the run that last spawned sub-routine `id`, without
-    /// touching its configuration. False when nothing was recorded: it has no
-    /// parent (detached since it was read), or `run` is recorded already.
+    /// Record `run` as the run that last spawned sub-routine `child`, without
+    /// touching its configuration, and only while the stored row is still
+    /// `child` as written: the same revision, spawned by the same run, still
+    /// under a parent. False when anything changed it since, so a delayed
+    /// write never takes over a later spawn's row.
     fn record_spawning_run(
         &self,
-        id: &Uuid,
+        child: &ScheduledAction,
         run: &Uuid,
     ) -> impl Future<Output = Result<bool>> + Send;
 
