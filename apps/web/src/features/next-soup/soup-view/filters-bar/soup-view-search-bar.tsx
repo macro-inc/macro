@@ -108,6 +108,36 @@ const variantStyles: Record<SearchbarVariant, string> = {
   inline: 'text-ink',
 };
 
+/** Least room an inline menu keeps, about three rows; past it, what holds
+ * the field scrolls instead. */
+const MIN_MENU_ROOM = 112;
+
+/** The gap between the field and its menu, with a little space to spare. */
+const MENU_GAP = 12;
+
+/**
+ * The room below `field` for its menu: down to the edge of the nearest box
+ * around it that clips what overflows it, inside that box's padding, or to
+ * the bottom of the window.
+ */
+function roomBelow(field: HTMLElement): number {
+  let bottom = window.innerHeight;
+  for (let box = field.parentElement; box; box = box.parentElement) {
+    const style = getComputedStyle(box);
+    if (style.overflowY === 'visible') continue;
+    bottom = Math.min(
+      bottom,
+      box.getBoundingClientRect().bottom -
+        (Number.parseFloat(style.paddingBottom) || 0)
+    );
+    break;
+  }
+  return Math.max(
+    MIN_MENU_ROOM,
+    Math.floor(bottom - field.getBoundingClientRect().bottom - MENU_GAP)
+  );
+}
+
 /**
  * The field's text as typed: its markdown flattened, with the backslashes
  * markdown puts before punctuation taken back out, so `status:in_progress`
@@ -669,11 +699,16 @@ export function SearchbarInput(
   };
   const hasContent = () => !!markdown().trim();
   const inline = () => props.variant === 'inline';
+  // Inline rows stay inside whatever holds the field. When that clips what
+  // overflows it (Command K's scrolling body), rows past its edge would be
+  // hidden, so the menu takes the room left below the field and scrolls.
+  const [room, setRoom] = createSignal<number>();
   const suggestions = () => (
     <SearchOperatorSuggestions
       rows={operatorRows()}
       active={activeIndex()}
       listId={listId}
+      maxHeight={props.floatingSuggestions ? undefined : room()}
       onPick={(index) => {
         const row = operatorRows()[index];
         if (row) pickOperator(row);
@@ -685,6 +720,15 @@ export function SearchbarInput(
   // the results beneath. They are measured again as the rows change.
   let wrapper: HTMLDivElement | undefined;
   const [anchor, setAnchor] = createSignal<DOMRect>();
+  createEffect(() => {
+    if (props.floatingSuggestions) return;
+    if (operatorRows().length === 0 || !wrapper) return;
+    const field = wrapper;
+    const measure = () => setRoom(roomBelow(field));
+    measure();
+    window.addEventListener('resize', measure);
+    onCleanup(() => window.removeEventListener('resize', measure));
+  });
   createEffect(() => {
     if (!props.floatingSuggestions) return;
     if (operatorRows().length === 0 || !wrapper) return;
