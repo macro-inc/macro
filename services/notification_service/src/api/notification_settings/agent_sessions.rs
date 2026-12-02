@@ -96,7 +96,8 @@ pub(crate) async fn list_agent_session_settings(
 }
 
 /// Choose which kinds one agent session notifies the authenticated user
-/// about. Nobody else's notifications change.
+/// about. Nobody else's notifications change. A session the user can't see
+/// answers 404, like one that doesn't exist.
 #[utoipa::path(
     put,
     operation_id = "update_agent_session_notification_settings",
@@ -136,7 +137,8 @@ pub(crate) async fn update_agent_session_settings(
                 }),
             )
                 .into_response(),
-            AgentSessionSettingsWriteError::Repository(error) => {
+            AgentSessionSettingsWriteError::Access(error)
+            | AgentSessionSettingsWriteError::Repository(error) => {
                 tracing::error!(
                     ?error,
                     "unable to update agent session notification settings"

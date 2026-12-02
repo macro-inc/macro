@@ -110,12 +110,27 @@ pub trait AgentSessionNotificationSettingsRepository: Send + Sync {
     > + Send;
 }
 
-/// A write the repository could not apply.
+/// Whether a user can see an agent session, with the checks the session's
+/// own endpoints use.
+pub trait AgentSessionVisibility: Send + Sync {
+    /// True when the user can view the session. A session that doesn't exist
+    /// is one they can't view; only a failed check is an error.
+    fn can_view(
+        &self,
+        user: MacroUserIdStr<'_>,
+        session_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Report>> + Send;
+}
+
+/// A write the service could not apply.
 #[derive(Debug, thiserror::Error)]
 pub enum AgentSessionSettingsWriteError {
-    /// The session does not exist.
+    /// The session does not exist, or the user can't see it.
     #[error("Agent session not found")]
     UnknownSession,
+    /// The access check failed.
+    #[error("Could not check access to the agent session: {0}")]
+    Access(Report),
     /// Persistence failed.
     #[error("Could not update agent session notification settings: {0}")]
     Repository(Report),
@@ -123,14 +138,22 @@ pub enum AgentSessionSettingsWriteError {
 
 /// Manages a user's own session settings; they never change another user's delivery.
 #[derive(Clone)]
-pub struct AgentSessionNotificationSettingsService<R> {
+pub struct AgentSessionNotificationSettingsService<R, V> {
     repository: R,
+    visibility: V,
 }
 
-impl<R: AgentSessionNotificationSettingsRepository> AgentSessionNotificationSettingsService<R> {
-    /// Construct with the owning repository.
-    pub fn new(repository: R) -> Self {
-        Self { repository }
+impl<R, V> AgentSessionNotificationSettingsService<R, V>
+where
+    R: AgentSessionNotificationSettingsRepository,
+    V: AgentSessionVisibility,
+{
+    /// Construct with the owning repository and the session access check.
+    pub fn new(repository: R, visibility: V) -> Self {
+        Self {
+            repository,
+            visibility,
+        }
     }
 
     /// The authenticated user's sessions that have any kind turned off.
@@ -142,7 +165,9 @@ impl<R: AgentSessionNotificationSettingsRepository> AgentSessionNotificationSett
         self.repository.list(user).await
     }
 
-    /// Choose exactly which kinds one session notifies the authenticated user about.
+    /// Choose exactly which kinds one session notifies the authenticated user
+    /// about. A session the user can't see is refused as unknown, so the
+    /// answer never tells them whether it exists.
     #[tracing::instrument(
         skip_all,
         fields(session_id = %session_id, enabled = ?settings.enabled),
@@ -154,6 +179,14 @@ impl<R: AgentSessionNotificationSettingsRepository> AgentSessionNotificationSett
         session_id: Uuid,
         settings: AgentSessionNotificationSettings,
     ) -> Result<AgentSessionNotificationSettings, AgentSessionSettingsWriteError> {
+        let visible = self
+            .visibility
+            .can_view(user.clone(), session_id)
+            .await
+            .map_err(AgentSessionSettingsWriteError::Access)?;
+        if !visible {
+            return Err(AgentSessionSettingsWriteError::UnknownSession);
+        }
         self.repository.set(user, session_id, &settings).await
     }
 }

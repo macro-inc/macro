@@ -11,8 +11,9 @@ use sqlx::PgPool;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use uuid::Uuid;
 
-/// Postgres error code for a foreign key violation.
-const FOREIGN_KEY_VIOLATION: &str = "23503";
+/// The foreign key from a setting to its session. Only its violation means an
+/// unknown session; any other failure, such as an unknown user, is an error.
+const SESSION_FOREIGN_KEY: &str = "user_agent_session_notification_setting_session_id_fkey";
 
 /// Adapter for the `user_agent_session_notification_setting` table.
 #[derive(Clone)]
@@ -36,8 +37,11 @@ fn settings(disabled: Vec<String>) -> AgentSessionNotificationSettings {
 }
 
 fn write_error(error: sqlx::Error) -> AgentSessionSettingsWriteError {
-    let code = error.as_database_error().and_then(|error| error.code());
-    if code.as_deref() == Some(FOREIGN_KEY_VIOLATION) {
+    let constraint = error
+        .as_database_error()
+        .filter(|error| error.is_foreign_key_violation())
+        .and_then(|error| error.constraint());
+    if constraint == Some(SESSION_FOREIGN_KEY) {
         AgentSessionSettingsWriteError::UnknownSession
     } else {
         AgentSessionSettingsWriteError::Repository(error.into())
@@ -61,6 +65,9 @@ impl AgentSessionNotificationSettingsRepository for PgAgentSessionNotificationSe
         Ok(rows
             .into_iter()
             .map(|row| (row.session_id, settings(row.disabled_event_types)))
+            // A row whose only kinds off are ones this build doesn't know
+            // turns nothing off here; leave it out, as the list promises.
+            .filter(|(_, settings)| !settings.disabled().is_empty())
             .collect())
     }
 

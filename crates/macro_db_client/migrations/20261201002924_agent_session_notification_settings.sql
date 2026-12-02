@@ -16,10 +16,10 @@ CREATE TABLE user_agent_session_notification_setting (
     PRIMARY KEY (user_id, session_id)
 );
 
--- Ingress reads a session's recipients through this index, and deleting a
--- session cascades through it.
+-- Ingress looks up a session's recipients by (session_id, user_id), and
+-- deleting a session cascades through the leading column.
 CREATE INDEX user_agent_session_notification_setting_session_idx
-    ON user_agent_session_notification_setting (session_id);
+    ON user_agent_session_notification_setting (session_id, user_id);
 
 COMMENT ON COLUMN user_agent_session_notification_setting.disabled_event_types IS
     'Notification event types the user turned off for this session; every other is on.';

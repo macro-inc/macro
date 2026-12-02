@@ -129,6 +129,49 @@ async fn an_unknown_session_is_refused(pool: PgPool) {
         scripts("agent_session_notification_settings")
     )
 )]
+async fn a_row_with_only_unknown_kinds_off_is_not_listed(pool: PgPool) {
+    // A newer build may have turned off a kind this one doesn't know.
+    let alice = user("alice");
+    sqlx::query!(
+        r#"INSERT INTO user_agent_session_notification_setting
+               (user_id, session_id, disabled_event_types)
+           VALUES ($1, $2, ARRAY['agent_session_future_kind'])"#,
+        alice.as_ref(),
+        WORKER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgAgentSessionNotificationSettingsRepository(pool.clone());
+
+    assert!(repo.list(user("alice")).await.unwrap().is_empty());
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("agent_session_notification_settings")
+    )
+)]
+async fn an_unknown_user_is_an_error_not_an_unknown_session(pool: PgPool) {
+    let repo = PgAgentSessionNotificationSettingsRepository(pool.clone());
+
+    let result = repo.set(user("nobody"), WORKER, &enabled(&[Ping])).await;
+
+    assert!(matches!(
+        result,
+        Err(AgentSessionSettingsWriteError::Repository(_))
+    ));
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("agent_session_notification_settings")
+    )
+)]
 async fn deleting_a_session_deletes_its_settings(pool: PgPool) {
     let repo = PgAgentSessionNotificationSettingsRepository(pool.clone());
     repo.set(user("alice"), WORKER, &enabled(&[Ping]))
