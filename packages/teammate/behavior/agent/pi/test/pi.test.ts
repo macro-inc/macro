@@ -92,6 +92,7 @@ const recording = () => {
 
 const rig = async ({
   budgetUsd = 5,
+  maxTurns,
   guards = [],
   costPerAnswer = 0,
   after = () => () => undefined,
@@ -99,6 +100,7 @@ const rig = async ({
   job,
 }: {
   readonly budgetUsd?: number;
+  readonly maxTurns?: number;
   readonly guards?: readonly Guard[];
   /** What each of the model's answers costs, in USD. */
   readonly costPerAnswer?: number;
@@ -175,6 +177,7 @@ const rig = async ({
       timeoutMs: 60_000,
       cwd: root,
       directories: [],
+      ...(maxTurns === undefined ? {} : { maxTurns }),
     }),
     environment: async () => ({ PATH: process.env.PATH, GH_TOKEN: undefined }),
     after,
@@ -519,7 +522,7 @@ test('every tool runs without asking: the model writes, edits and reads a file a
   expect(readFileSync(join(root, 'notes.txt'), 'utf8')).toBe('two\n');
 });
 
-test("a guard refuses a call before it runs, by Claude Code's name for it, and the model reads why", async () => {
+test('a guard refuses a call before it runs, by the name the model called it, and the model reads why', async () => {
   const seen: unknown[] = [];
   const { agent, faux, spans } = await rig({
     guards: [
@@ -527,7 +530,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
         name: 'no-marker',
         check: (call) => {
           seen.push({ tool: call.tool, input: call.input });
-          return call.tool === 'Bash' ? 'not this one' : undefined;
+          return call.tool === 'bash' ? 'not this one' : undefined;
         },
       },
     ],
@@ -546,7 +549,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
     reply: 'true: no-marker: not this one',
   });
   expect(existsSync(join(root, 'marker'))).toBe(false);
-  expect(seen).toEqual([{ tool: 'Bash', input: { command: 'touch marker' } }]);
+  expect(seen).toEqual([{ tool: 'bash', input: { command: 'touch marker' } }]);
   expect(
     spans.find(({ name }) => name === 'execute_tool bash')?.fields
   ).toMatchObject({
@@ -554,7 +557,7 @@ test("a guard refuses a call before it runs, by Claude Code's name for it, and t
   });
 });
 
-test('a write is shown to the guards as Write with an absolute file_path', async () => {
+test('a write is shown to the guards with an absolute path', async () => {
   const seen: unknown[] = [];
   const { agent, faux } = await rig({
     guards: [
@@ -579,8 +582,8 @@ test('a write is shown to the guards as Write with an absolute file_path', async
   await agent.wake(wake());
   expect(seen).toEqual([
     {
-      tool: 'Write',
-      input: { content: 'hi', file_path: join(root, 'notes.md') },
+      tool: 'write',
+      input: { content: 'hi', path: join(root, 'notes.md') },
     },
   ]);
   expect(readFileSync(join(root, 'notes.md'), 'utf8')).toBe('hi');
@@ -621,6 +624,50 @@ test('a wake stops at its budget', async () => {
   expect(recorded.at(-1)).toMatchObject({ result: 'budget' });
 });
 
+test.each(['toolUse', 'length'] as const)(
+  'a wake stops at its turn cap when a %s response contains a tool call',
+  async (stopReason) => {
+    const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall('bash', { command: 'true' }), {
+        stopReason,
+      }),
+      fauxAssistantMessage('never'),
+    ]);
+    expect(await agent.wake(wake())).toEqual({
+      kind: 'failed',
+      error: "stopped at the run's 1 turns",
+    });
+    expect(faux.state.callCount).toBe(1);
+    expect(recorded.at(-1)).toMatchObject({ result: 'turns' });
+  }
+);
+
+test('a wake can finish on its last allowed turn', async () => {
+  const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+  faux.setResponses([fauxAssistantMessage('Checked.')]);
+  expect(await agent.wake(wake())).toEqual({ kind: 'done', reply: 'Checked.' });
+  expect(faux.state.callCount).toBe(1);
+  expect(recorded.at(-1)).toMatchObject({ result: 'success', turns: 1 });
+});
+
+test('a retryable provider error keeps its outcome at the turn cap', async () => {
+  const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+  faux.setResponses([
+    fauxAssistantMessage('', {
+      stopReason: 'error',
+      errorMessage: '503 Service Unavailable',
+    }),
+    fauxAssistantMessage('never'),
+  ]);
+  expect(await agent.wake(wake())).toEqual({
+    kind: 'failed',
+    error: 'provider_error: 503 Service Unavailable',
+  });
+  expect(faux.state.callCount).toBe(1);
+  expect(recorded.at(-1)).toMatchObject({ result: 'provider_error', turns: 1 });
+});
+
 test('a wake stops at its time limit, and the command it was running is killed', async () => {
   const timeout = Promise.withResolvers<() => void>();
   const { agent, faux } = await rig({
@@ -650,7 +697,7 @@ test('a wake stops at its time limit, and the command it was running is killed',
 });
 
 test("a provider error fails the wake, and its prompt leaves the session's context", async () => {
-  const { agent, faux, file } = await rig();
+  const { agent, faux, file } = await rig({ maxTurns: 1 });
   faux.setResponses([
     fauxAssistantMessage('', {
       stopReason: 'error',

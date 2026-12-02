@@ -1,7 +1,7 @@
 /**
  * bin/agent: the agent from the command line.
  *
- *   bin/agent run | list | describe | exec | guard | <function>   as the agent (`commands.ts`)
+ *   bin/agent run | list | describe | exec | <function>   as the agent (`commands.ts`)
  *   bin/agent eval [flags]                                       the brain evaluation (`eval/cli.ts`)
  *
  * The agent's commands load its whole context from its environment, and exit

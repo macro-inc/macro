@@ -31,7 +31,7 @@ import {
   type JudgeContext,
   type Judgments,
   judgeMs,
-  judgeWithClaude,
+  judgeWithModel,
   judgments,
   maxWork,
   type Verdict,
@@ -186,7 +186,7 @@ export const ledgerPorts = (
   });
 
   const judge = (candidate: Candidate, context: JudgeContext) =>
-    judgeWithClaude(candidate, context, askModel);
+    judgeWithModel(candidate, context, askModel);
 
   const late = async (): Promise<never> => {
     await clock.sleep(gatherMs);

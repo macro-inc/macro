@@ -3,9 +3,8 @@
  * session in this process, with exactly the composer's system prompt, the
  * wake's own tools, Pi's `bash`/`read`/`write`/`edit` running in a sandboxed
  * tool host, and the computer's desktop tools. Nothing asks before a tool
- * runs: there are no permission prompts and no approvals, as under Claude
- * Code's `bypassPermissions`. Every call is held only to the same guards as
- * under Claude Code (refusals of named mistakes, never a question); a wake
+ * runs: there are no permission prompts and no approvals. Every call is held
+ * only to the guards (refusals of named mistakes, never a question); a wake
  * ends at its budget or its time limit; and its session file is the record
  * of what the model saw and did. The tool host is sandboxed so its commands
  * can't read the agent's credentials; that hides keys and asks nothing.
@@ -13,10 +12,10 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import {
   type AgentSession,
-  createBashToolDefinition,
-  createEditToolDefinition,
-  createReadToolDefinition,
-  createWriteToolDefinition,
+  type createBashToolDefinition,
+  type createEditToolDefinition,
+  type createReadToolDefinition,
+  type createWriteToolDefinition,
   defineTool,
   type ExtensionFactory,
   type SessionManager,
@@ -51,7 +50,7 @@ import {
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
 import { dangling } from './resume.ts';
-import { guardCall } from './tools.ts';
+import { guardCall, hostToolDefinitions } from './tools.ts';
 
 /** Tools whose output isn't masked here: a file's content, and a script's result, masked where it runs. */
 const unmaskedTools: readonly string[] = [
@@ -130,7 +129,12 @@ export type RunEnded = {
   /** Set when the run continued a job's session. */
   readonly jobId?: string;
   readonly outcome: 'done' | 'failed' | 'timed_out';
-  readonly reason?: 'budget' | 'provider_error' | 'no_reply' | 'error';
+  readonly reason?:
+    | 'budget'
+    | 'turns'
+    | 'provider_error'
+    | 'no_reply'
+    | 'error';
   readonly costUsd: number;
   readonly turns: number;
   /** ISO 8601. */
@@ -144,12 +148,15 @@ export type RunEnded = {
 type Outcome =
   | { readonly kind: 'done'; readonly reply: string }
   | { readonly kind: 'budget' }
+  | { readonly kind: 'turns' }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'provider_error'; readonly error: string }
   | { readonly kind: 'no_reply' };
 
 /** One of the wake's own tools as a Pi tool: its zod shape, as JSON Schema, is the tool's parameters. */
-const piTool = <Shape extends z.ZodRawShape>(wakeTool: WakeTool<Shape>) => {
+export const piTool = <Shape extends z.ZodRawShape>(
+  wakeTool: WakeTool<Shape>
+) => {
   const schema = z.object(wakeTool.shape);
   return defineTool({
     name: wakeTool.name,
@@ -302,7 +309,7 @@ export const agentPi = ({
     started: wakeStarted,
     run: async ({ request, systemPrompt, event, state }, id, span) => {
       const started = clock.now();
-      const { budgetUsd, timeoutMs, cwd } = profile(event);
+      const { budgetUsd, timeoutMs, cwd, maxTurns } = profile(event);
       span.set('agent.brain', 'pi');
       span.set('gen_ai.operation.name', 'invoke_agent');
       const where = thread(event, id);
@@ -336,9 +343,9 @@ export const agentPi = ({
       let turns = 0;
       // Input excludes what was read from or written to the cache, as each provider reports it.
       const tokens = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
-      let stopped: 'budget' | 'timeout' | undefined;
+      let stopped: 'budget' | 'turns' | 'timeout' | undefined;
       let session: AgentSession | undefined;
-      const stop = (why: 'budget' | 'timeout') => {
+      const stop = (why: 'budget' | 'turns' | 'timeout') => {
         stopped ??= why;
         void session?.abort();
       };
@@ -426,6 +433,16 @@ export const agentPi = ({
           });
           currentTurn = undefined;
           if (costUsd >= budgetUsd) stop('budget');
+          else if (maxTurns !== undefined && turns >= maxTurns) {
+            const terminal =
+              message.stopReason === 'error' ||
+              message.stopReason === 'aborted' ||
+              (message.stopReason === 'stop' &&
+                !message.content.some((part) => part.type === 'toolCall'));
+            // Block Pi's retries and compaction without replacing the final outcome.
+            if (terminal) void session?.abort();
+            else stop('turns');
+          }
           return undefined;
         });
         pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
@@ -507,17 +524,7 @@ export const agentPi = ({
         const tools: readonly ToolDefinition[] = [
           piTool(runScript),
           piTool(describe),
-          defineTool(
-            createBashToolDefinition(cwd, {
-              operations: host.bash,
-              exposeSessionEnvironment: false,
-            })
-          ),
-          defineTool(createReadToolDefinition(cwd, { operations: host.read })),
-          defineTool(
-            createWriteToolDefinition(cwd, { operations: host.write })
-          ),
-          defineTool(createEditToolDefinition(cwd, { operations: host.edit })),
+          ...hostToolDefinitions(cwd, host),
           ...extra.tools,
         ];
         session = await openSession({
@@ -578,6 +585,10 @@ export const agentPi = ({
           .with({ kind: 'budget' }, () => ({
             kind: 'failed' as const,
             error: `stopped at the run's budget of $${budgetUsd}`,
+          }))
+          .with({ kind: 'turns' }, () => ({
+            kind: 'failed' as const,
+            error: `stopped at the run's ${maxTurns} turns`,
           }))
           .with({ kind: 'timeout' }, () => ({
             kind: 'failed' as const,
@@ -647,6 +658,7 @@ export const agentPi = ({
               }))
               .with(
                 { kind: 'budget' },
+                { kind: 'turns' },
                 { kind: 'provider_error' },
                 { kind: 'no_reply' },
                 ({ kind }) => ({
