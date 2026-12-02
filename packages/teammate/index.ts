@@ -601,6 +601,7 @@ export const assistant = (): Promise<Assistant> => {
         sessions: sessionStore,
         toolHost,
         transcripts: { copy: copyTranscript },
+        wakeId: () => Bun.randomUUIDv7(),
       },
       await ownCapabilities({
         root: base.config.root,

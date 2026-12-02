@@ -25,7 +25,7 @@ import {
 } from '../../agent/pi/index.ts';
 import { modelName } from '../../agent/pi/models.ts';
 import { guardCall, hostToolDefinitions } from '../../agent/pi/tools.ts';
-import type { ToolAnswer } from '../../agent/wake.ts';
+import { type ToolAnswer, wakeHeader } from '../../agent/wake.ts';
 import { childEnvironment } from '../../context/children.ts';
 import type { Config } from '../../context/config.ts';
 import type { Disk } from '../../context/disk.ts';
@@ -441,6 +441,8 @@ export type CallSessions = {
   ) => ToolHost;
   /** Copies the call's session, scrubbed, to where git keeps it, as a wake's is. */
   readonly transcripts: Pick<Transcripts, 'copy'>;
+  /** A fresh UUIDv7 per call: the wake id its model requests carry, so the harness bills them to this call. */
+  readonly wakeId: () => string;
 };
 
 export type BrainPorts = CallSessions & {
@@ -604,6 +606,7 @@ export const piBrain = (
     sessions,
     toolHost,
     transcripts,
+    wakeId,
     config,
     charter,
     identity,
@@ -669,9 +672,14 @@ export const piBrain = (
         environment(),
       ]);
       const { model, thinking } = config.roles.call;
+      const callWake = wakeId();
       const cwd = config.root;
       host = toolHost(env);
       const hooks: ExtensionFactory = (pi) => {
+        // A live call is work in hand: every model request names it.
+        pi.on('before_provider_headers', ({ headers }) => {
+          headers[wakeHeader] = callWake;
+        });
         // The only check before a tool runs: the guards, as a wake has them.
         pi.on('tool_call', (call) => {
           const shown = guardCall(call.toolName, call.input, cwd);

@@ -11,12 +11,14 @@ import {
 } from '@earendil-works/pi-ai/providers/faux';
 import type { Guard } from '../../../agent/guard.ts';
 import { roles } from '../../../agent/roles.ts';
+import { wakeHeader } from '../../../agent/wake.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
 import { transcripts } from '../../../context/transcripts.ts';
 import { piBrain, type ToolStart } from '../brain.ts';
 
+const callWake = '0190e3b0-0000-7000-8000-00000000ca11';
 const callId = '0190e3b0-0000-7000-8000-0000000000a1';
 const owner = 'macro|owner@example.com';
 /** A secret the teammate holds, which no committed transcript may keep. */
@@ -69,6 +71,7 @@ const rig = async ({
     [];
   const posted: { callId: string; text: string }[] = [];
   const hungUp: string[] = [];
+  const sentHeaders: Record<string, string | null>[] = [];
   const brain = piBrain(
     {
       // Pi's fake provider reports no cost, so each of its answers is given one first.
@@ -90,11 +93,15 @@ const rig = async ({
                 : undefined
             );
             options.hooks(pi);
+            pi.on('before_provider_headers', ({ headers }) => {
+              sentHeaders.push({ ...headers });
+            });
           },
         }),
       sessions,
       toolHost: (environment) => startToolHost({ sandbox: [], environment }),
       transcripts: copies,
+      wakeId: () => callWake,
       config: {
         root,
         owner,
@@ -131,7 +138,16 @@ const rig = async ({
       ...(budgetUsd === undefined ? {} : { budgetUsd }),
     }
   );
-  return { brain, faux, events, posted, hungUp, sessions, copies };
+  return {
+    brain,
+    faux,
+    events,
+    posted,
+    hungUp,
+    sessions,
+    copies,
+    sentHeaders,
+  };
 };
 
 const collect = async (turn: AsyncIterable<string | ToolStart>) => {
@@ -178,6 +194,21 @@ test("a call's brain is a Pi session on the call role: the call rules are its sy
   expect(seen[0]?.system).not.toContain(callId);
   expect(events.map(({ type }) => type)).toContain('brain.ready');
   expect(existsSync(sessions.file('call', callId))).toBe(true);
+});
+
+test("every model request of a call names the call's own wake, so the harness lets a live call finish", async () => {
+  const { brain, faux, sentHeaders } = await rig();
+  faux.setResponses([
+    fauxAssistantMessage('ready'),
+    fauxAssistantMessage('Hello.'),
+  ]);
+  await brain.start();
+  await collect(brain.ask(1, 'Sam [u1] says to you: hello'));
+  await brain.close();
+  expect(sentHeaders.map((headers) => headers[wakeHeader])).toEqual([
+    callWake,
+    callWake,
+  ]);
 });
 
 test("a tool's start comes out of the turn before its result, and the call's own tools run", async () => {
