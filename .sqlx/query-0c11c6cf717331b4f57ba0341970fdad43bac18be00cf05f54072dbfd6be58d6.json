@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH snap AS (\n                   SELECT c.id, jsonb_build_object(\n                       'company', to_jsonb(c.*),\n                       'domains', COALESCE((SELECT jsonb_agg(to_jsonb(d.*) ORDER BY d.created_at, d.id)\n                                            FROM crm_domains d WHERE d.company_id = c.id), '[]'::jsonb)\n                   ) AS snapshot\n                   FROM crm_companies c WHERE c.id = ANY($2)\n               ),\n               kept AS (\n                   INSERT INTO crm_removed_records (removal_id, record_type, record_id, snapshot)\n                   SELECT $1, 'company', id, snapshot FROM snap\n               )\n               DELETE FROM crm_companies WHERE id IN (SELECT id FROM snap)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0c11c6cf717331b4f57ba0341970fdad43bac18be00cf05f54072dbfd6be58d6"
+}
