@@ -194,8 +194,13 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
         {(start) => (
           <div
             aria-hidden="true"
-            class="flex justify-between text-xs text-ink-muted"
-            style={{ 'max-width': `min(${barsWidth()}, calc(100% - 2.5rem))` }}
+            class="flex justify-between gap-x-3 whitespace-nowrap text-xs text-ink-muted"
+            // A chart of a day or two is narrower than its two dates: they
+            // keep their own width rather than run into each other.
+            style={{
+              'max-width': `min(${barsWidth()}, calc(100% - 2.5rem))`,
+              'min-width': 'max-content',
+            }}
           >
             <span>{shortDay(start().date)}</span>
             <Show
