@@ -520,9 +520,14 @@ where
         let span = tracing::Span::current();
         span.record("window_days", (window.to - window.from).num_days());
         if window.from >= window.to {
+            // Nothing of the window is left: answer the empty range at its
+            // end, never bounds that run backwards.
             span.record("runs", 0);
             return Ok(RoutineUsageSummary::new(
-                window,
+                UsageWindow {
+                    from: window.to,
+                    to: window.to,
+                },
                 RoutineUsageRows::default(),
             ));
         }

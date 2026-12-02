@@ -537,6 +537,33 @@ async fn a_window_ending_at_the_start_of_time_reads_nothing(pool: PgPool) {
     assert!(summary.routines.is_empty());
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_window_outside_the_routines_life_answers_an_ordered_empty_range(pool: PgPool) {
+    let f = fixture(pool).await;
+    let before_it_existed = UsageWindow {
+        from: DateTime::<Utc>::MIN_UTC,
+        to: DateTime::<Utc>::MIN_UTC + Duration::days(7),
+    };
+    let in_the_future = UsageWindow {
+        from: Utc::now() + Duration::days(1),
+        to: Utc::now() + Duration::days(8),
+    };
+    for window in [before_it_existed, in_the_future] {
+        let summary = f
+            .service
+            .routine_usage(receipt(USER_A, f.parent), window, chrono_tz::UTC)
+            .await
+            .unwrap();
+        assert!(
+            summary.from <= summary.to,
+            "{} > {}",
+            summary.from,
+            summary.to
+        );
+        assert_eq!(summary.total, UsageTotals::default());
+    }
+}
+
 /// A budget of `calls` and `runs` that reads every finished sub-routine.
 fn budget(calls: i32, runs: i32) -> UsageBudget {
     UsageBudget {

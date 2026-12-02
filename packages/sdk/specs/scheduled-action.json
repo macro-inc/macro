@@ -1734,7 +1734,7 @@
         },
         "responses": {
           "200": {
-            "description": "Each run asked for, in order",
+            "description": "Each distinct run asked for, in the order first asked",
             "content": {
               "application/json": {
                 "schema": {
@@ -6497,7 +6497,7 @@
       },
       "RoutinesUsageRequest": {
         "type": "object",
-        "description": "The routines to read, at most 50, and since when: no earlier than 31\ndays ago.",
+        "description": "The routines to read, at most 50 distinct ids, and since when: no\nearlier than 31 days ago.",
         "required": ["routines", "since"],
         "properties": {
           "routines": {
@@ -6750,7 +6750,7 @@
       },
       "RunUsageRequest": {
         "type": "object",
-        "description": "The runs to read, at most 100.",
+        "description": "The runs to read, at most 100 distinct ids; a repeated id is read once.",
         "required": ["runs"],
         "properties": {
           "runs": {

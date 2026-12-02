@@ -416,7 +416,8 @@ each run.
   routine as a template and activating it as someone else's routine.
 - `src/domain/usage.rs` + `src/inbound/usage_router.rs` +
   `src/outbound/pg_routine_usage.rs`: what a routine and its runs spent on AI,
-  for its owner alone (`OwnerAccessLevel`; others read 404). Code steps,
+  for its owner alone (`OwnerAccessLevel`: others get 401 from the shared
+  extractor, and the routines list leaves their routines out). Code steps,
   condition checks and rewrites are read through `ai_usage.routine_root_id`
   (a sub-routine's own rows through `routine_id`) and `routine_run_id`; Ask
   AI turns carry no routine and are read through each run's id
