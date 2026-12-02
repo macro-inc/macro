@@ -365,9 +365,10 @@ each run.
   the sub-routine through the same path: its name, description and look are
   the definition's, its trigger the definition's (`definition_trigger`: a
   `once` at the spawn's `at`, else `after_minutes` from now; a keyed spawn
-  finding its sub-routine written or run since the spawning run began, a
-  retried step, keeps the firing it has, `retried_firing`, also when it
-  lost the key to a racing create)
+  finding the firing a spawn earlier in the same run gave (`after_minutes`
+  after a moment since the run began), a retried step, keeps it,
+  `retried_firing`, also when it lost the key to a racing create; decided
+  from the firing, since `updated_at` also moves when a routine runs)
   unless the spawn gives one, and its task the definition's steps carrying the parent's
   `sdk`, which `checked_task` takes as already checked when it is the
   current version, so a spawn never type-checks. It never inherits
