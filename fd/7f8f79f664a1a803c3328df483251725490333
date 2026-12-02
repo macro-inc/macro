@@ -1,0 +1,198 @@
+packages/teammate/behavior/capabilities/browser/fast/text.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-55
+crates/jev/src/domain/batch_decisions.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-75
+packages/teammate/behavior/capabilities/browser/guidance.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 7-10
+packages/teammate/capabilities/chat/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/behavior/capabilities/browser/fast/loop.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-506
+packages/teammate/behavior/capabilities/browser/fast/platform.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-48
+packages/teammate/behavior/capabilities/heartbeat/repository.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 17-21
+packages/teammate/capabilities/people/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/capabilities/self/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/capabilities/calls/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/behavior/capabilities/browser/test/fast.test.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-544
+packages/sdk/generated/cognition/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 4
+packages/sdk/generated/cognition/sdk.gen.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 5,405-411
+  s_14ce6ff1500b57::t_e0720914336ca7 412-419
+packages/teammate/behavior/capabilities/browser/fast/observe.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-198
+packages/teammate/behavior/capabilities/heartbeat/live.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 90,95
+services/agent_harness_service/src/cognition/api/swagger.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 93,215-216
+packages/teammate/behavior/capabilities/heartbeat/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 100-103
+crates/jev/AGENTS.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 24-27
+packages/teammate/behavior/capabilities/browser/test/fast-chromium.test.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-256
+packages/teammate/behavior/capabilities/browser/session.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 15,20,23-24,31,36-41,107-158,544-694,833-841
+packages/teammate/behavior/capabilities/git/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-115
+crates/jev/src/domain.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 12-14,16-17
+crates/jev/src/domain/batch_decisions/test.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-144
+packages/sdk/generated/cognition/types.gen.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 178-213,4285-4328
+  s_14ce6ff1500b57::t_6fc65b84e98cd4 4329
+packages/teammate/behavior/capabilities/git/test/git.test.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-263
+packages/teammate/behavior/capabilities/heartbeat/commit.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 28-29
+packages/teammate/behavior/capabilities/git/git.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-419
+packages/teammate/capabilities/tools/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+services/agent_harness_service/Cargo.toml
+  s_14ce6ff1500b57::t_1e421478e7f7b5 139
+packages/sdk/specs/cognition.json
+  s_14ce6ff1500b57::t_1e421478e7f7b5 2136-2210,4008-4053
+packages/teammate/behavior/capabilities/browser/prompt.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 3-4
+apps/web/src/components/ui/components/Tabs.tsx
+  s_14ce6ff1500b57::t_1e421478e7f7b5 242-243,252,403-405,415-416,423-427
+packages/teammate/capabilities/telemetry/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/tsconfig.json
+  s_14ce6ff1500b57::t_1e421478e7f7b5 25
+services/agent_harness_service/src/cognition/api/decisions/test.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 183-246
+services/agent_harness_service/src/cognition/api.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 132
+apps/web/tests/native/driver.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 334-371
+  s_14ce6ff1500b57::t_8cf691a029be99 332-333
+  s_14ce6ff1500b57::t_7d5b7116cfe638 372
+packages/teammate/behavior/capabilities/browser/fast/text.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-5
+apps/web/tests/native/fixtures/bootstrap.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 97-106
+packages/teammate/behavior/capabilities/browser/DESIGN.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 18,87-121
+packages/teammate/AGENTS.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 54-58
+crates/agent_correlation/src/scope.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 245
+packages/teammate/behavior/prompt/charter/self.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 16-23
+packages/teammate/capabilities/mailbox/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/behavior/capabilities/browser/fast/candidates.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-310
+packages/teammate/behavior/capabilities/heartbeat/tick.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 7
+packages/starter-agent/README.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 42
+crates/jev/src/domain/models.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 18-24,44-107
+  s_14ce6ff1500b57::t_c5d80555e89827 108
+packages/teammate/behavior/capabilities/browser/bridge.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 11-12,89-104,107-129,156
+packages/teammate/behavior/capabilities/browser/test/fast-mailbox.test.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-56
+apps/web/tests/native/README.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 50-52
+packages/teammate/capabilities/memory/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+apps/web/tests/native/runner.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 10,74-75,161-177,476-494
+  s_14ce6ff1500b57::t_987e449e22b96e 495
+packages/teammate/test/capability-paths.test.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-39
+services/agent_harness_service/src/cognition/api/decisions.rs
+  s_14ce6ff1500b57::t_1e421478e7f7b5 13-15,73-92,116,124-158
+packages/teammate/behavior/capabilities/browser/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 11-12,15-17,22-64,232,236
+packages/teammate/behavior/capabilities/later/task.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1
+packages/teammate/capabilities/later/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/behavior/capabilities/browser/fast/decision.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-210
+packages/teammate/behavior/prompt/charter/running.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 19-22
+packages/teammate/PROMPTS.md
+  s_14ce6ff1500b57::t_1e421478e7f7b5 115-116
+packages/teammate/behavior/capabilities/browser/browse.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 19-20,86-111,137-138,174-175,369-377
+packages/code-mode-sdk/scripts/generate.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 99,129
+packages/teammate/capabilities/browser/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/capabilities/identity/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/capabilities/skills/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/capabilities/git/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/capabilities/heartbeat/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/teammate/behavior/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 25,242
+packages/teammate/capabilities/captcha/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+packages/sdk/src/entities/ai/namespace.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 2-3,15-16,71-85
+  s_14ce6ff1500b57::t_e60fb3c11ccb25 86
+packages/teammate/behavior/capabilities/captcha/test/run.test.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 453,455
+packages/sdk/src/utils/verbs.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 154
+packages/teammate/behavior/capabilities/browser/fast/mailbox.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-84
+packages/teammate/behavior/capabilities/heartbeat/test/sandbox.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 27-34,61-62
+packages/teammate/capabilities/secrets/index.ts
+  s_14ce6ff1500b57::t_1e421478e7f7b5 1-2
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_14ce6ff1500b57::t_703b21149b1705 11-12,2307-2388
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/batchDecisionRequest.ts
+  s_14ce6ff1500b57::t_7dbb6952187589 1-20
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/batchDecisionRequestQuestions.ts
+  s_14ce6ff1500b57::t_f95573a6557a9d 1-12
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/batchDecisionResponse.ts
+  s_14ce6ff1500b57::t_33686939219cc3 1-18
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/batchDecisionResponseProbabilities.ts
+  s_14ce6ff1500b57::t_4f4a736c5aae02 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_14ce6ff1500b57::t_e409a619fc6ed7 40-43
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_14ce6ff1500b57::t_c7952ccb7eb5d4 2136-2210,4008-4053
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_14ce6ff1500b57::t_f671b3d37ee9b4 17
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_14ce6ff1500b57::t_06019344e48732 72
+packages/starter-agent/test/__snapshots__/template.test.ts.snap
+  s_14ce6ff1500b57::t_b4f6985a161986 95-98,222-225,328-335
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_14ce6ff1500b57::t_1483486956cd22 92,102,118,128,488-491,615-618,721-728
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fd7f8f79f664a1a803c3328df483251725490333",
+  "prompts": {},
+  "sessions": {
+    "s_14ce6ff1500b57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c419b2c6-968d-48a9-b4a3-fd98b6189edd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
