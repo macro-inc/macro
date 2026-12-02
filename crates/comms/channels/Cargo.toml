@@ -39,3 +39,7 @@ channels_inbound = { workspace = true, optional = true, default-features = false
 channels_outbound = { workspace = true, optional = true, default-features = false }
 macro_user_id = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync", "time"], optional = true }
+
+# The consumer example's env_var! macro expands to tracing calls; no path names the crate.
+[package.metadata.cargo-shear]
+ignored = ["tracing"]
