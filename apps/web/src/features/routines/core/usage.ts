@@ -221,8 +221,12 @@ export type StepLabel =
 export type StepRow = {
   key: string;
   label: StepLabel;
-  /** Runs with at least one of these calls. */
-  runs: number;
+  /**
+   * Runs with at least one of these calls; unknown for rows over several
+   * steps, since the summary counts runs per step and one run can make
+   * calls in several.
+   */
+  runs?: number;
   totals: UsageTotals;
 };
 
@@ -289,24 +293,9 @@ export function stepRows(
     rows.push({
       key: 'upgrade',
       label: { kind: 'upgrade' },
-      runs: busiestRuns(upgrades),
       totals: sumTotals(upgrades),
     });
   return rows;
-}
-
-/**
- * Runs across routines' step rows: each routine's busiest step, since its
- * steps share the same runs and adding them would count a run once per step.
- */
-function busiestRuns(rows: readonly StepUsage[]): number {
-  const byRoutine = new Map<string, number>();
-  for (const row of rows)
-    byRoutine.set(
-      row.routineId,
-      Math.max(byRoutine.get(row.routineId) ?? 0, row.runs)
-    );
-  return [...byRoutine.values()].reduce((sum, runs) => sum + runs, 0);
 }
 
 function createdRow(created: readonly StepUsage[]): StepRow {
@@ -317,7 +306,6 @@ function createdRow(created: readonly StepUsage[]): StepRow {
       kind: 'created',
       routines: new Set(created.map((row) => row.routineId)).size,
     },
-    runs: busiestRuns(created),
     totals: sumTotals(created),
   };
 }

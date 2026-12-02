@@ -84,14 +84,9 @@ export default {
   modelCached: '{{tokens}} cached',
   webSearch: 'Web search',
   searches: { one: '{{count}} search', other: '{{count}} searches' },
-  createdRuns: { one: '{{count}} run', other: '{{count}} runs' },
   createdDeleted: 'Deleted routine',
-  createdNotRun: 'Not run yet',
+  createdNoUsage: 'No AI usage',
   createdMore: { one: '{{count}} more', other: '{{count}} more' },
-  createdSummary: {
-    one: '{{count}} routine · {{runs}} runs',
-    other: '{{count}} routines · {{runs}} runs',
-  },
   heaviestRuns: 'Heaviest runs',
   runUsageLabel: 'AI usage of this run: {{usage}}',
   /** Beside a run's share, e.g. "0.28%". */

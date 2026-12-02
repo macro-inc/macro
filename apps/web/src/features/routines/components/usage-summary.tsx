@@ -137,14 +137,18 @@ export function StepUsageHead() {
 export function StepUsageRow(props: {
   name: string;
   kind?: string;
-  runs: number;
+  /** Unknown for a row over several steps. */
+  runs?: number;
   avgTokens: string;
   usage: string;
   share?: number;
   /** Never billed, so greyed. */
   muted?: boolean;
 }) {
-  const runs = () => new Intl.NumberFormat(formatLocale()).format(props.runs);
+  const runs = () =>
+    props.runs === undefined
+      ? undefined
+      : new Intl.NumberFormat(formatLocale()).format(props.runs);
   return (
     <li
       class={cn(
@@ -165,17 +169,21 @@ export function StepUsageRow(props: {
         <span class="truncate text-xs text-ink-muted">
           {props.kind}
           {/* Where the columns don't fit, their numbers join this line. */}
-          <span class="hidden @max-[560px]/usage:inline">
-            {props.kind ? ' · ' : ''}
-            {t('routineUsage.stepRunsAvg', {
-              runs: runs(),
-              avg: props.avgTokens,
-            })}
-          </span>
+          <Show when={runs()}>
+            {(count) => (
+              <span class="hidden @max-[560px]/usage:inline">
+                {props.kind ? ' · ' : ''}
+                {t('routineUsage.stepRunsAvg', {
+                  runs: count(),
+                  avg: props.avgTokens,
+                })}
+              </span>
+            )}
+          </Show>
         </span>
       </span>
       <span class="text-right text-sm tabular-nums @max-[560px]/usage:hidden">
-        {runs()}
+        {runs() ?? '–'}
       </span>
       <span class="text-right text-sm tabular-nums @max-[560px]/usage:hidden">
         {props.avgTokens}

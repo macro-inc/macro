@@ -381,7 +381,8 @@ describe('stepRows', () => {
       { kind: 'askAi', index: 1, title: 'Reply or plan a follow-up' },
       { kind: 'created', routines: 2 },
     ]);
-    expect(rows[2]?.runs).toBe(13);
+    // Runs are counted per step, so the created row can't say how many.
+    expect(rows[2]?.runs).toBeUndefined();
     expect(rows[2]?.totals.countedCostMicros).toBe(13);
   });
 

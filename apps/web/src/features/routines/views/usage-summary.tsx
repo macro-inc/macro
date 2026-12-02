@@ -306,9 +306,9 @@ function SummaryBody(
               name={stepLabelName(row.label)}
               kind={stepLabelKind(row.label, row.totals)}
               runs={row.runs}
-              avgTokens={tokens(
-                row.runs > 0 ? totalTokens(row.totals) / row.runs : 0
-              )}
+              avgTokens={
+                row.runs ? tokens(totalTokens(row.totals) / row.runs) : '–'
+              }
               // A rewrite counts in no total, so it has no usage or share.
               usage={row.label.kind === 'upgrade' ? '–' : short(row.totals)}
               share={
@@ -365,18 +365,11 @@ function SummaryBody(
   );
 }
 
-/** The routines the runs created, dearest first, then those not run yet. */
+/** The routines the runs created, heaviest first, then those that spent nothing. */
 function CreatedRoutines(
   props: UsageSummaryProps & { unit: UsageUnit; summary: RoutineUsageSummary }
 ) {
   const [expanded, setExpanded] = createSignal(false);
-  const runsOf = (id: string) =>
-    Math.max(
-      0,
-      ...props.summary.steps
-        .filter((row) => row.routineId === id)
-        .map((row) => row.runs)
-    );
   const rows = () => {
     const spent = createdTotals(
       props.summary,
@@ -404,13 +397,12 @@ function CreatedRoutines(
         {(row) => {
           const routine = () =>
             props.created.find((each) => each.id === row.id);
-          const runs = () => runsOf(row.id);
+          // The summary counts runs per step, so a routine's own count
+          // isn't known; one with nothing spent says so.
           const detail = () =>
             [
               routine()?.detail,
-              runs() > 0
-                ? t('routineUsage.createdRuns', { count: runs() })
-                : t('routineUsage.createdNotRun'),
+              hasUsage(row.totals) ? undefined : t('routineUsage.createdNoUsage'),
             ]
               .filter(Boolean)
               .join(' · ');
