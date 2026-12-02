@@ -241,6 +241,19 @@ skips the turn before any model call; unset or unreadable, summaries run.
   sets them.
   Whoever can view a session reads its origin: `AgentSessionResponse`, the SDK's
   `AgentSession.origin()`, and `ReadAgentSession`.
+  The row's `depth` counts the agent sessions between the session and the
+  first non-agent cause of its work: 0 when a person or a routine opened it,
+  the acting session's depth plus one when an agent did from a recorded
+  session, and 1 for an agent whose session was not recorded or a dispatch.
+  An agent teammate's account counts as an agent: a session it causes, or one
+  opened for it, is one deeper. The insert reads it from the acting session's
+  own row, so it cannot disagree with the chain. Only `agent_trigger`'s
+  teammate depth limit acts on it.
+  `SessionLineageRepo` (`domain/lineage.rs`) reads the other way:
+  `acting_session` gives a session's depth and its chain's root (from its own
+  origin, `TriggerOrigin::chain_root`, else its owner), so `agent_trigger` can
+  name it in `Lineage::Session`; `is_teammate` says whether an account is an
+  agent teammate's.
 - Where a session is shown is `agent_session.visibility` (`listed`,
   `unlisted`, `hidden`), set at creation and changed later only by warm
   claims and the DM-context backfill (`list_visibility.rs`).
