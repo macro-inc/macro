@@ -145,17 +145,26 @@ export function createProjectCollection(capabilities: {
     updateSettings({ tags: tags.map((tag) => ({ ...tag })) });
   /** Selected option ids, for menus that pick tags by option. */
   const tagIds = () => tags().map((tag) => tag.optionId);
-  /** Selects a tag the viewer can see, or clears any selected one. */
-  const selectTag = (optionId: string, selected: boolean) => {
+  /** The filter with this tag added, unless it can't take one more. */
+  const tagsWith = (optionId: string) => {
     const rest = tags().filter((tag) => tag.optionId !== optionId);
-    if (!selected) return setTags(rest);
     const propertyDefinitionId = catalog.definitionId(optionId);
-    if (!propertyDefinitionId) return;
+    if (!propertyDefinitionId) return undefined;
     const next = [...rest, { propertyDefinitionId, optionId }];
     // Saved views and entry state keep no more than these.
-    if (next.length > MAX_PROJECT_TAG_FILTERS) return;
-    if (projectTagSetCount(next) > MAX_PROJECT_TAG_SETS) return;
-    setTags(next);
+    if (next.length > MAX_PROJECT_TAG_FILTERS) return undefined;
+    if (projectTagSetCount(next) > MAX_PROJECT_TAG_SETS) return undefined;
+    return next;
+  };
+  /** Whether a menu may offer this tag: selected, or room for one more. */
+  const canSelectTag = (optionId: string) =>
+    tagIds().includes(optionId) || tagsWith(optionId) !== undefined;
+  /** Selects a tag the viewer can see, or clears any selected one. */
+  const selectTag = (optionId: string, selected: boolean) => {
+    if (!selected)
+      return setTags(tags().filter((tag) => tag.optionId !== optionId));
+    const next = tagsWith(optionId);
+    if (next) setTags(next);
   };
   const sort = () => settings().sort;
   const setSort = (sort: ProjectCollectionSettings['sort']) =>
@@ -372,6 +381,7 @@ export function createProjectCollection(capabilities: {
     setTags,
     tagIds,
     selectTag,
+    canSelectTag,
     tagCatalog: catalog,
     sort,
     setSort,

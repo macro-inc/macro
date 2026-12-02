@@ -29,8 +29,12 @@ export type ProjectDetail = Project & {
   createdAt: string;
 };
 
-/** The most tags a Projects filter selects, in entry state and saved views. */
-export const MAX_PROJECT_TAG_FILTERS = 100;
+/**
+ * The most tags a Projects filter selects, in entry state and saved views.
+ * Soup checks a project's tags against every selected option, so each one
+ * adds work per listed project.
+ */
+export const MAX_PROJECT_TAG_FILTERS = 10;
 /**
  * The most tag sets a Projects filter spans: a viewer picks from their own set
  * and their team's. Soup checks each set once per project it lists, and with

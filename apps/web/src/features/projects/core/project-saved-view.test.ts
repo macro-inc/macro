@@ -64,6 +64,22 @@ describe('project saved views', () => {
     expect(read(3)).not.toEqual([]);
   });
 
+  it('rejects more tag filters than Soup checks per project', () => {
+    const tags = Array.from({ length: 11 }, (_, n) => ({
+      propertyDefinitionId: '0190f5c2-7a1e-7c3b-9e2d-4b5a6c7d8e11',
+      optionId: `0190f5c2-7a1e-7c3b-9e2d-4b5a6c7d8f${String(n).padStart(2, '0')}`,
+    }));
+    const read = (count: number) =>
+      readProjectSavedView({
+        kind: 'projects',
+        version: 1,
+        scope: 'all',
+        settings: { ...DEFAULT_PROJECT_SETTINGS, tags: tags.slice(0, count) },
+      }).issues;
+    expect(read(10)).toEqual([]);
+    expect(read(11)).not.toEqual([]);
+  });
+
   it('reads views saved before tags without a tag filter', () => {
     const { tags: _tags, ...settings } = DEFAULT_PROJECT_SETTINGS;
     const { config, issues } = readProjectSavedView({

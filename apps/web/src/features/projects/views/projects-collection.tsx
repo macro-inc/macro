@@ -171,6 +171,7 @@ export function ProjectsCollection(props: {
               id: tag.id,
               label: tag.label,
               icon: () => <TagDot color={tag.color} />,
+              disabled: !collection.canSelectTag(tag.id),
             })),
           },
         ]

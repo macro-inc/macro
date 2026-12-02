@@ -257,6 +257,16 @@ describe('project collection', () => {
       ]);
       collection.selectTag('ops', false);
       expect(collection.tagIds()).toEqual(['eng']);
+      // At the cap, menus disable the rest and selecting one does nothing.
+      const many = Array.from({ length: 10 }, (_, n) => `tag-${n}`);
+      setLabels(Object.fromEntries(['ops', ...many].map((id) => [id, id])));
+      collection.setTags([]);
+      for (const id of many) collection.selectTag(id, true);
+      expect(collection.tagIds()).toEqual(many);
+      expect(collection.canSelectTag('ops')).toBe(false);
+      expect(collection.canSelectTag('tag-0')).toBe(true);
+      collection.selectTag('ops', true);
+      expect(collection.tagIds()).toEqual(many);
       collection.setTags([]);
       setLabels({});
       collection.setGroupBy('tag');

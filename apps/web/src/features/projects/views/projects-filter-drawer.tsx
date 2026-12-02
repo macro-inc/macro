@@ -130,6 +130,7 @@ export function ProjectsFilterDrawer(props: {
                   <MobileFilterDrawer.Option
                     selectionMode={group.selectionMode ?? 'single'}
                     checked={props.isSelected(group.id, option.id)}
+                    disabled={option.disabled}
                     onChange={() =>
                       props.onSelectionChange(
                         group.id,
