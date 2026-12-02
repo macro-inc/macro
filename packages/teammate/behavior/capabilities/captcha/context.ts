@@ -7,6 +7,7 @@ import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Base } from '../../context/index.ts';
 import type { SideRun } from '../../context/side.ts';
 import type { BrowserPorts } from '../browser/context.ts';
+import { type WorkLogPorts, workLogPorts } from '../work-log/context.ts';
 import { captchaConfig } from './config.ts';
 import type { FallbackPorts } from './fallback.ts';
 import { type Page, withTargetPage } from './page.ts';
@@ -28,6 +29,8 @@ export type CaptchaPorts = {
   readonly fetch: (request: Request) => Promise<Response>;
   /** The model-driven fallback (`fallback.ts`); none leaves every check the plain solve can't clear to a person. */
   readonly fallback?: FallbackPorts;
+  /** Where the checks it meets are logged for people. */
+  readonly workLog: WorkLogPorts;
 };
 
 const captchaPorts = (
@@ -46,6 +49,7 @@ const captchaPorts = (
   driving: browser.driving,
   fetch: (request) => fetch(request),
   ...(sideRun === undefined ? {} : { fallback: { run: sideRun } }),
+  workLog: workLogPorts(base),
 });
 
 export const captchaContext = (
