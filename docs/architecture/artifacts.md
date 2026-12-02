@@ -797,13 +797,18 @@ The gallery is where a team finds artifacts to open and remix
   the caller can still open (one batch access query): the owner can take the
   team share back in the share dialog without unlisting. An owner who moves
   team lists again in the new one.
-- **In the web app** the gallery is `/app/artifacts`
-  (`block-artifact/gallery-route-view.tsx`), reached from the rail's gallery
-  button above pinned artifacts and, on a phone, from the dock's More
-  drawer. Desktop shows cards, touch a list; each opens or remixes its
+- **In the web app** the gallery is one tab of the Artifacts page,
+  `/app/artifacts` (`block-artifact/gallery-route-view.tsx`), which lists
+  every artifact the person can open: their own and those shared with them
+  come from the Soup listing narrowed to file type `artifact`
+  (`useArtifactDocuments`, the 200 newest), the team's listings from
+  `GET /artifacts/gallery`, merged by document (`core/gallery.ts`). A person on
+  no team has the page without the gallery tab. It is reached from the rail's
+  Artifacts button above pinned artifacts and, on a phone, from the dock's
+  More drawer. Desktop shows cards, touch a list; each opens or remixes its
   artifact. The owner lists one from the Access tab of its share dialog,
-  which says what the team will see; every viewer finds Remix in its title
-  menu.
+  which says what the team will see (or, for an owner on no team, why there
+  is no gallery); every viewer finds Remix in its title menu.
 
 ## Agent surface
 

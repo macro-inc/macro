@@ -15,14 +15,20 @@ says artifacts aren't available.
 There is no New menu entry: artifacts are created by agents through the SDK
 (`macro.artifacts.create`), or by remixing one (below).
 
-`/app/artifacts` is the team gallery (flag on; Home otherwise): the artifacts
-teammates listed, newest saved first. Desktop shows a **Gallery** header with
-search over cards (name, owner, updated date, remix count, version) with
-**Remix** and **Open**; Shift+Open opens a new split. Touch shows the
-**Artifact gallery** header, a search field and rows: a tap opens one, its
-**Remix** button remixes it. Someone on no team sees "Join a team to see its
-gallery."; an empty gallery says how an owner lists one. It is closed to
-agents (`macro.ui.open`).
+`/app/artifacts` is the **Artifacts** page (flag on; Home otherwise): every
+artifact the person can open, newest saved first. Its tabs are **All**,
+**Yours**, **Shared with you** and, for someone on a team, **Team gallery**
+(the artifacts teammates listed), each with its count. Own and shared
+artifacts come from the Soup listing narrowed to `artifact` documents (the 200
+newest); the team gallery from `GET /artifacts/gallery`. Desktop shows the list
+header (title, tabs, New, Search; Tab and the number keys move between tabs)
+over cards (name, owner or "You", updated date, and for a gallery listing its
+remix count and version) with **Remix** and **Open**; Shift+Open opens a new
+split. Touch shows the **Artifacts** header, the tabs, a search field and
+rows: a tap opens one, its **Remix** button remixes it. New and the empty
+state's **Ask an agent** open a new agent conversation. With no artifacts at
+all the page says what an artifact is and to ask an agent for one; an empty
+tab says what belongs there. It is closed to agents (`macro.ui.open`).
 
 `/app/artifact/<document id>/public` is the public page, outside the flag and
 the split layout: the focused shell with no app chrome. A signed-in member of
@@ -97,16 +103,16 @@ double-click. The node keeps the scene in `subpath` and the props in `props`.
 
 Anyone who can open an artifact (not a visitor on its public link) can remix
 it from its title menu or the gallery. The remix opens in its place (beside
-the gallery on desktop) with a "Remixed into <name>" toast. It is private to
+the Artifacts page on desktop) with a "Remixed into <name>" toast. It is private to
 the person who remixed it, named "<name> remix", with the original's files
 and an empty copy of its database; its shared reads and refreshes wait for
 their approval again.
 
 ## Sidebar rail
 
-The rail's gallery button (four squares, "Artifact gallery") sits above the
-pins whenever artifacts are on; on touch the gallery is the first row of that
-part of the dock's More drawer.
+The rail's Artifacts button (four squares, "Artifacts") sits above the pins
+whenever artifacts are on and opens `/app/artifacts`; on touch it is the first
+row of that part of the dock's More drawer.
 
 Anyone who can open an artifact can pin it from its title menu (Pin to
 sidebar). Pins are kept on the server per person. On desktop they are buttons
@@ -158,7 +164,9 @@ to an artifact the person can no longer open is not shown.
   the Access card with a **List in your team’s gallery** switch. Listing
   shares the artifact with the team at Can view when the team had no share of
   it (the text says the team then also sees its data, when it has any);
-  unlisting takes that share back unless the owner changed it.
+  unlisting takes that share back unless the owner changed it. An owner on no
+  team sees **Team gallery** with no switch, saying a gallery is shared within
+  a team and to share the artifact with people directly.
 - Refreshes: a version that declares `refresh` shows "Routines the page can
   run" in the Access card, each with its routine, gap and last run. The owner
   gets Approve (Review once the page or the routine changed) and Revoke;

@@ -1025,8 +1025,9 @@ declares into a new one owned by the person who remixed it. Approvals,
 data, consents and sharing do not carry over; its own database comes over as
 an empty copy of its structure.
 
-The team gallery (`/app/artifacts`, from the rail) lists the artifacts a
-team's members listed, to open and remix. Listing is the recorded owner's
+The team gallery (a tab of the Artifacts page, `/app/artifacts`, from the
+rail, which also lists the person's own artifacts and those shared with
+them) lists the artifacts a team's members listed, to open and remix. Listing is the recorded owner's
 choice, from the Access tab, and shares the artifact with their team at Can
 view when the team had no share of it; unlisting takes back only that share.
 So the gallery never shows a teammate something they cannot open, and an
