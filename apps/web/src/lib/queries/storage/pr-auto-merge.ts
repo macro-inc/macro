@@ -1,5 +1,4 @@
 import { prMergeOptionsQueryKey } from '@app/features/block-pr/data/keys';
-import { prMergeOptionsQueryOptions } from '@app/features/block-pr/data/merge-options';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import type { Telemetry } from '@macro-inc/observability';
@@ -10,10 +9,7 @@ import {
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
-import type {
-  GithubPullRequestMergeOptions,
-  SetGithubPullRequestAutoMergeRequest,
-} from '@service-auth/generated/schemas';
+import type { SetGithubPullRequestAutoMergeRequest } from '@service-auth/generated/schemas';
 import { type QueryClient, useMutation } from '@tanstack/solid-query';
 import { invalidateActivePrDetail } from './pr-detail-sync';
 
@@ -40,34 +36,17 @@ function prAutoMergeMutationOptions(client: QueryClient) {
         )
       );
     },
-    onSuccess: async (
-      response: GithubPullRequestMergeOptions,
+    onSettled: (
+      _response: unknown,
+      _error: unknown,
       input: SetGithubPullRequestAutoMergeInput
     ) => {
-      const owner = input.queryAccount;
-      if (!isCurrentQueryAccount(owner)) return;
-      // A push can start a read during the write. Cancel that read before publishing
-      // the confirmed mutation result, and retain the captured PR after navigation.
-      await client.cancelQueries({
-        queryKey: prMergeOptionsQueryKey(input.id),
-      });
-      if (!isCurrentQueryAccount(owner)) return;
-      client.setQueryData(
-        prMergeOptionsQueryOptions(input.id, input.request).queryKey,
-        response
-      );
+      if (!isCurrentQueryAccount(input.queryAccount)) return;
+      // A response can arrive before the webhook or after a write succeeded but
+      // its confirmation failed. Re-read GitHub without authoring PR state.
       fireAndForget(
         invalidateActivePrDetail(client, input.id),
         'pr-auto-merge-refresh'
-      );
-    },
-    onError: (_error: unknown, input: SetGithubPullRequestAutoMergeInput) => {
-      if (!isCurrentQueryAccount(input.queryAccount)) return;
-      fireAndForget(
-        client.invalidateQueries({
-          queryKey: prMergeOptionsQueryKey(input.id),
-        }),
-        'pr-merge-options-refresh'
       );
     },
   };

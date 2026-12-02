@@ -1050,7 +1050,7 @@ describe('MergePullRequestButton', () => {
     }
   });
 
-  it('keeps a late pre-write read from replacing confirmed auto-merge state', async () => {
+  it('revalidates auto-merge without publishing the mutation response', async () => {
     const disabled: GithubPullRequestMergeOptions = {
       allowedMergeMethods: ['squash'],
       defaultMergeMethod: 'squash',
@@ -1121,16 +1121,20 @@ describe('MergePullRequestButton', () => {
         traceContext: Telemetry.captureContext(),
       });
       await freshStarted;
-      expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(disabled);
+      expect(observed).not.toContain(true);
       release?.();
       await originalWork;
       await earlier;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(disabled);
+      releaseFresh?.();
+      await freshWork;
+      await waitFor(() => {
+        expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
+      });
       const confirmed = observed.indexOf(true);
       expect(confirmed).toBeGreaterThanOrEqual(0);
       expect(observed.slice(confirmed)).not.toContain(false);
-      expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
-      releaseFresh?.();
-      await freshWork;
       expect(
         authServiceClient.setGithubPullRequestAutoMerge
       ).toHaveBeenCalledWith(
