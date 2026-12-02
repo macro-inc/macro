@@ -107,6 +107,8 @@ async function scriptAuthService(
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
     refusal?: 'payment_declined' | 'no_room';
+    /** Portrait uploads refused before one is stored. */
+    failedPortraits?: number;
     /** A new agent's computer fails to set up instead of coming up. */
     failSetup?: boolean;
     /** Whether macrod on an agent's computer has connected. */
@@ -144,6 +146,7 @@ async function scriptAuthService(
     failedVoiceSaves: options.failedVoiceSaves ?? 0,
     failedCreates: options.failedCreates ?? 0,
     portraits: 0,
+    failedPortraits: options.failedPortraits ?? 0,
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
     // The agent computer's Claude: its mode, and the sign-in calls it saw.
@@ -374,6 +377,10 @@ async function scriptAuthService(
     if (path.endsWith('/team/computers/offer')) return json(200, OFFER);
     // The generated portrait is stored as a static file.
     if (path.endsWith('/api/file') && request.method() === 'PUT') {
+      if (backend.failedPortraits > 0) {
+        backend.failedPortraits -= 1;
+        return json(500, { message: 'storage down' });
+      }
       backend.portraits += 1;
       return json(200, {
         id: `portrait-${backend.portraits}`,
@@ -759,6 +766,40 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await expect(setup).toHaveCount(0, { timeout: 30_000 });
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
   await screenshot(page, testInfo, 'dm-running');
+});
+
+test('a portrait that cannot be stored stays on Face, with Try again or going on without a picture', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1, { failedPortraits: 2 });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  const failed = creator.locator('[data-agent-face-failed]');
+  await expect(failed).toContainText("Couldn't save its picture.");
+  await expect(creator.getByRole('heading', { name: 'Face' })).toBeVisible();
+  await screenshot(page, testInfo, 'creator-face-failed');
+
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(failed).toBeVisible();
+  await failed
+    .getByRole('button', { name: 'Continue without a picture' })
+    .click();
+  await expect(creator.getByRole('heading', { name: 'Role' })).toBeVisible();
+  for (const step of ['Role', 'Personality']) {
+    await expect(creator.getByRole('heading', { name: step })).toBeVisible();
+    await creator.getByRole('button', { name: 'Next' }).click();
+  }
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible({ timeout: 10_000 });
+  expect(backend.created).toEqual([
+    expect.objectContaining({ name: 'Ada', avatarUrl: null }),
+  ]);
 });
 
 test('a setup that fails shows in the DM, and Retry sets the same computer up again', async ({

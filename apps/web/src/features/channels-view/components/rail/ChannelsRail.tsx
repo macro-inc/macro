@@ -372,7 +372,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
     deduplicateChannels([
       props.sources.team_channels.items(),
       props.sources.channels.items(),
-      agentDraftChannels(),
+      agentDraftChannels(props.sources.direct_messages.items()),
       props.sources.direct_messages.items(),
       props.sources.recents.items(),
       props.sources.search.items(),
@@ -870,7 +870,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
         ),
       ]),
       direct_messages: deduplicateChannels([
-        agentDraftChannels(),
+        agentDraftChannels(props.sources.direct_messages.items()),
         props.sources.direct_messages.items(),
         unreadForCollapsedGroup('direct_messages').filter(
           (channel) => channel.channelType === 'direct_message'

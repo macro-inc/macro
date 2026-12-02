@@ -41,7 +41,7 @@ function setUp(overrides: Partial<AgentCreatorCapabilities> = {}) {
   const capabilities = {
     teamId: 'team-1',
     computerOnSale: () => true,
-    avatarUrl: async (face: AgentFace) =>
+    storeFace: async (face: AgentFace) =>
       face.kind === 'picture'
         ? face.url
         : `https://macro.com/static/portrait-${face.look.colour}-${face.look.background}.png`,
@@ -58,10 +58,13 @@ function setUp(overrides: Partial<AgentCreatorCapabilities> = {}) {
   return { creator, capabilities, dispose };
 }
 
-/** Presses Next until Confirm, past the character steps left as they are. */
-function nextToConfirm(creator: AgentCreator) {
+/** Presses Next until Confirm, past the character steps left as they are
+ * (the Face step moves on once its face is stored). */
+async function nextToConfirm(creator: AgentCreator) {
   while (creator.state.step !== 'confirm') {
-    if (!creator.next()) throw new Error(`stuck on ${creator.state.step}`);
+    const before = creator.state.step;
+    if (!creator.next()) throw new Error(`stuck on ${before}`);
+    await vi.waitFor(() => expect(creator.state.step).not.toBe(before));
   }
 }
 
@@ -85,7 +88,7 @@ describe('createAgentCreator', () => {
     const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
     const { creator, capabilities } = setUp({ create });
     creator.setName('  Ada ');
-    nextToConfirm(creator);
+    await nextToConfirm(creator);
 
     await creator.add();
 
@@ -113,7 +116,8 @@ describe('createAgentCreator', () => {
       look: { colour: 'teal', background: 'dunes' },
     });
     creator.next();
-    expect(creator.state.step).toBe('role');
+    // The face is stored as its picture before the next step.
+    await vi.waitFor(() => expect(creator.state.step).toBe('role'));
     creator.setRole('Answer support email');
     creator.next();
     expect(creator.state.step).toBe('personality');
@@ -139,6 +143,36 @@ describe('createAgentCreator', () => {
     expect(attributes.get('agent.has_role')).toBe(true);
   });
 
+  it('stays on Face when its picture cannot be stored, with Retry or going on without', async () => {
+    const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
+    const storeFace = vi
+      .fn<(face: AgentFace) => Promise<string>>()
+      .mockRejectedValueOnce(new Error('upload failed'))
+      .mockRejectedValueOnce(new Error('upload failed'));
+    const { creator } = setUp({ create, storeFace });
+    creator.setName('Ada');
+    creator.next();
+    creator.next();
+    await vi.waitFor(() =>
+      expect(creator.state.faceStore).toEqual({ kind: 'failed' })
+    );
+    expect(creator.state.step).toBe('face');
+
+    // Retry tries again; it fails again, and the admin goes on without.
+    creator.next();
+    await vi.waitFor(() => expect(storeFace).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(creator.state.faceStore).toEqual({ kind: 'failed' })
+    );
+    creator.continueWithoutPicture();
+    expect(creator.state.step).toBe('role');
+    await nextToConfirm(creator);
+
+    await creator.add();
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ avatarUrl: null });
+    expect(attributes.get('agent.has_avatar')).toBe(false);
+  });
+
   it('keeps the name on a declined card and buys with a new key next time', async () => {
     const create = vi
       .fn<(request: CreateTeamAgent) => Promise<TeamAgent>>()
@@ -146,7 +180,7 @@ describe('createAgentCreator', () => {
       .mockResolvedValueOnce(ADA);
     const { creator, capabilities } = setUp({ create });
     creator.setName('Ada');
-    nextToConfirm(creator);
+    await nextToConfirm(creator);
 
     await creator.add();
     expect(creator.state.add).toEqual({ kind: 'declined' });
@@ -166,7 +200,7 @@ describe('createAgentCreator', () => {
       .mockResolvedValueOnce(ADA);
     const { creator } = setUp({ create });
     creator.setName('Ada');
-    nextToConfirm(creator);
+    await nextToConfirm(creator);
 
     await creator.add();
     expect(creator.state.add).toEqual({ kind: 'no_room' });
@@ -180,7 +214,7 @@ describe('createAgentCreator', () => {
     const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
     const { creator } = setUp({ create, computerOnSale: () => false });
     creator.setName('Ada');
-    nextToConfirm(creator);
+    await nextToConfirm(creator);
 
     await creator.add();
 
@@ -196,7 +230,7 @@ describe('createAgentCreator', () => {
     const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
     const { creator } = setUp({ create, openAgent });
     creator.setName('Ada');
-    nextToConfirm(creator);
+    await nextToConfirm(creator);
 
     await creator.add();
     expect(creator.state.add).toEqual({ kind: 'added', agent: ADA });
