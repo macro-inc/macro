@@ -128,6 +128,43 @@ let
   browserNetworkSwitch = "${desktopRuntime}/browser-network-switch";
   # The residential forwarder's loopback port (files/agent-browser).
   browserForwarderPort = 18118;
+  # The forwarder's config, with the proxy's credentials (files/agent-browser).
+  browserForwarderConfig = "${desktopRuntime}/browser-forwarder.json";
+  # Present while the forwarder has passed its probe (files/agent-browser).
+  browserForwarderReady = "${desktopRuntime}/browser-forwarder-ready";
+  # Root's check of the setting before the browser starts: `agent` or `none`
+  # (files/agent-browser-check), in /run, which the sandbox can't write.
+  browserNetworkVerdict = "/run/macro-agent-browser-verdict";
+  # The first tab of a direct browser, on the agent's screen.
+  browsingDirectlyPage = pkgs.writeText "browsing-directly.html" ''
+    <!doctype html>
+    <meta charset="utf-8">
+    <title>Browsing directly: no residential IP free</title>
+    <body style="font: 20px sans-serif; margin: 3em">
+    <h1>Browsing directly</h1>
+    <p>No residential IP is free for this agent, so its browser reaches the
+    web from this computer's own address. It moves to a residential IP when
+    one is free.</p>
+    </body>
+  '';
+  browserCurl = builtins.readFile ./files/agent-browser-curl;
+  browserProbe = browserCurl + builtins.readFile ./files/agent-browser-probe;
+  checkBrowserNetwork = pkgs.writeShellApplication {
+    name = "agent-browser-check";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+    ];
+    text = builtins.readFile ./files/agent-browser-check;
+  };
+  applyBrowserNetwork = pkgs.writeShellApplication {
+    name = "agent-browser-apply";
+    runtimeInputs = [
+      pkgs.coreutils
+      config.systemd.package
+    ];
+    text = builtins.readFile ./files/agent-browser-apply;
+  };
   readBrowserNetwork = pkgs.writeShellApplication {
     name = "agent-browser-network";
     runtimeInputs = [
@@ -136,7 +173,10 @@ let
       pkgs.gnused
       pkgs.jq
     ];
-    text = builtins.readFile ./files/agent-env-setting + builtins.readFile ./files/agent-browser-network;
+    text =
+      builtins.readFile ./files/agent-env-setting
+      + browserCurl
+      + builtins.readFile ./files/agent-browser-network;
   };
   startBrowser = pkgs.writeShellApplication {
     name = "agent-browser";
@@ -146,7 +186,7 @@ let
       pkgs.gost
       pkgs.jq
     ];
-    text = builtins.readFile ./files/agent-browser;
+    text = browserProbe + builtins.readFile ./files/agent-browser;
   };
   keepBrowserLease = pkgs.writeShellApplication {
     name = "agent-browser-lease";
@@ -157,7 +197,10 @@ let
       pkgs.gnused
       pkgs.jq
     ];
-    text = builtins.readFile ./files/agent-env-setting + builtins.readFile ./files/agent-browser-lease;
+    text =
+      builtins.readFile ./files/agent-env-setting
+      + browserProbe
+      + builtins.readFile ./files/agent-browser-lease;
   };
   agentStopped = pkgs.writeShellApplication {
     name = "agent-stopped";
@@ -680,12 +723,19 @@ in
     systemd.services.macro-agent-browser =
       desktopService "Agent teammate's Chromium on ${display}, DevTools on ${browserCdpUrl}"
         {
-          ExecStartPre = waitForDisplay;
+          ExecStartPre = [
+            waitForDisplay
+            # As root, outside the sandbox: with an agent, only a setting
+            # the read wrote starts the browser.
+            "+${lib.getExe checkBrowserNetwork} ${agentEnvironment} ${browserNetwork} ${browserNetworkVerdict}"
+          ];
           ExecStart = lib.concatStringsSep " " [
             (lib.getExe startBrowser)
+            browserNetworkVerdict
             browserNetwork
             browserNetworkFailed
             (toString browserForwarderPort)
+            browsingDirectlyPage
             (lib.getExe pkgs.chromium)
             "--user-data-dir=${browserProfile}"
             "--remote-debugging-address=127.0.0.1"
@@ -697,6 +747,8 @@ in
             "--password-store=basic"
             "--start-maximized"
           ];
+          # The proxy's credentials go with the forwarder, however it stops.
+          ExecStopPost = "+${lib.getExe' pkgs.coreutils "rm"} -f ${browserForwarderConfig} ${browserForwarderReady}";
         }
         {
           bindsTo = [ "macro-agent-display.service" ];
@@ -720,13 +772,14 @@ in
         };
     # The browser network, read with the agent's key before the browser
     # starts. Without agent.env there is no agent, so nothing to read (the
-    # condition skips it and the browser runs direct). A failed read leaves
+    # condition skips it and the browser runs plain). A failed read leaves
     # it `pending` and retries; the browser refuses to start meanwhile.
     # Before any read, without the agent's credential (so it can't fail on
     # it), as the agent's user in its sandbox (so nothing it plants in
     # /run/macro-agent can redirect the write): with an agent the setting is
-    # `pending` until a read replaces it, so neither a failed read nor a
-    # missing file lets the browser start direct. The browser requires it.
+    # `pending` until a read replaces it, so a failed read keeps the browser
+    # down; root's check refuses a missing or linked file (files/
+    # agent-browser-check). The browser requires it.
     systemd.services.macro-agent-browser-pending = {
       description = "Mark the agent teammate's browser network unknown until read";
       wantedBy = [ "multi-user.target" ];
@@ -766,8 +819,7 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
         LoadCredential = "agent.env:${agentEnvironment}";
-        # A failed read leaves `pending` in place (never removed here: the
-        # browser would take a missing file for no agent and start direct).
+        # A failed read leaves `pending` in place (never removed here).
         ExecStart = "${lib.getExe readBrowserNetwork} %d/agent.env ${browserNetwork}";
         Restart = "on-failure";
         # 78: agent.env lacks what the read needs; only a new one helps.
@@ -797,6 +849,9 @@ in
       environment = {
         RESIDENTIAL_SECONDS = "300";
         DIRECT_SECONDS = "60";
+        # Macro releases an unrenewed lease after 15 minutes.
+        LEASE_EXPIRY_SECONDS = "600";
+        UNKNOWN_SECONDS = "180";
         BUSY_POLL_SECONDS = "10";
         BUSY_STALE_SECONDS = "120";
         BUSY_LIMIT_SECONDS = "1800";
@@ -814,6 +869,7 @@ in
           browserNetworkFailed
           browserBusy
           browserNetworkSwitch
+          (toString browserForwarderPort)
         ];
         # 78: agent.env lacks what the lease needs; only a new one helps.
         RestartPreventExitStatus = 78;
@@ -831,7 +887,7 @@ in
     };
     # A new, rewritten or removed agent environment reads the setting again
     # and restarts the browser with it; without an agent the setting goes,
-    # so the browser runs direct.
+    # so the browser runs plain.
     systemd.paths.macro-agent-browser-network = {
       description = "Watch the agent environment for the browser network";
       wantedBy = [ "multi-user.target" ];
@@ -842,17 +898,18 @@ in
     };
     systemd.services.macro-agent-browser-network-restart = {
       description = "Apply the agent teammate's browser network";
+      # How long a failed apply waits before the lease's request is retried;
+      # the VM test shortens it.
+      environment.SWITCH_RETRY_SECONDS = "60";
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = pkgs.writeShellScript "macro-agent-browser-network-restart" ''
-          # The lease's request, if that is what started this: answered now.
-          # (rm removes a link the agent left there, never what it points to.)
-          ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetworkSwitch}
-          if [ ! -e ${agentEnvironment} ]; then
-            ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork} ${browserNetworkFailed}
-          fi
-          exec ${systemctl} restart macro-agent-browser-pending.service macro-agent-browser-network.service macro-agent-browser.service macro-agent-browser-lease.service
-        '';
+        ExecStart = lib.concatStringsSep " " [
+          (lib.getExe applyBrowserNetwork)
+          agentEnvironment
+          browserNetworkSwitch
+          browserNetwork
+          browserNetworkFailed
+        ];
       };
     };
   };

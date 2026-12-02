@@ -5,9 +5,12 @@
 # proxy Macro leases the agent, or `direct` when Macro has none free for it.
 # Until it is read, <out> says `pending` and the browser doesn't start: an
 # agent must never browse directly because Macro was unreachable; only
-# Macro's own `direct` starts it so. The answer holds the proxy's
-# credentials, so it is never printed. Bash for `setting`
-# (files/agent-env-setting).
+# Macro's own `direct` starts it so. A residential answer carries the
+# lease's `generation`, which the lease sends back with each renewal and
+# failure. The answer holds the proxy's credentials, so it is never
+# printed, and a failure is journaled as a fixed category, never curl's
+# words (they name hosts). Bash for `setting` (files/agent-env-setting) and
+# `curl_failure` (files/agent-browser-curl).
 credentials=$1
 out=$2
 
@@ -35,12 +38,14 @@ answer=$(mktemp)
 trap 'rm -f "$headers" "$answer"' EXIT
 printf 'x-macro-user-api-key: %s\n' "$key" >"$headers"
 
-status=$(curl --silent --show-error --max-time 30 --header "@$headers" \
+failure=0
+status=$(curl --silent --max-time 30 --header "@$headers" \
   --output "$answer" --write-out '%{http_code}' \
-  "${auth%/}/team_agents/me/browser_network") || {
-  echo "could not reach Macro for the browser network; the browser waits" >&2
+  "${auth%/}/team_agents/me/browser_network") || failure=$?
+if ((failure != 0)); then
+  echo "could not reach Macro for the browser network ($(curl_failure "$failure")); the browser waits" >&2
   exit 1
-}
+fi
 if [[ $status != 200 ]]; then
   echo "Macro answered $status for the browser network; the browser waits" >&2
   exit 1
@@ -53,6 +58,10 @@ case $mode in
     echo "browser network: direct ($(jq -r '.reason' "$answer"))"
     ;;
   residential)
+    if [[ $(jq -r '(.proxyId | type) + " " + (.generation | type)' "$answer") != "string number" ]]; then
+      echo "Macro answered a residential browser network without its proxy or generation; the browser waits" >&2
+      exit 1
+    fi
     # The bypass reaches Macro's own hosts directly; the probe checks the
     # proxy through the forwarder against Macro's gateway.
     write "$(jq -c --arg probe "$gateway" '. + {probeUrl: $probe}' "$answer")"

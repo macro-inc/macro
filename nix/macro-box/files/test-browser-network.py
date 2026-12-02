@@ -6,8 +6,11 @@
 #   409 while /run/test-browser-network-refuse exists); POST .../renew
 #   answers the lease in /run/test-browser-network-renew (`kept` when
 #   absent; `changed` is answered once, then the file goes); POST
-#   .../failed answers 202. Each is logged with the proxy it names. Any
-#   other path is a page that prints the browser's time zone and language.
+#   .../failed answers 202. Each is logged with the proxy and lease
+#   generation it names; a body without both (a proxy with an integer
+#   generation, or null and null while direct) is a 400. While
+#   /run/test-browser-network-down exists, all three answer 503. Any other
+#   path is a page that prints the browser's time zone and language.
 # - `pool <port>`: a residential proxy. HTTP CONNECT with Basic auth
 #   pool-user:pool-pass; it logs each tunnel's target and each refusal,
 #   with its own port.
@@ -23,6 +26,8 @@ SETTING = "/run/test-browser-network.json"
 # While it exists, the setting is refused (a 409).
 REFUSE = "/run/test-browser-network-refuse"
 RENEW = "/run/test-browser-network-renew"
+# While it exists, the browser network's endpoints answer 503.
+DOWN = "/run/test-browser-network-down"
 BASE = "/team_agents/me/browser_network"
 PAGE = b"""<!doctype html><title>where</title><body><script>
 document.body.innerText = 'where: ' + Intl.DateTimeFormat().resolvedOptions().timeZone + ' ' + navigator.language;
@@ -50,6 +55,10 @@ class Macro(BaseHTTPRequestHandler):
             return
         if not self.authorized():
             return
+        if os.path.exists(DOWN):
+            print("browser network down", flush=True)
+            self.answer(503)
+            return
         if os.path.exists(REFUSE):
             print("browser network refused", flush=True)
             self.answer(409)
@@ -64,16 +73,27 @@ class Macro(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorized():
             return
+        if os.path.exists(DOWN):
+            print("browser network down", flush=True)
+            self.answer(503)
+            return
         length = int(self.headers.get("content-length", "0"))
-        proxy = json.loads(self.rfile.read(length)).get("proxyId")
+        body = json.loads(self.rfile.read(length))
+        proxy, generation = body.get("proxyId"), body.get("generation")
+        leased = isinstance(proxy, str) and type(generation) is int
+        direct = proxy is None and generation is None and "generation" in body
+        if not (leased or (direct and self.path == f"{BASE}/renew")):
+            print(f"rejected {self.path} {body}", flush=True)
+            self.answer(400)
+            return
         if self.path == f"{BASE}/renew":
             lease = open(RENEW).read().strip() if os.path.exists(RENEW) else "kept"
             if lease == "changed":
                 os.remove(RENEW)
-            print(f"renew {proxy}: {lease}", flush=True)
+            print(f"renew {proxy} {generation}: {lease}", flush=True)
             self.answer(200, json.dumps({"lease": lease}).encode())
         elif self.path == f"{BASE}/failed":
-            print(f"failed {proxy}", flush=True)
+            print(f"failed {proxy} {generation}", flush=True)
             self.answer(202)
         else:
             self.answer(404)

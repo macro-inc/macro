@@ -1,47 +1,83 @@
-# `agent-browser <network.json> <failed> <forwarder port> <chromium> <args...>`:
+# `agent-browser <verdict> <network.json> <failed> <forwarder port> <direct page> <chromium> <args...>`:
 # the agent's Chromium, started as its browser network says
-# (`agent-browser-network` writes the file).
+# (`agent-browser-network` writes the file; `agent-browser-check`, as root,
+# writes <verdict> just before).
 #
-# - No file: no agent on this computer, so nothing to apply; Chromium as given.
-# - `pending`: the setting isn't known yet; fail, and systemd retries.
+# - Verdict `none`: no agent on this computer, so nothing to apply; Chromium
+#   as given. Any other verdict but `agent`, or none at all: refuse.
+# - With an agent, a missing, linked or unreadable setting refuses, as does
+#   `pending` (not known yet); systemd retries.
 # - `direct`: Macro has no residential IP free for the agent: Chromium with
-#   no proxy, in `en-US` and the computer's own time zone.
+#   no proxy, in `en-US` and the computer's own time zone, its first tab
+#   <direct page>, which says so on the agent's screen.
 # - `residential`: gost on 127.0.0.1:<port>, chained to the leased proxy
-#   with its credentials (in a 0600 config file, never argv); a probe
-#   through it to Macro's gateway must pass before Chromium starts, with the
-#   proxy, Macro's hosts bypassed, no QUIC, no WebRTC UDP outside the proxy,
-#   and the country's time zone and locale. A probe that fails records the
-#   proxy in <failed> for `agent-browser-lease` to report, and fails the
-#   unit. If either process exits, so does the unit: a dead forwarder is an
-#   error, never direct browsing.
-network=$1
-failed=$2
-port=$3
-shift 3
+#   with its credentials (in a 0600 config file, never argv, removed when
+#   it stops); a probe through it to Macro's gateway must pass before
+#   Chromium starts, with the proxy, Macro's hosts bypassed, no QUIC, no
+#   WebRTC UDP outside the proxy, and the country's time zone and locale. A
+#   probe that fails, or a forwarder that dies, records the proxy and its
+#   lease generation in <failed> for `agent-browser-lease` to report, and
+#   fails the unit: a dead forwarder is an error, never direct browsing.
+#
+# The journal gets fixed failure categories (files/agent-browser-curl),
+# never curl's or gost's words, which name hosts. Bash for `probe`
+# (files/agent-browser-probe).
+verdict_file=$1
+network=$2
+failed=$3
+port=$4
+direct_page=$5
+shift 5
 
-if [[ ! -e $network ]]; then
-  exec "$@"
-fi
+runtime=$(dirname "$network")
+config=$runtime/browser-forwarder.json
+# Present while the forwarder has passed its probe: the lease probes it
+# again only then.
+ready=$runtime/browser-forwarder-ready
+rm -f "$config" "$ready"
 
-mode=$(jq -r '.mode' "$network")
-case $mode in
-  direct)
-    echo "browser network: direct (no residential IP)"
-    exec "$@" --lang=en-US --accept-lang=en-US,en
-    ;;
-  residential) ;;
+verdict=$(cat "$verdict_file" 2>/dev/null) || verdict=
+case $verdict in
+  none) exec "$@" ;;
+  agent) ;;
   *)
-    echo "the agent's browser network isn't known yet (Macro unreachable?); not starting the browser" >&2
+    echo "the browser network check left no verdict; not starting the browser" >&2
     exit 1
     ;;
 esac
 
-country=$(jq -r '.country' "$network")
-config=$(dirname "$network")/browser-forwarder.json
+setting=
+if [[ -f $network && ! -L $network ]]; then
+  setting=$(cat "$network" 2>/dev/null) || setting=
+fi
+mode=$(jq -r '.mode' <<<"$setting" 2>/dev/null) || mode=
+case $mode in
+  direct)
+    echo "browser network: direct (no residential IP)"
+    exec "$@" --lang=en-US --accept-lang=en-US,en "file://$direct_page"
+    ;;
+  residential) ;;
+  pending)
+    echo "the agent's browser network isn't known yet (Macro unreachable?); not starting the browser" >&2
+    exit 1
+    ;;
+  *)
+    echo "the agent's browser network setting is missing or invalid; not starting the browser" >&2
+    exit 1
+    ;;
+esac
+
+# `record_failure`: the proxy this browser runs on, for the lease to report.
+record_failure() {
+  (umask 077 && jq -c '{proxyId, generation}' <<<"$setting" >"$failed.partial")
+  mv -f "$failed.partial" "$failed"
+}
+
+country=$(jq -r '.country' <<<"$setting")
 (
   umask 077
   jq --arg listen "127.0.0.1:$port" '{
-    log: {level: "warn"},
+    log: {level: "fatal"},
     services: [{
       name: "browser",
       addr: $listen,
@@ -63,30 +99,32 @@ config=$(dirname "$network")/browser-forwarder.json
         }]
       }]
     }]
-  }' "$network" >"$config"
+  }' <<<"$setting" >"$config"
 )
 
-gost -C "$config" &
+# Its output could name the pool; only its exit matters.
+gost -C "$config" >/dev/null 2>&1 &
 forwarder=$!
-trap 'kill "$forwarder" 2>/dev/null' EXIT
+browser=
+trap 'kill "$forwarder" ${browser:+"$browser"} 2>/dev/null || true; rm -f "$config" "$ready"' EXIT
 
 # Through the forwarder and the pool to Macro's gateway, tunneled as an
 # https page would be. Any answer from the gateway passes; no tunnel fails.
-probe=$(jq -r '.probeUrl' "$network")
-if ! error=$(curl --silent --show-error --output /dev/null --max-time 20 \
-  --retry 5 --retry-delay 1 --retry-connrefused --retry-all-errors \
-  --proxytunnel --proxy "http://127.0.0.1:$port" "$probe" 2>&1); then
-  # curl prints one line per attempt; the last says why.
-  echo "browser network: residential ($country) can't reach the proxy pool: ${error##*$'\n'}" >&2
-  (umask 077 && jq -c '{proxyId}' "$network" >"$failed.partial")
-  mv -f "$failed.partial" "$failed"
+if ! probe "$port" "$(jq -r '.probeUrl' <<<"$setting")" 20 \
+  --retry 5 --retry-delay 1 --retry-connrefused --retry-all-errors; then
+  echo "browser network: residential ($country) can't reach the proxy pool: $probe_failure" >&2
+  # A forwarder that never listened says nothing about the proxy.
+  if [[ $probe_failure != forwarder ]]; then
+    record_failure
+  fi
   exit 1
 fi
 echo "browser network: residential ($country), pool reachable"
+: >"$ready"
 
-time_zone=$(jq -r '.timeZone' "$network")
-locale=$(jq -r '.locale' "$network")
-bypass=$(jq -r '.bypass | join(";")' "$network")
+time_zone=$(jq -r '.timeZone' <<<"$setting")
+locale=$(jq -r '.locale' <<<"$setting")
+bypass=$(jq -r '.bypass | join(";")' <<<"$setting")
 TZ=$time_zone LANGUAGE=${locale//-/_} "$@" \
   "--proxy-server=http://127.0.0.1:$port" \
   "--proxy-bypass-list=$bypass" \
@@ -95,12 +133,16 @@ TZ=$time_zone LANGUAGE=${locale//-/_} "$@" \
   "--lang=$locale" \
   "--accept-lang=$locale,${locale%%-*}" &
 browser=$!
-trap 'kill "$forwarder" "$browser" 2>/dev/null' EXIT
 
 status=0
-wait -n "$forwarder" "$browser" || status=$?
-if ! kill -0 "$forwarder" 2>/dev/null; then
+exited=
+wait -n -p exited "$forwarder" "$browser" || status=$?
+if [[ $exited == "$forwarder" ]]; then
   echo "browser network: the proxy forwarder exited ($status); stopping the browser" >&2
+  # 0 and 143 are a stop (systemd's SIGTERM), not a failure.
+  if ((status != 0 && status != 143)); then
+    record_failure
+  fi
   exit 1
 fi
 exit "$status"
