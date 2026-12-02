@@ -15,6 +15,27 @@ fn live_extractor() -> impl FieldExtractor {
     ))
 }
 
+/// Drafts with the author and query a document search should read from them.
+const DOCUMENT_SEARCH_CASES: [(&str, &[&str], Option<&str>); 8] = [
+    ("search documents from julia", &["julia"], None),
+    ("search documents from Person A", &["Person A"], None),
+    ("search for documents from Person B", &["Person B"], None),
+    ("find documents from Person C", &["Person C"], None),
+    ("find all the documents from Person A", &["Person A"], None),
+    (
+        "show me documents written by Person A last week",
+        &["Person A"],
+        None,
+    ),
+    (
+        "find all the budget documents from Person A",
+        &["Person A"],
+        Some("budget"),
+    ),
+    // Close to a worked example that names an author: none may be borrowed.
+    ("show me the hiring deck", &[], Some("hiring")),
+];
+
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
 async fn document_search_reads_its_author() {
@@ -31,23 +52,7 @@ async fn document_search_reads_its_author() {
     .map(WithSearchExtraction::new);
     let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
     let mut misses = vec![];
-    for (text, author, query) in [
-        ("search documents from julia", "julia", None),
-        ("search documents from Person A", "Person A", None),
-        ("search for documents from Person B", "Person B", None),
-        ("find documents from Person C", "Person C", None),
-        ("find all the documents from Person A", "Person A", None),
-        (
-            "show me documents written by Person A last week",
-            "Person A",
-            None,
-        ),
-        (
-            "find all the budget documents from Person A",
-            "Person A",
-            Some("budget"),
-        ),
-    ] {
+    for (text, author, query) in DOCUMENT_SEARCH_CASES {
         let input = ExtractInputRequest {
             text: text.into(),
             intent: InputIntent::Search,
@@ -79,7 +84,7 @@ async fn document_search_reads_its_author() {
             else {
                 panic!("{source}: expected document search");
             };
-            if fields.query.as_deref() != query || fields.author != [author] {
+            if fields.query.as_deref() != query || fields.author != author {
                 misses.push(format!("{source} {text}: {fields:?}"));
             }
         }
@@ -95,12 +100,22 @@ fn document_search_examples_are_answers_sent_only_to_document_searches() {
         .filter(|line| !line.trim().is_empty())
         .collect();
     assert!(!examples.is_empty());
+    // The live cases' authors never appear, so examples cannot teach them their answers.
+    let live_authors: Vec<String> = DOCUMENT_SEARCH_CASES
+        .iter()
+        .flat_map(|(_, authors, _)| authors.iter().map(|author| author.to_lowercase()))
+        .collect();
     for line in &examples {
         let (draft, answer) = line.split_once(" -> ").expect(line);
-        serde_json::from_str::<DocumentSearchSuggestions>(answer).expect(line);
-        // The live tests' names never appear, so examples cannot teach them their answers.
-        for name in ["Person A", "Person B", "Person C", "sam", "julia"] {
-            assert!(!draft.contains(name), "{line}");
+        // Exactly the fields the model's strict schema requires.
+        let fields: Value = serde_json::from_str(answer).expect(line);
+        let mut keys: Vec<_> = fields.as_object().expect(line).keys().collect();
+        keys.sort();
+        assert_eq!(keys, ["author", "query"], "{line}");
+        serde_json::from_value::<DocumentSearchSuggestions>(fields).expect(line);
+        let words = format!(" {} ", draft.to_lowercase());
+        for author in &live_authors {
+            assert!(!words.contains(&format!(" {author} ")), "{line}");
         }
     }
     assert_eq!(
