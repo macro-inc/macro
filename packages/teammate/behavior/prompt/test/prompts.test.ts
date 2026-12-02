@@ -10,6 +10,7 @@ import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
 import {
   lateLine,
   lateRequest,
+  stuckRequest,
   tickRequest,
 } from '../../capabilities/heartbeat/prompt.ts';
 import { starterPrinciples } from '../../capabilities/identity/principles.ts';
@@ -25,6 +26,8 @@ import {
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
+import { ourMessage } from '../../capabilities/telemetry/failures.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -105,6 +108,9 @@ test('wake requests', () => {
     'late line to the owner'
   );
   expect(
+    stuckRequest({ notes: 'state/memory/shared/notes.md' })
+  ).toMatchSnapshot('heartbeat stuck check');
+  expect(
     request(
       { task: 'Summarize the launch doc.', label: 'launch summary' },
       'later-1'
@@ -143,6 +149,29 @@ test('wake requests', () => {
   ];
   expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
   expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+  expect(
+    diagnosisRequest({
+      kind: 'script',
+      name: 'RunCapabilityScript',
+      version: 'own',
+      step: 'threw',
+      errorClass: 'threw',
+      ourMessage: ourMessage('script', 'threw'),
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      at: '2026-12-01T14:03:22Z',
+    })
+  ).toMatchSnapshot('diagnosis of a failed script');
+  expect(
+    diagnosisRequest({
+      kind: 'wake',
+      name: 'schedules',
+      version: '0.2.0',
+      step: 'wake',
+      errorClass: 'timed_out',
+      ourMessage: ourMessage('wake', 'timed_out'),
+      at: '2026-12-01T14:03:22Z',
+    })
+  ).toMatchSnapshot('diagnosis of a failure with no trace');
 });
 
 test('people card', () => {

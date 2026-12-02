@@ -7,6 +7,7 @@ import { createSignal, For, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { composerGuestName } from '../../../core/composer-guests';
 import { createComposerGuestSelection } from '../../../primitives/create-composer-guest-additions';
+import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 import { ComposerGuestPicker } from '../guests/ComposerGuestPicker';
 import { ComposerGuestStack } from './ComposerGuestStack';
 
@@ -54,6 +55,7 @@ export function ComposerGuestSelect() {
             <Layer depth={3}>
               <Popover.Content
                 class="menu-surface z-action-menu w-[var(--kb-popper-anchor-width)] min-w-64 max-w-[calc(100vw-2rem)] p-1.5 outline-none"
+                onPointerDownOutside={closeMenuWithoutCreatingEvent}
                 on:keydown={(event: KeyboardEvent) => {
                   if (event.key !== 'Escape' || event.isComposing) return;
                   event.preventDefault();

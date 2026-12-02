@@ -340,6 +340,18 @@ const KIND_INDEX: Record<SearchOperatorType, SearchIndexId> = {
   calendar: 'calendar',
 };
 
+/**
+ * The `type:` token typed search sends for the Search view's type `index`,
+ * which the search service narrows kinds by, telling tasks apart from the
+ * other documents as the filters' query can't.
+ */
+export function searchTypeToken(index: SearchIndexId): string | undefined {
+  const kind = (Object.keys(KIND_INDEX) as SearchOperatorType[]).find(
+    (candidate) => KIND_INDEX[candidate] === index
+  );
+  return kind ? `type:${kind}` : undefined;
+}
+
 const isOneOf = <T extends string>(
   list: readonly T[],
   value: string

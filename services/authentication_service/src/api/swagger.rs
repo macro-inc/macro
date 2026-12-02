@@ -391,6 +391,8 @@ use model::user::{
                         team_agents::domain::models::TeamAgent,
                         team_agents::domain::models::TeamAgents,
                         team_agents::domain::models::TeamAgentStatus,
+                        team_agents::domain::activity::Activity,
+                        team_agents::domain::activity::ActivityKind,
                         team_agents::domain::models::CreateTeamAgent,
                         team_agents::domain::voice::AgentVoice,
                         hosted_runtimes::domain::models::ComputerStatusKind,

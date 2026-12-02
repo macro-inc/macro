@@ -93,6 +93,24 @@ on macrod connect for an agent's computer unless the agent already counts as
 online (one invited before reports, backfilled; its workspace never reports). Not tied to the starter agent: any
 agent runtime reports the same way.
 
+An agent's live status line (`domain/activity.rs`) is one
+`team_agent_activity` row per agent (cascading with its `team_agents` row),
+written only when its line or kind changed, each write `pg_notify`ing
+`team_agent_activity_changed` with the change in JSON
+(`outbound/pg_activity.rs`, which also holds the `LISTEN` side: it uses
+`try_recv` and sends `ActivityEvent::Resync` after each reconnect, since
+changes sent while it was down are lost).
+`ActivityReports::report` (served by agent_harness_service at
+`POST /brain/status`) stores the line, pushes a changed one to the viewers of
+the agent's 1:1 DMs in one batch, and says who watches (an unchanged report
+within 3 s reuses the last answer; the DM list is kept a minute); `ActivityFeed` gives the screen
+sockets the current line and its changes. `TeamAgent.activity` is the last
+line, for first paint (OpenAPI `TeamAgentActivity`); a malformed stored line
+fails the read. The notification carries the report's `traceparent`; the
+listener opens `team_agent_activity.relay` per change under it and hands its
+own context on in `ActivityChange.traceparent`, so a screen's re-send joins
+the report's trace.
+
 ## Start here
 
 - `src/domain/service.rs`: invite, list and enrollment issuance.

@@ -136,7 +136,7 @@ import_attio = { path = "../../crates/import_attio" }
 import_jira = { path = "../../crates/import_jira" }
 import_asana = { path = "../../crates/import_asana" }
 initiative = { path = "../../crates/initiative", default-features = false, features = ["postgres"] }
-jev = { path = "../../crates/jev", features = ["decisions", "outbound"] }
+jev = { path = "../../crates/jev", features = ["batches", "decisions", "outbound"] }
 jsonwebtoken = { workspace = true }
 kafka_util = { path = "../../crates/kafka_util" }
 lexical_client = { path = "../../crates/lexical_client" }

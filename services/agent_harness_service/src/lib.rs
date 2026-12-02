@@ -26,6 +26,7 @@ mod bots_directory;
 #[cfg(feature = "brain-bench")]
 pub mod brain_bench;
 mod brain_gateways;
+mod brain_status;
 mod captcha_gateway;
 mod code_mode;
 mod coding_agent;
@@ -1518,6 +1519,18 @@ pub async fn run() -> anyhow::Result<()> {
             ),
             computers::screen::access::MacroPeople::new(pool.clone()),
         ));
+    // Agents' status lines for the screen sockets, changes heard from
+    // every replica.
+    let screen_activity: Arc<computers::screen::ScreenActivity> =
+        Arc::new(team_agents::domain::activity::ActivityFeed::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+                pool.clone(),
+                &computer_tasks,
+                service_shutdown.clone(),
+            )
+            .await,
+        ));
     // Freezes again (while live) or ends drives a renewal found unfrozen:
     // each computer's one at a time, the latest request coalesced.
     if let Some(mut unfrozen_drives) = unfrozen_drives {
@@ -1568,7 +1581,8 @@ pub async fn run() -> anyhow::Result<()> {
         });
     }
     // Every /brain/* route authenticates through this one, held while a
-    // person drives the agent's computer.
+    // person drives the agent's computer; /brain/status authenticates on
+    // its own, unheld.
     let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
         Arc::new(anthropic_gateway::brain::HeldBrains::new(
             Arc::new(anthropic_gateway::brain::PgBrainAuthenticator::new(
@@ -1588,6 +1602,20 @@ pub async fn run() -> anyhow::Result<()> {
             )
         })
         .unwrap_or_default();
+    // Agents' live status lines: reported on the egress listener, shown on
+    // screen sockets through every replica's listener.
+    let brain_status = brain_status::BrainStatus::new(
+        pool.clone(),
+        brain_rollout.clone(),
+        team_agents::domain::activity::ActivityReports::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            brain_status::HarnessActivityAudience::new(
+                pool.clone(),
+                channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+                connection_gateway.clone(),
+            ),
+        ),
+    );
     let speech = Arc::new(speech_gateway::SpeechGateway::new(
         brains.clone(),
         brain_rollout.clone(),
@@ -1681,7 +1709,8 @@ pub async fn run() -> anyhow::Result<()> {
     .merge(captcha_gateway::router(captcha))
     .merge(fireworks_gateway::router(fireworks))
     .merge(openai_brain)
-    .merge(google_brain);
+    .merge(google_brain)
+    .merge(brain_status::router(brain_status));
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(
@@ -2412,6 +2441,7 @@ pub async fn run() -> anyhow::Result<()> {
     let screen_router = computer_operator.as_ref().map(|operator| {
         computers::screen::router(computers::screen::ScreenRoutes {
             screens: Arc::clone(&screens),
+            activity: Arc::clone(&screen_activity),
             tunnel: Arc::new(computers::screen::tunnel::FleetTunnel::new(
                 Arc::clone(operator) as _,
                 computer_tasks.clone(),

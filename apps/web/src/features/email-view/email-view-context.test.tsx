@@ -18,6 +18,10 @@ import {
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  /** The preview guard: claims a selection after the route changes. */
+  selectPreview: vi.fn((..._args: unknown[]) => true),
+  /** The preview guard's check before navigating. */
+  canSelectPreview: vi.fn((..._args: unknown[]) => true),
   useRouteParams: vi.fn(),
   useEmailLinksQuery: vi.fn(),
   /** Whether the remote flag with this PostHog key is on. */
@@ -93,7 +97,9 @@ vi.mock('@service-connection/websocket', () => ({
 }));
 vi.mock('@components/app/createPreviewSelectionGuard', () => ({
   createPreviewSelectionGuard: () =>
-    Object.assign(() => true, { canSelect: () => true }),
+    Object.assign(mocks.selectPreview, {
+      canSelect: mocks.canSelectPreview,
+    }),
 }));
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({ handle: { id: 'mail-panel' } }),
@@ -160,12 +166,12 @@ function mount() {
     view = useEmailView();
     return null;
   }
-  render(() => (
+  const { unmount } = render(() => (
     <EmailViewProvider initialState={{ inboxIds: ['saved-inbox'] }}>
       <ReadContext />
     </EmailViewProvider>
   ));
-  return { view, setLinksQuery };
+  return { view, setLinksQuery, setParams, unmount };
 }
 
 describe('email view inbox reconciliation', () => {
@@ -358,6 +364,20 @@ it('opens a tab as usual when no search runs', () => {
   view.setTab('sent');
   expect(view.state.search).toBe('');
   expect(view.shownTab()).toBe('sent');
+});
+
+describe('opening a thread', () => {
+  it('stops navigating the split once the view has left it', () => {
+    const { view, unmount } = mount();
+    expect(view.openThread({ id: 'next-thread' })).toBe(true);
+    expect(mocks.navigate).toHaveBeenCalledOnce();
+    mocks.navigate.mockClear();
+
+    unmount();
+
+    expect(view.openThread({ id: 'later-thread' })).toBe(false);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
 });
 
 describe('tag view title', () => {
@@ -684,5 +704,37 @@ describe('tab filters', () => {
 
     expect(view.state.facets).toEqual({});
     expect(view.state.conditions?.starred).toBe(true);
+  });
+});
+
+describe('a thread another split already shows', () => {
+  it('keeps this split active for a step that follows the keyboard', () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' }, { replace: true, keepActive: true });
+    expect(mocks.canSelectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'next-thread' },
+      undefined,
+      { keepActive: true }
+    );
+  });
+
+  it('hands the other split the keyboard for a click or Enter', () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' });
+    expect(mocks.canSelectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'next-thread' },
+      undefined,
+      { focus: true }
+    );
+  });
+
+  it('keeps this split active when Back reaches it', () => {
+    const { setParams } = mount();
+    setParams('threadId', 'older-thread');
+    expect(mocks.selectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'older-thread' },
+      undefined,
+      { keepActive: true }
+    );
   });
 });

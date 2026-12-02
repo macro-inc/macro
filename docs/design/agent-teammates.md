@@ -20,7 +20,7 @@ memory).
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
-| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email). |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email), telemetry (its own recent spans). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -123,8 +123,10 @@ call carries the wake id as `X-Macro-Agent-Session-Id`.
 
 ## Telemetry
 
-`@macro-inc/observability/server` exports OTLP when the computer sets the
-standard `OTEL_EXPORTER_OTLP_*` variables. The start is an `agent.start`
+The teammate's own tracer provider (`behavior/context/telemetry.ts`, under
+`@macro-inc/observability`'s `Telemetry` facade) exports OTLP when the
+computer sets the standard `OTEL_EXPORTER_OTLP_*` variables (its own spans,
+and what the agent keeps of them, are below). The start is an `agent.start`
 span from the image's `start-agent` (its steps, which it times in
 `MACRO_LAUNCH_TIMINGS`, are `agent.launch.*`) to a healthy boot, with a
 child per step, in the computer's setup trace when the image passes
@@ -166,6 +168,35 @@ stream a `chat.events.reconnect` span from the drop until the stream reopens
 (at most a minute, `chat.events.reopened` false if it is still down), with the
 process's running count.
 The agent's account appears only as a hash.
+
+The agent's process also keeps a summary of each of its finished spans
+(ids, timings, outcomes, a failure's class, never its message, and only
+id-like attributes: a string with whitespace in it, or over 256 characters,
+is content and is left out) in a ring of the last 30 minutes, which the agent reads with the `telemetry` capability;
+a script reads the agent's ring over the relay. The ring holds the agent
+process's spans: a script's own (its exec, its calls) stay in the script's
+process for now. A failure the ring sees (a script's run that failed: its
+class on `agent.capability_script`), and a handler or wake that threw or ran
+out of time (a wake the budget refused isn't one), is recorded in a file a
+day under `state/memory/telemetry/failures/`: what failed, its class, our
+own fixed words for it, its trace, span and wake ids, never the error's
+text. A span the ring can't copy, or a watcher of it that throws, goes to
+the failures log; neither ever fails the work the span was around.
+
+A failed script may then wake the agent to diagnose it (`capabilityFailures`,
+a short wake: $0.50 and 8 turns; each decision is an `agent.diagnosis` span,
+a child of the span that failed, and the wake it starts is under it, as
+`agent.diagnosis.wake`, so the failure and its diagnosis are one trace): once the wake it happened in has ended (or no wake could still be
+running), and only if that wake didn't go on to run a script that worked;
+at most once an hour per kind and class (every script is
+`RunCapabilityScript`) and six times a day; never once the day has spent 80%
+of its cap; never for a diagnosis's own failure. What came of each failure
+is a line beside it, dated when it was decided. After two weeks, the
+heartbeat's prune folds the failures' day files, and the wakes digest's,
+into one line per day and kind in `state/memory/telemetry/daily.jsonl`
+(counts by what and outcome, and the wakes' cost), and removes them. A day
+whose fold fails keeps its detail for the next prune, the rest of the prune
+still runs, and the prune then fails, which the tick logs.
 
 ## Defaults, for review
 

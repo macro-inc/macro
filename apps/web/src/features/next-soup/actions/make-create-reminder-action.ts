@@ -37,7 +37,7 @@ export const makeCreateReminderAction = (
   ) => {
     const [entity] = entities;
     if (!entity || !canExecute(entity)) return;
-    openReminderComposer(entity, {
+    return openReminderComposer(entity, {
       onCreated: async () => {
         // A hosted email view owns pagination and its navigation history.
         if (options?.onEmailSaved) {
