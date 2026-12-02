@@ -8,9 +8,10 @@
  * first send made, so a replay never makes a second task.
  */
 
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import { optimisticMutationContext } from '@graphql-cache/exchange/optimistic';
 import {
   type CacheHost,
-  executeOptimisticMutation,
   type OptimisticUpdate,
   optimisticMutationDispositionOf,
   type QueryRevalidation,
@@ -226,20 +227,58 @@ export function optimisticTaskRecord(
   };
 }
 
+/** The entity ids and option ids a property input sets. */
+function setPropertyIds(input: GraphqlSetPropertyValue): string[] | undefined {
+  if (input.entityReference) return [input.entityReference.entityId];
+  if (input.multiEntityReference)
+    return input.multiEntityReference.map(({ entityId }) => entityId);
+  if (input.selectOption !== undefined) return [String(input.selectOption)];
+  if (input.multiSelectOption) return input.multiSelectOption.map(String);
+  return undefined;
+}
+
 /**
- * Link the task into the group it falls in on every mounted grouped list.
- * The cache cannot evaluate a list's filters for a record without server
- * projection facts, so each list shows it there until its read after commit
+ * Whether a mounted list's filters provably leave the task out: an ANDed
+ * condition on an entity or option property the create sets to other values,
+ * such as another project's list. A property the create leaves unset never
+ * excludes it, since the server may fill it.
+ */
+export function taskListExcludes(input: unknown, task: NewTask): boolean {
+  const properties = withDefaultStatus(task.properties);
+  return graphqlExprExcludes(
+    soupInputFilters(input)?.propertiesFilter,
+    (literal) => {
+      const property = properties.find(
+        ({ definitionId }) =>
+          definitionId === String(literal.propertyDefinitionId)
+      );
+      const ids = property && setPropertyIds(property.input);
+      if (!ids) return false;
+      const value = literal.value as Record<string, unknown> | undefined;
+      const wanted = value?.entityRef ?? value?.selectOption;
+      if (typeof wanted !== 'string' && typeof wanted !== 'number')
+        return false;
+      return !ids.includes(String(wanted));
+    }
+  );
+}
+
+/**
+ * Link the task into the group it falls in on every mounted grouped list
+ * whose filters can include it. The cache cannot evaluate a list's filters
+ * for a record without server projection facts, so a list whose filters
+ * `taskListExcludes` cannot judge shows it there until its read after commit
  * (`projectLocalGroupedSoup` for lists sorted by time).
  */
 export function groupedTaskLinks(
+  task: NewTask,
   record: SoupItemFieldsFragment,
   now: Date
 ): OptimisticUpdate[] {
   return getActiveGraphqlSoupRevalidations().flatMap((query) => {
     if (query.document !== GroupSoupDocument) return [];
     const { input } = query.variables as GroupSoupQueryVariables;
-    if (!input.initial) return [];
+    if (!input.initial || taskListExcludes(input, task)) return [];
     const keys = localSoupGroupKeys(record, input.initial, now);
     if (!keys) return [];
     // Rooted at the reader's own query, so the read after commit is its one read.
@@ -364,21 +403,34 @@ export function createTask(
       const now = new Date();
       const record = optimisticTaskRecord(task, cachedUserId() ?? '', now);
       const host = getGraphqlSoupCacheHost();
+      const admissionTraceparent = span.traceparent();
       span.setAttr('cache.enabled', host !== undefined);
       // Observe before sending: a settlement can arrive before the result.
       const settlements = observePropertyMutationSettlements(host);
       try {
-        const result = await executeOptimisticMutation(
-          getGraphqlSoupClient(),
-          CreateTaskDocument,
-          { input: createInput(task) },
-          { createTask: record },
-          {
-            uuid: task.id,
-            updates: host ? groupedTaskLinks(record, now) : [],
-            revalidations: taskListRevalidations(),
-          }
-        ).toPromise();
+        const result = await getGraphqlSoupClient()
+          .mutation(
+            CreateTaskDocument,
+            { input: createInput(task) },
+            {
+              // The send joins this span's trace: a live send through the
+              // operation, a queued one sent after a reload through its
+              // admission traceparent.
+              [TRACE_PARENT_CONTEXT_KEY]: span,
+              ...optimisticMutationContext<CreateTaskMutation>(
+                { createTask: record },
+                {
+                  uuid: task.id,
+                  updates: host ? groupedTaskLinks(task, record, now) : [],
+                  revalidations: taskListRevalidations(),
+                  clientMetadata: admissionTraceparent
+                    ? { admissionTraceparent }
+                    : undefined,
+                }
+              ),
+            }
+          )
+          .toPromise();
         const disposition = optimisticMutationDispositionOf(result);
         let outcome: TaskCreateOutcome;
         if (disposition?.kind === 'queued') {

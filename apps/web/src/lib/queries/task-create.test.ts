@@ -1,4 +1,6 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { GroupSoupDocument } from '@service-storage/graphql/generated/graphql';
 import { CombinedError } from '@urql/core';
 import { v4 as uuidv4, v7 as uuidv7 } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,16 +14,25 @@ const mock = vi.hoisted(() => ({
   dispose: vi.fn(),
   cacheHost: { current: {} as unknown },
   unmaintained: [] as { document: unknown; variables: unknown }[],
+  active: [] as { document: unknown; variables: unknown }[],
 }));
 
+vi.mock('@graphql-cache/exchange/optimistic', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@graphql-cache/exchange/optimistic')
+  >()),
+  optimisticMutationContext: (data: unknown, options: unknown) => ({
+    data,
+    options,
+  }),
+}));
 vi.mock('@graphql-cache/index', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@graphql-cache/index')>()),
-  executeOptimisticMutation: mock.execute,
   optimisticMutationDispositionOf: mock.disposition,
   readRecordsByKeys: mock.readRecords,
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupClient: () => ({}),
+  getGraphqlSoupClient: () => ({ mutation: mock.execute }),
   getGraphqlSoupCacheHost: () => mock.cacheHost.current,
   graphqlSoupSessionActive: () => true,
 }));
@@ -34,16 +45,18 @@ vi.mock('./properties/graphql/mutation-settlements', () => ({
 vi.mock('./auth/cached-user-id', () => ({ cachedUserId: () => 'owner' }));
 vi.mock('./soup/cache', () => ({ refetchSoupEntity: mock.refetch }));
 vi.mock('./soup/graphql/active-queries', () => ({
-  getActiveGraphqlSoupRevalidations: () => [],
+  getActiveGraphqlSoupRevalidations: () => mock.active,
   getUnmaintainedGraphqlSoupRevalidations: () => mock.unmaintained,
 }));
 
 import {
   createTask,
+  groupedTaskLinks,
   inputCanIncludeTasks,
   type NewTask,
   optimisticTaskRecord,
   taskCreateId,
+  taskListExcludes,
 } from './task-create';
 
 const ID = uuidv7();
@@ -159,15 +172,16 @@ describe('createTask', () => {
     answer({ data: { createTask: server } });
     const result = await createTask(task());
     expect(result._unsafeUnwrap()).toEqual({ kind: 'committed', task: server });
-    const [, , variables, optimistic, options] = mock.execute.mock.calls[0];
+    const [, variables, context] = mock.execute.mock.calls[0];
     expect(variables.input).toMatchObject({
       id: ID,
       name: 'Ship it',
       markdown: 'Details',
     });
     expect(variables.input.properties).toHaveLength(2);
-    expect(optimistic.createTask.id).toBe(ID);
-    expect(options.uuid).toBe(ID);
+    expect(context.data.createTask.id).toBe(ID);
+    expect(context.options.uuid).toBe(ID);
+    expect(context[TRACE_PARENT_CONTEXT_KEY]).toBeDefined();
     expect(mock.refetch).toHaveBeenCalledWith(ID, 'document', {
       ownTouch: true,
       refreshGraphql: false,
@@ -317,9 +331,77 @@ describe('inputCanIncludeTasks', () => {
       toPromise: async () => ({ data: { createTask: {} } }),
     });
     await createTask(task());
-    expect(mock.execute.mock.lastCall?.[4]).toMatchObject({
+    expect(mock.execute.mock.lastCall?.[2].options).toMatchObject({
       revalidations: [tasks],
     });
     mock.unmaintained = [];
+  });
+});
+
+describe('taskListExcludes', () => {
+  const NOT_STARTED = PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
+  const property = (definitionId: string, value: object) => ({
+    literal: { propertyDefinitionId: definitionId, value },
+  });
+  const and = (left: object, right: object) => ({ and: { left, right } });
+  const list = (propertiesFilter?: object) => ({
+    initial: { filters: propertiesFilter ? { propertiesFilter } : {} },
+  });
+  const project = (id: string) =>
+    property(SYSTEM_PROPERTY_IDS.PROJECT, { entityRef: id });
+  const status = (id: string) =>
+    property(SYSTEM_PROPERTY_IDS.STATUS, { selectOption: id });
+
+  it.each([
+    ['no property filter', list(), false],
+    ['its project', list(project('project')), false],
+    ['another project', list(project('other')), true],
+    [
+      'another project among other conditions',
+      list(and(status(NOT_STARTED), project('other'))),
+      true,
+    ],
+    ['its default status', list(status(NOT_STARTED)), false],
+    [
+      'another status',
+      list(status(PROPERTY_OPTION_IDS.STATUS.COMPLETED)),
+      true,
+    ],
+    [
+      'a property it leaves unset',
+      list(property(SYSTEM_PROPERTY_IDS.ASSIGNEES, { entityRef: 'me' })),
+      false,
+    ],
+    [
+      'either of two projects',
+      list({ or: { left: project('other'), right: project('third') } }),
+      false,
+    ],
+    ['not its project', list({ not: project('project') }), false],
+  ])('%s: %s', (_, input, excluded) => {
+    expect(taskListExcludes(input, task())).toBe(excluded);
+  });
+
+  it('adds no link to a mounted grouped list for another project', () => {
+    const grouped = (filters: object) => ({
+      document: GroupSoupDocument,
+      variables: {
+        input: {
+          initial: {
+            ...filters,
+            groupBy: {
+              field: 'PROPERTY',
+              propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+            },
+          },
+        },
+      },
+    });
+    const record = optimisticTaskRecord(task(), 'owner', new Date(0));
+    mock.active = [grouped(list(project('other')).initial)];
+    expect(groupedTaskLinks(task(), record, new Date(0))).toEqual([]);
+    mock.active = [grouped(list(project('project')).initial)];
+    expect(groupedTaskLinks(task(), record, new Date(0))).toHaveLength(1);
+    mock.active = [];
   });
 });
