@@ -28,12 +28,12 @@ item tables unless the triggers are all enabled and a backfill finished after
 they last came on. So turning reads on early, or leaving them on after removing
 the triggers, costs speed, never access.
 
-The backfill (`cargo run --release -p source_items --features cli --bin
-source_items -- backfill`) rewrites every document, chat and project in
+The backfill (`source_items backfill`, run in dev and prod by the
+`source-items.yml` workflow; `docs/runbooks/source-items.md`) rewrites every document, chat and project in
 500-item batches through `source_items_refresh`, which takes the items' buckets
 as a commit does, so it is safe alongside writers and to interrupt and rerun.
 On a synthetic copy at production scale (11.8M documents, 13.9M grants) it wrote
-13.1M rows in 9 minutes and the audit (`... -- audit`, one read-only snapshot
+13.1M rows in 9 minutes and the audit (`source_items audit`, one read-only snapshot
 that fails unless both mismatch counts are zero) took 69 seconds.
 
 ## Consistency and recovery
