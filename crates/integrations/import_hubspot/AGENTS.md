@@ -8,9 +8,9 @@ importer in `crates/import`.
 
 ## Start here
 
-- `src/domain.rs`: the typed inventory, `HubspotError` and the
+- `core/src/lib.rs`: the typed inventory, `HubspotError` and the
   `HubspotConnections` read port.
-- `src/outbound/client.rs`: `HubspotRead` (the closed set of requests),
+- `outbound/src/client.rs`: `HubspotRead` (the closed set of requests),
   paging, company links and the error mapping; `client/wire.rs` holds
   HubSpot's JSON shapes and `client/fixtures/` real-shaped answers.
 

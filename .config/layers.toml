@@ -229,6 +229,11 @@ to = "item_filters"
 reason = "uses the item_filters AST and NotificationState; needs a wasm-safe types crate"
 
 [[allow]]
+from = "task_dedup_core"
+to = "lexical_client"
+reason = "task models carry lexical_client's EmbeddingMarkdown newtype; move it to a types crate"
+
+[[allow]]
 from = "lexical_client"
 to = "agent_fold"
 reason = "uses agent_fold MessageId and ActivityCard; move them to a types crate"

@@ -207,7 +207,7 @@ pub(crate) type DssCrmService = crm::domain::service::CrmServiceImpl<
 pub(crate) type DssEmailService = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    sqs_client::SQS,
+    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
     DssCrmService,
     EntityAccessManagementService,
     DssEventBroker,

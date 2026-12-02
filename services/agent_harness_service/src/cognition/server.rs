@@ -485,7 +485,7 @@ pub async fn build(
                 crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
             )),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(db.clone())),
-            sqs_client.clone(),
+            email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
             crm_service.clone(),
             entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
                 entity_access_management::outbound::PgRepository::new(db.clone()),
@@ -800,12 +800,12 @@ pub async fn build(
             import::outbound::mcp_slack_source::McpSlackSource::new(Arc::clone(&connections)),
         ))
         .with_tracker_connections(
-            Arc::new(import_linear::outbound::client::LinearConnections::new(
-                Arc::clone(&connections),
-            )),
-            Arc::new(import_jira::outbound::client::JiraConnections::new(
-                Arc::clone(&connections),
-            )),
+            Arc::new(import_linear::client::LinearConnections::new(Arc::clone(
+                &connections,
+            ))),
+            Arc::new(import_jira::client::JiraConnections::new(Arc::clone(
+                &connections,
+            ))),
             Arc::new(import_asana::outbound::client::AsanaConnections::new(
                 Arc::clone(&connections),
             )),
@@ -929,7 +929,7 @@ pub async fn build(
         databases_tool_context,
         forms_tool_context,
         databases_sql_tool_context,
-        import_tool_context: import::inbound::toolset::ImportToolContext::wired(
+        import_tool_context: import::domain::toolset::ImportToolContext::wired(
             import_service.clone(),
         ),
         chat_tool_context,

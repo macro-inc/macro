@@ -8,11 +8,11 @@ follow-up reminders.
 
 ## Start here
 
-- `src/domain.rs` module list: `email_collection` (snooze/restore) and
+- `core/src/lib.rs` module list: `email_collection` (snooze/restore) and
   `email_followup` (follow-up reminders), each with its own `service.rs`.
-- `src/domain/service/dispatch.rs`: the recurring dispatch loop shared by both.
-- `src/inbound/dispatch_worker.rs`: the queue worker entry point (`dispatch` feature).
-- `src/outbound/pg_reminders_repo.rs`: Postgres repo, split by sub-area.
+- `core/src/service/dispatch.rs`: the recurring dispatch loop shared by both.
+- `inbound/src/dispatch_worker.rs`: the queue worker entry point (`dispatch` feature).
+- `outbound/src/pg_reminders_repo.rs`: Postgres repo, split by sub-area.
 
 ## Scope
 
@@ -29,11 +29,11 @@ follow-up reminders.
 
 ## Recipes
 
-- Add a new reminder kind: `src/domain/models.rs` (model) → new
-  `src/domain/<kind>/service.rs` → `src/outbound/pg_reminders_repo/<kind>.rs` →
-  wire into `src/domain/service/dispatch.rs`.
-- Change dispatch behavior: `src/domain/service/dispatch.rs` →
-  `src/inbound/dispatch_worker.rs` → `src/outbound/sqs_dispatch_queue.rs`.
+- Add a new reminder kind: `core/src/models.rs` (model) → new
+  `core/src/<kind>/service.rs` → `outbound/src/pg_reminders_repo/<kind>.rs` →
+  wire into `core/src/service/dispatch.rs`.
+- Change dispatch behavior: `core/src/service/dispatch.rs` →
+  `inbound/src/dispatch_worker.rs` → `outbound/src/sqs_dispatch_queue.rs`.
 
 ## Checks
 

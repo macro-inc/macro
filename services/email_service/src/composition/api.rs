@@ -119,7 +119,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                 crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
             )),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(db.clone())),
-            (*sqs_client).clone(),
+            email::outbound::sqs_enqueuer::SqsEmailEnqueuer((*sqs_client).clone()),
             crm_service,
             entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
                 entity_access_management::outbound::PgRepository::new(db.clone()),
@@ -363,7 +363,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                     )),
                 ),
             ),
-            enqueuer: sqs_client.as_ref().clone(),
+            enqueuer: email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.as_ref().clone()),
             broker: macro_event_broker.clone(),
         }),
         message_reads: Arc::new(email::domain::message_reads::MessageReadService {

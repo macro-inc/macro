@@ -1,23 +1,18 @@
-//! The import pipeline: tracking external items (Linear issues, Notion
-//! pages, Slack channels) as they are discovered, accepted, and copied into
-//! Macro entities.
-//!
-//! Not to be confused with the `foreign_entity` crate: foreign entities are
-//! live references to items that STAY in the external system (e.g. a synced
-//! GitHub PR). An [`domain::models::ImportEntity`] is a ledger row for an
-//! item being COPIED into Macro — it tracks the item from `staged`
-//! (discovered, not yet accepted) through `importing` to `imported` (a Macro
-//! entity now exists), or `discarded` (the user declined it). Each row also
-//! records what the item is in its source (`kind`), the row it was imported
-//! under (`parent_id`), and the review that approved it (`review_id`).
-//!
-//! The crate is host-agnostic: AI chat, Settings (Slack channel discovery),
-//! and the Slack archive import drive the same primitives, distinguished
-//! only by the `initiator` recorded on each row.
-
 #![deny(missing_docs)]
+//! Facade over the split `import` crates, kept so imports such as
+//! `import::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `import_core`: the domain: models, ports and services. No I/O.
+//! - `import_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `import_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
-pub mod inbound;
-pub mod outbound;
-pub mod source_binding;
+/// The domain: models, ports and services. No I/O (`import_core`).
+pub use import_core as domain;
+
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`import_inbound`).
+pub use import_inbound as inbound;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`import_outbound`).
+pub use import_outbound as outbound;
+
+pub use import_outbound::source_binding;

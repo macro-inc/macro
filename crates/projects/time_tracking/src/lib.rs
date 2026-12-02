@@ -1,31 +1,18 @@
 #![deny(missing_docs)]
-//! Time tracking: the time people log on tasks, typed or with a running timer,
-//! and each task's Time logged, following the hexagonal architecture pattern.
-//!
-//! - An entry is a day and a length in whole minutes, by one person on one
-//!   task. Its day is the one the person chose, never derived on read.
-//! - A person has at most one running timer; stopping it saves an entry under
-//!   the timer's id, so a stop sent twice saves one entry.
-//! - The task's Time logged system property is the sum of its entries,
-//!   rewritten in each entry write's transaction under the task's lock.
-//!
-//! # Architecture
-//!
-//! - **domain**: models, ports, events, the activity mapping and the service
-//!   (permission rules, timer semantics, the over-limit refusal).
-//! - **inbound**: the Axum HTTP router (feature `inbound`) and the AI tools
-//!   (feature `toolset`).
-//! - **outbound**: Postgres storage, the event broker publisher, the
-//!   connection gateway hint to the person's open sessions and the rollout
-//!   gate (feature `outbound`).
+//! Facade over the split `time_tracking` crates, kept so imports such as
+//! `time_tracking::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `time_tracking_core`: the domain: models, ports and services. No I/O.
+//! - `time_tracking_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `time_tracking_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`time_tracking_core`).
+pub use time_tracking_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`time_tracking_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use time_tracking_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`time_tracking_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
-
-#[cfg(test)]
-mod test_support;
+pub use time_tracking_outbound as outbound;

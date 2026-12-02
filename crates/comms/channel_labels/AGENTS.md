@@ -7,12 +7,12 @@ Chat sidebar, following the standard hexagonal crate layout.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/models.rs`: label CRUD, smart-tag
+- `core/src/service.rs` + `core/src/models.rs`: label CRUD, smart-tag
   matching, and ordering policy — read the module doc comment in `src/lib.rs`
   first for the sharing/visibility rules.
-- `src/outbound/pg_channel_labels_repo.rs`: Postgres repository.
-- `src/inbound/axum_router.rs`: HTTP routes.
-- `src/outbound/section_membership.rs` (feature `notification_sections`):
+- `outbound/src/pg_channel_labels_repo.rs`: Postgres repository.
+- `inbound/src/axum_router.rs`: HTTP routes.
+- `outbound/src/section_membership.rs` (feature `notification_sections`):
   which sections hold a channel for each notification recipient, for the
   `notification` crate's section settings. Its scope and rule matching must
   stay aligned with the listing in `pg_channel_labels_repo.rs`.
@@ -32,8 +32,8 @@ Chat sidebar, following the standard hexagonal crate layout.
 
 ## Recipes
 
-- Add a label field or smart-tag rule: `src/domain/models.rs` → `src/domain/service.rs`
-  → `src/outbound/pg_channel_labels_repo.rs` → `src/inbound/axum_router.rs`.
+- Add a label field or smart-tag rule: `core/src/models.rs` → `core/src/service.rs`
+  → `outbound/src/pg_channel_labels_repo.rs` → `inbound/src/axum_router.rs`.
 
 ## Checks
 

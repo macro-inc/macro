@@ -1,0 +1,57 @@
+[package]
+edition = "2024"
+name = "ai_chat_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["ai_tools", "inbound", "ai_chat_core/default"]
+ai_tools = [
+  "dep:async-trait",
+  "dep:schemars",
+  "inbound",
+  "ai_chat_core/ai_tools",
+]
+attachment = ["dep:futures", "inbound", "ai_chat_core/attachment"]
+inbound = ["entity_access/inbound", "entity_registry/axum", "ai_chat_core/inbound"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_correlation = { workspace = true }
+ai_chat_core = { workspace = true, default-features = false, features = ["inbound"] }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+attachment = { workspace = true }
+axum = { workspace = true }
+chat_message = { workspace = true, features = ["schema"] }
+entity_access = { workspace = true, features = ["inbound"] }
+entity_kind = { workspace = true }
+entity_registry = { workspace = true, features = ["axum"] }
+futures = { workspace = true, optional = true }
+macro_authorization = { workspace = true, features = ["axum"] }
+macro_user_id = { workspace = true }
+non_empty = { workspace = true }
+permissions_types = { workspace = true }
+roles_and_permissions = { workspace = true, features = ["ports"] }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+http-body-util = { workspace = true }
+model_owner = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Dev-only: turns on `bot_id/test-utils` for `BotId::TEST_A`, reached through `entity_access`.
+ignored = ["bot_id"]

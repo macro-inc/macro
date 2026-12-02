@@ -6,8 +6,8 @@ Task-template domain policy and primary PostgreSQL persistence for personal and 
 
 ## Start here
 
-- `src/domain.rs`: validation, current-membership authorization, and use cases.
-- `src/outbound.rs`: conditional writes and primary database queries.
+- `core/src/lib.rs`: validation, current-membership authorization, and use cases.
+- `outbound/src/lib.rs`: conditional writes and primary database queries.
 
 ## Scope
 

@@ -1,0 +1,35 @@
+[package]
+edition = "2024"
+name = "import_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ai_admission = { workspace = true, features = ["http"] }
+anyhow = { workspace = true }
+axum = { workspace = true }
+import_core = { workspace = true, default-features = false }
+import_notion = { workspace = true }
+macro_authorization = { workspace = true, features = ["axum"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+agent_session = { workspace = true }
+ai_billing = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+tracing-subscriber = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Linked only to turn on `ai_admission/http`, which gives `AiAdmissionError` its `IntoResponse`.
+ignored = ["ai_admission"]

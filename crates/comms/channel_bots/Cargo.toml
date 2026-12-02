@@ -5,31 +5,17 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-ai_billing = { workspace = true }
-agent_loop = { workspace = true }
-ai_usage = { workspace = true }
-agent_tools = { workspace = true }
-ai_toolset = { workspace = true }
-anyhow = { workspace = true }
-async-trait = { workspace = true }
-bot_id = { workspace = true }
-calendar_events = { workspace = true }
-channel_sender = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
-chrono = { workspace = true }
-chrono-tz = { workspace = true }
-futures = { workspace = true }
-lexical_client = { workspace = true }
-macro_user_id = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["ports"] }
-agent_prompts = { workspace = true }
-rootcause = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync"] }
-tracing = { workspace = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ai_billing = { workspace = true }
+channel_bots_core = { workspace = true, default-features = false }
+channel_bots_inbound = { workspace = true, default-features = false }
+channel_bots_outbound = { workspace = true, default-features = false }
+entity_access = { workspace = true, features = ["ports"] }
+messages = { workspace = true, default-features = true, features = ["ports"] }
 
 [dev-dependencies]
 messages = { workspace = true, default-features = true, features = ["test-utils"] }
+
+[package.metadata.cargo-shear]
+# Preserve the original facade dependency activation; the layer crates use the core crates.
+ignored = ["ai_billing", "entity_access", "messages"]

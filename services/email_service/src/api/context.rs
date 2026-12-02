@@ -53,7 +53,7 @@ pub(crate) type MailboxInitializer =
 pub(crate) type EmailSvc = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    sqs_client::SQS,
+    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
     crm::domain::service::CrmServiceImpl<
         crm::outbound::companies_repo::CompaniesRepositoryImpl,
         crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
@@ -218,7 +218,7 @@ pub(crate) struct ApiContext {
     pub message_labels: Arc<
         email::domain::message_labels::MessageLabelService<
             crate::outbound::message_labels::PgMessageLabels<email::outbound::EmailPgRepo>,
-            sqs_client::SQS,
+            email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
             EmailEventBroker,
         >,
     >,

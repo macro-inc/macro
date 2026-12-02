@@ -29,7 +29,12 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`granola_sync/inbound`](granola_sync/inbound/AGENTS.md) (package `granola_sync_inbound`) | Part of `granola_sync`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`granola_sync/outbound`](granola_sync/outbound/AGENTS.md) (package `granola_sync_outbound`) | Part of `granola_sync`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import`](import/AGENTS.md) | Belongs to AI chat and Settings: the import pipeline tracking external items (Linear and Jira issues, Notion pages, Slack channels) as they're discovered, accepted, and … |
+| [`import/core`](import/core/AGENTS.md) (package `import_core`) | Part of `import`: the domain: models, ports and services. No I/O. |
+| [`import/inbound`](import/inbound/AGENTS.md) (package `import_inbound`) | Part of `import`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`import/outbound`](import/outbound/AGENTS.md) (package `import_outbound`) | Part of `import`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import_hubspot`](import_hubspot/AGENTS.md) | HubSpot import source and connection handling. |
+| [`import_hubspot/core`](import_hubspot/core/AGENTS.md) (package `import_hubspot_core`) | Part of `import_hubspot`: the domain: models, ports and services. No I/O. |
+| [`import_hubspot/outbound`](import_hubspot/outbound/AGENTS.md) (package `import_hubspot_outbound`) | Part of `import_hubspot`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import_jira`](import_jira/AGENTS.md) | Read-only Jira Cloud workspace inventory. |
 | [`import_linear`](import_linear/AGENTS.md) | Read-only Linear workspace inventory. |
 | [`import_notion`](import_notion/AGENTS.md) | Part of the Notion import feature. |
@@ -39,6 +44,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`import_tracker/core`](import_tracker/core/AGENTS.md) (package `import_tracker_core`) | Part of `import_tracker`: the domain: models, ports and services. No I/O. |
 | [`import_tracker/outbound`](import_tracker/outbound/AGENTS.md) (package `import_tracker_outbound`) | Part of `import_tracker`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`unfurl`](unfurl/AGENTS.md) | Shared infrastructure for link previews, used by email and CRM — a hex crate for URL unfurling: fetches a URL's meta tags (title, description, image, favicon) with SSRF … |
+| [`unfurl/core`](unfurl/core/AGENTS.md) (package `unfurl_core`) | Part of `unfurl`: the domain: models, ports and services. No I/O. |
+| [`unfurl/inbound`](unfurl/inbound/AGENTS.md) (package `unfurl_inbound`) | Part of `unfurl`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`unfurl/outbound`](unfurl/outbound/AGENTS.md) (package `unfurl_outbound`) | Part of `unfurl`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`webhook`](webhook/AGENTS.md) | Part of the integrations feature — lets external systems subscribe to Macro events. |
 | [`webhook/core`](webhook/core/AGENTS.md) (package `webhook_core`) | Part of `webhook`: the domain: models, ports and services. No I/O. |
 | [`webhook/inbound`](webhook/inbound/AGENTS.md) (package `webhook_inbound`) | Part of `webhook`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

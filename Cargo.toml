@@ -216,7 +216,13 @@ members = [
   "crates/calendar/calcom_webhooks/inbound",
   "crates/calendar/calcom_webhooks/outbound",
   "crates/calendar/calendar_events",
+  "crates/calendar/calendar_events/core",
+  "crates/calendar/calendar_events/inbound",
+  "crates/calendar/calendar_events/outbound",
   "crates/calendar/calendar_scheduling",
+  "crates/calendar/calendar_scheduling/core",
+  "crates/calendar/calendar_scheduling/inbound",
+  "crates/calendar/calendar_scheduling/outbound",
   "crates/client/cache-bench",
   "crates/client/cache-core",
   "crates/client/cache-diff-fuzz",
@@ -230,12 +236,22 @@ members = [
   "crates/clients/loops_client",
   "crates/clients/openbao_client",
   "crates/clients/stripe_sdk_types",
+  "crates/comms/ai_chat",
+  "crates/comms/ai_chat/core",
+  "crates/comms/ai_chat/inbound",
+  "crates/comms/ai_chat/outbound",
   "crates/comms/call",
   "crates/comms/call/core",
   "crates/comms/call/inbound",
   "crates/comms/call/outbound",
   "crates/comms/channel_bots",
+  "crates/comms/channel_bots/core",
+  "crates/comms/channel_bots/inbound",
+  "crates/comms/channel_bots/outbound",
   "crates/comms/channel_labels",
+  "crates/comms/channel_labels/core",
+  "crates/comms/channel_labels/inbound",
+  "crates/comms/channel_labels/outbound",
   "crates/comms/channels",
   "crates/comms/channels/core",
   "crates/comms/channels/inbound",
@@ -247,11 +263,17 @@ members = [
   "crates/comms/contacts_inbound",
   "crates/comms/contacts_outbound",
   "crates/comms/external_chat",
+  "crates/comms/external_chat/core",
+  "crates/comms/external_chat/inbound",
+  "crates/comms/external_chat/outbound",
   "crates/comms/messages",
   "crates/comms/messages/core",
   "crates/comms/messages/inbound",
   "crates/comms/messages/outbound",
   "crates/comms/slack_integration",
+  "crates/comms/slack_integration/core",
+  "crates/comms/slack_integration/inbound",
+  "crates/comms/slack_integration/outbound",
   "crates/databases/crm",
   "crates/databases/crm/core",
   "crates/databases/crm/inbound",
@@ -304,11 +326,18 @@ members = [
   "crates/documents/static_file/core",
   "crates/documents/static_file/inbound",
   "crates/documents/static_file/outbound",
+  "crates/email/email",
+  "crates/email/email/core",
+  "crates/email/email/inbound",
+  "crates/email/email/outbound",
   "crates/email/email_api_client_core",
   "crates/email/email_api_client_outbound",
   "crates/email/generic_email_domains",
   "crates/email/google_token",
   "crates/email/reminders",
+  "crates/email/reminders/core",
+  "crates/email/reminders/inbound",
+  "crates/email/reminders/outbound",
   "crates/engines/ai_engine_wasm",
   "crates/engines/docx_engine",
   "crates/engines/docx_engine_wasm",
@@ -392,9 +421,14 @@ members = [
   "crates/integrations/granola_sync/inbound",
   "crates/integrations/granola_sync/outbound",
   "crates/integrations/import",
+  "crates/integrations/import/core",
+  "crates/integrations/import/inbound",
+  "crates/integrations/import/outbound",
   "crates/integrations/import_asana",
   "crates/integrations/import_clickup",
   "crates/integrations/import_hubspot",
+  "crates/integrations/import_hubspot/core",
+  "crates/integrations/import_hubspot/outbound",
   "crates/integrations/import_jira",
   "crates/integrations/import_linear",
   "crates/integrations/import_notion",
@@ -404,6 +438,9 @@ members = [
   "crates/integrations/import_tracker/core",
   "crates/integrations/import_tracker/outbound",
   "crates/integrations/unfurl",
+  "crates/integrations/unfurl/core",
+  "crates/integrations/unfurl/inbound",
+  "crates/integrations/unfurl/outbound",
   "crates/integrations/webhook",
   "crates/integrations/webhook/core",
   "crates/integrations/webhook/inbound",
@@ -493,6 +530,7 @@ members = [
   "crates/platform/stream",
   "crates/platform/stream/core",
   "crates/platform/stream/outbound",
+  "crates/platform/test_visibility",
   "crates/platform/upstream_error",
   "crates/platform/user_events",
   "crates/platform/worker_rs_otel",
@@ -508,8 +546,15 @@ members = [
   "crates/projects/project/outbound",
   "crates/projects/task_date_firings",
   "crates/projects/task_dedup",
+  "crates/projects/task_dedup/core",
+  "crates/projects/task_dedup/outbound",
   "crates/projects/task_templates",
+  "crates/projects/task_templates/core",
+  "crates/projects/task_templates/outbound",
   "crates/projects/time_tracking",
+  "crates/projects/time_tracking/core",
+  "crates/projects/time_tracking/inbound",
+  "crates/projects/time_tracking/outbound",
   "crates/search/activity",
   "crates/search/activity/core",
   "crates/search/activity/inbound",
@@ -1095,6 +1140,9 @@ ai_billing_core = { path = "crates/billing/ai_billing/core", default-features = 
 ai_billing_inbound = { path = "crates/billing/ai_billing/inbound", default-features = false }
 ai_billing_outbound = { path = "crates/billing/ai_billing/outbound", default-features = false }
 ai_chat = { path = "crates/comms/ai_chat", default-features = false }
+ai_chat_core = { path = "crates/comms/ai_chat/core", default-features = false }
+ai_chat_inbound = { path = "crates/comms/ai_chat/inbound", default-features = false }
+ai_chat_outbound = { path = "crates/comms/ai_chat/outbound", default-features = false }
 ai_editing_worker_url = { path = "crates/platform/service_urls/ai_editing_worker_url" }
 ai_tool_annotations = { path = "crates/types/ai_tool_annotations" }
 ai_toolset = { path = "crates/ai/ai_toolset" }
@@ -1131,7 +1179,13 @@ calcom_webhooks_inbound = { path = "crates/calendar/calcom_webhooks/inbound", de
 calcom_webhooks_outbound = { path = "crates/calendar/calcom_webhooks/outbound", default-features = false }
 calendar_event_id = { path = "crates/types/calendar_event_id" }
 calendar_events = { path = "crates/calendar/calendar_events" }
+calendar_events_core = { path = "crates/calendar/calendar_events/core", default-features = false }
+calendar_events_inbound = { path = "crates/calendar/calendar_events/inbound", default-features = false }
+calendar_events_outbound = { path = "crates/calendar/calendar_events/outbound", default-features = false }
 calendar_scheduling = { path = "crates/calendar/calendar_scheduling" }
+calendar_scheduling_core = { path = "crates/calendar/calendar_scheduling/core", default-features = false }
+calendar_scheduling_inbound = { path = "crates/calendar/calendar_scheduling/inbound", default-features = false }
+calendar_scheduling_outbound = { path = "crates/calendar/calendar_scheduling/outbound", default-features = false }
 calendar_service_url = { path = "crates/platform/service_urls/calendar_service_url" }
 call = { path = "crates/comms/call", default-features = false }
 call_core = { path = "crates/comms/call/core", default-features = false }
@@ -1139,8 +1193,14 @@ call_inbound = { path = "crates/comms/call/inbound", default-features = false }
 call_outbound = { path = "crates/comms/call/outbound", default-features = false }
 capsolver_emulator = { path = "crates/testing/capsolver_emulator" }
 channel_bots = { path = "crates/comms/channel_bots" }
+channel_bots_core = { path = "crates/comms/channel_bots/core", default-features = false }
+channel_bots_inbound = { path = "crates/comms/channel_bots/inbound", default-features = false }
+channel_bots_outbound = { path = "crates/comms/channel_bots/outbound", default-features = false }
 channel_id = { path = "crates/types/channel_id" }
 channel_labels = { path = "crates/comms/channel_labels" }
+channel_labels_core = { path = "crates/comms/channel_labels/core", default-features = false }
+channel_labels_inbound = { path = "crates/comms/channel_labels/inbound", default-features = false }
+channel_labels_outbound = { path = "crates/comms/channel_labels/outbound", default-features = false }
 channel_sender = { path = "crates/types/channel_sender" }
 channel_types = { path = "crates/types/channel_types" }
 channels = { path = "crates/comms/channels", default-features = false }
@@ -1254,8 +1314,11 @@ dynamodb_client = { path = "crates/aws/dynamodb_client" }
 email = { path = "crates/email/email" }
 email_api_client_core = { path = "crates/email/email_api_client_core" }
 email_api_client_outbound = { path = "crates/email/email_api_client_outbound" }
+email_core = { path = "crates/email/email/core", default-features = false }
 email_db_client = { path = "crates/email/email_db_client" }
 email_formatting = { path = "crates/email/email_formatting" }
+email_inbound = { path = "crates/email/email/inbound", default-features = false }
+email_outbound = { path = "crates/email/email/outbound", default-features = false }
 email_service_client = { path = "crates/clients/email_service_client" }
 email_service_url = { path = "crates/platform/service_urls/email_service_url" }
 email_thread_id = { path = "crates/types/email_thread_id" }
@@ -1282,6 +1345,9 @@ entity_registry_db_utils = { path = "crates/entities/entity_registry_db_utils" }
 entity_registry_inbound = { path = "crates/entities/entity_registry/inbound", default-features = false }
 entity_registry_outbound = { path = "crates/entities/entity_registry/outbound", default-features = false }
 external_chat = { path = "crates/comms/external_chat" }
+external_chat_core = { path = "crates/comms/external_chat/core", default-features = false }
+external_chat_inbound = { path = "crates/comms/external_chat/inbound", default-features = false }
+external_chat_outbound = { path = "crates/comms/external_chat/outbound", default-features = false }
 favorites = { path = "crates/entities/favorites" }
 favorites_core = { path = "crates/entities/favorites/core", default-features = false }
 favorites_inbound = { path = "crates/entities/favorites/inbound", default-features = false }
@@ -1386,12 +1452,17 @@ image_proxy_service_url = { path = "crates/platform/service_urls/image_proxy_ser
 import = { path = "crates/integrations/import" }
 import_asana = { path = "crates/integrations/import_asana" }
 import_clickup = { path = "crates/integrations/import_clickup" }
+import_core = { path = "crates/integrations/import/core", default-features = false }
 import_hubspot = { path = "crates/integrations/import_hubspot" }
+import_hubspot_core = { path = "crates/integrations/import_hubspot/core", default-features = false }
+import_hubspot_outbound = { path = "crates/integrations/import_hubspot/outbound", default-features = false }
+import_inbound = { path = "crates/integrations/import/inbound", default-features = false }
 import_jira = { path = "crates/integrations/import_jira" }
 import_linear = { path = "crates/integrations/import_linear" }
 import_notion = { path = "crates/integrations/import_notion" }
 import_notion_core = { path = "crates/integrations/import_notion/core", default-features = false }
 import_notion_outbound = { path = "crates/integrations/import_notion/outbound", default-features = false }
+import_outbound = { path = "crates/integrations/import/outbound", default-features = false }
 import_tracker = { path = "crates/integrations/import_tracker" }
 import_tracker_core = { path = "crates/integrations/import_tracker/core", default-features = false }
 import_tracker_outbound = { path = "crates/integrations/import_tracker/outbound", default-features = false }
@@ -1530,6 +1601,9 @@ referral_core = { path = "crates/billing/referral/core", default-features = fals
 referral_inbound = { path = "crates/billing/referral/inbound", default-features = false }
 referral_outbound = { path = "crates/billing/referral/outbound", default-features = false }
 reminders = { path = "crates/email/reminders" }
+reminders_core = { path = "crates/email/reminders/core", default-features = false }
+reminders_inbound = { path = "crates/email/reminders/inbound", default-features = false }
+reminders_outbound = { path = "crates/email/reminders/outbound", default-features = false }
 remote_env_var = { path = "crates/platform/remote_env_var" }
 roles_and_permissions = { path = "crates/entities/roles_and_permissions", default-features = false }
 roles_and_permissions_core = { path = "crates/entities/roles_and_permissions/core", default-features = false }
@@ -1572,6 +1646,9 @@ skills_core = { path = "crates/agents/skills/core", default-features = false }
 skills_inbound = { path = "crates/agents/skills/inbound", default-features = false }
 skills_outbound = { path = "crates/agents/skills/outbound", default-features = false }
 slack_integration = { path = "crates/comms/slack_integration" }
+slack_integration_core = { path = "crates/comms/slack_integration/core", default-features = false }
+slack_integration_inbound = { path = "crates/comms/slack_integration/inbound", default-features = false }
+slack_integration_outbound = { path = "crates/comms/slack_integration/outbound", default-features = false }
 sns_client = { path = "crates/aws/sns_client" }
 soup = { path = "crates/search/soup" }
 soup-filter-cache-adapter = { path = "crates/soup_filter_cache_adapter" }
@@ -1627,7 +1704,11 @@ system_status_inbound = { path = "crates/accounts/system_status/inbound", defaul
 system_status_outbound = { path = "crates/accounts/system_status/outbound", default-features = false }
 task_date_firings = { path = "crates/projects/task_date_firings" }
 task_dedup = { path = "crates/projects/task_dedup" }
+task_dedup_core = { path = "crates/projects/task_dedup/core", default-features = false }
+task_dedup_outbound = { path = "crates/projects/task_dedup/outbound", default-features = false }
 task_templates = { path = "crates/projects/task_templates" }
+task_templates_core = { path = "crates/projects/task_templates/core", default-features = false }
+task_templates_outbound = { path = "crates/projects/task_templates/outbound", default-features = false }
 team_agents = { path = "crates/agents/team_agents" }
 team_agents_core = { path = "crates/agents/team_agents/core", default-features = false }
 team_agents_inbound = { path = "crates/agents/team_agents/inbound", default-features = false }
@@ -1639,12 +1720,19 @@ teams_core = { path = "crates/accounts/teams/core", default-features = false }
 teams_inbound = { path = "crates/accounts/teams/inbound", default-features = false }
 teams_outbound = { path = "crates/accounts/teams/outbound", default-features = false }
 telemetry_intake_url = { path = "crates/platform/service_urls/telemetry_intake_url" }
+test_visibility = { path = "crates/platform/test_visibility" }
 thread_id = { path = "crates/types/thread_id" }
 time_tracking = { path = "crates/projects/time_tracking" }
+time_tracking_core = { path = "crates/projects/time_tracking/core", default-features = false }
+time_tracking_inbound = { path = "crates/projects/time_tracking/inbound", default-features = false }
+time_tracking_outbound = { path = "crates/projects/time_tracking/outbound", default-features = false }
 trigger_context = { path = "crates/types/trigger_context" }
 turso-opfs = { path = "crates/client/turso-opfs" }
 typesafe_api_url = { path = "crates/platform/service_urls/typesafe_api_url" }
 unfurl = { path = "crates/integrations/unfurl" }
+unfurl_core = { path = "crates/integrations/unfurl/core", default-features = false }
+unfurl_inbound = { path = "crates/integrations/unfurl/inbound", default-features = false }
+unfurl_outbound = { path = "crates/integrations/unfurl/outbound", default-features = false }
 unfurl_service = { path = "services/unfurl_service" }
 unfurl_service_url = { path = "crates/platform/service_urls/unfurl_service_url" }
 universal_input = { path = "crates/ai/universal_input" }

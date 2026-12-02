@@ -71,7 +71,9 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
         };
         if let Some(deleted) =
             email::domain::scheduled_delivery::deletion::reconcile_deferred_deletion(
-                &self.db, link_id, message_id,
+                &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
+                link_id,
+                message_id,
             )
             .await?
         {
@@ -104,7 +106,7 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
             return Ok(None);
         }
         Ok(
-            delivery::claim_delivery(&self.db, link_id, message_id, DELIVERY_LEASE_SECONDS)
+            delivery::claim_delivery(&email::outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db), link_id, message_id, DELIVERY_LEASE_SECONDS)
                 .await?
                 .map(|delivery| {
                     tracing::info!(event = "email_send.claim_acquired", %link_id, %message_id,
@@ -125,16 +127,26 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
     }
 
     async fn begin_send(&self, claim: &ScheduledClaim) -> anyhow::Result<bool> {
-        delivery::begin_submission(&self.db, &claim.delivery, DELIVERY_LEASE_SECONDS).await
+        delivery::begin_submission(
+            &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
+            &claim.delivery,
+            DELIVERY_LEASE_SECONDS,
+        )
+        .await
     }
 
     async fn release(&self, claim: &ScheduledClaim) -> anyhow::Result<()> {
-        delivery::release_preparation(&self.db, &claim.delivery, PREPARATION_RETRY_SECONDS).await
+        delivery::release_preparation(
+            &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
+            &claim.delivery,
+            PREPARATION_RETRY_SECONDS,
+        )
+        .await
     }
 
     async fn pause(&self, claim: &ScheduledClaim, reason: DeliveryPause) -> anyhow::Result<()> {
         delivery::pause_delivery(
-            &self.db,
+            &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
             &claim.delivery,
             reason == DeliveryPause::Unconfirmed,
             RECONCILIATION_DELAY_SECONDS,
@@ -170,14 +182,23 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
                 .context("provider accepted send without a thread ID")?,
         )
         .await?;
-        if !delivery::complete_delivery(tx.as_mut(), &claim.delivery).await? {
+        if !delivery::complete_delivery(
+            &mut email::outbound::scheduled_delivery_pg::PgDeliveryTx(tx.as_mut()),
+            &claim.delivery,
+        )
+        .await?
+        {
             tracing::info!(
                 event = "email_send.completion_fenced",
                 "stale claim cannot persist email completion"
             );
             return Ok(());
         }
-        let result = process_sent_message(tx.as_mut(), &mut message_to_send).await;
+        let result = process_sent_message(
+            &mut email::outbound::scheduled_delivery_pg::PgDeliveryTx(tx.as_mut()),
+            &mut message_to_send,
+        )
+        .await;
 
         match result {
             Ok(_) => {

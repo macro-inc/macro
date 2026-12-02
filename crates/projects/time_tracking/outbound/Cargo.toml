@@ -1,0 +1,35 @@
+[package]
+edition = "2024"
+name = "time_tracking_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+toolset = ["time_tracking_core/inbound", "time_tracking_core/toolset"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+async-trait = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+connection_gateway_client = { workspace = true }
+entity_kind = { workspace = true }
+feature_flags = { workspace = true }
+macro_event_broker = { workspace = true }
+macro_user_id = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+system_properties = { workspace = true }
+thiserror = { workspace = true }
+time_tracking_core = { workspace = true, default-features = false, features = ["outbound"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+entity_access_core = { workspace = true, default-features = false }
+time_tracking_core = { workspace = true, default-features = false, features = ["test-utils"] }
+anyhow = { workspace = true }
+macro_db_migrator = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
+wiremock = { workspace = true }

@@ -50,6 +50,12 @@ impl UserMcpTools {
     }
 }
 
+impl connectors_core::ports::UserToolset for UserMcpTools {
+    fn is_empty(&self) -> bool {
+        UserMcpTools::is_empty(self)
+    }
+}
+
 impl<Context: Send + Sync + 'static> ToolSet<Context> for UserMcpTools {
     fn dispatch_tool_call<'a>(
         &'a self,

@@ -1,0 +1,381 @@
+diff --git a/crates/comms/channel_bots/Cargo.toml b/crates/comms/channel_bots/Cargo.toml
+index b83e95f5960..9d652eba2fe 100644
+--- a/crates/comms/channel_bots/Cargo.toml
++++ b/crates/comms/channel_bots/Cargo.toml
+@@ -15,3 +15,7 @@ messages = { workspace = true, default-features = true, features = ["ports"] }
+ 
+ [dev-dependencies]
+ messages = { workspace = true, default-features = true, features = ["test-utils"] }
++
++[package.metadata.cargo-shear]
++# Preserve the original facade dependency activation; the layer crates use the core crates.
++ignored = ["ai_billing", "entity_access", "messages"]
+diff --git a/crates/comms/channel_bots/core/Cargo.toml b/crates/comms/channel_bots/core/Cargo.toml
+index 525d5f6ee79..d3bee1afbda 100644
+--- a/crates/comms/channel_bots/core/Cargo.toml
++++ b/crates/comms/channel_bots/core/Cargo.toml
+@@ -6,22 +6,23 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-ai_billing = { workspace = true }
++ai_billing_core = { workspace = true, default-features = false }
++ai_usage_core = { workspace = true, default-features = false }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true }
+ bot_id = { workspace = true }
+ channel_sender = { workspace = true }
+ chrono = { workspace = true }
+ chrono-tz = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ futures = { workspace = true }
+ macro_user_id = { workspace = true }
+-messages = { workspace = true, default-features = true, features = ["ports"] }
++messages_core = { workspace = true, default-features = false, features = ["ports"] }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-messages = { workspace = true, default-features = true, features = ["test-utils"] }
++messages_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ tokio = { workspace = true, features = ["rt", "sync"] }
+diff --git a/crates/comms/channel_bots/core/src/models.rs b/crates/comms/channel_bots/core/src/models.rs
+index 479553dbacb..da12d017133 100644
+--- a/crates/comms/channel_bots/core/src/models.rs
++++ b/crates/comms/channel_bots/core/src/models.rs
+@@ -2,7 +2,7 @@
+ 
+ use bot_id::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::events::MessagePostedMetadata;
++use messages_core::events::MessagePostedMetadata;
+ use uuid::Uuid;
+ 
+ /// The kind of event that triggered a bot.
+diff --git a/crates/comms/channel_bots/core/src/ports.rs b/crates/comms/channel_bots/core/src/ports.rs
+index ad0c650626a..d04319025ab 100644
+--- a/crates/comms/channel_bots/core/src/ports.rs
++++ b/crates/comms/channel_bots/core/src/ports.rs
+@@ -1,11 +1,9 @@
+ //! Port definitions for built-in message agent dependencies.
+ 
+ use async_trait::async_trait;
+-use entity_access::domain::models::EntityAccessReceipt;
++use entity_access_core::models::EntityAccessReceipt;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::{
+-    events::MessagePostedMetadata, models::MessageParent, service::MessageWrite,
+-};
++use messages_core::{events::MessagePostedMetadata, models::MessageParent, service::MessageWrite};
+ 
+ use super::models::{BotInvocation, MarkedPassage, TranscriptMessage};
+ 
+diff --git a/crates/comms/channel_bots/core/src/service.rs b/crates/comms/channel_bots/core/src/service.rs
+index 5867656ba05..689c52613ea 100644
+--- a/crates/comms/channel_bots/core/src/service.rs
++++ b/crates/comms/channel_bots/core/src/service.rs
+@@ -4,9 +4,10 @@ use std::collections::HashSet;
+ use std::fmt::Write as _;
+ use std::sync::Arc;
+ 
+-use ai_billing::{AiAdmissionService, AiFeature, DisabledAiAdmissionService};
+-use entity_access::domain::models::EntityAccessReceipt;
+-use messages::domain::{
++use ai_billing_core::{AiAdmissionService, DisabledAiAdmissionService};
++use ai_usage_core::AiFeature;
++use entity_access_core::models::EntityAccessReceipt;
++use messages_core::{
+     api::MessageServiceApi,
+     models::{
+         MessageAttribution, MessageParent, PatchMessageNotificationPolicy, PostMessage,
+@@ -443,7 +444,7 @@ where
+         if current.deleted_at.is_some()
+             || current.root_id() != event.reply_thread_id
+             || current.sender_id != event.message.sender
+-            || messages::domain::events::MessagePostedMetadata::from_message(&current, vec![])
++            || messages_core::events::MessagePostedMetadata::from_message(&current, vec![])
+                 .invoking_user()
+                 .as_ref()
+                 != Some(&event.requesting_user)
+@@ -573,7 +574,7 @@ where
+ 
+     /// React to a Macro AI mention.
+     #[tracing::instrument(skip(self, event), fields(parent = ?event.message.parent), err)]
+-    pub(crate) async fn handle(&self, event: &BotEvent) -> anyhow::Result<()> {
++    pub async fn handle(&self, event: &BotEvent) -> anyhow::Result<()> {
+         let parent = &event.message.parent;
+ 
+         // 1. Gather conversational context (before posting, so our own
+diff --git a/crates/comms/channel_bots/core/src/service/tests.rs b/crates/comms/channel_bots/core/src/service/tests.rs
+index 66ed4ee179b..09f6828d848 100644
+--- a/crates/comms/channel_bots/core/src/service/tests.rs
++++ b/crates/comms/channel_bots/core/src/service/tests.rs
+@@ -2,7 +2,7 @@ use super::super::test::*;
+ use super::*;
+ use async_trait::async_trait;
+ use chrono::{TimeZone as _, Utc};
+-use messages::domain::api::MockMessageServiceApi;
++use messages_core::api::MockMessageServiceApi;
+ use std::sync::Mutex;
+ 
+ struct Responder {
+@@ -70,7 +70,7 @@ fn handler_with_marks(
+     )
+ }
+ 
+-fn invocation(trigger: &messages::domain::models::Message) -> BotEvent {
++fn invocation(trigger: &messages_core::models::Message) -> BotEvent {
+     BotEvent {
+         trigger: BotTrigger::Mention,
+         message: event(trigger),
+diff --git a/crates/comms/channel_bots/core/src/test.rs b/crates/comms/channel_bots/core/src/test.rs
+index 5a4850b931e..6aa964937b4 100644
+--- a/crates/comms/channel_bots/core/src/test.rs
++++ b/crates/comms/channel_bots/core/src/test.rs
+@@ -1,12 +1,12 @@
+ use super::models::MarkedPassage;
+ use super::ports::{CommentMarks, ConversationAccess};
+ use async_trait::async_trait;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, BotReceiptScope, EntityAccessReceipt, EntityPermission, EntityType,
+     ParticipantRole,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::{
++use messages_core::{
+     api::MockMessageServiceApi,
+     events::MessagePostedMetadata,
+     models::{Message, MessageParent, MessageThread, ThreadAnchor, ThreadState},
+@@ -19,12 +19,12 @@ use std::sync::{
+ use uuid::Uuid;
+ 
+ pub(super) struct Admission {
+-    pub result: Result<(), ai_billing::AiAdmissionError>,
++    pub result: Result<(), ai_billing_core::AiAdmissionError>,
+     pub calls: std::sync::atomic::AtomicUsize,
+ }
+ 
+ impl Admission {
+-    pub fn new(result: Result<(), ai_billing::AiAdmissionError>) -> Arc<Self> {
++    pub fn new(result: Result<(), ai_billing_core::AiAdmissionError>) -> Arc<Self> {
+         Arc::new(Self {
+             result,
+             calls: std::sync::atomic::AtomicUsize::new(0),
+@@ -32,23 +32,23 @@ impl Admission {
+     }
+ }
+ 
+-impl ai_billing::AiAdmissionService for Admission {
++impl ai_billing_core::AiAdmissionService for Admission {
+     fn admit<'a>(
+         &'a self,
+         caller: &'a MacroUserIdStr<'_>,
+-        feature: ai_billing::AiFeature,
+-    ) -> ai_billing::AdmissionFuture<'a> {
++        feature: ai_usage_core::AiFeature,
++    ) -> ai_billing_core::AdmissionFuture<'a> {
+         assert_eq!(caller, &user());
+-        assert_eq!(feature, ai_billing::AiFeature::ChannelBot);
++        assert_eq!(feature, ai_usage_core::AiFeature::ChannelBot);
+         self.calls.fetch_add(1, Ordering::SeqCst);
+         Box::pin(async { self.result })
+     }
+ }
+ 
+-pub(super) fn admission_failures() -> [ai_billing::AiAdmissionError; 2] {
++pub(super) fn admission_failures() -> [ai_billing_core::AiAdmissionError; 2] {
+     [
+-        ai_billing::AiAdmissionError::Denied(ai_billing::DenyReason::AllowanceExhausted),
+-        ai_billing::AiAdmissionError::Unavailable,
++        ai_billing_core::AiAdmissionError::Denied(ai_billing_core::DenyReason::AllowanceExhausted),
++        ai_billing_core::AiAdmissionError::Unavailable,
+     ]
+ }
+ 
+@@ -60,7 +60,7 @@ pub(super) fn parent() -> MessageParent {
+ }
+ pub(crate) fn message(id: u128, thread: Option<Uuid>, body: &str) -> Message {
+     Message {
+-        kind: messages::domain::models::MessageKind::Message,
++        kind: messages_core::models::MessageKind::Message,
+         id: Uuid::from_u128(id),
+         parent: parent(),
+         thread_id: thread,
+@@ -153,7 +153,7 @@ impl Access {
+     fn permission(
+         &self,
+         parent: &MessageParent,
+-    ) -> Result<(entity_access::domain::models::Entity, EntityPermission), rootcause::Report> {
++    ) -> Result<(entity_access_core::models::Entity, EntityPermission), rootcause::Report> {
+         if self.revoked.load(Ordering::SeqCst) {
+             return Err(rootcause::report!("document access revoked"));
+         }
+@@ -163,7 +163,7 @@ impl Access {
+             | MessageParent::Initiative(_)
+             | MessageParent::CrmCompany(_)
+             | MessageParent::CrmContact(_) => (
+-                entity_access::domain::models::Entity {
++                entity_access_core::models::Entity {
+                     entity_type: parent.access_entity_type(),
+                     entity_id: parent.entity_id(),
+                 },
+@@ -172,7 +172,7 @@ impl Access {
+                 },
+             ),
+             MessageParent::Channel(_) => (
+-                entity_access::domain::models::Entity {
++                entity_access_core::models::Entity {
+                     entity_type: EntityType::Channel,
+                     entity_id: parent.entity_id(),
+                 },
+diff --git a/crates/comms/channel_bots/core/src/trigger_detector.rs b/crates/comms/channel_bots/core/src/trigger_detector.rs
+index e989510dba1..d6c5139e2ce 100644
+--- a/crates/comms/channel_bots/core/src/trigger_detector.rs
++++ b/crates/comms/channel_bots/core/src/trigger_detector.rs
+@@ -2,11 +2,12 @@
+ 
+ use std::sync::Arc;
+ 
+-use ai_billing::{AiAdmissionService, AiFeature, DisabledAiAdmissionService};
++use ai_billing_core::{AiAdmissionService, DisabledAiAdmissionService};
++use ai_usage_core::AiFeature;
+ use async_trait::async_trait;
+ use channel_sender::ChannelSender;
+-use entity_access::domain::models::EntityAccessReceipt;
+-use messages::domain::{
++use entity_access_core::models::EntityAccessReceipt;
++use messages_core::{
+     agent_hops::{MAX_AGENT_HOPS, agent_hops},
+     api::MessageReader,
+     events::MessagePostedMetadata,
+@@ -223,7 +224,7 @@ where
+         if candidate.sender.as_bot().is_some() && !self.within_hop_limit(candidate, access).await {
+             return Vec::new();
+         }
+-        let mentioned = messages::domain::mentions::bot_mention_ids(&candidate.mentions);
++        let mentioned = messages_core::mentions::bot_mention_ids(&candidate.mentions);
+         if !mentioned.is_empty() {
+             return mentioned
+                 .into_iter()
+diff --git a/crates/comms/channel_bots/core/src/trigger_detector/tests.rs b/crates/comms/channel_bots/core/src/trigger_detector/tests.rs
+index a6cee214a0d..42cc3bc5573 100644
+--- a/crates/comms/channel_bots/core/src/trigger_detector/tests.rs
++++ b/crates/comms/channel_bots/core/src/trigger_detector/tests.rs
+@@ -1,6 +1,6 @@
+ use super::super::test::*;
+ use super::*;
+-use messages::domain::{api::MockMessageServiceApi, models::SimpleMention};
++use messages_core::{api::MockMessageServiceApi, models::SimpleMention};
+ use std::sync::Mutex;
+ 
+ struct Classifier {
+@@ -55,7 +55,7 @@ async fn document_mention_triggers_each_canonical_bot_once_without_classificatio
+     };
+     trigger.mentions = vec![mention.clone(), mention];
+     let classifier = classifier(Ok(false));
+-    let admission = Admission::new(Err(ai_billing::AiAdmissionError::Unavailable));
++    let admission = Admission::new(Err(ai_billing_core::AiAdmissionError::Unavailable));
+     let detector = MentionOrInferredDetector::new(
+         Arc::new(MockMessageServiceApi::new()),
+         Arc::new(Access::default()),
+@@ -166,7 +166,7 @@ async fn unavailable_history_cannot_be_replaced_by_an_unverified_event_transcrip
+     let mut api = MockMessageServiceApi::new();
+     api.expect_get()
+         .once()
+-        .returning(|_, _| Err(messages::domain::ports::MessageError::NotFound));
++        .returning(|_, _| Err(messages_core::ports::MessageError::NotFound));
+     let classifier = classifier(Ok(true));
+     let detector = MentionOrInferredDetector::new(
+         Arc::new(api),
+@@ -232,8 +232,8 @@ async fn agents_handing_a_thread_back_and_forth_stop_at_the_hop_limit() {
+         reply
+     };
+     for (hop, expected) in [
+-        (messages::domain::agent_hops::MAX_AGENT_HOPS, true),
+-        (messages::domain::agent_hops::MAX_AGENT_HOPS + 1, false),
++        (messages_core::agent_hops::MAX_AGENT_HOPS, true),
++        (messages_core::agent_hops::MAX_AGENT_HOPS + 1, false),
+     ] {
+         // Cursor posts hop `hop`; Macro and Cursor alternate before it.
+         let mut replies: Vec<_> = (1..hop)
+@@ -275,7 +275,7 @@ async fn an_agents_follow_up_is_inferred_for_macro_and_labelled_by_its_name() {
+     let mut trigger = message(3, Some(root.id), "Macro, can you double-check this?");
+     trigger.sender_id = channel_sender::ChannelSender::new_from_bot(bot_id::CURSOR_BOT_ID);
+     trigger.triggered_by = Some(user().to_string());
+-    trigger.bot_profile = Some(messages::domain::models::BotSenderProfile {
++    trigger.bot_profile = Some(messages_core::models::BotSenderProfile {
+         name: "Cursor".to_owned(),
+         avatar_url: None,
+     });
+@@ -311,7 +311,7 @@ fn client_comment(id: u128, thread: Option<Uuid>) -> Message {
+     comment.sender_id = channel_sender::ChannelSender::new_from_bot(bot_id::MACRO_AI_BOT_ID);
+     comment.triggered_by = Some(user().to_string());
+     comment.triggered_via = Some("Claude Code".to_owned());
+-    comment.bot_profile = Some(messages::domain::models::BotSenderProfile {
++    comment.bot_profile = Some(messages_core::models::BotSenderProfile {
+         name: bot_id::MACRO_AI_NAME.to_owned(),
+         avatar_url: None,
+     });
+@@ -427,7 +427,7 @@ async fn an_unattributed_agent_follow_up_infers_nothing() {
+ 
+ #[tokio::test]
+ async fn an_inferred_agent_chain_stops_at_the_hop_limit_before_classifying() {
+-    let hop = messages::domain::agent_hops::MAX_AGENT_HOPS + 1;
++    let hop = messages_core::agent_hops::MAX_AGENT_HOPS + 1;
+     let by = |id: u128, bot: bot_id::BotId| {
+         let mut reply = message(id, Some(Uuid::from_u128(1)), "your turn");
+         reply.sender_id = channel_sender::ChannelSender::new_from_bot(bot);
+diff --git a/crates/comms/channel_bots/outbound/Cargo.toml b/crates/comms/channel_bots/outbound/Cargo.toml
+index e9767dac2f9..804b982b3b8 100644
+--- a/crates/comms/channel_bots/outbound/Cargo.toml
++++ b/crates/comms/channel_bots/outbound/Cargo.toml
+@@ -29,5 +29,6 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++chrono = { workspace = true }
+ channel_sender = { workspace = true }
+ messages = { workspace = true, default-features = true, features = ["test-utils"] }
+diff --git a/crates/comms/channel_bots/outbound/src/conversation/test.rs b/crates/comms/channel_bots/outbound/src/conversation/test.rs
+index 13cad1a15c3..2bc96365531 100644
+--- a/crates/comms/channel_bots/outbound/src/conversation/test.rs
++++ b/crates/comms/channel_bots/outbound/src/conversation/test.rs
+@@ -1,5 +1,4 @@
+ use super::*;
+-use channel_bots_core::test::message;
+ use messages::domain::ports::MessageChange;
+ use std::sync::Mutex;
+ 
+@@ -113,3 +112,28 @@ async fn attributed_posts_and_completed_replies_reach_the_local_detector() {
+         assert!(receiver.try_recv().is_err());
+     }
+ }
++
++fn message(id: u128, thread: Option<uuid::Uuid>, body: &str) -> messages::domain::models::Message {
++    let user: macro_user_id::user_id::MacroUserIdStr<'static> =
++        "macro|person@example.com".to_string().try_into().unwrap();
++    messages::domain::models::Message {
++        kind: messages::domain::models::MessageKind::Message,
++        id: uuid::Uuid::from_u128(id),
++        parent: MessageParent::parse("document", "discussion-document").unwrap(),
++        thread_id: thread,
++        sender_id: channel_sender::ChannelSender::new_from_user(user),
++        bot_profile: None,
++        mentions: vec![],
++        guest_name: None,
++        imported_author: None,
++        triggered_via: None,
++        triggered_by: None,
++        content: body.into(),
++        created_at: chrono::Utc::now(),
++        updated_at: chrono::Utc::now(),
++        edited_at: None,
++        deleted_at: None,
++        attachments: vec![],
++        reactions: vec![],
++    }
++}

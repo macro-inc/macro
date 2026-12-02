@@ -18,7 +18,7 @@ Web app ──REST──▶ DSS ──── MacroDB ◀──── whatsapp_se
 
 - **DSS** serves `/whatsapp/*` (account, pairing, chat list;
   `crates/whatsapp/whatsapp_linked/inbound`) and `/external-chats/*`
-  (`crates/comms/external_chat/src/inbound`, with `WhatsAppProvider` from
+  (`crates/comms/external_chat/inbound`, with `WhatsAppProvider` from
   `crates/whatsapp/whatsapp_linked/core/src/provider.rs` as its `ChatProvider`),
   authorizes people, writes chats and send intents, and publishes
   notifications.

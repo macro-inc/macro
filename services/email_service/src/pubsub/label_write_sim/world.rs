@@ -59,7 +59,7 @@ const LABELS: [(&str, &str, &str); 7] = [
 pub type EmailSvc = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    sqs_client::SQS,
+    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
     crm::domain::service::CrmServiceImpl<
         crm::outbound::companies_repo::CompaniesRepositoryImpl,
         crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
@@ -306,7 +306,7 @@ impl World {
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(db.clone())),
-            sqs_client.clone(),
+            email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
             crm::domain::service::CrmServiceImpl::new(
                 crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
                 crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,

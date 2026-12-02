@@ -18,7 +18,10 @@ impl ScheduledDraftRepository for PgScheduledDrafts {
     ) -> Result<Vec<Message>, Self::Err> {
         Ok(
             email::domain::scheduled::drafts::get_scheduled_messages_by_link_id(
-                &self.0, link, offset, limit,
+                &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&self.0),
+                link,
+                offset,
+                limit,
             )
             .await?,
         )

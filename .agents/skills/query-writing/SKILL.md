@@ -164,7 +164,7 @@ CROSS JOIN LATERAL (
 ) m
 ```
 
-(`crates/email/email/src/outbound/email_pg_repo/preview/attachments_by_thread_ids.sql`),
+(`crates/email/email/outbound/src/email_pg_repo/preview/attachments_by_thread_ids.sql`),
 or `WHERE id = ANY($1)` for a plain lookup. Cap the array's length at the
 caller. For writes, insert from `unnest` in one statement and keep it
 idempotent with `ON CONFLICT` (CS-02).

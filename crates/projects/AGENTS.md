@@ -12,17 +12,24 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`task_templates`](task_templates/AGENTS.md) | Personal and team task configurations with current membership authorization and replay-safe writes. |
+| [`task_templates/core`](task_templates/core/AGENTS.md) (package `task_templates_core`) | Part of `task_templates`: the domain: models, ports and services. No I/O. |
+| [`task_templates/outbound`](task_templates/outbound/AGENTS.md) (package `task_templates_outbound`) | Part of `task_templates`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`folder`](folder/AGENTS.md) | Part of the Projects feature (folder organization for documents and other entities). |
 | [`folder/core`](folder/core/AGENTS.md) (package `folder_core`) | Part of `folder`: the domain: models, ports and services. No I/O. |
 | [`folder/inbound`](folder/inbound/AGENTS.md) (package `folder_inbound`) | Part of `folder`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`folder/outbound`](folder/outbound/AGENTS.md) (package `folder_outbound`) | Part of `folder`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`time_tracking`](time_tracking/AGENTS.md) | Task timers, logged time and reports. |
+| [`time_tracking/core`](time_tracking/core/AGENTS.md) (package `time_tracking_core`) | Part of `time_tracking`: the domain: models, ports and services. No I/O. |
+| [`time_tracking/inbound`](time_tracking/inbound/AGENTS.md) (package `time_tracking_inbound`) | Part of `time_tracking`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`time_tracking/outbound`](time_tracking/outbound/AGENTS.md) (package `time_tracking_outbound`) | Part of `time_tracking`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `initiative_description` |  |
 | [`project`](project/AGENTS.md) | Belongs to tasks/project management: initiatives are a named grouping of tasks. |
 | [`project/core`](project/core/AGENTS.md) (package `project_core`) | Part of `project`: the domain: models, ports and services. No I/O. |
 | [`project/inbound`](project/inbound/AGENTS.md) (package `project_inbound`) | Part of `project`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`project/outbound`](project/outbound/AGENTS.md) (package `project_outbound`) | Part of `project`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`task_dedup`](task_dedup/AGENTS.md) | Part of the Projects/Tasks feature — detects duplicate tasks by embedding a task, searching a pgvector corpus, and judging candidate duplicates with an LLM. |
+| [`task_dedup/core`](task_dedup/core/AGENTS.md) (package `task_dedup_core`) | Part of `task_dedup`: the domain: models, ports and services. No I/O. |
+| [`task_dedup/outbound`](task_dedup/outbound/AGENTS.md) (package `task_dedup_outbound`) | Part of `task_dedup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

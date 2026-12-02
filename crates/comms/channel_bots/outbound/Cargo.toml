@@ -1,0 +1,34 @@
+[package]
+edition = "2024"
+name = "channel_bots_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_loop = { workspace = true }
+agent_prompts = { workspace = true }
+agent_tools = { workspace = true }
+ai_toolset = { workspace = true }
+ai_usage = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+calendar_events = { workspace = true }
+channel_bots_core = { workspace = true, default-features = false }
+entity_access = { workspace = true, features = ["ports"] }
+futures = { workspace = true }
+lexical_client = { workspace = true }
+macro_user_id = { workspace = true }
+messages = { workspace = true, default-features = true, features = ["ports"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+chrono = { workspace = true }
+channel_sender = { workspace = true }
+messages = { workspace = true, default-features = true, features = ["test-utils"] }

@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`email`](email/AGENTS.md) | The core of the Email feature: threads/messages orchestration, scheduling and reminders/followups, calendar-invitation extraction, and the AI email tools — hexagonal … |
+| [`email/core`](email/core/AGENTS.md) (package `email_core`) | Part of `email`: the domain: models, ports and services. No I/O. |
+| [`email/inbound`](email/inbound/AGENTS.md) (package `email_inbound`) | Part of `email`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`email/outbound`](email/outbound/AGENTS.md) (package `email_outbound`) | Part of `email`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`email_api_client_core`](email_api_client_core/AGENTS.md) | Part of the Email feature: the provider-neutral half of email provider integrations. |
 | [`email_api_client_outbound`](email_api_client_outbound/AGENTS.md) | Part of the Email feature: the Gmail and Outlook (Microsoft Graph) adapters for the ports in `crates/email/email_api_client_core`, and the Redis admission gate every … |
 | [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, links, attachments, sync tokens, CRM cleanup and backfill — plus … |
@@ -22,6 +25,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `google_token` |  |
 | [`invite_email`](invite_email/AGENTS.md) | Belongs to notifications: domain models and Askama templates for invitation emails — referral-to-Macro invites, team invites, channel invites, call invites, and the … |
 | [`reminders`](reminders/AGENTS.md) | Part of the Email feature. |
+| [`reminders/core`](reminders/core/AGENTS.md) (package `reminders_core`) | Part of `reminders`: the domain: models, ports and services. No I/O. |
+| [`reminders/inbound`](reminders/inbound/AGENTS.md) (package `reminders_inbound`) | Part of `reminders`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`reminders/outbound`](reminders/outbound/AGENTS.md) (package `reminders_outbound`) | Part of `reminders`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

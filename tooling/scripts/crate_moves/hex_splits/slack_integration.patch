@@ -1,0 +1,77 @@
+diff --git a/crates/comms/slack_integration/core/Cargo.toml b/crates/comms/slack_integration/core/Cargo.toml
+index 3b490fcc782..8914f23af8f 100644
+--- a/crates/comms/slack_integration/core/Cargo.toml
++++ b/crates/comms/slack_integration/core/Cargo.toml
+@@ -5,10 +5,10 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-inbound = ["dep:utoipa", "entity_access/inbound", "ports"]
++inbound = ["dep:utoipa", "entity_access_core/inbound", "ports"]
+ outbound = ["ports"]
+ ports = [
+-  "dep:entity_access",
++  "dep:entity_access_core",
+   "dep:futures",
+   "dep:rootcause",
+   "dep:tracing",
+@@ -24,7 +24,7 @@ worker = ["ports"]
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, optional = true }
++entity_access_core = { workspace = true, default-features = false, optional = true }
+ futures = { workspace = true, optional = true }
+ macro_user_id = { workspace = true }
+ mention_utils = { workspace = true }
+diff --git a/crates/comms/slack_integration/core/src/ports.rs b/crates/comms/slack_integration/core/src/ports.rs
+index 4ac5527a0d7..0d46dff067d 100644
+--- a/crates/comms/slack_integration/core/src/ports.rs
++++ b/crates/comms/slack_integration/core/src/ports.rs
+@@ -5,7 +5,7 @@
+ use std::{future::Future, pin::Pin};
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt};
++use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt};
+ use futures::Stream;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+diff --git a/crates/comms/slack_integration/core/src/service.rs b/crates/comms/slack_integration/core/src/service.rs
+index ad995f8be85..9667760268d 100644
+--- a/crates/comms/slack_integration/core/src/service.rs
++++ b/crates/comms/slack_integration/core/src/service.rs
+@@ -4,7 +4,7 @@
+ 
+ use std::collections::HashSet;
+ 
+-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, EntityType};
++use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt, EntityType};
+ 
+ use super::{models::*, ports::*};
+ 
+diff --git a/crates/comms/slack_integration/core/src/service/test.rs b/crates/comms/slack_integration/core/src/service/test.rs
+index f17358046e5..bdf0095fd1b 100644
+--- a/crates/comms/slack_integration/core/src/service/test.rs
++++ b/crates/comms/slack_integration/core/src/service/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use chrono::Utc;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     BotIdStr, BotReceiptScope, Entity, EntityAccessAuth, EntityPermission, TeamRole,
+ };
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+diff --git a/docs/runbooks/slack-archive-import-contract.md b/docs/runbooks/slack-archive-import-contract.md
+index c6a1b33315d..726754f3c28 100644
+--- a/docs/runbooks/slack-archive-import-contract.md
++++ b/docs/runbooks/slack-archive-import-contract.md
+@@ -1,7 +1,7 @@
+ # Slack archive import contract (v1)
+ 
+ This is repository interface documentation, not an execution plan. The Rust
+-source of truth is `crates/comms/slack_integration/src/domain/{models,ports}.rs`.
++source of truth is `crates/comms/slack_integration/core/src/{models,ports}.rs`.
+ The browser, administrator API, PostgreSQL repository and independent worker share
+ these contracts. Persisted selection, not browser state or queue input, owns job scope.
+ 

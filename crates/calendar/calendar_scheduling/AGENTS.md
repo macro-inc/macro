@@ -11,13 +11,13 @@ MacroDB migrations.
 
 - `README.md`: integration requirements, booking semantics, and web entry points
   (`/app/book/:profile/:slug?`, `/app/booking/:id#token`) — read before changing behavior.
-- `src/domain/service.rs`: authorization and booking policy (the crate's core).
-- `src/domain/booking_links.rs` + `src/domain/booking_link_models.rs`: event-type
+- `core/src/service.rs`: authorization and booking policy (the crate's core).
+- `core/src/booking_links.rs` + `core/src/booking_link_models.rs`: event-type
   and booking-link models.
-- `src/domain/availability.rs`: weekly schedules, date overrides, and conflict
+- `core/src/availability.rs`: weekly schedules, date overrides, and conflict
   resolution across connected calendars.
-- `src/outbound/postgres.rs`: storage (feature `postgres`).
-- `src/outbound/macro_services.rs`, `src/outbound/meeting_links.rs`: calendar/team
+- `outbound/src/postgres.rs`: storage (feature `postgres`).
+- `outbound/src/macro_services.rs`, `outbound/src/meeting_links.rs`: calendar/team
   domain ports and Macro-call meeting links (feature `calendar`).
 
 ## Scope
@@ -35,17 +35,17 @@ MacroDB migrations.
 
 ## Interfaces
 
-- Host routes in `src/inbound/router.rs` carry `utoipa::path` annotations and are
+- Host routes in `inbound/src/router.rs` carry `utoipa::path` annotations and are
   listed in `services/calendar_service/src/api/swagger.rs`; the SDK's
   `macro.calendar.booking` wraps them. Domain models derive `ToSchema` under the
   `schema` feature (part of `inbound`); keep `ToSchema` beside every `JsonSchema`.
 
 ## Recipes
 
-- Add a booking policy rule: `src/domain/service.rs` → `src/domain/booking_links.rs`
-  → `src/outbound/postgres.rs` → `src/inbound/router.rs` / `src/inbound/toolset.rs`.
-- Change availability computation: `src/domain/availability.rs` → its callers in
-  `src/domain/service.rs`.
+- Add a booking policy rule: `core/src/service.rs` → `core/src/booking_links.rs`
+  → `outbound/src/postgres.rs` → `inbound/src/router.rs` / `inbound/src/toolset.rs`.
+- Change availability computation: `core/src/availability.rs` → its callers in
+  `core/src/service.rs`.
 
 ## Checks
 

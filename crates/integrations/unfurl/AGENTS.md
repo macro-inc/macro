@@ -8,12 +8,12 @@ favicon) with SSRF protections.
 
 ## Start here
 
-- `src/domain/service.rs`: the unfurl workflow.
-- `src/outbound/http_safety.rs`: URL validation and private-IP blocking —
+- `core/src/service.rs`: the unfurl workflow.
+- `outbound/src/http_safety.rs`: URL validation and private-IP blocking —
   read before touching any outbound fetch path, it's what keeps this crate
   from being an SSRF vector against the internal network.
-- `src/outbound/reqwest_fetcher.rs`: the real HTTP fetcher.
-- `src/inbound/axum_router.rs` (feature `axum`): HTTP routes.
+- `outbound/src/reqwest_fetcher.rs`: the real HTTP fetcher.
+- `inbound/src/axum_router.rs` (feature `axum`): HTTP routes.
 
 ## Scope
 
@@ -32,7 +32,7 @@ favicon) with SSRF protections.
 ## Gotchas
 
 - Any change to URL validation or redirect handling must keep private/loopback
-  IPs blocked — see `src/outbound/http_safety.rs`'s doc comment.
+  IPs blocked — see `outbound/src/http_safety.rs`'s doc comment.
 
 ## Related
 

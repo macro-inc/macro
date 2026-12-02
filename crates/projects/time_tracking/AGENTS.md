@@ -9,20 +9,20 @@ through `crates/graphql_time_tracking`.
 
 ## Start here
 
-- `src/domain/models.rs`: the entry and timer rules, each one constant or one
+- `core/src/models.rs`: the entry and timer rules, each one constant or one
   function (`MAX_ENTRY_MINUTES`, `TIMER_LIMIT`, `may_change_entry`,
   `finish_timer`), so a product decision changes one line.
-- `src/domain/service.rs`: permissions, the rollout gate, replays, and how a
+- `core/src/service.rs`: permissions, the rollout gate, replays, and how a
   start stops and saves the running timer.
-- `src/outbound/pg_time_repo.rs`: `time_entry`, `time_timer`, and the total.
-- `src/inbound/axum_router.rs`: the REST routes and the typed error body.
-- `src/domain/report.rs` + `report_service.rs`: reports over a period (a
+- `outbound/src/pg_time_repo.rs`: `time_entry`, `time_timer`, and the total.
+- `inbound/src/axum_router.rs`: the REST routes and the typed error body.
+- `core/src/report.rs` + `report_service.rs`: reports over a period (a
   project's tasks, the caller's time, the caller's team), their caps
   (`MAX_PERIOD_DAYS`, `MAX_SCOPE_TASKS`, `MAX_EXPORT_ROWS`,
-  `MAX_EXPORT_BYTES`) and the CSV export; `src/outbound/pg_report_repo.rs`
-  and its `.sql` files hold the sums; `src/inbound/report_router.rs` serves
+  `MAX_EXPORT_BYTES`) and the CSV export; `outbound/src/pg_report_repo.rs`
+  and its `.sql` files hold the sums; `inbound/src/report_router.rs` serves
   `GET /time/summary` and `GET /time/export`, merged into the `/time` router.
-- `src/inbound/toolset/`: `LogTime` and `ReadTimeEntries` for chat, channel
+- `inbound/src/toolset/`: `LogTime` and `ReadTimeEntries` for chat, channel
   bots and MCP (feature `toolset`); code mode uses the SDK's `task.logTime`
   and `task.timeEntries` and hides them.
 

@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "channel_bots_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ai_billing = { workspace = true }
+bot_id = { workspace = true }
+channel_bots_core = { workspace = true, default-features = false }
+messages = { workspace = true, default-features = true, features = ["ports"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+messages = { workspace = true, default-features = true, features = ["test-utils"] }

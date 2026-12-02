@@ -1,0 +1,40 @@
+[package]
+edition = "2024"
+name = "time_tracking_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+toolset = [
+  "time_tracking_core/inbound",
+  "dep:ai_toolset",
+  "dep:schemars",
+  "time_tracking_core/toolset",
+]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ai_toolset = { workspace = true, optional = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+entity_access = { workspace = true, features = ["ports"] }
+macro_authorization = { workspace = true, features = ["axum"] }
+model_error_response = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_with = { workspace = true }
+time_tracking_core = { workspace = true, default-features = false, features = ["inbound"] }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+model_user = { workspace = true }
+rootcause = { workspace = true }
+time_tracking_core = { workspace = true, default-features = false, features = ["test-utils"] }
+http-body-util = { workspace = true }
+macro_user_id = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
+tower = { workspace = true }

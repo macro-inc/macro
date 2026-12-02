@@ -1,0 +1,45 @@
+[package]
+edition = "2024"
+name = "external_chat_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ports = [
+  "dep:async-trait",
+  "dep:entity_access_core",
+  "dep:image",
+  "dep:macro_user_id",
+  "dep:nom",
+  "dep:rootcause",
+  "dep:sha2",
+  "entity_access_core/ports",
+]
+outbound = ["dep:entity_access_core", "entity_access_core/ports", "ports"]
+inbound = [
+  "dep:entity_access_core",
+  "entity_access_core/inbound",
+  "ports",
+  "schema",
+]
+schema = ["dep:utoipa"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+async-trait = { workspace = true, optional = true }
+chrono = { workspace = true }
+entity_access_core = { workspace = true, default-features = false, optional = true }
+entity_kind = { workspace = true }
+image = { workspace = true, optional = true }
+macro_user_id = { workspace = true, optional = true }
+nom = { workspace = true, optional = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true, optional = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
