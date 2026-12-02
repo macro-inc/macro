@@ -226,6 +226,39 @@ describe('independent email dispatch', () => {
     });
   });
 
+  it.each([
+    [
+      'the request never reaches the API',
+      new CombinedError({ networkError: new TypeError('Failed to fetch') }),
+      'Waiting for a connection.',
+    ],
+    [
+      'the API answers with a server error',
+      new CombinedError({
+        networkError: new Error('Service Unavailable'),
+        response: new Response(null, { status: 503 }),
+      }),
+      'Waiting to confirm server acceptance.',
+    ],
+  ])('says what a retried send waits for when %s', async (_, error, label) => {
+    const storage = await setup();
+    await storage.journal.putSend(storage.session, intent(), true);
+    const runner = run({
+      ...storage,
+      submit: async () => {
+        throw error;
+      },
+      status: vi.fn(async () => null),
+      cancel: vi.fn(),
+      report: vi.fn(),
+    });
+    await runner.wake();
+    expect((await storage.journal.sends(storage.session))[0]).toMatchObject({
+      submissionStarted: true,
+      dispatch: { failures: 1, error: label },
+    });
+  });
+
   it('recovers a lost acceptance response after restart without a second submission', async () => {
     const storage = await setup();
     await storage.journal.putSend(storage.session, intent(), true);
