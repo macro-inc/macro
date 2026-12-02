@@ -93,6 +93,21 @@ export default {
   displayOptions: 'Display options',
   condensed: 'Condensed',
 
+  // The feed of cards beside the desktop list
+  feedLabel: 'Notification details',
+  feedKindCount: {
+    one: '{{kind}} · {{count}} notification',
+    other: '{{kind}} · {{count}} notifications',
+  },
+  feedEarlier: {
+    one: '{{count}} earlier notification',
+    other: '{{count}} earlier notifications',
+  },
+  feedYou: 'You',
+  feedReply: 'Reply',
+  feedReplyTo: 'Reply to {{name}}',
+  feedReplyInThread: 'Reply in thread',
+
   // Date dividers, in Home's sections
   dateLastFewMinutes: 'Last few minutes',
   dateLastHour: 'Last hour',
