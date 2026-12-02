@@ -1,7 +1,11 @@
 import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
 import type * as tls from '@pulumi/tls';
-import { stack } from '../../packages/shared';
+import {
+  BASE_DOMAIN,
+  MACRO_SUBDOMAIN_CERT,
+  stack,
+} from '../../packages/shared';
 
 // cloudfront distribution in front of attachment bucket. needed so we can set custom Cross-Origin-Resource-Policy
 // header on bucket items so we can display images inline in emails
@@ -50,6 +54,16 @@ export const getCloudfrontDistribution = ({
     `${BASE_NAME}-response-headers-policy-${stack}`,
     {
       name: `${BASE_NAME}-response-headers-policy-${stack}`,
+      // Signed URLs are bearer credentials with no cookies, so a wildcard
+      // origin answers web fetches without keying the cache on Origin.
+      corsConfig: {
+        accessControlAllowOrigins: { items: ['*'] },
+        accessControlAllowHeaders: { items: ['*'] },
+        accessControlAllowMethods: { items: ['GET', 'HEAD', 'OPTIONS'] },
+        accessControlMaxAgeSec: 3000,
+        accessControlAllowCredentials: false,
+        originOverride: true,
+      },
       customHeadersConfig: {
         items: [
           {
@@ -77,12 +91,21 @@ export const getCloudfrontDistribution = ({
   // Apparently this is prevents redirects but the pulumi linked AWS forum post is not available
   const bucketRegionalDomainName = pulumi.interpolate`${bucket.bucket}.s3.${bucket.region}.amazonaws.com`;
 
+  // Serve signed attachment URLs under *.macro.com (matching link-sharing's
+  // location[-dev].macro.com) so Tauri's native HTTP client can fetch them
+  // under its existing https://*.macro.com capability scope.
+  const subdomain = `email-attachments${stack === 'prod' ? '' : `-${stack}`}`;
+  const alias = `${subdomain}.${BASE_DOMAIN}`;
   const distribution = new aws.cloudfront.Distribution(
     `${BASE_NAME}-distribution-${stack}`,
     {
       comment: `(${stack}) S3 signed URL distribution for email attachments`,
+      aliases: [alias],
       viewerCertificate: {
-        cloudfrontDefaultCertificate: true,
+        cloudfrontDefaultCertificate: false,
+        acmCertificateArn: MACRO_SUBDOMAIN_CERT,
+        sslSupportMethod: 'sni-only',
+        minimumProtocolVersion: 'TLSv1.2_2021',
       },
       loggingConfig:
         stack === 'prod'
@@ -105,17 +128,6 @@ export const getCloudfrontDistribution = ({
           cookies: {
             forward: 'none',
           },
-          // The bucket's CORS rules answer each page origin with its own
-          // Access-Control-Allow-Origin. Forwarding Origin also puts it in
-          // the cache key; without it every origin got the answer cached
-          // for whichever origin fetched the file first, and the native
-          // apps' fetches failed CORS. The preflight headers keep a cached
-          // OPTIONS answer specific to the request it answered.
-          headers: [
-            'Origin',
-            'Access-Control-Request-Headers',
-            'Access-Control-Request-Method',
-          ],
         },
       },
       enabled: true,
@@ -136,9 +148,23 @@ export const getCloudfrontDistribution = ({
     }
   );
 
+  const zone = aws.route53.getZoneOutput({ name: BASE_DOMAIN });
+  new aws.route53.Record(`${BASE_NAME}-dns-record-${stack}`, {
+    name: subdomain,
+    zoneId: zone.zoneId,
+    type: 'A',
+    aliases: [
+      {
+        name: distribution.domainName,
+        zoneId: distribution.hostedZoneId,
+        evaluateTargetHealth: false,
+      },
+    ],
+  });
+
   return {
     distribution,
-    domain: pulumi.interpolate`https://${distribution.domainName}`,
+    domain: `https://${alias}`,
     publicKey: cloudFrontPublicKey,
   };
 };

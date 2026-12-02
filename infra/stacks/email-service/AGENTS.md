@@ -42,6 +42,18 @@ attachment storage, and Redis. Runtime code lives in `services/email_service`.
   still works mid-rollout. Both are created in the same stack update that
   ships their consumers, so neither waits on a separate deploy.
 
+## Attachment CloudFront distribution
+
+- `s3-cloudfront-distribution.ts` aliases the distribution at
+  `email-attachments.macro.com` (prod) / `email-attachments-dev.macro.com`
+  (dev) using `MACRO_SUBDOMAIN_CERT`, and adds wildcard CORS headers via its
+  CloudFront `ResponseHeadersPolicy`. Keeping signed URLs under `*.macro.com`
+  lets Tauri's native HTTP client (`platformFetch`) fetch attachments under its
+  existing `https://*.macro.com` scope without a native app release.
+- `services/email_service` reads `EMAIL_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`
+  from Doppler (`email-service` project). Keep Doppler pointing at the aliased
+  `https://email-attachments[-dev].macro.com` URL after deploying the alias.
+
 ## Checks
 
 - `bun run --cwd infra check` from the repository root.

@@ -201,18 +201,17 @@ test('downloads an email attachment from its chip through the signed URL', async
 }) => {
   const bytes = Buffer.from('%PDF-1.7 quarterly report');
   const signedUrl =
-    'https://d111111abcdef8.cloudfront.net/temp/link/email-attachment-Quarterly%20report.pdf?Signature=s';
+    'https://email-attachments.macro.com/temp/link/email-attachment-Quarterly%20report.pdf?Signature=s';
   await page.route('**/email/attachments/email-attachment', (route) =>
     route.fulfill({ json: { attachment: { data_url: signedUrl } } })
   );
-  // The distribution answers CORS for the page's origin, as the bucket's
-  // rules do for the web and native app origins.
+  // The distribution's response headers policy answers CORS for web fetches.
   await page.route(signedUrl, (route) =>
     route.fulfill({
       body: bytes,
       contentType: 'binary/octet-stream',
       headers: {
-        'Access-Control-Allow-Origin': route.request().headers().origin ?? '*',
+        'Access-Control-Allow-Origin': '*',
       },
     })
   );

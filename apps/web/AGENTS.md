@@ -2216,10 +2216,9 @@ through `startFileDownload`, under a root of its own, because choosing a
 context-menu item disposes the menu's owner; they show no progress, Cancel or
 Retry. When their Web Share file is ready only after the tap's activation
 expired, the ready notice carries Save file (or Share) itself and the root
-stays alive until that notice closes. An email
-attachment's signed URL is on the attachments CloudFront host, which the
-native HTTP scope does not list, so `emailAttachmentDownloadSource` reads it
-with `webviewFetch`; the bucket's CORS rules answer the app origins.
+stays alive until that notice closes. Email attachments are signed on
+`email-attachments[-dev].macro.com`, so `emailAttachmentDownloadSource` reads
+them through `platformFetch` like other first-party presigned downloads.
 Download hands off directly to browser downloads
 or the native save picker. Show channel Download on hover or keyboard focus,
 always on touch, without a footer. Keep system Share inside the touch Download
