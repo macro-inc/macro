@@ -1517,15 +1517,17 @@ async fn a_pipeline_activity_failure_rolls_back_its_storage_write(pool: PgPool) 
         .unwrap();
     sqlx::query!("ALTER TABLE activity_events ADD CONSTRAINT reject_record_activity CHECK (entity_type <> 'crm_company')")
         .execute(&pool).await.unwrap();
+    let failure = write(
+        &service,
+        &access_service,
+        &pipeline,
+        vec![insert(&pipeline, company)],
+    )
+    .await
+    .unwrap_err();
     assert!(
-        write(
-            &service,
-            &access_service,
-            &pipeline,
-            vec![insert(&pipeline, company)]
-        )
-        .await
-        .is_err()
+        format!("{failure:?}").contains("reject_record_activity"),
+        "{failure:?}"
     );
     let rows = service
         .rows(
@@ -1539,6 +1541,26 @@ async fn a_pipeline_activity_failure_rolls_back_its_storage_write(pool: PgPool) 
         "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_pipeline' AND entity_id = $1",
         pipeline.id.to_string(),
     ).fetch_one(&pool).await.unwrap(), Some(1));
+    sqlx::query!("ALTER TABLE activity_events DROP CONSTRAINT reject_record_activity")
+        .execute(&pool)
+        .await
+        .unwrap();
+    write(
+        &service,
+        &access_service,
+        &pipeline,
+        vec![insert(&pipeline, company)],
+    )
+    .await
+    .unwrap();
+    let rows = service
+        .rows(
+            access(&access_service, pipeline.id, EntityType::CrmPipeline, OWNER).await,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(rows.rows.len(), 1);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -115,7 +115,7 @@ impl EnrichmentActivityStore for PgEnrichmentActivity {
         let entering = job.current_company.is_none() && company.is_some();
         match plan_page(
             job.id,
-            job.occurred_at,
+            chrono::Utc::now(),
             job.current_company,
             company,
             &contacts,

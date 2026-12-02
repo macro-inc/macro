@@ -173,6 +173,7 @@ impl CompaniesRepositoryImpl {
                 *company_id,
                 activity::CommonAction::Edited,
                 attribution,
+                chrono::Utc::now(),
             )
             .await?;
         }

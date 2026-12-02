@@ -246,6 +246,7 @@ impl CompaniesRepositoryImpl {
                 *contact_id,
                 activity::CommonAction::Edited,
                 attribution,
+                chrono::Utc::now(),
             )
             .await?;
         }

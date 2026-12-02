@@ -246,3 +246,35 @@ async fn an_address_the_team_already_has_is_a_conflict(pool: PgPool) -> anyhow::
     assert_eq!(contacts, 2);
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn creation_activity_uses_the_supplied_context_time(pool: PgPool) -> anyhow::Result<()> {
+    let (team_id, _) = team(&pool).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let at =
+        chrono::DateTime::parse_from_rfc3339("2026-01-01T12:00:00Z")?.with_timezone(&chrono::Utc);
+    let context = || crate::domain::companies_repo::CrmCreationContext {
+        now: at,
+        id: None,
+        attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+            bot_id::MACRO_SYSTEM_BOT_ID,
+        )),
+        import: None,
+    };
+    repo.create_contact_for_team_with_id(&team_id, None, "Unfiled", context())
+        .await?;
+    repo.create_contact_for_email_domain_with_id(
+        &team_id,
+        "person@clock.example.com",
+        "Filed",
+        context(),
+    )
+    .await?;
+    let times: Vec<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT occurred_at FROM activity_events WHERE action = 'created'")
+            .fetch_all(&pool)
+            .await?;
+    assert_eq!(times.len(), 3);
+    assert!(times.iter().all(|time| *time == at));
+    Ok(())
+}

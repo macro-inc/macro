@@ -102,6 +102,7 @@ impl CompaniesRepositoryImpl {
         entity_id: Uuid,
         action: activity::CommonAction,
         attribution: activity::Attribution,
+        occurred_at: DateTime<Utc>,
     ) -> Result<(), CrmError> {
         let entry = activity::Activity::attributed(
             Uuid::now_v7(),
@@ -110,7 +111,7 @@ impl CompaniesRepositoryImpl {
             entity_type,
             entity_id.to_string(),
             action,
-            Utc::now(),
+            occurred_at,
         );
         activity::outbound::pg_activity_repo::insert_activities(&mut **tx, &[entry])
             .await
@@ -357,15 +358,13 @@ impl CompaniesRepositoryImpl {
                     last_at,
                 )
                 .await?;
-                if let Some(company_id) = holder.company_id {
-                    Self::record_population_activity(
-                        &mut tx,
-                        activity::EntityType::CrmCompany,
-                        company_id,
-                        last_at,
-                    )
-                    .await?;
-                }
+                Self::record_population_activity(
+                    &mut tx,
+                    activity::EntityType::CrmCompany,
+                    company_id,
+                    last_at,
+                )
+                .await?;
             }
             return tx
                 .commit()
@@ -1385,6 +1384,7 @@ impl CompaniesRepositoryImpl {
             contact_id,
             activity::CommonAction::Created,
             attribution.clone(),
+            now,
         )
         .await?;
         if let Some(company_id) = company_id.filter(|_| company_created) {
@@ -1394,6 +1394,7 @@ impl CompaniesRepositoryImpl {
                 company_id,
                 activity::CommonAction::Created,
                 attribution,
+                now,
             )
             .await?;
         }
@@ -2749,6 +2750,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     activity::CommonAction::Edited
                 },
                 attribution,
+                Utc::now(),
             )
             .await?;
         }
@@ -2910,6 +2912,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     activity::CommonAction::Edited
                 },
                 attribution,
+                Utc::now(),
             )
             .await?;
         }

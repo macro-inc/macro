@@ -128,6 +128,57 @@ async fn population_summarizes_shared_email_activity_per_record_day(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn unfiled_manual_contact_keeps_its_company_daily_summary(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@ours.example.com";
+    seed_team(&pool, team, owner).await?;
+    enable_crm_for_team(&pool, team).await?;
+    let link = insert_email_link(&pool, owner, "owner@ours.example.com").await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let contact = repo
+        .create_contact_for_team(
+            &team,
+            Some("person@summary.example.com"),
+            "Manual",
+            chrono::Utc::now(),
+        )
+        .await?;
+    let company = insert_company(&pool, team, true, &["summary.example.com"]).await?;
+    let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let at = chrono::Utc::now();
+    for _ in 0..2 {
+        deliver(
+            &pool,
+            &service,
+            &team,
+            &link,
+            "owner@ours.example.com",
+            "person@summary.example.com",
+            None,
+            at,
+            at,
+            true,
+        )
+        .await?;
+    }
+    assert!(
+        repo.get_contact_for_team(&team, &contact.id, false)
+            .await?
+            .unwrap()
+            .company_id
+            .is_none()
+    );
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 AND action = 'edited'",
+    ).bind(company.to_string()).fetch_one(&pool).await?;
+    assert_eq!(count, 1);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn service_populate_contact_skips_when_domain_matches_user_domain(
     pool: PgPool,
 ) -> anyhow::Result<()> {

@@ -337,6 +337,32 @@ async fn enrichment_activity_resumes_bounded_company_and_contact_pages(
     assert_eq!(pending, 0);
     Ok(())
 }
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn enrichment_activity_never_predates_a_late_recipient(pool: PgPool) -> anyhow::Result<()> {
+    use crate::domain::enrichment_activity::EnrichmentActivityWorker;
+    use crate::outbound::enrichment_activity::PgEnrichmentActivity;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.upsert_domain_metadata("late.example.com", &acme_metadata())
+        .await?;
+    sqlx::query("UPDATE crm_enrichment_activity_outbox SET occurred_at = now() - interval '1 day'")
+        .execute(&pool)
+        .await?;
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, "macro|owner@late.example.com").await?;
+    let created_after = chrono::Utc::now();
+    let company = insert_company(&pool, team, true, &["late.example.com"]).await?;
+    let contact = insert_contact(&pool, company, "person@late.example.com").await?;
+    let worker = EnrichmentActivityWorker::new(PgEnrichmentActivity::new(pool.clone()));
+    assert_eq!(worker.process_batches(4).await?, 2);
+    let times: Vec<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT occurred_at FROM activity_events WHERE entity_id = ANY($1)")
+            .bind(vec![company.to_string(), contact.to_string()])
+            .fetch_all(&pool)
+            .await?;
+    assert_eq!(times.len(), 2);
+    assert!(times.iter().all(|time| *time >= created_after));
+    Ok(())
+}
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn directory_and_enqueue_roll_back_together(pool: PgPool) -> anyhow::Result<()> {

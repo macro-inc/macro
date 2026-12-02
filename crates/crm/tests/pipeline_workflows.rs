@@ -879,6 +879,28 @@ async fn pipelines_are_created_with_stages_and_edited_by_name(pool: PgPool) {
     assert_eq!(options(&hiring, "Stage"), ["Sourced", "Interview", "Hired"]);
     assert_eq!(options(&hiring, "Priority"), ["High", "Low"]);
 
+    workflows
+        .edit(
+            &owner,
+            id,
+            PipelineEdit {
+                name: Some("Hiring updated".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let rename_actor: (String, String) = sqlx::query_as(
+        "SELECT actor_id, subject_id FROM activity_events WHERE entity_type = 'crm_pipeline' AND entity_id = $1 AND action = 'renamed'",
+    ).bind(id.to_string()).fetch_one(&pool).await.unwrap();
+    assert_eq!(
+        rename_actor,
+        (
+            bot_id::MACRO_AI_BOT_ID.into_storage_id().to_string(),
+            OWNER.to_owned()
+        )
+    );
+
     let edited = workflows
         .edit(
             &owner,

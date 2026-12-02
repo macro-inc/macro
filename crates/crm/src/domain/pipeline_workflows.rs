@@ -525,7 +525,8 @@ where
         viewer: &Viewer,
         pipeline: Uuid,
     ) -> Result<EntityAccessReceipt<T>, WorkflowError> {
-        Ok(self
+        // Resolve live permission before preserving the verified acting bot.
+        let authorized = self
             .access
             .generate_entity_access_receipt::<T>(
                 &viewer.user_id,
@@ -533,7 +534,12 @@ where
                 &pipeline.to_string(),
                 EntityType::CrmPipeline,
             )
-            .await?)
+            .await?;
+        Ok(crate::domain::auth::receipt_for_viewer(
+            viewer,
+            authorized.entity().clone(),
+            *authorized.entity_permission(),
+        )?)
     }
 
     /// The viewer's team CRM, `None` for a user in no team.
