@@ -34,8 +34,7 @@ pub const RETRY_MAX: Duration = Duration::hours(1);
 /// waiting past its deadline expires. Batches fill as updates finish.
 pub const MAX_IN_FLIGHT: u32 = 4;
 /// After this many consecutive refusals by the guest, a computer is skipped
-/// for the release: a guest image older than the `incompatible` result
-/// refuses an incompatible bundle as a plain refusal.
+/// for the release.
 pub const MAX_GUEST_REFUSALS: usize = 3;
 /// How long a rollout's bundle download URL is asked to be valid: longer
 /// than an update's deadline. A URL signed with temporary credentials (an
@@ -126,10 +125,9 @@ pub enum Disposition {
     Applied,
     /// Nothing changed; try again after a backoff.
     Retry,
-    /// The guest (or the control plane, for a running computer) refused it
-    /// before the fence: try again after a backoff, and skip the computer
-    /// after [`MAX_GUEST_REFUSALS`] in a row. An image older than the
-    /// `incompatible` result refuses an incompatible bundle this way.
+    /// The guest (or the control plane, for a running computer) refused it:
+    /// try again after a backoff, and skip the computer
+    /// after [`MAX_GUEST_REFUSALS`] in a row.
     GuestRefused,
     /// The control plane refused it because the computer was not running:
     /// not a try toward skipping it; it is deferred until it runs, then
@@ -153,9 +151,6 @@ impl Disposition {
             RuntimeUpdateOutcome::Applied => Self::Applied,
             RuntimeUpdateOutcome::Busy | RuntimeUpdateOutcome::Expired => Self::Retry,
             RuntimeUpdateOutcome::Refused if attempt.deferred => Self::Deferred,
-            // Refused after the fence: an image older than the busy result
-            // timing out its drain. Never a reason to skip the computer.
-            RuntimeUpdateOutcome::Refused if attempt.fenced_at.is_some() => Self::Retry,
             RuntimeUpdateOutcome::Refused => Self::GuestRefused,
             RuntimeUpdateOutcome::RolledBack | RuntimeUpdateOutcome::RollbackFailed => Self::Failed,
             RuntimeUpdateOutcome::NeedsOperator => Self::Held,

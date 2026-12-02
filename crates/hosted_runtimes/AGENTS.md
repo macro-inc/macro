@@ -148,7 +148,7 @@ read it before changing behaviour.
   channel) or promote. Sleeping computers are deferred (block nothing); the
   update pass marks its own "not running at the claim" refusals
   (`defer_runtime_update`, `deferred_at`), and every other refusal is a
-  try. Three refusals before the fence in a row skip a computer
+  try. Three refusals in a row skip a computer
   (`exclusion`, logged once by the update pass). A newly held computer
   pauses the channel; one held since before the last unpause is skipped.
   No state outside channel and update rows. A pause pages once:

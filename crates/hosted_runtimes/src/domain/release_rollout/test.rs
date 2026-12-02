@@ -33,17 +33,11 @@ fn attempt(n: u128, outcome: RuntimeUpdateOutcome, deferred: bool) -> RolloutAtt
 }
 
 #[test]
-fn three_refusals_before_the_fence_in_a_row_exclude_a_computer() {
+fn three_guest_refusals_in_a_row_exclude_a_computer() {
     let refused = attempt(1, RuntimeUpdateOutcome::Refused, false);
     let deferred = attempt(2, RuntimeUpdateOutcome::Refused, true);
     let busy = attempt(3, RuntimeUpdateOutcome::Busy, false);
     let incompatible = attempt(4, RuntimeUpdateOutcome::Incompatible, false);
-    // An image older than the busy result times out its drain after the
-    // fence as a plain refusal.
-    let drain_timeout = RolloutAttempt {
-        fenced_at: Some(chrono::DateTime::UNIX_EPOCH),
-        ..attempt(5, RuntimeUpdateOutcome::Refused, false)
-    };
 
     assert_eq!(exclusion(&[&refused, &refused]), None);
     // A refusal the control plane made while the computer slept is no try.
@@ -52,14 +46,6 @@ fn three_refusals_before_the_fence_in_a_row_exclude_a_computer() {
         Some(Exclusion::Refused)
     );
     assert_eq!(exclusion(&[&refused, &busy, &refused, &refused]), None);
-    assert_eq!(
-        exclusion(&[&drain_timeout, &drain_timeout, &drain_timeout]),
-        None
-    );
-    assert_eq!(
-        exclusion(&[&refused, &drain_timeout, &refused, &refused]),
-        None
-    );
     assert_eq!(
         exclusion(&[&busy, &incompatible]),
         Some(Exclusion::Incompatible)

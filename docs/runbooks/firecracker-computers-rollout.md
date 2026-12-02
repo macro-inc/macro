@@ -318,15 +318,9 @@ unpaused channel:
    but once it runs it still waits out the busy backoff.
 6. Outcomes: `applied` records the computer's `runtime_version`. `busy`,
    `expired` and `refused` retry the computer in its batch after 5
-   minutes, doubling per consecutive failure to an hour; after 3 refusals
-   in a row that ended before the fence (an image older than the
-   `incompatible` result refuses an incompatible bundle that way) the
-   computer is skipped for the release. A refusal after the fence (an
-   image older than the `busy` result timing out its drain) never counts,
-   but only images built since the phase lines (#12676) report the fence:
-   on an older image a busy teammate's drain timeouts count, and three in a
-   row skip it for the release (it gets the next one). Move such teammates
-   to a current image to avoid it. `incompatible` skips it at once. A skip is counted `excluded`
+   minutes, doubling per consecutive failure to an hour; after 3 guest
+   refusals in a row the computer is skipped for the release.
+   `incompatible` skips it at once. A skip is counted `excluded`
    and logged once (`release rollout skips a computer for this release`,
    with `computer_id`, `channel`, `version`, `reason`). `rolled_back` and `rollback_failed` pause the
    channel when it pauses on rollback (`<computer> rolled back <version> in

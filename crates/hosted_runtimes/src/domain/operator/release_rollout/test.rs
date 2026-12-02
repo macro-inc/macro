@@ -688,14 +688,12 @@ async fn a_held_computer_pauses_the_channel_and_pages_once() {
 }
 
 #[tokio::test]
-async fn a_computer_an_old_image_refuses_three_times_is_skipped() {
+async fn a_computer_whose_guest_refuses_three_times_is_skipped() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
     promote(&rollout, "1.1.0").await;
     for refusal in 1..=3 {
         rollout.pass().await.unwrap();
         assert_eq!(updates(&rollout).len(), refusal);
-        // An image from before the phase lines refuses an incompatible
-        // bundle as a plain refusal, without reporting what it replaces.
         finish(
             &rollout,
             &[computer(1)],
