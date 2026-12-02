@@ -129,7 +129,6 @@ function renderDetailSplit() {
     id,
     content,
     referredFrom: null,
-    lastNavigationCause: 'fresh',
     lastNavigationSource: null,
     mount: {
       kind: 'component',

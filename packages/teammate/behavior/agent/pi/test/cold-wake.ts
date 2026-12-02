@@ -65,6 +65,7 @@ const agent = agentPi({
     tool: () => undefined,
     ended: () => undefined,
   },
+  billing: { finish: async () => undefined },
 });
 
 const woke = await agent.wake({

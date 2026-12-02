@@ -96,9 +96,11 @@ the harness list.
    drag (pan) or someone else driving asks nothing. Members, who can't take
    over, get no prompt. The header pill turns amber:
    "You're driving". An amber frame goes round the picture, and a one-line
-   pill over it says "{name} is paused · tools held" (only when the harness
-   froze the agent) with the hand-back hints, which shorten and then drop as
-   the split narrows. Where the agent couldn't be paused, Take over is refused
+   pill over it says "You're driving · {name} waits to use the computer" (the
+   agent keeps running; only its computer use waits; the phone's line says
+   just "You're driving"), with the hand-back hints, which shorten and then
+   drop as the split narrows. Watchers see "{name} waits to use the
+   computer". Where the agent couldn't be paused, Take over is refused
    with "Couldn't pause the agent on this computer…" and stays enabled.
 2. Keys go to the computer while the hidden keyboard field has focus
    (`data-owns-keyboard`: app hotkeys stand down). After a Take over on

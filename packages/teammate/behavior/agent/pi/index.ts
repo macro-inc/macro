@@ -26,6 +26,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
 import { Type } from 'typebox';
 import { z } from 'zod';
+import { wakeHeader } from '../../context/wake-header.ts';
 import { maskSecrets } from '../../redaction/index.ts';
 import {
   desktopStatus,
@@ -37,6 +38,7 @@ import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
   answerText,
+  type Billing,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
@@ -48,7 +50,6 @@ import {
   toolMaskedAttribute,
   type WakeStatus,
   type WakeTool,
-  wakeHeader,
   wakePrompt,
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
@@ -250,6 +251,7 @@ export const agentPi = ({
   guards,
   record,
   wakeId,
+  billing,
   started: wakeStarted,
   shownInRequest = [],
   trace = passthrough,
@@ -297,6 +299,11 @@ export const agentPi = ({
   readonly record: (entry: object) => Promise<void>;
   /** A fresh UUIDv7 for each wake: its session's id, its scripts' calls carry it, and its span records it. */
   readonly wakeId: () => string;
+  /**
+   * How the harness knows the wake (`billing.ts`): told when it finished,
+   * however it ended.
+   */
+  readonly billing: Billing;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
@@ -314,6 +321,7 @@ export const agentPi = ({
   spannedWakes({
     trace,
     wakeId,
+    billing,
     started: wakeStarted,
     run: toldStatus(
       status,

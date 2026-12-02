@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::*;
 use crate::domain::ports::ActivityRepo;
 
-use crate::domain::models::{Activity, Actor, CommonAction, EntityType};
+use crate::domain::models::{Activity, Actor, CommonAction, EntityType, PurgedActivity};
 
 /// Records the relative order of storage writes and realtime announcements.
 type CallLog = Arc<Mutex<Vec<&'static str>>>;
@@ -39,22 +39,35 @@ impl ActivityRepo for FakeRepo {
         Ok(())
     }
 
-    async fn purge_entities(&self, _entities: &[(EntityType, String)]) -> Result<(), Self::Err> {
+    async fn purge_entities(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> Result<PurgedActivity, Self::Err> {
         if self.fail {
             return Err(StorageDown);
         }
         self.log.lock().expect("log lock").push("purge");
-        Ok(())
+        let mut purged = PurgedActivity::default();
+        purged.subjects.insert(
+            "macro|subject@example.com".to_owned(),
+            entities.iter().cloned().collect(),
+        );
+        Ok(purged)
     }
 }
 
 struct FakePublisher {
     log: CallLog,
+    purged: Arc<Mutex<Vec<PurgedActivity>>>,
 }
 
 impl ActivityRealtimePublisher for FakePublisher {
-    async fn publish_invalidated(&self) {
+    async fn publish_purged(&self, purged: &PurgedActivity) {
         self.log.lock().expect("log lock").push("delete");
+        self.purged
+            .lock()
+            .expect("purged lock")
+            .push(purged.clone());
     }
     async fn publish_recorded(&self, _activities: &[Activity]) {
         self.log.lock().expect("log lock").push("publish");
@@ -86,6 +99,7 @@ async fn announces_only_after_a_successful_insert() {
         },
         FakePublisher {
             log: Arc::clone(&log),
+            purged: Arc::default(),
         },
     );
 
@@ -106,6 +120,7 @@ async fn does_not_announce_when_the_insert_fails() {
         },
         FakePublisher {
             log: Arc::clone(&log),
+            purged: Arc::default(),
         },
     );
 
@@ -117,8 +132,9 @@ async fn does_not_announce_when_the_insert_fails() {
 }
 
 #[tokio::test]
-async fn announces_after_purge() {
+async fn announces_after_purge_to_the_audience_the_purge_read() {
     let log: CallLog = Arc::default();
+    let announced: Arc<Mutex<Vec<PurgedActivity>>> = Arc::default();
     let consumer = ActivityMaterializer::new(
         FakeRepo {
             log: Arc::clone(&log),
@@ -126,6 +142,7 @@ async fn announces_after_purge() {
         },
         FakePublisher {
             log: Arc::clone(&log),
+            purged: Arc::clone(&announced),
         },
     );
 
@@ -137,17 +154,26 @@ async fn announces_after_purge() {
         .await
         .expect("purge succeeds");
     assert_eq!(*log.lock().expect("log lock"), vec!["purge", "delete"]);
+    let announced = announced.lock().expect("purged lock");
+    assert_eq!(announced.len(), 1);
+    assert_eq!(
+        announced[0].subjects["macro|subject@example.com"],
+        [(EntityType::Document, "doc-1".to_owned())].into()
+    );
 }
 
 #[tokio::test]
-async fn replays_resend_purge_invalidation_and_empty_purges_do_nothing() {
+async fn each_purge_announces_and_empty_purges_do_nothing() {
     let log: CallLog = Arc::default();
     let materializer = ActivityMaterializer::new(
         FakeRepo {
             log: log.clone(),
             fail: false,
         },
-        FakePublisher { log: log.clone() },
+        FakePublisher {
+            log: log.clone(),
+            purged: Arc::default(),
+        },
     );
     materializer.apply(Ingest::Ignore).await.unwrap();
     materializer.apply(Ingest::Purge(Vec::new())).await.unwrap();
@@ -175,7 +201,10 @@ async fn failed_purges_do_not_announce() {
             log: log.clone(),
             fail: true,
         },
-        FakePublisher { log: log.clone() },
+        FakePublisher {
+            log: log.clone(),
+            purged: Arc::default(),
+        },
     );
     materializer
         .apply(Ingest::Purge(vec![(EntityType::Document, "doc-1".into())]))

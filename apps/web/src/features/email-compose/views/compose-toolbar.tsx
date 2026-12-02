@@ -83,6 +83,7 @@ export function EmailComposeToolbar(props: {
             <Button
               variant="ghost"
               onClick={ctx.onDelete}
+              aria-label="Delete draft"
               tooltip="Delete draft"
               size="icon-md"
               disabled={ctx.deleteDisabled?.() ?? ctx.disabled()}
@@ -99,6 +100,7 @@ export function EmailComposeToolbar(props: {
                   onSelect: ctx.onAddAttachments,
                 }))
               }
+              aria-label="Attach"
               tooltip="Attach"
               size="icon-md"
               disabled={ctx.disabled()}
