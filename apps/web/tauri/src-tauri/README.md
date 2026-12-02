@@ -867,10 +867,34 @@ Launching Macro while it is already running exits the new process in
 then unhides the app and shows, unminimizes and focuses its window, rebuilding
 it from the startup config if it no longer exists (`src/desktop/main_window.rs`).
 
+## Desktop web bundle checks
+
+The bundle updater checks for an OTA bundle when it starts, and after an
+applied bundle reloads the page. Mobile checks again each time the app returns
+to the foreground (the `#[cfg(mobile)]` resume handler in `src/lib.rs`).
+Desktop does it from the page (`src/lib/tauri/bundle-update-checks.ts`):
+every 30 minutes, and when the window comes to the front or the computer
+wakes 10 minutes or more after the last check, timed by the wall clock. It
+asks only while no check runs and no downloaded bundle waits, not while
+Restart to update prepares, and not at all in a build that never checks by
+itself (debug, recording) until someone checks by hand. A production app asks
+the production auth service, which offers only the production web deploy
+(`macro.com/app/bundle-manifest.json`). A downloaded bundle still waits for
+**Update**, the page being hidden, or the next launch. Every check the page
+sees becomes a PostHog `native_bundle_check` event and a `native.bundle.check`
+span (`src/observability/native-bundle-check.ts`) with its trigger
+(`startup`, `timer`, `wake`, `focus`, or `other` for Settings and Restart
+staging), outcome, and whether it downloaded; `partial` marks a startup check
+the page saw only after it began.
+
 ## Desktop native updates
 
 Release builds for macOS (Apple silicon and Intel), Linux AppImage and Windows
-check for native updates after startup and every six hours. The download streams into
+check for native updates after startup and every six hours by the wall clock:
+the wait reads the clock once a minute, because Tokio's monotonic timers stop
+while the computer sleeps, so a check that came due during sleep runs within a
+minute of waking. A window coming to the front six hours or more after the
+last check starts one too (`desktop_update::on_focus`). The download streams into
 `native-update/` under the app's local data directory (Application Support on
 macOS, never a purgeable cache): `download.partial` while it arrives,
 `download.bin` once complete, and `download.json` naming the version and
@@ -1058,6 +1082,8 @@ event and an OTel span, sent by the frontend because the host has no exporter.
 The coordinator queues up to 32 reports (`desktop_update/report.rs`) and emits
 `native-update-report`. The page drains them with `take_native_update_reports`
 when it mounts and after each emit, so each report goes out once. A check
+carries `check_trigger` (`launch`, `timer`, `wake`, `focus`, `retry`, or
+`bundle_required` when the web bundle updater asked; null for installs) and
 reports `up_to_date`, `needs_newer_os` (a newer release whose
 `minimumSystemVersion` this Mac is below, with that minimum; not downloaded),
 `update_found` then `downloaded` (with `resumed_bytes`, the bytes kept from an

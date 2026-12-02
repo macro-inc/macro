@@ -28,6 +28,7 @@ import {
   onMount,
   useContext,
 } from 'solid-js';
+import { useDesktopBundleUpdateChecks } from './bundle-update-checks';
 import {
   createNativeUpdates,
   type NativeUpdateStatus,
@@ -94,9 +95,14 @@ function TauriProvider(props: { children: JSX.Element }) {
   const [bundleUpdateStatus, setBundleUpdateStatus] =
     createSignal<BundleUpdateStatus>({ status: 'Idle' });
   const waitingForWifiPrompt = createWaitingForWifiPrompt(bundleUpdateStatus);
+  // Mobile checks when the app returns to the foreground, natively.
+  const observeBundleChecks = isPlatform('desktop')
+    ? useDesktopBundleUpdateChecks(bundleUpdateStatus, nativeUpdates.preparing)
+    : undefined;
   function receiveBundleUpdateStatus(status: BundleUpdateStatus) {
     setBundleUpdateStatus(status);
     waitingForWifiPrompt.observe(status);
+    observeBundleChecks?.(status);
   }
   const [
     nativeAppUpdateRequiredDialogOpen,
