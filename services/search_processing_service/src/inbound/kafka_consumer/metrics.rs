@@ -62,17 +62,9 @@ const PARTITION: &str = "partition";
 pub(super) enum Loss {
     /// The record did not decode, so never reached a worker.
     Undecodable,
-    /// A worker had started it when the consumer stopped, and no partition
-    /// rewind redelivers it.
+    /// A worker had started it when the consumer stopped, and its partition's
+    /// mark had passed it.
     CutOffAtStop,
-    /// Queued when the consumer stopped, on a partition it no longer owned.
-    NotRewound,
-    /// Queued when the consumer stopped, and committing its partition back
-    /// failed.
-    RewindUnconfirmed,
-    /// Queued when the consumer stopped without committing partitions back:
-    /// after an error, or after a worker panicked.
-    QueuedWithoutRewind,
 }
 
 /// [`LAG`] bucket bounds in ms: dense around the 60 s and 5 min targets, then

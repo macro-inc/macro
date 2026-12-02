@@ -111,9 +111,9 @@ again. The tags say how it was lost:
   span with `outcome:dropped` has the entity id and the error.
 - **`undecodable`**: the record did not parse. A producer published a shape
   the indexer does not know; check recent deploys of that topic's producer.
-- **`cut_off_at_stop`, `not_rewound`, `rewind_unconfirmed`,
-  `queued_without_rewind`**: a consumer stopped with events in hand. The
-  `kafka.consumer_stop` span lists them as `topic/partition@offset`.
+- **`cut_off_at_stop`**: a consumer stopped while a worker was processing an
+  event, and the partition's mark had passed it. The `kafka.consumer_stop`
+  span lists them as `topic/partition@offset`.
 
 Recovery: reindex the affected entities by id with the backfill routes (below).
 

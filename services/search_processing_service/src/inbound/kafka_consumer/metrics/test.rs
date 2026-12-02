@@ -209,7 +209,7 @@ fn records_lost_at_a_stop_count_by_their_topics_entity_type() {
     let recorded = Recorded::new();
 
     for topic in ["macro.email", "macro.email", "macro.documents"] {
-        recorded.metrics.record_loss(topic, Loss::NotRewound);
+        recorded.metrics.record_loss(topic, Loss::CutOffAtStop);
     }
 
     assert_eq!(
@@ -220,11 +220,11 @@ fn records_lost_at_a_stop_count_by_their_topics_entity_type() {
             .collect::<Vec<_>>(),
         [
             (
-                tags(&[("entity_type", "document"), ("failure", "not_rewound")]),
+                tags(&[("entity_type", "document"), ("failure", "cut_off_at_stop")]),
                 1
             ),
             (
-                tags(&[("entity_type", "email"), ("failure", "not_rewound")]),
+                tags(&[("entity_type", "email"), ("failure", "cut_off_at_stop")]),
                 2
             ),
         ]
