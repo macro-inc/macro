@@ -166,8 +166,8 @@ On desktop, Chat's sidebar lists the team's agent teammates in an **Agents**
 section above the conversations (behind `enable-agent-teammates`): each row
 shows the teammate's face with a status badge (working, waiting on you,
 online, setting up, setup failed, offline, no computer), its name, and its live
-status line while working or else the newest DM line. The most recently
-active lead; five show before **N more**. The sidebar search filters them by
+status line while working or else the newest DM line. The most recently active
+teammates lead; five show before **N more**. The sidebar search filters them by
 name. A row opens the teammate's DM, and **Invite agent** (`+`, for admins
 and owners) opens the agent creator.
 

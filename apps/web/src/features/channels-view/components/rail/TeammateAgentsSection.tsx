@@ -1,5 +1,5 @@
-// Rows, badge, fold and states follow the personified agents list by Jacob
-// Beckerman (jbecke), PR #12978, here over the team's agent teammates.
+// Rows, badge, fold and states follow the personified agents list of
+// #12978, here over the team's agent teammates.
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { openAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
