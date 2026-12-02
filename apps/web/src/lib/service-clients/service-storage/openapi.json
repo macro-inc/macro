@@ -65191,6 +65191,7 @@
               "ownerId",
               "botId",
               "harness",
+              "ownerFollows",
               "status",
               "createdAt",
               "updatedAt"
@@ -65234,6 +65235,10 @@
               "name": {
                 "type": "string",
                 "description": "The user-facing name of the session"
+              },
+              "ownerFollows": {
+                "type": "boolean",
+                "description": "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
               },
               "ownerId": {
                 "type": "string",
