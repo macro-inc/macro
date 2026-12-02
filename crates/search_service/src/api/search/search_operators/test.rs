@@ -671,11 +671,14 @@ fn a_channel_name_that_reaches_nothing_leaves_the_label_to_search() {
 fn operators_alone_search_email_alone() {
     let (filters, read, _) = apply("inbox:ana@example.com");
     assert!(read.terms.is_empty());
-    assert!(!reaches_beyond_email(&filters, false));
+    assert!(!reaches_beyond_email(&filters, false, false));
 
     let (filters, read, _) = apply("type:task status:in_progress");
     assert!(read.terms.is_empty());
-    assert!(reaches_beyond_email(&filters, false), "tasks match words");
+    assert!(
+        reaches_beyond_email(&filters, false, false),
+        "tasks match words"
+    );
 }
 
 /// Names as a lookup resolved them for these tests.
@@ -1016,4 +1019,13 @@ fn two_senders_by_name_must_each_hold() {
         filters.channel_filters.sender_ids,
         ["macro|anabel@example.com"]
     );
+}
+
+#[test]
+fn a_sender_alone_by_a_name_naming_nobody_leaves_channels_and_calls_out() {
+    let names = people(&[]);
+    let (mut filters, read, _) = apply("from:zed");
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert!(!filters.should_include_channels);
+    assert!(!filters.should_include_call_records);
 }

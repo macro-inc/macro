@@ -38,6 +38,11 @@ export const fixturePage = (path: string): Response => {
         <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
         <textarea name="g-recaptcha-response" style="display:none"></textarea>
       </form>`);
+  // A widget with no response field and no callback: a token has nowhere to go.
+  if (path === '/recaptcha-no-field')
+    return html(
+      `<form id="contact"><div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div></form>`
+    );
   if (path === '/recaptcha-method-callback')
     return html(`
       <form id="contact">
@@ -193,70 +198,12 @@ export type BrainSeen = {
 /** The run id the stand-in harness hands out. */
 export const standInRunId = '01a1fa00-0000-7000-8000-00000000c0de';
 
-export type ChatTurn = (body: {
-  readonly messages: ReadonlyArray<{ readonly role: string }>;
-  readonly tools?: ReadonlyArray<{
-    readonly function: { readonly name: string };
-  }>;
-}) => { readonly tool?: string; readonly text?: string };
-
-/** An OpenAI-style streamed reply: one tool call, or text. */
-const streamed = (model: string, turn: ReturnType<ChatTurn>): Response => {
-  const delta =
-    turn.tool === undefined
-      ? { role: 'assistant', content: turn.text ?? '' }
-      : {
-          role: 'assistant',
-          tool_calls: [
-            {
-              index: 0,
-              id: 'call_1',
-              type: 'function',
-              function: { name: turn.tool, arguments: '{}' },
-            },
-          ],
-        };
-  const chunks = [
-    {
-      id: 'chatcmpl-standin',
-      object: 'chat.completion.chunk',
-      model,
-      choices: [{ index: 0, delta }],
-    },
-    {
-      id: 'chatcmpl-standin',
-      object: 'chat.completion.chunk',
-      model,
-      choices: [
-        {
-          index: 0,
-          delta: {},
-          finish_reason: turn.tool === undefined ? 'stop' : 'tool_calls',
-        },
-      ],
-    },
-    {
-      id: 'chatcmpl-standin',
-      object: 'chat.completion.chunk',
-      model,
-      choices: [],
-      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
-    },
-  ];
-  const text = `${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('')}data: [DONE]\n\n`;
-  return new Response(text, {
-    headers: { 'content-type': 'text/event-stream' },
-  });
-};
-
 /**
  * One server for both: the fixture pages, and the brain routes the relay
- * would forward to (`/brain/captcha/solve` answers `solve`, the chat route
- * answers `chat`).
+ * would forward to (`/brain/captcha/solve` answers `solve`).
  */
 export const startFixture = ({
   solve,
-  chat,
   end = () => Response.json({ outcome: 'ended' }),
   start = () =>
     Response.json({
@@ -268,7 +215,6 @@ export const startFixture = ({
     }),
 }: {
   readonly solve: (body: unknown) => unknown | Promise<unknown>;
-  readonly chat?: ChatTurn;
   /** The answer to ending a run; `ended` unless a test says otherwise. */
   readonly end?: () => Response;
   /** The answer to starting a run; a started stand-in run unless a test says otherwise. */
@@ -292,15 +238,6 @@ export const startFixture = ({
       if (pathname === '/brain/captcha/runs') return start();
       if (pathname === '/brain/captcha/solve')
         return Response.json(await solve(body));
-      if (
-        pathname === '/brain/fireworks/v1/chat/completions' &&
-        chat !== undefined
-      ) {
-        const typed = body as Parameters<ChatTurn>[0] & {
-          readonly model: string;
-        };
-        return streamed(typed.model, chat(typed));
-      }
       return new Response('no such route', { status: 404 });
     },
   });

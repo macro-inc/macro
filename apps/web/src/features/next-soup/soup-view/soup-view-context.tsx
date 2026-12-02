@@ -110,6 +110,7 @@ import type {
 } from '@queries/soup/grouped/types';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
+import { searchWantsAWord } from '@queries/soup/search-refusal';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { createLazyMemo } from '@solid-primitives/memo';
 import { makePersisted } from '@solid-primitives/storage';
@@ -940,8 +941,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return searchOperatorFilters(parts.read, lookup());
   });
   // The feed can't check channel senders or call speakers, the only senders
-  // `from:` names here, so a sender alone waits for a word rather than
-  // listing every channel.
+  // `from:` names here: a sender alone goes to the service, which lists what
+  // they sent, and otherwise waits rather than listing every channel.
   const listsOperators = () => {
     const parts = searchParts();
     return (
@@ -1016,15 +1017,16 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Search lists nothing until there is something to search for.
   const searchAwaitingInput = () =>
     activeListView() === 'search' &&
-    searchAwaitsInput({
-      // Half-typed operators alone, or words a minus leaves out alone,
-      // search for nothing yet.
-      text: listsOperators() ? searchText() : serviceText(),
-      state: queryFilters.state,
-      activeFilterIds: soup.predicates.activeIds(),
-      assigneeCount: assigneeFilter().length,
-      preset: activePreset(),
-    });
+    (searchWantsAWord(search.searchQuery.error) ||
+      searchAwaitsInput({
+        // Half-typed operators alone, or words a minus leaves out alone,
+        // search for nothing yet.
+        text: listsOperators() ? searchText() : serviceText(),
+        state: queryFilters.state,
+        activeFilterIds: soup.predicates.activeIds(),
+        assigneeCount: assigneeFilter().length,
+        preset: activePreset(),
+      }));
 
   const initialize = (options: SoupViewInitializeOptions = {}) => {
     initializing = true;
@@ -1811,8 +1813,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     (searchQuery.data !== undefined && !searchQuery.isPlaceholderData) ||
     (!searchQuery.isPlaceholderData && entities().length > 0);
   const searchSourceError = () =>
-    (searchQuery.error as Error | null) ??
-    nativeOfflineLoadError(searchSourceHasData);
+    searchWantsAWord(searchQuery.error)
+      ? null
+      : ((searchQuery.error as Error | null) ??
+        nativeOfflineLoadError(searchSourceHasData));
   const hasLocalRecoveryRows = () => {
     const ids = new Set(localDraftRows().map((entity) => entity.id));
     return entities().some(

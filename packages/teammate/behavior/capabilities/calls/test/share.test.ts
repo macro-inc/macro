@@ -61,6 +61,7 @@ const setup = (
       show: async (url) => {
         log.push(`show:${url}`);
       },
+      ready: async () => {},
       frames: () => {
         log.push('frames');
         return feed;
@@ -104,6 +105,25 @@ test('with a url, the page is put in front in the browser before the capture sta
     log.indexOf('frames')
   );
   expect(log).toContain('share.start:example.com');
+});
+
+test('the capture waits for the display to be ready', async () => {
+  const gate: { release: () => void } = { release: () => {} };
+  const { share, log } = setup(
+    {},
+    {
+      ready: () =>
+        new Promise<void>((resolve) => {
+          gate.release = resolve;
+        }),
+    }
+  );
+  const starting = share.tools.share_screen();
+  await turn();
+  expect(log).not.toContain('frames');
+  gate.release();
+  expect(await starting).toStartWith('Sharing');
+  expect(log).toContain('frames');
 });
 
 test('refused when the agent joined uninvited, and nothing opens', async () => {
@@ -247,6 +267,7 @@ test('every call gets its own sharing from the same ports', async () => {
   const log: string[] = [];
   const make = makeShare({
     show: async () => {},
+    ready: async () => {},
     frames: () => {
       throw new Error('frames');
     },

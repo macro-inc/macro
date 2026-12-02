@@ -1,4 +1,5 @@
 import { MAX_PAGES_PER_LOAD } from '@app/features/email-view/queries/advance-empty-pages';
+import { ThrownResultError } from '@core/util/result';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
@@ -31,6 +32,7 @@ const mocks = vi.hoisted(() => {
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
     serviceRows: undefined as unknown[] | undefined,
+    serviceError: null as unknown,
     // Pages the view's own list or the service hands out: the first at
     // once, then one per next-page read.
     feedPages: undefined as unknown[][] | undefined,
@@ -158,7 +160,9 @@ vi.mock('@queries/soup/search', async () => {
           return mocks.serviceRows !== undefined;
         },
         isPlaceholderData: false,
-        error: null,
+        get error() {
+          return mocks.serviceError;
+        },
         isLoading: false,
         isFetching: false,
         isFetchingNextPage: false,
@@ -223,6 +227,7 @@ afterEach(() => {
   mocks.typedSearch = true;
   mocks.typedSearchAccessor = undefined;
   mocks.serviceRows = undefined;
+  mocks.serviceError = null;
   mocks.feedPages = undefined;
   mocks.servicePages = undefined;
   mocks.pageReads = 0;
@@ -313,7 +318,7 @@ describe('SoupViewContextProvider setup', () => {
     }
   });
 
-  it('waits for a word in Search when a sender is all the operators set', () => {
+  it('lists a sender alone in Search through the service, without waiting for a word', () => {
     mocks.view = 'search';
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -339,11 +344,22 @@ describe('SoupViewContextProvider setup', () => {
       }));
       view?.setSearchText('type:channel');
       expect(view?.searchAwaitingInput()).toBe(false);
-      // The feed can't check who sent a channel's messages.
+      // The service lists what a sender sent, which the feed can't check.
       view?.setSearchText('type:channel from:me');
-      expect(view?.searchAwaitingInput()).toBe(true);
+      expect(view?.searchAwaitingInput()).toBe(false);
       view?.setSearchText('type:channel from:me launch');
       expect(view?.searchAwaitingInput()).toBe(false);
+      // A service from before senders listed alone refuses one: that reads as
+      // waiting for a word, as it did then, not as a failed search.
+      view?.setSearchText('type:channel from:me');
+      mocks.serviceError = new ThrownResultError([
+        {
+          code: 'OPERATORS_NEED_A_WORD',
+          message: 'type a word to search for beside the operators',
+        },
+      ]);
+      expect(view?.searchAwaitingInput()).toBe(true);
+      expect(view?.source.error()).toBeNull();
     } finally {
       mocks.view = 'home';
     }
