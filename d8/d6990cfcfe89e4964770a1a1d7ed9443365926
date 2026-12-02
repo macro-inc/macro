@@ -1,0 +1,37 @@
+apps/web/src/macrocn/stories/curated/components/gantt/gantt.story.tsx
+  s_5bda9977027cd5::t_79083b9998f346 1-594
+apps/web/src/macrocn/stories/curated/components/gantt/scene.tsx
+  s_5bda9977027cd5::t_79083b9998f346 2
+  s_5bda9977027cd5::t_82108743a77f57 1,3-140
+apps/web/src/macrocn/fixtures/timeline.ts
+  s_5bda9977027cd5::t_5ed2d066603456 1-74
+apps/web/src/macrocn/fixtures/index.ts
+  s_5bda9977027cd5::t_5ed2d066603456 13
+  s_5bda9977027cd5::t_bfc1117df7f89a 14
+apps/web/src/macrocn/families/gantt.tsx
+  s_fcd3718ad5ee36::t_cb538fab8b82b6 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d8d6990cfcfe89e4964770a1a1d7ed9443365926",
+  "prompts": {},
+  "sessions": {
+    "s_5bda9977027cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5f1963aa-8f5f-4ea2-8599-73b946ed86f5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_fcd3718ad5ee36": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d626217-2d27-4a36-931d-b66844fb620d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+apps/web/src/macrocn/families/lexical.tsx
+  s_6a41d23d2a4ed1::t_436109c798541b 120,140,149
+apps/web/src/macrocn/stories/curated/core/LexicalMenus.story.tsx
+  s_6a41d23d2a4ed1::t_15148bbd235985 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6358c402fd99a04ae39e6a3ec6b5f9cdfbff670",
+  "prompts": {},
+  "sessions": {
+    "s_6a41d23d2a4ed1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e872feae-566a-42b3-97af-1e00415db399",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,90 @@
+apps/web/src/macrocn/harness/stubs/solid-web.ts
+  s_e6e5c676a1e603::t_d84825bdf83471 1-22
+apps/web/src/macrocn/harness/stubs/is-touch-device.ts
+  s_e6e5c676a1e603::t_9ebd1b46d3a1f2 6
+  s_e6e5c676a1e603::t_c75823c4adc239 1-3
+  s_e6e5c676a1e603::t_3d9f7ed7d8b38a 4-5,7-16
+apps/web/src/macrocn/components/ComponentSection.tsx
+  s_e6e5c676a1e603::t_72c7f8df8c6f73 16-20,23-24,26-27,29,33-46,49-56,60-64,100-104,169-173
+apps/web/src/macrocn/harness/touch.ts
+  s_e6e5c676a1e603::t_3d9f7ed7d8b38a 1-57
+apps/web/src/macrocn/harness/harness.css
+  s_e6e5c676a1e603::t_3cc613a54b3087 1-18
+apps/web/src/macrocn/components/VariantStage.tsx
+  s_e6e5c676a1e603::t_3607add036462a 3-4,7,11-12,16-22,29,45-51,57-69,71-82
+apps/web/src/macrocn/harness/stubs/production-project-description.ts
+  s_e6e5c676a1e603::t_3d9f7ed7d8b38a 1-13
+apps/web/src/macrocn/harness/vite-stubs.ts
+  s_e6e5c676a1e603::t_e013a8150e0ba0 58-63,81
+apps/web/src/macrocn/harness/stubs/preview-wakeup.ts
+  s_e6e5c676a1e603::t_b4f7eda50b94b0 1-22
+apps/web/src/macrocn/harness/stubs/pdf-annotations.ts
+  s_e6e5c676a1e603::t_b4f7eda50b94b0 1-16
+apps/web/src/macrocn/harness/stubs/share-permissions.ts
+  s_e6e5c676a1e603::t_63eb47a348096a 4,29
+  s_e6e5c676a1e603::t_e696d3f6f617f3 1-3,5,7-28,30-73
+  s_e6e5c676a1e603::t_72e0459467ed2a 6
+apps/web/src/macrocn/harness/stubs/klipy.ts
+  s_e6e5c676a1e603::t_b4f7eda50b94b0 1-15
+apps/web/src/macrocn/harness/stubs/cognition-client.ts
+  s_e6e5c676a1e603::t_e696d3f6f617f3 1-17
+apps/web/src/macrocn/harness/portal-scope.ts
+  s_e6e5c676a1e603::t_d84825bdf83471 1-13
+apps/web/src/macrocn/components/TouchToggle.tsx
+  s_e6e5c676a1e603::t_908901b3fbb43c 1-31
+apps/web/src/macrocn/harness/stubs/agent-harness-client.ts
+  s_e6e5c676a1e603::t_e696d3f6f617f3 1-15
+apps/web/src/macrocn/types.ts
+  s_e6e5c676a1e603::t_44b825c90b918d 99-104
+  s_e6e5c676a1e603::t_164d1796126dbb 105-117
+apps/web/src/macrocn/registry.ts
+  s_e6e5c676a1e603::t_da481ea81cbdf9 10-13,15-31,48-50,107-109,114-120,141-143,155-156,162-178
+  s_e6e5c676a1e603::t_9ebd1b46d3a1f2 157-161
+  s_e6e5c676a1e603::t_fc08c740b1b62f 179-180
+apps/web/src/macrocn/entry.tsx
+  s_e6e5c676a1e603::t_3cc613a54b3087 7
+  s_e6e5c676a1e603::t_2dda98ad5b2072 18
+  s_e6e5c676a1e603::t_908901b3fbb43c 19,26-40
+  s_e6e5c676a1e603::t_d81a3339af0111 41
+apps/web/src/macrocn/harness/contexts.tsx
+  s_e6e5c676a1e603::t_9ebd1b46d3a1f2 48,54-56,69
+  s_e6e5c676a1e603::t_1062dd10e1c9d9 1-47,49-53,57-68,70-96
+apps/web/src/macrocn/harness/stubs/offline.ts
+  s_e6e5c676a1e603::t_e696d3f6f617f3 1-14
+apps/web/vite.macrocn.config.ts
+  s_e6e5c676a1e603::t_0460487dac32d7 64-71
+  s_e6e5c676a1e603::t_72e0459467ed2a 63
+  s_e6e5c676a1e603::t_44b825c90b918d 61,79-81
+  s_e6e5c676a1e603::t_2dda98ad5b2072 1,32-33,76-78
+  s_e6e5c676a1e603::t_9ebd1b46d3a1f2 34-36,62,72-75
+apps/web/src/macrocn/App.tsx
+  s_e6e5c676a1e603::t_908901b3fbb43c 15,133-138,144-147
+apps/web/src/macrocn/harness/stubs/storage-client.ts
+  s_e6e5c676a1e603::t_e696d3f6f617f3 1-17
+apps/web/src/macrocn/README.md
+  s_4173ff91ac3cbc::t_f5e6f8851b385c 15-16,46-53,61-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fb3e901eeee2eb5f8c27b6fd609362e41c87e8bc",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e6e5c676a1e603": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f285cf7-b7a3-4f19-913f-5bf91b390acb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

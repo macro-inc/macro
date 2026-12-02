@@ -1,0 +1,66 @@
+packages/agent-language/src/cli.ts
+  s_0f6b55f3050857::t_e6e262b1a1a3dc 1-80
+packages/agent-language/RULES.md
+  s_0f6b55f3050857::t_8b6bed2931c0a7 223-225
+  s_faea92830a097a::t_3895f367a97da1 342,344,353,358
+packages/agent-language/src/analyze.ts
+  s_0f6b55f3050857::t_8b6bed2931c0a7 293
+  s_0f6b55f3050857::t_bb176babf570c2 1-292,294-681
+packages/agent-language/src/accept.ts
+  s_0f6b55f3050857::t_ad134e65fc5349 1-538
+  s_0f6b55f3050857::t_d9adea92e40575 539-544
+packages/agent-language/src/language.ts
+  s_0f6b55f3050857::t_0233b2d136c777 1-131
+packages/agent-language/src/config.ts
+  s_0f6b55f3050857::t_c0c0a2897cdda6 1-197
+packages/agent-language/bun.lock
+  s_c6885bc6a032a9::t_e1829c92e48d3f 1-29
+packages/agent-language/package.json
+  s_9bf4804665253e::t_14fd7881143d62 1-19
+packages/agent-language/test/corpus.test.ts
+  s_0f6b55f3050857::t_9eaa9f639a2d15 1-68
+packages/agent-language/test/rules-examples.test.ts
+  s_0f6b55f3050857::t_8b3fb58cf39fc0 1-48
+packages/agent-language/tsconfig.json
+  s_9bf4804665253e::t_bde20fc98b3941 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "82c5ca587e6b1ab5fbfead7c81886b635b44019a",
+  "prompts": {},
+  "sessions": {
+    "s_0f6b55f3050857": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7db8d260-b3b7-4024-936c-2e2b5e3b17a2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_9bf4804665253e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0745b295-a5ff-4585-af2b-323bf8f18b24",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c6885bc6a032a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e95d8a8-2f4e-4ca9-ae42-2fa3cfe502d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_faea92830a097a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a05238ee-573a-470f-af6e-5f51e935a9da",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

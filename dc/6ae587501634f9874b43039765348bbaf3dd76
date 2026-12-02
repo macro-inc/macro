@@ -1,0 +1,20 @@
+apps/web/src/macrocn/README.md
+  s_4173ff91ac3cbc::t_0626ec81e7b3f5 49-51
+  s_4173ff91ac3cbc::t_ab1c817697baf6 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dc6ae587501634f9874b43039765348bbaf3dd76",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+apps/web/src/macrocn/stories/generated/block-pptx/picture-format-tab.story.tsx
+  s_e53017bbc8bc49::t_1ddec306915fed 22
+apps/web/src/macrocn/stories/generated/core/MarkdownImage.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 20
+apps/web/src/macrocn/stories/generated/video-tutorials/TutorialVideoDialog.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 22-23,60-61
+apps/web/src/macrocn/stories/generated/channel/ChannelPicture.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 13
+apps/web/src/macrocn/stories/generated/block-call/CallRecordingVideo.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 16
+apps/web/src/macrocn/stories/generated/block-pptx/media-player.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 50
+apps/web/src/macrocn/stories/generated/onboarding/tool-tile.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 19,35,51,67,83,99
+apps/web/src/macrocn/stories/generated/calendar/PhoneMenuTrigger.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 88,91,100,103
+apps/web/src/macrocn/stories/generated/block-pptx/equation-tab.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 47,95,134,183
+apps/web/src/macrocn/stories/generated/block-pptx/crop-overlay.story.tsx
+  s_e53017bbc8bc49::t_1ddec306915fed 57
+apps/web/src/macrocn/stories/generated/block-call/CallRecordingChat.story.tsx
+  s_e53017bbc8bc49::t_1ddec306915fed 59,103,112,139,147,174,182,208
+apps/web/src/macrocn/stories/generated/calendar/PhoneMenu.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 99,102,113,116
+apps/web/src/macrocn/stories/generated/block-canvas/media-content.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 20,33
+apps/web/src/macrocn/stories/generated/dynamic-ui/Events.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 27
+apps/web/src/macrocn/stories/generated/dynamic-ui/BotCredential.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 23
+apps/web/src/macrocn/stories/generated/passwords/item-logo.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 20,31,42,53,64,75
+apps/web/src/macrocn/stories/generated/external-chat/provider-picture.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 17,25,33,41
+apps/web/src/macrocn/stories/generated/block-pptx/text-pane.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 35,488
+apps/web/src/macrocn/stories/generated/dynamic-ui/Timeline.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 40
+apps/web/src/macrocn/stories/generated/block-pptx/equation-editor.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 43,83
+apps/web/src/macrocn/stories/generated/channel/channel-invite-modal.story.tsx
+  s_e53017bbc8bc49::t_1ddec306915fed 41,52,63,77,88,99
+apps/web/src/macrocn/generated-report.tsv
+  s_e53017bbc8bc49::t_9fea47ef8a6475 3358
+apps/web/src/macrocn/stories/generated/block-pptx/presenter-media.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 20,44
+apps/web/src/macrocn/stories/generated/core/MarkdownVideo.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 20
+apps/web/src/macrocn/stories/generated/external-chat/inbound-media.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 23,29,35
+apps/web/src/macrocn/stories/generated/dynamic-ui/List.story.tsx
+  s_e53017bbc8bc49::t_c5de942a05a73f 25,41,57
+apps/web/src/macrocn/stories/generated/block-pptx/find-replace.story.tsx
+  s_e53017bbc8bc49::t_9fea47ef8a6475 458,525,592,837,986,1076,1165,1256,2035,2102,2169,2414,2563,2653,2742,2833
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9381f1392b1abe497c73eaa79af7c0a54149df84",
+  "prompts": {},
+  "sessions": {
+    "s_e53017bbc8bc49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1449b7b9-b67f-41c8-aed9-c7d3202349fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

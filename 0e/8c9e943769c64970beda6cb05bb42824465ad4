@@ -1,0 +1,23 @@
+.sqlx/query-05b4731e972e0c3f2229d70587ff95951d2affecc98d546519994f6564e1344e.json
+  s_e2d6609c3e16b5::t_dd74798c4d3149 1-26
+.sqlx/query-2a3ba12947c536819b1703b87eb593cf6ecc6f9d86fcebf31c5b3533fb675e71.json
+  s_e2d6609c3e16b5::t_6d23b6f0210ead 1-24
+.sqlx/query-84353962219db6eba8d4d4c781634c1a30f1121eddde339f9c02e7576df6f2a7.json
+  s_e2d6609c3e16b5::t_41ffe1ac93b2ba 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e8c9e943769c64970beda6cb05bb42824465ad4",
+  "prompts": {},
+  "sessions": {
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

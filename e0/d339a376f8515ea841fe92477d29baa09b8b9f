@@ -1,0 +1,23 @@
+apps/web/src/macrocn/families/side-panel.tsx
+  s_d4ddd56d49ee39::t_643b984ef21172 22
+  s_d4ddd56d49ee39::t_409c6bda29439f 2,19,21,23-27,38-40
+  s_d4ddd56d49ee39::t_6a6e9e6e370c1b 1
+  s_d4ddd56d49ee39::t_1e9df6b407a9a4 15-18,20,28-37,59
+  s_d4ddd56d49ee39::t_78c7c0b0692741 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e0d339a376f8515ea841fe92477d29baa09b8b9f",
+  "prompts": {},
+  "sessions": {
+    "s_d4ddd56d49ee39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5cd91166-3bf0-4cde-b082-a35e89d58439",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

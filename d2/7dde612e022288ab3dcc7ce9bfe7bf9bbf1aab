@@ -1,0 +1,25 @@
+crates/graphql_soup/src/objects.rs
+  s_2cc1efcb175ac5::t_711f5afa81eb9f 1640-1647
+crates/complete_graph/src/schema/test.rs
+  s_2cc1efcb175ac5::t_31a0d776f5efe1 138
+crates/complete_graph/src/schema/test/soup_patches.rs
+  s_2cc1efcb175ac5::t_7053a9118bdc1a 12,562,591-594
+static_assets/schema.graphql
+  s_2cc1efcb175ac5::t_24dc48916dbfc1 9463-9469
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d27dde612e022288ab3dcc7ce9bfe7bf9bbf1aab",
+  "prompts": {},
+  "sessions": {
+    "s_2cc1efcb175ac5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fe3c6ba-0925-4c53-b672-33d68ef5d1a5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
