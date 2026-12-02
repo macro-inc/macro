@@ -6,7 +6,7 @@ let
   rustMetrics = {
     data = "local";
     fidelity = "approx";
-    note = "From DSS's pool instruments, which only local runs send to Grafana: prod's go to the Datadog agent alone (crates/macro_entrypoint exports metrics to one endpoint). No availability zone: it is a resource attribute Mimir keeps in target_info only.";
+    note = "From DSS's pool instruments, which only local runs send to Grafana: prod's go to the Datadog agent alone (crates/platform/macro_entrypoint exports metrics to one endpoint). No availability zone: it is a resource attribute Mimir keeps in target_info only.";
   };
   searchSpans = ''{resource.service.name="cloud-storage-service" && resource.deployment.environment="$env"'';
   tempo = {
