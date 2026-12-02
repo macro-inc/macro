@@ -35,13 +35,9 @@ export function useEmailDetailListNavigation(
   const returnToThread = (entity: EntityData) => {
     if (entity.type !== 'email') return;
     const thread = { id: entity.id, fallbackName: entity.name };
-    if (!pane) {
-      openThread(thread);
-      return;
-    }
-    openThread(thread, { replace: true });
+    if (!openThread(thread, { replace: inPane })) return;
     // The done was made in the thread, so the thread takes the keyboard back.
-    pane.requestFocus(entity.id);
+    pane?.requestFocus(entity.id);
     fireAndForget(
       focusRestoredRow({
         listed: () => rowOf(entity.id),
@@ -49,7 +45,11 @@ export function useEmailDetailListNavigation(
           const key = list.focus.key();
           return key === undefined ? undefined : String(key);
         },
-        focus: (rowId) => list.focus.set(rowId, { reason: 'programmatic' }),
+        // As the view does for the thread it opens, once its row is listed.
+        focus: (rowId) => {
+          list.focus.set(rowId, { reason: 'programmatic', force: true });
+          list.selection.setAnchor(rowId);
+        },
       }),
       'email-view'
     );
