@@ -5,8 +5,8 @@ severity: warning
 message: Do not sleep with new Promise(... setTimeout ...) in unit tests. Use explicit deferred promises, real sync primitives, or fake timers.
 note: |-
   Rule FE-77 in .agents/rules/web/testing.md and CODING.md (Tests). Wall-clock
-  sleeps slow down Vitest and flake under CI load. Event watchdogs that clear
-  their timeout on completion are excluded.
+  sleeps slow down Vitest and flake under CI load. Timeout watchdogs that capture
+  their timer handle and clear it with clearTimeout(timer) are excluded.
 files:
   - apps/web/src/**/*.test.ts
   - packages/*/src/**/*.test.ts
@@ -20,10 +20,18 @@ rule:
       - pattern: globalThis.setTimeout($$$)
       - pattern: window.setTimeout($$$)
   not:
-    any:
+    all:
       - has:
           stopBy: end
-          pattern: clearTimeout($$$)
+          any:
+            - pattern: const $TIMER = setTimeout($$$)
+            - pattern: let $TIMER = setTimeout($$$)
+            - pattern: $TIMER = setTimeout($$$)
+            - pattern: const $TIMER = globalThis.setTimeout($$$)
+            - pattern: const $TIMER = window.setTimeout($$$)
       - has:
           stopBy: end
-          pattern: $TARGET.addEventListener($$$)
+          any:
+            - pattern: clearTimeout($TIMER)
+            - pattern: globalThis.clearTimeout($TIMER)
+            - pattern: window.clearTimeout($TIMER)

@@ -27,3 +27,13 @@ invalid:
     });
   - |
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  - |
+    await new Promise((resolve) => {
+      clearTimeout(otherTimer);
+      setTimeout(resolve, 50);
+    });
+  - |
+    await new Promise((resolve) => {
+      signal.addEventListener('abort', onAbort);
+      setTimeout(resolve, 50);
+    });

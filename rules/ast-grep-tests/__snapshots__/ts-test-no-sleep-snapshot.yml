@@ -39,6 +39,42 @@ snapshots:
       start: 31
       end: 54
   ? |
+    await new Promise((resolve) => {
+      clearTimeout(otherTimer);
+      setTimeout(resolve, 50);
+    });
+  : labels:
+    - source: |-
+        new Promise((resolve) => {
+          clearTimeout(otherTimer);
+          setTimeout(resolve, 50);
+        })
+      style: primary
+      start: 6
+      end: 90
+    - source: setTimeout(resolve, 50)
+      style: secondary
+      start: 63
+      end: 86
+  ? |
+    await new Promise((resolve) => {
+      signal.addEventListener('abort', onAbort);
+      setTimeout(resolve, 50);
+    });
+  : labels:
+    - source: |-
+        new Promise((resolve) => {
+          signal.addEventListener('abort', onAbort);
+          setTimeout(resolve, 50);
+        })
+      style: primary
+      start: 6
+      end: 107
+    - source: setTimeout(resolve, 50)
+      style: secondary
+      start: 80
+      end: 103
+  ? |
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   : labels:
     - source: new Promise((resolve) => setTimeout(resolve, ms))
