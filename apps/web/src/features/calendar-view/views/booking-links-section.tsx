@@ -262,7 +262,7 @@ function BookingLinksContent() {
               </Match>
             </Switch>
             {rows(false)}
-            <Show when={links().length > INLINE_LIMIT}>
+            <Show when={links().length > INLINE_LIMIT || moreOpen()}>
               <Popover
                 open={moreOpen()}
                 onOpenChange={(value) => {
@@ -275,9 +275,11 @@ function BookingLinksContent() {
                 modal={false}
               >
                 <Popover.Trigger as={ViewSidebar.Item}>
-                  {t('calendar.moreEvents', {
-                    count: links().length - INLINE_LIMIT,
-                  })}
+                  {links().length > INLINE_LIMIT
+                    ? t('calendar.moreEvents', {
+                        count: links().length - INLINE_LIMIT,
+                      })
+                    : t('calendar.bookingLinks')}
                 </Popover.Trigger>
                 <Show when={moreOpen()}>
                   <Popover.Portal>
@@ -336,7 +338,7 @@ function BookingLinksContent() {
                 </Show>
               </Popover>
             </Show>
-            <Show when={links().length <= INLINE_LIMIT}>
+            <Show when={links().length <= INLINE_LIMIT && !moreOpen()}>
               <ViewSidebar.Item onClick={manage}>
                 <ViewSidebar.Icon>
                   <ArrowSquareOutIcon class="size-3.5" />

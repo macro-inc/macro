@@ -612,9 +612,11 @@ Calendar button beside the switch, with a sample `23m` pill only while it is on.
 Desktop `Booking links` is a persisted collapsible section below the mini calendar.
 Up to five active links appear with leading link icons and separate hover copy/edit
 actions. `+n more` shows all active links, with search above ten or while a filter is
-active. Rows open the existing booking details dialog; edit and Create open the
-existing editor over Calendar, without changing its date, view, or overflow popover.
-Empty sections show one compact `No booking links` row with Create. Manage all opens Scheduling from the overflow footer, or from
+active. An open overflow stays available when refreshed links fit in the sidebar.
+Rows open the existing booking details dialog; edit and Create open the existing
+editor over Calendar, without changing its date, view, or overflow popover. Empty
+sections show one compact `No booking links` row with Create. Manage all opens
+Scheduling from the overflow footer, or from
 the section when there is no overflow. Phone booking links stay in the navigation drawer.
 The first sidebar, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link

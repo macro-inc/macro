@@ -1019,18 +1019,22 @@ describe('calendar sidebar booking dialogs', () => {
     expect(
       screen.getByRole('button', { name: 'View booking link: Meeting 11' })
     ).toBeTruthy();
-    if (!booking.profile) throw new Error('Missing booking profile');
-    booking.profile = {
-      ...booking.profile,
-      eventTypes: booking.profile.eventTypes.slice(0, 10),
-    };
-    setProfileRevision((value) => value + 1);
-    const search = screen.getByRole('searchbox', { name: 'Booking links' });
-    expect(search).toHaveProperty('value', 'Meeting 11');
-    await user.clear(search);
+    const profile = booking.profile;
+    if (!profile) throw new Error('Missing booking profile');
+    for (const count of [10, 6, 5]) {
+      booking.profile = {
+        ...profile,
+        eventTypes: profile.eventTypes.slice(0, count),
+      };
+      setProfileRevision((value) => value + 1);
+      expect(
+        screen.getByRole('searchbox', { name: 'Booking links' })
+      ).toHaveProperty('value', 'Meeting 11');
+    }
+    await user.clear(screen.getByRole('searchbox', { name: 'Booking links' }));
     expect(
-      screen.getByRole('button', { name: 'View booking link: Meeting 9' })
-    ).toBeTruthy();
+      screen.getAllByRole('button', { name: 'View booking link: Meeting 4' })
+    ).toHaveLength(2);
     await user.click(
       screen.getByRole('button', { name: 'Manage all booking links' })
     );
