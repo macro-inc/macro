@@ -90,9 +90,13 @@ import type { MobileSearchSession } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
 /** The name a channel result shows, which names the channel it opens until
- * the channel list loads, as an inbox row's name does. */
-const channelFallbackName = (entity: EntityData) =>
-  entity.type === 'channel' && entity.name ? entity.name : undefined;
+ * the channel list loads, as an inbox row's name does. A full-text message
+ * hit carries its channel's name. */
+function channelFallbackName(entity: EntityData): string | undefined {
+  if (entity.type === 'channel') return entity.name || undefined;
+  if (entity.type === 'channel_message') return entity.channelName || undefined;
+  return undefined;
+}
 
 /** What the name results search for: the words and the category, and what of
  * the category the typed `type:` leaves out. */
