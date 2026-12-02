@@ -89,11 +89,11 @@ function LastInteracted(props: { at: string }) {
 /**
  * Company overview header laid out like a project: the name; its domains
  * beside the record's actions; its pre-generated description; then when the
- * team last heard from it. Rows sit an even 12px apart.
+ * team last heard from it. Rows sit an even 16px apart.
  */
 export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
   return (
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div class="size-8 shrink-0">
           <EntityIcon targetType="crm_company" size="fill" />

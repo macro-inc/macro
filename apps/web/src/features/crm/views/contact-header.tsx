@@ -62,7 +62,7 @@ export function ContactHeader(props: {
   };
 
   return (
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Avatar size="lg" class="shrink-0">
           <Show when={props.contact?.email} keyed>

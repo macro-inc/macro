@@ -491,7 +491,7 @@ Touch headers use the section drawer described above. Its top bar, on the
 record's page and in the Customers workspace, has **Ask Macro** and **Share**
 with Copy link, each its own island. Overview shows the name, then a row with
 the domain pills, **Add to pipeline**, **Email** and **Task** (icons alone on
-phones), then the generated description and `Last interacted`, each row 12px
+phones), then the generated description and `Last interacted`, each row 16px
 apart, then a
 **Pipelines** section, **Recent emails**, and the Discussion. Email addresses
 the people on the company's first Team page that have an email, in a new
