@@ -178,13 +178,19 @@ export const spanRecord = (span: ReadableSpan): SpanRecord => {
 export type WatchedRing = SpanRing & {
   /** Calls `listener` with each span recorded from now on; returns how to stop. */
   readonly watch: (listener: (span: SpanRecord) => void) => () => void;
+  /** Says that copying a span or telling a watcher failed: logged, never thrown. */
+  readonly failed: (error: unknown) => void;
 };
 
 /**
  * The ring, watched: e.g. failures are seen as their spans end. A watcher
- * that throws is ignored, like the copy: telemetry never breaks the work.
+ * that throws goes to `failed`, like a span that can't be copied: telemetry
+ * never breaks the work, and never fails unseen.
  */
-export const watchedRing = (ring: SpanRing): WatchedRing => {
+export const watchedRing = (
+  ring: SpanRing,
+  failed: (error: unknown) => void
+): WatchedRing => {
   const listeners = new Set<(span: SpanRecord) => void>();
   return {
     record: (span) => {
@@ -192,8 +198,11 @@ export const watchedRing = (ring: SpanRing): WatchedRing => {
       for (const listener of listeners)
         try {
           listener(span);
-        } catch {}
+        } catch (error) {
+          failed(error);
+        }
     },
+    failed,
     recent: (filter) => ring.recent(filter),
     watch: (listener) => {
       listeners.add(listener);
@@ -205,14 +214,16 @@ export const watchedRing = (ring: SpanRing): WatchedRing => {
 };
 
 /** Copies each finished span into the ring. Never throws: telemetry must not break a wake. */
-export const ringProcessor = (ring: SpanRing): SpanProcessor => ({
+export const ringProcessor = (ring: WatchedRing): SpanProcessor => ({
   onStart: () => undefined,
   onEnd: (span) => {
-    // Silent on purpose: a span that can't be copied is still exported,
-    // and nothing here may fail the work the span was around.
+    // A span that can't be copied is still exported, and nothing here may
+    // fail the work the span was around: it is logged instead.
     try {
       ring.record(spanRecord(span));
-    } catch {}
+    } catch (error) {
+      ring.failed(error);
+    }
   },
   forceFlush: async () => undefined,
   shutdown: async () => undefined,
@@ -235,7 +246,7 @@ export const installTracing = ({
 }: {
   readonly url: string | undefined;
   readonly headers: Readonly<Record<string, string>>;
-  readonly ring: SpanRing | undefined;
+  readonly ring: WatchedRing | undefined;
   readonly resource?: Resource;
   readonly sampler: Sampler;
   /** The span as exported, or nothing when it isn't (the facade's sampling). */
@@ -286,7 +297,7 @@ const agentTracingProvider =
   }: {
     readonly url: string | undefined;
     readonly headers: Readonly<Record<string, string>>;
-    readonly ring: SpanRing | undefined;
+    readonly ring: WatchedRing | undefined;
   }): TelemetryTracingProviderFactory =>
   (resource, _userId, sampling) => {
     const provider = installTracing({
@@ -312,7 +323,7 @@ export const startTelemetry = ({
 }: {
   readonly environment: Environment;
   readonly agent: string;
-  readonly ring?: SpanRing;
+  readonly ring?: WatchedRing;
 }): Promise<void> =>
   startTelemetryAs({ environment, agentId: agentTelemetryId(agent), ring });
 
@@ -325,7 +336,7 @@ export const startTelemetryAs = async ({
   readonly environment: Environment;
   readonly agentId: string;
   /** Where this process keeps its own recent spans, if it does. */
-  readonly ring?: SpanRing;
+  readonly ring?: WatchedRing;
 }): Promise<void> => {
   const url = tracesUrl(environment);
   // No sampling: no class is configured, so every span this process makes

@@ -7,7 +7,7 @@ import {
   type SpanRecord,
   spanRing,
 } from '@macro-inc/muppet/utilities/telemetry';
-import { passthrough } from '../../../agent/trace.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { wakeSpan } from '../../../agent/wake.ts';
 import { wakes as wakeRegistry } from '../../../agent/wakes.ts';
 import { watchedRing } from '../../../context/telemetry.ts';
@@ -143,7 +143,13 @@ const settle = async (): Promise<void> => {
     await new Promise<void>((resolve) => setImmediate(resolve));
 };
 
-const harness = ({ spent = 0 }: { readonly spent?: number } = {}) => {
+const harness = ({
+  spent = 0,
+  trace = passthrough,
+}: {
+  readonly spent?: number;
+  readonly trace?: Trace;
+} = {}) => {
   let now = start;
   const disk = memoryDisk();
   // A ring that keeps a minute only: a long wake outlives what it holds.
@@ -151,7 +157,8 @@ const harness = ({ spent = 0 }: { readonly spent?: number } = {}) => {
     spanRing({
       clock: { now: () => now },
       window: Temporal.Duration.from({ minutes: 1 }),
-    })
+    }),
+    () => undefined
   );
   const failures = channel<CapabilityFailed>();
   const records = telemetryRecords({ disk, join, directory: '/t' });
@@ -180,7 +187,7 @@ const harness = ({ spent = 0 }: { readonly spent?: number } = {}) => {
       telemetryRecords: records,
       wakes,
       agent,
-      trace: passthrough,
+      trace,
       log: { event: async () => undefined },
       clock: {
         now: () => now,
@@ -236,6 +243,30 @@ test('a failure outside any wake is diagnosed at once, with our request', async 
   await fail(failure());
   expect(requests).toEqual([diagnosisRequest(failure())]);
   expect(await outcomes()).toEqual(['diagnosed']);
+});
+
+test('the decision starts under the span that failed, and the diagnosis wake under the decision', async () => {
+  const spans: { readonly name: string; readonly parent?: string }[] = [];
+  const trace: Trace = (name, run, parent) => {
+    spans.push({ name, ...(parent === undefined ? {} : { parent }) });
+    return run({
+      set: () => undefined,
+      traceparent: () => `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`,
+    });
+  };
+  const { fail, outcomes } = harness({ trace });
+  await fail(failure({ traceId: 'c'.repeat(32), spanId: 'd'.repeat(16) }));
+  expect(await outcomes()).toEqual(['diagnosed']);
+  expect(spans).toEqual([
+    {
+      name: 'agent.diagnosis',
+      parent: `00-${'c'.repeat(32)}-${'d'.repeat(16)}-01`,
+    },
+    {
+      name: 'agent.diagnosis.wake',
+      parent: `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`,
+    },
+  ]);
 });
 
 test('a wake that recovered early is not diagnosed, however long it ran after', async () => {

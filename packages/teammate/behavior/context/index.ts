@@ -17,6 +17,7 @@ import {
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { errorMessage } from '@macro-inc/muppet/core/error';
 import {
   envFileCredentials,
   parseEnvFile,
@@ -47,7 +48,7 @@ import { type Config, config as makeConfig, settingsFile } from './config.ts';
 import type { Credentials } from './credentials.ts';
 import type { Disk } from './disk.ts';
 import { agentEnvironment } from './identity.ts';
-import { type Log, log as makeLog } from './log.ts';
+import { failuresLog, type Log, log as makeLog } from './log.ts';
 import { startRelay } from './relay.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
@@ -475,6 +476,7 @@ export const base = (
       await channel.send(text);
     },
   });
+  const log = makeLog({ directory: state.log(logOwner), join, disk, clock });
   return configured({
     base: {
       config,
@@ -486,13 +488,19 @@ export const base = (
       shell,
       credentials,
       join,
-      log: makeLog({ directory: state.log(logOwner), join, disk, clock }),
+      log,
       macro: macroClient,
       environment: () => agentEnvironment({ config, credentials }),
       relay: async () => given ?? (await ownRelay()),
       relayed,
       trace,
-      ring: watchedRing(spanRing({ clock })),
+      ring: watchedRing(spanRing({ clock }), (error) => {
+        // `Log.event` never throws.
+        void log.event(failuresLog, {
+          kind: 'telemetry',
+          error: errorMessage(error),
+        });
+      }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
       ...(given === undefined

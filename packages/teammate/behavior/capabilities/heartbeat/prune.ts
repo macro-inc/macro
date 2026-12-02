@@ -241,9 +241,14 @@ export const prune = async ({
   let removed = 0;
   let cut = 0;
   let rolled = 0;
+  /** Rollups that failed: the rest still runs, then the prune fails with them. */
+  const unrolled: unknown[] = [];
   for (const action of planned) {
     if (action.kind === 'rollup') {
-      rolled += await rollUp(action, disk).catch(() => 0);
+      rolled += await rollUp(action, disk).catch((error: unknown) => {
+        unrolled.push(error);
+        return 0;
+      });
       continue;
     }
     if (action.kind === 'remove') {
@@ -258,5 +263,11 @@ export const prune = async ({
     await disk.write(action.path, kept);
     cut += 1;
   }
+  // Its detail stays for the next prune; the tick logs why (`attempt`).
+  if (unrolled.length > 0)
+    throw new AggregateError(
+      unrolled,
+      `prune: ${unrolled.length} rollup(s) failed after removing ${removed} and trimming ${cut}`
+    );
   return { removed, trimmed: cut, rolled };
 };

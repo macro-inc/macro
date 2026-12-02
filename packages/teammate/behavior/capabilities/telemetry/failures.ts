@@ -68,6 +68,8 @@ export type CapabilityFailed = {
   readonly ourMessage: string;
   /** Its trace, to read with `telemetry.recent`, when it has one. */
   readonly traceId?: string;
+  /** The failed span in that trace, so a diagnosis can be its child. */
+  readonly spanId?: string;
   /** The wake it happened in, when it did. */
   readonly wakeId?: string;
   readonly at: string;
@@ -90,6 +92,17 @@ export const scriptFailure = (
   return stopped ? 'timed_out' : 'crashed';
 };
 
+/**
+ * The W3C context of the span that failed, when it is known: a diagnosis
+ * starts under it, so the failure and what came of it are one trace.
+ */
+export const failedTraceparent = (
+  failed: Pick<CapabilityFailed, 'traceId' | 'spanId'>
+): string | undefined =>
+  failed.traceId === undefined || failed.spanId === undefined
+    ? undefined
+    : `00-${failed.traceId}-${failed.spanId}-01`;
+
 /** The span of a script's run in the agent's process (`index.ts`). */
 export const scriptSpan = 'agent.capability_script';
 /** What a script's failure is named: the tool it ran through. */
@@ -111,6 +124,7 @@ export const failureOf = (span: SpanRecord): CapabilityFailed | undefined => {
     errorClass: span.errorClass,
     ourMessage: ourMessage('script', span.errorClass),
     traceId: span.traceId,
+    spanId: span.spanId,
     ...(typeof wakeId === 'string' ? { wakeId } : {}),
     at: span.start,
   };

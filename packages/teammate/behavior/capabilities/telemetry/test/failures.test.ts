@@ -4,6 +4,7 @@ import { join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   errorClasses,
   failedKinds,
+  failedTraceparent,
   failureOf,
   ourMessage,
   runFailure,
@@ -32,9 +33,18 @@ test("a failed script's span is a failure, in our own words", () => {
     errorClass: 'threw',
     ourMessage: 'the script threw while it ran',
     traceId: failedScript.traceId,
+    spanId: failedScript.spanId,
     wakeId: 'w1',
     at: failedScript.start,
   });
+});
+
+test('a diagnosis starts under the span that failed, when it is known', () => {
+  expect(
+    failedTraceparent({ traceId: 't'.repeat(32), spanId: 's'.repeat(16) })
+  ).toBe(`00-${'t'.repeat(32)}-${'s'.repeat(16)}-01`);
+  expect(failedTraceparent({ traceId: 't'.repeat(32) })).toBeUndefined();
+  expect(failedTraceparent({})).toBeUndefined();
 });
 
 test('anything else is no failure of ours', () => {

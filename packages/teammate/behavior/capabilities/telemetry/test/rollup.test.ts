@@ -134,3 +134,30 @@ test('files that are not day files are left alone', async () => {
   expect(pruned.rolled).toBe(0);
   expect(await disk.read(`${failures}/notes.jsonl`)).toBe('x\n');
 });
+
+test("a rollup that fails keeps its day's detail, lets the rest run, and fails the prune", async () => {
+  const memory = memoryDisk();
+  const days = [`${failures}/2026-11-10.jsonl`, `${failures}/2026-11-11.jsonl`];
+  for (const path of days)
+    await memory.write(
+      path,
+      `${failureLine(`${path.slice(-16, -6)}T01:00:00Z`)}\n`
+    );
+  const disk = {
+    ...memory,
+    append: async (path: string, text: string) => {
+      if (text.includes('2026-11-11')) throw new Error('disk full');
+      await memory.append(path, text);
+    },
+  };
+  const pruning = prune({
+    rules: rollupRules({ failures, wakes, daily, days: 14 }),
+    tree: treeOf(days),
+    disk,
+    join,
+    now,
+  });
+  await expect(pruning).rejects.toThrow('1 rollup(s) failed');
+  expect(await memory.read(`${failures}/2026-11-10.jsonl`)).toBeUndefined();
+  expect(await memory.read(`${failures}/2026-11-11.jsonl`)).toBeDefined();
+});

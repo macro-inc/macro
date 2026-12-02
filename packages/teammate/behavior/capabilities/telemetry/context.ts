@@ -1,8 +1,10 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import { errorMessage } from '@macro-inc/muppet/core/error';
 import { channel } from '@macro-inc/muppet/core/event';
 import type { SpanReader } from '@macro-inc/muppet/utilities/telemetry';
 import { agentLedger, dayAt } from '../../agent/budget.ts';
 import type { Base } from '../../context/index.ts';
+import { failuresLog } from '../../context/log.ts';
 import { keyHeader } from '../../context/relay.ts';
 import type { WatchedRing } from '../../context/telemetry.ts';
 import { routeName, telemetryClient, telemetryHandler } from './bridge.ts';
@@ -52,9 +54,9 @@ const make = (base: Base): Made => {
     };
   base.serve(routeName, telemetryHandler(base.ring));
   watchFailures(base.ring, failures.push, (error) =>
-    base.log.event('failures', {
+    base.log.event(failuresLog, {
       kind: 'telemetry',
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     })
   );
   return { spans: base.ring, failures };

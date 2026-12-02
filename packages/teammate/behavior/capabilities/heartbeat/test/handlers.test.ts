@@ -80,7 +80,7 @@ const setup = (trace: Trace = passthrough) => {
     disk,
     files: disk,
     clock,
-    ring: watchedRing(spanRing({ clock })),
+    ring: watchedRing(spanRing({ clock }), () => undefined),
     shell,
     credentials: memoryCredentials(),
     log: makeLog({ directory: state.log('agent'), join, disk, clock }),

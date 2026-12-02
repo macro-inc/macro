@@ -8,8 +8,7 @@ import {
   telemetryRecords,
 } from '../../capabilities/telemetry/failures.ts';
 import type { Base } from '../../context/index.ts';
-
-const failuresLog = 'failures';
+import { failuresLog } from '../../context/log.ts';
 
 /**
  * Nothing fails silently: a handler that threw and a wake that failed each

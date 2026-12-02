@@ -9,9 +9,12 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
 import { Telemetry } from '@macro-inc/observability/core';
 import { context, trace as otelTrace, propagation } from '@opentelemetry/api';
-import { startTelemetryAs, trace } from '../telemetry.ts';
+import { startTelemetryAs, trace, watchedRing } from '../telemetry.ts';
 
-const ring = spanRing({ clock: { now: () => Temporal.Now.instant() } });
+const ring = watchedRing(
+  spanRing({ clock: { now: () => Temporal.Now.instant() } }),
+  () => undefined
+);
 const remoteTrace = '0af7651916cd43dd8448eb211c80319c';
 const remoteSpan = 'b7ad6b7169203331';
 const traceparentShape = /^00-([0-9a-f]{32})-([0-9a-f]{16})-0[01]$/;

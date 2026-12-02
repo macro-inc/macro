@@ -48,7 +48,8 @@ test('a failed script is recorded once its span ends; other spans are not', asyn
   const ring = watchedRing(
     spanRing({
       clock: { now: () => Temporal.Instant.from('2026-12-01T14:01:00Z') },
-    })
+    }),
+    () => undefined
   );
   const failures = channel<CapabilityFailed>();
   const lost: unknown[] = [];
@@ -94,15 +95,18 @@ test('a failed script is recorded once its span ends; other spans are not', asyn
   });
 });
 
-test('a watcher that throws never breaks recording the span', () => {
+test('a watcher that throws never breaks recording the span, and is told of', () => {
+  const failed: unknown[] = [];
   const ring = watchedRing(
     spanRing({
       clock: { now: () => Temporal.Instant.from('2026-12-01T14:01:00Z') },
-    })
+    }),
+    (error) => failed.push(error)
   );
   ring.watch(() => {
     throw new Error('broken watcher');
   });
   ring.record(span({}));
   expect(ring.recent()).toHaveLength(1);
+  expect(failed).toEqual([new Error('broken watcher')]);
 });

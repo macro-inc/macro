@@ -1,5 +1,6 @@
 import type { Agent } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
+import { errorMessage } from '@macro-inc/muppet/core/error';
 import type { Source } from '@macro-inc/muppet/core/event';
 import { mostLimit } from '@macro-inc/muppet/utilities/telemetry';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
@@ -14,14 +15,20 @@ import {
   endsWake,
   recovers,
 } from '../../capabilities/telemetry/diagnosis.ts';
-import type {
-  CapabilityFailed,
-  Outcome,
-  TelemetryRecords,
+import {
+  type CapabilityFailed,
+  failedTraceparent,
+  type Outcome,
+  type TelemetryRecords,
 } from '../../capabilities/telemetry/failures.ts';
-import type { Log } from '../../context/log.ts';
+import { failuresLog, type Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import type { WatchedRing } from '../../context/telemetry.ts';
+
+/** Whether the decision wakes the agent, and the decision's span to start it under. */
+type Woken =
+  | { readonly wake: false }
+  | { readonly wake: true; readonly under: string | undefined };
 
 type Needs = {
   readonly ring: Pick<WatchedRing, 'recent' | 'watch'>;
@@ -38,8 +45,6 @@ type Needs = {
   }>;
   readonly agent: Agent;
 };
-
-const failuresLog = 'failures';
 
 /**
  * Watches the failure's wake from now until it ends (or until no wake could
@@ -111,40 +116,52 @@ export const diagnosisHandlers = (telemetry: {
         // only the diagnosis wake itself is drained before a restart.
         void (async () => {
           const { recovered } = await watched;
+          // Under the span that failed, so the failure, the decision and the
+          // diagnosis wake read as one trace.
           const decided = deciding.then(() =>
-            trace('agent.diagnosis', async (span) => {
-              span.set('agent.error_class', failed.errorClass);
-              if (wakeId !== undefined)
-                span.set('agent.failed_wake_id', wakeId);
-              const decision: Decision = recovered
-                ? { kind: 'skip', why: 'recovered' }
-                : await (async () => {
-                    const budget = await context.budgetToday();
-                    return decide({
-                      failed,
-                      lines: await telemetryRecords.lines(),
-                      now: clock.now(),
-                      dayBegan: budget.began,
-                      spent: budget.spent,
-                      perDayUsd: budget.perDayUsd,
-                    });
-                  })();
-              span.set('agent.diagnosis.outcome', decision.kind);
-              if (decision.kind === 'skip') {
-                span.set('agent.diagnosis.skip_reason', decision.why);
-                await record({ wake: 'skipped', why: decision.why });
-                return false;
-              }
-              await record({ wake: 'diagnosed' });
-              return true;
-            })
+            trace(
+              'agent.diagnosis',
+              async (span): Promise<Woken> => {
+                span.set('agent.error_class', failed.errorClass);
+                if (wakeId !== undefined)
+                  span.set('agent.failed_wake_id', wakeId);
+                const decision: Decision = recovered
+                  ? { kind: 'skip', why: 'recovered' }
+                  : await (async () => {
+                      const budget = await context.budgetToday();
+                      return decide({
+                        failed,
+                        lines: await telemetryRecords.lines(),
+                        now: clock.now(),
+                        dayBegan: budget.began,
+                        spent: budget.spent,
+                        perDayUsd: budget.perDayUsd,
+                      });
+                    })();
+                span.set('agent.diagnosis.outcome', decision.kind);
+                if (decision.kind === 'skip') {
+                  span.set('agent.diagnosis.skip_reason', decision.why);
+                  await record({ wake: 'skipped', why: decision.why });
+                  return { wake: false };
+                }
+                await record({ wake: 'diagnosed' });
+                return { wake: true, under: span.traceparent() };
+              },
+              failedTraceparent(failed)
+            )
           );
           deciding = decided.catch(() => undefined);
-          if (!(await decided)) return;
+          const woken = await decided;
+          if (!woken.wake) return;
           diagnosing.add(failed);
           try {
+            // The wake's span is a child of the decision's.
             await trackMaintenanceTask(() =>
-              context.wake(diagnosisRequest(failed))
+              trace(
+                'agent.diagnosis.wake',
+                () => context.wake(diagnosisRequest(failed)),
+                woken.under
+              )
             );
           } finally {
             diagnosing.delete(failed);
@@ -153,7 +170,7 @@ export const diagnosisHandlers = (telemetry: {
           log.event(failuresLog, {
             kind: 'diagnosis',
             event: diagnosisEvent,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
           })
         );
       }

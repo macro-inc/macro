@@ -2,9 +2,10 @@
  * The agent's own recent spans, kept in memory so it can read them: what
  * ran, how long it took, what failed. A span exporter elsewhere sends spans
  * on; this keeps a summary of each for the last half hour: ids, timings,
- * the outcome, the error's class (never its message) and the span's short
- * attributes. A long value is left out; keeping the rest free of content is
- * up to whoever makes the span, as it is for the export.
+ * the outcome, the error's class (never its message) and the span's
+ * id-like attributes. Text is left out: a string with any whitespace in it,
+ * or a long one, is content (a title, a message, a page's words), not an id,
+ * so the agent never reads back words that came from outside.
  *
  *     const spans = spanRing({ clock });
  *     behavior().decorate({ spans }).capability(telemetry)
@@ -79,16 +80,17 @@ export const defaultLimit = 200;
 export const mostLimit = 1_000;
 /** Longer values are content, not ids: they are left out. */
 export const longestValue = 256;
+
+/** An id, a class, a name or a count: one short token, no whitespace. */
+const idLike = /^\S{1,256}$/u;
 /** A span with more attributes than this keeps the first ones only. */
 export const mostAttributes = 64;
 
-/** The attributes a summary may keep: short scalars only. */
+/** The attributes a summary may keep: numbers, booleans and id-like strings. */
 const kept = (attributes: SpanRecord['attributes']): SpanRecord['attributes'] =>
   Object.fromEntries(
     Object.entries(attributes)
-      .filter(
-        ([, value]) => typeof value !== 'string' || value.length <= longestValue
-      )
+      .filter(([, value]) => typeof value !== 'string' || idLike.test(value))
       .slice(0, mostAttributes)
   );
 
