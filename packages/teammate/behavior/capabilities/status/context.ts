@@ -94,6 +94,15 @@ export const conversationMessages = (payload: unknown): readonly string[] => {
     : [];
 };
 
+/**
+ * Every credential's value, which no line may carry. One that can't be read
+ * fails the round (it keeps its line), never lets a line holding it through.
+ */
+export const credentialValues = async (
+  credentials: Pick<Base['credentials'], 'names' | 'get'>
+): Promise<readonly string[]> =>
+  Promise.all((await credentials.names()).map((name) => credentials.get(name)));
+
 /** Records a signal's span: its kind and where it went, never what it says. */
 const recordSignal = (
   span: TraceSpan,
@@ -207,12 +216,7 @@ const agentSide = (
           outputTokens: answer.usage.output_tokens,
         };
       },
-      secrets: async () =>
-        Promise.all(
-          (await base.credentials.names()).map((name) =>
-            base.credentials.get(name).catch(() => '')
-          )
-        ),
+      secrets: () => credentialValues(base.credentials),
       toolNames: given.catalog,
       upcoming: async () =>
         upcoming({

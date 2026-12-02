@@ -10,7 +10,7 @@ import {
   type Upcoming,
   upcoming,
 } from '../compose.ts';
-import { signalClient, signalRoute } from '../context.ts';
+import { credentialValues, signalClient, signalRoute } from '../context.ts';
 import { type Completion, publisher, type Watching } from '../publisher.ts';
 import { board, type StatusSignal, toolSignals } from '../signals.ts';
 
@@ -586,6 +586,25 @@ test('a script’s signals arrive in the order it sent them, however long each t
   const end = send({ kind: 'captcha', phase: 'end' });
   await Promise.all([start, end]);
   expect(arrived).toEqual(['start', 'end']);
+});
+
+test('a credential that can’t be read fails the round’s inputs instead of going unchecked', async () => {
+  const credentials = {
+    names: async () => ['MACRO_API_KEY', 'SHOP_PASSWORD'],
+    get: async (name: string) => {
+      if (name === 'SHOP_PASSWORD') throw new Error('sops could not decrypt');
+      return 'macro-key-value';
+    },
+  };
+  await expect(credentialValues(credentials)).rejects.toThrow(
+    'sops could not decrypt'
+  );
+  expect(
+    await credentialValues({
+      ...credentials,
+      get: async (name) => `${name}-value`,
+    })
+  ).toEqual(['MACRO_API_KEY-value', 'SHOP_PASSWORD-value']);
 });
 
 const live = (r: ReturnType<typeof rig>) =>

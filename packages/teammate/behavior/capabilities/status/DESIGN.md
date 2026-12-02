@@ -42,7 +42,8 @@ captcha start/end, subgoals: context.status.signal ──────┘     │
   `snake_case`/`camelCase` name), more than one line, or more than 8 words / 80 characters; the
   structured line stands in. The structured line itself is redacted and clamped, and a subject
   that fails the checks (a control character included, which the harness would refuse every
-  round) becomes "a task".
+  round) becomes "a task". A credential that can't be read fails the round's inputs
+  (`inputs_failed`, the line stays) rather than going unchecked.
 - **Idle says what is next**: the soonest queued job or owner's schedule (never the heartbeat,
   the job scan, the secrets poll or the introduction), or "Idle", looked at again every 60 s and
   posted only when it changed ("at 09:00" becomes "soon"). The publisher starts on each boot and
