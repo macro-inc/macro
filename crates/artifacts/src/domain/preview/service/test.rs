@@ -219,8 +219,7 @@ async fn renders_the_current_version_as_its_owner_held_to_reads() {
 
     assert_eq!(service.render_due(now(), 10).await.unwrap(), 1);
 
-    let requests = service.ports.renderer.requests.lock().unwrap();
-    let request = &requests[0];
+    let request = service.ports.renderer.requests.lock().unwrap()[0].clone();
     assert_eq!(request.version, 3);
     assert_eq!(request.credential.as_deref(), Some("signed"));
     assert_eq!(
