@@ -247,8 +247,8 @@ export const agentPi = ({
   screenDriver,
   processStopped = () => 0,
 }: {
-  /** A wake runs on `brain`, and a job's run on `deep` once enough of its earlier runs failed (`escalation`). */
-  readonly roles: Pick<Roles, 'brain' | 'deep' | 'escalation'>;
+  /** A wake runs on `brain`. A job retries on `deep` after two failures. */
+  readonly roles: Pick<Roles, 'brain' | 'deep'>;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
   /** Where a run's scripts record their side effects: its session, while it runs. */
@@ -485,7 +485,7 @@ export const agentPi = ({
             entry.customType === endEntry &&
             ranTo(entry.data) === 'done'
         ).length;
-        role = wakeRole(roles, {
+        role = wakeRole({
           job: where.kind === 'job',
           failedRuns: runs - doneRuns,
         });

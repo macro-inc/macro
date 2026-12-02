@@ -156,7 +156,7 @@ export const landSelf = async (
             '--fixtures',
             'core',
             '--arms',
-            'A',
+            'pi',
             '--runs',
             '1',
             '--principles',

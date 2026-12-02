@@ -34,7 +34,6 @@ const agent = agentPi({
       model: { provider: 'anthropic', id: 'claude-test' },
       thinking: 'high',
     },
-    escalation: { afterFailedRuns: 2 },
   },
   screenDriver: async () => 'agent',
   openSession: piSessions({

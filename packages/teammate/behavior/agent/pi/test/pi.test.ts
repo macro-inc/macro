@@ -142,7 +142,6 @@ const rig = async ({
         model: { provider: 'anthropic', id: 'claude-deep' },
         thinking: 'high',
       },
-      escalation: { afterFailedRuns: 2 },
     },
     screenDriver: async () => 'agent',
     // Pi's fake provider reports no cost, so each of its answers is given one first.

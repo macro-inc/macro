@@ -28,11 +28,17 @@ const RoleModel = z.strictObject({
 });
 export type RoleModel = z.infer<typeof RoleModel>;
 
-const Decide = z.strictObject({ model: z.literal('macro/jev') });
+const Decide = z.strictObject({
+  model: z.literal(packageRoles.decide.model),
+  thinking: z.literal('off'),
+});
 
-const Escalation = z.strictObject({
-  /** A job's run goes to `deep` once this many of its earlier runs failed. */
-  afterFailedRuns: z.number().int().positive(),
+/** Calls still use the Claude SDK and its smaller set of effort levels. */
+const Call = z.strictObject({
+  model: Model.refine((model) => model.provider === 'anthropic', {
+    message: "a call's brain currently needs an anthropic/ model",
+  }),
+  thinking: z.enum(['low', 'medium', 'high', 'max']),
 });
 
 export const Roles = z.strictObject({
@@ -41,7 +47,7 @@ export const Roles = z.strictObject({
   vision: RoleModel,
   deep: RoleModel,
   decide: Decide,
-  escalation: Escalation,
+  call: Call,
 });
 export type Roles = z.infer<typeof Roles>;
 
@@ -55,21 +61,32 @@ export const rolesOverrideFile = ['config', 'models.json'] as const;
  * The roles: the package's, with the teammate's file over them. No file
  * means the package's. Throws, naming the file, if either is wrong.
  */
-export const roles = (override: string | undefined, file: string): Roles => {
-  const defaults = Roles.parse(packageRoles);
-  if (override === undefined) return defaults;
-  const parsed = Override.safeParse(JSON.parse(override));
+export const resolveRoles = (override: unknown, source: string): Roles => {
+  const parsed = Override.safeParse(override);
   if (!parsed.success)
-    throw new Error(`${file} is not valid: ${parsed.error.message}`);
-  return { ...defaults, ...parsed.data };
+    throw new Error(`${source} is not valid: ${parsed.error.message}`);
+  return { ...Roles.parse(packageRoles), ...parsed.data };
+};
+
+export const roles = (override: string | undefined, file: string): Roles => {
+  if (override === undefined) return resolveRoles({}, file);
+  let value: unknown;
+  try {
+    value = JSON.parse(override);
+  } catch (cause) {
+    throw new Error(`${file} is not valid JSON`, { cause });
+  }
+  return resolveRoles(value, file);
 };
 
 /**
  * The role a wake runs on: `brain`, or `deep` for a job's run once enough of
  * its earlier runs failed.
  */
-export const wakeRole = (
-  { escalation }: Pick<Roles, 'escalation'>,
-  run: { readonly job: boolean; readonly failedRuns: number }
-): 'brain' | 'deep' =>
-  run.job && run.failedRuns >= escalation.afterFailedRuns ? 'deep' : 'brain';
+export const wakeRole = ({
+  job,
+  failedRuns,
+}: {
+  readonly job: boolean;
+  readonly failedRuns: number;
+}): 'brain' | 'deep' => (job && failedRuns >= 2 ? 'deep' : 'brain');

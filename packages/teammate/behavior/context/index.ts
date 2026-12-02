@@ -300,6 +300,15 @@ const readText = (file: string): string | undefined => {
   }
 };
 
+/** Settings use defaults only when their file is absent. */
+const readSettings = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    return orMissing(undefined)(error);
+  }
+};
+
 /** Values the credentials hold, by name, leaving out the ones they don't. */
 const held = async (
   credentials: Credentials,
@@ -383,8 +392,8 @@ export const base = (
   const settings = (() => {
     try {
       return configured({
-        settings: parseSettings(readText(file), file),
-        roles: roles(readText(rolesFile), rolesFile),
+        settings: parseSettings(readSettings(file), file),
+        roles: roles(readSettings(rolesFile), rolesFile),
       });
     } catch (error) {
       return {
