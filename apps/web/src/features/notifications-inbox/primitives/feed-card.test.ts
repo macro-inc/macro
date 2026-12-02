@@ -10,6 +10,7 @@ import {
   feedEarlierCount,
   feedReplyName,
   feedShownByCard,
+  feedThreadRoot,
 } from './feed-card';
 
 const message = (id: string, sender: string, text: string) =>
@@ -136,7 +137,11 @@ describe('feedConversation', () => {
           message('m-1', 'ana', 'First'),
         ])
       )
-    ).toEqual({ channelId: 'channel-a', rootIds: ['m-1', 'm-2'] });
+    ).toEqual({
+      channelId: 'channel-a',
+      rootIds: ['m-1', 'm-2'],
+      repliedRootIds: [],
+    });
   });
 
   it('stands a thread row for its thread’s first message alone', () => {
@@ -150,7 +155,12 @@ describe('feedConversation', () => {
           }
         )
       )
-    ).toEqual({ channelId: 'channel-a', rootIds: ['root-1'] });
+    ).toEqual({
+      channelId: 'channel-a',
+      rootIds: ['root-1'],
+      // Its replies show: the row is about them.
+      repliedRootIds: ['root-1'],
+    });
   });
 
   it('maps a notification inside a thread to its thread, once', () => {
@@ -164,7 +174,12 @@ describe('feedConversation', () => {
           mention('m-2', 'm-2'),
         ])
       )
-    ).toEqual({ channelId: 'channel-a', rootIds: ['m-2', 'root-2', 'm-4'] });
+    ).toEqual({
+      channelId: 'channel-a',
+      rootIds: ['m-2', 'root-2', 'm-4'],
+      // Only the thread a mention is inside shows its replies.
+      repliedRootIds: ['root-2'],
+    });
   });
 
   it('is none for a row that is not channel messages', () => {
@@ -184,6 +199,19 @@ describe('feedConversation', () => {
   });
 });
 
+describe('feedThreadRoot', () => {
+  it('names the top-level message each notification stands for', () => {
+    const mentions = row('channel_mention', [mention('m-3', 'root-2')]);
+    expect(feedThreadRoot(mentions, mention('m-3', 'root-2'))).toBe('root-2');
+    expect(feedThreadRoot(mentions, mention('m-4', null))).toBe('m-4');
+    // Every notification of a thread row stands for the thread.
+    const thread = row('channel_thread', [reply('r-1', 'other')], {
+      threadId: 'root-1',
+    });
+    expect(feedThreadRoot(thread, reply('r-1', 'other'))).toBe('root-1');
+  });
+});
+
 describe('feedCommentThreads', () => {
   it('names each comment thread a Markdown document’s row is about, oldest first, once', () => {
     expect(
@@ -191,15 +219,26 @@ describe('feedCommentThreads', () => {
         documentRow([
           comment('replied_to_document_comment_thread', 'c-4', 'c-1'),
           comment('mentioned_in_document_comment', 'c-3', 'c-3'),
-          // Older comment references are numbers.
-          comment('commented_on_document', 'c-2', 7),
           comment('commented_on_document', 'c-1', 'c-1'),
         ])
       )
     ).toEqual({
       document: { id: 'doc-a', fileType: 'md', subType: undefined },
-      threadIds: ['c-1', '7', 'c-3'],
+      threadIds: ['c-1', 'c-3'],
     });
+  });
+
+  it('is none for a row with a comment numbered before comments were messages', () => {
+    // No message thread can be read by a number: the card keeps the text of
+    // every comment on the row, the readable ones too.
+    for (const legacy of [7, '7']) {
+      const row = documentRow([
+        comment('commented_on_document', 'c-2', legacy),
+        comment('commented_on_document', 'c-1', 'c-1'),
+      ]);
+      expect(feedCommentThreads(row)).toBeUndefined();
+      expect(feedCardBody(row)).toEqual({ kind: 'notifications' });
+    }
   });
 
   it('is none for another kind of file, and for a document row with no comment', () => {
@@ -234,6 +273,7 @@ describe('feedCardBody', () => {
       kind: 'conversation',
       channelId: 'channel-a',
       rootIds: ['m-1'],
+      repliedRootIds: [],
     });
     expect(feedCardBody(emailRow)).toEqual({
       kind: 'email',

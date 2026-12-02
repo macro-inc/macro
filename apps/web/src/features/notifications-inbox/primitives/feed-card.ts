@@ -22,6 +22,11 @@ type FeedConversation = {
    * notification inside a thread stands for its thread's first message.
    */
   rootIds: readonly string[];
+  /**
+   * The ones among them a notification is a reply to: their threads show
+   * every reply, or the reply the row is about could stay folded away.
+   */
+  repliedRootIds: readonly string[];
 };
 
 /** A row of comments on a document: the document, and the threads it names. */
@@ -56,6 +61,32 @@ const oldestFirst = (row: NotificationInboxRow) =>
   [...row.content.notifications].reverse();
 
 /**
+ * The top-level message a channel notification stands for on its row's card,
+ * and whether the notification is a reply inside that message's thread. A
+ * thread row is about its thread alone.
+ */
+function threadRoot(
+  row: NotificationInboxRow,
+  notification: UnifiedNotification
+): { rootId: string; isReply: boolean } | undefined {
+  const { messageId, threadId } = getChannelNotificationParams(notification);
+  const rootId =
+    row.type === 'channel_thread' && row.threadId
+      ? row.threadId
+      : (threadId ?? messageId);
+  if (rootId === undefined) return undefined;
+  return { rootId, isReply: messageId !== undefined && messageId !== rootId };
+}
+
+/** The top-level message a notification stands for on its row's card. */
+export function feedThreadRoot(
+  row: NotificationInboxRow,
+  notification: UnifiedNotification
+): string | undefined {
+  return threadRoot(row, notification)?.rootId;
+}
+
+/**
  * The conversation a row of channel messages is about; any other row has
  * none. A thread row is about its thread alone, and every other row about the
  * top-level message of each of its notifications.
@@ -66,8 +97,13 @@ export function feedConversation(
   const entity = row.content.entity;
   if (entity.type !== 'channel') return undefined;
 
+  // A thread row is its thread's replies, whatever its notifications loaded.
   if (row.type === 'channel_thread' && row.threadId) {
-    return { channelId: entity.id, rootIds: [row.threadId] };
+    return {
+      channelId: entity.id,
+      rootIds: [row.threadId],
+      repliedRootIds: [row.threadId],
+    };
   }
 
   if (
@@ -78,31 +114,52 @@ export function feedConversation(
     return undefined;
   }
 
-  const rootIds = distinct(
-    oldestFirst(row).map((notification) => {
-      const { messageId, threadId } =
-        getChannelNotificationParams(notification);
-      return threadId ?? messageId;
-    })
+  const roots = oldestFirst(row).map((notification) =>
+    threadRoot(row, notification)
   );
-  return { channelId: entity.id, rootIds };
+  return {
+    channelId: entity.id,
+    rootIds: distinct(roots.map((root) => root?.rootId)),
+    repliedRootIds: distinct(
+      roots.map((root) => (root?.isReply ? root.rootId : undefined))
+    ),
+  };
 }
 
-/** The thread a comment notification is in, named by its first comment. */
+/** Whether a notification is one of a comment on a document. */
+const isComment = (notification: UnifiedNotification) =>
+  match(notification.notification_metadata.tag)
+    .with(
+      'commented_on_document',
+      'replied_to_document_comment_thread',
+      'mentioned_in_document_comment',
+      () => true
+    )
+    .otherwise(() => false);
+
+/**
+ * The thread a comment notification is in, named by its first comment, which
+ * is a message. Comments older than messages are numbered instead, and no
+ * message thread can be read by a number.
+ */
 function commentThread(notification: UnifiedNotification): string | undefined {
-  return match(notification.notification_metadata)
+  const threadId = match(notification.notification_metadata)
     .with(
       { tag: 'commented_on_document' },
       { tag: 'replied_to_document_comment_thread' },
       { tag: 'mentioned_in_document_comment' },
-      (metadata) => String(metadata.content.threadId)
+      (metadata) => metadata.content.threadId
     )
     .otherwise(() => undefined);
+  if (typeof threadId !== 'string' || /^\d+$/.test(threadId)) return undefined;
+  return threadId;
 }
 
 /**
  * The comment threads a row is about, when it is a row of comments on a
- * Markdown document; any other row has none.
+ * Markdown document; any other row has none. So has a row with a comment
+ * whose thread can't be read as messages: its card keeps what the comments
+ * say as text, all of them.
  */
 export function feedCommentThreads(
   row: NotificationInboxRow
@@ -110,14 +167,16 @@ export function feedCommentThreads(
   const entity = row.content.entity;
   if (entity.type !== 'document' || entity.fileType !== 'md') return undefined;
 
-  const threadIds = distinct(oldestFirst(row).map(commentThread));
-  if (threadIds.length === 0) return undefined;
+  const comments = oldestFirst(row).filter(isComment);
+  const threads = comments.map(commentThread);
+  if (threads.length === 0 || threads.includes(undefined)) return undefined;
+
   const document = {
     id: entity.id,
     fileType: entity.fileType,
     subType: entity.subType,
   };
-  return { document, threadIds };
+  return { document, threadIds: distinct(threads) };
 }
 
 /**

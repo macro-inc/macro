@@ -233,7 +233,11 @@ component, not a copy of its text:
   first: its sender and time, its reactions, its thread's replies, and on hover
   the channel's own action menu (react, reply in thread, copy link, copy
   text). A notification inside a thread shows the thread from its first
-  message, once. **Reply** on a message opens the thread's own reply input
+  message, once, with all of its replies open, so the reply the row is about
+  is there. The messages scroll inside the card once they are taller than
+  about 48rem, resting at the newest. Until a message loads, and if it can't
+  be shown (deleted, or its read failed), the card shows what its
+  notifications say as text. **Reply** on a message opens the thread's own reply input
   under it. Below the messages is the channel's own input, **Reply to
   &lt;person or #channel&gt;**, for a new message to the channel; it is the same
   composer over the same draft as the channel's, so text left on a card is in
@@ -246,12 +250,16 @@ component, not a copy of its text:
   hidden messages**), the latest open with **Reply**, **Reply all** and
   **Forward**, and the reply composer once Reply is pressed or when the thread
   has a draft, which is the thread's own draft. The thread is as tall as its
-  messages up to about 48rem, then scrolls inside the card.
+  messages up to about 48rem, then scrolls inside the card. Until the row is
+  shown or the reader works in the card, the mail shows without its remote
+  images (and without Macro's read-receipt pixel), so no sender is told it was
+  opened; they load once it is, and stay while the card is on screen.
 - A comment on a Markdown document shows its comment thread, the one the
   document's margin shows, with its reply input open (**Send a reply**), once
   per thread the row is about. Choosing the row also embeds the document under
   the thread, at the comment, in a frame 36rem tall at most that scrolls on
-  its own.
+  its own. A row with a comment from before comments were messages lists what
+  its comments say as text instead.
 - Any other row (a task, a pull request, an agent session, a project, an
   access or join request, a calendar event) lists its notifications oldest
   first, each with its sender, time and full text (links and mentions inert,

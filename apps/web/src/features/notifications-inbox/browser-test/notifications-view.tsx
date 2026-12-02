@@ -391,6 +391,16 @@ const feedRows = (at: number): NotificationInboxRow[] => {
     [['Noor', 'Can I keep the same workspace if we move to the team plan?']],
     { rootId: 'support-root-message' }
   );
+  // More replies than a folded thread shows (three senders' worth), the
+  // newest being the one the row is about.
+  const earlier = [
+    ['Uma', 'Does the team plan keep our documents where they are?'],
+    ['Sam', 'Yes, nothing moves.'],
+    ['Theo', 'And the price per seat?'],
+    ['Sam', 'Same as on the pricing page.'],
+    ['Vic', 'Can we change plans mid-month?'],
+    ['Sam', 'You can, and the difference is prorated.'],
+  ] as const;
   feedFixture.seedChannelMessage(
     'support',
     {
@@ -400,6 +410,12 @@ const feedRows = (at: number): NotificationInboxRow[] => {
       text: 'Questions about the team plan go in this thread.',
     },
     [
+      ...earlier.map(([sender, text], index) => ({
+        id: `thread-support-earlier-${index + 1}`,
+        sender,
+        at: at - (80 - index * 10) * MINUTE,
+        text,
+      })),
       {
         id: 'thread-support-1',
         sender: 'Noor',
@@ -521,6 +537,9 @@ window.__reactFromOutsider = () =>
 function createFixtureFeed(): InboxFeedSource {
   // Hidden row and notification ids.
   const [hidden, setHidden] = createSignal<readonly string[]>([]);
+  // On the feed's page a row marked seen reads as seen, as the real feed
+  // shows it at once.
+  const [seenRows, setSeenRows] = createSignal<readonly string[]>([]);
   const hide = (ids: readonly string[]): InboxDoneResult => {
     setHidden((current) => [...current, ...ids]);
     return {
@@ -534,6 +553,8 @@ function createFixtureFeed(): InboxFeedSource {
       withoutDoneNotifications(
         rows().filter((row) => !hidden().includes(row.id)),
         hidden()
+      ).map((row) =>
+        seenRows().includes(row.id) ? { ...row, unseen: false } : row
       ),
     isLoading: () => false,
     error: () => undefined,
@@ -560,6 +581,7 @@ function createFixtureFeed(): InboxFeedSource {
     },
     markSeen: async (rows) => {
       for (const row of rows) window.__inboxSeen.push(row.id);
+      if (FEED) setSeenRows((seen) => [...seen, ...rows.map((row) => row.id)]);
     },
   };
 }

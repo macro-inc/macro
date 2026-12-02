@@ -37,8 +37,10 @@ export function InboxEmailThreadFrame(props: {
  * and rail stand for. Its messages, their reply actions and the reply composer
  * are the thread view's, so a draft left here is the thread's draft.
  *
- * Nothing is marked read while the card only shows the thread: the load
- * gate's read marker waits until the card's row is shown.
+ * While the card only shows the thread, nothing is marked read and no sender
+ * is told their mail was opened: the load gate's read marker waits, and the
+ * thread view loads no read-receipt pixel and no remote image, until the
+ * reader opens the card's row or works in the card.
  */
 export function InboxEmailThread(props: FeedEmailThreadProps) {
   const threadId = () => props.threadId;
@@ -74,7 +76,7 @@ export function InboxEmailThread(props: FeedEmailThreadProps) {
         notificationSource={notificationSource}
         threadId={props.threadId}
         isLocalDraft={source.isLocalDraft()}
-        holdRead={!props.shown}
+        holdRead={!props.opened}
         onRetry={() =>
           fireAndForget(threadQuery.refetch(), 'notifications-inbox')
         }
@@ -82,6 +84,7 @@ export function InboxEmailThread(props: FeedEmailThreadProps) {
         <EmailThread
           title={title()}
           hideSubject
+          holdOpenSignals={!props.opened}
           threadId={threadId}
           source={source}
           host={{

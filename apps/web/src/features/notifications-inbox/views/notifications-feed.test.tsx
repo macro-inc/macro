@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from '@solidjs/testing-library';
-import { createSignal, type JSX, onMount } from 'solid-js';
+import { createSignal, type JSX, onMount, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   FeedReplyComposerProps,
@@ -228,6 +228,8 @@ function setup(
   const [focusedId, setFocusedId] = createSignal<string>();
   const [previewId, setPreviewId] = createSignal<string>();
   const [muteable, setMuteable] = createSignal(false);
+  // The messages whose thread shows its fallback: unread yet, or unreadable.
+  const [unreadable, setUnreadable] = createSignal<readonly string[]>([]);
   const composers: Composer[] = [];
   const copyLink = vi.fn<NotificationsFeedHost['copyLink']>(async () => true);
   const markUnread = vi.fn<(threadId: string) => void>();
@@ -259,15 +261,19 @@ function setup(
         data-channel={props.channelId}
         data-message={props.messageId}
         data-revision={props.revision}
+        data-expanded={String(props.expanded)}
       >
         <button type="button">React to {props.messageId}</button>
+        <Show when={unreadable().includes(props.messageId)}>
+          <div data-testid="thread-fallback">{props.fallback}</div>
+        </Show>
       </div>
     ),
     EmailThread: (props) => (
       <div
         data-testid="email-thread"
         data-thread={props.threadId}
-        data-shown={String(props.shown)}
+        data-opened={String(props.opened)}
       >
         <p>The thread’s messages</p>
         <button type="button">Reply all</button>
@@ -278,7 +284,7 @@ function setup(
         data-testid="comment-thread"
         data-document={props.document.id}
         data-thread={props.threadId}
-        data-shown={String(props.shown)}
+        data-opened={String(props.opened)}
       >
         <p>The comment</p>
         <input aria-label="Send a reply" />
@@ -340,6 +346,7 @@ function setup(
     setFocusedId,
     setPreviewId,
     setMuteable,
+    setUnreadable,
     composers,
     copyLink,
     markUnread,
@@ -615,11 +622,11 @@ describe('NotificationsFeed', () => {
     expect(handlers.onSelect).not.toHaveBeenCalled();
     expect(handlers.onAct).not.toHaveBeenCalled();
     // What a card embeds is told its row isn't shown, so it reads nothing.
-    expect(screen.getByTestId('email-thread').getAttribute('data-shown')).toBe(
+    expect(screen.getByTestId('email-thread').getAttribute('data-opened')).toBe(
       'false'
     );
     expect(
-      screen.getByTestId('comment-thread').getAttribute('data-shown')
+      screen.getByTestId('comment-thread').getAttribute('data-opened')
     ).toBe('false');
   });
 
@@ -735,31 +742,160 @@ describe('NotificationsFeed', () => {
     await waitFor(() => expect(handlers.onEscapeToList).toHaveBeenCalledOnce());
   });
 
-  it('shows an email’s row as its thread, read only once the row is shown', () => {
+  it('shows an email’s row as its thread, held until the reader opens the row', () => {
     const mail = emailRow('mail', false);
     const { handlers, setSelectedId } = setup([mail]);
 
     const thread = within(card('mail')).getByTestId('email-thread');
     expect(thread.getAttribute('data-thread')).toBe('thread-mail');
-    expect(thread.getAttribute('data-shown')).toBe('false');
+    expect(thread.getAttribute('data-opened')).toBe('false');
     // The thread is the card: no text copy, and no channel input.
     expect(card('mail').querySelector('[data-feed-message]')).toBeNull();
     expect(card('mail').querySelector('[data-feed-reply]')).toBeNull();
 
-    // Pressing Reply all in the thread is the reader at work in the card.
+    setSelectedId('mail');
+    expect(thread.getAttribute('data-opened')).toBe('true');
+    // The same thread, not a new mount of it.
+    expect(within(card('mail')).getByTestId('email-thread')).toBe(thread);
+    expect(handlers.onSelect).not.toHaveBeenCalled();
+  });
+
+  it('keeps a card’s embeds released once opened, also after another card is chosen', () => {
+    const { setSelectedId } = setup([
+      emailRow('mail', false),
+      emailRow('other', false),
+      commentRow('comment', [comment('c-1', 'c-1')]),
+    ]);
+    const opened = (rowId: string, testId: string) =>
+      within(card(rowId)).getByTestId(testId).getAttribute('data-opened');
+
+    setSelectedId('mail');
+    expect(opened('mail', 'email-thread')).toBe('true');
+    expect(opened('other', 'email-thread')).toBe('false');
+
+    // The reader moves on: the mail they opened keeps its images and its
+    // read, and the next one is released in turn.
+    setSelectedId('other');
+    expect(opened('mail', 'email-thread')).toBe('true');
+    expect(opened('other', 'email-thread')).toBe('true');
+
+    setSelectedId('comment');
+    expect(opened('comment', 'comment-thread')).toBe('true');
+    setSelectedId(undefined);
+    expect(opened('comment', 'comment-thread')).toBe('true');
+    expect(opened('mail', 'email-thread')).toBe('true');
+  });
+
+  it('releases an email’s thread as soon as the reader works in its card', () => {
+    const mail = emailRow('mail', false);
+    const { handlers } = setup([mail]);
+
+    // Pressing Reply all in the thread is the reader at work in the card:
+    // the row is shown, and the thread released at once, selected or not yet.
     fireEvent.click(
       within(card('mail')).getByRole('button', { name: 'Reply all' })
     );
     expect(handlers.onSelect).toHaveBeenCalledExactlyOnceWith(mail);
-
-    setSelectedId('mail');
     expect(
       within(card('mail'))
         .getByTestId('email-thread')
-        .getAttribute('data-shown')
+        .getAttribute('data-opened')
     ).toBe('true');
-    // The same thread, not a new mount of it.
-    expect(within(card('mail')).getByTestId('email-thread')).toBe(thread);
+  });
+
+  it('marks a shown row seen again when the reader works in it after news', () => {
+    const ana = dmRow('ana', 'Ana', ['Hi']);
+    const { handlers, setRows, setSelectedId } = setup([ana]);
+    setSelectedId('ana');
+
+    // Shown and still unseen (its mail's read is the mailbox's, or a new
+    // message landed): acting in it marks it seen, once.
+    fireEvent.click(
+      within(card('ana')).getByRole('button', { name: 'React to ana-0' })
+    );
+    expect(handlers.onAct).toHaveBeenCalledExactlyOnceWith(ana);
+    expect(handlers.onSelect).not.toHaveBeenCalled();
+    fireEvent.focusIn(screen.getByRole('textbox', { name: 'Reply to Ana' }));
+    expect(handlers.onAct).toHaveBeenCalledOnce();
+
+    // Seen, then a new message lands on the shown row.
+    setRows([{ ...ana, unseen: false }]);
+    fireEvent.focusIn(screen.getByRole('textbox', { name: 'Reply to Ana' }));
+    expect(handlers.onAct).toHaveBeenCalledOnce();
+    const news = { ...ana, revision: 'rev-2' };
+    setRows([news]);
+    fireEvent.focusIn(screen.getByRole('textbox', { name: 'Reply to Ana' }));
+    expect(handlers.onAct).toHaveBeenLastCalledWith(news);
+    expect(handlers.onAct).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens a thread’s replies only where the row is about a reply inside it', () => {
+    const reply = (id: string, threadId: string) =>
+      ({
+        id,
+        entity_type: 'channel',
+        entity_id: 'channel',
+        sender_id: 'macro|leo@example.test',
+        created_at: '2026-01-01T10:00:00Z',
+        notification_metadata: {
+          tag: 'channel_mention',
+          content: { messageId: id, threadId, messageContent: 'ping' },
+        },
+      }) as unknown as UnifiedNotification;
+    setup([
+      dmRow('mentions', 'Leo', [], {
+        type: 'channel_mention',
+        count: 2,
+        content: {
+          entity: {
+            type: 'channel',
+            id: 'channel-team',
+            name: 'team',
+          } as never,
+          notifications: [reply('reply-1', 'root-1'), reply('top-1', 'top-1')],
+        },
+      }),
+      dmRow('thread', 'Leo', ['A reply'], {
+        type: 'channel_thread',
+        threadId: 'root-message',
+      }),
+    ]);
+
+    const expanded = (rowId: string) =>
+      within(card(rowId))
+        .getAllByTestId('message-thread')
+        .map((thread) => [
+          thread.getAttribute('data-message'),
+          thread.getAttribute('data-expanded'),
+        ]);
+    // A folded thread would hide the reply the row is about.
+    expect(expanded('mentions')).toEqual([
+      ['top-1', 'false'],
+      ['root-1', 'true'],
+    ]);
+    expect(expanded('thread')).toEqual([['root-message', 'true']]);
+    // The messages scroll inside the card, not the card with them.
+    expect(
+      card('thread').querySelector('[data-feed-threads]')?.className
+    ).toContain('overflow-y-auto');
+  });
+
+  it('gives each message what its own notifications say, to show while it can’t be shown', () => {
+    const { setUnreadable } = setup([
+      dmRow('ana', 'Ana', ['Second from Ana', 'First from Ana']),
+    ]);
+    expect(screen.queryByTestId('thread-fallback')).toBeNull();
+
+    // The older message can't be read: its thread shows the row's text for
+    // that message alone, and the other message is untouched.
+    setUnreadable(['ana-1']);
+    const fallbacks = screen.getAllByTestId('thread-fallback');
+    expect(fallbacks).toHaveLength(1);
+    expect(
+      [...fallbacks[0].querySelectorAll('[data-feed-message]')].map(
+        (line) => line.textContent
+      )
+    ).toEqual(['Ana 10:00 First from Ana']);
   });
 
   it('shows a document comment’s row as its comment threads, oldest first', () => {
@@ -801,6 +937,12 @@ describe('NotificationsFeed', () => {
       within(card('comment')).getByRole('button', { name: 'React to comment' })
     );
     expect(handlers.onAct).toHaveBeenCalledOnce();
+    // The reader is at work in the thread: it is released, unshown as it is.
+    expect(
+      within(card('comment'))
+        .getByTestId('comment-thread')
+        .getAttribute('data-opened')
+    ).toBe('true');
 
     // A new comment on the row is seen by the reader's next act.
     const newer = commentRow('comment', [comment('c-2', 'c-1')], {
@@ -858,7 +1000,7 @@ describe('NotificationsFeed', () => {
 
     const thread = within(card('comment')).getByTestId('comment-thread');
     const preview = within(card('comment')).getByTestId('embedded-preview');
-    expect(thread.getAttribute('data-shown')).toBe('true');
+    expect(thread.getAttribute('data-opened')).toBe('true');
     expect(
       thread.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();

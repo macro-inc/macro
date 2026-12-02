@@ -1,6 +1,6 @@
 import type { EntityData } from '@entity';
 import type { NotificationMuteMenuProps } from '@notifications/components/NotificationMuteMenu';
-import type { Component } from 'solid-js';
+import type { Component, JSX } from 'solid-js';
 
 export type FeedReplyComposerProps = {
   channelId: string;
@@ -24,15 +24,29 @@ export type FeedMessageThreadProps = {
    * here, the row having news, is when the thread reads again.
    */
   revision: string;
+  /**
+   * Whether the thread mounts with every reply showing: the row is about a
+   * reply inside it, which a thread's folded replies could hide.
+   */
+  expanded: boolean;
+  /**
+   * What the row's notifications say about this message, shown until the
+   * message arrives and in its place when it can't be shown: deleted, out of
+   * the reader's reach, or its read failed.
+   */
+  fallback: JSX.Element;
 };
 
 export type FeedEmailThreadProps = {
   threadId: string;
   /**
-   * Whether the card's row is shown. Until it is, the thread is only on
-   * screen: nothing may be marked read.
+   * Whether the reader has opened the card's row, or worked in the card,
+   * since the card mounted. Until then the thread is only on screen: nothing
+   * may be marked read, and nothing may tell a sender their mail was opened
+   * (no read-receipt pixel, no remote image). It never turns false again
+   * while the card is mounted.
    */
-  shown: boolean;
+  opened: boolean;
 };
 
 /** The document a row's comments are on, as the row names it. */
@@ -49,8 +63,8 @@ export type FeedCommentThreadProps = {
   threadId: string;
   /** As for a channel's message: the thread reads again when it changes. */
   revision: string;
-  /** As for an email's thread: nothing is read before the row is shown. */
-  shown: boolean;
+  /** As for an email's thread: nothing is read before the card is opened. */
+  opened: boolean;
 };
 
 /**

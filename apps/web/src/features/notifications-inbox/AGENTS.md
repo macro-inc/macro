@@ -55,11 +55,20 @@ without it, or on touch, nothing changes.
   - A conversation (`feedConversation`: a direct message, a channel's
     messages, a thread, a mention): one `host.MessageThread`
     (`inbox-message-thread.tsx`: the channel's `EditableThread`) per top-level
-    message its notifications name, oldest
-    first, a notification inside a thread standing for its thread; then
-    `host.ReplyComposer` with no thread id, for a new message to the channel.
-    A thread is answered in its own reply input. A message sent from the card
-    joins the card's messages by its id until the feed closes.
+    message its notifications name, oldest first, a notification inside a
+    thread standing for its thread; then `host.ReplyComposer` with no thread
+    id, for a new message to the channel. A thread is answered in its own
+    reply input. A message sent from the card joins the card's messages by its
+    id until the feed closes. A thread a notification is a reply inside
+    (`repliedRootIds`, and a thread row's thread) mounts `expanded`: folded, a
+    thread shows its oldest replies and would hide the one the row is about.
+    The messages scroll inside the card past `min(48rem, 80vh)`, resting at
+    their end (a reversed column), where the newest is.
+  - Each `host.MessageThread` takes `fallback`, the text of the row's
+    notifications for that message (`feedThreadRoot`). The entry shows it
+    until the message arrives and keeps it when the message can't be shown
+    (deleted, out of reach, a failed read): a thread without its first
+    message renders nothing, and a card must not be blank.
   - An email: `host.EmailThread` (`inbox-email-thread.tsx`: the app's
     `EmailThread` over the thread's own query, as the email block composes it,
     with `hideSubject`), in a frame as tall as its messages up to
@@ -67,17 +76,27 @@ without it, or on touch, nothing changes.
   - Comments on a Markdown document (`feedCommentThreads`): one
     `host.CommentThread` (`inbox-comment-thread.tsx`: `MessageThreadById`, the
     thread the document's margin shows, with its reply input open) per comment
-    thread, oldest first.
+    thread, oldest first. A row with a comment numbered before comments were
+    messages keeps its text lines: no message thread is read by a number.
   - Any other row: its notifications as text (`FeedMessage`).
 - A card never reads anything by mounting or by being in view, whatever it
-  embeds. `preview()` marks a row seen when it is shown, in the feed as in the
-  pane; the rail's done and open mark it too; add no read to a card or its
-  observer. Each embed holds its component's own read until then:
-  the standalone channel thread has none; the email thread's load gate takes
-  `holdRead` until the card's row is shown; the comment thread sits under
-  `MessageReadVisibilityProvider` with `held` until then. A new embed needs
-  the same: find every read its component makes when mounted or visible, and
-  hold it or don't embed it.
+  embeds, and never tells anyone the reader opened something. `preview()`
+  marks a row seen when it is shown, in the feed as in the pane; the rail's
+  done and open mark it too; add no read to a card or its observer. Each embed
+  holds its component's own effects until the card is `opened`: the row is
+  shown, or the reader works in the card. `opened` is a latch per mounted
+  card (`FeedRowCard`): choosing another card must not take a mail's images
+  away again, so it turns false only by the card unmounting.
+  - The standalone channel thread reads nothing.
+  - The email thread's load gate takes `holdRead`, and the thread view
+    `holdOpenSignals` (`email-thread/primitives/open-signals.ts`): held, no
+    message loads Macro's read-receipt pixel or a remote image, which would
+    tell its sender the mail was opened; released, the bodies prepare again
+    with both.
+  - The comment thread sits under `MessageReadVisibilityProvider` with `held`.
+  A new embed needs the same: find everything its component does when
+  mounted or visible that marks something read or reaches another person,
+  and hold it or don't embed it.
 - A card never shows the reader as having its channel or document open
   either. A message thread tracks its parent on the connection gateway
   (`useMessageSubscription`), which lists the reader among the parent's live
@@ -88,9 +107,11 @@ without it, or on touch, nothing changes.
   the pane.
 - The reader at work in a card shows its row: a press on a control of a
   conversation's messages or an email's thread, or the keyboard entering one,
-  selects the row as a press on the card does (`selectOnControl`). A comment's
-  card instead reports `onAct`, which marks the row seen and leaves it
-  unshown: showing it would mount its document under the reply being written.
+  selects the row as a press on the card does (`work`). A row already shown
+  and still unseen (it has news since, or it was shown without being read)
+  reports `onAct` instead, which marks it seen, once per revision. A
+  comment's card always reports `onAct` and stays unshown: showing it would
+  mount its document under the reply being written.
 - A conversation's row and an email's are shown by their cards alone
   (`feedShownByCard`): `blockTarget()` drops their block, so the preview guard
   claims nothing for them and `PreviewPanel` is not mounted. Any other shown
@@ -150,6 +171,8 @@ For the feed, run
 checks. That page's cards embed the real components over
 `browser-test/feed-fixture.tsx`'s data: the page answers their reads from
 `window.__fixtureResponses` and records what they try to write
-(`__fixtureWrites`, and `__notificationsRead` for a message's own read), which
-the suite's read test asserts stay empty. Give a new embed's reads a recorder
+(`__fixtureWrites`, `__notificationsRead` for a message's own read, and
+`__tracked` for a parent told to the gateway as open), and the suite watches
+the image requests that would tell a mail's sender it was opened. The scroll
+test asserts all of them stay empty. Give a new embed's effects a recorder
 there.

@@ -256,12 +256,12 @@ const FEED_HOST: NotificationsFeedHost = {
     <div data-testid="message-thread">{props.messageId}</div>
   ),
   EmailThread: (props) => (
-    <div data-testid="email-thread" data-shown={String(props.shown)}>
+    <div data-testid="email-thread" data-opened={String(props.opened)}>
       {props.threadId}
     </div>
   ),
   CommentThread: (props) => (
-    <div data-testid="comment-thread" data-shown={String(props.shown)}>
+    <div data-testid="comment-thread" data-opened={String(props.opened)}>
       <input aria-label="Send a reply" />
     </div>
   ),
@@ -442,12 +442,12 @@ describe('NotificationsView', () => {
   it('shows a chosen email by its card too: read, with its thread told so, and no block', () => {
     const { markSeen, shown } = setup({ feed: true });
     const thread = () => within(card('mail')).getByTestId('email-thread');
-    expect(thread().getAttribute('data-shown')).toBe('false');
+    expect(thread().getAttribute('data-opened')).toBe('false');
 
     chooseCard('mail');
 
     expect(shown()).toEqual({ row: 'mail', item: '' });
-    expect(thread().getAttribute('data-shown')).toBe('true');
+    expect(thread().getAttribute('data-opened')).toBe('true');
     expect(markSeen).toHaveBeenCalledOnce();
     expect(markSeen.mock.calls[0]?.[0].map((row) => row.id)).toEqual(['mail']);
     expect(screen.queryByTestId('preview-panel')).toBeNull();

@@ -3,7 +3,9 @@ import {
   refreshMessageThreads,
   UntrackedMessagesProvider,
 } from '@queries/messages/subscription';
-import { createEffect, on } from 'solid-js';
+import { useMessageTimelineByIdsQuery } from '@queries/messages/timeline';
+import type { MessageParent } from '@service-storage/messages';
+import { createEffect, on, Show } from 'solid-js';
 import type { FeedMessageThreadProps } from './context/notifications-feed-host';
 
 /**
@@ -16,6 +18,10 @@ import type { FeedMessageThreadProps } from './context/notifications-feed-host';
  * in view long before the reader opens anything, so here the thread is
  * untracked. It gets no live updates in exchange: it reads again as it mounts,
  * as a tracked one does, and whenever its row has news.
+ *
+ * A thread whose first message can't be read renders nothing. The card shows
+ * `fallback`, what the row's notifications say, until the message arrives,
+ * and keeps it when the message never does.
  */
 export function InboxMessageThread(props: FeedMessageThreadProps) {
   createEffect(
@@ -24,9 +30,25 @@ export function InboxMessageThread(props: FeedMessageThreadProps) {
     )
   );
 
+  const parent = (): MessageParent => ({
+    type: 'channel',
+    id: props.channelId,
+  });
+  // The thread's own read of its first message, under the same key: one
+  // request serves both. A read that fails after the message arrived keeps
+  // the message.
+  const root = useMessageTimelineByIdsQuery(parent, () => [props.messageId]);
+  const arrived = () => !root.isPending && (root.data?.length ?? 0) > 0;
+
   return (
     <UntrackedMessagesProvider value={true}>
-      <EditableThread channelId={props.channelId} messageId={props.messageId} />
+      <Show when={arrived()} fallback={props.fallback}>
+        <EditableThread
+          channelId={props.channelId}
+          messageId={props.messageId}
+          expanded={props.expanded}
+        />
+      </Show>
     </UntrackedMessagesProvider>
   );
 }

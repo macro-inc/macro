@@ -10,7 +10,8 @@
     <script>
       // The feed's cards embed the app's own components, which read through
       // the service clients. Before any module loads, the page answers the
-      // reads the fixture seeded (`__fixtureResponses`, by path suffix) and
+      // reads the fixture seeded (`__fixtureResponses`, by path suffix, a
+      // body or a function of the URL) and
       // records every write it is asked for (`__fixtureWrites`); nothing
       // else is answered, and the tests block the network.
       window.__fixtureResponses = {};
@@ -30,8 +31,9 @@
             window.__fixtureResponses
           )) {
             if (url.pathname.endsWith(suffix)) {
+              const answer = typeof body === 'function' ? body(url) : body;
               return Promise.resolve(
-                new Response(JSON.stringify(body), {
+                new Response(JSON.stringify(answer), {
                   status: 200,
                   headers: { 'content-type': 'application/json' },
                 })

@@ -17,7 +17,8 @@ import type { FeedCommentThreadProps } from './context/notifications-feed-host';
  * others' comments, is the reader's access to the document.
  *
  * A visible comment counts as seen in the document. Here it doesn't until the
- * card's row is shown: the card holds the thread's reads.
+ * reader opens the card's row or works in the card: the card holds the
+ * thread's reads.
  *
  * A thread also tracks its document, which lists the reader among the
  * document's live viewers and counts as opening it. A card is in view long
@@ -41,7 +42,7 @@ export function InboxCommentThread(props: FeedCommentThreadProps) {
 
   return (
     <UntrackedMessagesProvider value={true}>
-      <MessageReadVisibilityProvider held={() => !props.shown}>
+      <MessageReadVisibilityProvider held={() => !props.opened}>
         {/* A thread centers itself in the channel's message column; as wide as
         that column at most, it starts at the card's edge like the rest. */}
         <div class="w-full max-w-[920px]">

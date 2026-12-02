@@ -36,6 +36,7 @@ import {
   feedCardLines,
   feedEarlierCount,
   feedReplyName,
+  feedThreadRoot,
 } from '../primitives/feed-card';
 import { rowButtons } from '../primitives/row-actions';
 import { InboxRowAvatar } from './inbox-row-avatar';
@@ -401,27 +402,72 @@ function FeedRowCard(props: FeedRowCardProps) {
   /** The row's own buttons, without Open: the rail has its own. */
   const decisions = () =>
     rowButtons(props.row).filter((action) => action.kind !== 'open');
+  // The revision of the row the card last had marked seen, by showing it or
+  // by the reader's work in it: once is enough until the row has news.
+  let seenAt: string | undefined;
   /** Showing the shown row again would re-aim its preview. */
   const select = () => {
-    if (!props.selected) props.onSelect();
+    if (props.selected) return;
+    // Showing a row marks it seen.
+    seenAt = props.row.revision;
+    props.onSelect();
+  };
+  const markSeen = () => {
+    if (!props.row.unseen || seenAt === props.row.revision) return;
+    seenAt = props.row.revision;
+    props.onAct();
+  };
+
+  // What a card embeds is held (unread, and telling no one it was opened)
+  // until the reader opens the row or works in the card. Once released it
+  // stays released while the card is mounted: choosing another card must not
+  // take a mail's images away again.
+  const [worked, setWorked] = createSignal(false);
+  const opened = createMemo<boolean>(
+    (was) => was || props.selected || worked(),
+    false
+  );
+
+  // The reader at work in a conversation's messages or an email's thread
+  // shows the row, as a press on the card does. A row already shown and
+  // still unseen (it has news since, or it was shown without being read) is
+  // marked seen instead: showing it again would do nothing.
+  const work = () => {
+    setWorked(true);
+    if (props.selected) markSeen();
+    else select();
+  };
+  // Showing a comment's row would mount its document under the reader's
+  // reply: answering there marks the row seen, and leaves it as it is.
+  const workUnshown = () => {
+    setWorked(true);
+    markSeen();
   };
   // A press on a control of the row's own content is the reader at work in
   // the card; a press beside the controls is the card's own, which shows it.
-  const selectOnControl = (event: MouseEvent) => {
-    if (pressesControl(event)) select();
+  const onControl = (handler: () => void) => (event: MouseEvent) => {
+    if (pressesControl(event)) handler();
   };
 
-  // The reader's first act in a card says they have seen its row; more of
-  // them add nothing until the row changes.
-  let actedOn: string | undefined;
-  const act = () => {
-    if (!props.row.unseen || actedOn === props.row.revision) return;
-    actedOn = props.row.revision;
-    props.onAct();
-  };
-  const actOnControl = (event: MouseEvent) => {
-    if (pressesControl(event)) act();
-  };
+  /** What notifications say, as text: each with its sender and time. */
+  const textLines = (shown: ReturnType<typeof lines>) => (
+    <For each={shown}>
+      {(line) => (
+        <FeedMessage
+          icon={
+            <InboxSenderAvatar
+              notification={line.notification}
+              kind={kind()}
+              entity={entity()}
+            />
+          }
+          by={line.by}
+          time={formatTimestamp(line.at)}
+          text={line.text}
+        />
+      )}
+    </For>
+  );
 
   return (
     <FeedCard
@@ -475,22 +521,7 @@ function FeedRowCard(props: FeedRowCardProps) {
               data-feed-messages=""
               class="flex max-h-96 flex-col gap-3 overflow-y-auto"
             >
-              <For each={lines()}>
-                {(line) => (
-                  <FeedMessage
-                    icon={
-                      <InboxSenderAvatar
-                        notification={line.notification}
-                        kind={kind()}
-                        entity={entity()}
-                      />
-                    }
-                    by={line.by}
-                    time={formatTimestamp(line.at)}
-                    text={line.text}
-                  />
-                )}
-              </For>
+              {textLines(lines())}
             </div>
           }
         >
@@ -498,26 +529,47 @@ function FeedRowCard(props: FeedRowCardProps) {
           text, above the channel input. */}
           <Match when={threadIds().length > 0 && conversation()}>
             {(shown) => (
+              // As tall as its messages up to a height it scrolls within, so
+              // a long thread doesn't make a card taller than the pane. A
+              // reversed column rests at its end: the newest message, the
+              // one the row is about, is the one in view. The space above
+              // the first message is its hover menu's.
               <div
                 data-feed-threads=""
-                class="flex min-w-0 flex-col"
+                class="-mt-5 flex max-h-[min(48rem,80vh)] min-w-0 flex-col-reverse overflow-y-auto"
                 // Reacting or replying in a thread shows the row, as writing
                 // in the channel input does.
-                onClick={selectOnControl}
-                onFocusIn={select}
+                onClick={onControl(work)}
+                onFocusIn={work}
               >
-                <For each={threadIds()}>
-                  {(messageId) => (
-                    <div data-feed-thread={messageId} class="min-w-0">
-                      <Dynamic
-                        component={props.host.MessageThread}
-                        channelId={shown().channelId}
-                        messageId={messageId}
-                        revision={props.row.revision}
-                      />
-                    </div>
-                  )}
-                </For>
+                <div class="flex min-w-0 flex-col pt-5">
+                  <For each={threadIds()}>
+                    {(messageId) => (
+                      <div data-feed-thread={messageId} class="min-w-0">
+                        <Dynamic
+                          component={props.host.MessageThread}
+                          channelId={shown().channelId}
+                          messageId={messageId}
+                          revision={props.row.revision}
+                          expanded={shown().repliedRootIds.includes(messageId)}
+                          fallback={
+                            <div class="flex flex-col gap-3 py-1.5">
+                              {textLines(
+                                lines().filter(
+                                  (line) =>
+                                    feedThreadRoot(
+                                      props.row,
+                                      line.notification
+                                    ) === messageId
+                                )
+                              )}
+                            </div>
+                          }
+                        />
+                      </div>
+                    )}
+                  </For>
+                </div>
               </div>
             )}
           </Match>
@@ -526,13 +578,13 @@ function FeedRowCard(props: FeedRowCardProps) {
               <div
                 data-feed-email=""
                 class="min-w-0"
-                onClick={selectOnControl}
-                onFocusIn={select}
+                onClick={onControl(work)}
+                onFocusIn={work}
               >
                 <Dynamic
                   component={props.host.EmailThread}
                   threadId={shown().threadId}
-                  shown={props.selected}
+                  opened={opened()}
                 />
               </div>
             )}
@@ -542,10 +594,8 @@ function FeedRowCard(props: FeedRowCardProps) {
               <div
                 data-feed-comments=""
                 class="flex min-w-0 flex-col gap-3"
-                // Showing the row would mount its document under the reader's
-                // reply: answering here marks the row seen, and leaves it.
-                onClick={actOnControl}
-                onFocusIn={act}
+                onClick={onControl(workUnshown)}
+                onFocusIn={workUnshown}
               >
                 <For each={shown().threadIds}>
                   {(threadId) => (
@@ -555,7 +605,7 @@ function FeedRowCard(props: FeedRowCardProps) {
                         document={shown().document}
                         threadId={threadId}
                         revision={props.row.revision}
-                        shown={props.selected}
+                        opened={opened()}
                       />
                     </div>
                   )}
@@ -570,7 +620,7 @@ function FeedRowCard(props: FeedRowCardProps) {
           onCleanup(() => props.onComposerGone());
           return (
             // Writing in a card shows its row, as choosing the row does.
-            <div data-feed-reply="" onFocusIn={select}>
+            <div data-feed-reply="" onFocusIn={work}>
               <Dynamic
                 component={props.host.ReplyComposer}
                 channelId={channel}

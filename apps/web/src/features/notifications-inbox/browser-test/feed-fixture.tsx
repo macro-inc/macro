@@ -5,6 +5,7 @@
 import { makeMuteAction } from '@app/features/next-soup/actions/make-mute-action';
 import { EmailThreadLoadGate } from '@block-email/component/EmailThreadLoadGate';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { EMAIL_SERVICE_EMBEDDED_HOSTS } from '@core/constant/servers';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { $dfs } from '@lexical/utils';
 import { createNoopLiveSyncSource } from '@macro-inc/collaboration/collab/source';
@@ -22,6 +23,10 @@ import { channelKeys } from '@queries/channel/keys';
 import { queryClient } from '@queries/client';
 import { messageKeys } from '@queries/messages/keys';
 import { entityKeys } from '@queries/storage/keys';
+import {
+  connectionGatewayClient,
+  useEntitySubscription,
+} from '@service-connection/client';
 import type {
   Message,
   MessageListItem,
@@ -38,6 +43,7 @@ import {
 import { useMarkdownDocument } from '../../block-md/context/markdown-document-context';
 import type { EmailComposeContext } from '../../email-compose/context/compose-capabilities';
 import type { EmailMessage } from '../../email-message/core/email-message';
+import { readReceiptPixelPrefixes } from '../../email-message/core/read-receipt';
 import { createEmailRenderingContext } from '../../email-message/rendering-adapter';
 import { EmailSenderIcon } from '../../email-message/sender-icon-adapter';
 import {
@@ -59,8 +65,16 @@ import { InboxReplyComposer } from '../inbox-reply-composer';
 
 declare global {
   interface Window {
-    /** Reads the page answers itself, by the end of their path. */
+    /**
+     * Reads the page answers itself, by the end of their path: a body, or a
+     * function of the request's URL that returns one.
+     */
     __fixtureResponses: Record<string, unknown>;
+    /**
+     * Each parent a mounted view told the gateway it has open, as
+     * `open channel:<id>`: what lists the reader among its live viewers.
+     */
+    __tracked: string[];
     /** Every write the page asked a service for: method, path and body. */
     __fixtureWrites: string[];
     /** Each notification a mounted message marked read, in order. */
@@ -72,6 +86,16 @@ declare global {
   }
 }
 window.__notificationsRead = [];
+window.__tracked = [];
+// Tracking is sent over the gateway's socket, which the tests block: it is
+// recorded where every view hands it over.
+const trackEntity = connectionGatewayClient.trackEntity;
+connectionGatewayClient.trackEntity = (message) => {
+  window.__tracked.push(
+    `${message.action} ${message.entity_type}:${message.entity_id}`
+  );
+  return trackEntity(message);
+};
 window.__inboxCopied = [];
 window.__inboxMarkedUnread = [];
 
@@ -113,6 +137,9 @@ export const FIXTURE_NOTIFICATION_SOURCE = {
 } as unknown as NotificationSource;
 
 // --- Channel messages -------------------------------------------------------
+
+/** The top-level messages seeded so far, by channel. */
+const CHANNEL_MESSAGES = new Map<string, MessageListItem[]>();
 
 type MessageSeed = {
   id: string;
@@ -179,6 +206,20 @@ export function seedChannelMessage(
     messageKeys.messagesByIds(parent, [message.id]).queryKey,
     [item]
   );
+  // A mounted thread reads its first message again by id.
+  const seeded = [...(CHANNEL_MESSAGES.get(channelId) ?? []), item];
+  CHANNEL_MESSAGES.set(channelId, seeded);
+  window.__fixtureResponses[`/messages/channel/${channelId}`] = (url: URL) => {
+    const selection: { ids?: string[] } = JSON.parse(
+      url.searchParams.get('selection') ?? '{}'
+    );
+    return {
+      items: (CHANNEL_MESSAGES.get(channelId) ?? []).filter((entry) =>
+        selection.ids?.includes(entry.id)
+      ),
+      next_cursor: null,
+    };
+  };
   queryClient.setQueryData(
     messageKeys.threadReplies(parent, message.id).queryKey,
     thread
@@ -195,13 +236,29 @@ const ME = { email: 'viewer@example.test', name: 'Viewer' };
 const SENDER = { email: 'sam@example.test', name: 'Sam' };
 const COPIED = { email: 'noor@example.test', name: 'Noor' };
 
+// What opening the latest mail would tell its sender: Macro's own
+// read-receipt pixel, on an email-service host, and an image on the sender's
+// server. Neither may be asked for while the card only shows the thread.
+const OPEN_PIXEL = `${
+  readReceiptPixelPrefixes(EMAIL_SERVICE_EMBEDDED_HOSTS).find((prefix) =>
+    prefix.startsWith('http')
+  ) ?? 'https://email.example.test/opens/'
+}office-visit.gif`;
+const REMOTE_IMAGE = 'https://images.example.test/office.png';
+
 const paragraphs = (text: string) =>
   text
     .split('\n\n')
     .map((block) => `<p>${block.replaceAll('\n', '<br>')}</p>`)
     .join('');
 
-const fromSender = (id: string, at: string, body: string): EmailMessage =>
+const fromSender = (
+  id: string,
+  at: string,
+  body: string,
+  /** Markup after the text: the images a mail carries. */
+  images = ''
+): EmailMessage =>
   emailMessage(id, {
     thread_db_id: EMAIL_THREAD_ID,
     provider_id: `provider-${id}`,
@@ -212,7 +269,7 @@ const fromSender = (id: string, at: string, body: string): EmailMessage =>
     from: SENDER,
     to: [ME, COPIED],
     subject: 'Office visit',
-    body_html_sanitized: paragraphs(body),
+    body_html_sanitized: `${paragraphs(body)}${images}`,
     body_text: body,
     snippet: body.replaceAll('\n', ' '),
   });
@@ -241,7 +298,9 @@ const EMAIL_MESSAGES: EmailMessage[] = [
   fromSender(
     'mail-5',
     '2026-12-01T14:20:00Z',
-    'Hello,\n\nCircling back one more time. I am free this week for a call if you have time.\n\nCheers,\nSam'
+    'Hello,\n\nCircling back one more time. I am free this week for a call if you have time.\n\nCheers,\nSam',
+    // The latest mail, which the thread shows open.
+    `<img src="${REMOTE_IMAGE}" width="1" height="1"><img src="${OPEN_PIXEL}" width="1" height="1">`
   ),
 ];
 
@@ -364,12 +423,13 @@ function FixtureEmailThread(props: FeedEmailThreadProps) {
         }}
         notificationSource={notificationSource}
         threadId={props.threadId}
-        holdRead={!props.shown}
+        holdRead={!props.opened}
         onRetry={() => {}}
       >
         <EmailThreadSurface
           title="Office visit"
           hideSubject
+          holdOpenSignals={!props.opened}
           threadId={() => props.threadId}
           context={{
             thread: {
@@ -379,6 +439,8 @@ function FixtureEmailThread(props: FeedEmailThreadProps) {
             compose: COMPOSE,
             rendering: {
               renderAvatar: (message) => <EmailSenderIcon message={message} />,
+              // The reader's own copy: read, it counts as an open.
+              showReadReceiptPixel: () => true,
             },
           }}
           emailRendering={rendering}
@@ -625,11 +687,16 @@ function MarkCommentedText() {
 /**
  * The commented document as its block mounts it, without the block's loader:
  * the real document view over a local snapshot, with its real margin comment
- * thread and the block's own read marker, which marks the document's
- * notifications read as it mounts.
+ * thread, the block's own read marker, which marks the document's
+ * notifications read as it mounts, and the block's own tracking.
  */
 function FixtureDocument() {
   const notificationSource = useGlobalNotificationSource();
+  // An open document tracks itself, as its block's container does.
+  useEntitySubscription(() => ({
+    entity_type: 'document',
+    entity_id: COMMENT_DOCUMENT_ID,
+  }));
   const doInitialSync = () =>
     ResultAsync.fromSafePromise(
       markdownToLoroSnapshot(DOCUMENT_MARKDOWN)
