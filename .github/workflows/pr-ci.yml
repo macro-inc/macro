@@ -505,6 +505,7 @@ jobs:
               - 'packages/**'
               - 'rules/**'
               - 'checks/**'
+              - 'Cargo.toml'
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'
               - '.github/workflows/code_check_conventions.yml'
