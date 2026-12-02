@@ -5,10 +5,7 @@ import type {
   ScheduledActionResponse,
 } from '../generated/scheduled-action/types.gen';
 import { Link } from '../src/entities/email/link';
-import {
-  type RoutineKnobOptions,
-  routineBody,
-} from '../src/entities/routines/routine';
+import type { RoutineKnobOptions } from '../src/entities/routines/routine';
 import { Macro } from '../src/macro';
 import { MacroApiError } from '../src/utils';
 
@@ -726,16 +723,29 @@ test('sub-routine definitions are sent on the task with their steps and apps', a
   });
 });
 
-test('an empty subRoutines list is sent, to remove them; an omitted one is not', () => {
+test('an empty subRoutines list is sent, to remove them; an omitted one is not', async () => {
+  const bodies: { task: unknown }[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      bodies.push(await request.json());
+      return Response.json(record, { status: 201 });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const macro = new Macro({
+    auth: { type: 'bot', token: 'mbot_test' },
+    hosts: { 'scheduled-action': 'https://routines.test' },
+  });
   const base = {
     name: 'Watch threads',
     trigger: { type: 'cron', schedule: '0 0 9 * * *', timezone: 'UTC' },
     steps: [{ type: 'agent', instructions: 'Go.' }],
   } as const;
-  expect(routineBody({ ...base, subRoutines: [] }).task).toMatchObject({
-    sub_routines: [],
-  });
-  expect(routineBody(base).task).not.toHaveProperty('sub_routines');
+  await macro.routines.create({ ...base, subRoutines: [] });
+  await macro.routines.create(base);
+  expect(bodies[0].task).toMatchObject({ sub_routines: [] });
+  expect(bodies[1].task).not.toHaveProperty('sub_routines');
 });
 
 test('spawning a sub-routine sends its id, inputs and when, and refuses an unknown option', async () => {
