@@ -134,4 +134,18 @@ describe('the GitHub row', () => {
       screen.getByRole('button', { name: 'Reconnect GitHub' })
     ).toBeTruthy();
   });
+
+  it('lets a link whose token stopped working be disconnected', async () => {
+    mocks.remove.mockResolvedValue(ok(undefined));
+    renderRow([github('needsReauth')]);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    const disconnect = await screen.findByRole('menuitem', {
+      name: 'Disconnect',
+    });
+    fireEvent.keyDown(disconnect, { key: 'Enter' });
+    await vi.waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith({ key: 'app/github' })
+    );
+  });
 });

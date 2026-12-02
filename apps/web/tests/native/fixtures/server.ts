@@ -1,4 +1,6 @@
 import { buildSchema, graphql } from 'graphql';
+import type { SetTimeZoneSettingsBody } from '../../../src/lib/service-clients/service-calendar/generated/schemas/setTimeZoneSettingsBody';
+import type { TimeZoneSettings } from '../../../src/lib/service-clients/service-calendar/generated/schemas/timeZoneSettings';
 import type {
   FavoritesFilterInput,
   GraphqlEmailExpr,
@@ -50,6 +52,16 @@ function metadataLane(input: SoupInput): MetadataLane {
   return signal ? 'signal' : 'noise';
 }
 
+/** A zone the PUT keeps (absent), forgets (`null`) or sets, as the server reads it back. */
+function storedTimeZone(
+  change: SetTimeZoneSettingsBody['timeZone'],
+  current: TimeZoneSettings['timeZone']
+): TimeZoneSettings['timeZone'] {
+  if (change === undefined) return current;
+  if (!change) return null;
+  return { timeZone: change, source: 'setting' };
+}
+
 export type RequestRecord = {
   method: string;
   path: string;
@@ -95,6 +107,21 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
   const pageSize = 2;
   const cursors = new Map<string, { lane: MetadataLane; offset: number }>();
   let pagesServed = 0;
+  // The fixture user has saved no zone and has no primary calendar, so the
+  // server names none; the app then quietly stores the device's zone.
+  let timeZoneSettings: TimeZoneSettings = {
+    timeZone: null,
+    askToUpdate: true,
+  };
+
+  async function setTimeZone(request: Request) {
+    const change: SetTimeZoneSettingsBody = await request.json();
+    timeZoneSettings = {
+      timeZone: storedTimeZone(change.timeZone, timeZoneSettings.timeZone),
+      askToUpdate: change.askToUpdate ?? timeZoneSettings.askToUpdate,
+    };
+    return json(timeZoneSettings);
+  }
 
   function metadataPage(input: SoupInput) {
     let lane: MetadataLane;
@@ -190,7 +217,7 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
   const cors = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
   };
   const json = (data: unknown, status = 200) =>
     Response.json(data, { status, headers: cors });
@@ -324,6 +351,10 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
           path === '/contacts/contacts'
         )
           return json({ contacts: PEOPLE });
+        if (path === '/calendar/time-zone') {
+          if (request.method === 'GET') return json(timeZoneSettings);
+          if (request.method === 'PUT') return setTimeZone(request);
+        }
         const bootstrap = bootstrapResponses.get(`${request.method} ${path}`);
         if (bootstrap) return json(bootstrap.body, bootstrap.status);
         if (path === '/dss/items/soup/graphql' && request.method === 'POST') {

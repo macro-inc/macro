@@ -10,7 +10,7 @@ and serves `crates/firecracker_host_api` over mTLS to the control plane's
 ## How it works
 
 Create = take a spare disk set or `zfs clone` the golden's latest snapshot
-(rootfs plus an empty `/home` of every sold size; XFS: reflinks), grow, take a netns slot,
+(rootfs plus an empty `/home` of every size in the host limits; XFS: reflinks), grow, take a netns slot,
 jailer, `snapshot/load` (paused, `clock_realtime`), PATCH both drives (new
 sizes), PUT MMDS (identity + enrollment), resume, kick `macro-restore` over
 vsock. Power actions follow `domain::power::plan`. One record per computer

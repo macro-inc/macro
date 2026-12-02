@@ -121,6 +121,8 @@ export function DriveList() {
       activeTab: 'all',
     });
 
+  const restoreListFocus = () => grid()?.focus();
+
   const actionState = toEntityActionListState({
     controller: list,
 
@@ -132,6 +134,8 @@ export function DriveList() {
 
       grid()?.focus();
     },
+
+    restoreFocus: restoreListFocus,
   });
 
   async function loadMore() {
@@ -208,7 +212,7 @@ export function DriveList() {
 
     focusedEntity: () => list.focus.item()?.entity,
 
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
 
     viewContext: actionContext,
     splitHandle: panel.handle,

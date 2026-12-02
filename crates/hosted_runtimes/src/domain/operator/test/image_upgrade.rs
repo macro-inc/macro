@@ -193,13 +193,12 @@ async fn running(operator: &Operator, n: u128) -> ComputerId {
                 purchase_key: crate::domain::models::PurchaseKey::try_new(format!("buy-{n}"))
                     .unwrap(),
                 name: ComputerName::try_new("Ada").unwrap(),
-                size: ComputerSize::Standard,
-                resources: crate::domain::size::ComputerResources {
-                    vcpus: crate::domain::size::Vcpus::new(4),
-                    memory_gib: crate::domain::size::MemoryGib::new(8),
-                    disk_gib: crate::domain::size::DiskGib::new(100),
+                resources: crate::domain::spec::ComputerResources {
+                    vcpus: crate::domain::spec::Vcpus::new(4),
+                    memory_gib: crate::domain::spec::MemoryGib::new(8),
+                    disk_gib: crate::domain::spec::DiskGib::new(100),
                 },
-                catalog_entry: crate::domain::size::CatalogEntryId::try_new(
+                catalog_entry: crate::domain::spec::CatalogEntryId::try_new(
                     "standard@2026-11".to_owned(),
                 )
                 .unwrap(),

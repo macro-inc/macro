@@ -25,9 +25,9 @@ import {
 } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import type {
+  ComputerOffer,
   ComputerStatus,
   ComputerUsage,
-  SizeOffer,
 } from '@service-auth/computers';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 import { Button, confirmDialog } from '@ui';
@@ -48,8 +48,8 @@ import {
   computerFailureMessage,
   formatComputerDate,
   formatQuote,
-  type OffersFailure,
-  offersFailure,
+  type OfferFailure,
+  offerFailure,
 } from '../core/computer-display';
 import { hasReadings } from '../core/computer-usage';
 import {
@@ -65,48 +65,30 @@ import type { SetupStepId } from './computer-setup-dialog';
  * The offers failed for a reason Billing settles: a trial, or no paid plan.
  * The buy row says so instead of offering a dialog that would say the same.
  */
-export function offersBlockedByPlan(offers: {
+export function offerBlockedByPlan(offers: {
   isError: boolean;
   error: unknown;
-}): OffersFailure | undefined {
+}): OfferFailure | undefined {
   if (!offers.isError) return undefined;
-  const failure = offersFailure(offers.error);
+  const failure = offerFailure(offers.error);
   return failure.remedy === 'billing' ? failure : undefined;
 }
 
 /**
- * "From $20/month" (or "from $20/month" mid-line) for the cheapest size on
- * sale; "Included" when the team's computers are comped.
+ * "$20/month" for the computer on sale; "Included" when the team's computers
+ * are comped. Nothing while it loads or is sold out.
  */
-export function fromPriceText(
-  offers: readonly SizeOffer[] | undefined,
-  placement: 'leading' | 'inline'
+export function offerPriceText(
+  offer: ComputerOffer | undefined
 ): string | undefined {
-  const offer = offers ? cheapestOffer(offers) : undefined;
-  if (!offer) return undefined;
+  if (!offer || offer.soldOut) return undefined;
   if (offer.quote.amount === 0) return t('computers.included');
-  const price = formatQuote(offer.quote);
-  return placement === 'leading'
-    ? t('computers.fromPrice', { price })
-    : t('computers.fromPriceLower', { price });
-}
-
-/** The cheapest size on sale. */
-function cheapestOffer(offers: readonly SizeOffer[]): SizeOffer | undefined {
-  return offers
-    .filter((offer) => !offer.soldOut)
-    .reduce<SizeOffer | undefined>(
-      (cheapest, offer) =>
-        !cheapest || offer.quote.amount < cheapest.quote.amount
-          ? offer
-          : cheapest,
-      undefined
-    );
+  return formatQuote(offer.quote);
 }
 
 /**
- * A team's call to get a computer: one row like the others, with sizes and
- * prices in the picker it opens.
+ * A team's call to get a computer: one row like the others, with the
+ * computer and its price in the dialog it opens.
  */
 export function GetComputerRow(props: {
   title: string;

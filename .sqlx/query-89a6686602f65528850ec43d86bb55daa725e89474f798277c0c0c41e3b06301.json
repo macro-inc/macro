@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM teammate_repo_migration WHERE agent_user_id = $1 AND migration_id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89a6686602f65528850ec43d86bb55daa725e89474f798277c0c0c41e3b06301"
+}

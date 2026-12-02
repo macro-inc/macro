@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import { passthrough, type Trace } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/trace.ts';
 import { targetIdOf, withCurrentPage, withTargetPage } from '../page.ts';
 import { solveOnPage } from '../solve.ts';
 import { recaptchaTestKey, startFixture, turnstileTestKey } from './fixture.ts';
