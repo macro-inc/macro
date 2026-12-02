@@ -542,14 +542,18 @@ function HomeFixture(props: { onSelect: (id: number) => void }) {
     <HomeListLayout
       onNewChat={() => {}}
       tabs={
-        <PillTabs
-          items={[
-            { value: 'signal', label: 'Signal' },
-            { value: 'noise', label: 'Noise' },
-          ]}
-          value={tab()}
-          onChange={setTab}
-        />
+        // As HomeTabs: the row ends with Hide side pane on wide touch.
+        <div class="flex h-10 min-w-0 flex-1 items-center gap-2">
+          <PillTabs
+            items={[
+              { value: 'signal', label: 'Signal' },
+              { value: 'noise', label: 'Noise' },
+            ]}
+            value={tab()}
+            onChange={setTab}
+          />
+          <ViewShell.HidePaneButton />
+        </div>
       }
     >
       <div
@@ -587,9 +591,13 @@ function HomeWorkspaceFixture() {
         empty={selected() === undefined}
         list={<HomeFixture onSelect={setSelected} />}
       >
-        <ViewShell.Header class="empty:hidden">
-          <ViewSidebar.Toggle action="expand" presentation="pill" />
-        </ViewShell.Header>
+        {/* A preview's top bar leads with Show side pane while the feed is hidden. */}
+        <ViewShell.TopBar
+          touch
+          navigation={
+            <ViewSidebar.Toggle action="expand" presentation="pill" />
+          }
+        />
         <p data-testid="notification-preview">
           {selected() === undefined
             ? 'Choose a notification'

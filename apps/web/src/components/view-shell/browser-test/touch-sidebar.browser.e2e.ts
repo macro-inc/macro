@@ -1,6 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 test.use({ hasTouch: true });
+
+const FIXTURE = '/src/components/view-shell/browser-test/touch-sidebar.html';
+
+/**
+ * A docked wide-touch sidebar is the view's list and draws no Hide control,
+ * so a view that starts with it hidden comes from the saved choice.
+ */
+async function openWithNavigationHidden(page: Page, search = '') {
+  await page.goto(`${FIXTURE}${search}`);
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'macro:pref:view-sidebar:collapsed:touch-fixture',
+      'true'
+    )
+  );
+  await page.reload();
+}
 
 test.beforeEach(({ page }) => {
   page.on('pageerror', (error) => {
@@ -76,33 +93,31 @@ test('Drive touch selections keep the routed file beside the list', async ({
   await expect(page.getByTestId('drive-pane-count')).toHaveText('1');
 });
 
-test('collapses beside the view title and reopens before touch filters', async ({
+test('a docked wide-touch sidebar draws no header, and Show navigation leads the touch filters', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1000, height: 800 });
-  await page.goto('/src/components/view-shell/browser-test/touch-sidebar.html');
+  await page.goto(FIXTURE);
   const navigation = page.getByRole('complementary', {
     name: 'Workspace navigation',
   });
-  const collapse = page.getByRole('button', { name: 'Hide navigation' });
+  const expand = page.getByRole('button', { name: 'Show navigation' });
   await expect(navigation).toBeVisible();
   await expect(navigation).toHaveCSS('width', '403px');
   const divider = page.locator('[data-resize-divider]');
   await expect(divider).toBeVisible();
   await expect(divider).toHaveCSS('border-left-width', '1px');
-  await expect(collapse).toBeVisible();
-  const title = await navigation
-    .getByRole('heading', { name: 'Drive' })
-    .boundingBox();
-  const button = await collapse.boundingBox();
-  expect(button!.x).toBeGreaterThan(title!.x + title!.width);
-  expect(
-    Math.abs(button!.y + button!.height / 2 - title!.y - title!.height / 2)
-  ).toBeLessThan(1);
+  // Docked on touch, the sidebar is the view's list: no title, no Hide.
+  await expect(navigation.getByRole('heading', { name: 'Drive' })).toHaveCount(
+    0
+  );
+  await expect(
+    page.getByRole('button', { name: 'Hide navigation' })
+  ).toHaveCount(0);
+  await expect(expand).toHaveCount(0);
 
-  await collapse.tap();
+  await openWithNavigationHidden(page);
   await expect(divider).toHaveCount(0);
-  const expand = page.getByRole('button', { name: 'Show navigation' });
   await expect(expand).toBeVisible();
   const controls = await page.evaluate(() => {
     const expand = document.querySelector<HTMLButtonElement>(
@@ -112,7 +127,6 @@ test('collapses beside the view title and reopens before touch filters', async (
       '[aria-label="Filters"]'
     );
     if (!expand || !filters) throw new Error('Touch controls are missing');
-    // Measure together while the sidebar's close animation moves the pane.
     return {
       expandRight: expand.getBoundingClientRect().right,
       filterLeft: filters.getBoundingClientRect().left,
@@ -120,39 +134,51 @@ test('collapses beside the view title and reopens before touch filters', async (
   });
   expect(controls.expandRight).toBeLessThan(controls.filterLeft);
   await expand.tap();
-  await expect(collapse).toBeVisible();
+  await expect(navigation).toBeVisible();
   await expect(divider).toBeVisible();
-  await expect(collapse).toBeFocused();
+  await expect(expand).toHaveCount(0);
   await page.getByRole('button', { name: 'Recent', exact: true }).tap();
   await expect(page.getByText('Selected: recent')).toBeVisible();
 
-  await collapse.tap();
+  // Showing it is saved.
   await page.reload();
-  await expect(expand).toBeVisible();
+  await expect(divider).toBeVisible();
+  await expect(expand).toHaveCount(0);
 });
 
 test('uses the same width breakpoint on touch and retains the wide preference after folding', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1000, height: 800 });
-  await page.goto('/src/components/view-shell/browser-test/touch-sidebar.html');
+  await openWithNavigationHidden(page);
   const expand = page.getByRole('button', { name: 'Show navigation' });
-  const collapse = page.getByRole('button', { name: 'Hide navigation' });
-  await expect(collapse).toBeVisible();
+  const backdrop = page.getByRole('button', {
+    name: 'Close navigation backdrop',
+  });
+  const divider = page.locator('[data-resize-divider]');
+  await expect(expand).toBeVisible();
   await page.setViewportSize({ width: 600, height: 800 });
   await expect(expand).toBeVisible();
   await expand.tap();
+  // The overlay closes from its backdrop; it draws no Hide.
+  await expect(backdrop).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Close navigation backdrop' })
-  ).toBeVisible();
-  await collapse.tap();
+    page.getByRole('button', { name: 'Hide navigation' })
+  ).toHaveCount(0);
+  await backdrop.tap();
   await expect(expand).toBeVisible();
+  // Opening the overlay left the wide choice hidden.
   await page.setViewportSize({ width: 1000, height: 800 });
-  await expect(collapse).toBeVisible();
-  await collapse.tap();
+  await expect(expand).toBeVisible();
+  await expect(divider).toHaveCount(0);
+  await expand.tap();
+  await expect(divider).toBeVisible();
+  // Folded, navigation starts closed; widening brings the docked choice back.
   await page.setViewportSize({ width: 600, height: 800 });
-  await page.setViewportSize({ width: 1000, height: 800 });
   await expect(expand).toBeVisible();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect(divider).toBeVisible();
+  await expect(expand).toHaveCount(0);
 });
 
 test('phone Chat has no navigation row or extra gap and wide Chat retains sidebar controls', async ({
@@ -177,12 +203,21 @@ test('phone Chat has no navigation row or extra gap and wide Chat retains sideba
   });
   expect((await first.boundingBox())!.y).toBeLessThan(scrollBox!.y);
   await page.setViewportSize({ width: 1000, height: 844 });
-  await page.getByRole('button', { name: 'Hide navigation' }).tap();
-  await expect(expand).toBeVisible();
+  const hide = page.getByRole('button', { name: 'Hide side pane' });
+  const show = page.getByRole('button', { name: 'Show side pane' });
+  // With nothing open the feed is the only next step, so it stays.
+  await expect(
+    page.getByRole('complementary', { name: 'Chat navigation' })
+  ).toBeVisible();
+  await expect(hide).toHaveCount(0);
+  await page.locator('[data-channel-row="0"]').tap();
+  await hide.tap();
+  await expect(show).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(show).toBeHidden();
   await expect(expand).toBeHidden();
   await page.setViewportSize({ width: 1000, height: 844 });
-  await expect(expand).toBeVisible();
+  await expect(show).toBeVisible();
 });
 
 test('wide touch Chat docks the phone feed beside its conversation preview', async ({
@@ -227,8 +262,8 @@ test('wide touch Chat docks the phone feed beside its conversation preview', asy
     .locator('[data-channel-row="0"]')
     .evaluate((element) => element.getBoundingClientRect().top);
   expect(rowTop).toBeLessThan(bounds.headerBottom);
-  await navigation.getByRole('button', { name: 'Hide navigation' }).tap();
-  const expand = page.getByRole('button', { name: 'Show navigation' });
+  await navigation.getByRole('button', { name: 'Hide side pane' }).tap();
+  const expand = page.getByRole('button', { name: 'Show side pane' });
   await expect(expand).toBeVisible();
   await expand.tap();
   await expect(list).toBeVisible();
@@ -310,12 +345,12 @@ test('wide touch conversation chrome floats inside its preview with the native s
   expect((await first.boundingBox())!.y).toBeLessThan(
     headerBounds!.y + headerBounds!.height
   );
-  await page.getByRole('button', { name: 'Hide navigation' }).tap();
-  const expand = header.getByRole('button', { name: 'Show navigation' });
+  await page.getByRole('button', { name: 'Hide side pane' }).tap();
+  const expand = header.getByRole('button', { name: 'Show side pane' });
   await expect(expand).toBeVisible();
   await expand.tap();
   await expect(
-    page.getByRole('button', { name: 'Hide navigation' })
+    page.getByRole('button', { name: 'Hide side pane' })
   ).toBeVisible();
   await expect(reply).toHaveValue('Keep this conversation draft');
 });
@@ -459,11 +494,13 @@ test('wide Notifications opens beside its feed and preserves collapse across fol
     '/src/components/view-shell/browser-test/touch-sidebar.html?home'
   );
   await page.waitForSelector('[data-view-shell]', { timeout: 60000 });
-  const collapse = page.getByRole('button', { name: 'Hide navigation' });
-  const expand = page.getByRole('button', { name: 'Show navigation' });
+  const collapse = page.getByRole('button', { name: 'Hide side pane' });
+  const expand = page.getByRole('button', { name: 'Show side pane' });
   const list = page.getByTestId('notifications-scroll');
   const preview = page.getByTestId('notification-preview');
-  await expect(collapse).toBeVisible();
+  await expect(list).toBeVisible();
+  // With nothing open the feed is the only next step, so it stays.
+  await expect(collapse).toHaveCount(0);
   await page.getByRole('button', { name: 'Notification 1', exact: true }).tap();
   await expect(preview).toHaveText('Preview 1');
   const bounds = await page.evaluate(() => ({
@@ -496,9 +533,7 @@ for (const edge of ['bottom', 'right']) {
   }) => {
     test.setTimeout(120000);
     await page.setViewportSize({ width: 1000, height: 844 });
-    await page.goto(
-      `/src/components/view-shell/browser-test/touch-sidebar.html?chrome&edge=${edge}`
-    );
+    await openWithNavigationHidden(page, `?chrome&edge=${edge}`);
     await page.waitForSelector('[data-view-shell]', { timeout: 60000 });
     const reply = page.getByRole('textbox', { name: 'Preview reply' });
     await reply.fill('Keep this draft');
@@ -554,6 +589,9 @@ for (const edge of ['bottom', 'right']) {
       ).toBe(true);
     };
     await checkBounds();
+    await page.getByRole('button', { name: 'Show navigation' }).tap();
+    await checkBounds();
+    // Beside the docked navigation, a pane moved by a transform keeps it.
     await page.locator('[data-view-shell-main]').evaluate((element) => {
       element.style.transform = 'translateX(-20px)';
     });
@@ -561,10 +599,6 @@ for (const edge of ['bottom', 'right']) {
     await page.locator('[data-view-shell-main]').evaluate((element) => {
       element.style.transform = '';
     });
-    await checkBounds();
-    await page.getByRole('button', { name: 'Hide navigation' }).tap();
-    await checkBounds();
-    await page.getByRole('button', { name: 'Show navigation' }).tap();
     await checkBounds();
     await page.setViewportSize({ width: 600, height: 844 });
     await checkBounds();
@@ -678,9 +712,10 @@ test('wide touch collections keep their list beside an empty or selected preview
   expect(
     (await sheet.getByRole('heading', { name: 'Collection' }).boundingBox())!.y
   ).toBeGreaterThanOrEqual(24);
-  expect(
-    (await sheet.getByRole('button', { name: 'Hide sidebar' }).boundingBox())!.y
-  ).toBeGreaterThanOrEqual(24);
+  // The sheet closes from its backdrop or Escape; it draws no Hide.
+  await expect(sheet.getByRole('button', { name: 'Hide sidebar' })).toHaveCount(
+    0
+  );
   expect(await detail.boundingBox()).toEqual(detailBox);
   expect(
     await list.evaluate((element, original) => element === original, listNode)
