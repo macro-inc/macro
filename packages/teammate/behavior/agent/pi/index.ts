@@ -36,6 +36,7 @@ import type { Guard } from '../guard.ts';
 import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
+  answerText,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
@@ -164,12 +165,11 @@ export const piTool = <Shape extends z.ZodRawShape>(
     description: wakeTool.description,
     parameters: Type.Unsafe<z.infer<typeof schema>>(z.toJSONSchema(schema)),
     execute: async (toolCallId, input) => {
-      const { text, isError } = await wakeTool.run(
-        schema.parse(input),
-        toolCallId
-      );
-      if (isError) throw new Error(text);
-      return { content: [{ type: 'text', text }], details: {} };
+      const answer = await wakeTool.run(schema.parse(input), toolCallId);
+      // Pi shows a thrown error to the model as the tool's failed result.
+      if (answer.isError) throw new Error(answerText(answer));
+      // Text, then the images a capability showed: pi-ai's TextContent and ImageContent.
+      return { content: [...answer.content], details: {} };
     },
   });
 };
@@ -252,6 +252,7 @@ export const agentPi = ({
   shownInRequest = [],
   trace = passthrough,
   screenDriver,
+  ownerRefused,
   processStopped = () => 0,
 }: {
   /** A wake runs on `brain`. A job retries on `deep` after two failures. */
@@ -300,7 +301,9 @@ export const agentPi = ({
   readonly trace?: Trace;
   /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. */
   readonly screenDriver: () => Promise<ScreenDriver>;
-  /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
+  /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
+  readonly ownerRefused?: () => Promise<void>;
+  /** How many times this process was stopped so far (`processStops`), so a desktop call the process was stopped during says so. */
   readonly processStopped?: () => number;
 }): Agent =>
   spannedWakes({
@@ -330,6 +333,7 @@ export const agentPi = ({
         event,
         trace,
         driver: screenDriver,
+        ownerRefused,
         stopped: processStopped,
         parent: span.traceparent(),
       });

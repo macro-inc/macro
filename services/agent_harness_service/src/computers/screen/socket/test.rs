@@ -239,6 +239,7 @@ mod over_the_wire {
 
     use super::*;
     use crate::computers::screen::access::{HarnessScreenAccess, MacroPeople};
+    use crate::computers::screen::clipboard_secrets::ClearClipboard;
     use crate::computers::screen::guest_files::GuestFiles;
     use crate::computers::screen::media::VncMedia;
     use crate::computers::screen::tunnel::GuestStream;
@@ -486,7 +487,9 @@ mod over_the_wire {
                     tunnel,
                     macrod_connection: Arc::new(|_| None),
                     waker: Arc::new(AwakeComputer),
-                    media: Arc::new(VncMedia),
+                    media: Arc::new(VncMedia {
+                        clipboard: Arc::new(ClearClipboard),
+                    }),
                     viewers: Arc::clone(&viewers),
                     reauthorize: Arc::new(move || {
                         let allowed = allowed.load(Ordering::SeqCst);
@@ -973,7 +976,9 @@ mod over_the_wire {
                     tunnel: Arc::new(FloodTunnel),
                     macrod_connection: Arc::new(|_| None),
                     waker: Arc::new(AwakeComputer),
-                    media: Arc::new(VncMedia),
+                    media: Arc::new(VncMedia {
+                        clipboard: Arc::new(ClearClipboard),
+                    }),
                     viewers: Arc::new(Viewers::default()),
                     reauthorize: Arc::new(move || {
                         let allowed = allowed.load(Ordering::SeqCst);
