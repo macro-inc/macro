@@ -77,8 +77,12 @@ impl CalendarEventQueryBuilder {
         self
     }
 
+    /// Narrows to these organizers, compared lowercased as they are indexed.
     pub fn organizer_emails(mut self, organizer_emails: Vec<String>) -> Self {
-        self.organizer_emails = organizer_emails;
+        self.organizer_emails = organizer_emails
+            .into_iter()
+            .map(|address| address.to_lowercase())
+            .collect();
         self
     }
 

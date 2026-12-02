@@ -244,7 +244,8 @@ per-entity-type search plus a unified search across them — mounted into
   from that address or a sender of that name (`EmailTextPart::From`, as
   Mail's `from:ana` matches, so external senders still match; or
   `from_me`), and the organizer of a calendar event, as `author:` beside a
-  calendar type names it: `CalendarEventFilters::organizers`, by address,
+  calendar type names it: `CalendarEventFilters::organizers`, by address
+  (`opensearch_client` indexes and matches `organizer_email` lowercased),
   `me` being every address of the caller's own inboxes
   (`NamedIds::own_addresses`, read in the lane turn only for an organizer
   `me` on events still searched; delegated inboxes don't count) and a person

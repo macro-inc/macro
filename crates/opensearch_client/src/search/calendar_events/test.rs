@@ -166,3 +166,19 @@ fn listing_organizers_alone_still_needs_an_organizer_or_a_word() -> anyhow::Resu
     );
     Ok(())
 }
+
+#[test]
+fn organizers_are_matched_lowercased_as_they_are_indexed() -> anyhow::Result<()> {
+    let builder = CalendarEventQueryBuilder::new(vec!["standup".to_string()])
+        .user_id("user123")
+        .organizer_emails(vec!["Ana@Example.com".to_string()]);
+
+    let json = builder.build_bool_query()?.build().to_json();
+
+    let filter = json["bool"]["filter"].as_array().expect("filter array");
+    assert!(
+        filter.contains(&serde_json::json!({"terms": {"organizer_email": ["ana@example.com"]}})),
+        "{filter:?}"
+    );
+    Ok(())
+}
