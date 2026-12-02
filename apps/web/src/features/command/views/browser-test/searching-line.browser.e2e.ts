@@ -12,7 +12,8 @@ const listHeight = (page: Page) =>
  * before the answer keep the thread busy, with frames between them, so
  * whatever the answer schedules runs late. `busyFirst` ms of work right as the
  * line appears hold off the frame its fade starts on. Resolves with when the
- * line appeared and when the answer's scheduled work had run. */
+ * line appeared, how many animations it had by then, and when the answer's
+ * scheduled work had run. */
 const searchAnsweringAfterTheLine = (
   page: Page,
   answerAfter: number,
@@ -21,33 +22,43 @@ const searchAnsweringAfterTheLine = (
 ) =>
   page.evaluate(
     ([wait, tasks, first]) =>
-      new Promise<{ shownAt: number; settledAt: number }>((resolve) => {
-        const observer = new MutationObserver(() => {
-          if (!document.querySelector('[role="listbox"] p[role="status"]'))
-            return;
-          observer.disconnect();
-          const shownAt = performance.now();
-          while (performance.now() < shownAt + first) {
-            // Busy before the line's first frame.
-          }
-          setTimeout(() => {
-            for (let task = 0; task < tasks; task++)
-              setTimeout(() => {
-                const until = performance.now() + 20;
-                while (performance.now() < until) {
-                  // Busy, as right after returning to the tab.
-                }
-              }, 0);
-            window.setSearching(false);
-            setTimeout(
-              () => resolve({ shownAt, settledAt: performance.now() }),
-              0
+      new Promise<{ shownAt: number; animations: number; settledAt: number }>(
+        (resolve) => {
+          const observer = new MutationObserver(() => {
+            const line = document.querySelector(
+              '[role="listbox"] p[role="status"]'
             );
-          }, wait);
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
-        window.setSearching(true);
-      }),
+            if (!line) return;
+            observer.disconnect();
+            const shownAt = performance.now();
+            const animations = line.getAnimations().length;
+            while (performance.now() < shownAt + first) {
+              // Busy before the line's first frame.
+            }
+            setTimeout(() => {
+              for (let task = 0; task < tasks; task++)
+                setTimeout(() => {
+                  const until = performance.now() + 20;
+                  while (performance.now() < until) {
+                    // Busy, as right after returning to the tab.
+                  }
+                }, 0);
+              window.setSearching(false);
+              setTimeout(
+                () =>
+                  resolve({
+                    shownAt,
+                    animations,
+                    settledAt: performance.now(),
+                  }),
+                0
+              );
+            }, wait);
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          window.setSearching(true);
+        }
+      ),
     [answerAfter, busyTasks, busyFirst] as const
   );
 
@@ -128,12 +139,58 @@ test('a late first frame never lets the line fade in after the answer', async ({
 
   // The thread stays busy past the fade's length as the line appears, so the
   // fade has barely started, if at all, when the answer lands right after.
-  const { shownAt } = await searchAnsweringAfterTheLine(page, 0, 0, 200);
+  const { shownAt, animations } = await searchAnsweringAfterTheLine(
+    page,
+    0,
+    0,
+    200
+  );
+  // The fade had been started before the busy work, as in the app.
+  expect(animations).toBe(1);
   await expect(page.getByText('Searching…')).toHaveCount(0);
 
   const frames = await page.evaluate(() => window.lineFrames);
   expect(frames.every((frame) => frame.opacity < 0.3)).toBe(true);
   expect(frames.every((frame) => frame.at - shownAt < 350)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a line whose fade ran on screen holds, though a busy thread had not seen it start', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+
+  // The fade's first frame runs, then a long task, at whose end the answer
+  // lands. The fade plays on the compositor meanwhile, while the main thread
+  // still reports it not started.
+  const shownAt = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('[role="listbox"] p[role="status"]'))
+            return;
+          observer.disconnect();
+          const shownAt = performance.now();
+          requestAnimationFrame(() =>
+            setTimeout(() => {
+              const until = performance.now() + 300;
+              while (performance.now() < until) {
+                // Busy, as while the answer is processed.
+              }
+              window.setSearching(false);
+              resolve(shownAt);
+            }, 0)
+          );
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        window.setSearching(true);
+      })
+  );
+  await expect(page.getByText('Searching…')).toHaveCount(0);
+
+  // Held, it stays half a second from when it appeared.
+  const frames = await page.evaluate(() => window.lineFrames);
+  expect(frames.at(-1)!.at - shownAt).toBeGreaterThan(450);
   expect(errors).toEqual([]);
 });
 

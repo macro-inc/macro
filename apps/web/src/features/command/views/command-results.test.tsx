@@ -26,9 +26,12 @@ vi.mock('../CommandItem', () => ({
   CommandItem: () => <div role="option" aria-selected="false" />,
 }));
 
-/** How long a new fake animation waits for its first frame, held at its start
- * until then, as on a busy thread. */
+/** How long after a fade starts its first frame runs, as on a busy thread. */
 let firstFrameAfter = 0;
+/** How long after a fade starts the main thread sees it start, held at its
+ * start until then. Chromium plays it on the compositor from its first frame,
+ * and a busy main thread learns that late. */
+let startSeenAfter = 0;
 
 /** The Web Animations API on the fake clock, with Chromium's two quirks the
  * line works around: a finished animation does not resume on a new rate, and
@@ -42,14 +45,14 @@ class FakeAnimation {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pending: ReturnType<typeof setTimeout> | undefined;
   constructor(private readonly duration: number) {
-    if (firstFrameAfter === 0) {
+    if (startSeenAfter === 0) {
       this.schedule();
       return;
     }
-    // A new rate set before the first frame applies from it.
+    // A new rate set before then applies from then.
     this.pending = setTimeout(
       () => this.play(this.position, this.playbackRate),
-      firstFrameAfter
+      startSeenAfter
     );
   }
   get currentTime() {
@@ -122,6 +125,10 @@ const lineShown = () => screen.queryByText(LINE) !== null;
 beforeEach(() => {
   vi.useFakeTimers();
   firstFrameAfter = 0;
+  startSeenAfter = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+    setTimeout(() => callback(Date.now()), firstFrameAfter)
+  );
   Element.prototype.animate = function (
     _keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
     options?: number | KeyframeAnimationOptions
@@ -133,6 +140,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, 'hidden');
   Reflect.deleteProperty(Element.prototype, 'animate');
   vi.useRealTimers();
 });
@@ -227,8 +236,9 @@ it('fades the line back when the answer lands just after rows listed late brough
   expect(lineShown()).toBe(false);
 });
 
-it('fades the line back when the answer lands before its fade has started, however late its first frame', async () => {
+it('removes the line when the answer lands before its first frame, however late that frame', async () => {
   firstFrameAfter = 200;
+  startSeenAfter = 200;
   const results = renderResults();
   await vi.advanceTimersByTimeAsync(301);
   expect(lineShown()).toBe(true);
@@ -237,7 +247,60 @@ it('fades the line back when the answer lands before its fade has started, howev
   // answer lands before it. Held, the line would fade in only after that.
   await vi.advanceTimersByTimeAsync(170);
   results.setSearching(false);
-  await vi.advanceTimersByTimeAsync(31);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(lineShown()).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(lineShown()).toBe(false);
+});
+
+it('waits out the delay again for the next search after the line faded back', async () => {
+  firstFrameAfter = 200;
+  startSeenAfter = 200;
+  const results = renderResults();
+  await vi.advanceTimersByTimeAsync(301);
+  await vi.advanceTimersByTimeAsync(170);
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(80);
+
+  // The next keystroke's search, while a held line would still be up.
+  results.setSearching(true);
+  for (let step = 0; step < 6; step++) {
+    expect(lineShown()).toBe(false);
+    await vi.advanceTimersByTimeAsync(49);
+  }
+  await vi.advanceTimersByTimeAsync(10);
+  expect(lineShown()).toBe(true);
+});
+
+it('holds a line whose fade ran on screen, though the busy thread has not yet seen it start', async () => {
+  firstFrameAfter = 16;
+  startSeenAfter = 400;
+  const results = renderResults();
+  await vi.advanceTimersByTimeAsync(301);
+
+  // The fade has played from its first frame by the time the answer lands,
+  // while the main thread still reports it not started.
+  await vi.advanceTimersByTimeAsync(200);
+  results.setSearching(false);
+  // Past when the main thread sees the fade start, inside the hold.
+  await vi.advanceTimersByTimeAsync(250);
+  expect(lineShown()).toBe(true);
+  await vi.advanceTimersByTimeAsync(60);
+  expect(lineShown()).toBe(false);
+});
+
+it('removes the line at once when the answer lands in a hidden tab', async () => {
+  const results = renderResults();
+  await vi.advanceTimersByTimeAsync(461);
+
+  // Faded in, it would hold on timers a background tab throttles, and could
+  // still be there on return.
+  Object.defineProperty(document, 'hidden', {
+    configurable: true,
+    value: true,
+  });
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(1);
   expect(lineShown()).toBe(false);
 });
 

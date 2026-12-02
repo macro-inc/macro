@@ -4,14 +4,14 @@ import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
  * It turns on only after `source` has stayed on for `delay`, and once on it
  * stays on for at least `hold`, however briefly `source` goes off. A blocked
  * thread does not count as `source` staying on. `opening` is for a status
- * that fades in over that long: one that `source` turns off while it is still
- * opening turns off at once, for the caller to fade back out, instead of
- * holding under an answer that has already landed. */
+ * that fades in: when `source` turns off while `opening()` says the status is
+ * still fading in, the flag turns off at once, for the caller to fade it back
+ * out, instead of holding under an answer that has already landed. */
 export function createSteadyFlag(
   source: Accessor<boolean>,
   delay = 300,
   hold = 500,
-  opening = 0
+  opening?: () => boolean
 ): Accessor<boolean> {
   const [steady, setSteady] = createSignal(false);
   let shownAt = 0;
@@ -41,8 +41,10 @@ export function createSteadyFlag(
       clearTimeout(timer);
       return;
     }
-    const shownFor = Date.now() - shownAt;
-    schedule(() => setSteady(false), shownFor < opening ? 0 : hold - shownFor);
+    schedule(
+      () => setSteady(false),
+      opening?.() ? 0 : hold - (Date.now() - shownAt)
+    );
   });
   onCleanup(() => clearTimeout(timer));
   return steady;

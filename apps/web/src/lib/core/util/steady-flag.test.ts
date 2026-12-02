@@ -5,7 +5,7 @@ import { createSteadyFlag } from './steady-flag';
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function setup(opening?: number) {
+function setup(opening?: () => boolean) {
   const [source, setSource] = createSignal(false);
   let dispose = () => {};
   const steady = createRoot((cleanup) => {
@@ -85,7 +85,7 @@ it('still turns on after a blocked thread when the source stays on', async () =>
 });
 
 it('turns off at once when the answer lands while it is still opening', async () => {
-  const flag = setup(150);
+  const flag = setup(() => true);
   flag.setSource(true);
   await vi.advanceTimersByTimeAsync(301);
   expect(flag.steady()).toBe(true);
@@ -97,10 +97,12 @@ it('turns off at once when the answer lands while it is still opening', async ()
 });
 
 it('holds once it has opened, as without an opening', async () => {
-  const flag = setup(150);
+  let opening = true;
+  const flag = setup(() => opening);
   flag.setSource(true);
   await vi.advanceTimersByTimeAsync(301);
   await vi.advanceTimersByTimeAsync(150);
+  opening = false;
   flag.setSource(false);
   await vi.advanceTimersByTimeAsync(349);
   expect(flag.steady()).toBe(true);
@@ -110,7 +112,7 @@ it('holds once it has opened, as without an opening', async () => {
 });
 
 it('stays on through a gap while opening when the source comes straight back', async () => {
-  const flag = setup(150);
+  const flag = setup(() => true);
   flag.setSource(true);
   await vi.advanceTimersByTimeAsync(301);
   flag.setSource(false);
@@ -121,7 +123,7 @@ it('stays on through a gap while opening when the source comes straight back', a
 });
 
 it('still waits out the delay with an opening, so a quick answer never shows it', async () => {
-  const flag = setup(150);
+  const flag = setup(() => true);
   flag.setSource(true);
   await vi.advanceTimersByTimeAsync(299);
   flag.setSource(false);
