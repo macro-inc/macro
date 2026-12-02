@@ -110,6 +110,27 @@ export type SyncRunOutcome =
   | { ok: false; failure: SyncFailure; partial?: SyncRunResult };
 
 /**
+ * One lane's saved state, as the cache stores it with every page it writes and
+ * sends it with each stream request (`SyncLaneState` in cache-core).
+ */
+export type SyncLaneState = {
+  id: string;
+  /** The server's checkpoint from the last written page of an unfinished
+   * pass, sent back to resume it; null when no pass is in progress. Opaque. */
+  resume: unknown;
+  /** Pages and items written in the lane's current (or last) pass. */
+  pages: number;
+  items: number;
+  /** When the lane's current (or last) pass started (server time). */
+  passStartedAt: string | null;
+  /** When the lane's last pass completed (the cache's clock, which
+   * `SyncStartArgs.completedSince` compares with). */
+  completedAt: string | null;
+  /** `passStartedAt` of the last completed pass. */
+  watermark: string | null;
+};
+
+/**
  * The streamed sync, as a cache host offers it (`CacheHost.sync`); absent on
  * hosts that cannot stream. The cache opens the stream and writes it itself.
  */
@@ -126,4 +147,11 @@ export interface SyncHost {
    * whether or not a run exists; never rejects.
    */
   fence(keys: string[]): Promise<void>;
+  /**
+   * Every lane's saved state, for the sync debug view. Only reads: it never
+   * waits for or holds up a run's writes beyond one frame. Resolves
+   * `undefined` when this build cannot report it (a native build older than
+   * the read); rejects when the cache cannot answer.
+   */
+  lanes(): Promise<SyncLaneState[] | undefined>;
 }

@@ -51,7 +51,6 @@ import { startRelay } from './relay.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
-import { sopsCredentials } from './sops.ts';
 import { type Configured, type Startup, variables } from './startup.ts';
 import { state as makeState, type State } from './state.ts';
 import { trace } from './telemetry.ts';
@@ -290,8 +289,7 @@ const held = async (
 
 /** Where the credentials come from, and where Macro is: a startup error names what is wrong. */
 const source = (
-  startup: Startup,
-  secrets: { readonly file: string; readonly sops: string }
+  startup: Startup
 ): Configured<{
   readonly credentials: Credentials;
   readonly addresses: () => Promise<Addresses>;
@@ -319,48 +317,28 @@ const source = (
         ...(from.webApp === undefined ? {} : { webApp: from.webApp }),
       },
     });
-  if (from.kind === 'file') {
-    const text = readText(from.file);
-    if (text === undefined)
-      return {
-        kind: 'invalid',
-        message: `${variables.credentialsFile} (${from.file}) can't be read`,
-      };
-    const parsed = parseEnvFile(text);
-    if (parsed.kind === 'malformed')
-      return {
-        kind: 'invalid',
-        message: `${from.file} line ${parsed.line}: ${parsed.reason}`,
-      };
-    const found = addressesFrom(parsed.values);
-    if (found.kind === 'invalid')
-      return { kind: 'invalid', message: `${from.file}: ${found.message}` };
-    return configured({
-      credentials: envFileCredentials({
-        file: from.file,
-        values: parsed.values,
-      }),
-      addresses: async () => found.value,
-    });
-  }
-  const credentials = sopsCredentials({ ...secrets, shell });
+  // The enrollment's credentials file: the only source.
+  const text = readText(from.file);
+  if (text === undefined)
+    return {
+      kind: 'invalid',
+      message: `${variables.credentialsFile} (${from.file}) can't be read`,
+    };
+  const parsed = parseEnvFile(text);
+  if (parsed.kind === 'malformed')
+    return {
+      kind: 'invalid',
+      message: `${from.file} line ${parsed.line}: ${parsed.reason}`,
+    };
+  const found = addressesFrom(parsed.values);
+  if (found.kind === 'invalid')
+    return { kind: 'invalid', message: `${from.file}: ${found.message}` };
   return configured({
-    credentials,
-    // Decrypted on first use, so where Macro is is only known then.
-    addresses: async () => {
-      const found = addressesFrom(
-        Object.fromEntries(
-          await Promise.all(
-            (await credentials.names()).map(
-              async (name) => [name, await credentials.get(name)] as const
-            )
-          )
-        )
-      );
-      if (found.kind === 'invalid')
-        throw new Error(`${secrets.file}: ${found.message}`);
-      return found.value;
-    },
+    credentials: envFileCredentials({
+      file: from.file,
+      values: parsed.values,
+    }),
+    addresses: async () => found.value,
   });
 };
 
@@ -393,7 +371,7 @@ export const base = (
     settings: settings.value,
     owner: () => owners?.owner() ?? settings.value.owner,
   });
-  const found = source(startup, { file: config.secrets, sops: config.sops });
+  const found = source(startup);
   if (found.kind === 'invalid') return found;
   const { credentials, addresses, relay: given } = found.value;
   let macro: Promise<Macro> | undefined;

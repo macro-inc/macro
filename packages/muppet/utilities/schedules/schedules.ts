@@ -14,6 +14,8 @@ export type Fired = {
   readonly due: string;
   /** Whatever JSON the schedule was given, e.g. what a reminder should say. */
   readonly data?: Schedule['data'];
+  /** Fired past its grace, e.g. after the computer slept through it: `due` says how late. */
+  readonly late?: true;
 };
 
 /** One schedule, as anyone asking about it sees it. */
