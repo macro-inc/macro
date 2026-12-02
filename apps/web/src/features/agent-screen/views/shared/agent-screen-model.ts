@@ -22,4 +22,6 @@ export type AgentScreenModel = {
   retry: () => void;
   /** Turns the computer on; present only for those who may. */
   turnOn: Accessor<(() => void) | undefined>;
+  /** Closes the view's pane, as its close button does; absent outside a pane. */
+  close: (() => void) | undefined;
 };
