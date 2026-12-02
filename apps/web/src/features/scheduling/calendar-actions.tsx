@@ -5,7 +5,6 @@ import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { bookingLinksRoute } from '@app/routes/routes';
 import { useUserId } from '@core/context/user';
-import { isModality } from '@core/mobile/inputModality';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -32,7 +31,9 @@ function Actions(props: {
   // this button, and a tooltip shown before the menu opened would come back
   // with it; after a click elsewhere it then stays up away from the pointer.
   // The tooltip stays quiet until the pointer enters the button or keyboard
-  // focus reaches it.
+  // focus reaches it. The browser's :focus-visible tells keyboard focus apart,
+  // not the app's data-modality: opening a menu dispatches a synthetic
+  // ArrowDown, and a grid press the menu cancels fires no mousedown.
   const [tooltipQuiet, setTooltipQuiet] = createSignal(false);
   const changeOpen = (next: boolean) => {
     setOpen(next);
@@ -67,7 +68,14 @@ function Actions(props: {
           content: t('calendar.bookingLinks'),
           disabled: open() || tooltipQuiet(),
         }}
-        onFocus={() => setTooltipQuiet(!isModality('keyboard'))}
+        onFocus={(event: FocusEvent) =>
+          setTooltipQuiet(
+            !(
+              event.currentTarget instanceof Element &&
+              event.currentTarget.matches(':focus-visible')
+            )
+          )
+        }
         onPointerEnter={() => setTooltipQuiet(false)}
         variant={props.compact ? 'secondary' : 'ghost'}
         size={
