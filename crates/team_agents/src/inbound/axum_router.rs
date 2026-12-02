@@ -32,9 +32,7 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::domain::models::{
-    ComputerId, ComputerSize, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
-};
+use crate::domain::models::{ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents};
 use crate::domain::ports::TeamAgentService;
 use crate::domain::voice::AgentVoice;
 
@@ -82,7 +80,7 @@ impl IntoResponse for TeamAgentError {
             Self::NotFound | Self::NoVoice => StatusCode::NOT_FOUND,
             Self::NotEnabled | Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::ComputerUnavailable(_)
-            | Self::NoRoom(_)
+            | Self::NoRoom
             | Self::PurchaseConfirming
             | Self::InviteInProgress => StatusCode::CONFLICT,
             Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
@@ -105,24 +103,12 @@ impl IntoResponse for TeamAgentError {
             other => other.to_string(),
         };
         let code = match &self {
-            Self::NoRoom(_) => Some(PurchaseRefusalCode::NoRoom),
+            Self::NoRoom => Some(PurchaseRefusalCode::NoRoom),
             Self::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
             Self::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
             _ => None,
         };
-        let size = match &self {
-            Self::NoRoom(size) => Some(*size),
-            _ => None,
-        };
-        (
-            status,
-            Json(TeamAgentErrorBody {
-                message,
-                code,
-                size,
-            }),
-        )
-            .into_response()
+        (status, Json(TeamAgentErrorBody { message, code })).into_response()
     }
 }
 
@@ -135,9 +121,6 @@ pub struct TeamAgentErrorBody {
     /// Set for refusals the client handles by kind.
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<PurchaseRefusalCode>,
-    /// The size there was no room for, with [`PurchaseRefusalCode::NoRoom`].
-    #[serde(skip_serializing_if = "Option::is_none")]
-    size: Option<ComputerSize>,
 }
 
 /// The team agents router:
@@ -188,7 +171,7 @@ where
         (status = 401, body = ErrorResponse),
         (status = 402, body = TeamAgentErrorBody, description = "The card was declined (`payment_declined`); nothing was created"),
         (status = 403, body = ErrorResponse),
-        (status = 409, body = TeamAgentErrorBody, description = "No room for the size (`no_room`, with `size`), or the invite is in flight (`invite_in_progress`); nothing was created"),
+        (status = 409, body = TeamAgentErrorBody, description = "No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created"),
         (status = 500, body = ErrorResponse),
         (status = 502, body = ErrorResponse),
     )
@@ -293,8 +276,9 @@ pub struct AgentPath {
     pub agent_user_id: String,
 }
 
-/// Remove an agent teammate: release its computer, take it off the team and
-/// delete its repository and account. Requires a team admin or owner.
+/// Remove an agent teammate: release its computer, revoke its connections,
+/// delete its mailbox and repository, take it off the team and deactivate its
+/// account, so what it shared stays. Requires a team admin or owner.
 #[utoipa::path(
     delete,
     tag = "team-agents",
@@ -438,7 +422,9 @@ impl<S, Auth> FromRef<AgentEnrollmentRouterState<S, Auth>> for MacroAuthorizatio
 }
 
 /// Internal-only: `POST /team_agent_enrollment/{computer_id}/{generation}`,
-/// the agent part of a computer's enrollment, for the computer operator.
+/// the agent part of a computer's enrollment, for the computer operator; and
+/// `DELETE /team_agent_removal/{team_id}/{agent_user_id}`, finishing an
+/// agent's removal, for operators.
 pub fn agent_enrollment_router<S, Auth, T>(state: AgentEnrollmentRouterState<S, Auth>) -> Router<T>
 where
     S: TeamAgentService,
@@ -450,7 +436,32 @@ where
             "/team_agent_enrollment/{computer_id}/{generation}",
             post(issue_agent_enrollment_handler::<S, Auth>),
         )
+        .route(
+            "/team_agent_removal/{team_id}/{agent_user_id}",
+            delete(finish_team_agent_removal_handler::<S, Auth>),
+        )
         .with_state(state)
+}
+
+/// Finish removing an agent from a team, seated or not: everything its
+/// removal releases goes, and its account stays deactivated. 204 when done,
+/// also when there was nothing left; 404 for an account that isn't an
+/// agent's or is seated on another team. Safe to repeat.
+#[tracing::instrument(skip_all, fields(%team_id), err)]
+pub async fn finish_team_agent_removal_handler<S, Auth>(
+    _authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentEnrollmentRouterState<S, Auth>>,
+    Path((team_id, agent_user_id)): Path<(Uuid, String)>,
+) -> Result<StatusCode, TeamAgentError>
+where
+    S: TeamAgentService,
+    Auth: MacroAuthorizationService,
+{
+    let agent = MacroUserIdStr::parse_from_str(&agent_user_id)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| TeamAgentError::InvalidAgentId)?;
+    state.service.finish_removal(team_id, &agent).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Fresh credentials and environment for the agent a computer runs: 200 with

@@ -27,9 +27,7 @@ export function useClaudeModeQuery(harnessId: () => string | undefined) {
 export type ClaudeSignInEntry =
   | 'computer_setup'
   | 'computer_row'
-  | 'team_agent_row'
-  /** A team agent's ready notification. */
-  | 'notification';
+  | 'team_agent_row';
 
 export function useClaudeSignInMutation() {
   return useMutation(() => ({

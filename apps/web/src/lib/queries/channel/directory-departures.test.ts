@@ -1,3 +1,5 @@
+import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
+import { Telemetry } from '@macro-inc/observability';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type ChannelDirectoryState,
@@ -582,6 +584,28 @@ describe('checking a channel the viewer left again', () => {
     expect(h.removeUnreadable).toHaveBeenCalledTimes(2);
     expect(rounds()[0]?.attrs['channel_directory.departures_failed']).toBe(1);
   });
+
+  it.each([
+    ['a page leaving', () => new CacheNavigationError(), 0],
+    ['any other failure', () => new Error('storage busy'), 1],
+  ])(
+    'reports a failed delete unless %s cancelled it, and retries it',
+    async (_, failure, reports) => {
+      vi.mocked(Telemetry.error).mockClear();
+      let removes = 0;
+      const h = setup(undefined, async (ids) => {
+        removes += 1;
+        if (removes === 1) throw failure();
+        return { removed: ids, unconfirmed: [] };
+      });
+      leave(h, 'deletion');
+      comeBack(h);
+
+      await vi.advanceTimersByTimeAsync(RECHECKS[1]);
+      expect(h.removeUnreadable).toHaveBeenCalledTimes(2);
+      expect(Telemetry.error).toHaveBeenCalledTimes(reports);
+    }
+  );
 
   it('deletes nothing once the directory goes while a read is out', async () => {
     let answer!: (read: PrimaryChannelRead) => void;

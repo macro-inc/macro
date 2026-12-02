@@ -597,16 +597,17 @@ type CompleteMutationRoot {
 	deleteTimeEntry(input: DeleteTimeEntryInput!): DeleteTimeEntryPayload!
 	"""
 	Start timing a task the viewer can edit. A timer running on another
-	task stops and saves its entry in the same step; when that timer ran
-	past the limit the start is refused with `TIMER_OVER_LIMIT` until the
-	viewer stops or discards it.
+	task stops and saves its entry in the same step, or is dropped when it
+	ran under half a minute; when that timer ran past the limit the start is
+	refused with `TIMER_OVER_LIMIT` until the viewer stops or discards it.
 	"""
 	startTimer(input: StartTimerInput!): StartTimerPayload!
 	"""
-	Stop the viewer's timer and save its entry. A timer past the limit is
-	refused with `TIMER_OVER_LIMIT` unless `endedAt` or `logAll` says what
-	to log. Stopping a timer that already stopped returns its entry; one
-	that was discarded returns none.
+	Stop the viewer's timer and save its entry; one that ran under half a
+	minute (up to `endedAt` when given) saves none. A timer past the limit
+	is refused with `TIMER_OVER_LIMIT` unless `endedAt` or `logAll` says
+	what to log. Stopping a timer that already stopped returns its entry;
+	one that was discarded returns none.
 	"""
 	stopTimer(input: StopTimerInput!): StopTimerPayload!
 	"""
@@ -2425,13 +2426,19 @@ type GraphqlActivityEvent {
 }
 
 """
-A content-free signal to refresh activity through authorized queries.
+A signal to refresh activity through authorized queries.
 """
 type GraphqlActivityInvalidation {
 	"""
 	True when mounted activity queries need a fresh read.
 	"""
 	refresh: Boolean!
+	"""
+	The entities whose activity was removed, when known. Null: refresh
+	every activity read. Otherwise refresh feeds, and a read of one entity
+	only when it is listed. Lists only entities the viewer already knew.
+	"""
+	entityIds: [String!]
 }
 
 """
@@ -14359,8 +14366,8 @@ type StartTimerPayload {
 	"""
 	timeTracking: GraphqlTimeTracking!
 	"""
-	The entry saved for the timer this start stopped; null when none ran
-	or the start was a replay.
+	The entry saved for the timer this start stopped; null when none ran,
+	it ran under half a minute, or the start was a replay.
 	"""
 	stoppedEntry: GraphqlTimeEntry
 	"""
@@ -14401,7 +14408,7 @@ type StopTimerPayload {
 	timeTracking: GraphqlTimeTracking!
 	"""
 	The saved entry; a timer stopped before returns the entry it saved,
-	and a discarded one returns null.
+	and a discarded one or one that ran under half a minute returns null.
 	"""
 	entry: GraphqlTimeEntry
 	"""

@@ -155,3 +155,69 @@ async fn an_unprovisioned_team_vault_has_its_own_code() {
         serde_json::json!({"code": "vault_not_provisioned"})
     );
 }
+
+const FETCH: &str = "/teams/00000000-0000-0000-0000-00000000007e/items/00000000-0000-0000-0000-000000000001/credential";
+
+#[tokio::test]
+async fn a_fetch_without_the_delivery_header_is_not_found_before_admission() {
+    let vault = vault();
+    let directory = vault.directory.clone();
+    let availability = vault.availability.clone();
+    let request = Request::post(FETCH)
+        .header("authorization", "Bearer key")
+        .header("x-macro-passwords", "1")
+        .header(WAKE_HEADER, Uuid::now_v7().to_string())
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"field":{"kind":"api","field":"secret"}}"#))
+        .unwrap();
+    let response = app(vault).oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        response.headers().get(CACHE_CONTROL).unwrap(),
+        "private, no-store"
+    );
+    let bytes = to_bytes(response.into_body(), 1 << 16).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+        serde_json::json!({"code": "not_found"})
+    );
+    assert!(availability.evaluated.lock().unwrap().is_empty());
+    assert_eq!(directory.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_fetch_with_the_delivery_header_reaches_admission() {
+    // An agent of another team, under its owner's rollout, is not admitted.
+    let other_team = vault();
+    *other_team.directory.agent.lock().unwrap() = Some(key_user_agent(0x99));
+    let request = Request::post(FETCH)
+        .header("authorization", "Bearer key")
+        .header("x-macro-passwords", "1")
+        .header(CREDENTIAL_DELIVERY_HEADER, "1")
+        .header(RUN_HEADER, Uuid::now_v7().to_string())
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"field":{"kind":"api","field":"secret"}}"#))
+        .unwrap();
+    let (status, body) = json(app(other_team), request).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body, serde_json::json!({"code": "invalid_agent"}));
+}
+
+#[tokio::test]
+async fn a_malformed_use_is_an_invalid_request_after_admission() {
+    let admitted = vault();
+    *admitted.directory.agent.lock().unwrap() = Some(key_user_agent(0x7e));
+    let request = Request::post(FETCH)
+        .header("authorization", "Bearer key")
+        .header("x-macro-passwords", "1")
+        .header(CREDENTIAL_DELIVERY_HEADER, "1")
+        .header(WAKE_HEADER, Uuid::now_v7().to_string())
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"field":{"kind":"api","field":"secret"},"use":{"hosts":["http://api.example.com"],"scheme":"bearer"}}"#,
+        ))
+        .unwrap();
+    let (status, body) = json(app(admitted), request).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, serde_json::json!({"code": "invalid_request"}));
+}

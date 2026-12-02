@@ -446,6 +446,8 @@ pub async fn build_tool_service_context_from_env(
             pool.clone(),
         )),
         macro_event_broker: macro_event_broker.clone(),
+        // The sharing tool's changes name the viewers they left out.
+        audience: Some(entity_access_service.clone()),
     };
 
     let document_tool_context = DocumentToolContext::new(
@@ -709,6 +711,9 @@ pub async fn build_tool_service_context_from_env(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
             .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+                Arc::clone(&connections),
+            )))
+            .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
                 connections,
             )))
             .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(

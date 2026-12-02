@@ -6,8 +6,9 @@ import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EmailEntity, type EntityData, isEmailEntity } from '@entity';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
+import { raceTimeout, until } from '@solid-primitives/promise';
 import type { SoupRow } from '../create-soup-state';
-import { restoreSoupFocus, trashEmails } from '../utils';
+import { restoreSoupFocus, trashEmails, undoTrashWithNotice } from '../utils';
 import type { EntityActionListState } from './entity-action-context';
 
 /**
@@ -33,9 +34,14 @@ function trashEmailThreads(emails: EmailEntity[]) {
   return handle;
 }
 
+/** How long Undo waits for its restored row to be listed before it leaves
+ * the list's focus where the Trash put it. */
+const RESTORED_ROW_WAIT_MS = 5_000;
+
 function reportTrashedEmails(
   handle: ReturnType<typeof trashEmails>,
-  count: number
+  count: number,
+  onUndo?: () => void
 ) {
   const toastId = toast.success(
     count > 1
@@ -50,12 +56,18 @@ function reportTrashedEmails(
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            handle.undo().then(
-              () => toast.success(t('entityActions.toastRestoredFromTrash')),
-              () =>
-                toast.failure(t('entityActions.toastRestoreFromTrashFailed'))
+            onUndo?.();
+            fireAndForget(
+              undoTrashWithNotice(handle, {
+                restored: () =>
+                  toast.success(t('entityActions.toastRestoredFromTrash')),
+                failed: () =>
+                  toast.failure(t('entityActions.toastRestoreFromTrashFailed')),
+              }),
+              'email.trash.undo'
             );
           },
+          keepFocus: true,
         },
       ],
       duration: 10_000,
@@ -68,9 +80,54 @@ function reportTrashedEmails(
   });
 }
 
+/**
+ * Undo hands the keyboard back to the list (pressing it from the keyboard took
+ * focus out), and
+ * the list's focus back to the row it was on before the Trash, once that row
+ * is listed again, unless the list or the keyboard was moved on meanwhile.
+ */
+async function refocusAfterUndo(
+  soup: EntityActionListState,
+  restoreRowId: string | undefined,
+  leftOnRowId: string | undefined
+): Promise<void> {
+  // Focusing the row the list is on gives a list without a soup view (Mail's)
+  // the keyboard; a soup view takes it from restoreSoupFocus.
+  const current = soup.focus.id();
+  if (current !== undefined) soup.focus.set(current);
+  await restoreSoupFocus(
+    current === undefined ? undefined : soup.items.get(current)?.original.id
+  );
+  if (!restoreRowId) return;
+  const keyboard = document.activeElement;
+  // Moved on means another row had the focus while the row was coming back:
+  // a list may drop a vanished row's focus, or keep it and hand it back as
+  // the row returns, but neither is the person's doing.
+  let movedOn = false;
+  const listed = await raceTimeout(
+    until(() => {
+      const focused = soup.focus.id();
+      if (![undefined, leftOnRowId, restoreRowId].includes(focused))
+        movedOn = true;
+      return soup.items.get(restoreRowId);
+    }),
+    RESTORED_ROW_WAIT_MS
+  );
+  if (!listed || movedOn) return;
+  const focused = soup.focus.id();
+  if (![undefined, leftOnRowId, restoreRowId].includes(focused)) return;
+  const now = document.activeElement;
+  if (now !== keyboard && now !== document.body) return;
+  soup.focus.set(restoreRowId);
+  await restoreSoupFocus(listed.original.id);
+}
+
 type MakeDeleteOptions = {
   userId: () => string | undefined;
+  /** True when the viewer administers the given team. */
   isTeamAdmin?: (teamId: string) => boolean;
+  /** True when the viewer administers a team that `memberUserId` belongs to. */
+  isAdminOfTeammate?: (memberUserId: string) => boolean;
   onDeleted?: (entities: EntityData[]) => void;
 };
 
@@ -108,11 +165,19 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     }
     if (entity.type === 'channel') {
       if (entity.ownerId === userId()) return true;
-      return (
-        entity.channelType === 'team' &&
-        !!entity.teamId &&
-        (options.isTeamAdmin?.(entity.teamId) ?? false)
-      );
+      if (entity.channelType === 'team') {
+        return (
+          !!entity.teamId && (options.isTeamAdmin?.(entity.teamId) ?? false)
+        );
+      }
+      if (entity.channelType === 'private' || entity.channelType === 'public') {
+        return (
+          entity.isParticipant !== false &&
+          !!entity.ownerId &&
+          (options.isAdminOfTeammate?.(entity.ownerId) ?? false)
+        );
+      }
+      return false;
     }
     // The types the delete mutation supports; it skips any other.
     if (
@@ -163,6 +228,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     entities: EntityData[],
     soup: EntityActionListState
   ) => {
+    const focusedBefore = soup.focus.id();
     const currentIndex = soup.focus.index();
     const nextRow =
       soup.items.at(currentIndex + 1) ?? soup.items.at(currentIndex - 1);
@@ -198,7 +264,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     let remainingEntities: EntityData[] = nonEmailEntities;
     let hadPartialDeletion = false;
     const nextSurvivingRow = (alsoRemoved: string[] = []) => {
-      if (!hadPartialDeletion) return nextRow;
+      // A Trash names every row it takes out, and the row after the cursor
+      // can be one of them when the cursor is not on the selection's last row.
+      if (!hadPartialDeletion && alsoRemoved.length === 0) return nextRow;
       const removed = new Set([...cleanup.deletedIds, ...alsoRemoved]);
       const survives = (row: SoupRow | undefined): row is SoupRow =>
         isFocusableRow(row) && !removed.has(row.original.id);
@@ -231,21 +299,38 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       soup.selection.clear();
       const next = nextSurvivingRow();
       if (next || hadPartialDeletion) soup.focus.set(next?.id);
-      fireAndForget(restoreSoupFocus(next?.id), 'entity-actions');
+      fireAndForget(
+        (soup.restoreFocus ?? restoreSoupFocus)(next?.id),
+        'entity-actions'
+      );
     };
 
     const trashEmailEntities = () => {
+      const trashedIds = new Set(emailEntities.map((entity) => entity.id));
+      // Undo focuses again the row the list was on, or the first one trashed.
+      const restoreRowId =
+        (focusedBefore && soup.items.get(focusedBefore)?.id) ??
+        soup.items.get(emailEntities[0].id)?.id;
       const handle = trashEmailThreads(emailEntities);
 
       soup.selection.clear();
-      const next = nextSurvivingRow(emailEntities.map((entity) => entity.id));
+      const next = nextSurvivingRow([...trashedIds]);
       if (next || hadPartialDeletion) {
         soup.focus.set(next?.id);
       }
+      const leftOnRowId = soup.focus.id();
 
-      reportTrashedEmails(handle, emailEntities.length);
+      reportTrashedEmails(handle, emailEntities.length, () =>
+        fireAndForget(
+          refocusAfterUndo(soup, restoreRowId, leftOnRowId),
+          'entity-actions'
+        )
+      );
 
-      fireAndForget(restoreSoupFocus(next?.id), 'entity-actions');
+      fireAndForget(
+        (soup.restoreFocus ?? restoreSoupFocus)(next?.id),
+        'entity-actions'
+      );
     };
 
     if (nonEmailEntities.length > 0) {
@@ -288,7 +373,10 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
             firstRemaining?.id ??
             (hadPartialDeletion ? nextSurvivingRow()?.id : undefined);
           if (target || hadPartialDeletion) soup.focus.set(target);
-          fireAndForget(restoreSoupFocus(target), 'entity-actions');
+          fireAndForget(
+            (soup.restoreFocus ?? restoreSoupFocus)(target),
+            'entity-actions'
+          );
         },
       });
     } else if (emailEntities.length > 0) {

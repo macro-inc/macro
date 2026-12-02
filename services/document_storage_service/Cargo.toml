@@ -7,7 +7,7 @@ version = "0.1.0"
 
 # The bins hold no tests and the library no doctests. Neither target builds under
 # `cargo test`, so the test job compiles the library once, as its test binary.
-# The `build-service-bins` job builds the real binary.
+# The dev deploy and the email end-to-end suite build the real binary.
 [lib]
 doctest = false
 
@@ -28,8 +28,8 @@ test = false
 
 
 
-# Built only by the `build-service-bins` CI job, which needs the real binaries;
-# `test = false` keeps it out of the test job.
+# Built only by the email end-to-end suite's build, which needs the real
+# binaries; `test = false` keeps it out of the test job.
 [[test]]
 name = "service_binary_builds"
 path = "tests/service_binary_builds.rs"

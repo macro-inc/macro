@@ -52,6 +52,9 @@ use model_entity::EntityType as GatewayEntityType;
 use serde::Serialize;
 use std::sync::Arc;
 
+#[cfg(test)]
+mod test;
+
 /// The realtime message type carrying a run of appended log frames.
 ///
 /// Matched on by the web client's websocket dispatch; changing it breaks
@@ -61,6 +64,9 @@ pub const AGENT_SESSION_LOG: &str = "agent_session_log";
 
 /// The realtime message type carrying a persisted session-name change.
 pub const AGENT_SESSION_RENAMED: &str = "agent_session_renamed";
+
+/// The realtime message type telling viewers a persisted session changed.
+pub const AGENT_SESSION_UPDATED: &str = "agent_session_updated";
 
 /// The realtime message type carrying a running session's newest one-line
 /// activity summary. Ephemeral: a viewer that missed it keeps its own label
@@ -118,6 +124,12 @@ pub struct AgentSessionLogEventEntry {
 pub struct AgentSessionUpdatedEvent {
     /// Changed session.
     pub agent_session_id: Uuid,
+    /// The log rows behind the change reach viewers as live frames (a turn
+    /// starting or ending), so a viewer following the log need not refetch
+    /// it. Left out when false: the change may have written rows no live
+    /// frame carried, such as recovery's `Disconnected`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub log_live: bool,
 }
 
 /// User-facing metadata changed for an agent session.
@@ -272,6 +284,40 @@ impl crate::domain::audience::SessionSubscriptions for ConnectionGatewaySessionS
     }
 }
 
+impl<Participants> ConnectionGatewayAgentSessionRealtime<Participants>
+where
+    Participants: SessionAudience,
+{
+    /// Send `agent_session_updated` to the session's viewers.
+    async fn send_updated(
+        &self,
+        session: AgentSessionId,
+        log_live: bool,
+    ) -> Result<(), rootcause::Report> {
+        let recipients = self.participants.viewers(session).await?;
+        if recipients.is_empty() {
+            return Ok(());
+        }
+        let payload = serde_json::to_value(AgentSessionUpdatedEvent {
+            agent_session_id: session.as_uuid(),
+            log_live,
+        })
+        .map_err(|error| rootcause::report!(error))?;
+        self.client
+            .batch_send_message(
+                AGENT_SESSION_UPDATED.to_owned(),
+                payload,
+                recipients
+                    .iter()
+                    .map(|user| GatewayEntityType::User.with_entity_str(user.as_ref()))
+                    .collect(),
+            )
+            .await
+            .map_err(|error| rootcause::report!(error))?;
+        Ok(())
+    }
+}
+
 impl<Participants> AgentSessionRealtime for ConnectionGatewayAgentSessionRealtime<Participants>
 where
     Participants: SessionAudience,
@@ -328,26 +374,12 @@ where
 
     #[tracing::instrument(skip(self), err, fields(agent.session.id = %session))]
     async fn publish_updated(&self, session: AgentSessionId) -> Result<(), rootcause::Report> {
-        let recipients = self.participants.viewers(session).await?;
-        if recipients.is_empty() {
-            return Ok(());
-        }
-        let payload = serde_json::to_value(AgentSessionUpdatedEvent {
-            agent_session_id: session.as_uuid(),
-        })
-        .map_err(|error| rootcause::report!(error))?;
-        self.client
-            .batch_send_message(
-                "agent_session_updated".to_owned(),
-                payload,
-                recipients
-                    .iter()
-                    .map(|user| GatewayEntityType::User.with_entity_str(user.as_ref()))
-                    .collect(),
-            )
-            .await
-            .map_err(|error| rootcause::report!(error))?;
-        Ok(())
+        self.send_updated(session, false).await
+    }
+
+    #[tracing::instrument(skip(self), err, fields(agent.session.id = %session))]
+    async fn publish_turn_updated(&self, session: AgentSessionId) -> Result<(), rootcause::Report> {
+        self.send_updated(session, true).await
     }
 
     #[tracing::instrument(skip(self), err, fields(agent.session.id = %session))]
@@ -361,6 +393,7 @@ where
         }
         let payload = serde_json::to_value(AgentSessionUpdatedEvent {
             agent_session_id: session.as_uuid(),
+            log_live: false,
         })
         .map_err(|error| rootcause::report!(error))?;
         self.client

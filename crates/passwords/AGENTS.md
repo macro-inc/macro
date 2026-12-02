@@ -23,6 +23,8 @@ means this is a Macro-managed team vault.
   (closed Login/API selectors, Agent grants, standing approval, requests, TOTP lifetime).
 - `src/inbound/agent_router.rs`: agent routes at `/passwords/agent/teams/{team}` and
   the human review routes; `src/outbound/postgres/agent.rs` their storage.
+- `src/domain/agent/credential.rs`, `src/domain/agent/service/credential.rs`: the
+  pinned credential use and the runtime's credential fetch.
 
 ## Scope
 
@@ -146,7 +148,7 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
 - Agents authenticate with their own user API key (`CredentialOrigin::UserApiKey`
   only) and an untrusted `X-Macro-Agent-Session-Id` UUIDv7 wake. Admission order:
   `AgentDirectory` lookup (unknown caller → `404`, failed lookup → `503`), then
-  both `enable-passwords-v1` and `enable-agent-vault` in the per-user snapshot of
+  both `enable-agent-teammates` and `enable-passwords-v1` in the per-user snapshot of
   the agent's responsible human, never the agent's own, because rollout targeting
   never matches an agent account (off, missing or failed → `404`), then directory
   admission: enabled, live computer, path team (`403 invalid_agent`), wake
@@ -183,6 +185,29 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   and item name frozen at commit, deferred with backoff on failure): reviewers get
   a `password_access_requested` inbox notification, the agent a private
   `passwords.access_request.resolved` hint on `macro.passwords`.
+- The credential fetch (`POST items/{item}/credential`) has the clipboard's authority,
+  `G && (C || A)`: an item the agent created needs no review, any other the existing
+  reviewed grant. **Decision (changeable):** no separate credential review.
+- An item's credential use (`{hosts, scheme}`: 1-5 lower-cased hostnames, exact or one
+  leading `*.`; `bearer` or `{header}`) lives in `password_item_entities.credential_use`,
+  never in metadata or grant JSON, whose parsers reject unknown fields in deployed
+  binaries. An agent pins it without review on create, update or its first fetch
+  (**decision, changeable**); after that agents cannot change it (`forbidden`). Agent
+  search hits and write results show it as `credentialUse`; humans see it on item views and clear it with
+  `DELETE items/{item}/credential-use` (edit access, audited as `update`, which deployed binaries can list).
+- The fetch needs `x-macro-credential-delivery: 1`; without it the route answers the
+  same `404 not_found` as the feature being off, before any admission. The runtime's
+  script relay always drops that header. Admission is the other agent routes' order
+  (directory lookup, rollout on the responsible human, directory admission), with
+  attribution in place of the wake: exactly one of the wake header
+  or `x-macro-agent-run-id` (a UUIDv7 the process mints at start, accepted up to 30
+  days old). Each fetch is one `agent_credential_fetch` audit row (item version, wake or
+  run; never a value) within `FETCH_LIMITS`, 120 an hour per agent and item, counted on
+  the activity primary key. Span `passwords.agent.credential`.
+- Any save of an existing item (its deletion fence included) and any revoke commit a
+  `password_agent_credential_events` row per agent concerned, delivered as a private
+  `passwords.credential.changed` hint (`teamId`, `itemId`) on `macro.passwords`.
+  Directory removal and flags off refuse the fetch with no hint.
 - **Rollout prerequisite:** released v1 binaries reject `kind: agent` grant JSON,
   even with the flags off. Before the first Agent grant is written, every binary
   that reads password records must include this change, and the rollback target
@@ -197,8 +222,8 @@ platform change that gives agents their own authority turns this section into
 those tags and a code-mode catalog entry.
 
 - **Prerequisites:** the agent's own user API key (code-mode credentials,
-  `MacroApiJwt` or `ScopedMacroApiJwt`, are refused); `enable-passwords-v1` and
-  `enable-agent-vault` on its responsible human's account; admission as an agent
+  `MacroApiJwt` or `ScopedMacroApiJwt`, are refused); `enable-agent-teammates`
+  and `enable-passwords-v1` on its responsible human's account; admission as an agent
   teammate (`team_agents`: its team, a human who answers for it, a live
   computer); and a fresh UUIDv7 wake per wake, never reused.
 - **Vault first:** on a sign-in wall or a missing credential, `vault.search(query)`
@@ -229,6 +254,15 @@ those tags and a code-mode catalog entry.
   that is not positive when the code is entered, or the code is rejected, fetch a new
   one. Never cache a code or reuse it. Enrolling a seed (`setVerificationSeed`) needs
   `canSetTotp` (the creating agent with edit) on a Login item.
+- **Credentials:** to send a field in requests a script makes (never putting it in a
+  script, the environment or model context), the runtime fetches it with
+  `POST items/{item}/credential`, `{field, use?}` and `x-macro-credential-delivery: 1`,
+  getting `{value, version, use}`. Pin `use` when storing the item (`vault.create` or
+  an update) or on the first fetch; `credential_use_required` means neither did. Hold
+  the value in memory only, keyed by `version`, for at most 60 seconds (**decision,
+  changeable:** revocation takes effect within that bound), drop it at once on
+  `passwords.credential.changed` for the item (revokes send it too),
+  and inject it only into https requests to a `use` host per `scheme`, redirects off.
 - **Create:** `vault.create` stores a Login or API credential only, always with a team
   Edit grant and the agent's own grant; there is no private option. Reuse one
   `operationId` across retries; updates take `expectedVersion`.

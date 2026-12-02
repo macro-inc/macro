@@ -76,12 +76,12 @@ pub trait UserAccessExpander: Send + Sync + 'static {
         entities: &[Entity<'static>],
     ) -> impl Future<Output = Result<Vec<SharedAccess>, Report>> + Send;
 
-    /// Returns the active members of the channel `channel_id`, read now:
-    /// [`Self::expand_user_access`] may answer from a cache a few seconds old,
-    /// which misses the membership change a patch reports.
-    fn current_channel_members(
+    /// Returns the current accessors of `entity` (a channel's active members),
+    /// read now: [`Self::expand_user_access`] may answer from a cache a few
+    /// seconds old, which misses the access change a patch reports.
+    fn current_accessors(
         &self,
-        channel_id: &str,
+        entity: &Entity<'static>,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Report>> + Send;
 }
 

@@ -1,0 +1,57 @@
+{
+  "version": 2,
+  "id": "j1",
+  "label": "Sign up for Slack",
+  "request": "Sign up for Slack with my work email and join the design workspace.\n\n## Details\n\nUse the work address.\n## Milestone · 2026-12-01T10:00:00Z\nthat line only looks like a report",
+  "asker": {
+    "channelId": "dm1",
+    "root": "m0",
+    "userId": "macro|owner@example.com"
+  },
+  "macroTaskId": "t1",
+  "priority": "high",
+  "computer": true,
+  "status": "blocked",
+  "queuedAt": "2026-12-01T09:59:00Z",
+  "updatedAt": "2026-12-01T10:09:00Z",
+  "attempts": 1,
+  "ack": {
+    "status": "posted",
+    "messageId": "m1"
+  },
+  "run": {
+    "bootId": "b1",
+    "startedAt": "2026-12-01T10:00:00Z",
+    "endedAt": "2026-12-01T10:09:30Z",
+    "outcome": "blocked"
+  },
+  "blocker": {
+    "text": "Which workspace should I join: design or design-ops?",
+    "at": "2026-12-01T10:09:00Z",
+    "messageId": "m3"
+  },
+  "answers": [],
+  "reports": [
+    {
+      "kind": "milestone",
+      "text": "Account created; waiting for the confirmation mail.",
+      "at": "2026-12-01T10:05:00Z",
+      "delivery": {
+        "status": "posted",
+        "messageId": "m2"
+      }
+    },
+    {
+      "kind": "blocker",
+      "text": "Which workspace should I join: design or design-ops?",
+      "at": "2026-12-01T10:09:00Z",
+      "delivery": {
+        "status": "posted",
+        "messageId": "m3"
+      }
+    }
+  ],
+  "costUsd": 0.42,
+  "sessionPath": "state/private/sessions/job/2026-12/j1.jsonl",
+  "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+}
