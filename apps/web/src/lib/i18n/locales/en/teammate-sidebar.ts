@@ -69,4 +69,5 @@ export default {
   costsEmpty: 'No usage this month',
   costsFailed: 'Costs couldn’t be loaded.',
   costsNote: 'Actual AI model usage at API prices.',
+  accountManager: 'Account manager',
 };
