@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use ai_usage::UsageRecorder;
-use ai_usage::financial::RunId;
+use ai_usage_core::UsageRecorder;
+use ai_usage_core::financial::RunId;
 use bytes::Bytes;
 use tracing::{Instrument, Span};
 

@@ -11,13 +11,13 @@ credits: `/brain/openai/v1/responses` and
 
 ## How it works
 
-`inbound/axum_router.rs` reads the bearer key, `x-macro-agent-loop` and
-`x-macro-invocation` → `domain/service.rs` authorizes the agent
-(`BrainCallers`), holds the body to `domain/request.rs`'s policy, puts the
-agent's screen notices in a main-loop request (`domain/notices.rs`,
-`ScreenNotices`), forwards through `ProviderWire` (`outbound/openai.rs`,
-`outbound/google.rs`), and
-streams the answer back unchanged while `domain/metering.rs` reads its usage
+`inbound/src/axum_router.rs` reads the bearer key, `x-macro-agent-loop` and
+`x-macro-invocation` → `core/src/service.rs` authorizes the agent
+(`BrainCallers`), holds the body to `core/src/request.rs`'s policy, puts the
+agent's screen notices in a main-loop request (`core/src/notices.rs`,
+`ScreenNotices`), forwards through `ProviderWire` (`outbound/src/openai.rs`,
+`outbound/src/google.rs`), and
+streams the answer back unchanged while `core/src/metering.rs` reads its usage
 with `agent_loop::PassthroughUsage` and prices it with `agent_loop::price_call`.
 
 ## Scope
@@ -29,20 +29,20 @@ with `agent_loop::PassthroughUsage` and prices it with `agent_loop::price_call`.
   `BrainCallers` (`agent_harness_service::brain_gateways`, over
   `anthropic_gateway::brain::BrainAccess`); notice storage and framing →
   `computer_screen` and `anthropic_gateway/screen_notices.rs`; usage
-  parsing and pricing → `crates/ai/agent_loop` (`metering_http/passthrough.rs`,
-  `metering/per_call.rs`).
+  parsing and pricing → `crates/ai/agent_loop` (`src/model/metering_http/passthrough.rs`,
+  `src/model/metering/per_call.rs`).
 
 ## Recipes
 
 - Add a model: `BrainModel` (variant, `provider`, `wire_id`) → its
-  `ai_pricing` rows exist → `request/test.rs`'s allowlist message.
+  `ai_pricing` rows exist → `core/src/request/test.rs`'s allowlist message.
 - Add a provider: `Provider` → `request::Target`/`Operation` and its policy →
   `notices::insert` → an outbound adapter → a router in `inbound` → the
   error shape in `axum_router::refusal`.
 
 ## Checks
 
-- `cargo test -p brain_gateway`
+- `cargo test -p brain_gateway_core -p brain_gateway_inbound -p brain_gateway_outbound`
 
 ## Gotchas
 

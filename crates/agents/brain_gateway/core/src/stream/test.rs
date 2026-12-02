@@ -1,12 +1,12 @@
 use std::sync::Mutex;
 
-use ai_usage::financial::RunId;
-use ai_usage::{UsageEvent, UsageRecorder, UsageTracking};
+use ai_usage_core::financial::RunId;
+use ai_usage_core::{UsageEvent, UsageRecorder, UsageTracking};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 
 use super::*;
-use crate::domain::models::{BrainCaller, BrainModel};
-use crate::domain::ports::ClaimedNotice;
+use crate::models::{BrainCaller, BrainModel};
+use crate::ports::ClaimedNotice;
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
 const DELTA: &str = "event: response.output_text.delta\n\

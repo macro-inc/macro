@@ -11,10 +11,10 @@
 use std::sync::Arc;
 
 use agent_loop::{ModelSpeed, PassthroughUsage, price_call};
-use ai_usage::financial::{
+use ai_usage_core::financial::{
     FinalizeInvocation, InvocationId, ProviderModel, RunId, UnresolvedReason, UsageEvidence,
 };
-use ai_usage::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder, UsageTracking};
+use ai_usage_core::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder, UsageTracking};
 use chrono::Utc;
 use tracing::Span;
 

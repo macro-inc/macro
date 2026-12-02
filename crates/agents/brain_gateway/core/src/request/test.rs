@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::domain::rejection::RejectionKind;
+use crate::rejection::RejectionKind;
 
 fn every_model(_: BrainModel) -> bool {
     true

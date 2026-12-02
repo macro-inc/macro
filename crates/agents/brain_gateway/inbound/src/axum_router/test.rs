@@ -1,7 +1,9 @@
 use std::sync::Mutex;
 
-use ai_usage::financial::{FinalizeInvocation, ProviderOutcome, UsageEvidence, WriteDisposition};
-use ai_usage::{
+use ai_usage_core::financial::{
+    FinalizeInvocation, ProviderOutcome, UsageEvidence, WriteDisposition,
+};
+use ai_usage_core::{
     FinancialFuture, TrackedInvocation, UsageAmount, UsageEvent, UsageRecorder, UsageTracking,
 };
 use axum::body::Bytes;
@@ -11,9 +13,9 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::*;
-use crate::domain::models::BrainCaller;
-use crate::domain::ports::{CallerRefusal, ClaimedNotice};
-use crate::outbound::openai::OpenaiWire;
+use brain_gateway_core::models::BrainCaller;
+use brain_gateway_core::ports::{CallerRefusal, ClaimedNotice};
+use brain_gateway_outbound::openai::OpenaiWire;
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
 const TEAM: uuid::Uuid = uuid::Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
@@ -463,7 +465,8 @@ async fn a_whole_answer_bills_its_usage_and_journals_under_the_invocation() {
     let begun = rig.tracking.begins.lock().unwrap()[0].clone();
     assert_eq!(
         begun.run_id,
-        ai_usage::financial::RunId::try_from(uuid::Uuid::parse_str(INVOCATION).unwrap()).unwrap()
+        ai_usage_core::financial::RunId::try_from(uuid::Uuid::parse_str(INVOCATION).unwrap())
+            .unwrap()
     );
     // No tools offered: not the main loop, so no notices were claimed.
     assert_eq!(*rig.notices.claimed.lock().unwrap(), 0);
@@ -804,7 +807,7 @@ async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig 
     let (finals, _) = tokio::sync::mpsc::unbounded_channel();
     let (settled_sender, settled) = tokio::sync::mpsc::unbounded_channel();
     let gateway = BrainGateway::new(
-        crate::outbound::google::GoogleWire::new(
+        brain_gateway_outbound::google::GoogleWire::new(
             &url,
             "gemini-shared",
             gemini_4_key.map(|key| (url.as_str(), key)),
@@ -993,7 +996,7 @@ async fn a_stream_that_breaks_gives_its_notices_back_and_journals_the_interrupti
     assert_eq!(observed.outcome, ProviderOutcome::Unknown);
     assert_eq!(
         observed.usage,
-        UsageEvidence::Missing(ai_usage::financial::UnresolvedReason::Interrupted)
+        UsageEvidence::Missing(ai_usage_core::financial::UnresolvedReason::Interrupted)
     );
     assert!(rig.usage.try_recv().is_err());
 }
