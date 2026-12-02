@@ -231,5 +231,5 @@ where
             AiUsageBilling::Enabled,
         )),
     };
-    ai_usage::with_tracking(analytics, ai_usage::pg_tracking(pool))
+    ai_usage::with_tracking(analytics, ai_usage::outbound::composition::pg_tracking(pool))
 }

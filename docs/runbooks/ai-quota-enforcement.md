@@ -11,7 +11,7 @@ the separate default-off [`ENABLE_AI_USAGE_BILLING`](#settlement-enable_ai_usage
 policy, never by this flag or the deployment environment. See
 [the separate observation/financial rollout](ai-billing-rollout.md).
 
-The [startup loader](../../crates/billing/ai_usage/src/config.rs) accepts only raw `true` or
+The [startup loader](../../crates/billing/ai_usage/outbound/src/config.rs) accepts only raw `true` or
 `false`; absent means false. Empty, quoted, `null`, or otherwise malformed present
 values fail startup. Hosts load the policy once, not per request. Changing it
 requires restarting/redeploying every participating process.

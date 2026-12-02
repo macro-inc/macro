@@ -86,7 +86,7 @@ const MAX_WINDOW_DAYS: u16 = 90;
 async fn main() -> Result<(), Report> {
     let config = Config::from_env()?;
     MacroEntrypoint::new(config.environment).init();
-    let enforcement = ai_usage::config::load_ai_usage_enforcement()?;
+    let enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()?;
 
     // Evaluated locally: PostHog bills each remote flag read, and the worker
     // checks an owner for every email event and each backfill look.
@@ -149,7 +149,10 @@ async fn main() -> Result<(), Report> {
                     provider,
                     Arc::new(SpendingRecorder::new(
                         Arc::new(MeteredRecorder::new(
-                            ai_usage::pg_recorder_with_enforcement(db.clone(), enforcement),
+                            ai_usage::outbound::composition::pg_recorder_with_enforcement(
+                                db.clone(),
+                                enforcement,
+                            ),
                             metrics.clone(),
                             Arc::clone(&prices),
                         )),

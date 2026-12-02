@@ -191,7 +191,7 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// the context that calls a model. The host composes it so that one process
 /// records, counts, and requests settlement for usage one way: through
 /// [`ai_billing::composition::pg_settling_recorder`] where its usage is
-/// chargeable, or [`ai_usage::pg_recorder_with_enforcement`] where it is not.
+/// chargeable, or [`ai_usage::outbound::composition::pg_recorder_with_enforcement`] where it is not.
 ///
 /// `event_task_tracker` tracks event publishes started by the context. Callers
 /// must retain the original tracker, pass a clone here, and close and drain the

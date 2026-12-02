@@ -9,9 +9,3 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 ai_usage_core = { workspace = true, default-features = false }
 ai_usage_inbound = { workspace = true, default-features = false }
 ai_usage_outbound = { workspace = true, default-features = false }
-macro_env_var = { workspace = true }
-rootcause = { workspace = true }
-sqlx = { workspace = true }
-
-[dev-dependencies]
-serde_json = { workspace = true }

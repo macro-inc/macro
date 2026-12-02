@@ -73,11 +73,11 @@ async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable
 
     let user = MacroUserIdStr::try_from("macro|quota@example.com".to_owned()).unwrap();
     let disabled =
-        ai_usage::pg_recorder_with_enforcement(pool.clone(), AiUsageEnforcement::Disabled);
-    let enabled = ai_usage::pg_recorder_with_enforcement(pool.clone(), AiUsageEnforcement::Enabled);
+        ai_usage::outbound::composition::pg_recorder_with_enforcement(pool.clone(), AiUsageEnforcement::Disabled);
+    let enabled = ai_usage::outbound::composition::pg_recorder_with_enforcement(pool.clone(), AiUsageEnforcement::Enabled);
     for (recorder, context) in [
         (
-            ai_usage::pg_recorder(pool.clone()),
+            ai_usage::outbound::composition::pg_recorder(pool.clone()),
             UsageContext::new(AiFeature::Chat, user.clone()),
         ),
         (disabled, UsageContext::new(AiFeature::Chat, user.clone())),

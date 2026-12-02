@@ -29,9 +29,10 @@ flexible admin query API.
 
 ## Boundaries
 
-- The facade composes `ai_usage_core`, `ai_usage_inbound`, and `ai_usage_outbound`.
+- The facade only re-exports `ai_usage_core`, `ai_usage_inbound`, and `ai_usage_outbound`;
+  `outbound/src/composition.rs` builds the Postgres recorder and journal.
 - Core owns policy and pure recorder wrappers in `core/src/recorders.rs`;
-  startup readers stay in `src/config.rs`, with deserialization on the core policy type.
+  startup readers stay in `outbound/src/config.rs`, with deserialization on the core policy type.
 - Used by: `agent`, `agent_session`, `agent_harness`, `agent_trigger`,
   `ai_billing`, `agent_tools`, `anthropic`, `call`,
   `documents`, `import`, `image_generation`, `memory`, `channel_bots`,
@@ -40,8 +41,8 @@ flexible admin query API.
 ## Recipes
 
 - Price a new model: `core/src/financial.rs` (rate entry) →
-  `src/config.rs` (if a new Doppler-sourced rate) → test in
-  `src/config/test.rs`.
+  `outbound/src/config.rs` (if a new Doppler-sourced rate) → test in
+  `outbound/src/config/test.rs`.
 - Mark a feature non-billable: `core/src/counting.rs`'s
   `NON_BILLABLE_AI_FEATURES`.
 

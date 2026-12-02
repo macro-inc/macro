@@ -609,7 +609,10 @@ pub async fn build(
     // Per-attempt observations use a separate journal and never feed the
     // legacy settlement trigger, which remains counted-usage-only and gated by
     // ENABLE_AI_USAGE_BILLING.
-    let recorder = ai_usage::with_tracking(recorder, ai_usage::pg_tracking(db.clone()));
+    let recorder = ai_usage::with_tracking(
+        recorder,
+        ai_usage::outbound::composition::pg_tracking(db.clone()),
+    );
 
     let decision_classifier = config
         .typesafe_api_key

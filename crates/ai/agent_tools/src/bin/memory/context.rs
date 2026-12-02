@@ -18,7 +18,7 @@ pub async fn build_tool_service_context(
     import_jobs: agent_tools::ImportJobs,
 ) -> anyhow::Result<ToolServiceContext> {
     let recorder =
-        ai_usage::pg_recorder_with_enforcement(pool.clone(), config.enable_ai_usage_enforcement);
+        ai_usage::outbound::composition::pg_recorder_with_enforcement(pool.clone(), config.enable_ai_usage_enforcement);
     build_tool_service_context_from_env(
         pool,
         event_task_tracker,

@@ -181,7 +181,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         enforcement,
         pricing,
     );
-    let recorder = ai_usage::pg_recorder_with_enforcement(pool.clone(), enforcement);
+    let recorder = ai_usage::outbound::composition::pg_recorder_with_enforcement(pool.clone(), enforcement);
     use aws_sdk_sqs;
     use channels::domain::list_service::ChannelListServiceImpl;
     use channels_outbound::pg_channels_repo::PgChannelsRepo;

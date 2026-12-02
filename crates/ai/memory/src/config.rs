@@ -29,7 +29,7 @@ env_var!(
 
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
-        let enable_ai_usage_enforcement = ai_usage::config::load_ai_usage_enforcement()
+        let enable_ai_usage_enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let environment = Environment::new_or_prod();
         let env_vars = EnvVars::new()?;
