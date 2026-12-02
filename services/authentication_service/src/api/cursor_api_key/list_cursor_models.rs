@@ -11,8 +11,8 @@ use crate::api::context::{ApiContext, AuthorizationService};
 ///
 /// Id, name and family: the dropdown lists models, not the hundreds of
 /// parameter variants each carries. The chosen id's parameters are resolved to
-/// Cursor's default variant at session start. The family is the same heading
-/// the Cursor ACP agent groups its session model select under, so the settings
+/// Grok Build's default variant at session start. The family is the same heading
+/// the Grok Build ACP agent groups its session model select under, so the settings
 /// picker and the in-session picker read the same way.
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -29,15 +29,15 @@ pub struct CursorModelOption {
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CursorModelsResponse {
-    /// The offered models, in the order Cursor returned them.
+    /// The offered models, in the order Grok Build returned them.
     pub models: Vec<CursorModelOption>,
 }
 
-/// List the models the caller's Cursor account offers.
+/// List the models the caller's Grok Build account offers.
 ///
 /// Reached only from the settings dropdown, so it decrypts the user's own key
-/// and asks Cursor directly — the list is per-account and changes, so there is
-/// nothing to cache statically. Reuses the harness's Cursor client rather than
+/// and asks Grok Build directly — the list is per-account and changes, so there is
+/// nothing to cache statically. Reuses the harness's Grok Build client rather than
 /// reimplementing the `/v1/models` parse, keeping one source of truth for what
 /// a model is.
 #[utoipa::path(

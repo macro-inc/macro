@@ -4,10 +4,10 @@ use macro_authorization::{MacroAuthorizationExtractor, UserOnly};
 use super::{CursorApiKeyError, CursorApiKeyStatus};
 use crate::api::context::{ApiContext, AuthorizationService};
 
-/// Forgets the caller's Cursor API key.
+/// Forgets the caller's Grok Build API key.
 ///
-/// This does **not** revoke the key at Cursor — it keeps working everywhere
-/// else it is used, and only Cursor can revoke it. Any UI offering this has to
+/// This does **not** revoke the key at Grok Build — it keeps working everywhere
+/// else it is used, and only Grok Build can revoke it. Any UI offering this has to
 /// say so rather than implying otherwise.
 ///
 /// Deleting when there is nothing to delete succeeds: the caller's intent is

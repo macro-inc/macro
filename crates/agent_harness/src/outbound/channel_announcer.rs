@@ -244,7 +244,7 @@ const fn patch_policy(outcome: &ReplyOutcome) -> PatchMessageNotificationPolicy 
 fn connection_prompt(blocker: SessionBlocker) -> AgentConnectionPrompt {
     let (agent_tag, message, app_slug, name) = match blocker {
         SessionBlocker::CursorNotConnected => (
-            "@cursor",
+            bot_id::CURSOR_MENTION_LABEL,
             "runs on your own Grok Build account, and yours is not connected yet. Add your Grok Build API key, then mention me again.",
             "cursor",
             "Grok Build",

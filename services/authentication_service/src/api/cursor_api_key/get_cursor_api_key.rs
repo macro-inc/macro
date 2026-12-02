@@ -4,7 +4,7 @@ use macro_authorization::{MacroAuthorizationExtractor, UserOnly};
 use super::{CursorApiKeyError, CursorApiKeyStatus};
 use crate::api::context::{ApiContext, AuthorizationService};
 
-/// Whether the caller has a Cursor API key registered.
+/// Whether the caller has a Grok Build API key registered.
 ///
 /// Never returns the key, or any part of it. There is no screen that needs one,
 /// and a masked key still leaks its length and alphabet.

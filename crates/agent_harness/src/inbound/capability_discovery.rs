@@ -41,7 +41,7 @@ pub struct DiscoverAgentCapabilitiesRequest {
 pub enum CapabilityHarnessDto {
     /// Macro's in-process agent.
     InMemory,
-    /// The caller's Cursor account.
+    /// The caller's Grok Build account.
     Cursor,
     /// A paired macrod runtime.
     Macrod,
@@ -228,7 +228,7 @@ where
         (status = 400, description = "Invalid target"),
         (status = 401, description = "Unauthenticated"),
         (status = 403, description = "Harness is not visible to caller"),
-        (status = 409, description = "Macrod machine or Cursor account is not connected (plain text), or the provider refused the connected credential (JSON)", content((crate::inbound::model_load::CredentialRejectedResponse = "application/json"), (String = "text/plain"))),
+        (status = 409, description = "Macrod machine or Grok Build account is not connected (plain text), or the provider refused the connected credential (JSON)", content((crate::inbound::model_load::CredentialRejectedResponse = "application/json"), (String = "text/plain"))),
         (status = 504, description = "Macrod probe timed out"),
         (status = 502, description = "Provider probe failed"),
     )
