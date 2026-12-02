@@ -84,8 +84,16 @@ it('still focuses a retried reply after a focus trap refocuses the leaving skele
   vi.useFakeTimers();
   const { reply, focus, allowEditing } = mountRetriedReply('touch');
 
-  // A dialog's focus trap puts focus back on the skeleton as it is removed.
-  document.dispatchEvent(new FocusEvent('focusin'));
+  // The phone reply's dialog trap puts focus back on the loading skeleton as
+  // the view removes it, which leaves the keyboard on the page body.
+  const skeleton = document.createElement('div');
+  skeleton.tabIndex = -1;
+  document.body.append(skeleton);
+  skeleton.focus();
+  expect(document.activeElement).toBe(skeleton);
+  skeleton.remove();
+  expect(document.activeElement).toBe(document.body);
+
   allowEditing();
   await vi.advanceTimersByTimeAsync(500);
   expect(focus).toHaveBeenCalledOnce();
