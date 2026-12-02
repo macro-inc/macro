@@ -35,15 +35,23 @@ vi.mock('@channel/Call/CallStartedNotifier', () => ({
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.toastFailure },
 }));
-vi.mock('@core/context/channels', () => ({
-  useChannelsContext: () => ({
-    channelsById: () => ({
-      design: { name: 'design', channel_type: 'public' },
-      dm: { name: 'Ada Lovelace', channel_type: 'direct_message' },
-      group: { name: 'Ada, Grace, Alan, Edsger', channel_type: 'private' },
+vi.mock('@core/context/channels', () => {
+  const channels: Record<string, { name: string; channelType: string }> = {
+    design: { name: 'design', channelType: 'public' },
+    dm: { name: 'Ada Lovelace', channelType: 'direct_message' },
+    group: { name: 'Ada, Grace, Alan, Edsger', channelType: 'private' },
+  };
+  return {
+    loadedChannel: (lookup: { status: string; channel?: unknown }) =>
+      lookup.status === 'loaded' ? lookup.channel : undefined,
+    useChannelDirectory: () => ({
+      lookup: (id: string) =>
+        channels[id]
+          ? { status: 'loaded', channel: channels[id] }
+          : { status: 'missing' },
     }),
-  }),
-}));
+  };
+});
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|me@example.com',
 }));
