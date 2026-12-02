@@ -1,5 +1,9 @@
 import type { ActiveCallSummary } from '@service-storage/generated/schemas/activeCallSummary';
 import type { CallActiveResponse } from '@service-storage/generated/schemas/callActiveResponse';
+import { renderHook } from '@solidjs/testing-library';
+import { QueryClientProvider } from '@tanstack/solid-query';
+import { ok } from 'neverthrow';
+import type { JSX } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // `call.ts` reads the app-wide query client and service client at module
@@ -7,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // cache-writer logic.
 const callClient = vi.hoisted(() => ({
   getCallRecord: vi.fn(),
+  getActiveCalls: vi.fn(),
   graphqlShare: vi.fn(),
 }));
 vi.mock('@queries/client', async () => {
@@ -16,6 +21,7 @@ vi.mock('@queries/client', async () => {
 vi.mock('@service-call/client', () => ({
   callServiceClient: {
     getCallRecord: (...args: unknown[]) => callClient.getCallRecord(...args),
+    getActiveCalls: () => callClient.getActiveCalls(),
   },
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -38,6 +44,7 @@ import {
   setCallRecordTeamShareCache,
   sharePermissionFromCallRecord,
   updateCallTeamShare,
+  useActiveCallsQuery,
 } from './call';
 import { callKeys } from './keys';
 
@@ -381,5 +388,28 @@ describe('refetchLeftCallRecord', () => {
   it('does nothing when the channel has no cached call', () => {
     refetchLeftCallRecord('channel-1');
     expect(callClient.getCallRecord).not.toHaveBeenCalled();
+  });
+});
+
+describe('useActiveCallsQuery', () => {
+  it('reads the active calls once and leaves them to the call pushes', async () => {
+    vi.useFakeTimers();
+    try {
+      queryClient.clear();
+      callClient.getActiveCalls.mockResolvedValue(ok([summary({})]));
+      const { result } = renderHook(useActiveCallsQuery, {
+        wrapper: (props: { children: JSX.Element }) => (
+          <QueryClientProvider client={queryClient}>
+            {props.children}
+          </QueryClientProvider>
+        ),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(result.data).toEqual([summary({})]);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(callClient.getActiveCalls).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
