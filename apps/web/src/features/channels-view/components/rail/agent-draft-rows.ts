@@ -10,7 +10,7 @@ export function agentDraftChannels(): ChannelEntity[] {
   return agentDrafts().map((draft) => ({
     type: 'channel',
     id: draft.id,
-    name: draft.name.trim() || t('agentCreator.namePlaceholder'),
+    name: draft.name.trim() || t('agentCreator.newAgent'),
     ownerId: '',
     channelType: 'direct_message',
     participantIds: [],

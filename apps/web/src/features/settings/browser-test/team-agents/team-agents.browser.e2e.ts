@@ -585,19 +585,13 @@ async function openCreator(page: Page) {
   return creator;
 }
 
-/** The creator is on `step`: in its step list, or a phone's header. */
-async function expectStep(
-  page: Page,
-  testInfo: TestInfo,
-  step: string,
-  number: number
-) {
-  if (onTouch(testInfo))
-    await expect(page.getByText(`${step} · ${number} of 5`)).toBeVisible();
-  else
-    await expect(
-      page.getByRole('form').locator('[aria-current="step"]')
-    ).toHaveText(new RegExp(step));
+/** The creator is on `step`: in its step list and its footer. */
+async function expectStep(page: Page, step: string, number: number) {
+  const creator = page.getByRole('form');
+  await expect(creator.locator('[aria-current="step"]')).toHaveText(
+    new RegExp(step)
+  );
+  await expect(creator).toContainText(`Step ${number} of 5`);
 }
 
 /** Names the agent Ada and moves on to Confirm, past the character steps. */
@@ -619,7 +613,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   const backend = await scriptAuthService(page, 3);
   await page.goto('/');
   const creator = await openCreator(page);
-  await expectStep(page, testInfo, 'Name', 1);
+  await expectStep(page, 'Name', 1);
   await screenshot(page, testInfo, 'creator-name-empty');
 
   // Next with no name marks the field and puts the caret there.
@@ -639,13 +633,20 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await expect(picture).toHaveText('小');
   await nameField.fill('Ada');
   await expect(picture).toHaveText('A');
+  // The DM's header and the teammate sidebar name it as it is typed.
+  await expect(page.locator('[data-agent-draft-name]')).toHaveText('Ada');
+  if (!onTouch(testInfo)) {
+    const sidebar = page.locator('[data-teammate-sidebar-body="draft"]');
+    await expect(sidebar).toContainText('Ada');
+    await expect(sidebar).toContainText('Not added yet');
+  }
   await expect(nameField).not.toHaveAttribute('aria-invalid', 'true');
   await screenshot(page, testInfo, 'creator-name');
   // Enter moves on, like Next.
   await nameField.press('Enter');
 
   // The character steps are marked work in progress; each one is optional.
-  await expectStep(page, testInfo, 'Face', 2);
+  await expectStep(page, 'Face', 2);
   await expect(creator.locator('[data-work-in-progress]')).toHaveText(
     'Work in progress'
   );
@@ -656,14 +657,14 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await screenshot(page, testInfo, 'creator-face');
   await creator.getByRole('button', { name: 'Next' }).click();
 
-  await expectStep(page, testInfo, 'Role', 3);
+  await expectStep(page, 'Role', 3);
   await creator
     .getByRole('textbox', { name: 'Role' })
     .fill('Answer support email and file the bugs it finds.');
   await screenshot(page, testInfo, 'creator-role');
   await creator.getByRole('button', { name: 'Next' }).click();
 
-  await expectStep(page, testInfo, 'Personality', 4);
+  await expectStep(page, 'Personality', 4);
   const personality = creator.getByRole('textbox', { name: 'Personality' });
   await creator.getByRole('button', { name: 'Friendly' }).click();
   await expect(personality).toHaveValue(
@@ -677,7 +678,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
 
   // Confirm: one computer, no sizes, nothing charged; model usage from the
   // AI allowance.
-  await expectStep(page, testInfo, 'Confirm', 5);
+  await expectStep(page, 'Confirm', 5);
   await expect(creator).toContainText('Answer support email');
   await expect(creator.locator('[data-slot="avatar"] img')).toHaveAttribute(
     'src',
@@ -733,7 +734,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   expect(
     await page.evaluate(() =>
       window.teamAgentsFixture.opened.find(
-        (content) => content.type === 'channel'
+        (content) => content.type === 'channel' && content.id.startsWith('dm-')
       )
     )
   ).toEqual({ type: 'channel', id: `dm-${ADA}` });
