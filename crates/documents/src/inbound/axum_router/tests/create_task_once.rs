@@ -57,6 +57,49 @@ async fn an_agent_retrying_for_its_user_gets_the_users_task() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_retry_waits_for_the_create_it_repeats_to_finish() {
+    let (state, service) = replaying(|service| {
+        *service.pending_content_reads.lock().unwrap() = 3;
+    });
+
+    let outcome = create(&state, CreationPrincipal::User(user(JWT_USER_ID))).await;
+
+    assert_eq!(outcome.unwrap(), TaskCreateOnce::Replayed);
+    assert_eq!(service.internal_get_calls().len(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retry_of_a_create_that_then_fails_is_a_conflict() {
+    let (state, _) = replaying(|service| {
+        *service.pending_content_reads.lock().unwrap() = 2;
+        *service.vanishes_while_pending.lock().unwrap() = true;
+    });
+
+    let outcome = create(&state, CreationPrincipal::User(user(JWT_USER_ID))).await;
+
+    assert!(
+        matches!(outcome, Err(DocumentError::Conflict(_))),
+        "{outcome:?}"
+    );
+}
+
+/// A create still running when the retry stops waiting is not a conflict: the
+/// id stays usable, and a later retry returns the task.
+#[tokio::test(start_paused = true)]
+async fn a_retry_stops_waiting_without_spending_the_id() {
+    let (state, _) = replaying(|service| {
+        *service.pending_content_reads.lock().unwrap() = u32::MAX;
+    });
+
+    let outcome = create(&state, CreationPrincipal::User(user(JWT_USER_ID))).await;
+
+    assert!(
+        matches!(outcome, Err(DocumentError::Internal(_))),
+        "{outcome:?}"
+    );
+}
+
 /// Puts the fake service in the state a case starts from.
 type Arrange = fn(&FakeDocumentService);
 
