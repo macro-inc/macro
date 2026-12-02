@@ -800,7 +800,10 @@ and skips the dialog. After purchase, cards price at the subscription's own
 interval, and an annual subscription offers no Pro card. Each paid card names
 its service (`Self-serve` for Pro, `White-glove onboarding` for Business and
 Max). Prices read `/ month` for solo users and `per seat / month` for team
-accounts, with `, billed annually` on annual prices. Each card puts its button
+accounts, with `, billed annually` on annual prices. A free team's owner
+reads `Upgrades your whole team: one seat for each member.` under each card:
+checkout buys a seat per member (agent teammates excluded), and once it
+completes every member is on that plan. Each card puts its button
 beside the price when wide enough and below the price when narrow. Free lists 2
 connected email accounts; Pro and Max list unlimited connected email accounts.
 Each card lists its active routine limit: 10 on Free, 1,000 on Pro, 3,000 on

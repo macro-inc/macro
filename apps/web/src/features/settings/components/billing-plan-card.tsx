@@ -152,6 +152,17 @@ export function BillingPlanCard(props: {
         </ul>
         <Show
           when={
+            !props.state.hasPaid &&
+            props.onSelectPlan &&
+            props.state.teamRole === 'owner'
+          }
+        >
+          <p class="text-xs text-ink-extra-muted">
+            Upgrades your whole team: one seat for each member.
+          </p>
+        </Show>
+        <Show
+          when={
             props.state.hasPaid &&
             props.onSelectPlan &&
             (upgrade() || props.state.teamRole === 'owner')
