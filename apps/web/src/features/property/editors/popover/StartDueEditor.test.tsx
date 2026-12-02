@@ -72,6 +72,7 @@ function setup(options: {
     editorOpen,
     openEditor: () => setEditorOpen(true),
     closeEditor: () => setEditorOpen(false),
+    restoreFocus: () => {},
     onSave: options.onSave,
   };
   render(() => (

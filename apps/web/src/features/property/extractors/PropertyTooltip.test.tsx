@@ -33,6 +33,7 @@ function context(canEdit: boolean, value = property): PropertyRootContextValue {
     editorOpen: () => false,
     openEditor: vi.fn(),
     closeEditor: vi.fn(),
+    restoreFocus: vi.fn(),
   };
 }
 

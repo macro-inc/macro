@@ -38,6 +38,8 @@ const accounts = vi.hoisted(() => new Map<string, string>());
 const failedLookups = vi.hoisted(() => new Set<string>());
 // The Share invites a picker opened, by task.
 const invites = vi.hoisted(() => [] as { taskId: string; email: string }[]);
+// What each invite calls to give the pill focus back as its Share closes.
+const inviteFocusReturns = vi.hoisted(() => [] as (() => void)[]);
 
 // jsdom has no layout, so the virtualized list would render no rows.
 vi.mock('virtua/solid', async () => {
@@ -88,8 +90,13 @@ vi.mock('@queries/auth/macro-account', () => ({
   }),
 }));
 vi.mock('./task-share-invite', () => ({
-  TaskShareInvite: (props: { taskId: string; email: string }) => {
+  TaskShareInvite: (props: {
+    taskId: string;
+    email: string;
+    returnFocus: () => void;
+  }) => {
     invites.push({ taskId: props.taskId, email: props.email });
+    inviteFocusReturns.push(props.returnFocus);
     return null;
   },
 }));
@@ -279,6 +286,7 @@ function setup(
   const [currentValue, setCurrentValue] = createSignal(value);
   const [editorOpen, setEditorOpen] = createSignal(true);
   const changeEditorOpen = (open: boolean) => setEditorOpen(open);
+  const restoreFocus = vi.fn();
   const context: PropertyRootContextValue = {
     property: currentValue,
     pickedEntityName: () => undefined,
@@ -286,6 +294,7 @@ function setup(
     editorOpen,
     openEditor: () => changeEditorOpen(true),
     closeEditor: () => changeEditorOpen(false),
+    restoreFocus,
     onSave,
   };
   render(() => (
@@ -309,6 +318,7 @@ function setup(
   return Object.assign(onSave, {
     setProperty: setCurrentValue,
     setEditorOpen: changeEditorOpen,
+    restoreFocus,
   });
 }
 
@@ -322,6 +332,7 @@ beforeEach(() => {
   accounts.clear();
   failedLookups.clear();
   invites.length = 0;
+  inviteFocusReturns.length = 0;
 });
 
 afterEach(() => {
@@ -851,6 +862,10 @@ describe('assigning by a whole address', () => {
         ])
       );
       expect(onSave).not.toHaveBeenCalled();
+
+      // Closing its Share gives the property's pill focus back.
+      inviteFocusReturns[0]?.();
+      expect(onSave.restoreFocus).toHaveBeenCalledOnce();
     }
   );
 

@@ -42,6 +42,7 @@ function context(
     editorOpen: () => false,
     openEditor: vi.fn(),
     closeEditor: vi.fn(),
+    restoreFocus: vi.fn(),
   };
 }
 

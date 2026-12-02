@@ -157,6 +157,7 @@ function renderEditor(value: EntityProperty) {
           editorOpen: () => true,
           openEditor: () => {},
           closeEditor: () => {},
+          restoreFocus: () => {},
         }}
       >
         <EntityPropertyEditor

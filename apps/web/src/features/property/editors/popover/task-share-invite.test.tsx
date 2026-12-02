@@ -61,14 +61,20 @@ afterEach(() => {
 
 function renderInvite() {
   const onDone = vi.fn();
+  const returnFocus = vi.fn();
   render(() => (
-    <TaskShareInvite taskId="task-1" email="new@example.com" onDone={onDone} />
+    <TaskShareInvite
+      taskId="task-1"
+      email="new@example.com"
+      onDone={onDone}
+      returnFocus={returnFocus}
+    />
   ));
-  return onDone;
+  return { onDone, returnFocus };
 }
 
 it('ends as Share opens on its own, closing the hover card it sits in', () => {
-  const onDone = renderInvite();
+  const { onDone, returnFocus } = renderInvite();
 
   expect(openShare).toHaveBeenCalledOnce();
   expect(shareOptions[0]?.detached).toBe(true);
@@ -78,18 +84,21 @@ it('ends as Share opens on its own, closing the hover card it sits in', () => {
   shareOptions[0]?.onOpen?.();
   expect(onDone).toHaveBeenCalledOnce();
   expect(closeHoverCard).toHaveBeenCalledOnce();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toastFailure).not.toHaveBeenCalled();
 });
 
-it('stays with the picker outside a hover card, ending as Share closes', () => {
+it('stays with the picker outside a hover card, giving its pill focus back as Share closes', () => {
   hoverCard.inside = false;
-  const onDone = renderInvite();
+  const { onDone, returnFocus } = renderInvite();
 
   expect(openShare).toHaveBeenCalledOnce();
   expect(shareOptions[0]?.detached).toBeUndefined();
   expect(shareOptions[0]?.onOpen).toBeUndefined();
+  expect(returnFocus).not.toHaveBeenCalled();
 
   shareOptions[0]?.onClose?.();
+  expect(returnFocus).toHaveBeenCalledOnce();
   expect(onDone).toHaveBeenCalledOnce();
   expect(closeHoverCard).not.toHaveBeenCalled();
 });
@@ -97,7 +106,7 @@ it('stays with the picker outside a hover card, ending as Share closes', () => {
 it.each(['metadata', 'accessLevel'] as const)(
   'ends the invite when the task’s %s cannot load',
   (read) => {
-    const onDone = renderInvite();
+    const { onDone } = renderInvite();
 
     setFailed(read, true);
 

@@ -22,11 +22,14 @@ export function TaskShareInvite(props: {
   taskId: string;
   email: string;
   onDone: () => void;
+  /** Returns focus to the picker's pill once Share closes. */
+  returnFocus: () => void;
 }) {
   // A hover card is drawn above dialogs, so inside one Share opens on its
   // own and the card closes as it opens. Elsewhere Share stays with the
   // picker, inside the task's block when it is open, so sending refreshes
-  // that block's sharing state.
+  // that block's sharing state, and gives focus back to the pill as it
+  // closes: Share can open before the picker has returned it.
   const closeHoverCard = useCloseParentHoverCard();
   const openShare = useDocumentShareModal(
     () => ({
@@ -48,7 +51,12 @@ export function TaskShareInvite(props: {
             closeHoverCard();
           },
         }
-      : { onClose: () => props.onDone() }
+      : {
+          onClose: () => {
+            props.returnFocus();
+            props.onDone();
+          },
+        }
   );
   onMount(openShare);
 

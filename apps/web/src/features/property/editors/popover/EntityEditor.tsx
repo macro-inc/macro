@@ -86,6 +86,7 @@ function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
                 taskId={id()}
                 email={email}
                 onDone={() => setInvitee(undefined)}
+                returnFocus={ctx.restoreFocus}
               />
             </Suspense>
           )}
