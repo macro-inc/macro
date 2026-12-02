@@ -2256,9 +2256,10 @@ When Databases is enabled, type `/query` in a channel message or thread reply an
 ## Downloading channel videos
 
 A message video holds one box from its first frame: its stored shape, at most
-480px on its longer side, or 480×270 (16:9) when the attachment carries no
-size, the video contained in it. The message does not change height as the
-video's metadata loads or when it plays inline.
+480px on its longer side but never under 160×80 (room for its controls), or
+480×270 (16:9) when the attachment carries no size, the video contained in it.
+The message does not change size as the video's metadata loads or when it
+plays inline.
 
 Video messages show **Download** over the player on hover or keyboard focus;
 the control stays visible on touch devices. There is no footer below the video.

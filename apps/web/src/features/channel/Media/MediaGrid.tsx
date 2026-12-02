@@ -27,6 +27,8 @@ const MESSAGE_GALLERY_IMAGE_MAX_WIDTH = 200;
 const MESSAGE_GALLERY_IMAGE_MAX_HEIGHT = 200;
 // The `max-w-120` a message video had before it held a box.
 const MESSAGE_VIDEO_MAX_SIZE = 480;
+const MESSAGE_VIDEO_MIN_WIDTH = 160;
+const MESSAGE_VIDEO_MIN_HEIGHT = 80;
 
 /**
  * The box a message image takes from its first frame: its own shape when the
@@ -57,20 +59,23 @@ function messageImageBox(item: MediaItem | undefined, large: boolean) {
 /**
  * The box a message video takes from its first frame: its own shape when the
  * item carries a size, otherwise 16:9, the shape of most recordings. The
- * video plays contained in it, so its metadata never resizes the tile.
+ * video plays contained in it, so its metadata never resizes the tile. A
+ * very wide or tall shape still leaves room for the tile's controls.
  */
 function messageVideoBox(item: MediaItem) {
-  return (
-    constrainImageDimensions(
-      item.width ?? undefined,
-      item.height ?? undefined,
-      MESSAGE_VIDEO_MAX_SIZE,
-      MESSAGE_VIDEO_MAX_SIZE
-    ) ?? {
-      width: MESSAGE_VIDEO_MAX_SIZE,
-      height: (MESSAGE_VIDEO_MAX_SIZE * 9) / 16,
-    }
-  );
+  const box = constrainImageDimensions(
+    item.width ?? undefined,
+    item.height ?? undefined,
+    MESSAGE_VIDEO_MAX_SIZE,
+    MESSAGE_VIDEO_MAX_SIZE
+  ) ?? {
+    width: MESSAGE_VIDEO_MAX_SIZE,
+    height: (MESSAGE_VIDEO_MAX_SIZE * 9) / 16,
+  };
+  return {
+    width: Math.max(box.width, MESSAGE_VIDEO_MIN_WIDTH),
+    height: Math.max(box.height, MESSAGE_VIDEO_MIN_HEIGHT),
+  };
 }
 
 function MessageImageTile(props: {
@@ -181,7 +186,7 @@ function MessageVideoTile(props: {
       style={{ width: `${box().width}px` }}
     >
       <div
-        class="group/video relative min-w-0 overflow-hidden"
+        class="group/video relative min-h-20 min-w-0 overflow-hidden"
         style={{ 'aspect-ratio': `${box().width} / ${box().height}` }}
       >
         <Show
