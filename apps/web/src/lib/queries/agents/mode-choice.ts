@@ -21,13 +21,16 @@ export function chooseAgentMode(prompt: string): Promise<AgentMode> {
   return Telemetry.span('agent.mode_choice', async (span) => {
     const deadline = AbortSignal.timeout(CHOICE_DEADLINE_MS);
     // Raced as well as passed: a native request may not settle when aborted.
-    const result = await ResultAsync.fromPromise(
+    const settled = await ResultAsync.fromPromise(
       untilAborted(
         agentHarnessServiceClient.chooseMode(prompt, deadline),
         deadline
       ),
       (cause) => cause
-    ).andThen((answer) => answer);
+    );
+    // A request that threw has no answer to read a reason from: keep its cause.
+    if (settled.isErr() && !deadline.aborted) span.error(settled.error);
+    const result = settled.andThen((answer) => answer);
     const mode = result.isOk() ? result.value.mode : 'chat';
     span.setAttr('agent.mode_choice.outcome', mode);
     span.setAttr('agent.mode_choice.fallback', result.isErr());

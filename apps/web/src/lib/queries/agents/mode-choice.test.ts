@@ -3,7 +3,7 @@ import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseAgentMode } from './mode-choice';
 
-const span = vi.hoisted(() => ({ setAttr: vi.fn() }));
+const span = vi.hoisted(() => ({ setAttr: vi.fn(), error: vi.fn() }));
 vi.mock('@macro-inc/observability', () => ({
   Telemetry: {
     span: vi.fn(
@@ -21,19 +21,13 @@ vi.mock('@service-agent-harness/client', () => ({
 
 const chooseMode = vi.mocked(agentHarnessServiceClient.chooseMode);
 
-/** The request's deadline, which a test aborts as the 3s passing would. */
-function deadline() {
-  const controller = new AbortController();
-  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
-  return controller;
-}
-
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.restoreAllMocks());
 
 describe('chooseAgentMode', () => {
   it("returns the service's choice", async () => {
-    const { signal } = deadline();
+    const { signal } = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(signal);
     chooseMode.mockResolvedValue(ok({ mode: 'code' }));
 
     await expect(chooseAgentMode('fix the build')).resolves.toBe('code');
@@ -46,7 +40,9 @@ describe('chooseAgentMode', () => {
   });
 
   it('means Chat when the service refuses', async () => {
-    deadline();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(
+      new AbortController().signal
+    );
     chooseMode.mockResolvedValue(
       err([{ code: 'SERVER_ERROR', message: 'unavailable' }])
     );
@@ -57,10 +53,12 @@ describe('chooseAgentMode', () => {
       'agent.mode_choice.timed_out',
       false
     );
+    expect(span.error).not.toHaveBeenCalled();
   });
 
   it('means Chat at the deadline, though the request never settles', async () => {
-    const controller = deadline();
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
     chooseMode.mockReturnValue(new Promise(() => {}));
 
     const choice = chooseAgentMode('fix the build');
@@ -71,11 +69,15 @@ describe('chooseAgentMode', () => {
       'agent.mode_choice.timed_out',
       true
     );
+    expect(span.error).not.toHaveBeenCalled();
   });
 
-  it('means Chat when the request throws', async () => {
-    deadline();
-    chooseMode.mockRejectedValue(new Error('aborted before retry'));
+  it('means Chat when the request throws, and keeps the cause', async () => {
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(
+      new AbortController().signal
+    );
+    const thrown = new Error('token read failed');
+    chooseMode.mockRejectedValue(thrown);
 
     await expect(chooseAgentMode('fix the build')).resolves.toBe('chat');
 
@@ -83,5 +85,6 @@ describe('chooseAgentMode', () => {
       'agent.mode_choice.fallback',
       true
     );
+    expect(span.error).toHaveBeenCalledExactlyOnceWith(thrown);
   });
 });
