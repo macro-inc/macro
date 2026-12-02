@@ -19,6 +19,10 @@ guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
 - `vault.ts`: the account vault in the OpenBao account, plus its main-account
   pieces (PrivateLink endpoint, hostname and certificate validation records,
   logs destination).
+- `node-tls.ts`: the per-vault CA and the node certificate, whose key goes to
+  an SSM SecureString.
+- `alarms.ts`: the in-account alarm topic, CloudWatch alarms and EventBridge
+  rules.
 - `seal-key.ts`: the multi-Region seal key, its replica, and the key
   administration statement every key here starts with.
 - `snapshots.ts`: the Raft snapshot bucket, its key, and their replicas.
