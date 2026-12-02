@@ -2271,9 +2271,15 @@ instance proxy retains `/cognition`, `/scheduled-action`, and `/preview`.
 
 Channel videos, linked video previews, and Drive video/image/code/canvas/unknown previews share
 `createFileDownload` and `FileDownloadButton`. Keep menu and visible controls
-bound to the same controller. Call recording menus and the list-row Download
-(`makeDownloadAction`) use the same controller; the list action runs it under
-its own root, because choosing a context-menu item disposes the menu's owner.
+bound to the same controller. Call recording menus use the same controller. The list-row Download
+(`makeDownloadAction`) and email attachment chips run a one-off download
+through `startFileDownload`, under a root of its own, because choosing a
+context-menu item disposes the menu's owner; they show no progress, Cancel or
+Retry. When their Web Share file is ready only after the tap's activation
+expired, the ready notice carries Save file (or Share) itself and the root
+stays alive until that notice closes. Email attachments are signed on
+`email-attachments[-dev].macro.com`, so `emailAttachmentDownloadSource` reads
+them through `platformFetch` like other first-party presigned downloads.
 Download hands off directly to browser downloads
 or the native save picker. Show channel Download on hover or keyboard focus,
 always on touch, without a footer. Keep system Share inside the touch Download
@@ -2290,7 +2296,7 @@ Keep the expanded video first in the dialog's tab order so initial Space presses
 control native playback; restore focus to its opener on close.
 
 The backend-free browser regression downloads real fixture bytes from channel
-cards, the expanded viewer, and the shared Drive/standalone header on desktop,
+cards, the expanded viewer, an email attachment chip, and the shared Drive/standalone header on desktop,
 phone, and tablet, and checks Space playback on opening and reopening the viewer:
 `bunx playwright test --config src/lib/core/component/FileDownload/browser-test/playwright.config.ts`.
 See the [download walkthrough](../../docs/agent-guide/files.md#downloading-files).
