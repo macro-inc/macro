@@ -742,7 +742,7 @@ async fn indexed_status(pool: &PgPool, job_id: &str) -> Option<String> {
     None
 }
 
-fn job_digest(id: &str, status: &str) -> String {
+fn job_file(id: &str, status: &str) -> String {
     format!(
         "---\nversion: 2\nid: {id}\nlabel: sign up for Slack\nstatus: {status}\n\
          queued_at: 2026-12-01T12:00:00Z\nupdated_at: 2026-12-01T12:01:00Z\nattempts: 1\n\
@@ -753,7 +753,7 @@ fn job_digest(id: &str, status: &str) -> String {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_pushed_job_digest_is_indexed_for_the_dashboard(pool: PgPool) {
+async fn a_pushed_job_file_is_indexed_for_the_dashboard(pool: PgPool) {
     insert_fixtures(&pool).await;
     let storage = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
@@ -768,7 +768,7 @@ async fn a_pushed_job_digest_is_indexed_for_the_dashboard(pool: PgPool) {
     let jobs = checkout.join(".jobs");
     std::fs::create_dir_all(&jobs).unwrap();
 
-    std::fs::write(jobs.join("job-1.md"), job_digest("job-1", "blocked")).unwrap();
+    std::fs::write(jobs.join("job-1.md"), job_file("job-1", "blocked")).unwrap();
     assert!(git(&checkout, &["add", "-A"]).await.status.success());
     assert!(
         git(&checkout, &["commit", "-m", "job"])
@@ -789,9 +789,9 @@ async fn a_pushed_job_digest_is_indexed_for_the_dashboard(pool: PgPool) {
             .unwrap();
     assert_eq!(blocker.as_deref(), Some("What email?"));
 
-    // The job ends and its digest goes: the row follows on the next push.
+    // The job ends and its file goes: the row follows on the next push.
     std::fs::remove_file(jobs.join("job-1.md")).unwrap();
-    std::fs::write(jobs.join("job-2.md"), job_digest("job-2", "queued")).unwrap();
+    std::fs::write(jobs.join("job-2.md"), job_file("job-2", "queued")).unwrap();
     assert!(git(&checkout, &["add", "-A"]).await.status.success());
     assert!(
         git(&checkout, &["commit", "-m", "jobs"])
