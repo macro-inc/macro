@@ -33,11 +33,16 @@ function Actions(props: {
   // The tooltip stays quiet until the pointer enters the button or keyboard
   // focus reaches it. The browser's :focus-visible tells keyboard focus apart,
   // not the app's data-modality: opening a menu dispatches a synthetic
-  // ArrowDown, and a grid press the menu cancels fires no mousedown.
+  // ArrowDown, and a grid press the menu cancels fires no mousedown. That
+  // cancelled press also leaves the focus handed back :focus-visible when the
+  // menu was opened from the keyboard, so a close by a press outside the menu
+  // keeps the tooltip quiet whatever the browser says.
   const [tooltipQuiet, setTooltipQuiet] = createSignal(false);
+  let closedByOutsidePress = false;
   const changeOpen = (next: boolean) => {
     setOpen(next);
-    if (!next) setTooltipQuiet(true);
+    if (next) closedByOutsidePress = false;
+    else setTooltipQuiet(true);
   };
 
   const enabledLinks = () => {
@@ -68,15 +73,20 @@ function Actions(props: {
           content: t('calendar.bookingLinks'),
           disabled: open() || tooltipQuiet(),
         }}
-        onFocus={(event: FocusEvent) =>
+        onFocus={(event: FocusEvent) => {
           setTooltipQuiet(
-            !(
-              event.currentTarget instanceof Element &&
-              event.currentTarget.matches(':focus-visible')
-            )
-          )
-        }
-        onPointerEnter={() => setTooltipQuiet(false)}
+            closedByOutsidePress ||
+              !(
+                event.currentTarget instanceof Element &&
+                event.currentTarget.matches(':focus-visible')
+              )
+          );
+          closedByOutsidePress = false;
+        }}
+        onPointerEnter={() => {
+          closedByOutsidePress = false;
+          setTooltipQuiet(false);
+        }}
         variant={props.compact ? 'secondary' : 'ghost'}
         size={
           props.iconOnly
@@ -119,7 +129,10 @@ function Actions(props: {
         </Show>
       </Dropdown.Trigger>
       <Dropdown.Content
-        onPointerDownOutside={closeMenuWithoutCreatingEvent}
+        onPointerDownOutside={(event) => {
+          closedByOutsidePress = true;
+          closeMenuWithoutCreatingEvent(event);
+        }}
         class={
           props.sidebar
             ? 'w-[var(--kb-popper-anchor-width)] max-w-[calc(100vw-1rem)]'
