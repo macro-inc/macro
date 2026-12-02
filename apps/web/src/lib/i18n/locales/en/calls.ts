@@ -262,4 +262,6 @@ export default {
     'Your audio and video will be included in the recording and transcript only if you agree.',
   joinWithAudio: 'Join with audio',
   stayMuted: 'Stay muted',
+  recording: 'Recording',
+  recordingDescription: 'This call is being recorded and transcribed',
 };

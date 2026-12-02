@@ -46,6 +46,7 @@ import { CallMoreMenu } from './components/CallMoreMenu';
 import { CallReactionLayer } from './components/CallReactionLayer';
 import { CallReactionMenu } from './components/CallReactionMenu';
 import { CallWaveform } from './components/CallWaveform';
+import { RecordingIndicator } from './components/RecordingIndicator';
 import { RecordingNotice } from './components/RecordingNotice';
 import { callStageGridStyle } from './core/call-layout';
 import { createControlsVisibility } from './create-controls-visibility';
@@ -489,6 +490,8 @@ export function CallOverlay(props: {
           ref={setOverlayMount}
           class="relative min-h-0 flex-1 overflow-hidden"
         >
+          {/* Every call is recorded and transcribed; say so for as long as it lasts. */}
+          <RecordingIndicator class="absolute top-2 left-2 z-30" />
           <Resize.Zone
             direction="horizontal"
             gutter={12}

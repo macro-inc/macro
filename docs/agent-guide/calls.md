@@ -532,7 +532,9 @@ Channel-linked calls require sign-in. While authentication is loading or the
 viewer is signed out, setup must not request microphone or camera access; the
 guest name form is available only for standalone meetings.
 
-The call page shows a recording/transcription notice. It uses the normal call controls
+The call page shows a recording/transcription notice under Join and asks for
+consent after joining (see [Recording notice and consent](#recording-notice-and-consent)).
+It uses the normal call controls
 for audio, video, device selection, screen sharing, and effects. `Leave call` uses
 the destinations above after the server confirms whether the call ended.
 Check channel, scheduled, and instant calls with another participant remaining
@@ -828,6 +830,31 @@ through `GET`/`PUT /call/settings`; programs may not change them.
 Verify on a local stack with Doppler (real LiveKit): with recording off, a new
 call's `calls.egress_id` stays empty and no transcript arrives; with it on, the
 egress id is set. Join as a second person to see the notice.
+
+### Recording notice and consent
+
+Every call is recorded and transcribed. In browser call sessions (web, the
+desktop app, phone browsers, and meeting links for members and guests on every
+platform), a person joins with the microphone, camera and screen share off and
+sees **This call is recorded and transcribed** (a centered dialog; a bottom
+sheet on phones) with **Join with audio** and **Stay muted**. Join with audio
+publishes their own defaults: the microphone unless setup left it off, and the
+camera if setup turned it on. Stay muted, Escape, the backdrop or the sheet's
+close keep them listening; Leave stays available. Until they agree, turning on
+the microphone, camera or screen share (buttons, ⌘D, ⇧⌘E, holding Space,
+permission recovery) shows the notice again and publishes nothing; agreeing
+then turns on the microphone or camera they tried (Stay muted forgets those
+attempts and the join defaults), and screen share waits for the next click. A browser full screen exits so the notice is
+visible. Consent lasts for that call in this app session: rejoining or
+recovering the same call publishes as before, another call asks again, and a
+reload asks again. `call_action` records `recording_consented` and
+`recording_declined`. A **Recording** pill with a red dot stays at the top left
+of the call stage on every width.
+Native CallKit/Telecom sessions (the iOS app, and Android 8+ apps with native
+calling) capture media natively and are not gated yet: they show the pill but
+not the notice. Agents and programs joining through the SDK are unaffected.
+Check that nothing is published before consent with `chrome://webrtc-internals`
+or the participant list's microphone state on a second client.
 
 ### Programs in calls
 
