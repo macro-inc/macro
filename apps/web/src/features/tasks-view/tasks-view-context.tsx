@@ -654,9 +654,13 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     }
     if (!opensInline(options)) return false;
     if (
-      !selectPreview.canSelect(taskSelection(task.id), undefined, {
-        keepActive: options?.keepActive,
-      })
+      !selectPreview.canSelect(
+        taskSelection(task.id),
+        undefined,
+        // A click or Enter hands the split already showing the task the
+        // keyboard; a step that follows the keyboard keeps it here.
+        options?.keepActive ? { keepActive: true } : { focus: true }
+      )
     )
       return true;
     markTaskSeen(task.id);

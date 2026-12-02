@@ -94,12 +94,14 @@ describe('an item another split already shows', () => {
     );
   });
 
-  it('still brings the other split forward for a click or Enter', () => {
+  it('hands the other split the keyboard for a click or Enter', () => {
     const { view } = mount();
     view.openPreview(doc('doc-b'), { activate: true });
-    const [target, , options] = mocks.canSelectPreview.mock.lastCall ?? [];
-    expect(target).toMatchObject({ blockType: 'md', blockId: 'doc-b' });
-    expect(options).not.toMatchObject({ keepActive: true });
+    expect(mocks.canSelectPreview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ blockType: 'md', blockId: 'doc-b' }),
+      undefined,
+      { focus: true }
+    );
   });
 
   it('keeps the list split active when Back reaches it', () => {
