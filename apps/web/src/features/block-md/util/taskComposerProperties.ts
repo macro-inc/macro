@@ -152,7 +152,7 @@ export function taskCreatePayload(
 ): string {
   const sent = withDefaultStatus(newTaskProperties(properties, definitions))
     .map(({ definitionId, input }) => [definitionId, input] as const)
-    .sort(([a], [b]) => a.localeCompare(b));
+    .sort(([a], [b]) => (a < b ? -1 : 1));
   return JSON.stringify([title, content, sent]);
 }
 
