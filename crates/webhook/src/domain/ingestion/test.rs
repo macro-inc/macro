@@ -2205,3 +2205,78 @@ async fn a_resolved_password_request_reaches_only_the_requesting_agent() {
             .is_none()
     );
 }
+
+/// Received agent mail is a private wake-up for the addressed agent: it streams
+/// to that one user, durable webhooks match only the agent's own workspace, and
+/// the delivered payload drops the routing field but keeps the `traceparent`
+/// the agent uses to join the delivery's trace.
+#[tokio::test]
+async fn received_agent_mail_reaches_only_the_addressed_agent() {
+    use crate::domain::ingestion::stream::agent_mail_stream_candidate;
+    use crate::domain::stream::StreamAudience;
+    use agent_mail_events::{AgentMailTopicEvent, InjectionRisk, MailReceivedMetadata};
+
+    let agent = "macro|agent@example.com";
+    let traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    let event = Event::new(AgentMailTopicEvent::Received(MailReceivedMetadata {
+        recipient_user_id: user_id(agent),
+        message_id: "msg-1".to_owned(),
+        received_at: "2026-12-01T10:00:00Z".parse().expect("valid timestamp"),
+        injection_risk: InjectionRisk::Medium,
+        traceparent: Some(traceparent.to_owned()),
+    }));
+
+    let candidate = agent_mail_stream_candidate(&event).expect("received mail streams");
+    assert_eq!(
+        candidate.audience,
+        StreamAudience::User {
+            user_id: agent.to_owned(),
+        },
+    );
+    assert_eq!(candidate.event.event_name, "mail.received");
+    assert_eq!(candidate.event.entity_type, "agent_mail_message");
+    assert_eq!(candidate.event.entity_id, "msg-1");
+    assert_eq!(
+        candidate.event.broker_envelope["metadata"],
+        serde_json::json!({
+            "messageId": "msg-1",
+            "receivedAt": "2026-12-01T10:00:00Z",
+            "injectionRisk": "medium",
+            "traceparent": traceparent,
+        }),
+    );
+
+    // Durable webhooks: only the agent's own workspace is matched; no entity
+    // access is resolved, so teammates' workspaces are never consulted.
+    let access = MockAccessService::with_users(vec![user_id("macro|teammate@example.com")]);
+    let repository = MockRepository::new(
+        vec![agent.to_string(), TEAM_WORKSPACE_ID.to_string()],
+        vec![webhook("wh_agent", agent)],
+    );
+    let enqueuer = MockEnqueuer::default();
+    let service = service(access.clone(), repository.clone(), enqueuer.clone());
+    service
+        .ingest_agent_mail_event(event)
+        .await
+        .expect("received mail is ingested");
+
+    assert!(lock(&access.calls).is_empty());
+    let repository_state = lock(&repository.state);
+    assert!(repository_state.workspace_calls.is_empty());
+    assert_eq!(
+        repository_state.match_calls,
+        vec![MatchCall {
+            workspace_ids: vec![agent.to_string()],
+            event_name: "mail.received".to_string(),
+            entity_id: "msg-1".to_string(),
+        }]
+    );
+    drop(repository_state);
+    let enqueuer_state = lock(&enqueuer.state);
+    assert_eq!(enqueuer_state.attempted_messages.len(), 1);
+    assert!(
+        enqueuer_state.attempted_messages[0].event.broker_envelope["metadata"]
+            .get("recipientUserId")
+            .is_none()
+    );
+}
