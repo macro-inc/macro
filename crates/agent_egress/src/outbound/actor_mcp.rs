@@ -108,19 +108,28 @@ impl HttpActorMcpTransport {
             }
         };
         cell.get_or_try_init(|| {
-            async {
+            // rmcp runs the session's loop under the span `serve` starts in,
+            // and a span stays open while a child is, so a pooled session
+            // under the call's spans would hold them open (and unexported)
+            // until it is evicted. The session gets its own trace, linked
+            // from the handshake.
+            let session = tracing::info_span!(parent: None, "connected_app.mcp_session", ?caller);
+            async move {
+                session.follows_from(tracing::Span::current());
                 let transport =
                     StreamableHttpClientTransport::with_client(self.client.clone(), config);
                 let client = tokio::time::timeout(
                     std::time::Duration::from_secs(30),
-                    mcp_toolset::client_info().serve(transport),
+                    mcp_toolset::client_info()
+                        .serve(transport)
+                        .instrument(session),
                 )
                 .await
                 .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?
                 .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
                 Ok(Arc::new(client))
             }
-            // A new upstream session's handshake, apart from the call it serves.
+            // A new upstream session's handshake, within the call it serves.
             .instrument(tracing::info_span!("connected_app.mcp_connect"))
         })
         .await

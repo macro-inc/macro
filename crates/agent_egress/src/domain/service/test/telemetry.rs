@@ -3,14 +3,8 @@
 
 use super::*;
 use crate::domain::ports::ActorMcpTransport;
+use crate::test_spans::{self, Fields};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
-use std::fmt::Debug;
-use tracing::Subscriber;
-use tracing::field::{Field, Visit};
-use tracing::span::{Attributes, Id, Record};
-use tracing_subscriber::layer::{Context as LayerContext, Layer, SubscriberExt as _};
-use tracing_subscriber::registry::LookupSpan;
 
 /// How the upstream answers a call.
 #[derive(Clone)]
@@ -43,68 +37,8 @@ impl ActorMcpTransport for AnsweringTransport {
     }
 }
 
-type Fields = BTreeMap<String, String>;
-
-/// The fields of every closed `connected_app.mcp_exchange` span, as text.
-///
-/// Installed once as the global subscriber: other tests in this binary reach
-/// the same span callsite with no subscriber of their own, and a thread-local
-/// one can lose that race and see the span disabled. Each test reads only the
-/// spans of its own session.
-#[derive(Clone, Default)]
-struct ClosedSpans {
-    closed: Arc<Mutex<Vec<Fields>>>,
-}
-
-static CLOSED_EXCHANGES: std::sync::OnceLock<ClosedSpans> = std::sync::OnceLock::new();
-
-fn closed_exchanges() -> &'static ClosedSpans {
-    CLOSED_EXCHANGES.get_or_init(|| {
-        let closed = ClosedSpans::default();
-        tracing::subscriber::set_global_default(
-            tracing_subscriber::registry().with(closed.clone()),
-        )
-        .expect("no other test in this binary installs a global subscriber");
-        closed
-    })
-}
-
-struct FieldText<'a>(&'a mut Fields);
-
-impl Visit for FieldText<'_> {
-    fn record_str(&mut self, field: &Field, value: &str) {
-        self.0.insert(field.name().to_owned(), value.to_owned());
-    }
-
-    fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
-        self.0.insert(field.name().to_owned(), format!("{value:?}"));
-    }
-}
-
-impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for ClosedSpans {
-    fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, ctx: LayerContext<'_, S>) {
-        let mut fields = Fields::new();
-        attrs.record(&mut FieldText(&mut fields));
-        ctx.span(id).unwrap().extensions_mut().insert(fields);
-    }
-
-    fn on_record(&self, id: &Id, values: &Record<'_>, ctx: LayerContext<'_, S>) {
-        let span = ctx.span(id).unwrap();
-        let mut extensions = span.extensions_mut();
-        values.record(&mut FieldText(extensions.get_mut::<Fields>().unwrap()));
-    }
-
-    fn on_close(&self, id: Id, ctx: LayerContext<'_, S>) {
-        let span = ctx.span(&id).unwrap();
-        if span.name() == "connected_app.mcp_exchange" {
-            let fields = span.extensions().get::<Fields>().unwrap().clone();
-            self.closed.lock().unwrap().push(fields);
-        }
-    }
-}
-
 async fn exchange(answer: Answer, destination: McpDestination) -> Fields {
-    let captured = closed_exchanges();
+    test_spans::install();
     let service = gated(prompted_by(Some(owner())), SpyCredentials::knowing())
         .with_actor_mcp(Arc::new(AnsweringTransport(answer)));
     let grant = service.session_grant(AgentSessionId::new()).await.unwrap();
@@ -117,13 +51,14 @@ async fn exchange(answer: Answer, destination: McpDestination) -> Fields {
         )
         .await;
     let session = grant.session.to_string();
-    let mut closed: Vec<Fields> = captured
-        .closed
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|fields| fields.get("agent_session_id") == Some(&session))
-        .cloned()
+    let mut closed: Vec<Fields> = test_spans::spans()
+        .into_iter()
+        .filter(|span| {
+            span.name == "connected_app.mcp_exchange"
+                && span.closed
+                && span.fields.get("agent_session_id") == Some(&session)
+        })
+        .map(|span| span.fields)
         .collect();
     assert_eq!(closed.len(), 1, "one span per exchange: {closed:?}");
     closed.remove(0)

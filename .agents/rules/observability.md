@@ -56,7 +56,11 @@ through them and the per-runtime APIs.
   `#[tracing::instrument]` on a function that loops forever opens a span that
   never closes, so its rounds never form a finished trace.
 - Async work that outlives the request (spawned tasks, queued jobs) links to or
-  parents on the span that started it, so the flow stays one trace. DataLoader
+  parents on the span that started it, so the flow stays one trace. A loop
+  that outlives it indefinitely (a pooled connection's session, a
+  subscription) gets its own root span (`parent: None`) that `follows_from`
+  the request: a span stays open while any child is, so a parented loop keeps
+  the request's spans open and unexported. DataLoader
   batches spawn with `|batch| tokio::spawn(batch.in_current_span())` (ast-grep
   `rust-dataloader-batch-in-request-span`, error).
 
