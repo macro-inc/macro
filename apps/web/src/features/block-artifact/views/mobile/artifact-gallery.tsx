@@ -18,18 +18,18 @@ import { GalleryBody } from '../shared/gallery-body';
 function RowSkeletons() {
   return (
     <ListSkeleton.Root label={t('artifacts.gallery')} class="px-4 pt-2">
-      <ListSkeleton.Row class="gap-3 touch:h-14">
+      <div class="flex h-14 items-center gap-3">
         <ListSkeleton.Bar class="h-10 w-16 rounded-md" />
         <ListSkeleton.Bar class="h-4 w-48" />
-      </ListSkeleton.Row>
-      <ListSkeleton.Row class="gap-3 touch:h-14">
+      </div>
+      <div class="flex h-14 items-center gap-3">
         <ListSkeleton.Bar class="h-10 w-16 rounded-md" />
         <ListSkeleton.Bar class="h-4 w-40" />
-      </ListSkeleton.Row>
-      <ListSkeleton.Row class="gap-3 touch:h-14">
+      </div>
+      <div class="flex h-14 items-center gap-3">
         <ListSkeleton.Bar class="h-10 w-16 rounded-md" />
         <ListSkeleton.Bar class="h-4 w-56" />
-      </ListSkeleton.Row>
+      </div>
     </ListSkeleton.Root>
   );
 }
