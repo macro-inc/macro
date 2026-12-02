@@ -890,6 +890,12 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
   its shared reads go out, which everyone who can open the artifact reads
   through it. Anything the page would read as a person is refused
   (`consent_required`), so it shows its own empty or signed-out state there.
+  The owner's credential reads more of the database than a reader's, and
+  anyone with Edit can publish the page that runs under it, so the render
+  host allows only the own-database reads every reader can make
+  (`isViewerOwnRead` in `bridge/routing.ts`: the database, a table's
+  changes, a row's history, a view's positions, a column's casts) and
+  refuses the rest (its permissions, at Owner) as `not_allowed`.
   The page is told the viewer is signed in at Can view and has not
   consented. An artifact no person owns renders with no credential: its
   files only.
@@ -904,7 +910,8 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
   (`SAVE_DEBOUNCE`), at the version current then; a reader asks again when
   the last render finished a day ago or never came (`STALE_AFTER`), since
   the page's data changes without a save. Each DSS process runs one render
-  at a time, in batches of five every 15 seconds; claims push
+  at a time, claiming each just before it renders (every 15 seconds while
+  none are due), so a render never outlasts its two-minute lease; claims push
   `preview_due_at` out by the lease, so a render that dies is retried, and
   finishing clears it only while it still holds that lease, so a save made
   during a render asks for another. Three failed attempts give up until a

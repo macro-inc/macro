@@ -21,7 +21,7 @@ import { createEffect, on, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { createBridge, type RefusalCode } from '../bridge/bridge';
 import { artifactLimits } from '../bridge/limiter';
-import { serviceHosts } from '../bridge/routing';
+import { isViewerOwnRead, serviceHosts } from '../bridge/routing';
 import { ArtifactFrame } from '../components/artifact-frame';
 import type { PageMessage } from '../core/frame-message';
 import { createArtifactFrame } from '../primitives/create-artifact-frame';
@@ -85,6 +85,10 @@ function RenderedArtifact(props: {
     documentId: payload.documentId,
     level: () => (payload.credential ? 'view' : undefined),
     ownDatabaseId: () => payload.ownDatabaseId ?? undefined,
+    // The owner's credential reads more of the database than a reader's;
+    // the picture shows only what every reader's page could read.
+    refuseOwnPath: (path) =>
+      !payload.ownDatabaseId || !isViewerOwnRead(path, payload.ownDatabaseId),
     hosts: HOSTS,
     credential: async () => {
       if (!payload.credential) throw new Error('No credential');

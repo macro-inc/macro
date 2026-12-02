@@ -100,6 +100,12 @@ export type BridgeDeps = {
   renewCredential: () => Promise<string>;
   /** Whether the viewer lets the page act as them; asks when they have not. */
   consent: () => Promise<boolean>;
+  /**
+   * Whether to refuse a request to the artifact's own database at `path`
+   * before it is sent; none is refused when unset. A render holding the
+   * owner's credential allows only the reads every reader can make.
+   */
+  refuseOwnPath?: (path: string) => boolean;
   /** Take one request from the artifact's allowance. */
   admit: (write: boolean) => boolean;
   /** The words for a refusal. */
@@ -291,6 +297,9 @@ export function createBridge(deps: BridgeDeps) {
     };
     const route = routeRequest(method, message.url, context);
     if (!route.ok) return refuseRequest(observe, id, route.code);
+    if (route.kind === 'own' && deps.refuseOwnPath?.(route.path)) {
+      return refuseRequest(observe, id, 'not_allowed', route.kind);
+    }
     if (route.write && !gesture) {
       return refuseRequest(observe, id, 'gesture_required', route.kind);
     }

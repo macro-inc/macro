@@ -169,6 +169,24 @@ describe('createBridge', () => {
     expect(refusal(refused)).toMatchObject({ code: 'sign_in_required' });
   });
 
+  it('refuses an own-database request the host holds back, before sending it', async () => {
+    const database = '0190f5a0-0000-7000-8000-0000000000db';
+    const { bridge, sent } = setup({
+      level: () => 'view',
+      ownDatabaseId: () => database,
+      refuseOwnPath: (path) => path.endsWith('/permissions'),
+    });
+    const refused = await bridge.handle(
+      request('GET', `/databases/${database}/permissions`),
+      false
+    );
+    expect(refusal(refused)).toMatchObject({ code: 'not_allowed' });
+    expect(sent).toHaveLength(0);
+
+    await bridge.handle(request('GET', `/databases/${database}`), false);
+    expect(sent[0]?.url).toBe(`https://gateway.test/dss/databases/${database}`);
+  });
+
   it('sends a "Can use" own-database batch to the artifact as the page wrote it', async () => {
     const database = '0190f5a0-0000-7000-8000-0000000000db';
     const { bridge, sent } = setup({ ownDatabaseId: () => database });
