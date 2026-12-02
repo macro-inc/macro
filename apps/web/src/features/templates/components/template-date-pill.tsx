@@ -6,6 +6,7 @@ import type {
   TemplateDateDefaults,
   TemplateDateField,
 } from '../primitives/date-defaults';
+import { templateDateRuleLabel } from '../primitives/date-search';
 import { TemplateDateEditor } from '../template-date-editor';
 
 export type TemplateDatePillProps = {
@@ -16,32 +17,39 @@ export type TemplateDatePillProps = {
   anchorLabel?: string;
 };
 
-/** The existing property picker surface, with fixed and relative choices side by side. */
+/** The existing property surface, with flat fixed-date and relative-rule choices. */
 export function TemplateDatePill(props: TemplateDatePillProps) {
   const rule = () => props.defaults.dates()?.[props.field];
   const label = () => {
     const value = rule();
-    if (value?.type !== 'relative') return props.property.displayName;
-    return t(
-      props.anchorLabel
-        ? 'create.templateNamedOffset'
-        : props.field === 'start'
-          ? 'create.templateStartOffset'
-          : 'create.templateDueOffset',
-      {
+    if (value?.type !== 'relative') return '';
+    if (props.anchorLabel) {
+      return t('create.templateNamedOffset', {
         count: Math.abs(value.days),
-        anchor: props.anchorLabel ?? '',
+        anchor: props.anchorLabel,
         offset: new Intl.NumberFormat(formatLocale(), {
           signDisplay: 'always',
         }).format(value.days),
-      }
+      });
+    }
+    const anchor =
+      props.field === 'due' &&
+      !props.defaults.dueFromApplyDate &&
+      props.defaults.resolved().start
+        ? 'start'
+        : 'today';
+    return templateDateRuleLabel(
+      value,
+      anchor,
+      Intl.DateTimeFormat().resolvedOptions().timeZone
     );
   };
   return (
     <Property.Root property={props.property} canEdit={!props.disabled}>
       <Property.Pill variant="secondary" size="xs">
         <Property.Icon property={props.property} />
-        <span>{label()}</span>
+        <span>{props.property.displayName}</span>
+        <Show when={label()}>{(text) => <span>{text()}</span>}</Show>
         <Show when={props.property.value}>
           <span class="text-ink-muted">
             <Property.Text property={props.property} hideIcon />

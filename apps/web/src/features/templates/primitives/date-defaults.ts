@@ -98,6 +98,7 @@ export function createTemplateDateDefaults(options: {
     setAbsolute,
     beginNew,
     anchor,
+    resolved: options.read,
     dueFromApplyDate: options.dueFromApplyDate ?? false,
   };
 }

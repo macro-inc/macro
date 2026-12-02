@@ -1,8 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
-import CopyIcon from '@icon/system/regular/copy.svg';
 import FileIcon from '@icon/system/regular/file.svg';
+import LayoutIcon from '@icon/system/regular/layout.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { Button, useImperativeDialog } from '@ui';
 import { Show } from 'solid-js';
@@ -61,7 +61,7 @@ function ScopedMobileTaskTemplateControls(props: {
           >
             <Show
               when={controls.selectedKey() === 'none'}
-              fallback={<CopyIcon class="size-4 shrink-0" />}
+              fallback={<LayoutIcon class="size-4 shrink-0" />}
             >
               <FileIcon class="size-4 shrink-0" />
             </Show>

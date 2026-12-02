@@ -102,16 +102,9 @@ editor initializes; the project title, properties, and discussion stay visible.
 With `enable-project-templates`, desktop and phone project composers offer a
 Template picker, New template, and Edit. Template editing opens independently;
 cancelling preserves the project draft. Choosing a different template confirms
-replacement of edited fields. Templates are personal or team-owned and contain
-project fields plus up to 100 ordered starter tasks. Starters can use inline
-fields or reference a task template, with a fixed person, project lead, or no
-assignee. Unavailable references keep their inline fallback and show a warning.
+replacement of edited fields. Templates are personal or team-owned. Their shared header has a layout-icon tile, inline Template name input, and team-sharing toggle; blank names disable Save. No ownership menu or editor avatars appear. Starter-task blueprints remain supported by the backend and SDK, but no starter editor, list, or section appears in the web UI. Templates without starters still create projects.
 
-The existing date popover offers fixed dates, relative day offsets, or no date.
-New start defaults use apply day. Relative project due dates follow draft start;
-both starter offsets follow project start. Fixed defaults do not move. Editing a
-composer date detaches that draft date only; it does not change the template.
-Verify both modes, clearing, and live recalculation after changing project start.
+The date popover uses one flat searchable list of fixed dates and relative rules. Typing 10 offers 10 days, 10 weeks, and a fixed calendar day. Relative rows show the calculated date at right; nonzero multiples of seven display as weeks, and negative offsets read before the anchor. Custom date opens the calendar and Clear date removes the value. Phone sheets fill the available height; Cancel discards tentative picks and Done applies them. New start defaults use apply day. Relative project due dates follow draft start or apply day when unset. Editing a composer date detaches that draft date only. Verify keyboard navigation, clearing, fixed/relative switching, and live recalculation after changing project start.
 
 The project title menu's **Save project as template** captures its fields and
 current open tasks, converting dates to offsets. More than 100 open tasks fails
@@ -1255,15 +1248,7 @@ counts as an edit. Reopening a saved draft preserves this distinction. The
 Customer / Contact row participates in defaults without duplicate property pills.
 
 New template opens template mode over the preserved task draft, without a
-replacement confirmation. The New template or Edit template back button returns
-to that unchanged draft. An unframed row above the task title contains the
-template icon and a borderless name input with a visible keyboard-focus treatment.
-New templates start empty with Template name focused; editing does not focus the
-name. Long names truncate. Name edits persist as you type, including clearing the
-name, which disables Save. A new
-template's Share with team switch chooses personal or current-team ownership;
-the switch is hidden without a team. Editing a team template shows the fixed
-team avatar and name, while a personal template shows no ownership label.
+replacement confirmation. Cancel and the phone Back action restore that unchanged draft. The desktop header contains the shared layout-icon tile and a text-like inline template name, with hover fill and an editing accent ring. New templates focus an empty Template name input; editing does not steal focus. Long names truncate, and blank names disable Save. The existing Share with team switch selects ownership for a new template and is disabled while editing. There is no ownership menu or editor avatar. Phone visibility stacks below the name row.
 This visibility is separate from the footer's task
 sharing switch. New template captures that switch, and editing changes the stored
 task-sharing default. The ordinary task title, description, and fields remain below
@@ -1279,11 +1264,7 @@ Use a personal template's Edit action with saved Assignee or Project defaults.
 It must open the saved defaults without applying them to the task draft; Cancel
 must restore that draft unchanged.
 
-Template date fields offer **Fixed date** and **Relative date** in the same
-popover or phone picker sheet. New template starts default to apply day (+0),
-and either date can be cleared. Fixed dates keep their calendar label; relative
-starts count from apply day and relative due dates count from start, falling
-back to apply day. The relative rule is shown beside its calculated date.
+Template date fields use one flat searchable rule list in the popover or filling phone sheet, with no Fixed/Relative tabs. New starts default to apply day (+0); either date can be cleared. Typing a number offers day/week rules and a fixed calendar day. Custom date opens the calendar. Relative starts count from apply day and due dates count from start, falling back to apply day; rows show their resolved dates. Whole weeks display as weeks and negative rules read before the anchor. Phone Cancel discards tentative picks and Done applies them.
 Change the draft start and verify the due date follows; edit due directly and
 verify later start changes leave that due date unchanged. Template rules must
 remain unchanged by those draft edits. Verify midnight and daylight-saving

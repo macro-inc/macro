@@ -11,13 +11,14 @@ template fills a fresh draft while retaining its launch context. Replacing edite
 fields requires confirmation. New template and Edit open an independent authoring
 session; cancelling leaves the project draft unchanged. Template ownership is
 personal or team-owned and does not determine sharing of created projects.
+Both template editors use the shared layout-icon tile and text-like name input, with the existing team-sharing toggle and no ownership menu or editor avatars. Blank names keep Save disabled.
 
 Templates hold a default name, Markdown description, selected properties and
 optional values, sharing, and up to 100 ordered starter tasks. Each starter holds
 inline fields, an optional task-template reference, and an assignee selection:
 fixed person, project lead, or unassigned. The server resolves references when
 creation begins. Missing or inaccessible references use inline fields; other
-lookup failures stop creation. The editor labels unavailable references.
+lookup failures stop creation. Starter-task editing, lists, and sections are currently hidden in the web UI; backend and SDK support remain available. Saving a template preserves existing hidden blueprints, and templates with no starter tasks work normally.
 
 **Save project as template** in the project title menu captures the current
 project and its open tasks. Existing dates become relative calendar-day rules.
@@ -35,9 +36,7 @@ Both task and project templates share the additive `dates` object:
 ```
 
 Each member is a fixed `YYYY-MM-DD` calendar label, a relative whole-day offset,
-or `null` for no date. The editor offers fixed dates and relative rules separately,
-with the calculated calendar date secondary to a relative rule. New templates
-start at apply day (`0`) unless changed or cleared.
+or `null` for no date. The editor uses one searchable flat list of relative rules and fixed dates, with the calculated calendar date beside each relative rule. Typing a number offers days, weeks, and a fixed day of the month; Custom date opens the calendar, and Clear date removes the value. Nonzero multiples of seven display as weeks; negative offsets read before the anchor. The phone sheet fills its available height and applies changes only on Done. New templates start at apply day (`0`) unless changed or cleared.
 
 For project and ordinary task templates, relative start uses apply day, and
 relative due uses draft start or apply day when start is unset. Starter-task

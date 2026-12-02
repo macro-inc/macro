@@ -7,7 +7,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PriorityIcon from '@icon/system/regular/chart-bar.svg';
 import StatusIcon from '@icon/system/regular/circle-dashed.svg';
-import CopyIcon from '@icon/system/regular/copy.svg';
+import LayoutIcon from '@icon/system/regular/layout.svg';
 import RenameIcon from '@icon/system/regular/note-pencil.svg';
 import ShareIcon from '@icon/system/regular/share-network.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
@@ -220,7 +220,7 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
     },
     saveTemplate: {
       label: () => t('create.projectTemplateSaveAs'),
-      icon: CopyIcon,
+      icon: LayoutIcon,
       group: 'file',
       condition: () =>
         Boolean(context.templates?.enabled()) &&

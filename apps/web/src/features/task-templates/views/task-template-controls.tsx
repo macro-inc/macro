@@ -1,9 +1,9 @@
 import { t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
-import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import { Button } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import type { TaskComposerController } from '../../task-composer/primitives/task-composer';
+import { TemplateNameStrip } from '../../templates/components/template-name-strip';
 import { TemplateDropdown } from '../../templates/components/template-picker';
 import {
   templateControlsScope,
@@ -53,18 +53,28 @@ function ScopedTaskTemplateControls(props: {
           />
         }
       >
-        <Button
-          variant="ghost"
-          size="sm"
-          class="shrink-0 gap-1"
-          disabled={props.composer.isSavingTemplate()}
-          onClick={props.composer.cancelTemplateEdit}
-        >
-          <CaretLeftIcon class="size-4 shrink-0" />
-          {props.composer.templateSelection().kind === 'new'
-            ? t('create.taskTemplateNew')
-            : t('create.taskTemplateEdit')}
-        </Button>
+        <TemplateNameStrip
+          mode={() => {
+            const kind = props.composer.templateSelection().kind;
+            return kind === 'new' || kind === 'editing' ? kind : null;
+          }}
+          name={() => {
+            const selection = props.composer.templateSelection();
+            return selection.kind === 'new' || selection.kind === 'editing'
+              ? selection.name
+              : '';
+          }}
+          teamId={() => {
+            const selection = props.composer.templateSelection();
+            if (selection.kind === 'new') return selection.teamId;
+            if (selection.kind === 'editing') return selection.template.teamId;
+            return null;
+          }}
+          team={props.composer.team}
+          saving={props.composer.isSavingTemplate}
+          onNameChange={props.composer.setTemplateName}
+          onTeamIdChange={props.composer.setTemplateTeamId}
+        />
         <Show
           when={
             props.composer.templateSelection().kind === 'editing' &&

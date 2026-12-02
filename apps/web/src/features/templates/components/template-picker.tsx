@@ -2,8 +2,8 @@ import { t } from '@app/lib/i18n';
 import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import CopyIcon from '@icon/system/regular/copy.svg';
 import FileIcon from '@icon/system/regular/file.svg';
+import LayoutIcon from '@icon/system/regular/layout.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { DropdownSearchInput } from '@property/editors/selectors/PropertyOptionSelector';
@@ -305,7 +305,7 @@ function TemplateChoices(
                 role="status"
                 class="flex flex-col items-center gap-2 px-5 py-6 text-center"
               >
-                <CopyIcon class="size-6 text-ink-muted" />
+                <LayoutIcon class="size-6 text-ink-muted" />
                 <p class="text-sm font-medium">
                   {props.items.length === 0
                     ? (props.labels?.empty ?? t('create.taskTemplateEmpty'))
@@ -352,7 +352,7 @@ function TemplateChoices(
                               item.edit && 'pr-7'
                             )}
                           >
-                            <CopyIcon class="size-4 shrink-0" />
+                            <LayoutIcon class="size-4 shrink-0" />
                             <span class="min-w-0 flex-1 truncate">
                               {item.label}
                             </span>
@@ -466,7 +466,7 @@ export function TemplateDropdown(
       >
         <Show
           when={props.selectedKey === 'none'}
-          fallback={<CopyIcon class="size-4 shrink-0" />}
+          fallback={<LayoutIcon class="size-4 shrink-0" />}
         >
           <FileIcon class="size-4 shrink-0" />
         </Show>

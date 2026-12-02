@@ -41,10 +41,10 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Open New template and Edit as a separate template editing session; keep the underlying task draft unchanged until saving.
 - Return to the unchanged task draft on Back or Cancel; save only the template, then return with it applied.
 - Preserve existing task title, prose, and attachments after saving a template; fill title and description only when blank.
-- Put New template or Edit template on the header back action; keep Delete and the existing Close or sheet Save action unchanged.
+- Put the shared template identity strip in the desktop header; keep the phone Back action, Delete placement, and existing Close or sheet Save action unchanged.
 - Edit template names with a borderless shared `Input`; retain keyboard focus styling, focus only new names, and disable editing during saves.
-- Put immutable team ownership beside the name; use a Share with team switch for new templates and omit personal ownership when editing.
-- Stack visibility below the unframed name row on phones; keep the task-title editor independent.
+- Put the existing Share with team switch beside the inline name, disabled for immutable ownership while editing; omit ownership menus and editor avatars.
+- Stack visibility below the icon-tile and inline-name row on phones; keep the task-title editor independent.
 - Keep attachments and Create More hidden in template mode.
 - Keep template visibility in the name strip separate from the footer's task-sharing switch.
 - Capture and apply the optional task-sharing default; leave the switch unchanged when absent and ignore it without a team.

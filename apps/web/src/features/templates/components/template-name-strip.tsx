@@ -1,8 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { onElementConnect } from '@core/util/onElementConnect';
-import CopyIcon from '@icon/system/regular/copy.svg';
-import { Avatar, cn, Input, ToggleSwitch, Tooltip } from '@ui';
-import { inputOutlineFocusClasses } from '@ui/components/Input';
+import LayoutIcon from '@icon/system/regular/layout.svg';
+import { Input, ToggleSwitch } from '@ui';
 import type { Accessor } from 'solid-js';
 import { Show } from 'solid-js';
 
@@ -24,38 +23,29 @@ export function TemplateNameStrip(props: {
 }) {
   const teamName = () =>
     props.team()?.name ?? props.labels?.team ?? t('create.taskTemplateTeam');
-  const teamIdentity = () => (
-    <>
-      <Avatar size="sm" shape="square">
-        <Avatar.Fallback>
-          {teamName().slice(0, 1).toUpperCase()}
-        </Avatar.Fallback>
-      </Avatar>
-      <span class="min-w-0 truncate">{teamName()}</span>
-    </>
-  );
+  const placeholder = () =>
+    props.labels?.placeholder ?? t('create.taskTemplateNamePlaceholder');
   return (
     <Show when={props.mode() !== null}>
-      <div class="mb-4 flex min-w-0 shrink-0 items-center gap-3 mobile:flex-wrap">
-        <div class="flex min-w-0 flex-1 items-center gap-2">
-          <CopyIcon class="size-4 shrink-0 text-ink-muted" />
+      <div class="flex min-w-0 flex-1 items-center gap-3 mobile:flex-wrap">
+        <div class="flex min-w-0 flex-1 items-center gap-1">
+          <span
+            aria-hidden="true"
+            class="grid size-8 shrink-0 place-items-center rounded-lg bg-ink/10"
+          >
+            <LayoutIcon class="size-4 text-ink" />
+          </span>
           <Input
             variant="bare"
-            size="lg"
+            size={Math.max(1, props.name().length || placeholder().length)}
             ref={(input) =>
               onElementConnect(input, () => {
                 if (props.mode() === 'new') input.focus();
               })
             }
-            class={cn(
-              'ph-no-capture truncate px-0 font-semibold',
-              inputOutlineFocusClasses
-            )}
+            class="ph-no-capture field-sizing-content w-auto max-w-full min-w-24 truncate rounded-lg px-2 font-semibold hover:bg-ink/5 focus:bg-transparent focus:ring-2 focus:ring-accent"
             aria-label={props.labels?.name ?? t('create.taskTemplateName')}
-            placeholder={
-              props.labels?.placeholder ??
-              t('create.taskTemplateNamePlaceholder')
-            }
+            placeholder={placeholder()}
             autocomplete="off"
             data-1p-ignore
             value={props.name()}
@@ -63,36 +53,23 @@ export function TemplateNameStrip(props: {
             onInput={(event) => props.onNameChange(event.currentTarget.value)}
           />
         </div>
-        <Show when={(props.mode() === 'new' && props.team()) || props.teamId()}>
+        <Show when={props.team() || props.teamId()}>
           <div class="flex min-w-0 max-w-1/2 shrink-0 items-center mobile:max-w-full mobile:basis-full">
-            <Show
-              when={props.mode() === 'new'}
-              fallback={
-                <Tooltip
-                  label={teamName()}
-                  class="min-w-0 flex items-center gap-2 text-xs"
-                >
-                  {teamIdentity()}
-                </Tooltip>
+            <ToggleSwitch
+              class="min-w-0 max-w-full"
+              checked={Boolean(props.teamId())}
+              onChange={(checked) => {
+                const team = props.team();
+                if (props.mode() === 'new' && team)
+                  props.onTeamIdChange(checked ? team.id : null);
+              }}
+              disabled={props.saving() || props.mode() !== 'new'}
+              label={
+                props.labels?.shareVisibility ??
+                t('create.taskTemplateShareWithTeam', { name: teamName() })
               }
-            >
-              <Show when={props.team()}>
-                {(team) => (
-                  <ToggleSwitch
-                    checked={Boolean(props.teamId())}
-                    onChange={(checked) =>
-                      props.onTeamIdChange(checked ? team().id : null)
-                    }
-                    disabled={props.saving()}
-                    label={
-                      props.labels?.shareVisibility ??
-                      t('create.taskTemplateShareVisibility')
-                    }
-                    labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
-                  />
-                )}
-              </Show>
-            </Show>
+              labelClass="min-w-0 truncate text-sm text-ink-muted font-normal"
+            />
           </div>
         </Show>
       </div>

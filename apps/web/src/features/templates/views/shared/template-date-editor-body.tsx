@@ -1,113 +1,121 @@
+import { DateSelector } from '@app/components/date-selector/date-selector';
 import { t } from '@app/lib/i18n';
+import { DatePickerUI } from '@core/component/DatePicker/DatePickerUI';
 import { useProperty } from '@property/core/context';
-import { PropertyDateSelector } from '@property/editors/selectors/PropertyDateSelector';
-import { Button, Input, Tabs } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import type { TemplateDate } from '@service-storage/generated/schemas/templateDate';
+import { createMemo, createSignal, Show } from 'solid-js';
 import type { TemplateDatePillProps } from '../../components/template-date-pill';
+import { fixedTemplateDate, resolveTemplateDates } from '../../core/dates';
 import {
-  fixedTemplateDate,
-  resolveTemplateDates,
-  templateDayOffset,
-} from '../../core/dates';
+  createTemplateDateSearch,
+  type TemplateDateAnchor,
+  templateDateResolvedLabel,
+  templateDateRuleLabel,
+} from '../../primitives/date-search';
 
-export function TemplateDateEditorBody(props: TemplateDatePillProps) {
+export function TemplateDateEditorBody(
+  props: TemplateDatePillProps & {
+    fillHeight?: boolean;
+    selection?: {
+      rule: TemplateDate | null;
+      onChange(rule: TemplateDate | null): void;
+    };
+  }
+) {
   const context = useProperty();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const current = () => props.defaults.dates()?.[props.field];
-  const [mode, setMode] = createSignal(current()?.type ?? 'fixed');
-  const existing = current();
-  const [days, setDays] = createSignal(
-    existing?.type === 'relative' ? existing.days : 0
-  );
-  const anchor = () => {
-    const snapshot = props.defaults.snapshot();
-    const appliedAt = props.defaults.anchor();
-    if (props.field === 'start' || props.defaults.dueFromApplyDate)
-      return appliedAt;
-    const dates = snapshot.dates;
-    return dates
-      ? (resolveTemplateDates(dates, appliedAt, timeZone).start ?? appliedAt)
-      : appliedAt;
+  const [query, setQuery] = createSignal('');
+  const [calendar, setCalendar] = createSignal(false);
+  const current = () => {
+    if (props.selection) return props.selection.rule;
+    const rule = props.defaults.dates()?.[props.field];
+    if (rule !== undefined) return rule;
+    return fixedTemplateDate(
+      props.property.value ? new Date(props.property.value) : null,
+      timeZone
+    );
   };
-  const switchMode = (next: string) => {
-    if (next !== 'fixed' && next !== 'relative') return;
-    setMode(next);
-    if (next === 'relative') {
-      const date = props.property.value;
-      setDays(date ? templateDayOffset(new Date(date), anchor(), timeZone) : 0);
-    }
+  const fromStart = () =>
+    props.field === 'due' &&
+    !props.defaults.dueFromApplyDate &&
+    props.defaults.resolved().start;
+  const anchor = () => fromStart() || props.defaults.anchor();
+  const anchorKind = (): TemplateDateAnchor =>
+    fromStart() ? 'start' : 'today';
+  const choices = createTemplateDateSearch({
+    query,
+    anchor,
+    anchorKind,
+    timeZone,
+  });
+  const select = (rule: TemplateDate | null) => {
+    if (props.selection) props.selection.onChange(rule);
+    else props.defaults.setRule(props.field, rule);
   };
-  const clear = () => {
-    props.defaults.setRule(props.field, null);
-    context.closeEditor();
-  };
+  const selected = createMemo(() => {
+    const rule = current();
+    return {
+      label: rule
+        ? templateDateRuleLabel(rule, anchorKind(), timeZone)
+        : t('create.templateNoDate'),
+      detail:
+        rule?.type === 'relative'
+          ? templateDateResolvedLabel(rule, anchor(), timeZone)
+          : undefined,
+    };
+  });
   return (
-    <div class="flex flex-col gap-2 min-h-0">
-      <div class="p-2">
-        <Tabs
-          aria-label={t('create.templateDateKind')}
-          value={mode()}
-          onChange={switchMode}
-          options={[
-            { value: 'fixed', label: t('create.templateFixedDate') },
-            { value: 'relative', label: t('create.templateRelativeDate') },
-          ]}
-        />
-      </div>
-      <Show
-        when={mode() === 'fixed'}
-        fallback={
-          <div class="flex flex-col gap-3 p-3">
-            <label class="flex flex-col gap-2 text-sm">
-              {t(
-                props.field === 'start'
-                  ? 'create.templateDaysAfterToday'
-                  : 'create.templateDaysAfterStart'
-              )}
-              <Input
-                type="number"
-                min={-3660}
-                max={3660}
-                step={1}
-                value={days()}
-                onInput={(event) => setDays(event.currentTarget.valueAsNumber)}
-              />
-            </label>
-            <Button
-              size="sm"
-              disabled={!Number.isInteger(days()) || Math.abs(days()) > 3660}
-              onClick={() => {
-                props.defaults.setRule(props.field, {
-                  type: 'relative',
-                  days: days(),
-                });
-                context.closeEditor();
-              }}
-            >
-              {t('create.templateApplyDate')}
-            </Button>
-          </div>
-        }
-      >
-        <PropertyDateSelector
-          property={props.property}
-          selectedDate={
-            props.property.value ? new Date(props.property.value) : null
-          }
-          onSelectDate={(date) => {
-            props.defaults.setRule(
-              props.field,
-              fixedTemplateDate(date, timeZone)
-            );
-          }}
-          onClose={context.closeEditor}
-        />
+    <DateSelector<TemplateDate>
+      options={choices()}
+      query={query()}
+      onQueryChange={setQuery}
+      currentLabel={selected().label}
+      currentSecondaryText={selected().detail}
+      placeholder={t('create.templateDateSearch')}
+      hasClear={Boolean(current())}
+      onSelect={select}
+      onClear={() => select(null)}
+      onCustomDate={() => setCalendar(true)}
+      onClose={context.closeEditor}
+      closeOnSelect={!props.selection}
+      resetOnSearch
+      initialIndex={choices().findIndex(({ value }) => {
+        const rule = current();
+        if (value.type === 'relative' && rule?.type === 'relative')
+          return value.days === rule.days;
+        if (value.type === 'fixed' && rule?.type === 'fixed')
+          return value.date === rule.date;
+        return false;
+      })}
+      labels={{
+        current: t('taskDates.current'),
+        customDate: t('taskDates.customDate'),
+        calendarHint: t('taskDates.calendarHint'),
+        clearDate: t('taskDates.clearDate'),
+        empty: t('taskDates.enterDate'),
+        noMatches: (query) => t('taskDates.noDatesMatch', { query }),
+      }}
+      showOptions={!calendar()}
+      fillHeight={props.fillHeight}
+    >
+      <Show when={calendar()}>
+        <div class="flex min-h-0 justify-center overflow-y-auto text-sm">
+          <DatePickerUI
+            value={
+              resolveTemplateDates(
+                { start: current(), due: null },
+                anchor(),
+                timeZone
+              ).start ?? anchor()
+            }
+            onChange={(date) => {
+              select(fixedTemplateDate(date, timeZone));
+              if (props.selection) setCalendar(false);
+              else context.closeEditor();
+            }}
+          />
+        </div>
       </Show>
-      <div class="px-2 pb-2">
-        <Button variant="ghost" size="sm" fullWidth onClick={clear}>
-          {t('create.templateNoDate')}
-        </Button>
-      </div>
-    </div>
+    </DateSelector>
   );
 }

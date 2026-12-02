@@ -15,7 +15,6 @@ import { createMemo, For, onMount, Show } from 'solid-js';
 import type { ProjectTemplateEditorSession } from '../../project-templates/context/project-templates';
 import { projectTemplateContents } from '../../project-templates/primitives/editor';
 import { ProjectTemplateControls } from '../../project-templates/views/project-template-controls';
-import { StarterTasksEditor } from '../../project-templates/views/starter-tasks-editor';
 import { TemplateDatePill } from '../../templates/components/template-date-pill';
 import { TemplateNameStrip } from '../../templates/components/template-name-strip';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
@@ -206,16 +205,21 @@ export function CreateProject(props: {
               )}
             </Show>
             <Show when={props.templateEditor}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={props.onClose}
-                disabled={pending()}
-              >
-                {props.templateEditor?.mode === 'new'
-                  ? t('create.projectTemplateNew')
-                  : t('create.projectTemplateEdit')}
-              </Button>
+              {(editor) => (
+                <TemplateNameStrip
+                  mode={() => editor().mode}
+                  name={editor().name}
+                  teamId={editor().teamId}
+                  team={editor().team}
+                  saving={editor().saving}
+                  onNameChange={editor().setName}
+                  onTeamIdChange={editor().setTeamId}
+                  labels={{
+                    name: t('create.projectTemplateName'),
+                    placeholder: t('create.projectTemplateName'),
+                  }}
+                />
+              )}
             </Show>
           </div>
           <Show when={composer.edited()}>
@@ -243,23 +247,6 @@ export function CreateProject(props: {
           <EntityComposer.Close disabled={pending()} onClick={props.onClose} />
         </EntityComposer.Header>
         <EntityComposer.Main class="min-h-28 justify-between">
-          <Show when={props.templateEditor}>
-            {(editor) => (
-              <TemplateNameStrip
-                mode={() => editor().mode}
-                name={editor().name}
-                teamId={editor().teamId}
-                team={editor().team}
-                saving={editor().saving}
-                onNameChange={editor().setName}
-                onTeamIdChange={editor().setTeamId}
-                labels={{
-                  name: t('create.projectTemplateName'),
-                  placeholder: t('create.projectTemplateName'),
-                }}
-              />
-            )}
-          </Show>
           <EntityComposer.Title>
             <input
               ref={titleInput}
@@ -356,21 +343,6 @@ export function CreateProject(props: {
               </p>
             </Show>
           </div>
-          <Show when={props.templateEditor}>
-            {(editor) => (
-              <StarterTasksEditor
-                session={editor()}
-                projectStart={() => {
-                  const value = composer
-                    .drafts()
-                    .get(SYSTEM_PROPERTY_IDS.START_DATE)?.value;
-                  return value?.valueType === 'DATE' && value.value
-                    ? new Date(value.value)
-                    : new Date(composer.dateDefaults.snapshot().appliedAt);
-                }}
-              />
-            )}
-          </Show>
         </EntityComposer.Main>
         <Show when={composer.error()}>
           {(error) => (

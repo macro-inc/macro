@@ -11,7 +11,7 @@ Initiative template selection, isolated authoring sessions, and ordered starter-
 - `queries/templates.ts`: account/team-scoped production reads, lossless configuration conversion, capture, and revision-guarded saves.
 - `queries/application.ts`: explicit cleared fields and stable application identities.
 - `views/project-template-controls.tsx`: shared picker composition and independent editor dialogs.
-- `views/starter-tasks-editor.tsx`: inline fallbacks, task-template references, assignee modes, and blueprint order.
+- `views/starter-tasks-editor.tsx`: retained, unmounted starter editor; no web entry point exposes starter-task editing.
 - `../projects/views/create-project.tsx`: the project form shared by creation and template authoring.
 
 ## Boundaries
@@ -26,7 +26,7 @@ Initiative template selection, isolated authoring sessions, and ordered starter-
 - Check a selected template missing from loaded pages by ID before detaching it; never treat an incomplete page set as proof of deletion.
 - Retain the creation identity on failed project submissions and retries.
 - Preserve the exact first request, date-rule state, and launch presets in failed drafts; lock recovery fields and retry the admitted input even after rollout or template removal.
-- Keep inline starter fields when a referenced task template disappears.
+- Preserve hidden starter blueprints and inline fallbacks on save; keep their frontend editor, list, and section unmounted until redesigned.
 - Resolve both starter date offsets from project start, or apply day when project start is absent.
 - Cap starter tasks at 100 and keep blueprint identities stable while reordering.
 

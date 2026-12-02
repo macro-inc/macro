@@ -15,7 +15,7 @@ Task projects are initiatives, not legacy Drive folders. `projects.tsx` composes
 - `add-project-tasks.tsx`: shared creation/assignment composition; `primitives/add-project-tasks.ts` owns eligible selection, retry state, lifetime guards, and assignment tracing; platform views compose the menus.
 - `project-detail.tsx` and `project-title-menu.tsx`: shared sources and actions above desktop/mobile header compositions.
 - `project-property-creation.ts` and `create-project-dialog.tsx`: creating a project from a task's Project picker (`EntityEditor`) through `createProjectMutation`, and the project composer in a dialog that stays open until the server answers; a refused create opens a new dialog with the draft and reason rather than remounting the composer in place.
-- `../project-templates/`: gated template picker, independent editor, capture, and replay-safe starter-task application; see its `AGENTS.md` and `docs/guides/project-templates.md`.
+- `../project-templates/`: gated template picker, independent editor, capture, and replay-safe starter-task application; starter authoring stays unmounted in the web UI. See its `AGENTS.md` and `docs/guides/project-templates.md`.
 - `project-row.tsx`: row entry; `views/project-row.tsx`, `views/mobile/project-row.tsx`, and `views/shared/` own responsive presentation.
 
 ## Gotchas

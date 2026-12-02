@@ -1,5 +1,4 @@
 import { TaskTemplateControls } from '@app/features/task-templates/views/task-template-controls';
-import { TemplateNameStrip } from '@app/features/templates/components/template-name-strip';
 import { EntityComposer } from '@ui';
 import { Show } from 'solid-js';
 import type { TaskComposerController } from '../primitives/task-composer';
@@ -24,31 +23,6 @@ export function DesktopTaskComposer(props: {
       </EntityComposer.Header>
       <TaskComposerParts.Recovery />
       <EntityComposer.Main inert={props.composer.isSavingTemplate()}>
-        <Show when={props.composer.templatesEnabled()}>
-          <TemplateNameStrip
-            mode={() => {
-              const kind = props.composer.templateSelection().kind;
-              return kind === 'new' || kind === 'editing' ? kind : null;
-            }}
-            name={() => {
-              const selection = props.composer.templateSelection();
-              return selection.kind === 'new' || selection.kind === 'editing'
-                ? selection.name
-                : '';
-            }}
-            teamId={() => {
-              const selection = props.composer.templateSelection();
-              if (selection.kind === 'new') return selection.teamId;
-              if (selection.kind === 'editing')
-                return selection.template.teamId;
-              return null;
-            }}
-            team={props.composer.team}
-            saving={props.composer.isSavingTemplate}
-            onNameChange={props.composer.setTemplateName}
-            onTeamIdChange={props.composer.setTemplateTeamId}
-          />
-        </Show>
         <TaskComposerParts.Title />
         <TaskComposerParts.Body />
         <Show when={!props.composer.isTemplateMode()}>

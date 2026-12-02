@@ -8,7 +8,7 @@ export function DesktopTemplateDateEditor(props: TemplateDatePillProps) {
   const context = useProperty();
   return (
     <Show when={context.editorOpen()}>
-      <EditorPopover class="max-h-[32rem]">
+      <EditorPopover class="w-80 max-w-[calc(100vw-2rem)] max-h-[32rem]">
         <TemplateDateEditorBody {...props} />
       </EditorPopover>
     </Show>

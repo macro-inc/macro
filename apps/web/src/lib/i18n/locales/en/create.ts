@@ -38,6 +38,40 @@ export default {
     one: '{{anchor}} {{offset}} day',
     other: '{{anchor}} {{offset}} days',
   },
+  templateDateSearch: 'Date or number of days',
+  templateSameDayAsStart: 'Same day as start',
+  templateDaysAfterStartRule: {
+    one: '{{count}} day after start',
+    other: '{{count}} days after start',
+  },
+  templateDaysBeforeStart: {
+    one: '{{count}} day before start',
+    other: '{{count}} days before start',
+  },
+  templateWeeksAfterStart: {
+    one: '{{count}} week after start',
+    other: '{{count}} weeks after start',
+  },
+  templateWeeksBeforeStart: {
+    one: '{{count}} week before start',
+    other: '{{count}} weeks before start',
+  },
+  templateDaysAfterTodayRule: {
+    one: '{{count}} day after today',
+    other: '{{count}} days after today',
+  },
+  templateDaysBeforeToday: {
+    one: '{{count}} day before today',
+    other: '{{count}} days before today',
+  },
+  templateWeeksAfterToday: {
+    one: '{{count}} week after today',
+    other: '{{count}} weeks after today',
+  },
+  templateWeeksBeforeToday: {
+    one: '{{count}} week before today',
+    other: '{{count}} weeks before today',
+  },
   templateDateKind: 'Date type',
   templateFixedDate: 'Fixed date',
   templateRelativeDate: 'Relative date',
