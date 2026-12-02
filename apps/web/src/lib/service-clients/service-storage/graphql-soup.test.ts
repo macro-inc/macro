@@ -518,23 +518,35 @@ describe('GraphQL Soup browser cache session gate', () => {
     expect(mocks.platformFetch).not.toHaveBeenCalled();
   });
 
-  it('reports nothing when sign-out retires the host its owner read waited on', async () => {
-    const owner = Promise.withResolvers<void>();
-    mocks.initializeCrmCacheOwner.mockReturnValue(owner.promise);
-    const soup = await import('./graphql-soup');
-    const { CacheHostDisposedError } = await import(
-      '@graphql-cache/host/errors'
-    );
-    soup.getGraphqlSoupClient();
+  it.each([false, true])(
+    'reports nothing when sign-out retires the host its owner read waited on (signed in again=%s)',
+    async (signedInAgain) => {
+      const owner = Promise.withResolvers<void>();
+      mocks.initializeCrmCacheOwner
+        .mockReturnValueOnce(owner.promise)
+        .mockReturnValue(new Promise(() => {}));
+      const soup = await import('./graphql-soup');
+      const { CacheHostDisposedError } = await import(
+        '@graphql-cache/host/errors'
+      );
+      soup.getGraphqlSoupClient();
+      expect(mocks.initializeCrmCacheOwner).toHaveBeenCalledOnce();
 
-    // A stale login cookie built the cache; the session check then ended it.
-    soup.setGraphqlSoupSessionActive(false);
-    owner.reject(new CacheHostDisposedError());
-    await new Promise((resolve) => setTimeout(resolve, 0));
+      // A stale login cookie built the cache; the session check then ended it.
+      soup.setGraphqlSoupSessionActive(false);
+      await vi.waitFor(() => expect(mocks.host.dispose).toHaveBeenCalled());
+      if (signedInAgain) {
+        soup.setGraphqlSoupSessionActive(true);
+        soup.getGraphqlSoupClient();
+        expect(mocks.initializeCrmCacheOwner).toHaveBeenCalledTimes(2);
+      }
+      owner.reject(new CacheHostDisposedError());
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(mocks.telemetryError).not.toHaveBeenCalled();
-    expect(mocks.replaceSubscriptions).not.toHaveBeenCalled();
-  });
+      expect(mocks.telemetryError).not.toHaveBeenCalled();
+      expect(mocks.replaceSubscriptions).not.toHaveBeenCalled();
+    }
+  );
 
   it('reports a disposed owner read while its host still serves', async () => {
     const owner = Promise.withResolvers<void>();
