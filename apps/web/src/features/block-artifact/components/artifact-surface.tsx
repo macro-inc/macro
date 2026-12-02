@@ -142,7 +142,11 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
   });
   const session = runtime.session;
   usePending('artifact.view', frame.loading);
-  usePending('artifact.frame', () => !frame.loading() && !frame.ready());
+  // A refused view never gets ready; it ends the phase with its notice.
+  usePending(
+    'artifact.frame',
+    () => !frame.loading() && !frame.ready() && frame.error() === undefined
+  );
 
   createEffect(
     on(frame.error, (error) => {
@@ -191,6 +195,8 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
             }}
             class="relative size-full"
             classList={{ 'pointer-events-none': props.interactive === false }}
+            // Taking no input includes the keyboard and assistive tech.
+            inert={props.interactive === false ? true : undefined}
           >
             <ArtifactFrame
               src={src()}
