@@ -16,9 +16,9 @@ import {
 import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
+import { type BrowserEvent, eventLine } from './events.ts';
 import type { Executed } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
-import { type BrowserEvent, eventLine } from './events.ts';
 
 /**
  * An element: by its `ref` from the latest snapshot (best), or by its role and
