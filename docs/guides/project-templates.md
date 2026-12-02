@@ -75,6 +75,9 @@ The web failed draft retains the exact request and locks its fields while recove
 is pending. Retry finishes the same project even if rollout is disabled or the
 original template is deleted. Clear Draft explicitly starts a different project.
 SDK retries can pass the returned `templateRevision` without fetching the template.
+An existing project whose creation was not acknowledged is accepted only when its
+requested initial values still match the stored values. Missing, edited, or
+unreadable values leave the application partial rather than overwriting edits.
 A separate, bounded guard pool preserves progress connections; ledger statements
 have timeouts, and application leases do not expire during in-flight effects.
 

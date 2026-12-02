@@ -22,6 +22,17 @@ pub type ResourceFuture<'a, T> =
 pub trait InitiativeResources: std::fmt::Debug + Send + Sync + 'static {
     /// Initialize the four canonical task-style properties without clearing existing values.
     fn initialize(&self, id: InitiativeId) -> ResourceFuture<'_, ()>;
+    /// Read only the requested initial values for an already owner-verified import.
+    /// Callers validate at most 32 distinct property IDs before this lookup.
+    fn initial_property_values(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        id: InitiativeId,
+        property_ids: Vec<uuid::Uuid>,
+    ) -> ResourceFuture<
+        '_,
+        HashMap<uuid::Uuid, models_properties::service::property_value::PropertyValue>,
+    >;
     /// Set a new initiative's first property values as its owner, validated by the
     /// properties service. All or nothing: if any value is rejected, none remain.
     fn set_initial_properties(

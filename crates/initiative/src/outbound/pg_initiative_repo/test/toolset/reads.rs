@@ -11,6 +11,17 @@ struct VisibleResources {
 }
 
 impl InitiativeResources for VisibleResources {
+    fn initial_property_values(
+        &self,
+        _: MacroUserIdStr<'static>,
+        _: InitiativeId,
+        _: Vec<uuid::Uuid>,
+    ) -> ResourceFuture<
+        '_,
+        HashMap<uuid::Uuid, models_properties::service::property_value::PropertyValue>,
+    > {
+        panic!("unexpected import property verification")
+    }
     fn initialize(&self, _: InitiativeId) -> ResourceFuture<'_, ()> {
         panic!("read-only fixture")
     }
