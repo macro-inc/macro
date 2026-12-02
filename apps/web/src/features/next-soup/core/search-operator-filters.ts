@@ -128,6 +128,8 @@ export function searchOperatorKnownNames(
 
 export type SearchOperatorFilters = {
   state: SearchFiltersState;
+  /** Pure category operators refine, rather than replace, exact status choices. */
+  taskStatusCategoryIntent?: Query['taskStatusCategories'];
   /**
    * The types left to list, or undefined when the operators keep all. A name
    * the lookup can't resolve narrows them, so they fit what the client lists
@@ -320,6 +322,16 @@ export function searchOperatorFilters(
   };
 
   const status = groupsOf('status');
+  const semanticGroups = status.flatMap((group) => {
+    const categories = group.values.flatMap((value) =>
+      value.kind === 'task-status-category' ? [value.category] : []
+    );
+    return categories.length === group.values.length ? [categories] : [];
+  });
+  const semanticCategories =
+    semanticGroups.length > 0 && semanticGroups.length === status.length
+      ? shared(semanticGroups)
+      : undefined;
   const taskStatus = narrowed(
     status
       .map((group) =>
@@ -433,6 +445,9 @@ export function searchOperatorFilters(
   };
   return {
     state,
+    taskStatusCategoryIntent: semanticCategories?.length
+      ? { include: semanticCategories }
+      : undefined,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
     typeChosen: read.types !== undefined,
@@ -506,6 +521,7 @@ export function searchOperatorQuery({
   namesPending,
   labelsMail,
   documentTypes,
+  taskStatusCategoryIntent,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
   const indexes = labelsMail
@@ -515,7 +531,11 @@ export function searchOperatorQuery({
   // for nothing rather than paged through for rows that would be dropped.
   if (matchesNothing || namesPending || indexes?.length === 0)
     return defineQueryFilters({});
-  const query = compileSearchQuery(state);
+  const query = compileSearchQuery(
+    taskStatusCategoryIntent
+      ? { ...state, task: { ...state.task, status: [] } }
+      : state
+  );
   // One type's compile keeps the feed to it. Several (`in:#` reads channels
   // and calls) are kept to their targets together, or the feed pages through
   // every other kind for rows the view then drops.
@@ -549,7 +569,7 @@ export function searchOperatorQuery({
   if (state.task.createdBy.length)
     include.documentOwnerId = state.task.createdBy;
   const properties = [
-    ...state.task.status.map((value) => ({
+    ...(taskStatusCategoryIntent ? [] : state.task.status).map((value) => ({
       propertyId: SYSTEM_PROPERTY_IDS.STATUS,
       type: 'select' as const,
       value,
@@ -580,6 +600,9 @@ export function searchOperatorQuery({
     include,
     exclude,
     ...(documentWhere ? { documentWhere } : {}),
+    ...(taskStatusCategoryIntent
+      ? { taskStatusCategories: taskStatusCategoryIntent }
+      : {}),
   };
 }
 
@@ -607,16 +630,22 @@ export function withSearchOperatorQuery(
     ...(normalizeDocumentWhere(operators.documentWhere) ?? []),
   ];
   const include = { ...state.include, ...operators.include };
-  if (operators.taskStatusCategories?.include?.length) {
-    const properties = include.properties?.filter(
-      (property) => property.propertyId !== SYSTEM_PROPERTY_IDS.STATUS
-    );
-    if (properties?.length) include.properties = properties;
-    else delete include.properties;
-  }
   const exactStatusOperator = operators.include?.properties?.some(
     (property) => property.propertyId === SYSTEM_PROPERTY_IDS.STATUS
   );
+  if (operators.taskStatusCategories?.include?.length && !exactStatusOperator) {
+    const statuses = state.include.properties?.filter(
+      (property) => property.propertyId === SYSTEM_PROPERTY_IDS.STATUS
+    );
+    if (statuses?.length) {
+      include.properties = [
+        ...(include.properties?.filter(
+          (property) => property.propertyId !== SYSTEM_PROPERTY_IDS.STATUS
+        ) ?? []),
+        ...statuses,
+      ];
+    }
+  }
   const categories =
     state.taskStatusCategories || operators.taskStatusCategories
       ? {

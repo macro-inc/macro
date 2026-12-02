@@ -992,6 +992,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       );
     },
     assignees: assigneeFilter,
+    statusCategories,
     disableLocalSearch: () => config().disableLocalSearch ?? false,
     searchPaused: sourceSearchPaused,
     searchText,

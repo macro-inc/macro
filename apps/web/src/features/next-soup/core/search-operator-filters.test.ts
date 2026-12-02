@@ -8,7 +8,10 @@ vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   isCalendarSearchUiEnabled: () => flags.calendarSearch,
 }));
 
-import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '../../property/identifiers';
 import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
   bothGraphqlFilterTrees,
@@ -110,7 +113,7 @@ it('keeps semantic status aliases category-aware while canonical tokens stay exa
   );
   expect(filters.state.task.status).toContain(id);
   const query = searchOperatorQuery(filters);
-  expect(query.taskStatusCategories).toBeUndefined();
+  expect(query.taskStatusCategories).toEqual({ include: ['completed'] });
   const exact = searchOperatorFilters(
     readSearchOperators(splitSearchTerms('status:completed'), true),
     { ...LOOKUP, taskStatusCategories: categories }
@@ -141,7 +144,43 @@ it('keeps semantic status aliases category-aware while canonical tokens stay exa
   ).toContain(id);
 });
 
-it('lets a symbolic status operator replace a stored exact-status view condition', () => {
+it('intersects a semantic status operator with a saved exact status', () => {
+  const status = {
+    propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+    type: 'select' as const,
+    value: 'custom-finished',
+  };
+  const state = queryStateFrom({ include: { properties: [status] } });
+  const combined = withSearchOperatorQuery(
+    state,
+    searchOperatorQuery(compile('status:done'))
+  );
+
+  expect(combined.include.properties).toEqual([status]);
+  expect(combined.taskStatusCategories).toEqual({
+    include: ['completed'],
+    exclude: [],
+  });
+  expect(state.include.properties).toEqual([status]);
+});
+
+it('retains an exact status when semantic status and priority operators combine', () => {
+  const status = {
+    propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+    type: 'select' as const,
+    value: 'custom-finished',
+  };
+  const state = queryStateFrom({ include: { properties: [status] } });
+  const combined = withSearchOperatorQuery(
+    state,
+    searchOperatorQuery(compile('status:done priority:low'))
+  );
+
+  expect(combined.include.properties).toEqual(expect.arrayContaining([status]));
+  expect(combined.taskStatusCategories?.include).toEqual(['completed']);
+});
+
+it('lets an explicit status operator replace a stored exact-status view condition', () => {
   const state = queryStateFrom({
     include: {
       properties: [

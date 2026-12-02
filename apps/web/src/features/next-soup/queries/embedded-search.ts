@@ -1,4 +1,5 @@
 import type { EntityData } from '@entity';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
@@ -45,7 +46,8 @@ const searchBase = () =>
  * every searchable item, narrowed by the operators typed alone.
  */
 export function embeddedSearchBrowseInput(
-  operators: SearchOperatorFilters | undefined
+  operators: SearchOperatorFilters | undefined,
+  statusCategories?: TaskStatusCategories
 ): SoupInitialInput {
   // As the Search view's feed does, the operators' query joins the base before
   // compiling: a compiled base shuts every type it names no id for (calendar
@@ -54,11 +56,12 @@ export function embeddedSearchBrowseInput(
   const trees = operators
     ? bothGraphqlFilterTrees(
         compileGraphqlFilterTrees(
-          withSearchOperatorQuery(base, searchOperatorQuery(operators))
+          withSearchOperatorQuery(base, searchOperatorQuery(operators)),
+          statusCategories
         ),
         searchOperatorTagFilterTrees(operators)
       )
-    : compileGraphqlFilterTrees(base);
+    : compileGraphqlFilterTrees(base, statusCategories);
   return soupInputFromTrees(trees, {
     limit: 25,
     sort: { method: 'UPDATED_AT' },
@@ -154,12 +157,20 @@ export function createEmbeddedSearchSource(options: {
     localPool: () =>
       entityPool?.().filter((entry) => matchesByName()(entry.data)) ?? [],
     buildRequest: (search) => {
-      const request = buildSoupSearchRequest(requestQuery(), search);
+      const request = buildSoupSearchRequest(
+        requestQuery(),
+        search,
+        options.operatorLookup().taskStatusCategories
+      );
       return { ...request, params: { page_size: 25 } };
     },
   });
   const browse = useSoupItemsQuery(
-    () => embeddedSearchBrowseInput(operatorFilters()),
+    () =>
+      embeddedSearchBrowseInput(
+        operatorFilters(),
+        options.operatorLookup().taskStatusCategories
+      ),
     () => ({
       enabled: enabled() && browsing() && !namesPending(),
       keepPreviousData: false,

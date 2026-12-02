@@ -1947,6 +1947,10 @@ List due dates stop showing overdue warnings for either closed category. Linked
 tasks on pull requests use the same categories when ordering open work and
 choosing the pull request's priority.
 
+A semantic status search such as `status:done` refines an existing exact Status
+filter rather than replacing it. An explicit status operator such as
+`status:completed` keeps its exact built-in selection behavior.
+
 The backend-free browser fixture exercises the real row icon, document
 mention, and mention menu row, including completing and reopening without a reload:
 `bunx playwright test --config src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/playwright.config.ts task-status.browser.e2e.ts`.

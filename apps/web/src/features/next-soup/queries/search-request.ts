@@ -4,7 +4,11 @@ import {
 } from '@app/features/next-soup/filters/filter-store';
 import type { SoupSearchRequest } from '@app/features/soup/search';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import { taskStatusIdsForCategory } from '@property/utils/task-status';
+import {
+  builtinTaskStatusCategory,
+  type TaskStatusCategories,
+  taskStatusIdsForCategory,
+} from '@property/utils/task-status';
 import type {
   EntityFilters,
   PropertyFilter,
@@ -37,7 +41,10 @@ function includePropertiesToFilters(
   return [...byPropId.values()];
 }
 
-function filterDataToQueryFilters(data: QueryState): EntityFilters {
+function filterDataToQueryFilters(
+  data: QueryState,
+  statusCategories?: TaskStatusCategories
+): EntityFilters {
   const filters: EntityFilters = {};
   const { include } = data;
   filters.agent_session_filters = agentSessionSearchFilters(include);
@@ -178,7 +185,12 @@ function filterDataToQueryFilters(data: QueryState): EntityFilters {
       (filter) => filter.property_definition_id === SYSTEM_PROPERTY_IDS.STATUS
     );
     const selected = existing
-      ? (existing.option_ids ?? []).filter((id) => ids.has(id))
+      ? (existing.option_ids ?? []).filter((id) => {
+          const category =
+            statusCategories?.get(id) ?? builtinTaskStatusCategory(id);
+          // Preserve unresolved exact choices; client predicates stay fail-closed.
+          return category === undefined || categories.includes(category);
+        })
       : [...ids];
     const optionIds = selected.length ? selected : [NIL_UUID];
     if (existing) existing.option_ids = optionIds;
@@ -208,9 +220,10 @@ function filterDataToQueryFilters(data: QueryState): EntityFilters {
 /** Shared full-text request mapping for Search surfaces. */
 export function buildSoupSearchRequest(
   state: QueryState,
-  { query, matchType }: SoupSearchRequest
+  { query, matchType }: SoupSearchRequest,
+  statusCategories?: TaskStatusCategories
 ): { params: { page_size: number }; body: UnifiedSearchRequest } {
-  const baseFilters = filterDataToQueryFilters(state);
+  const baseFilters = filterDataToQueryFilters(state, statusCategories);
 
   // CRM is opt-in on the backend. A view includes CRM in search unless it
   // NIL-excludes the CRM target (the same sentinel pattern other entity

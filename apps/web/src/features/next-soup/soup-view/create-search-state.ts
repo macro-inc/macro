@@ -11,6 +11,7 @@ import {
 } from '@app/features/soup/search';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useUserId } from '@core/context/user';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { createLazyMemo } from '@solid-primitives/memo';
 import type { Accessor, Setter } from 'solid-js';
 import { leavesOutName } from '../core/search-operators';
@@ -22,6 +23,7 @@ interface CreateSearchStateArgs {
   soup: SoupState;
   filters: Accessor<QueryState>;
   assignees: Accessor<string[]>;
+  statusCategories?: Accessor<TaskStatusCategories>;
   disableLocalSearch?: Accessor<boolean>;
   searchPaused?: Accessor<boolean>;
   /**
@@ -70,6 +72,7 @@ export const createSearchState = ({
   soup,
   filters,
   assignees,
+  statusCategories,
   disableLocalSearch,
   searchPaused,
   searchText,
@@ -86,6 +89,8 @@ export const createSearchState = ({
     userId: userId(),
     notificationSource,
     assignees: assignees(),
+    taskStatusCategories: statusCategories?.(),
+    taskStatusQuery: filters(),
   });
 
   const hideLocalResults = () =>
@@ -135,7 +140,8 @@ export const createSearchState = ({
     surface,
     text: serviceText ?? searchText,
     nameText: namesText,
-    buildRequest: (search) => buildSoupSearchRequest(filters(), search),
+    buildRequest: (search) =>
+      buildSoupSearchRequest(filters(), search, statusCategories?.()),
     localPool,
     disableLocalSearch,
     hideLocalResults,

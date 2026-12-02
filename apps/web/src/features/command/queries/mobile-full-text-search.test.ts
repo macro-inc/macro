@@ -58,6 +58,23 @@ const LOOKUP: SearchOperatorLookup = {
   channels: () => [],
 };
 
+it('refreshes semantic browse filters from the authorized status catalog', () => {
+  createRoot((dispose) => {
+    const id = 'custom-completed-status';
+    const [categories, setCategories] = createSignal(
+      new Map([[id, 'completed' as const]])
+    );
+    createMobileFullTextSearch(
+      () => 'status:done',
+      () => ({ ...LOOKUP, taskStatusCategories: categories() })
+    );
+    expect(JSON.stringify(capture.browse?.request())).toContain(id);
+    setCategories(new Map());
+    expect(JSON.stringify(capture.browse?.request())).not.toContain(id);
+    dispose();
+  });
+});
+
 it('keeps an enabled initial query settling before it starts fetching', () => {
   createRoot((dispose) => {
     const [query, setQuery] = createSignal('teo');

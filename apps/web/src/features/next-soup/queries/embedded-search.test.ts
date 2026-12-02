@@ -56,6 +56,28 @@ const { createEmbeddedSearchSource, embeddedSearchBrowseInput } = await import(
   './embedded-search'
 );
 
+it('refreshes semantic browse filters from the authorized status catalog', () => {
+  createRoot((dispose) => {
+    const id = 'custom-completed-status';
+    const [categories, setCategories] = createSignal(
+      new Map([[id, 'completed' as const]])
+    );
+    createEmbeddedSearchSource({
+      text: () => 'status:done',
+      bindings: () => [],
+      enabled: () => true,
+      operatorLookup: () => ({
+        ...NO_SEARCH_OPERATOR_NAMES,
+        taskStatusCategories: categories(),
+      }),
+    });
+    expect(JSON.stringify(capture.browse?.request())).toContain(id);
+    setCategories(new Map());
+    expect(JSON.stringify(capture.browse?.request())).not.toContain(id);
+    dispose();
+  });
+});
+
 it('keeps the channel messages the service found while the channel list is still loading', () => {
   createRoot((dispose) => {
     const message = {
@@ -240,6 +262,84 @@ it('keeps category inclusion on the existing exact-ID full-text contract before 
     },
   ]);
   expect(state.include.properties).toHaveLength(2);
+});
+
+it('preserves an explicit custom status while category search awaits activation', () => {
+  const state = queryStateFrom({
+    include: {
+      subType: ['task'],
+      properties: [
+        {
+          propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+          type: 'select',
+          value: 'custom-finished',
+        },
+      ],
+    },
+    taskStatusCategories: { include: ['completed'] },
+  });
+  const request = buildSoupSearchRequest(
+    state,
+    { query: 'release', matchType: 'partial' },
+    new Map([['custom-finished', 'completed' as const]])
+  );
+  expect(request.body.filters?.property_filters).toEqual([
+    {
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      option_ids: ['custom-finished'],
+    },
+  ]);
+});
+
+it('does not discard an unresolved exact status from the legacy search request', () => {
+  const request = buildSoupSearchRequest(
+    queryStateFrom({
+      include: {
+        subType: ['task'],
+        properties: [
+          {
+            propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+            type: 'select',
+            value: 'unresolved-status',
+          },
+        ],
+      },
+      taskStatusCategories: { include: ['completed'] },
+    }),
+    { query: 'release', matchType: 'partial' }
+  );
+  expect(request.body.filters?.property_filters).toEqual([
+    {
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      option_ids: ['unresolved-status'],
+    },
+  ]);
+});
+
+it('intersects an exact custom status with its authoritative category', () => {
+  const request = buildSoupSearchRequest(
+    queryStateFrom({
+      include: {
+        subType: ['task'],
+        properties: [
+          {
+            propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+            type: 'select',
+            value: 'custom-canceled',
+          },
+        ],
+      },
+      taskStatusCategories: { include: ['completed'] },
+    }),
+    { query: 'release', matchType: 'partial' },
+    new Map([['custom-canceled', 'canceled' as const]])
+  );
+  expect(request.body.filters?.property_filters).toEqual([
+    {
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      option_ids: [NIL_UUID],
+    },
+  ]);
 });
 
 it('never widens a category without current builtin options', () => {
