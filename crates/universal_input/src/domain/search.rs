@@ -199,6 +199,32 @@ pub struct DocumentSearchSuggestions {
     pub author: Vec<String>,
 }
 
+impl DocumentSearchSuggestions {
+    /// A query holding only the author clause ("from Person A", or the name
+    /// alone) repeats the author filter; searching for it as text would hide
+    /// the author's documents, so it is dropped. Any other word keeps the whole
+    /// query.
+    fn without_author_echo(mut self) -> Self {
+        let Some(query) = &self.query else {
+            return self;
+        };
+        if self.author.is_empty() {
+            return self;
+        }
+        let mut rest = format!(" {} ", query.to_lowercase());
+        for author in &self.author {
+            rest = rest.replace(&format!(" {} ", author.trim().to_lowercase()), " ");
+        }
+        if rest
+            .split_whitespace()
+            .all(|word| matches!(word, "from" | "by"))
+        {
+            self.query = None;
+        }
+        self
+    }
+}
+
 /// Message filters remain display names until resolved against the user's directory.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, ToSchema, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -313,6 +339,12 @@ impl<F: FieldExtractor + SearchExtractor> FieldExtractor for WithSearchExtractio
         if fields.search_type() != search_type {
             return Err(InputError::Extraction);
         }
+        let fields = match fields {
+            SearchSuggestions::DocumentOrFile(fields) => {
+                SearchSuggestions::DocumentOrFile(fields.without_author_echo())
+            }
+            fields => fields,
+        };
         Ok(InputSuggestions::Search(fields))
     }
 }
