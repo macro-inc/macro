@@ -25,9 +25,6 @@ vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
 vi.mock('@app/features/settings/computers/primitives/setup-request', () => ({
   requestComputerSetup: vi.fn(),
 }));
-vi.mock('@app/features/settings/primitives/team-agent-claude-request', () => ({
-  requestAgentClaude: vi.fn(),
-}));
 vi.mock('@app/features/settings/primitives/team-agent-setup-notice', () => ({
   showTeamAgentSetupNotice: mocks.showAgentNotice,
 }));
@@ -37,11 +34,9 @@ vi.mock('@app/features/settings/primitives/team-agent-status', () => ({
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.toastFailure },
 }));
-vi.mock('@queries/harnesses/harnesses', () => ({ fetchHarnesses: vi.fn() }));
 vi.mock('./notification-navigation', () => ({
   openBillingSettings: vi.fn(),
   openRuntimesSettings: vi.fn(),
-  openTeamMembersSettings: vi.fn(),
 }));
 vi.mock('@app/signal/splitLayout', () => ({
   globalSplitManager: () => ({ openWithSplit: mocks.openWithSplit }),

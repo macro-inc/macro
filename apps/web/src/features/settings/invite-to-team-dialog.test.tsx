@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   createAgent: vi.fn(),
-  startSignIn: vi.fn(),
-  completeSignIn: vi.fn(),
   flag: () => ({ enabled: false, loading: false }),
   computersFlag: () => ({ enabled: false, loading: false }),
   harnesses: (): unknown[] => [],
@@ -30,13 +28,6 @@ vi.mock('@queries/harnesses/harnesses', () => ({
     get data() {
       return mocks.harnesses();
     },
-  }),
-}));
-vi.mock('@queries/computers/claude', () => ({
-  useClaudeSignInMutation: () => ({ mutateAsync: mocks.startSignIn }),
-  useClaudeCompleteMutation: () => ({
-    isPending: false,
-    mutateAsync: mocks.completeSignIn,
   }),
 }));
 vi.mock('@queries/computers/computers', () => ({
@@ -174,8 +165,6 @@ afterEach(() => {
   cleanup();
   mocks.mutate.mockReset();
   mocks.createAgent.mockReset();
-  mocks.startSignIn.mockReset();
-  mocks.completeSignIn.mockReset();
   mocks.toastSuccess.mockReset();
   mocks.fetchAgents.mockReset();
   mocks.retryComputer.mockReset();

@@ -106,7 +106,8 @@ pub struct Harness {
     pub computer_id: Option<ComputerId>,
     /// The agent teammate whose computer this is, when it is one. People
     /// reach the agent by message; nothing else may run on its computer.
-    /// Set on the caller-facing listings and on a patch's answer.
+    /// Set on the caller-facing listings, a patch's answer and
+    /// `authorize_harness`.
     #[serde(default)]
     pub team_agent_user_id: Option<MacroUserIdStr<'static>>,
     /// How Claude Code on this machine is paid for, derived from whether
