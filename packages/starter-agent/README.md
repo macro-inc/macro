@@ -44,6 +44,7 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, screenshot | `chromium` on the computer, `DISPLAY` |
 | `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
+| `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
 
 An area whose credentials are missing stays quiet: nothing fails, and the
 agent says which credential to add when asked to use it. "Credentials" below

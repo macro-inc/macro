@@ -68,17 +68,23 @@ export const heartbeatCheck = async (
 };
 
 /**
- * Trim your logs and histories to their limits, and drop old per-run files.
+ * Trim your logs and histories to their limits, drop old per-run files, and
+ * fold old failure records and wake digests into your daily rollup.
  *
  * Your heartbeat does this on every tick. Per-run logs and recordings
  * older than `keep.logDays` go; `.jsonl` logs keep their newest
  * `keep.logLines` and a channel's history its newest `keep.historyLines`
- * (both trimmed only at twice the cap). The limits are in your config.
+ * (both trimmed only at twice the cap); a day of failures or wakes older
+ * than `keep.detailDays` becomes a line a kind in
+ * `state/memory/telemetry/daily.jsonl`. The limits are in your config.
  */
 export const prune = (
   context: Needs
-): Promise<{ readonly removed: number; readonly trimmed: number }> =>
-  pruneNow(context);
+): Promise<{
+  readonly removed: number;
+  readonly trimmed: number;
+  readonly rolled: number;
+}> => pruneNow(context);
 
 /** `value` trimmed, refusing one that is empty: a blank message or branch is a mistake, never a choice. */
 const filled = (value: string, what: string): string => {
