@@ -4,16 +4,19 @@ import {
   useListInteractions,
 } from '@app/components/list';
 import {
+  DEFAULT_VIEW_SHELL_BREAKPOINT_THRESHOLDS,
   useViewControlHotkeys,
   useViewTabHotkeys,
   ViewShell,
 } from '@app/components/view-shell';
+import { createFrameWidth } from '@app/components/view-shell/create-frame-width';
 import { HomeDateGroupHeader } from '@app/features/home/components/HomeDateGroupHeader';
 import type { CalendarPreviewSelection } from '@app/features/next-soup/utils';
 import { projectClaim } from '@app/features/projects/project-content';
 import { t } from '@app/lib/i18n';
 import { SplitRouter, useClaim } from '@app/lib/split-router';
 import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
+import { matchesBreakpoint } from '@app/util/create-size-breakpoints';
 import {
   createPreviewSelectionGuard,
   type PreviewYieldOptions,
@@ -82,6 +85,7 @@ import { NotificationRow } from '../components/notification-row';
 import { NotificationStackItem } from '../components/notification-stack-item';
 import { RowActionButtons } from '../components/row-action-buttons';
 import { NotificationsCalendarPaneProvider } from '../context/notifications-calendar-context';
+import type { NotificationsFeedHost } from '../context/notifications-feed-host';
 import {
   type NotificationInboxRow,
   useNotificationsInboxContext,
@@ -97,6 +101,7 @@ import {
   describeStackItem,
   inboxCardKind,
 } from '../primitives/describe-row';
+import { feedReplyTarget } from '../primitives/feed-card';
 import {
   createInboxListItems,
   dateHeaderLabel,
@@ -125,6 +130,10 @@ import {
 } from './inbox-notices';
 import { calendarSelection, previewTargetFor } from './inbox-preview-target';
 import { InboxRowAvatar } from './inbox-row-avatar';
+import {
+  NotificationsFeed,
+  type NotificationsFeedHandle,
+} from './notifications-feed';
 import { NotificationsNoneSelected } from './notifications-none-selected';
 
 const InboxProjectPreview = lazyNamed(
@@ -160,6 +169,12 @@ export type NotificationsViewProps = {
     /** Bumped when the shown event is chosen again. */
     refocus: Accessor<number>;
   };
+  /**
+   * With the feed's rollout on, what its cards take from the app: on desktop,
+   * while the list docks beside the content area, a feed of cards, one per
+   * row, takes the single preview's place. Absent, nothing changes.
+   */
+  feed?: NotificationsFeedHost;
 };
 
 /** Distance from the end of the list, in pixels, that loads the next page. */
@@ -177,7 +192,9 @@ const ANCHOR_HOLD_FRAMES = 12;
  * `j`/`k` move through rows and unfolded notifications (and follow in an open
  * preview), Enter previews, `e` marks the focused row done. Touch shows the list
  * alone: a tap opens the row or notification in place, a stack's button unfolds
- * it, a left swipe marks it done, and pulling down refreshes.
+ * it, a left swipe marks it done, and pulling down refreshes. With `feed`, the
+ * docked desktop layout shows a card per row in place of the one preview; see
+ * `NotificationsFeed`.
  */
 export function NotificationsView(props: NotificationsViewProps) {
   const panel = useSplitPanelOrThrow();
@@ -270,6 +287,29 @@ export function NotificationsView(props: NotificationsViewProps) {
     { equals: deepEqual }
   );
 
+  // The feed shows only while the list docks beside it: a narrow split still
+  // takes turns between the list and one preview.
+  const [shellFrame, setShellFrame] = createSignal<HTMLDivElement>();
+  const shellWidth = createFrameWidth(shellFrame);
+  const feedHost = () => {
+    if (isTouchDevice() || !props.feed) return undefined;
+    const narrow = matchesBreakpoint(
+      shellWidth(),
+      DEFAULT_VIEW_SHELL_BREAKPOINT_THRESHOLDS.narrow
+    );
+    return narrow ? undefined : props.feed;
+  };
+  let feedHandle: NotificationsFeedHandle | undefined;
+  /**
+   * The block the preview mounts and claims. In the feed a conversation's card
+   * is its preview (its messages and a reply box), so its channel block is
+   * neither mounted nor claimed.
+   */
+  const blockTarget = createMemo(() => {
+    const target = previewTarget();
+    return feedHost() && target?.blockType === 'channel' ? undefined : target;
+  });
+
   const markSeen = (row: NotificationInboxRow) => {
     if (!row.unseen) return;
     // An email row stays unread while its mail does, so with "Mark as read
@@ -320,6 +360,14 @@ export function NotificationsView(props: NotificationsViewProps) {
       return;
     }
     const target = previewTargetFor(row, notification);
+    // In the feed, a row with no block to mount is shown by its card alone:
+    // nothing to claim, and nothing another pane could already be showing.
+    if (feedHost() && (!target || target.blockType === 'channel')) {
+      selection.select(row, notification?.id, history);
+      guard(undefined);
+      markSeen(row);
+      return;
+    }
     if (!target) {
       props.onOpen(row, { newSplit: false, notification });
       return;
@@ -341,7 +389,7 @@ export function NotificationsView(props: NotificationsViewProps) {
   // list active as a keyboard move does. Touch has no preview to claim for.
   createEffect(
     on(
-      previewTarget,
+      blockTarget,
       (target, previous) => {
         if (isTouchDevice()) return;
         if (
@@ -437,6 +485,11 @@ export function NotificationsView(props: NotificationsViewProps) {
           : undefined
       );
       preview(row, notification, {}, { focus: true });
+      // The feed's card is the conversation's preview: its reply box takes
+      // the keyboard as the previewed channel's composer does.
+      if (feedHost() && feedReplyTarget(row) && !isModality('touch')) {
+        feedHandle?.focusReply(row.id);
+      }
     },
   });
 
@@ -1012,6 +1065,40 @@ export function NotificationsView(props: NotificationsViewProps) {
     </Switch>
   );
 
+  /** The shown row's block: in the content area, or in its card of the feed. */
+  const previewPane = (fallback?: () => JSX.Element) => (
+    <Switch fallback={fallback?.()}>
+      <Match when={blockTarget()?.blockType === 'initiative' && blockTarget()}>
+        {(target) => (
+          <InboxProjectPreview
+            target={target()}
+            navigationRequest={selection.navigationRequest()}
+            splitPanelContext={panel}
+            onDelete={() => closePreview()}
+          />
+        )}
+      </Match>
+      <Match when={blockTarget()}>
+        <PreviewPanel
+          target={blockTarget()}
+          navigationRequest={selection.navigationRequest()}
+          focusRequest={previewComposerFocus()}
+          onEscapeToList={focusList}
+          orchestrator={orchestrator}
+          splitPanelContext={panel}
+        />
+      </Match>
+    </Switch>
+  );
+
+  const loadMoreFromFeed = () => {
+    const current = view();
+    if (current.t !== 'ready' || !current.hasMore || current.loadingMore) {
+      return;
+    }
+    loadMore();
+  };
+
   const filterControls = {
     isSelected: filters.isSelected,
     get activeCount() {
@@ -1112,7 +1199,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       <SplitPanel.Root>
         <SplitPanel.Body>
           <Show when={!isTouchDevice()} fallback={touchLayout()}>
-            <div class="size-full min-h-0 bg-panel">
+            <div ref={setShellFrame} class="size-full min-h-0 bg-panel">
               <ViewShell.Root
                 asidePreferenceKey="notifications"
                 // Rows read as sentences, so the list starts wider than a nav
@@ -1173,33 +1260,49 @@ export function NotificationsView(props: NotificationsViewProps) {
                     <Suspense>
                       <SplitRouter.Outlet
                         fallback={() => (
-                          <Switch fallback={<NotificationsNoneSelected />}>
-                            <Match
-                              when={
-                                previewTarget()?.blockType === 'initiative' &&
-                                previewTarget()
-                              }
-                            >
-                              {(target) => (
-                                <InboxProjectPreview
-                                  target={target()}
-                                  navigationRequest={selection.navigationRequest()}
-                                  splitPanelContext={panel}
-                                  onDelete={() => closePreview()}
-                                />
-                              )}
-                            </Match>
-                            <Match when={previewTarget()}>
-                              <PreviewPanel
-                                target={previewTarget()}
-                                navigationRequest={selection.navigationRequest()}
-                                focusRequest={previewComposerFocus()}
+                          // An empty list has no cards, so it keeps the idle
+                          // pane.
+                          <Show
+                            when={rows().length > 0 ? feedHost() : undefined}
+                            fallback={previewPane(() => (
+                              <NotificationsNoneSelected />
+                            ))}
+                          >
+                            {(host) => (
+                              <NotificationsFeed
+                                ref={(handle) => {
+                                  feedHandle = handle;
+                                }}
+                                rows={rows()}
+                                host={host()}
+                                selectedId={selection.selected()?.id}
+                                previewId={
+                                  blockTarget()
+                                    ? selection.selected()?.id
+                                    : undefined
+                                }
+                                preview={previewPane()}
+                                pendingDecision={rowActions.pending}
+                                onSelect={(row) => {
+                                  dropMove();
+                                  preview(row);
+                                }}
+                                onDone={(row) => markDone([row])}
+                                onOpen={(row, { newSplit }) => {
+                                  markSeen(row);
+                                  props.onOpen(row, { newSplit });
+                                }}
+                                onAction={(row, action) =>
+                                  fireAndForget(
+                                    rowActions.run(row, action),
+                                    'notifications-inbox'
+                                  )
+                                }
                                 onEscapeToList={focusList}
-                                orchestrator={orchestrator}
-                                splitPanelContext={panel}
+                                onNearEnd={loadMoreFromFeed}
                               />
-                            </Match>
-                          </Switch>
+                            )}
+                          </Show>
                         )}
                       />
                     </Suspense>

@@ -1,4 +1,6 @@
+import { makeMuteAction } from '@app/features/next-soup/actions/make-mute-action';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { enablePasswords } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
@@ -21,12 +23,14 @@ import {
   getGraphqlSoupClient,
   subscribeGraphqlSoupReconnected,
 } from '@service-storage/graphql-soup';
-import { Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
+import type { NotificationsFeedHost } from './context/notifications-feed-host';
 import {
   type NotificationsInboxContext,
   NotificationsInboxProvider,
 } from './context/notifications-inbox-context';
 import { inboxSearchFor, useInboxShownRowLocation } from './inbox-location';
+import { InboxReplyComposer } from './inbox-reply-composer';
 import { useNotificationsCalendarPreview } from './notifications-calendar-preview';
 import {
   isVisibleInboxRow,
@@ -38,6 +42,7 @@ import {
 } from './queries/inbox-clear-update';
 import { createNotificationInboxSource } from './queries/notification-inbox-source';
 import { resolveAccessRequest } from './queries/row-actions';
+import { useNotificationsFeedFlag } from './use-notifications-feed-flag';
 import { NotificationsView } from './views/notifications-view';
 
 const filterStorage = createUserScopedStorage('macro:notifications:filters:v1');
@@ -106,6 +111,21 @@ function createAppNotificationsInboxContext(
   };
 }
 
+/**
+ * What the feed of cards beside the desktop list takes from the app: the
+ * channel's own composer on a conversation's card, and the app's mute menu for
+ * what a row is about.
+ */
+function createFeedHost(): NotificationsFeedHost {
+  const notificationSource = useGlobalNotificationSource();
+  const mute = makeMuteAction({ notificationSource: () => notificationSource });
+  return {
+    ReplyComposer: InboxReplyComposer,
+    muteMenu: (entity) =>
+      mute.canExecute(entity) ? mute.menu([entity]) : undefined,
+  };
+}
+
 /** The Notifications view with the app's feed, notification state and navigation. */
 export function NotificationsInbox() {
   const panel = useSplitPanelOrThrow();
@@ -121,6 +141,9 @@ export function NotificationsInbox() {
   const respondToJoinRequest = useRespondToCalendarJoinRequestMutation();
   const calendarPreview = useNotificationsCalendarPreview();
   const shownRow = useInboxShownRowLocation(calendarPreview);
+  // Built only while the feed's rollout is on, so off mounts nothing new.
+  const feedEnabled = useNotificationsFeedFlag();
+  const feed = createMemo(() => (feedEnabled() ? createFeedHost() : undefined));
   const answerJoinRequest: NotificationsInboxContext['requests']['answerJoinRequest'] =
     async (request, accept) => {
       await respondToJoinRequest.mutateAsync({
@@ -141,6 +164,7 @@ export function NotificationsInbox() {
           <NotificationsView
             onOpenSettings={() => openSettings('Notifications')}
             shownRow={shownRow}
+            feed={feed()}
             calendarPreview={{
               open: (entity, { shown, replace }) =>
                 calendarPreview.open(entity, {

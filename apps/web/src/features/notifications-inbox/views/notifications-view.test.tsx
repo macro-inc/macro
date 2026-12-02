@@ -1,0 +1,433 @@
+import type { PreviewBlockTarget } from '@components/app/previewTarget';
+import type { UnifiedNotification } from '@notifications/types';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@solidjs/testing-library';
+import { createSignal, type JSX } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NotificationsFeedHost } from '../context/notifications-feed-host';
+import {
+  type InboxFeedSource,
+  type NotificationInboxRow,
+  type NotificationsInboxContext,
+  NotificationsInboxProvider,
+} from '../context/notifications-inbox-context';
+import type { InboxShownRow } from '../primitives/inbox-selection';
+import { NotificationsView } from './notifications-view';
+
+const state = vi.hoisted(() => ({
+  /** The view shell's measured width; 720 or less is the narrow layout. */
+  width: 1200,
+  /** What the preview guard was asked to claim, in order. */
+  claimed: [] as (string | undefined)[],
+}));
+
+// jsdom lays nothing out: both virtual lists mount every item.
+vi.mock('virtua/solid', async () => {
+  const { For } = await import('solid-js');
+  return {
+    Virtualizer: (props: {
+      data: readonly unknown[];
+      children: (item: unknown, index: () => number) => JSX.Element;
+      ref?: (handle: unknown) => void;
+    }) => {
+      props.ref?.({ scrollToIndex: () => {} });
+      return (
+        <For each={props.data}>{(item, i) => props.children(item, i)}</For>
+      );
+    },
+  };
+});
+vi.mock('@solid-primitives/resize-observer', () => ({
+  createResizeObserver: () => {},
+  createElementSize: () => ({ width: 1200, height: 800 }),
+}));
+vi.mock('@app/components/view-shell/create-frame-width', () => ({
+  createFrameWidth: () => () => state.width,
+}));
+
+// The app around the view: its split, its shell and its keys.
+vi.mock('@components/app/split-layout/layoutUtils', () => ({
+  useSplitPanelOrThrow: () => ({
+    handle: { setDisplayName: () => {} },
+    splitHotkeyScope: 'notifications',
+    isPanelActive: () => true,
+  }),
+}));
+vi.mock('@components/app/split-panel', () => {
+  const Slot = (props: { children: JSX.Element }) => props.children;
+  return { SplitPanel: { Root: Slot, Body: Slot } };
+});
+vi.mock('@app/components/view-shell', () => {
+  const Slot = (props: { children: JSX.Element }) => props.children;
+  return {
+    DEFAULT_VIEW_SHELL_BREAKPOINT_THRESHOLDS: { narrow: 720 },
+    ViewShell: { Root: Slot, Aside: Slot, Main: Slot },
+    useViewControlHotkeys: () => {},
+    useViewTabHotkeys: () => {},
+  };
+});
+vi.mock('@app/components/list', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@app/components/list')>()),
+  useListInteractions: () => {},
+}));
+vi.mock('@core/hotkey/hotkeys', () => ({ registerHotkey: () => {} }));
+vi.mock('@app/lib/split-router', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@app/lib/split-router')>();
+  return {
+    ...original,
+    SplitRouter: {
+      ...original.SplitRouter,
+      Outlet: (props: { fallback: () => JSX.Element }) => props.fallback(),
+    },
+    useClaim: () => ({ heldElsewhere: () => undefined }),
+  };
+});
+vi.mock('@queries/undo', () => ({
+  useMutationUndoContext: () => ({
+    pushUndo: () => ({ undo: async () => {}, dispose: () => {} }),
+  }),
+}));
+vi.mock('@components/app/GlobalAppState', () => ({
+  useGlobalBlockOrchestrator: () => ({}),
+}));
+vi.mock('@core/component/Toast/Toast', () => ({
+  toast: { success: () => () => {}, failure: () => {}, alert: () => {} },
+}));
+
+// The preview: what it claims, and a stand-in for the block it mounts.
+vi.mock('@components/app/createPreviewSelectionGuard', () => ({
+  createPreviewSelectionGuard: () => {
+    const claim = (target: PreviewBlockTarget | undefined) => {
+      state.claimed.push(target?.blockId);
+      return true;
+    };
+    return Object.assign(claim, {
+      canSelect: () => true,
+      bringForward: () => {},
+      shownElsewhere: () => false,
+    });
+  },
+}));
+vi.mock('@components/app/PreviewPanel', () => ({
+  PreviewPanel: (props: { target: PreviewBlockTarget | undefined }) => (
+    <div data-testid="preview-panel">
+      {props.target?.blockType}:{props.target?.blockId}
+    </div>
+  ),
+}));
+vi.mock('./notifications-none-selected', () => ({
+  NotificationsNoneSelected: () => <div>No notification selected</div>,
+  CollapsedListTopBar: () => null,
+}));
+
+// Parts of the list this test doesn't look at.
+vi.mock('../components/inbox-list-header', () => ({
+  InboxListHeader: () => null,
+  InboxListStatus: (props: { children: JSX.Element }) => props.children,
+}));
+vi.mock('../components/inbox-filter-menu', () => ({
+  InboxFilterMenu: () => null,
+}));
+vi.mock('../components/inbox-clear-menu', () => ({
+  InboxClearMenu: () => null,
+}));
+vi.mock('../components/inbox-display-menu', () => ({
+  InboxDisplayMenu: () => null,
+}));
+vi.mock('../components/inbox-status-tabs', () => ({
+  InboxStatusTabs: () => null,
+  InboxStatusPills: () => null,
+}));
+vi.mock('../components/inbox-filter-drawer', () => ({
+  InboxFilterDrawer: () => null,
+}));
+vi.mock('../components/inbox-clear-drawer', () => ({
+  InboxClearDrawer: () => null,
+}));
+vi.mock('./condensed-notification-row', () => ({
+  CondensedNotificationRow: () => null,
+}));
+vi.mock('@app/features/home/components/HomeDateGroupHeader', () => ({
+  HomeDateGroupHeader: () => null,
+}));
+vi.mock('./inbox-row-avatar', () => ({ InboxRowAvatar: () => null }));
+vi.mock('../components/inbox-sender-avatar', () => ({
+  InboxSenderAvatar: () => null,
+}));
+vi.mock(
+  '@core/component/LexicalMarkdown/component/core/StaticMarkdown',
+  () => ({
+    StaticMarkdownContext: (props: { children: JSX.Element }) => props.children,
+    StaticMarkdown: (props: { markdown: string }) => props.markdown,
+  })
+);
+
+const NOW = Date.now();
+
+const dmRow = (id: string, sender: string): NotificationInboxRow => ({
+  id,
+  type: 'channel_messages',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: NOW,
+  actor: { kind: 'user', id: `macro|${sender}@example.test` },
+  actions: [],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'channel',
+      id: `channel-${id}`,
+      name: sender,
+      channelType: 'direct_message',
+    } as never,
+    notifications: [
+      {
+        id: `${id}-message`,
+        entity_type: 'channel',
+        entity_id: `channel-${id}`,
+        sender_id: `macro|${sender}@example.test`,
+        created_at: new Date(NOW).toISOString(),
+        notification_metadata: {
+          tag: 'channel_message_send',
+          content: {
+            messageId: `${id}-message`,
+            senderDisplayName: sender,
+            channelType: 'directMessage',
+            channelName: sender,
+            messageContent: `Hello from ${sender}`,
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
+const commentRow = (id: string): NotificationInboxRow => ({
+  id,
+  type: 'discussion_messages',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: NOW - 1_000,
+  actor: { kind: 'user', id: 'macro|Ana@example.test' },
+  actions: [],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'document',
+      id: `document-${id}`,
+      name: 'Plan',
+      fileType: 'md',
+    } as never,
+    notifications: [
+      {
+        id: `${id}-comment`,
+        entity_type: 'document',
+        entity_id: `document-${id}`,
+        sender_id: 'macro|Ana@example.test',
+        created_at: new Date(NOW - 1_000).toISOString(),
+        notification_metadata: {
+          tag: 'commented_on_document',
+          content: {
+            documentName: 'Plan',
+            fileType: 'md',
+            commentId: 'comment-1',
+            threadId: 'comment-1',
+            text: 'Looks good',
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
+const FEED_HOST: NotificationsFeedHost = {
+  ReplyComposer: (props) => <input aria-label={props.placeholder} />,
+  muteMenu: () => undefined,
+};
+
+function setup(options: { feed: boolean }) {
+  const [rows, setRows] = createSignal<readonly NotificationInboxRow[]>([
+    dmRow('dm-ana', 'Ana'),
+    dmRow('dm-leo', 'Leo'),
+    commentRow('comment'),
+  ]);
+  const markSeen = vi.fn<InboxFeedSource['markSeen']>(async () => {});
+  const markDone = vi.fn<InboxFeedSource['markDone']>(async (done) => {
+    const ids = done.map((row) => row.id);
+    setRows((current) => current.filter((row) => !ids.includes(row.id)));
+    return { undo: async () => {} };
+  });
+  const feed: InboxFeedSource = {
+    rows,
+    isLoading: () => false,
+    error: () => undefined,
+    hasMore: () => false,
+    isLoadingMore: () => false,
+    loadMore: async () => {},
+    refresh: async () => {},
+    markDone,
+    markNotificationDone: async () => ({ undo: async () => {} }),
+    clear: async () => ({ count: 0, complete: true, undo: async () => {} }),
+    markSeen,
+  };
+  const context: NotificationsInboxContext = {
+    requests: {
+      resolveAccessRequest: async () => {},
+      answerJoinRequest: async () => {},
+    },
+    createFeed: () => feed,
+    userName: (id) => id.slice('macro|'.length, id.indexOf('@')),
+    senderName: () => undefined,
+    openUrl: () => {},
+    filterStorage: { read: () => null, write: () => {} },
+    displayStorage: { read: () => null, write: () => {} },
+  };
+  const [shown, setShown] = createSignal<InboxShownRow>({ row: '', item: '' });
+  const onOpen = vi.fn();
+
+  render(() => (
+    <NotificationsInboxProvider value={context}>
+      <NotificationsView
+        feed={options.feed ? FEED_HOST : undefined}
+        onOpen={onOpen}
+        onOpenSettings={() => {}}
+        shownRow={{ shown, show: (next) => setShown(next) }}
+        calendarPreview={{
+          open: () => false,
+          isOpen: () => false,
+          refocus: () => 0,
+        }}
+      />
+    </NotificationsInboxProvider>
+  ));
+  return { markSeen, markDone, onOpen, shown };
+}
+
+const cards = () =>
+  [...document.querySelectorAll('[data-feed-card]')].map((card) =>
+    card.getAttribute('data-feed-card')
+  );
+const card = (rowId: string) => {
+  const found = document.querySelector<HTMLElement>(
+    `[data-feed-card="${rowId}"]`
+  );
+  if (!found) throw new Error(`No card for ${rowId}`);
+  return found;
+};
+const chooseRow = (rowId: string) => {
+  const row = document.getElementById(rowId);
+  if (!row) throw new Error(`No row ${rowId}`);
+  fireEvent.click(row);
+};
+
+beforeEach(() => {
+  state.width = 1200;
+  state.claimed = [];
+});
+afterEach(cleanup);
+
+describe('NotificationsView', () => {
+  it('keeps the single preview pane while the feed’s rollout is off', () => {
+    const { markSeen } = setup({ feed: false });
+
+    expect(screen.getByText('No notification selected')).toBeTruthy();
+    expect(cards()).toEqual([]);
+
+    chooseRow('dm-leo');
+
+    // The conversation's own block, claimed for this pane.
+    expect(screen.getByTestId('preview-panel').textContent).toBe(
+      'channel:channel-dm-leo'
+    );
+    expect(state.claimed.at(-1)).toBe('channel-dm-leo');
+    expect(cards()).toEqual([]);
+    expect(markSeen).toHaveBeenCalledOnce();
+  });
+
+  it('shows the feed in the preview’s place, and reads nothing by showing it', () => {
+    const { markSeen } = setup({ feed: true });
+
+    expect(cards()).toEqual(['dm-ana', 'dm-leo', 'comment']);
+    expect(screen.queryByText('No notification selected')).toBeNull();
+    expect(screen.queryByTestId('preview-panel')).toBeNull();
+    expect(markSeen).not.toHaveBeenCalled();
+  });
+
+  it('shows a chosen conversation by its card: read, but no block mounted or claimed', () => {
+    const { markSeen, shown } = setup({ feed: true });
+
+    chooseRow('dm-leo');
+
+    expect(shown()).toEqual({ row: 'dm-leo', item: '' });
+    expect(card('dm-leo').getAttribute('aria-current')).toBe('true');
+    expect(card('dm-ana').getAttribute('aria-current')).toBe('false');
+    expect(markSeen).toHaveBeenCalledOnce();
+    expect(markSeen.mock.calls[0]?.[0].map((row) => row.id)).toEqual([
+      'dm-leo',
+    ]);
+    expect(screen.queryByTestId('preview-panel')).toBeNull();
+    expect(state.claimed).not.toContain('channel-dm-leo');
+  });
+
+  it('embeds any other chosen row’s preview in its card, as the pane would show it', () => {
+    const { markSeen } = setup({ feed: true });
+
+    chooseRow('comment');
+
+    const preview = within(card('comment')).getByTestId('preview-panel');
+    expect(preview.textContent).toBe('md:document-comment');
+    expect(screen.getAllByTestId('preview-panel')).toHaveLength(1);
+    expect(state.claimed.at(-1)).toBe('document-comment');
+    expect(markSeen).toHaveBeenCalledOnce();
+  });
+
+  it('marks a row done from its card, which leaves with the row', () => {
+    const { markDone } = setup({ feed: true });
+
+    const [x] = within(card('dm-ana')).getAllByRole('button', {
+      name: 'Mark done',
+    });
+    fireEvent.click(x);
+
+    expect(markDone).toHaveBeenCalledOnce();
+    expect(markDone.mock.calls[0]?.[0].map((row) => row.id)).toEqual([
+      'dm-ana',
+    ]);
+    expect(cards()).toEqual(['dm-leo', 'comment']);
+    expect(document.getElementById('dm-ana')).toBeNull();
+  });
+
+  it('opens a row from its card’s Open, marking it seen', () => {
+    const { onOpen, markSeen } = setup({ feed: true });
+
+    fireEvent.click(
+      within(card('comment')).getByRole('button', { name: 'Open' })
+    );
+
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onOpen.mock.calls[0]?.[0].id).toBe('comment');
+    expect(onOpen.mock.calls[0]?.[1]).toEqual({ newSplit: false });
+    expect(markSeen).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the single preview in a narrow split, with the rollout on', () => {
+    state.width = 640;
+    setup({ feed: true });
+
+    expect(cards()).toEqual([]);
+    chooseRow('dm-leo');
+
+    expect(screen.getByTestId('preview-panel').textContent).toBe(
+      'channel:channel-dm-leo'
+    );
+    expect(state.claimed.at(-1)).toBe('channel-dm-leo');
+  });
+});
