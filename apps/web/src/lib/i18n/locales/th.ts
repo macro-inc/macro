@@ -670,10 +670,6 @@ export default {
     updateWebFailedLoadDescription:
       'Macro บางส่วนโหลดไม่ได้เนื่องจากมีเวอร์ชันใหม่ออกมาแล้ว โหลดหน้านี้ซ้ำเพื่อใช้งาน',
     updateReload: 'โหลดซ้ำ',
-    updateReadyTitle: 'อัปเดตพร้อมแล้ว',
-    updateBundleDescription:
-      'ดาวน์โหลดแอป Macro บนเดสก์ท็อปเวอร์ชันใหม่แล้ว อัปเดตเพื่อเริ่มใช้งาน',
-    updateAction: 'อัปเดต',
     updateDesktopReadyTitle: 'อัปเดตแอปเดสก์ท็อปพร้อมแล้ว',
     updateNativeDescription:
       'รีสตาร์ท Macro เพื่อติดตั้ง หรือทำงานต่อไปแล้วอัปเดตจะติดตั้งเมื่อคุณออกจากแอป',

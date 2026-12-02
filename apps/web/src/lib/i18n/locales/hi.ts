@@ -696,10 +696,6 @@ export default {
     updateWebFailedLoadDescription:
       'नया वर्शन आने की वजह से Macro का कुछ हिस्सा लोड नहीं हो सका। इसका इस्तेमाल करने के लिए पेज रीलोड करें।',
     updateReload: 'रीलोड करें',
-    updateReadyTitle: 'अपडेट तैयार है',
-    updateBundleDescription:
-      'Macro डेस्कटॉप ऐप का नया वर्शन डाउनलोड हो गया है। इसका इस्तेमाल शुरू करने के लिए अपडेट करें।',
-    updateAction: 'अपडेट करें',
     updateDesktopReadyTitle: 'डेस्कटॉप ऐप का अपडेट तैयार है',
     updateNativeDescription:
       'इसे इंस्टॉल करने के लिए Macro रीस्टार्ट करें या काम जारी रखें, ऐप बंद करने पर यह इंस्टॉल हो जाएगा।',

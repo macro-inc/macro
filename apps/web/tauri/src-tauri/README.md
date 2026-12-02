@@ -879,8 +879,17 @@ asks only while no check runs and no downloaded bundle waits, not while
 Restart to update prepares, and not at all in a build that never checks by
 itself (debug, recording) until someone checks by hand. A production app asks
 the production auth service, which offers only the production web deploy
-(`macro.com/app/bundle-manifest.json`). A downloaded bundle still waits for
-**Update**, the page being hidden, or the next launch. Every check the page
+(`macro.com/app/bundle-manifest.json`). A downloaded bundle applies by
+itself (`src/lib/tauri/bundle-auto-apply.tsx`) once a reload loses nothing:
+no reload hold is set, focus isn't in a text field with text in it, and
+Restart to update isn't preparing. It tries when the download finishes, when
+the last hold is released, when focus leaves a field, and when the window is
+hidden or shown. It first saves registered editors and local query
+persistence, as Restart to update does. The document the reload opens shows
+a **Macro updated** toast, once the updater acknowledges it loaded the new
+bundle (`ack_bundle_update_reload`) and the page that applied it left its
+marker in session storage; an update applied at launch shows nothing. The
+rail offers no button for it. Every check the page
 sees becomes a PostHog `native_bundle_check` event and a `native.bundle.check`
 span (`src/observability/native-bundle-check.ts`) with its trigger
 (`startup`, `timer`, `wake`, `focus`, or `other` for Settings and Restart
@@ -939,7 +948,7 @@ Before Restart installs, the page checks for the deployed web bundle and waits u
 span `native.update.stage_bundle` with its outcome), then restarts whatever the
 check found. A new release embeds the bundle from its release commit, which is
 usually older than the deployed one, so without this the first launch would
-download it and offer "Update ready" for a second restart. The download stays
+download it and reload a second time to apply it. The download stays
 pending (`pending_bundle_root`), and startup keeps it even when it rejects the
 saved bundle the old app ran, and prefers it over a saved bundle it is newer than;
 it is applied before the first document loads, so the new launch reports

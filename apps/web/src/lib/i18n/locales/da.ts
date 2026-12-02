@@ -706,10 +706,6 @@ export default {
     updateWebFailedLoadDescription:
       'En del af Macro kunne ikke indlæses, fordi der er kommet en ny version. Genindlæs siden for at bruge den.',
     updateReload: 'Genindlæs',
-    updateReadyTitle: 'Opdatering klar',
-    updateBundleDescription:
-      'En ny version af Macros skrivebordsapp er downloadet. Opdater for at begynde at bruge den.',
-    updateAction: 'Opdater',
     updateDesktopReadyTitle: 'Opdatering af skrivebordsappen er klar',
     updateNativeDescription:
       'Genstart Macro for at installere den, eller arbejd videre, så installeres den, når du lukker.',

@@ -74,10 +74,8 @@ export default {
   updateWebFailedLoadDescription:
     "Part of Macro couldn't load because a new version is out. Reload the page to use it.",
   updateReload: 'Reload',
-  updateReadyTitle: 'Update ready',
-  updateBundleDescription:
-    'A new version of the Macro desktop app has downloaded. Update to start using it.',
-  updateAction: 'Update',
+  updateAppliedTitle: 'Macro updated',
+  updateAppliedDescription: 'Macro reloaded to start the latest version.',
   updateDesktopReadyTitle: 'Desktop app update ready',
   updateNativeDescription:
     'Restart Macro to install it, or keep working and it installs when you quit.',

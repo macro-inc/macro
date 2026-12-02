@@ -737,10 +737,6 @@ export default {
     updateWebFailedLoadDescription:
       'Une partie de Macro n’a pas pu se charger car une nouvelle version est disponible. Rechargez la page pour l’utiliser.',
     updateReload: 'Recharger',
-    updateReadyTitle: 'Mise à jour prête',
-    updateBundleDescription:
-      'Une nouvelle version de l’app de bureau Macro a été téléchargée. Mettez à jour pour l’utiliser.',
-    updateAction: 'Mettre à jour',
     updateDesktopReadyTitle: 'Mise à jour de l’app de bureau prête',
     updateNativeDescription:
       'Redémarrez Macro pour l’installer, ou continuez à travailler : elle s’installera à la fermeture.',

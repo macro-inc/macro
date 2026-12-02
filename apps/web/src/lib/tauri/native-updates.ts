@@ -200,5 +200,7 @@ export function createNativeUpdates(flush: () => Promise<void>) {
     restart,
     preparing,
     registerPreparation: preparation.register,
+    /** Saves registered editors and local query persistence. */
+    prepare: preparation.prepare,
   };
 }

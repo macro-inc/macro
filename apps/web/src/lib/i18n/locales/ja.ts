@@ -676,10 +676,6 @@ export default {
     updateWebFailedLoadDescription:
       '新しいバージョンが公開されたため、Macroの一部を読み込めませんでした。ページを再読み込みすると利用できます。',
     updateReload: '再読み込み',
-    updateReadyTitle: 'アップデートの準備完了',
-    updateBundleDescription:
-      'Macroデスクトップアプリの新しいバージョンをダウンロードしました。アップデートすると利用できます。',
-    updateAction: 'アップデート',
     updateDesktopReadyTitle: 'デスクトップアプリのアップデートの準備完了',
     updateNativeDescription:
       'Macroを再起動してインストールするか、このまま作業を続けて終了時にインストールします。',

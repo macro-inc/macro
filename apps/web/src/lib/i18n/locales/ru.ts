@@ -761,10 +761,6 @@ export default {
     updateWebFailedLoadDescription:
       'Часть Macro не загрузилась, так как вышла новая версия. Перезагрузите страницу, чтобы начать ею пользоваться.',
     updateReload: 'Перезагрузить',
-    updateReadyTitle: 'Обновление готово',
-    updateBundleDescription:
-      'Новая версия приложения Macro для компьютера загружена. Обновите, чтобы начать ею пользоваться.',
-    updateAction: 'Обновить',
     updateDesktopReadyTitle: 'Обновление приложения для компьютера готово',
     updateNativeDescription:
       'Перезапустите Macro, чтобы установить его, или продолжайте работать — оно установится при выходе.',

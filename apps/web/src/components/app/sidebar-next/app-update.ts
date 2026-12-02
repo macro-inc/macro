@@ -2,7 +2,6 @@ import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { pendingWebUpdate } from '@core/util/reloadForNewerBuild';
 import { retryingFailedInstall, useTauri } from '@macro/tauri';
-import { invoke } from '@tauri-apps/api/core';
 import { type Accessor, createMemo } from 'solid-js';
 
 /** An update this app can apply now, as the rail's update button offers it. */
@@ -47,17 +46,6 @@ export const UPDATE_COPY = {
     },
     get actionLabel() {
       return t('nav.updateReload');
-    },
-  },
-  bundle: {
-    get title() {
-      return t('nav.updateReadyTitle');
-    },
-    get description() {
-      return t('nav.updateBundleDescription');
-    },
-    get actionLabel() {
-      return t('nav.updateAction');
     },
   },
   native: {
@@ -117,9 +105,10 @@ function runningBuild(): string {
 
 /**
  * The update ready to apply, if any: a downloaded desktop app update (offered
- * as a retry when it failed to install last time), a downloaded web bundle in
- * the desktop app, or a newer web build. Otherwise, while a desktop app update
- * that failed to install downloads again, a notice that it did.
+ * as a retry when it failed to install last time) or a newer web build.
+ * Otherwise, while a desktop app update that failed to install downloads
+ * again, a notice that it did. A downloaded web bundle in the desktop app
+ * applies by itself (`lib/tauri/bundle-auto-apply.tsx`), so it offers nothing.
  */
 export function useAppUpdate(): Accessor<AppUpdate | undefined> {
   const tauri = useTauri();
@@ -155,16 +144,6 @@ export function useAppUpdate(): Accessor<AppUpdate | undefined> {
         waiting: false,
         apply: () =>
           fireAndForget(tauri.restartNativeUpdate(), 'native-updates'),
-      };
-    }
-
-    if (tauri?.bundleUpdateStatus().status === 'Completed') {
-      return {
-        id: `bundle:${runningBuild()}`,
-        ...UPDATE_COPY.bundle,
-        busy: false,
-        waiting: false,
-        apply: () => fireAndForget(invoke('perform_update'), 'bundle-update'),
       };
     }
 

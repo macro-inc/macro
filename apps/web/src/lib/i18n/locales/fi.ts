@@ -706,10 +706,6 @@ export default {
     updateWebFailedLoadDescription:
       'Osaa Macrosta ei voitu ladata, koska uusi versio on julkaistu. Lataa sivu uudelleen ottaaksesi sen käyttöön.',
     updateReload: 'Lataa uudelleen',
-    updateReadyTitle: 'Päivitys valmis',
-    updateBundleDescription:
-      'Macron työpöytäsovelluksen uusi versio on ladattu. Päivitä ottaaksesi sen käyttöön.',
-    updateAction: 'Päivitä',
     updateDesktopReadyTitle: 'Työpöytäsovelluksen päivitys valmis',
     updateNativeDescription:
       'Käynnistä Macro uudelleen asentaaksesi päivityksen, tai jatka työskentelyä, niin se asennetaan, kun suljet sovelluksen.',
