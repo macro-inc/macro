@@ -7,6 +7,9 @@
  * step is checked against who drives the screen and is a `browser.step`
  * span, in the agent's process.
  */
+
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { type Tab, withTab } from '@macro-inc/muppet/utilities/browser';
 import { type Page, chromium as playwright } from 'playwright-core';
@@ -14,6 +17,7 @@ import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import { bridgeClient, bridgeHandler, routeName } from './bridge.ts';
 import { type Step, type Stepped, step } from './browse.ts';
+import { type Busy, busyMarker, unmarked } from './busy.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
 import { browserSession } from './session.ts';
@@ -42,6 +46,8 @@ export type BrowserPorts = {
   ) => Promise<Value>;
   /** Who drives the screen, and the CAPTCHA solver's lease on it. */
   readonly driving: DriverPorts;
+  /** Marks the browser busy while a use runs, so the image doesn't restart it under the agent. */
+  readonly busy: Busy;
 };
 
 /**
@@ -94,8 +100,41 @@ export const connectTo = async ({
   throw new Error('the tab closed before the script reached it');
 };
 
+/** The busy marker's real files and timers, in the image's directory. */
+const busyOf = (base: Base, directory: string | undefined): Busy =>
+  directory === undefined
+    ? unmarked
+    : busyMarker({
+        directory,
+        join: base.join,
+        files: {
+          mark: async (path) => {
+            await mkdir(dirname(path), { recursive: true });
+            await writeFile(path, '');
+          },
+          clear: (path) => rm(path, { force: true }),
+        },
+        timers: {
+          every: (milliseconds, run) => {
+            const timer = setInterval(run, milliseconds);
+            return () => clearInterval(timer);
+          },
+          after: (milliseconds, run) => {
+            // A linger never keeps the process alive.
+            setTimeout(run, milliseconds).unref();
+          },
+        },
+        name: () => crypto.randomUUID(),
+        failed: (error) =>
+          base.log.event('browser', {
+            busyMarker: 'failed',
+            error: error instanceof Error ? error.message : String(error),
+          }),
+      });
+
 const makePorts = (base: Base): BrowserPorts => {
   const config = browserConfig(base);
+  const busy = busyOf(base, config.busy);
   const driving = driverPorts({
     advisory: config.screenDriver,
     lease: config.solverLease,
@@ -114,6 +153,7 @@ const makePorts = (base: Base): BrowserPorts => {
     withTab: <Value>(use: (tab: Tab) => Promise<Value>) =>
       withTab(config.endpoint, use),
     driving,
+    busy,
   };
   if (serve === undefined) {
     // A script's (or a call's) process: the session is the agent's.
@@ -144,15 +184,17 @@ const makePorts = (base: Base): BrowserPorts => {
     places,
   });
   const guarded = (action: Step, parent?: string) =>
-    step(
-      {
-        driver: driving.driver,
-        session: session.step,
-        trace: base.trace,
-        places,
-      },
-      action,
-      parent
+    busy.hold(() =>
+      step(
+        {
+          driver: driving.driver,
+          session: session.step,
+          trace: base.trace,
+          places,
+        },
+        action,
+        parent
+      )
     );
   serve(routeName, bridgeHandler(guarded));
   return { ...shared, step: (action) => guarded(action) };

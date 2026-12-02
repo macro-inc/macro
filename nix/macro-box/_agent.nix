@@ -129,6 +129,15 @@ let
   # read from Macro into browserNetwork before the browser starts, and again
   # whenever agent.env changes.
   browserNetwork = "${desktopRuntime}/browser-network.json";
+  # A residential probe that failed, for the lease to report (files/agent-browser).
+  browserNetworkFailed = "${desktopRuntime}/browser-network-failed";
+  # Where the agent's browser capability marks the browser busy
+  # (packages/teammate, browser/busy.ts): the lease switches it from direct
+  # to residential only when quiet.
+  browserBusy = "${desktopRuntime}/browser-busy";
+  # The lease's request to read the network again and restart the browser
+  # (macro-agent-browser-switch.path).
+  browserNetworkSwitch = "${desktopRuntime}/browser-network-switch";
   # The residential forwarder's loopback port (files/agent-browser).
   browserForwarderPort = 18118;
   readBrowserNetwork = pkgs.writeShellApplication {
@@ -150,6 +159,17 @@ let
       pkgs.jq
     ];
     text = builtins.readFile ./files/agent-browser;
+  };
+  keepBrowserLease = pkgs.writeShellApplication {
+    name = "agent-browser-lease";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.findutils
+      pkgs.gnused
+      pkgs.jq
+    ];
+    text = builtins.readFile ./files/agent-env-setting + builtins.readFile ./files/agent-browser-lease;
   };
   agentStopped = pkgs.writeShellApplication {
     name = "agent-stopped";
@@ -212,6 +232,8 @@ let
     MUPPET_MCP_SERVERS_JSON = builtins.toJSON mcpServers;
     # The agent's Chromium on its desktop, for muppet's browser utility.
     MUPPET_BROWSER_CDP_URL = browserCdpUrl;
+    # Where its browser capability marks the browser busy.
+    MUPPET_BROWSER_BUSY_DIRECTORY = browserBusy;
     LIVEKIT_FFMPEG_PATH = lib.getExe pkgs.ffmpeg-headless;
     # LiveKit's native modules link libstdc++.
     LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib";
@@ -674,6 +696,7 @@ in
           ExecStart = lib.concatStringsSep " " [
             (lib.getExe startBrowser)
             browserNetwork
+            browserNetworkFailed
             (toString browserForwarderPort)
             (lib.getExe pkgs.chromium)
             "--user-data-dir=${browserProfile}"
@@ -704,6 +727,7 @@ in
             "macro-agent-bus.service"
             "macro-agent-sound.service"
             "macro-agent-browser-network.service"
+            "macro-agent-browser-lease.service"
           ];
         };
     # The browser network, read with the agent's key before the browser
@@ -731,7 +755,7 @@ in
         Restart = "no";
         ExecStart = pkgs.writeShellScript "macro-agent-browser-pending" ''
           set -eu
-          printf '{"kind":"pending"}\n' > ${browserNetwork}.partial
+          printf '{"mode":"pending"}\n' > ${browserNetwork}.partial
           exec ${lib.getExe' pkgs.coreutils "mv"} -f ${browserNetwork}.partial ${browserNetwork}
         '';
       };
@@ -765,6 +789,58 @@ in
         RestartMaxDelaySec = 60;
       };
     };
+    # The lease on the agent's residential proxy, renewed with its key while
+    # there is an agent (files/agent-browser-lease). A switch it decides on
+    # (another proxy, none, or one at last while direct) is a request file
+    # root acts on (macro-agent-browser-switch.path): the sandbox gets no
+    # way to restart units, only to ask for its own browser's restart.
+    systemd.services.macro-agent-browser-lease = {
+      description = "Keep the agent teammate's browser on its leased residential proxy";
+      wantedBy = [ "multi-user.target" ];
+      # Restarted with the browser, after the network is read again.
+      partOf = [ "macro-agent-browser.service" ];
+      after = [
+        "network-online.target"
+        "macrod-enroll.service"
+        "macro-agent-browser-network.service"
+      ];
+      wants = [ "network-online.target" ];
+      # Production rhythm; the VM test shortens it.
+      environment = {
+        RESIDENTIAL_SECONDS = "300";
+        DIRECT_SECONDS = "60";
+        BUSY_POLL_SECONDS = "10";
+        BUSY_STALE_SECONDS = "120";
+        BUSY_LIMIT_SECONDS = "1800";
+      };
+      unitConfig = {
+        ConditionPathExists = agentEnvironment;
+        StartLimitIntervalSec = 0;
+      };
+      serviceConfig = sandbox // {
+        LoadCredential = "agent.env:${agentEnvironment}";
+        ExecStart = lib.concatStringsSep " " [
+          (lib.getExe keepBrowserLease)
+          "%d/agent.env"
+          browserNetwork
+          browserNetworkFailed
+          browserBusy
+          browserNetworkSwitch
+        ];
+        # 78: agent.env lacks what the lease needs; only a new one helps.
+        RestartPreventExitStatus = 78;
+        RestartSec = 5;
+      };
+    };
+    # The lease's switch: read the network again and restart the browser.
+    systemd.paths.macro-agent-browser-switch = {
+      description = "Watch for the agent teammate's browser lease asking for a switch";
+      wantedBy = [ "multi-user.target" ];
+      pathConfig = {
+        PathExists = browserNetworkSwitch;
+        Unit = "macro-agent-browser-network-restart.service";
+      };
+    };
     # A new, rewritten or removed agent environment reads the setting again
     # and restarts the browser with it; without an agent the setting goes,
     # so the browser runs direct.
@@ -781,10 +857,13 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStart = pkgs.writeShellScript "macro-agent-browser-network-restart" ''
+          # The lease's request, if that is what started this: answered now.
+          # (rm removes a link the agent left there, never what it points to.)
+          ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetworkSwitch}
           if [ ! -e ${agentEnvironment} ]; then
-            ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork}
+            ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork} ${browserNetworkFailed}
           fi
-          exec ${systemctl} restart macro-agent-browser-pending.service macro-agent-browser-network.service macro-agent-browser.service
+          exec ${systemctl} restart macro-agent-browser-pending.service macro-agent-browser-network.service macro-agent-browser.service macro-agent-browser-lease.service
         '';
       };
     };

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { passthrough } from '../../../agent/claude.ts';
 import type { Shell } from '../../../context/shell.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
+import { unmarked } from '../../browser/busy.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
@@ -135,6 +136,7 @@ const solveWith = async (
             }) as Value
           ),
         driving,
+        busy: unmarked,
         fetch: (request) => fetch(request),
       },
       config: { me: 'agent-1@example.invalid' },

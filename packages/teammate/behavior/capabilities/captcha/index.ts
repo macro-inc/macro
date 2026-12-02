@@ -281,7 +281,9 @@ export const solveCaptcha = (
       try {
         let result: RunOutcome;
         try {
-          result = await runSolver(needs, run.runId);
+          result = await needs.captcha.busy.hold(() =>
+            runSolver(needs, run.runId)
+          );
         } catch (error) {
           await tell(needs, span, 'captcha.outcome_line', failedLine(place));
           throw error;

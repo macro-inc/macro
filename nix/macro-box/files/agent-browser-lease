@@ -1,0 +1,193 @@
+# `agent-browser-lease <agent.env> <network.json> <failed> <busy> <switch>`:
+# keeps the agent's lease on its residential proxy, with the agent's own key
+# (POST /team_agents/me/browser_network/renew and .../failed), while the
+# browser runs as <network.json> says (`agent-browser-network`).
+#
+# - It renews every $RESIDENTIAL_SECONDS on a residential IP and every
+#   $DIRECT_SECONDS while direct, naming the proxy it runs on (null while
+#   direct).
+# - A probe failure `agent-browser` recorded in <failed> is reported first,
+#   then renewed at once: Macro checks the proxy and moves the agent off a
+#   bad one.
+# - `changed` (another proxy, or one at last while direct), or `none` on a
+#   residential IP (the proxy is gone), asks root to read the network again
+#   and restart the browser on it, by writing <switch>
+#   (`macro-agent-browser-switch.path`). Off a residential IP that is at
+#   once: the old proxy no longer works. From direct it waits until no use
+#   of the browser holds a file in <busy> fresher than $BUSY_STALE_SECONDS
+#   (the agent's browser capability marks them), looking every
+#   $BUSY_POLL_SECONDS, and switches anyway after $BUSY_LIMIT_SECONDS.
+# - An answer it can't get keeps the browser as it is and tries again.
+#
+# Every switch is in its journal. Bash for `setting` (files/agent-env-setting).
+credentials=$1
+network=$2
+failed=$3
+busy=$4
+switch=$5
+
+: "${RESIDENTIAL_SECONDS:?}" "${DIRECT_SECONDS:?}" "${BUSY_POLL_SECONDS:?}"
+: "${BUSY_STALE_SECONDS:?}" "${BUSY_LIMIT_SECONDS:?}"
+
+for name in OVERRIDE_AUTH_SERVICE_URL MACRO_API_KEY; do
+  if [[ -z "$(setting "$credentials" "$name")" ]]; then
+    echo "agent.env has no $name: can't renew the browser's lease" >&2
+    exit 78
+  fi
+done
+endpoint="$(setting "$credentials" OVERRIDE_AUTH_SERVICE_URL)"
+endpoint="${endpoint%/}/team_agents/me/browser_network"
+
+# The key goes in a header file, not argv, where other processes could read it.
+headers=$(mktemp)
+answer=$(mktemp)
+trap 'rm -f "$headers" "$answer"' EXIT
+printf 'x-macro-user-api-key: %s\ncontent-type: application/json\n' \
+  "$(setting "$credentials" MACRO_API_KEY)" >"$headers"
+
+# `post <path> <json>`: prints the status, the body in $answer; fails when
+# Macro can't be reached.
+post() {
+  curl --silent --show-error --max-time 30 --header "@$headers" \
+    --data "$2" --output "$answer" --write-out '%{http_code}' \
+    "$endpoint/$1"
+}
+
+# Whether a use of the browser holds a fresh file in <busy>.
+browser_busy() {
+  local since=$(($(date +%s) - BUSY_STALE_SECONDS))
+  [[ -d $busy ]] &&
+    [[ -n $(find "$busy" -maxdepth 1 -type f -newermt "@$since" -print -quit) ]]
+}
+
+# `switch_to <what>`: asks root to read the network again and restart the
+# browser, which restarts this unit too.
+switch_to() {
+  echo "browser network: switching to $1"
+  (umask 077 && printf '%s\n' "$1" >"$switch.partial")
+  mv -f "$switch.partial" "$switch"
+  # The restart stops this unit; if it never comes, start over.
+  sleep 120
+  exit 1
+}
+
+# `report_failure`: reports the proxy a probe recorded failing, at most
+# once per residential renewal for the same proxy (the browser keeps probing
+# it meanwhile). One it couldn't or won't report yet sets $unreported, so it
+# waits for the next round rather than try again at once.
+reported=
+reported_at=0
+unreported=
+report_failure() {
+  local proxy status
+  unreported=1
+  proxy=$(jq -r '.proxyId // empty' "$failed" 2>/dev/null) || proxy=
+  if [[ -z $proxy ]]; then
+    unreported=
+    rm -f "$failed"
+    return
+  fi
+  if [[ $proxy == "$reported" ]] && (($(date +%s) - reported_at < RESIDENTIAL_SECONDS)); then
+    return
+  fi
+  if ! status=$(post failed "$(jq -cn --arg proxy "$proxy" '{proxyId: $proxy}')" 2>&1); then
+    echo "browser network: couldn't report proxy $proxy failing (${status##*$'\n'}); trying again" >&2
+    return
+  fi
+  if [[ $status != 202 ]]; then
+    echo "browser network: Macro answered $status to proxy $proxy failing; trying again" >&2
+    return
+  fi
+  echo "browser network: reported proxy $proxy failing"
+  unreported=
+  reported=$proxy
+  reported_at=$(date +%s)
+  rm -f "$failed"
+}
+
+# `renew <proxy json>`: prints kept, changed or none; fails when there is no
+# answer.
+renew() {
+  local status
+  if ! status=$(post renew "{\"proxyId\":$1}" 2>&1); then
+    echo "browser network: couldn't renew the lease (${status##*$'\n'}); keeping the browser as it is" >&2
+    return 1
+  fi
+  if [[ $status != 200 ]]; then
+    echo "browser network: Macro answered $status to the lease renewal; keeping the browser as it is" >&2
+    return 1
+  fi
+  jq -r '.lease' "$answer"
+}
+
+# From direct to a residential IP once the browser is quiet: renewing
+# meanwhile, so the new lease isn't taken back, and staying direct if it
+# goes.
+switch_when_quiet() {
+  local waited=0 since_renewal=0 lease
+  if browser_busy; then
+    echo "browser network: a residential IP is ready; waiting until the browser is quiet"
+  fi
+  while browser_busy; do
+    if ((waited >= BUSY_LIMIT_SECONDS)); then
+      echo "browser network: the browser stayed busy for $((BUSY_LIMIT_SECONDS / 60)) min; switching anyway"
+      break
+    fi
+    sleep "$BUSY_POLL_SECONDS"
+    waited=$((waited + BUSY_POLL_SECONDS))
+    since_renewal=$((since_renewal + BUSY_POLL_SECONDS))
+    if ((since_renewal >= DIRECT_SECONDS)); then
+      since_renewal=0
+      if lease=$(renew null) && [[ $lease == none ]]; then
+        echo "browser network: the residential IP went before the browser was quiet; staying direct"
+        return
+      fi
+    fi
+  done
+  switch_to residential
+}
+
+while true; do
+  mode=$(jq -r '.mode' "$network" 2>/dev/null) || mode=unknown
+  case $mode in
+    residential)
+      proxy=$(jq -c '.proxyId' "$network")
+      every=$RESIDENTIAL_SECONDS
+      ;;
+    direct)
+      proxy=null
+      every=$DIRECT_SECONDS
+      ;;
+    *)
+      # Not read yet: nothing to renew.
+      sleep "$BUSY_POLL_SECONDS"
+      continue
+      ;;
+  esac
+
+  if [[ -e $failed ]]; then
+    report_failure
+  fi
+
+  if lease=$(renew "$proxy"); then
+    case $mode:$lease in
+      residential:changed) switch_to "another residential IP" ;;
+      residential:none) switch_to "direct (no residential IP)" ;;
+      direct:changed) switch_when_quiet ;;
+      *:kept | *:none) ;;
+      *)
+        echo "browser network: Macro answered an unknown lease \"$lease\"; keeping the browser as it is" >&2
+        ;;
+    esac
+  fi
+
+  # Until the next renewal, or a new probe failure to report.
+  waited=0
+  while ((waited < every)); do
+    if [[ -e $failed && -z $unreported ]]; then
+      break
+    fi
+    sleep "$BUSY_POLL_SECONDS"
+    waited=$((waited + BUSY_POLL_SECONDS))
+  done
+done

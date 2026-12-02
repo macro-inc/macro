@@ -94,6 +94,8 @@ export type Base = {
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
+  /** Where a use of the browser marks it busy (`Startup.browserBusy`). */
+  readonly browserBusy?: string;
   /**
    * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
    * relay, behind the relay's capability. Only the process that owns the
@@ -499,6 +501,9 @@ export const base = (
       trace,
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
+      ...(startup.browserBusy === undefined
+        ? {}
+        : { browserBusy: startup.browserBusy }),
       ...(given === undefined
         ? {
             serve: (

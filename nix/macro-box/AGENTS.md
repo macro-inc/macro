@@ -68,8 +68,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `_computer-use-linux.nix` builds computer-use-linux (MIT) from source at a
   pinned release.
 - `files/` holds the enrollment probe script, the agent's `start-agent`,
-  `agent-stopped`, `git-credential-agent`, `agent-browser` and
-  `agent-browser-network`, the VM test's git server and
+  `agent-stopped`, `git-credential-agent`, `agent-browser`,
+  `agent-browser-network` and `agent-browser-lease`, the VM test's git server and
   computer-use client, and `/etc/claude-code/CLAUDE.md`;
   `skills/` is copied into `/etc/skel/.claude/skills` and macro's home.
 - herdr is built from the `herdr` flake input (`github:herdrdev/herdr/v<version>`)
@@ -221,7 +221,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   (env, exit codes, last-good) is in `packages/muppet`'s docs; the unit sets
   `AGENT_WORKSPACE=/home/macro/agent/workspace`, `MUPPET_LAST_GOOD_FILE`,
   `MUPPET_RESTART_FILE`, `MUPPET_MCP_SERVERS_JSON` (computer-use-linux on the
-  agent's display), `MUPPET_BROWSER_CDP_URL`, `DISPLAY`, the agent's bus,
+  agent's display), `MUPPET_BROWSER_CDP_URL`, `MUPPET_BROWSER_BUSY_DIRECTORY`, `DISPLAY`, the agent's bus,
   `PULSE_SERVER`, LiveKit's ffmpeg and the libstdc++ path. A call shares `:1`
   (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`).
 - `start-agent run` reads `MACRO_REPO_URL` (HTTP(S), no credentials),
@@ -257,30 +257,60 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `GSETTINGS_SCHEMA_DIR` with GNOME's `toolkit-accessibility` on by default
   (there is no dconf), which computer-use-linux needs before it reads a tree.
   `xclip` is on the unit's PATH for the clipboard.
-- The agent's browser network (`crates/team_agents/AGENTS.md`): with
-  `agent.env`, `macro-agent-browser-pending` (oneshot in the sandbox, no
-  credential; the browser `Requires` it) first marks the setting `pending`,
-  so a read that can't even start (its credential fails) still keeps the
-  browser down, and a mark that fails stops the browser; then `macro-agent-browser-network` (oneshot, in the sandbox,
-  `agent.env` as a credential; `files/agent-browser-network`) reads
-  `GET /team_agents/me/browser_network` with the agent's key into
-  `/run/macro-agent/browser-network.json` (0600 macro), writing `pending`
-  first and retrying a failed read (the file is never removed while there is
-  an agent); it is `PartOf` the browser, so a deliberate browser restart
-  reads it again, and `macro-agent-browser-network.path` (`PathChanged` on
-  `agent.env`) reads it again and restarts the browser, removing the file
-  first when `agent.env` is gone.
+- The agent's browser network (`crates/team_agents/AGENTS.md`): every
+  agent's browser egresses through a residential proxy Macro leases it from
+  its pool, or directly while the pool has none free. With `agent.env`,
+  `macro-agent-browser-pending` (oneshot in the sandbox, no credential; the
+  browser `Requires` it) first marks the setting `pending`, so a read that
+  can't even start (its credential fails) still keeps the browser down, and
+  a mark that fails stops the browser; then `macro-agent-browser-network`
+  (oneshot, in the sandbox, `agent.env` as a credential;
+  `files/agent-browser-network`) reads `GET /team_agents/me/browser_network`
+  with the agent's key into `/run/macro-agent/browser-network.json` (0600
+  macro, written atomically: `{"mode": "pending" | "residential" |
+  "direct"}`), writing `pending` first and retrying a failed read (the file
+  is never removed while there is an agent); it is `PartOf` the browser, so
+  a deliberate browser restart reads it again, and
+  `macro-agent-browser-network.path` (`PathChanged` on `agent.env`) reads it
+  again and restarts the browser, removing the file first when `agent.env`
+  is gone.
   `macro-agent-browser` starts through `files/agent-browser`: no file (no
-  agent) or `direct` is plain Chromium; `pending` refuses to start;
-  `residential` starts gost (`pkgs.gost`, config in
-  `/run/macro-agent/browser-forwarder.json`, never argv) on 127.0.0.1:18118
-  chained to the pool with the agent's credentials, probes through it to
-  `MACRO_GATEWAY` (fails the unit with `can't reach the proxy pool: <why>` in
-  its journal), then runs Chromium with `--proxy-server`, the bypass list,
-  `--disable-quic`, `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
-  `--lang`/`--accept-lang` and `TZ`; if gost or Chromium exits, the unit does.
-  Never a direct fallback. The pool's credentials are on the computer, so
-  the agent (same user) can read them.
+  agent) is plain Chromium; `pending` refuses to start; `direct` (only when
+  Macro answers it: no residential IP) is Chromium with no proxy flags,
+  `--lang=en-US --accept-lang=en-US,en` and the computer's time zone
+  (journal `browser network: direct (no residential IP)`); `residential`
+  starts gost (`pkgs.gost`, config in `/run/macro-agent/browser-forwarder.json`,
+  never argv) on 127.0.0.1:18118 chained to the leased proxy with its
+  credentials, probes through it to `MACRO_GATEWAY` (a failure writes the
+  `proxyId` to `/run/macro-agent/browser-network-failed` and fails the unit
+  with `can't reach the proxy pool: <why>` in its journal), then runs
+  Chromium with `--proxy-server`, the bypass list, `--disable-quic`,
+  `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
+  `--lang`/`--accept-lang` and `TZ`; if gost or Chromium exits, the unit
+  does. A failure never falls back to direct.
+  `macro-agent-browser-lease` (long-running, same sandbox, `agent.env` as a
+  credential, `PartOf` the browser and after the read;
+  `files/agent-browser-lease`) renews the lease (`POST
+  .../browser_network/renew` with the current `proxyId`, or null while
+  direct) every `RESIDENTIAL_SECONDS` (300) or `DIRECT_SECONDS` (60); it
+  reports a recorded probe failure first (`POST .../failed`, then renews at
+  once). On `changed`, or `none` while residential, it journals
+  `browser network: switching to residential` / `to another residential IP`
+  / `to direct (no residential IP)` and writes
+  `/run/macro-agent/browser-network-switch`, which
+  `macro-agent-browser-switch.path` (root) answers with
+  `macro-agent-browser-network-restart` (removes the request, restarts
+  pending, the read, the browser and the lease): the sandbox gets no way to
+  restart units, and the agent can only ask for its own browser's restart.
+  Off a residential IP it switches at once; from direct it waits until no
+  file in `/run/macro-agent/browser-busy` (the teammate's busy marker,
+  `MUPPET_BROWSER_BUSY_DIRECTORY`, `packages/teammate`'s
+  `browser/busy.ts`) is fresher than `BUSY_STALE_SECONDS` (120), looking
+  every `BUSY_POLL_SECONDS` (10) and renewing meanwhile, and switches anyway
+  after `BUSY_LIMIT_SECONDS` (1800, journaled). An answer it can't get
+  keeps the browser as it is and retries; 78 (agent.env lacks what it
+  needs) stops it. The proxy's credentials are on the computer, so the
+  agent (same user) can read them.
 - `harnessd.service` runs `harnessd serve` as `macro` (socket
   `/run/harnessd/harnessd.sock`, RuntimeDirectory 0700; restarts always) with
   the unwrapped pinned Claude Code. The control plane execs `harnessd` (the
@@ -465,15 +495,21 @@ existing credentials: no new pairing and no Claude login.
   gets `CLAUDE_CODE_OAUTH_TOKEN` from a (fake) `credential.json`, which it
   cannot write;
   three failed boots of a broken commit roll the workspace back to last-good;
-  the restart marker restarts it; its browser runs direct, then, set to
-  residential against a stand-in Macro and pool
-  (`files/test-browser-network.py`), reaches a site through gost and the
-  pool in the country's time zone while Macro's host bypasses it, with the
-  pool's password in no argv or log; an unreachable pool, a setting Macro
-  refuses, a read whose credential fails, or a pending mark the agent
-  redirected (not written through the link) keeps the browser down until it
-  can start as set; removing the
-  file stops it and the browser runs direct again.
+  the restart marker restarts it; against a stand-in Macro (the browser
+  network's GET, renew and failed, with switchable answers) and pools
+  (`files/test-browser-network.py`, lease timers shortened in the test):
+  Macro's `direct` starts the browser direct in `en-US` with no gost and
+  no pool; a residential lease reaches a site through gost and the pool in
+  the country's time zone while Macro's host bypasses it, with the pool's
+  password in no argv or log; a lease Macro moves (`changed`) switches at
+  once to the other pool even while the browser is busy, and one it takes
+  back (`none`) switches to direct; while direct, a new lease waits for the
+  busy marker to go (renewing meanwhile), then switches; an unreachable
+  pool is reported as failed and keeps the browser down until Macro leases
+  a proxy that works; a setting Macro refuses, a read whose credential
+  fails, or a pending mark the agent redirected (not written through the
+  link) keeps the browser down until it can start as set; removing the
+  file stops it, the lease stops, and the browser runs direct again.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on
   loopback while `network-online.target` never comes: the claim and macrod's
   runtime connection still go through, and neither unit is ordered after it.

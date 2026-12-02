@@ -94,6 +94,8 @@ export const variables = {
   webAppUrl: 'MUPPET_WEB_APP_URL',
   /** The computer's Chromium's DevTools, which the browser capability drives. */
   browser: 'MUPPET_BROWSER_CDP_URL',
+  /** Where a use of the browser marks it busy, so the image restarts it only when quiet; unset off a computer. */
+  browserBusy: 'MUPPET_BROWSER_BUSY_DIRECTORY',
 } as const;
 
 /**
@@ -135,6 +137,8 @@ export type Startup = {
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser. */
   readonly browserEndpoint: string;
+  /** The image's browser busy directory, when the image watches it. */
+  readonly browserBusy?: string;
 };
 
 /** Set by systemd when the unit loads credentials (`LoadCredential=`). */
@@ -303,6 +307,9 @@ export const startup = (
   const browser = given(environment, variables.browser) ?? defaultBrowser;
   if (!isHttpUrl(browser))
     return invalid(`${variables.browser} is not an http(s) URL`);
+  const busy = given(environment, variables.browserBusy);
+  if (busy !== undefined && !busy.startsWith('/'))
+    return invalid(`${variables.browserBusy} is not an absolute path`);
   return {
     kind: 'configured',
     value: {
@@ -314,6 +321,7 @@ export const startup = (
           ? []
           : hiding(hidden, harnessd),
       browserEndpoint: browser,
+      ...(busy === undefined ? {} : { browserBusy: busy }),
     },
   };
 };

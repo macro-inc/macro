@@ -1,28 +1,33 @@
-# `agent-browser <network.json> <forwarder port> <chromium> <args...>`: the
-# agent's Chromium, started as its browser network says
+# `agent-browser <network.json> <failed> <forwarder port> <chromium> <args...>`:
+# the agent's Chromium, started as its browser network says
 # (`agent-browser-network` writes the file).
 #
-# - No file: no agent on this computer, so nothing to apply; direct.
+# - No file: no agent on this computer, so nothing to apply; Chromium as given.
 # - `pending`: the setting isn't known yet; fail, and systemd retries.
-# - `direct`: Chromium as given.
-# - `residential`: gost on 127.0.0.1:<port>, chained to the pool with the
-#   agent's credentials (in a 0600 config file, never argv); a probe through
-#   it to Macro's gateway must pass before Chromium starts, with the proxy,
-#   Macro's hosts bypassed, no QUIC, no WebRTC UDP outside the proxy, and the
-#   country's time zone and locale. If either process exits, so does the
-#   unit: a dead forwarder is an error, never direct browsing.
+# - `direct`: Macro has no residential IP free for the agent: Chromium with
+#   no proxy, in `en-US` and the computer's own time zone.
+# - `residential`: gost on 127.0.0.1:<port>, chained to the leased proxy
+#   with its credentials (in a 0600 config file, never argv); a probe
+#   through it to Macro's gateway must pass before Chromium starts, with the
+#   proxy, Macro's hosts bypassed, no QUIC, no WebRTC UDP outside the proxy,
+#   and the country's time zone and locale. A probe that fails records the
+#   proxy in <failed> for `agent-browser-lease` to report, and fails the
+#   unit. If either process exits, so does the unit: a dead forwarder is an
+#   error, never direct browsing.
 network=$1
-port=$2
-shift 2
+failed=$2
+port=$3
+shift 3
 
 if [[ ! -e $network ]]; then
   exec "$@"
 fi
 
-kind=$(jq -r '.kind' "$network")
-case $kind in
+mode=$(jq -r '.mode' "$network")
+case $mode in
   direct)
-    exec "$@"
+    echo "browser network: direct (no residential IP)"
+    exec "$@" --lang=en-US --accept-lang=en-US,en
     ;;
   residential) ;;
   *)
@@ -73,6 +78,8 @@ if ! error=$(curl --silent --show-error --output /dev/null --max-time 20 \
   --proxytunnel --proxy "http://127.0.0.1:$port" "$probe" 2>&1); then
   # curl prints one line per attempt; the last says why.
   echo "browser network: residential ($country) can't reach the proxy pool: ${error##*$'\n'}" >&2
+  (umask 077 && jq -c '{proxyId}' "$network" >"$failed.partial")
+  mv -f "$failed.partial" "$failed"
   exit 1
 fi
 echo "browser network: residential ($country), pool reachable"

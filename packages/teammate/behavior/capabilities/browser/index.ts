@@ -173,6 +173,7 @@ export const withPage = (
         return { elapsed, cancel: () => clearTimeout(timer) };
       },
       trace: needs.trace,
+      hold: needs.browser.busy.hold,
     },
     run
   );

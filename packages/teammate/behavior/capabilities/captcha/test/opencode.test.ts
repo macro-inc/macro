@@ -13,6 +13,7 @@ import { passthrough } from '../../../agent/claude.ts';
 import { shell } from '../../../context/index.ts';
 import { startRelay } from '../../../context/relay.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
+import { unmarked } from '../../browser/busy.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { jobStore } from '../../jobs/store.ts';
 import { solveCaptcha } from '../index.ts';
@@ -87,6 +88,7 @@ test.skipIf(!available)(
           screenDriver: join(directory, 'screen-driver'),
           withPage: (use) => withCurrentPage(endpoint, use),
           driving,
+          busy: unmarked,
           fetch: (request) => fetch(request),
         },
         config: { me: 'agent-1@example.invalid' },

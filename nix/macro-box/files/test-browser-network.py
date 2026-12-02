@@ -1,13 +1,18 @@
 # Stand-ins for the VM test's browser network, one role per process:
 #
-# - `macro <port>`: Macro's auth service and any site. GET
-#   /team_agents/me/browser_network with the agent's key answers
-#   /run/test-browser-network.json (direct when absent; 409 while
-#   /run/test-browser-network-refuse exists); any other path is a
-#   page that prints the browser's time zone and language.
-# - `pool <port>`: a residential pool. HTTP CONNECT with Basic auth
-#   pool-user:pool-pass; it logs each tunnel's target and each refusal.
+# - `macro <port>`: Macro's auth service and any site. With the agent's key:
+#   GET /team_agents/me/browser_network answers
+#   /run/test-browser-network.json (direct, no residential IP, when absent;
+#   409 while /run/test-browser-network-refuse exists); POST .../renew
+#   answers the lease in /run/test-browser-network-renew (`kept` when
+#   absent; `changed` is answered once, then the file goes); POST
+#   .../failed answers 202. Each is logged with the proxy it names. Any
+#   other path is a page that prints the browser's time zone and language.
+# - `pool <port>`: a residential proxy. HTTP CONNECT with Basic auth
+#   pool-user:pool-pass; it logs each tunnel's target and each refusal,
+#   with its own port.
 import base64
+import json
 import os
 import select
 import socket
@@ -15,57 +20,84 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SETTING = "/run/test-browser-network.json"
-# While it exists, the setting is refused (a 409, as for a removed pool).
+# While it exists, the setting is refused (a 409).
 REFUSE = "/run/test-browser-network-refuse"
+RENEW = "/run/test-browser-network-renew"
+BASE = "/team_agents/me/browser_network"
 PAGE = b"""<!doctype html><title>where</title><body><script>
 document.body.innerText = 'where: ' + Intl.DateTimeFormat().resolvedOptions().timeZone + ' ' + navigator.language;
 </script></body>"""
 
 
 class Macro(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path == "/team_agents/me/browser_network":
-            if self.headers.get("x-macro-user-api-key") != "mak_test":
-                self.send_response(401)
-                self.end_headers()
-                return
-            if os.path.exists(REFUSE):
-                print("browser network refused", flush=True)
-                self.send_response(409)
-                self.end_headers()
-                return
-            body = open(SETTING, "rb").read() if os.path.exists(SETTING) else b'{"kind":"direct"}'
-            print("browser network read", flush=True)
-            self.send_response(200)
-            self.send_header("content-type", "application/json")
-        else:
-            print(f"page {self.headers.get('host')}{self.path}", flush=True)
-            body = PAGE
-            self.send_response(200)
-            self.send_header("content-type", "text/html")
+    def answer(self, status, body=b"", content_type="application/json"):
+        self.send_response(status)
+        self.send_header("content-type", content_type)
         self.send_header("content-length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
+    def authorized(self):
+        if self.headers.get("x-macro-user-api-key") == "mak_test":
+            return True
+        self.answer(401)
+        return False
+
+    def do_GET(self):
+        if self.path != BASE:
+            print(f"page {self.headers.get('host')}{self.path}", flush=True)
+            self.answer(200, PAGE, "text/html")
+            return
+        if not self.authorized():
+            return
+        if os.path.exists(REFUSE):
+            print("browser network refused", flush=True)
+            self.answer(409)
+            return
+        if os.path.exists(SETTING):
+            body = open(SETTING, "rb").read()
+        else:
+            body = b'{"mode":"direct","reason":"noResidentialIp"}'
+        print("browser network read", flush=True)
+        self.answer(200, body)
+
+    def do_POST(self):
+        if not self.authorized():
+            return
+        length = int(self.headers.get("content-length", "0"))
+        proxy = json.loads(self.rfile.read(length)).get("proxyId")
+        if self.path == f"{BASE}/renew":
+            lease = open(RENEW).read().strip() if os.path.exists(RENEW) else "kept"
+            if lease == "changed":
+                os.remove(RENEW)
+            print(f"renew {proxy}: {lease}", flush=True)
+            self.answer(200, json.dumps({"lease": lease}).encode())
+        elif self.path == f"{BASE}/failed":
+            print(f"failed {proxy}", flush=True)
+            self.answer(202)
+        else:
+            self.answer(404)
+
 
 class Pool(BaseHTTPRequestHandler):
     def do_CONNECT(self):
+        port = self.server.server_address[1]
         expected = "Basic " + base64.b64encode(b"pool-user:pool-pass").decode()
         if self.headers.get("proxy-authorization") != expected:
-            print(f"refused {self.path}", flush=True)
+            print(f"pool {port} refused {self.path}", flush=True)
             self.send_response(407)
             self.send_header("proxy-authenticate", 'Basic realm="pool"')
             self.end_headers()
             return
-        host, port = self.path.rsplit(":", 1)
+        host, target = self.path.rsplit(":", 1)
         try:
-            upstream = socket.create_connection((host, int(port)), timeout=5)
+            upstream = socket.create_connection((host, int(target)), timeout=5)
         except OSError:
-            print(f"unreachable {self.path}", flush=True)
+            print(f"pool {port} unreachable {self.path}", flush=True)
             self.send_response(502)
             self.end_headers()
             return
-        print(f"tunnel {self.path}", flush=True)
+        print(f"pool {port} tunnel {self.path}", flush=True)
         self.send_response(200)
         self.end_headers()
         sockets = [self.connection, upstream]

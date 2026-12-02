@@ -19,6 +19,8 @@ export type CaptchaPorts = {
     use: (page: Page) => Promise<Value>
   ) => Promise<Value>;
   readonly driving: BrowserPorts['driving'];
+  /** Marks the browser busy while the solver drives it. */
+  readonly busy: BrowserPorts['busy'];
   readonly fetch: (request: Request) => Promise<Response>;
 };
 
@@ -28,6 +30,7 @@ const captchaPorts = (base: Base, browser: BrowserPorts): CaptchaPorts => ({
   screenDriver: browser.config.screenDriver,
   withPage: (use) => withCurrentPage(browser.config.endpoint, use),
   driving: browser.driving,
+  busy: browser.busy,
   fetch: (request) => fetch(request),
 });
 
