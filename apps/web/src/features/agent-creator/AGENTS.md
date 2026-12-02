@@ -9,8 +9,11 @@ costs, and hands over to the new agent's DM, where its setup shows
 
 ## Start here
 
-- `core/steps.ts`: the steps, in order. New steps (face, role, personality)
-  go into `CREATOR_STEPS` and a `Match` in `views/shared/creator-form.tsx`.
+- `core/steps.ts`: the steps, in order. A new step goes into
+  `CREATOR_STEPS` and a `Match` in `views/shared/creator-form.tsx`.
+- `components/character-steps.tsx`: Face, Role and Personality, marked work
+  in progress until the native creator replaces them. Presets are in
+  `core/character.ts`; the faces are `public/agent-faces/*.svg`.
 - `primitives/create-agent-creator.ts`: state and Add, over injected
   capabilities.
 - `agent-creator-view.tsx`: the entry; wires the queries and the device
@@ -26,6 +29,10 @@ costs, and hands over to the new agent's DM, where its setup shows
 
 - Add never waits for the agent: it hands over to the DM once the server
   answers.
+- Face, role and personality go on the agent (`avatarUrl`,
+  `jobDescription`, `personality`); nothing is kept client-side. A preset
+  face is sent on the app's origin, and the server refuses a picture that
+  isn't `https://`, so a plain-http local origin can't send one.
 - Agents get the one computer on sale (`GET /team/computers/offer`); Add sends no size.
 - Computers are free for now: Confirm prices model usage only and names no
   computer price. Never put a rate constant here.

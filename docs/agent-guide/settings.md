@@ -279,11 +279,11 @@ see only the people invite. **Invite Human** and **Invite your team** open the
 people invite dialog. **Invite Agent** and **Invite agents** open the agent
 creator (`features/agent-creator`, split component `agent-creator`) in place
 of the pane they were pressed in: no dialog. On desktop it is a centered
-column with **Invite an agent**, a step list (**Name**, **Confirm**) and a
-footer bar ("Pay as it works", "Step n of 2", **Back**, **Next** / **Add
-agent**); on touch the header reads **Invite an agent** and "Name · 1 of 2",
-with the same footer pinned above the safe area. The character steps (face,
-role, personality) are not built yet; they slot into `CREATOR_STEPS`.
+column with **Invite an agent**, a step list (**Name**, **Face**, **Role**,
+**Personality**, **Confirm**) and a footer bar ("Pay as it works", "Step n
+of 5", **Back**, **Next** / **Add agent**); on touch the header reads
+**Invite an agent** and "Name · 1 of 5", with the same footer pinned above
+the safe area.
 
 **Name** asks only for the name, with the agent's avatar beside it. The
 avatar is the name's first character, upper-cased (`agentInitial`: one
@@ -295,7 +295,18 @@ name to continue." and moves the caret there; a name over 64 characters is
 marked at once. The agent's Members row draws the same letter; people keep
 their two initials.
 
-**Confirm** shows the agent's name, its one **Computer** (from
+**Face**, **Role** and **Personality** are work in progress until the native
+creator replaces them: each heading carries a **Work in progress** badge, and
+each step is optional. **Face** picks the name's **Initial** (the default) or
+one of four preset faces (**Sky**, **Moss**, **Ember**, **Dusk**; static files
+under `/agent-faces/`, sent as the agent's `avatarUrl` on the app's origin;
+the server takes only `https://` pictures). **Role** is free text, sent as
+`jobDescription`. **Personality** offers **Concise**, **Friendly** and
+**Thorough**, each filling the field with a start to edit, sent as
+`personality`. All three are stored on the agent; left empty, the agent asks
+what to take on once it is online. Back keeps them.
+
+**Confirm** shows the agent's face, name and role, its one **Computer** (from
 `GET /team/computers/offer`), "4 vCPU · 8 GB · 100 GB", and
 **Model usage** at "API prices, from your AI allowance". Computers are free,
 so Confirm names no computer price and no card: nothing is charged when the

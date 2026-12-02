@@ -16,7 +16,9 @@ vi.mock('@macro-inc/observability', () => {
   };
 });
 
+import type { AgentFacePreset } from '../core/character';
 import {
+  type AgentCreator,
   type AgentCreatorCapabilities,
   createAgentCreator,
 } from './create-agent-creator';
@@ -39,6 +41,8 @@ function setUp(overrides: Partial<AgentCreatorCapabilities> = {}) {
   const capabilities = {
     teamId: 'team-1',
     computerOnSale: () => true,
+    faceUrl: (preset: AgentFacePreset) =>
+      `https://macro.com/agent-faces/${preset}.svg`,
     computerKnown: () => true,
     create: vi.fn(async (_request: CreateTeamAgent) => ADA),
     openAgent: vi.fn(async (_agent: TeamAgent) => true),
@@ -50,6 +54,13 @@ function setUp(overrides: Partial<AgentCreatorCapabilities> = {}) {
     return createAgentCreator(capabilities);
   });
   return { creator, capabilities, dispose };
+}
+
+/** Presses Next until Confirm, past the character steps left as they are. */
+function nextToConfirm(creator: AgentCreator) {
+  while (creator.state.step !== 'confirm') {
+    if (!creator.next()) throw new Error(`stuck on ${creator.state.step}`);
+  }
 }
 
 beforeEach(() => attributes.clear());
@@ -65,14 +76,14 @@ describe('createAgentCreator', () => {
     creator.setName('Ada');
     expect(creator.state.nameAsked).toBe(false);
     expect(creator.next()).toBe(true);
-    expect(creator.state.step).toBe('confirm');
+    expect(creator.state.step).toBe('face');
   });
 
   it('adds the agent with its one computer, then opens its DM', async () => {
     const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
     const { creator, capabilities } = setUp({ create });
     creator.setName('  Ada ');
-    creator.next();
+    nextToConfirm(creator);
 
     await creator.add();
 
@@ -89,6 +100,40 @@ describe('createAgentCreator', () => {
     expect(attributes.get('add.outcome')).toBe('added');
   });
 
+  it('sends the face, role and personality the character steps set', async () => {
+    const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
+    const { creator } = setUp({ create });
+    creator.setName('Ada');
+    creator.next();
+    expect(creator.state.step).toBe('face');
+    creator.setFace({ kind: 'preset', preset: 'moss' });
+    creator.next();
+    expect(creator.state.step).toBe('role');
+    creator.setRole('Answer support email');
+    creator.next();
+    expect(creator.state.step).toBe('personality');
+    creator.setPersonality('Short and warm.');
+    creator.next();
+    expect(creator.state.step).toBe('confirm');
+
+    // Back keeps what was filled.
+    creator.back();
+    expect(creator.state.personality).toBe('Short and warm.');
+    creator.next();
+
+    await creator.add();
+
+    expect(create.mock.calls[0]?.[0]).toEqual({
+      name: 'Ada',
+      jobDescription: 'Answer support email',
+      personality: 'Short and warm.',
+      avatarUrl: 'https://macro.com/agent-faces/moss.svg',
+      purchaseKey: expect.any(String),
+    });
+    expect(attributes.get('agent.face')).toBe('preset');
+    expect(attributes.get('agent.has_role')).toBe(true);
+  });
+
   it('keeps the name on a declined card and buys with a new key next time', async () => {
     const create = vi
       .fn<(request: CreateTeamAgent) => Promise<TeamAgent>>()
@@ -96,7 +141,7 @@ describe('createAgentCreator', () => {
       .mockResolvedValueOnce(ADA);
     const { creator, capabilities } = setUp({ create });
     creator.setName('Ada');
-    creator.next();
+    nextToConfirm(creator);
 
     await creator.add();
     expect(creator.state.add).toEqual({ kind: 'declined' });
@@ -116,7 +161,7 @@ describe('createAgentCreator', () => {
       .mockResolvedValueOnce(ADA);
     const { creator } = setUp({ create });
     creator.setName('Ada');
-    creator.next();
+    nextToConfirm(creator);
 
     await creator.add();
     expect(creator.state.add).toEqual({ kind: 'no_room' });
@@ -130,7 +175,7 @@ describe('createAgentCreator', () => {
     const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
     const { creator } = setUp({ create, computerOnSale: () => false });
     creator.setName('Ada');
-    creator.next();
+    nextToConfirm(creator);
 
     await creator.add();
 
@@ -146,7 +191,7 @@ describe('createAgentCreator', () => {
     const create = vi.fn(async (_request: CreateTeamAgent) => ADA);
     const { creator } = setUp({ create, openAgent });
     creator.setName('Ada');
-    creator.next();
+    nextToConfirm(creator);
 
     await creator.add();
     expect(creator.state.add).toEqual({ kind: 'added', agent: ADA });

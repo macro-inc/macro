@@ -5,6 +5,7 @@ import { createStore } from 'solid-js/store';
 import { addRefusal } from '../../settings/core/team-agent-add';
 import type { AddState } from '../core/add-state';
 import { addBlocker, teamAgentRequest } from '../core/agent-draft';
+import type { AgentFace, AgentFacePreset } from '../core/character';
 import { type CreatorStep, nextStep, previousStep } from '../core/steps';
 
 /** What the creator needs from the app. */
@@ -14,6 +15,8 @@ export type AgentCreatorCapabilities = {
   computerOnSale: () => boolean;
   /** Whether the computer offer has loaded (`computerOnSale` is then final). */
   computerKnown: () => boolean;
+  /** The address of a preset face, for the agent's picture. */
+  faceUrl: (preset: AgentFacePreset) => string;
   /** Adds the agent; rejects with the server's refusal. */
   create: (request: CreateTeamAgent, span: Span) => Promise<TeamAgent>;
   /** Opens the new agent's DM in place of the creator; whether it opened. */
@@ -25,6 +28,9 @@ type CreatorState = {
   name: string;
   /** Next was pressed with no usable name: the field says why. */
   nameAsked: boolean;
+  face: AgentFace;
+  role: string;
+  personality: string;
   add: AddState;
 };
 
@@ -39,6 +45,9 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     step: 'name',
     name: '',
     nameAsked: false,
+    face: { kind: 'initial' },
+    role: '',
+    personality: '',
     add: { kind: 'editing' },
   });
   const [purchaseKey, setPurchaseKey] = createSignal(crypto.randomUUID());
@@ -49,6 +58,12 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
 
   const draft = () => ({
     name: state.name,
+    avatarUrl:
+      state.face.kind === 'preset'
+        ? capabilities.faceUrl(state.face.preset)
+        : null,
+    role: state.role,
+    personality: state.personality,
     computerOnSale: capabilities.computerOnSale(),
     purchaseKey: purchaseKey(),
   });
@@ -63,6 +78,11 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     setState('name', name);
     if (state.nameAsked && !nameProblem()) setState('nameAsked', false);
   };
+
+  const setFace = (face: AgentFace) => setState('face', face);
+  const setRole = (role: string) => setState('role', role);
+  const setPersonality = (personality: string) =>
+    setState('personality', personality);
 
   /** Moves on, unless the name needs fixing; `false` when it does. */
   const next = (): boolean => {
@@ -126,6 +146,10 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     setState('add', { kind: 'adding' });
     await Telemetry.span('team-agent.add', async (span) => {
       span.setAttr('team.id', capabilities.teamId);
+      // Which character steps were filled, never what they say.
+      span.setAttr('agent.face', state.face.kind);
+      span.setAttr('agent.has_role', request.jobDescription !== '');
+      span.setAttr('agent.has_personality', request.personality !== '');
       let agent: TeamAgent;
       try {
         agent = await capabilities.create(request, span);
@@ -150,6 +174,9 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     busy,
     canGoBack,
     setName,
+    setFace,
+    setRole,
+    setPersonality,
     next,
     back,
     add,

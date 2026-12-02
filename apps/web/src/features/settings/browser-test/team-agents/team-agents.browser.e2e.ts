@@ -573,23 +573,27 @@ async function expectStep(
   number: number
 ) {
   if (onTouch(testInfo))
-    await expect(page.getByText(`${step} · ${number} of 2`)).toBeVisible();
+    await expect(page.getByText(`${step} · ${number} of 5`)).toBeVisible();
   else
     await expect(
       page.getByRole('form').locator('[aria-current="step"]')
     ).toHaveText(new RegExp(step));
 }
 
-/** Names the agent Ada and moves on to Confirm. */
+/** Names the agent Ada and moves on to Confirm, past the character steps. */
 async function nameAda(creator: Locator) {
   await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
   await creator.getByRole('button', { name: 'Next' }).click();
+  for (const step of ['Face', 'Role', 'Personality']) {
+    await expect(creator.getByRole('heading', { name: step })).toBeVisible();
+    await creator.getByRole('button', { name: 'Next' }).click();
+  }
   await expect(
     creator.getByRole('button', { name: 'Add agent' })
   ).toBeVisible();
 }
 
-test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting up until it is running', async ({
+test('Invite Agent: a name, the character steps, then Confirm, and Add agent lands in its DM, setting up until it is running', async ({
   page,
 }, testInfo) => {
   const backend = await scriptAuthService(page, 3);
@@ -620,9 +624,52 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   // Enter moves on, like Next.
   await nameField.press('Enter');
 
+  // The character steps are marked work in progress; each one is optional.
+  await expectStep(page, testInfo, 'Face', 2);
+  await expect(creator.locator('[data-work-in-progress]')).toHaveText(
+    'Work in progress'
+  );
+  const faces = creator.getByRole('radiogroup', { name: 'Face' });
+  await expect(faces.getByRole('radio', { name: 'Initial' })).toBeChecked();
+  await faces.getByText('Moss').click();
+  await expect(faces.getByRole('radio', { name: 'Moss' })).toBeChecked();
+  await screenshot(page, testInfo, 'creator-face');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, testInfo, 'Role', 3);
+  await creator
+    .getByRole('textbox', { name: 'Role' })
+    .fill('Answer support email and file the bugs it finds.');
+  await screenshot(page, testInfo, 'creator-role');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, testInfo, 'Personality', 4);
+  const personality = creator.getByRole('textbox', { name: 'Personality' });
+  await creator.getByRole('button', { name: 'Friendly' }).click();
+  await expect(personality).toHaveValue(
+    'Warm and encouraging. Explains its reasoning in plain words.'
+  );
+  await expect(
+    creator.getByRole('button', { name: 'Friendly' })
+  ).toHaveAttribute('aria-pressed', 'true');
+  await screenshot(page, testInfo, 'creator-personality');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
   // Confirm: one computer, no sizes, nothing charged; model usage from the
   // AI allowance.
-  await expectStep(page, testInfo, 'Confirm', 2);
+  await expectStep(page, testInfo, 'Confirm', 5);
+  await expect(creator).toContainText('Answer support email');
+  await expect(creator.locator('[data-slot="avatar"] img')).toHaveAttribute(
+    'src',
+    '/agent-faces/moss.svg'
+  );
+  await expect
+    .poll(() =>
+      creator
+        .locator('[data-slot="avatar"] img')
+        .evaluate((image: HTMLImageElement) => image.naturalWidth)
+    )
+    .toBeGreaterThan(0);
   await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
   await expect(creator).toContainText('API prices, from your AI allowance');
   await expect(creator).not.toContainText('Computer time');
@@ -630,9 +677,11 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   await expect(creator.getByRole('radio')).toHaveCount(0);
   await screenshot(page, testInfo, 'creator-confirm');
 
-  // Back keeps the name.
+  // Back keeps what was filled.
   await creator.getByRole('button', { name: 'Back' }).click();
-  await expect(nameField).toHaveValue('Ada');
+  await expect(personality).toHaveValue(
+    'Warm and encouraging. Explains its reasoning in plain words.'
+  );
   await creator.getByRole('button', { name: 'Next' }).click();
 
   await creator.getByRole('button', { name: 'Add agent' }).click();
@@ -654,9 +703,10 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   expect(backend.created).toEqual([
     {
       name: 'Ada',
-      jobDescription: '',
-      personality: '',
-      avatarUrl: null,
+      jobDescription: 'Answer support email and file the bugs it finds.',
+      personality:
+        'Warm and encouraging. Explains its reasoning in plain words.',
+      avatarUrl: `${new URL(page.url()).origin}/agent-faces/moss.svg`,
       purchaseKey: expect.any(String),
     },
   ]);
