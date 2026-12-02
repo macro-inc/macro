@@ -3,9 +3,9 @@
  */
 
 import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cache-exchange';
+import { createCacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
 import { CacheHostDisposedError } from '@graphql-cache/host/errors';
 import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
-import { createCacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
 import type {
   CacheChangeListener,
   CacheGenerationChange,
@@ -531,7 +531,7 @@ describe('by-id reader', () => {
   it.each([
     ['a page leaving', () => new CacheNavigationError(), false],
     [
-      'a urql read a page leaving cancelled',
+      'a page leaving, seen through urql,',
       () => new CombinedError({ networkError: new CacheNavigationError() }),
       false,
     ],

@@ -477,7 +477,7 @@ describe('channel directory reconciliation', () => {
   it.each([
     ['a page leaving', () => new CacheNavigationError(), 0],
     [
-      'a urql read a page leaving cancelled',
+      'a page leaving, seen through urql,',
       () => new CombinedError({ networkError: new CacheNavigationError() }),
       0,
     ],
