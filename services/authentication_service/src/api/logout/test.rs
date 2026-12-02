@@ -21,6 +21,24 @@ use crate::api::utils::{create_access_token_cookie, create_refresh_token_cookie}
 
 const REFRESH_TOKEN: &str = "refresh-token";
 
+/// An access token FusionAuth issued for this application (testing secret)
+/// an hour and a half ago, so it has expired.
+fn expired_access_token() -> String {
+    use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
+    let issued_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        - 5400;
+    let claims = serde_json::json!({
+        "aud": "", "exp": issued_at + 3600, "iat": issued_at, "iss": "", "sub": "fusion-user",
+        "tid": "tenant", "applicationId": "", "roles": [],
+    });
+    let mut header = Header::new(Algorithm::HS256);
+    header.kid = Some("fusionauth-key".into());
+    encode(&header, &claims, &EncodingKey::from_secret(b"")).unwrap()
+}
+
 #[derive(Clone, FromRef)]
 struct LogoutState {
     auth_client: Arc<FusionAuthClient>,
@@ -48,7 +66,7 @@ async fn post_logout(fusionauth: &MockServer, cookies: &[String]) -> (StatusCode
 async fn post_logout_from(
     fusionauth: &MockServer,
     cookies: &[String],
-    fetch_site: Option<&str>,
+    origin: Option<&str>,
 ) -> (StatusCode, Vec<String>) {
     let auth_client = FusionAuthClient::new(
         "api-key".into(),
@@ -63,8 +81,8 @@ async fn post_logout_from(
     if !cookies.is_empty() {
         request = request.header(header::COOKIE, cookies.join("; "));
     }
-    if let Some(site) = fetch_site {
-        request = request.header("sec-fetch-site", site);
+    if let Some(origin) = origin {
+        request = request.header(header::ORIGIN, origin);
     }
     let response = Router::new()
         .route("/logout", post(handler))
@@ -105,18 +123,36 @@ fn assert_clears_session_cookies(set_cookies: &[String]) {
 }
 
 #[tokio::test]
-async fn an_expired_or_missing_access_token_still_clears_the_cookies_and_revokes() {
-    let fusionauth = fusionauth(ResponseTemplate::new(200), 2).await;
+async fn an_expired_access_token_still_clears_the_cookies_and_revokes() {
+    let fusionauth = fusionauth(ResponseTemplate::new(200), 1).await;
+    let access = create_access_token_cookie("");
+    let refresh = create_refresh_token_cookie("");
+
+    let (status, set_cookies) = post_logout(
+        &fusionauth,
+        &[
+            cookie_pair(&access, &expired_access_token()),
+            cookie_pair(&refresh, REFRESH_TOKEN),
+        ],
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_clears_session_cookies(&set_cookies);
+}
+
+#[tokio::test]
+async fn an_access_token_fusionauth_did_not_issue_clears_without_revoking() {
+    let fusionauth = fusionauth(ResponseTemplate::new(200), 0).await;
     let access = create_access_token_cookie("");
     let refresh = create_refresh_token_cookie("");
 
     for cookies in [
-        // An access token that no longer verifies.
         vec![
-            cookie_pair(&access, "expired.access.token"),
+            cookie_pair(&access, "made.up.token"),
             cookie_pair(&refresh, REFRESH_TOKEN),
         ],
-        // Only the refresh token left.
+        // Only a refresh token: anyone could send one.
         vec![cookie_pair(&refresh, REFRESH_TOKEN)],
     ] {
         let (status, set_cookies) = post_logout(&fusionauth, &cookies).await;
@@ -139,27 +175,40 @@ async fn no_refresh_token_means_nothing_to_revoke() {
 #[tokio::test]
 async fn a_failed_revocation_still_signs_the_device_out() {
     let fusionauth = fusionauth(ResponseTemplate::new(503), 1).await;
+    let access = create_access_token_cookie("");
     let refresh = create_refresh_token_cookie("");
 
-    let (status, set_cookies) =
-        post_logout(&fusionauth, &[cookie_pair(&refresh, REFRESH_TOKEN)]).await;
+    let (status, set_cookies) = post_logout(
+        &fusionauth,
+        &[
+            cookie_pair(&access, &expired_access_token()),
+            cookie_pair(&refresh, REFRESH_TOKEN),
+        ],
+    )
+    .await;
 
     assert_eq!(status, StatusCode::OK);
     assert_clears_session_cookies(&set_cookies);
 }
 
 #[tokio::test]
-async fn a_cross_site_browser_request_cannot_sign_anyone_out() {
+async fn a_page_outside_macro_cannot_sign_anyone_out() {
     let fusionauth = fusionauth(ResponseTemplate::new(200), 1).await;
+    let access = create_access_token_cookie("");
     let refresh = create_refresh_token_cookie("");
-    let cookies = [cookie_pair(&refresh, REFRESH_TOKEN)];
+    let cookies = [
+        cookie_pair(&access, &expired_access_token()),
+        cookie_pair(&refresh, REFRESH_TOKEN),
+    ];
 
-    let (status, set_cookies) = post_logout_from(&fusionauth, &cookies, Some("cross-site")).await;
+    let (status, set_cookies) =
+        post_logout_from(&fusionauth, &cookies, Some("https://elsewhere.example")).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(set_cookies.is_empty(), "{set_cookies:?}");
 
-    // The web app's own requests are same-site.
-    let (status, set_cookies) = post_logout_from(&fusionauth, &cookies, Some("same-site")).await;
+    // The web app's own origin.
+    let (status, set_cookies) =
+        post_logout_from(&fusionauth, &cookies, Some("https://macro.com")).await;
     assert_eq!(status, StatusCode::OK);
     assert_clears_session_cookies(&set_cookies);
 }

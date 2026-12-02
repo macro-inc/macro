@@ -364,14 +364,16 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   token refresh puts it back for the rest of its 5 minutes, so client retries
   of a 500 work. Never record the code, the redirect URL carrying `token=`, or
   a refresh token in spans, logs, or `Debug`; the span records `outcome`.
-- `POST /logout` needs no valid access token: clients usually sign out after
-  theirs expired, and requiring one left the cookies and a working refresh
-  token on the device. It always answers removal cookies (`Max-Age=0`) and
-  revokes the refresh token from its cookie (`revoke_refresh_token`; a failure
-  is logged, the sign-out still succeeds). A cross-site browser request
-  (`Sec-Fetch-Site: cross-site`) without a bearer token gets 403, so another
-  site can't sign a visitor out. The span records `logout.refresh_token`
-  (`absent`, `revoked`, `revoke_failed`), never the token.
+- `POST /logout` (POST only) needs no valid access token: clients usually
+  sign out after theirs expired, and requiring one left the cookies and a
+  working refresh token on the device. It always answers removal cookies
+  (`Max-Age=0`). It revokes the refresh token from its cookie
+  (`revoke_refresh_token`; a failure is logged, the sign-out still succeeds)
+  only beside an access token FusionAuth issued, expired or not, so made-up
+  cookies cost no FusionAuth call. A browser `Origin` that
+  `macro_cors::is_allowed_origin` refuses gets 403, so another site can't sign
+  a visitor out. The span records `logout.refresh_token` (`absent`,
+  `unverified`, `revoked`, `revoke_failed`), never the token.
 - When the FusionAuth JWT populate lambda fails (its `fetch` to
   `/webhooks/user/jwt` times out after 2 s or gets a non-200), FusionAuth still
   issues the access token, just without the Macro claims. `/jwt/refresh`

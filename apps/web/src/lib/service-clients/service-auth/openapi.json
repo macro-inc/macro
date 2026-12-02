@@ -3061,7 +3061,8 @@
     "/logout": {
       "post": {
         "tags": ["logout"],
-        "summary": "Initiates a passwordless login",
+        "summary": "Signs this device out: clears the session cookies and revokes the refresh\ntoken they carried.",
+        "description": "It needs no valid access token. A client usually signs out after its access\ntoken expired, and requiring one left both cookies, with a refresh token\nthat still worked, on the device. Holding the refresh token cookie is\nauthority enough to revoke it, alongside the access token FusionAuth issued\nwith it. A browser request from a page outside Macro's origins is refused.",
         "operationId": "logout",
         "responses": {
           "200": {
@@ -3073,6 +3074,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A browser request from an origin outside Macro's"
           }
         }
       }

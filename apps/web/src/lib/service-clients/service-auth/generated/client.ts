@@ -3491,18 +3491,32 @@ export const ssoLogin = async (
 };
 
 /**
- * @summary Initiates a passwordless login
+ * It needs no valid access token. A client usually signs out after its access
+token expired, and requiring one left both cookies, with a refresh token
+that still worked, on the device. Holding the refresh token cookie is
+authority enough to revoke it, alongside the access token FusionAuth issued
+with it. A browser request from a page outside Macro's origins is refused.
+ * @summary Signs this device out: clears the session cookies and revokes the refresh
+token they carried.
  */
 export type logoutResponse200 = {
   data: EmptyResponse;
   status: 200;
 };
 
+export type logoutResponse403 = {
+  data: void;
+  status: 403;
+};
+
 export type logoutResponseSuccess = logoutResponse200 & {
   headers: Headers;
 };
+export type logoutResponseError = logoutResponse403 & {
+  headers: Headers;
+};
 
-export type logoutResponse = logoutResponseSuccess;
+export type logoutResponse = logoutResponseSuccess | logoutResponseError;
 
 export const getLogoutUrl = () => {
   return `/logout`;

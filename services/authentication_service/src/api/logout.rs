@@ -10,17 +10,21 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::post,
 };
 use cookie::Cookie;
 use fusionauth::FusionAuthClient;
+use macro_auth::middleware::decode_jwt::{
+    JwtValidationArgs, validate_fusionauth_access_token_allow_expired,
+};
 use model::response::EmptyResponse;
 use tower_cookies::{CookieManagerLayer, Cookies};
 
+/// POST only: a GET could be set off by any page on the site (an image, a
+/// link), and signing out needs no valid access token.
 pub fn router() -> Router<ApiContext> {
     Router::new()
         .route("/", post(handler))
-        .route("/", get(handler))
         .layer(CookieManagerLayer::new())
 }
 
@@ -32,15 +36,27 @@ fn removal(mut cookie: Cookie<'static>) -> Cookie<'static> {
     cookie
 }
 
-/// A browser request from another site that carries no credential of its own:
-/// cross-site forgery. Without this, any page could sign a visitor out, since
-/// clearing cookies needs no valid access token. Native clients send no
-/// `Sec-Fetch-Site`; the web app's requests are same-site.
-fn forged_cross_site(headers: &HeaderMap) -> bool {
+/// A browser request from a page that may not call this service: cross-site
+/// forgery. Without this, any site could sign a visitor out with a form post,
+/// since clearing cookies needs no valid access token. Browsers send `Origin`
+/// on every POST; native clients send none.
+fn forged_origin(headers: &HeaderMap) -> bool {
     headers
-        .get("sec-fetch-site")
-        .is_some_and(|site| site == "cross-site")
-        && !headers.contains_key(header::AUTHORIZATION)
+        .get(header::ORIGIN)
+        .is_some_and(|origin| match origin.to_str() {
+            Ok(origin) => !macro_cors::is_allowed_origin(origin),
+            Err(_) => true,
+        })
+}
+
+/// Whether the request's access token cookie was issued by FusionAuth for
+/// this application, expired or not. Revoking needs one, so a request with
+/// only a made-up refresh token costs no FusionAuth call.
+fn carries_issued_access_token(cookies: &Cookies, jwt: &JwtValidationArgs) -> bool {
+    let name = create_access_token_cookie("").name().to_owned();
+    cookies.get(&name).is_some_and(|cookie| {
+        validate_fusionauth_access_token_allow_expired(cookie.value(), jwt).is_ok()
+    })
 }
 
 /// Signs this device out: clears the session cookies and revokes the refresh
@@ -49,15 +65,15 @@ fn forged_cross_site(headers: &HeaderMap) -> bool {
 /// It needs no valid access token. A client usually signs out after its access
 /// token expired, and requiring one left both cookies, with a refresh token
 /// that still worked, on the device. Holding the refresh token cookie is
-/// authority enough to revoke it. A cross-site browser request without a
-/// bearer token is refused.
+/// authority enough to revoke it, alongside the access token FusionAuth issued
+/// with it. A browser request from a page outside Macro's origins is refused.
 #[utoipa::path(
         post,
         operation_id = "logout",
         path = "/logout",
         responses(
             (status = 200, body= EmptyResponse),
-            (status = 403, description = "A cross-site request without a bearer token"),
+            (status = 403, description = "A browser request from an origin outside Macro's"),
         )
     )]
 #[tracing::instrument(
@@ -69,11 +85,12 @@ fn forged_cross_site(headers: &HeaderMap) -> bool {
 )]
 pub async fn handler(
     State(auth_client): State<Arc<FusionAuthClient>>,
+    State(jwt): State<JwtValidationArgs>,
     JwtSessionContext(jwt_session): JwtSessionContext,
     headers: HeaderMap,
     cookies: Cookies,
 ) -> Response {
-    if forged_cross_site(&headers) {
+    if forged_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let refresh_cookie_name = create_refresh_token_cookie("").name().to_owned();
@@ -81,6 +98,8 @@ pub async fn handler(
         .get(&refresh_cookie_name)
         .map(|cookie| cookie.value().to_owned())
         .filter(|token| !token.is_empty());
+    // Read before the removal cookies below replace it in the jar.
+    let issued = carries_issued_access_token(&cookies, &jwt);
 
     cookies.add(removal(create_access_token_cookie("")));
     cookies.add(removal(create_refresh_token_cookie("")));
@@ -88,6 +107,7 @@ pub async fn handler(
     let span = tracing::Span::current();
     let refresh_outcome = match refresh_token {
         None => "absent",
+        Some(_) if !issued => "unverified",
         Some(token) => match auth_client.revoke_refresh_token(&token).await {
             Ok(()) => "revoked",
             Err(error) => {
