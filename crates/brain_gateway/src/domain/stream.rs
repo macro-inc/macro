@@ -14,10 +14,16 @@ use super::metering::UsageMeter;
 use super::ports::{ScreenNotices, WireError};
 use super::rejection::Rejection;
 
+#[cfg(test)]
+mod test;
+
 /// How long a stream is still read, for its usage, after the caller hangs up.
 pub(crate) const DRAIN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-/// How long a stream may go without a chunk before it counts as broken.
-pub(crate) const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// How long a provider may go without sending before its answer counts as
+/// broken.
+pub const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// How long the caller may leave a chunk unread before it counts as hung up.
+const CALLER_STALL_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Chunks buffered between the provider and a slow caller.
 const STREAM_BUFFER_CHUNKS: usize = 16;
 /// Upper bound on a buffered (non-streaming) answer.
@@ -103,9 +109,26 @@ pub(crate) fn streamed<Notices: ScreenNotices>(
     let pump_span = span.clone();
     tasks.spawn(
         async move {
-            while let Some(chunk) = next(&mut upstream).await {
-                let chunk = observe(&mut meter, &pump_span, chunk, success);
-                if caller.send(chunk).await.is_err() {
+            loop {
+                // A caller that hangs up while the provider is quiet gives
+                // its notices back now, not at the next chunk.
+                let chunk = tokio::select! {
+                    biased;
+                    () = caller.closed() => None,
+                    chunk = next(&mut upstream) => match chunk {
+                        Some(chunk) => Some(observe(&mut meter, &pump_span, chunk, success)),
+                        None => break,
+                    },
+                };
+                // A caller that stops reading counts as hung up.
+                let delivered = match chunk {
+                    Some(chunk) => caller
+                        .send_timeout(chunk, CALLER_STALL_TIMEOUT)
+                        .await
+                        .is_ok(),
+                    None => false,
+                };
+                if !delivered {
                     if let Some(NoticeWatch { carried, .. }) = watch {
                         carried.settle(false).await;
                     }
@@ -192,7 +215,7 @@ pub(crate) async fn buffered<Notices: ScreenNotices>(
     span: tracing::Span,
 ) -> Result<CallerBody, Rejection> {
     let mut body = Vec::new();
-    while let Some(chunk) = upstream.next().await {
+    while let Some(chunk) = next(&mut upstream).await {
         let chunk = match chunk {
             Ok(chunk) if body.len() + chunk.len() <= MAX_RESPONSE_BYTES => chunk,
             failed => {

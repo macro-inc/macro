@@ -79,11 +79,19 @@ fn memory_activity(pool: sqlx::PgPool) -> Arc<dyn MemoryActivity> {
     ))
 }
 
-/// The privacy judge: TypeSafe's Jev when `TYPESAFE_API_KEY` is set. Without
-/// it nothing passes review, so this host saves no memory.
+/// The privacy judge: TypeSafe's Jev at [`macro_service_urls::TypesafeApiUrl`]
+/// when `TYPESAFE_API_KEY` is set. Without it nothing passes review, so this
+/// host saves no memory.
 fn build_memory_judge(recorder: Arc<dyn ai_usage::UsageRecorder>) -> Arc<dyn MemoryJudge> {
-    let provider = jev::outbound::TypesafeApiKey::new()
-        .and_then(|key| key.value().map(jev::outbound::SystemOneJev::typesafe));
+    let provider = jev::outbound::TypesafeApiKey::new().and_then(|key| {
+        key.value()
+            .map(|api_key| -> std::result::Result<_, rootcause::Report> {
+                let url = macro_service_urls::TypesafeApiUrl::new()
+                    .map_err(|error| rootcause::report!(error).into_dynamic())?;
+                jev::outbound::SystemOneJev::typesafe_at(api_key, url.as_ref())
+                    .map_err(|error| rootcause::report!(error).into_dynamic())
+            })
+    });
     match provider {
         Some(Ok(provider)) => Arc::new(JevMemoryJudge::new(jev::domain::JevClassifier::new(
             provider, recorder,

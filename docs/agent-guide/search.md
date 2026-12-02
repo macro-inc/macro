@@ -70,10 +70,13 @@ closes them, and they come back when focus returns to the field. In the Search
 view that ArrowDown lands on the first result, as Mail's field does (the list's
 go-to-first, `TOKENS.entity.jump.home`), and stays in the field when there is
 none (with suggestions open, they stay open). When Best Matches change as
-results arrive, focus goes back to the top row only while it is still on the row
-the list put it on and the keyboard isn't in the list (`createFirstRowFocus` in
-`soup-view/first-row-focus.ts`); a row the person arrowed to (the first one
-included) or pointed to keeps it. In the
+results arrive, or once a new search's rows land led by another item (the last
+search's rows stay on screen while it loads, so its top row took the focus
+when the search changed), focus goes back to the top row only while it is still
+on the row the list put it on and the keyboard isn't in the list
+(`createFirstRowFocus` and its `regroupOn` in `soup-view/first-row-focus.ts`); a
+row the person arrowed to (the first one included) or pointed to keeps it, and
+rows that reorder later, as live rows do, leave the focus on its item. In the
 Command K **Search for** field the open rows take these keys before its
 results and its Escape, which closes the rows rather than the menu; in find in
 a channel the rows keep the arrows and the find bar steps matches only once
@@ -168,9 +171,15 @@ shared search state); other views drop them as before.
 A result with content hits folds them behind `Show N matches` under its name
 (`Show N more matches` where a host shows the first). A row click or Enter
 opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
-hit does; email rows keep their own rule, and channel messages and threads
-keep their own message target. Of the kinds Drive files (chats, folders,
-databases, forms, and documents other than tasks; `FILED_TYPES`), a result at
+hit does. A hosted detail (a Drive document on desktop, a call, a review)
+opened at a location goes to the router with `allowDuplicate`, so when a split
+already shows it (`findOpenView`) the row opens it without the hit and that
+split is reused where it is; other opens hand the hit to the split holding the
+result through the router's claim. Shift and a clicked hit keep their
+location, and Enter passes an email's one hit as before. Email rows keep their
+own rule, and channel messages and threads keep their own message target. Of
+the kinds Drive files (chats, folders, databases, forms, and documents other
+than tasks; `FILED_TYPES`), a result at
 no folder shows `My Files` or `Shared with me` only when another listed result
 of those kinds and its name lives elsewhere (`rootsOfRepeatedNames`, through
 the entity row's `RootLocationProvider`, which only Search supplies and only

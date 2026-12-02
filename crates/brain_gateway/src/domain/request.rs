@@ -5,7 +5,7 @@
 use serde_json::{Map, Value};
 
 use super::models::{BrainModel, Provider};
-use super::rejection::Rejection;
+use super::rejection::{Rejection, RejectionKind};
 
 #[cfg(test)]
 mod test;
@@ -15,6 +15,10 @@ mod test;
 pub enum Operation {
     /// OpenAI `POST /v1/responses`.
     Responses,
+    /// Gemini `models/{model}:generateContent`: one JSON answer.
+    GenerateContent,
+    /// Gemini `models/{model}:streamGenerateContent?alt=sse`: an SSE stream.
+    StreamGenerateContent,
 }
 
 /// Where a request came in: the route and what its path and query said.
@@ -22,6 +26,14 @@ pub enum Operation {
 pub enum Target {
     /// `/brain/openai/v1/responses`.
     OpenaiResponses,
+    /// `/brain/google/v1beta/models/{call}`, where `call` is
+    /// `{model}:{method}`, with the request's query.
+    Google {
+        /// The path's last segment, `{model}:{method}`.
+        call: String,
+        /// The query, without its `?`.
+        query: Option<String>,
+    },
 }
 
 impl Target {
@@ -29,6 +41,7 @@ impl Target {
     pub fn provider(&self) -> Provider {
         match self {
             Self::OpenaiResponses => Provider::Openai,
+            Self::Google { .. } => Provider::Google,
         }
     }
 }
@@ -56,6 +69,7 @@ const OPENAI_REFUSED_FIELDS: &[&str] = &["previous_response_id", "conversation",
 const OPENAI_FUNCTION_TOOL: &str = "function";
 /// An input item OpenAI resolves from a stored response.
 const OPENAI_ITEM_REFERENCE: &str = "item_reference";
+const ITEM_REFERENCE_REFUSAL: &str = "item references are not available; send each item whole";
 /// A reasoning input item, resolved by id unless it carries its content.
 const OPENAI_REASONING_ITEM: &str = "reasoning";
 /// A file uploaded to Macro's OpenAI account.
@@ -64,6 +78,14 @@ const OPENAI_FILE_ID: &str = "file_id";
 const OPENAI_SERVICE_TIER: &str = "default";
 /// Tiers a caller may name, all served at [`OPENAI_SERVICE_TIER`].
 const OPENAI_STANDARD_TIERS: &[&str] = &["auto", "default"];
+/// The one Gemini tool kind a brain may declare: its own functions. Google
+/// Search, code execution, URL context and the rest bill outside the token
+/// meter.
+const GEMINI_FUNCTION_TOOLS: &str = "functionDeclarations";
+/// The only inline media a Gemini call may carry.
+const GEMINI_IMAGE_MIME: &str = "image/";
+/// The one query a Gemini call takes: a stream as server-sent events.
+const GEMINI_SSE_QUERY: &str = "alt=sse";
 
 /// Hold `body`, sent to `target`, to the gateway's policy. `allowed` names
 /// the models the gateway serves, for the refusal when `model` is another.
@@ -76,6 +98,7 @@ pub fn check(
         .map_err(|_| Rejection::invalid("request body must be a JSON object"))?;
     match target {
         Target::OpenaiResponses => openai_responses(body, &allowed),
+        Target::Google { call, query } => gemini(call, query.as_deref(), body, &allowed),
     }
 }
 
@@ -127,18 +150,8 @@ fn openai_responses(
     if let Some(Value::Array(items)) = body.get("input") {
         openai_input(items)?;
     }
-    if let Some(tools) = body.get("tools").filter(|tools| set(tools)) {
-        let tools = tools
-            .as_array()
-            .ok_or(Rejection::invalid("`tools` must be an array"))?;
-        if tools
-            .iter()
-            .any(|tool| tool.get("type").and_then(Value::as_str) != Some(OPENAI_FUNCTION_TOOL))
-        {
-            return Err(Rejection::invalid(
-                "only `function` tools are available; hosted tools are not",
-            ));
-        }
+    if let Some(tools) = body.get("tools") {
+        openai_function_tools(tools)?;
     }
     match body.get("service_tier") {
         None | Some(Value::Null) => {}
@@ -166,18 +179,166 @@ fn openai_responses(
     })
 }
 
-/// Refuse input items OpenAI would resolve from state stored on Macro's
-/// account rather than from the request: a reference to a stored item, a
-/// reasoning item without its encrypted content (OpenAI looks it up by id),
-/// and any uploaded file (`file_id`), anywhere in the input.
-fn openai_input(items: &[Value]) -> Result<(), Rejection> {
-    for item in items {
-        match item.get("type").and_then(Value::as_str) {
-            Some(OPENAI_ITEM_REFERENCE) => {
+/// Refuse a `tools` list that declares anything but the brain's own
+/// functions, wherever it is declared.
+fn openai_function_tools(tools: &Value) -> Result<(), Rejection> {
+    if !set(tools) {
+        return Ok(());
+    }
+    let tools = tools
+        .as_array()
+        .ok_or(Rejection::invalid("`tools` must be an array"))?;
+    if tools
+        .iter()
+        .any(|tool| tool.get("type").and_then(Value::as_str) != Some(OPENAI_FUNCTION_TOOL))
+    {
+        return Err(Rejection::invalid(
+            "only `function` tools are available; hosted tools are not",
+        ));
+    }
+    Ok(())
+}
+
+fn gemini(
+    call: &str,
+    query: Option<&str>,
+    body: Map<String, Value>,
+    allowed: &impl Fn(BrainModel) -> bool,
+) -> Result<Checked, Rejection> {
+    let (_, requested, method) = lazy_regex::regex_captures!(
+        r"^([a-z0-9.-]+):(generateContent|streamGenerateContent)$",
+        call
+    )
+    .ok_or(Rejection::new(
+        RejectionKind::UnsupportedEndpoint,
+        "Macro's Gemini gateway serves only models/{model}:generateContent and :streamGenerateContent",
+    ))?;
+    let operation = if method == "streamGenerateContent" {
+        Operation::StreamGenerateContent
+    } else {
+        Operation::GenerateContent
+    };
+    // Macro's paid keys are the only credential: a key in the URL (a free
+    // tier one, say) is refused, never forwarded.
+    match (operation, query.filter(|query| !query.is_empty())) {
+        (Operation::StreamGenerateContent, Some(GEMINI_SSE_QUERY))
+        | (Operation::GenerateContent, None) => {}
+        (Operation::StreamGenerateContent, _) => {
+            return Err(Rejection::invalid(
+                "stream with `?alt=sse` and no other query; send the agent's key as a bearer token",
+            ));
+        }
+        _ => {
+            return Err(Rejection::invalid(
+                "send no query; send the agent's key as a bearer token",
+            ));
+        }
+    }
+    let model = model(Provider::Google, requested, allowed)?;
+
+    // Google's JSON takes each field in camelCase or as its proto name.
+    let body = Value::Object(body);
+    if gemini_field(&body, "cachedContent", "cached_content").is_some_and(set) {
+        return Err(Rejection::invalid(
+            "explicit cached content is not available; Gemini caches the prompt's prefix itself",
+        ));
+    }
+    if let Some(tools) = body.get("tools").filter(|tools| set(tools)) {
+        let tools = tools
+            .as_array()
+            .ok_or(Rejection::invalid("`tools` must be an array"))?;
+        let only_functions = tools.iter().all(|tool| {
+            tool.as_object()
+                .is_some_and(|tool| tool.keys().all(|kind| kind == GEMINI_FUNCTION_TOOLS))
+        });
+        if !only_functions {
+            return Err(Rejection::invalid(
+                "only `functionDeclarations` tools are available; Google's own tools are not",
+            ));
+        }
+    }
+    let config = gemini_field(&body, "generationConfig", "generation_config");
+    match config.and_then(|config| gemini_field(config, "candidateCount", "candidate_count")) {
+        None | Some(Value::Null) => {}
+        Some(count) if count.as_u64() == Some(1) => {}
+        Some(_) => return Err(Rejection::invalid("`candidateCount` must be 1")),
+    }
+    // The product never shows Neon's thoughts; neither does a brain.
+    let thoughts = config
+        .and_then(|config| gemini_field(config, "thinkingConfig", "thinking_config"))
+        .and_then(|thinking| gemini_field(thinking, "includeThoughts", "include_thoughts"));
+    if model.keeps_thoughts_private()
+        && thoughts.is_some_and(|include| include == &Value::Bool(true))
+    {
+        return Err(Rejection::invalid(
+            "this model's thoughts are not available; leave `includeThoughts` off",
+        ));
+    }
+    if let Some(Value::Array(contents)) = body.get("contents") {
+        gemini_parts(contents)?;
+    }
+    let Value::Object(body) = body else {
+        return Err(Rejection::invalid("request body must be a JSON object"));
+    };
+    Ok(Checked {
+        model,
+        streaming: operation == Operation::StreamGenerateContent,
+        operation,
+        body,
+    })
+}
+
+/// `object`'s field, by its camelCase name or its proto name.
+fn gemini_field<'body>(object: &'body Value, camel: &str, proto: &str) -> Option<&'body Value> {
+    let object = object.as_object()?;
+    object.get(camel).or_else(|| object.get(proto))
+}
+
+/// Refuse parts Gemini would read from files uploaded to Macro's Google
+/// project, and inline media other than images, whose tokens bill at other
+/// rates than text.
+fn gemini_parts(contents: &[Value]) -> Result<(), Rejection> {
+    let parts = contents
+        .iter()
+        .filter_map(|content| content.get("parts").and_then(Value::as_array))
+        .flatten();
+    for part in parts {
+        if gemini_field(part, "fileData", "file_data").is_some_and(set) {
+            return Err(Rejection::invalid(
+                "uploaded files (`fileData`) are not available; send the content inline",
+            ));
+        }
+        let inline = gemini_field(part, "inlineData", "inline_data").filter(|inline| set(inline));
+        if let Some(inline) = inline {
+            let image = gemini_field(inline, "mimeType", "mime_type")
+                .and_then(Value::as_str)
+                .is_some_and(|mime| mime.starts_with(GEMINI_IMAGE_MIME));
+            if !image {
                 return Err(Rejection::invalid(
-                    "item references are not available; send each item whole",
+                    "only images may go inline; other media bill at rates the gateway does not meter",
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse input items OpenAI would resolve from state stored on Macro's
+/// account rather than from the request: a reference to a stored item
+/// (named, or an untyped item that is not a message), a reasoning item
+/// without its encrypted content (OpenAI looks it up by id), and any
+/// uploaded file (`file_id`), anywhere in the input. Tools an input item
+/// adds are held to the same rule as the request's own.
+fn openai_input(items: &[Value]) -> Result<(), Rejection> {
+    for item in items {
+        if let Some(tools) = item.get("tools") {
+            openai_function_tools(tools)?;
+        }
+        let untyped_reference = item.get("type").is_none_or(Value::is_null)
+            && item.get("role").is_none_or(Value::is_null);
+        match item.get("type").and_then(Value::as_str) {
+            Some(OPENAI_ITEM_REFERENCE) => return Err(Rejection::invalid(ITEM_REFERENCE_REFUSAL)),
+            _ if untyped_reference => return Err(Rejection::invalid(ITEM_REFERENCE_REFUSAL)),
             Some(OPENAI_REASONING_ITEM)
                 if item
                     .get("encrypted_content")

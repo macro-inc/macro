@@ -35,7 +35,7 @@ pub fn deploy_cla_worker() -> Workflow {
 fn deploy() -> Job {
     Job::default()
         .name("Deploy to Cloudflare")
-        .runs_on(runners::Runner::Small.to_string())
+        .runs_on(runners::Runner::Small.with_priority(runners::JobPriority::Production))
         // Explicit least privilege rather than the repo default, which this
         // job would otherwise inherit while holding the Cloudflare API token.
         // Checking out the source is all it needs from GitHub.
