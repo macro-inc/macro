@@ -28,6 +28,7 @@ import {
   agentLedger,
   budgeted,
   capped,
+  dailyRoom,
   recordSpend,
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
@@ -59,7 +60,7 @@ import { ownCapabilities } from './behavior/context/own.ts';
 import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
 import { sessionFiles } from './behavior/context/sessions.ts';
 import { timedOut } from './behavior/context/shell.ts';
-import { sideCalls } from './behavior/context/side.ts';
+import { sideCalls, sideRuns } from './behavior/context/side.ts';
 import {
   type Configured,
   exitCodes,
@@ -509,14 +510,41 @@ const side = sideCalls({
   now: () => base.clock.now().epochMilliseconds,
 });
 
+/** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
+const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
+// Wakes and calls get the packaged skills; side runs only their area's own tools.
 const openSession = piSessions({
   runtime: models,
-  agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
+  agentDirectory: piDirectory,
   skills: [packagedSkills],
 });
 
 const toolHost = (environment: Readonly<Record<string, string>>) =>
   startToolHost({ sandbox: started.sandbox, environment });
+
+// Short runs with an area's own tools (the captcha fallback), on the same ledger.
+const sideRun = sideRuns({
+  roles: base.config.roles,
+  openSession: piSessions({
+    runtime: models,
+    agentDirectory: piDirectory,
+    skills: [],
+  }),
+  spend,
+  room: dailyRoom({
+    ledger,
+    caps: base.config.budget,
+    clock: base.clock,
+    timeZone: base.config.timeZone,
+  }),
+  catalog: async ({ provider, id }) => {
+    const found = (await models()).getModel(provider, id);
+    return found === undefined
+      ? undefined
+      : { api: found.api, cost: found.cost };
+  },
+  cwd: piDirectory,
+});
 
 const piAgent = agentPi({
   roles: base.config.roles,
@@ -610,6 +638,7 @@ export const assistant = (): Promise<Assistant> => {
         transcripts: { copy: copyTranscript },
         wakeId: () => Bun.randomUUIDv7(),
       },
+      sideRun,
       await ownCapabilities({
         root: base.config.root,
         join: base.join,

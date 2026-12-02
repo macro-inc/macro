@@ -80,7 +80,7 @@ import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
-import type { Side } from './context/side.ts';
+import type { Side, SideRun } from './context/side.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { credentialsHandlers } from './events/handlers/credentials.ts';
@@ -116,6 +116,8 @@ export const assistant = (
   side: Side,
   /** What a call's brain, a Pi session, is opened on. */
   callSessions: CallSessions,
+  /** How areas hand a model a short run with their own tools (`context/side.ts`). */
+  sideRun: SideRun,
   /** The agent's own capabilities, from its repository (`context/own.ts`). */
   own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
@@ -210,7 +212,7 @@ export const assistant = (
   const browser = browserContext(base, side, (input) =>
     storeSecret({ ...base, ...secrets.decorations }, input)
   );
-  const captcha = captchaContext(base, browser.decorations.browser);
+  const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
   const mailbox = mailboxContext(base);
